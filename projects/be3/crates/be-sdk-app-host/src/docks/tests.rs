@@ -128,14 +128,16 @@ fn spliced() -> DockDeclaration {
 fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
     let mut queued: Vec<(EditorInstanceId, DockUpdate)> = Vec::new();
     for (to, update) in docks.take(app) {
-        let mut held: Vec<DockUpdate> = queued
-            .iter()
-            .filter(|(at, _)| *at == to)
-            .map(|(_, update)| update.clone())
-            .collect();
-        queued.retain(|(at, _)| *at != to);
-        DockUpdate::queue(&mut held, update);
-        queued.extend(held.into_iter().map(|update| (to, update)));
+        // Of a view's dock or a child's, what it was told last.
+        queued.retain(|(at, held)| {
+            *at != to
+                || match (held, &update) {
+                    (DockUpdate::Hosted(held), DockUpdate::Hosted(now)) => held.view != now.view,
+                    (DockUpdate::Child(held), DockUpdate::Child(now)) => held.child != now.child,
+                    _ => true,
+                }
+        });
+        queued.push((to, update));
     }
     // What a declaration says, not its place in the count (`epochs` has that).
     for (_, update) in &mut queued {

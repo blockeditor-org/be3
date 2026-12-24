@@ -52,26 +52,22 @@ headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's seco
 met its targets is in the tests above, except a text's scroll position across a restart and
 bringing a window to the front, which no test judges.
 
-7. **An opening editor's first frame is whole.** Under a fixed order, opening a text, a canvas or a
-   chat draws once (the tests above hold it, a canvas and a chat over seeds). Left:
-   - **A text opens in two frames in some orders of its apps' steps**: its tab, then the editor (seed 2
-     of the seeded test, with the opening judged there). Done when: `work_in_a_text` judges it.
+7. **An opening editor's first frame is whole.** Under a stopped clock, making or opening a text, a
+   canvas or a chat draws once in every order of its apps' steps tried (the tests above hold it
+   over seeds). Left:
    - **Live, an opening shows in pieces**: the tab, its More button about 100 ms later, then a text's
      or a canvas's header and its tool bar in a frame or two. Over two runs of 18 openings (a release
      build on lavapipe, 700 × 800, six each of a text, a canvas and a chat, counting the press) a
      text changed the picture 5.2 and 5.5 times, a canvas 5.3 and 5.8 and a chat 5.0, with 14 and
-     4 problems: a run's count of problems swings that much by itself, so compare the pictures. After
-     the editor's first word come three rounds between it, the session and the desktop, one of which
-     has the desktop lay out for about 24 ms of CPU; without a GPU, drawing the pictures before it
-     fills the rest. The way to whole is fewer rounds and a cheaper layout: first find what of that
-     layout is laid out again though nothing in it changed. No frame waits for an opening: everything
-     else in the window, input included, would wait with it, and up to 100 ms of that merged pictures
-     only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs where a frame goes to
-     that display. Done when: opening an existing text in a session, live, changes the picture twice at
-     most, the tab and then the editor whole.
-   - **Making a block draws twice**: the picker closes, then the tab shows. A text or a chat takes nine
-     passes of the root, one more than a frame has (`ROOT_PASSES`, be-host's root.rs), a canvas so in
-     some orders. Done when: the seeded gesture tests judge each made, within the eight.
+     4 problems: a run's count of problems swings that much by itself, so compare the pictures.
+     Measured before the opening's rounds went from seven or eight passes of the root to four or five
+     (projects/be3/plans/feels_fast.md, step 4, lists them): measure it again first. What else costs
+     time is that one of those rounds has the desktop lay out for about 24 ms of CPU: find what of that
+     layout is laid out again though nothing in it changed. No frame waits past its deadline for an
+     opening: everything else in the window, input included, would wait with it, and up to 100 ms of
+     that merged pictures only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs
+     where a frame goes to that display. Done when: opening an existing text in a session, live,
+     changes the picture twice at most, the tab and then the editor whole.
    - **A view open already that takes another size is drawn at the old one first**: More blocks'
      card shows for a frame before its placer hears its size.
    - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My

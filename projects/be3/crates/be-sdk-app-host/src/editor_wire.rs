@@ -8,12 +8,10 @@ use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 
 use crate::calls::{EditorAnswer, EditorCall, EditorHeard};
 use be_sdk_api::ChildStatus;
-use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorContext;
 use be_sdk_api::Opening;
 use be_sdk_api::blocks::embed as blocks;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
-use be_sdk_api::dock::embed::Call as DockCall;
 use be_sdk_api::editor_app as embed;
 use be_sdk_api::host_services::embed as host_services;
 use be_sdk_api::network::embed as network;
@@ -52,7 +50,6 @@ pub struct EditorWire {
     child_statuses: Watch<Vec<ChildStatus>>,
     context: Watch<EditorContext>,
     events: Events,
-    dock: Watch<Vec<DockUpdate>>,
     published: HashMap<OpId, (MethodId, Watch<Encoded>)>,
     /// The watches, replicas, previews and fetches the app holds open.
     resources: HashSet<OpId>,
@@ -77,7 +74,6 @@ impl EditorWire {
             child_statuses: Watch::default(),
             context: Watch::default(),
             events: Events::default(),
-            dock: Watch::default(),
             published: HashMap::default(),
             resources: HashSet::default(),
             watches: BTreeMap::new(),
@@ -101,7 +97,6 @@ impl EditorWire {
         self.opening = None;
         self.child_statuses = Watch::default();
         self.context = Watch::default();
-        self.dock = Watch::default();
         let mut heard = Vec::new();
         if let Some(held) = self.held.take() {
             self.connection
@@ -151,11 +146,6 @@ impl EditorWire {
                 merged
             }),
             EditorCall::Context(context) => self.context.change(connection, |_| *context),
-            EditorCall::Dock(update) => self.dock.change(connection, |held| {
-                let mut updates = held.unwrap_or_default();
-                DockUpdate::queue(&mut updates, update);
-                updates
-            }),
         }
     }
 
@@ -465,12 +455,6 @@ impl EditorWire {
             Some(embed::Call::Debug(
                 call @ (DebugCall::Performance { .. } | DebugCall::SimulateAccess { .. }),
             )) => heard.push(EditorHeard::Debug(call)),
-            Some(embed::Call::Dock(DockCall::DockWatchNew { resource })) => {
-                self.dock.opened(resource.op());
-            }
-            Some(embed::Call::Dock(DockCall::DockWatchNext { reply, .. })) => {
-                self.dock.next(connection, reply);
-            }
             Some(embed::Call::Shell(call)) => self.shell(call, heard),
             Some(_) => connection.complete(op, Outcome::Err(OpError::Unsupported)),
         }
@@ -489,7 +473,6 @@ impl EditorWire {
         }
         self.child_statuses.closed(op);
         self.context.closed(op);
-        self.dock.closed(op);
         if self.events.is(op)
             && let Some(ask) = std::mem::take(&mut self.events).ended()
         {

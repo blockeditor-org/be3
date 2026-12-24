@@ -121,9 +121,29 @@ Opening a small block again takes 127–189 ms, of which its app's longest step 
 rounds between the root, the host, the stack and the app, one after another. Bad frames in the same
 openings are being taken out separately; this step takes out the waiting.
 
-- Write down each round of opening a small text, by who waits for whom, then ask for together what
-  is known at the click: the block, its session state, its settings, its view.
-- Hold: the root's passes and the calls to the stack from the click to the first picture.
+The rounds of opening a document again from the files, one after another, as the root's passes take
+them under a stopped clock (four for a text or a canvas, five for a chat; be-host-tests'
+`opening_a_document_again_takes_few_passes_of_the_root` holds them at six):
+
+1. The files ask the stack to open the block, and the workspace hears it from the stack.
+2. The workspace adds the tab and declares its dock; the root's dock hosts it and asks for the
+   tab's body, in which the workspace places the block; the root asks the stack which app edits
+   it (`editor-of`), then grants that app its line to the stack and has the stack open the editor on
+   it, both at once; and the app lays out its first view, still without content.
+3. The stack sends the app the block's content; the app declares its own dock, which the workspace
+   joins to its own; the root's dock hosts what it joined and asks the workspace for four more
+   bodies; the workspace places the app's in them; and the app hears where its dock went and draws
+   its tab and bars there. The placer hears of the child's state (`child-statuses`) through the stack.
+4. The root draws what came of the last answers. A chat asks for its log's newest page once its
+   content is there, one pass more, and waits for the server for it, twice if the log grew since
+   this device last read it (`read_log_tail`), though the page this device keeps could show first.
+
+A root's own dock hosting the workspace's costs two of the rounds in 2 and 3: the dock hosts what is
+declared, and only then are its bodies asked for and placed.
+
+- Ask for together what is known at the click: the app (`editor-of` with what lists the block), the
+  block's content, its session state, its settings, its view.
+- Hold: the calls to the stack from the click to the first picture.
 
 ### 5. A large list or table touches only what changed
 

@@ -227,6 +227,7 @@ APPS = {
     "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in": ["chat"],
     "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in": ["text"],
     "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in": ["infinite-canvas"],
+    "opening_a_document_again_takes_few_passes_of_the_root": ["chat", "infinite-canvas", "text"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
     "opens_a_joined_blocks_details_from_its_tab": ["example-beui-gallery"],
     "opens_a_picker_as_a_sheet_on_a_phone": ["infinite-canvas", "checklist"],

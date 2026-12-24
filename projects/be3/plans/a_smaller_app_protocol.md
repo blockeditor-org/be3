@@ -3,7 +3,7 @@
 Depends on: none.
 
 The protocol wasm apps speak (`projects/be3/crates/be-sdk-api`, the `be3:app`, `be3:desktop` and `be3:debug`
-interfaces; not be-sdk or beui above it) has grown to 22 interfaces, 45 resources (38 of them a
+interfaces; not be-sdk or beui above it) has grown to 21 interfaces, 44 resources (37 of them a
 `…Watch`), 113 async methods and about 317 types. Most of that is a few ideas each expressed
 several ways, not features apps need. Nothing is frozen (projects/be3/guides/frozen_formats.md), so this plan
 changes the protocol however it needs to, with no compatibility kept, to make it as small and as
@@ -36,8 +36,7 @@ The handle is the editor's grant, which the app holds
 (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
-`ChildStatusesWatch::new`, `DockWatch::new`,
-`ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
+`ChildStatusesWatch::new`, `ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
 call (`host_services`, `blocks`), and the exported `Editor` resource.
 
 Change: `Editor::new` is handed a host-side handle for the instance, and every per-editor call,
@@ -56,9 +55,9 @@ Done when no method or per-editor resource of the protocol takes an `EditorInsta
 
 ### 3. Two flow shapes
 
-All 38 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
+All 37 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
 value (preferences, the UTC offset, the account's role), changes merged since the last answer
-(fonts, child statuses, dock updates), or queued events (`Input`,
+(fonts, child statuses), or queued events (`Input`,
 `ShowRequests`). And what the host pushes arrives two ways: some as app exports (`screens`,
 `configure`, `describe`, `run_action`, `node_action`), some as watches the app
 pulls (input, preferences).

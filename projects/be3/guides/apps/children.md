@@ -83,9 +83,8 @@ placer does, from every child of that view that could take it.
 Docks join as Docks across apps, below, says: the outermost
 `Children` holds one be-sdk-app-host `Docks` for every editor it shows, hears
 what each app's docks say once its placements are in (`Embedded::take_docks`),
-and hands the root's host what the docks have for each editor through
-`be3:stack`'s `dock`, which the host's `Forwarded` answers the editor's
-dock watch with. A child placed in a dock tab's body is asked for its frame
+and tells each editor what the docks have for it
+(`SurfaceEvent::Docks`), ahead of the `draw` it lays that out in. A child placed in a dock tab's body is asked for its frame
 `docked`, and stays open while the dock hosting it keeps it, placed or not. The
 bodies of a joined dock's tabs and bars the outermost dock places
 (`ChildContent::DockTab`) are shown as the owning editor's views, each another
