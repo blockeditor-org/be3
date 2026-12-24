@@ -101,7 +101,7 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
             let spec = move |carried: P| spec.call(places(carried));
             let commit = move |(carried, drop): (P, RowDrop<K>)| {
                 // Before the commit, which may change the rows at once.
-                settling.set(matches!(drop, RowDrop::Among { .. }));
+                settling.set(true);
                 commit(carried, drop);
             };
             use_drop_site(
@@ -198,7 +198,8 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 }
             },
         );
-        // A gap kept open for a drop closes once the keys change to show the row in it.
+        // What is open of a gap once something is dropped, kept open for it or still closing as it
+        // went into a row, goes at once as the keys change to show the row: it takes that room.
         create_effect(move || {
             self.keys.track();
             if settling.replace(false) {
