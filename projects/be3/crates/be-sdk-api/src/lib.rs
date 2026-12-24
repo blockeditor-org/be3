@@ -5559,7 +5559,12 @@ pub struct Description {
 #[derive(Default)]
 pub struct SentTree {
     nodes: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::Node>,
+    /// The node that last listed each node as a child.
+    parents: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::NodeId>,
     root: Option<accesskit::NodeId>,
+    /// How many nodes were looked at to see what an update cut off.
+    #[cfg(test)]
+    looked_at: usize,
 }
 
 impl SentTree {
@@ -5569,39 +5574,55 @@ impl SentTree {
     /// `tree`, an update of the tree (AccessKit's, of what changed, or all of it), less what
     /// the host holds.
     pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Description {
-        if let Some(described) = &tree.tree {
-            self.root = Some(described.root);
+        // Nodes that may be cut off from the root, each with the parent it has if it is.
+        let mut cut_off = Vec::new();
+        if let Some(described) = &tree.tree
+            && let Some(root) = self.root.replace(described.root)
+        {
+            cut_off.push((root, None));
         }
         let mut kept = Vec::new();
-        let mut restructured = false;
         for (id, node) in std::mem::take(&mut tree.nodes) {
-            match self.nodes.get(&id) {
-                Some(held) if *held == node => continue,
+            let held = self.nodes.get(&id);
+            if held == Some(&node) {
+                continue;
+            }
+            if held.map(accesskit::Node::children) != Some(node.children()) {
+                let before = held.into_iter().flat_map(|held| held.children());
+                for child in before {
+                    // Listed again below, unless it is gone or another node has it.
+                    if self.parents.get(child) == Some(&id) {
+                        self.parents.remove(child);
+                        cut_off.push((*child, None));
+                    }
+                }
+                for child in node.children() {
+                    self.parents.insert(*child, id);
+                }
+            }
+            match held {
                 Some(held) => {
-                    restructured |= held.children() != node.children();
                     let (changed, left_out) = Self::left_out(id, held, &node);
                     tree.nodes.push((id, changed));
                     kept.extend(left_out);
                 }
-                None => {
-                    restructured = true;
-                    tree.nodes.push((id, node.clone()));
-                }
+                None => tree.nodes.push((id, node.clone())),
             }
             self.nodes.insert(id, node);
         }
         // What an update cuts off from the root the host lets go of, and so does this.
-        if restructured && let Some(root) = self.root {
-            let mut reached = be_lib_stable_hash::HashSet::default();
-            let mut walk = vec![root];
-            while let Some(at) = walk.pop() {
-                if reached.insert(at)
-                    && let Some(node) = self.nodes.get(&at)
-                {
-                    walk.extend(node.children().iter().copied());
-                }
+        while let Some((id, parent)) = cut_off.pop() {
+            #[cfg(test)]
+            {
+                self.looked_at += 1;
             }
-            self.nodes.retain(|id, _| reached.contains(id));
+            if Some(id) == self.root || self.parents.get(&id).copied() != parent {
+                continue;
+            }
+            self.parents.remove(&id);
+            if let Some(node) = self.nodes.remove(&id) {
+                cut_off.extend(node.children().iter().map(|child| (*child, Some(id))));
+            }
         }
         Description {
             tree: Some(tree),
