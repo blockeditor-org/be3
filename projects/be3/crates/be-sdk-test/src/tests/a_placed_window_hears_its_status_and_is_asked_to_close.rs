@@ -55,7 +55,8 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
         status.raised = 2;
         status.rung = 1;
         status.state.presents = true;
-        status.notice = Some("Not responding".to_owned());
+        status.unresponsive = true;
+        status.notice = Some("Click to use this window".to_owned());
     });
     test.run();
     let state = WINDOW_STATE.with(|held| held.borrow().clone());
@@ -64,7 +65,8 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
     assert_eq!(state.group.as_deref(), Some("org.example.Terminal"));
     assert_eq!((state.raised, state.rung), (2, 1));
     assert!(state.said.presents);
-    assert_eq!(state.notice.as_deref(), Some("Not responding"));
+    assert!(state.unresponsive);
+    assert_eq!(state.notice.as_deref(), Some("Click to use this window"));
 
     test.host().close_child(placement.child);
     test.run();

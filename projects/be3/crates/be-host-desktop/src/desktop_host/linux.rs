@@ -524,6 +524,7 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
             command: relaunch_command(&launched.program, info.command),
             program: launched.program,
             launch: launched.launch,
+            foreign: info.foreign,
         },
         note: None,
     }
