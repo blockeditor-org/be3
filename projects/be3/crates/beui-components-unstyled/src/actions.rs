@@ -141,6 +141,7 @@ struct ActionData {
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
     radio: bool,
+    danger: bool,
     pin: Option<Pin>,
     at: Option<KeyAt>,
     capture: bool,
@@ -172,6 +173,7 @@ impl Action {
             enabled: Prop::Static(true),
             checked: None,
             radio: false,
+            danger: false,
             pin: None,
             at: None,
             capture: false,
@@ -213,6 +215,10 @@ impl Action {
 
     pub fn checked(&self) -> Option<Prop<bool>> {
         self.0.checked
+    }
+
+    pub fn is_danger(&self) -> bool {
+        self.0.danger
     }
 
     pub fn is_radio(&self) -> bool {
@@ -295,6 +301,7 @@ pub struct ActionBuilder {
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
     radio: bool,
+    danger: bool,
     pin: Option<Pin>,
     at: Option<KeyAt>,
     capture: bool,
@@ -329,6 +336,12 @@ impl ActionBuilder {
         self
     }
 
+    /// It loses something that cannot be brought back, so menus mark it as dangerous.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
     pub fn pin(mut self, pin: Pin) -> Self {
         self.pin = Some(pin);
         self
@@ -357,6 +370,7 @@ impl ActionBuilder {
             enabled: self.enabled,
             checked: self.checked,
             radio: self.radio,
+            danger: self.danger,
             pin: self.pin,
             at: self.at,
             capture: self.capture,

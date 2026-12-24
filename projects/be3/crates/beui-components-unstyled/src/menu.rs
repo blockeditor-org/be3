@@ -1578,8 +1578,9 @@ fn MenuNodeItem(nodes: Memo<Vec<MenuNode>>, key: u64, test_prefix: String) -> Me
     let mut item = match node {
         Some(MenuNode::Action { action, label }) => {
             let label = label.unwrap_or_default();
+            let danger = action.is_danger();
             view! {
-                <MenuItem action label separated />
+                <MenuItem action label danger separated />
             }
         }
         Some(MenuNode::Submenu(submenu)) => {

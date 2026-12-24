@@ -13,11 +13,11 @@ mod tab;
 mod window_picker;
 mod workspace;
 
-pub use dialogs::WorkspaceDialogs;
+pub use dialogs::{EndProgramDialog, WorkspaceDialogs};
 pub use menu::{BlockAction, Permissions, apply, permissions};
 pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{
-    ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,
+    END_PROGRAM, ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,
 };
 pub use saved::{ClosedViews, SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;

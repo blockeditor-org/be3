@@ -18,6 +18,7 @@ enum Shape {
         glyph: Option<Glyph>,
         check: Option<bool>,
         shortcut: Option<KeyChord>,
+        danger: bool,
         pin: MenuPin,
     },
     Submenu {
@@ -96,6 +97,7 @@ impl MenuMirror {
                         glyph: beui::icons::named(&action.glyph),
                         check: action.checked.map(|_| named.radio),
                         shortcut: action.shortcut,
+                        danger: named.danger,
                         pin: named.pin,
                     })
                 }
@@ -119,6 +121,7 @@ impl MenuMirror {
                     glyph,
                     check,
                     shortcut,
+                    danger,
                     pin,
                 } => {
                     let mirrored = self.commands.get(id)?;
@@ -147,6 +150,9 @@ impl MenuMirror {
                     };
                     if let Some(shortcut) = shortcut {
                         action = action.shortcut(Chord::from(*shortcut));
+                    }
+                    if *danger {
+                        action = action.danger();
                     }
                     action = match pin {
                         MenuPin::None => action,

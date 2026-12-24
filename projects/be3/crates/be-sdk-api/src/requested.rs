@@ -9,7 +9,8 @@ use crate::desktop::programs::__args::{PROGRAMS_REQUEST, ProgramsRequestArgs};
 use crate::desktop::tray::__args::{TRAY_REQUEST, TrayRequestArgs};
 use crate::desktop::wifi::__args::{WIFI_REQUEST, WifiRequestArgs};
 use crate::desktop::windows::__args::{
-    WINDOWS_PICK, WINDOWS_UNPICK, WindowsPickArgs, WindowsUnpickArgs,
+    WINDOWS_END_PROGRAM, WINDOWS_PICK, WINDOWS_UNPICK, WindowsEndProgramArgs, WindowsPickArgs,
+    WindowsUnpickArgs,
 };
 use crate::ops::{MethodId, Started, decode};
 use crate::{
@@ -65,6 +66,11 @@ pub fn tray(started: &Started) -> Option<TrayRequest> {
 /// A `windows::pick`: the id picked and the launch it answers.
 pub fn pick_window(started: &Started) -> Option<(u64, Option<u64>)> {
     args::<WindowsPickArgs>(started, WINDOWS_PICK).map(|args| (args.id, args.launch))
+}
+
+/// A `windows::end_program`: a window of the program to end.
+pub fn end_program(started: &Started) -> Option<HostWindowId> {
+    args::<WindowsEndProgramArgs>(started, WINDOWS_END_PROGRAM).map(|args| args.window)
 }
 
 pub fn unpick_window(started: &Started) -> Option<HostWindowId> {

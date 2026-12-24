@@ -95,11 +95,11 @@ Each fails a whole `./scripts/verify` when it flakes.
   the windows' scale (`host.scale-windows`) zooms the host's window, which holds Space's scene, and
   not be-root's panels. Done when: the zoom scales the compositor's windows as Space shows them.
 
-## 73. A program that hangs under Windows
+## 73. An X11 program that hangs
 
-- **Nothing in be3 ends it.** Closing its window only ever asks (`WM_CLOSE`), as its process may own
-  windows the person did not close (Explorer's, every Store app's). Done when: a program that
-  stopped responding can be ended by an action of its own that says so, apart from Close.
+- **Nothing says so, so End program is never offered for it.** be-host-wayland asks only Wayland
+  programs whether they answer (`State::ping`). Done when: a program that lists `_NET_WM_PING` in
+  its `WM_PROTOCOLS` is asked the same way.
 
 ## 74. A drop a program reads late
 

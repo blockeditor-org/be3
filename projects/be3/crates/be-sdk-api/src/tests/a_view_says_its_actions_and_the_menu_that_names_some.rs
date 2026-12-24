@@ -49,6 +49,7 @@ fn a_view_says_its_actions_and_the_menu_that_names_some() {
                     id: "grid.medium".into(),
                     label: Some("Medium".into()),
                     radio: true,
+                    danger: false,
                     pin: MenuPin::Icon,
                 })],
             }),

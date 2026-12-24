@@ -2382,6 +2382,9 @@ fn closing_switcher(nodes: Vec<MenuNode>, switching: Signal<bool>) -> Vec<MenuNo
                     (Some(checked), false) => closing.checked(checked),
                     (Some(checked), true) => closing.radio(checked),
                 };
+                if action.is_danger() {
+                    closing = closing.danger();
+                }
                 for chord in action.shortcuts() {
                     closing = closing.shortcut(*chord);
                 }

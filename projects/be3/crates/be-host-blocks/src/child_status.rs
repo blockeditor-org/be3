@@ -121,6 +121,7 @@ pub fn child_status<H: ServingHost + Default>(
         group: None,
         raised: 0,
         rung: 0,
+        unresponsive: false,
         notice: None,
     }
 }
@@ -171,6 +172,7 @@ fn window_status(
             .filter(|group| !group.is_empty()),
         raised: state.map_or(0, |state| state.raised),
         rung: state.map_or(0, |state| state.rung),
+        unresponsive: state.is_some_and(|state| state.unresponsive),
         notice: state.and_then(|state| state.notice.clone()),
     }
 }

@@ -34,8 +34,6 @@ pub struct WindowInfo {
     pub maximized: bool,
     pub fullscreen: Option<Rect>,
     pub responding: bool,
-    /// Closing it again ends it: it stopped responding and was asked to close since.
-    pub close_ends: bool,
     pub icon: Option<Image>,
     pub inhibits_shortcuts: bool,
     pub pointer: Option<crate::pointer::HeldPointer>,
@@ -47,6 +45,7 @@ pub struct WindowInfo {
 pub(crate) enum Command {
     Configure(WindowId),
     Close(WindowId),
+    End(WindowId),
     Launch(Launch),
 }
 
@@ -276,6 +275,12 @@ impl Windows {
 
     pub fn close(&self, id: WindowId) {
         self.push(Command::Close(id));
+    }
+
+    /// Ends the program of `id`, which stopped responding, with whatever it had not saved. One that
+    /// answered since goes on.
+    pub fn end_program(&self, id: WindowId) {
+        self.push(Command::End(id));
     }
 
     pub fn run(&self, launch: Launch) {

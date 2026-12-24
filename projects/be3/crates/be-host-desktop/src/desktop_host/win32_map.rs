@@ -319,7 +319,6 @@ pub fn known_window(
         maximized: false,
         fullscreen,
         responding: entry.responding,
-        close_ends: false,
         icon: entry.icon.as_ref().map(|icon| Picture {
             width: icon.width,
             height: icon.height,
