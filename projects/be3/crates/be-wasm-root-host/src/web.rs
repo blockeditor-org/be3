@@ -180,8 +180,8 @@ impl Root {
             .offer_pixels(to, image, rgba, width, height)
     }
 
-    /// Fetches the root guest from `path` among the files shipped with the host, compiles it with
-    /// `WebAssembly.compile` and starts it on the page, holding `holds`, as natively
+    /// Fetches the root guest from `path` among the files shipped with the host, compiles it as it
+    /// streams, for which the browser keeps the compiled code, and starts it on the page, holding `holds`, as natively
     /// (`native::Root::start`). A root that imports more than a pure guest (the app libraries,
     /// be3:gpu: the real root) is linked as an app is (`link_root`), through the app.js beside
     /// it, and draws its own surfaces on a device of the page's own, which canvases show
@@ -190,11 +190,7 @@ impl Root {
     /// anything else (a malformed one) is linked too, and fails with what app.js says of it.
     pub async fn load(path: &str, holds: Holds) -> Result<Self, String> {
         let url = absolute(&holds.host.shipped.url(path)?)?;
-        let bytes = fetched(&url).await?;
-        let module: WebAssembly::Module = JsFuture::from(WebAssembly::compile(&bytes))
-            .await
-            .map_err(|error| format!("{url} is not a valid module: {}", describe(&error)))?
-            .unchecked_into();
+        let (module, bytes) = compiled(&url).await?;
         if !pure(&module) {
             let app_js = web_sys::Url::new_with_base("app.js", &url)
                 .map_err(|error| format!("{url} names no app.js: {}", describe(&error)))?
@@ -1518,8 +1514,8 @@ fn pure(module: &WebAssembly::Module) -> bool {
     })
 }
 
-/// What `url` holds, as an ArrayBuffer.
-async fn fetched(url: &str) -> Result<JsValue, String> {
+/// The answer to a fetch of `url`.
+async fn answered(url: &str) -> Result<web_sys::Response, String> {
     let window = web_sys::window().ok_or("the root runs only on a page")?;
     let fetched = JsFuture::from(window.fetch_with_str(url))
         .await
@@ -1528,12 +1524,34 @@ async fn fetched(url: &str) -> Result<JsValue, String> {
     if !response.ok() {
         return Err(format!("{url} could not be fetched: {}", response.status()));
     }
+    Ok(response)
+}
+
+/// What `url` holds, as an ArrayBuffer.
+async fn fetched(url: &str) -> Result<JsValue, String> {
+    let unread = |error| format!("{url} could not be read: {}", describe(&error));
+    let bytes = answered(url).await?.array_buffer().map_err(unread)?;
+    JsFuture::from(bytes).await.map_err(unread)
+}
+
+/// The module at `url`, compiled as it streams, and its bytes, as an ArrayBuffer.
+async fn compiled(url: &str) -> Result<(WebAssembly::Module, JsValue), String> {
+    let response = answered(url).await?;
     let bytes = response
-        .array_buffer()
+        .clone()
+        .and_then(|copy| copy.array_buffer())
         .map_err(|error| format!("{url} could not be read: {}", describe(&error)))?;
-    JsFuture::from(bytes)
-        .await
-        .map_err(|error| format!("{url} could not be read: {}", describe(&error)))
+    let compiling = WebAssembly::compile_streaming(&js_sys::Promise::resolve(
+        response.unchecked_ref::<JsValue>(),
+    ));
+    // Both read at once: a copy read after the other would hold it all until then.
+    let read = JsFuture::from(js_sys::Promise::all(&js_sys::Array::of2(
+        &bytes, &compiling,
+    )))
+    .await
+    .map_err(|error| format!("{url} is not a valid module: {}", describe(&error)))?;
+    let read: js_sys::Array = read.unchecked_into();
+    Ok((read.get(1).unchecked_into(), read.get(0)))
 }
 
 /// `url` made absolute against the page's base address, as `fetch` resolves it.
