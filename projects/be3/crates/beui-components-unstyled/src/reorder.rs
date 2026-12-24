@@ -229,10 +229,15 @@ where
         let near = closest(slots)
             .with_distance(state.parting.spacing())
             .following(direction);
-        match far {
-            Some(far) => near.when_far(far),
-            None => near,
-        }
+        // A row that stays in this list does so wherever it is carried.
+        let Some(far) = far else {
+            return near;
+        };
+        let (area, board) = (state.area, Rc::downgrade(&drag_board()));
+        near.when_far(far).open_where(move |point| {
+            let board = board.upgrade();
+            board.is_none_or(|board| !board.over_another_list(area, point))
+        })
     })
 }
 
@@ -397,6 +402,7 @@ where
     let visited = create_signal(false);
     let announcement = create_signal(String::new());
     let area = NodeRef::new();
+    drag_board().add_list(area);
     // The list's state, once built: the site's places and drops read it, which only a carry
     // asks for, after the list is built.
     let built = StoredCell::new(None::<Stored<State<K, P>>>);
