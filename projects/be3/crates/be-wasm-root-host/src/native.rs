@@ -851,6 +851,7 @@ impl Root {
                 self.frame_in_rounds(&*pacer, request)
             });
         }
+        let clock_stopped = request.clock_stopped;
         self.begin_frame(request, deadline)?;
         self.waited = Duration::ZERO;
         loop {
@@ -860,13 +861,35 @@ impl Root {
                 // Pending: wait until what the root waits on has something for it.
                 Progress::Pending { until } => {
                     let waiting = Instant::now();
-                    self.bell.wait(since, until);
+                    if !(clock_stopped && self.hear_held(since, until)) {
+                        self.bell.wait(since, until);
+                    }
                     self.waited += waiting.elapsed();
                 }
                 // Natively the frame thread is the root's alone: it never yields.
                 Progress::Yielded => {}
             }
         }
+    }
+
+    /// With the host's clock stopped, a frame that waits for what an instance serving the root
+    /// between its passes answers (the block stack opening an editor) hears it once every
+    /// instance finished its steps, however fast each ran: whether there is something for the
+    /// root to go on with, else nothing it runs has anything more for it by itself. `since` is the
+    /// root's bell before it was stepped last.
+    fn hear_held(&mut self, since: u64, until: Instant) -> bool {
+        self.finish_app_steps(until.saturating_duration_since(Instant::now()));
+        // What came of those steps for the root is taken in first.
+        self.bell.rung() != since || self.pass_starts(true)
+    }
+
+    /// Takes in what the instances serving the root between its passes sent, and, while `hold`,
+    /// has what they send from now on wait (`Server::pass_starts`). Whether there was any.
+    fn pass_starts(&mut self, hold: bool) -> bool {
+        let core = &mut self.core;
+        let answered = core.sandbox.pass_starts(hold, &mut core.connection);
+        core.unstepped |= answered;
+        answered
     }
 
     /// Asks the root for a frame for `request` without waiting for it: `poll_frame` draws it. As
@@ -879,14 +902,11 @@ impl Root {
         let clock_stopped = request.clock_stopped;
         self.core.begin(request, deadline)?;
         // With the clock stopped, what an instance that serves the root between its passes sent
-        // before this one is taken in as it starts, and what it sends during the pass waits for
-        // the next (`Server::pass_starts`), as be-host served the root between passes: so an
-        // answer of such an instance's never reaches an app part way through its frame, by how
-        // fast it ran.
-        let core = &mut self.core;
-        core.unstepped |= core
-            .sandbox
-            .pass_starts(clock_stopped, &mut core.connection);
+        // before this one is taken in as it starts, and what it sends during the pass waits for the
+        // next, or for the frame to wait for it (`hear_held`), as be-host served the root between
+        // passes: so an answer of such an instance's never reaches an app part way through its
+        // frame, by how fast it ran.
+        self.pass_starts(clock_stopped);
         Ok(())
     }
 
