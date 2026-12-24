@@ -103,7 +103,7 @@ changes.
 
 **Saving.** `DockingSnapshot` has no serialized form of its own. To save one, use be-sdk-beui's
 `SavedDockLayout::of(snapshot)`, which is the app protocol's `DockLayout`. Saved: the tree, the
-order tabs were shown, history, homes and unlocked places, bars (with what `DockLayout` cannot
+order tabs were shown, history, unlocked places, bars (with what `DockLayout` cannot
 say of them, `SavedBarPlace`: a pane of a dock joined below and the bar's slot) and compact
 sizes. Not saved: a
 switch in progress, fullscreen, window snaps, hidden windows and dock dialogs.
@@ -324,9 +324,12 @@ A group is a tab holding a dock tree of its own (`Entry::Group`); the tree tidie
 change (a one-tab group becomes the tab). A pinned group is never tidied away and admits only its
 own tabs.
 
-A `locked` pane makes an area, and every tab declared in it lives there (`DockState::home`). While
-locked, a tab at home moves and splits freely inside the area but cannot leave or float; tabs from
-elsewhere are kept out. Locks belong to places, not tabs. A drop the state refuses
+A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
+tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or
+float, and nothing from elsewhere comes in. Unlocked, a tab lands where it is dropped, and is held
+there once that locks. The innermost locked part around a tab decides (`DockState::lock_of`). What a
+tab belongs to is what declares it, wherever it lies: one moved out of a joined dock closes with that
+dock, and one closed and declared again opens in the pane it is declared in. A drop the state refuses
 (`DockState::admits`, `admits_leaf`) is no place: nothing opens there, and a release there
 does nothing and the tab glides back to its bar; check `admits` first when a drop test does nothing.
 

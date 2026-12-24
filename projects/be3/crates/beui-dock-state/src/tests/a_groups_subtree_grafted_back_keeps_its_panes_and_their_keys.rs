@@ -39,10 +39,7 @@ fn a_groups_subtree_grafted_back_keeps_its_panes_and_their_keys() {
     );
     let free = leaf_of(&subtree, 1);
     assert_eq!(subtree.pane_key(free), Some("free"));
-    assert_eq!(
-        subtree.home(TabId::new(0)),
-        Some(DockHome::Area("locked".to_owned()))
-    );
+    assert_eq!(subtree.area_of(leaf_of(&subtree, 0)), Some("locked"));
 
     subtree.drop_tab(
         TabId::new(2),
@@ -67,10 +64,5 @@ fn a_groups_subtree_grafted_back_keeps_its_panes_and_their_keys() {
     );
     assert_eq!(state.pane_key(leaf_of(&state, 11)), Some("x/free"));
     assert_eq!(state.area_of(leaf_of(&state, 10)), Some("x/locked"));
-    assert_eq!(
-        state.home(TabId::new(10)),
-        Some(DockHome::Area("x/locked".to_owned()))
-    );
-    assert_eq!(state.home(TabId::new(12)), Some(DockHome::Group(group)));
     assert!(state.contains(TabId::new(1)));
 }

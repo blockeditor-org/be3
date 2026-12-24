@@ -29,7 +29,6 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
         DockHold::Hosted(DockHosted {
             layout: DockLayout {
                 tree: delivered.tree.clone(),
-                homes: Vec::new(),
                 bars,
                 outside: Vec::new(),
                 unlocked: Vec::new(),
