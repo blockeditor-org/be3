@@ -10,13 +10,18 @@ const STEP: f32 = 32.0;
 const STEPS: usize = 8;
 
 /// Where a window of `size` opens in `work`: down a cascade, at its first step none of `taken` is
-/// at, and no larger than what is left of `work` from there. The cascade starts nearer the corner
-/// where that spares the window's size, and stays in the first half of `work`.
+/// at. The cascade starts nearer the corner where that spares the window's size, and has only the
+/// steps that do. One that fits at none goes down the first half of `work`, no larger than what is
+/// left of it from there.
 fn cascaded(size: Vec2, work: Rect, taken: &[Pos2]) -> Rect {
     let free = work.size() - size;
     let start = vec2(free.x.clamp(0.0, ORIGIN), free.y.clamp(0.0, ORIGIN));
-    let half = work.size() * 0.5 - start;
-    let steps = (half.x.min(half.y).max(0.0) / STEP) as usize + 1;
+    let fits = free.x >= 0.0 && free.y >= 0.0;
+    let room = match fits {
+        true => free - start,
+        false => work.size() * 0.5 - start,
+    };
+    let steps = (room.x.min(room.y).max(0.0) / STEP) as usize + 1;
     let steps = steps.min(STEPS);
     let at = |step: usize| work.min + start + Vec2::splat(step as f32 * STEP);
     let open = (0..steps).find(|step| {

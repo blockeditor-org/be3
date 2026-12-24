@@ -1,4 +1,4 @@
-mod manager;
+pub(super) mod manager;
 mod opening;
 mod snap;
 mod switch;

@@ -1595,6 +1595,7 @@ impl Children {
         spawning: &Spawning,
         now: Duration,
     ) {
+        windows::watch(&spawning.wake);
         let mut docks = std::mem::take(&mut self.docks);
         POOL.with_borrow_mut(|pool| pool.settled.clear());
         let mut live = HashSet::default();
@@ -1665,7 +1666,8 @@ impl Children {
 
     /// Hands what each program window in a body of the root's dock asked of its window to the dock.
     fn hand_asks(&mut self, embedding: &Embedding) {
-        for (window, ask) in windows::take_asks() {
+        let placed = |window| self.surface_of(window_layer(window)).is_some();
+        for (window, ask) in windows::take_asks(placed) {
             let layer = window_layer(window);
             let Some(body) = self.docked_window(layer) else {
                 continue;
@@ -1866,7 +1868,7 @@ impl Children {
                             shows: None,
                             window: Some(ShownWindow {
                                 id: window.0,
-                                state: windows::state(window.0, &settling.spawning.wake),
+                                state: windows::state(window.0),
                             }),
                             shown_in: None,
                             active: takes_input(placement.mode),

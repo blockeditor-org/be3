@@ -49,6 +49,7 @@ mod children_stack_in_the_order_they_were_placed_whatever_they_show;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
+mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
 
 /// A block child placed at `rect` in its placer's view, `mode`, under it.
 fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
