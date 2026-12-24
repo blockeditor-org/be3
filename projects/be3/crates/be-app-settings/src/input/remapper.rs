@@ -112,7 +112,7 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                 description="The app that changes keys, buttons and wheel turns in a Linux session."
                 locked={read_only}
                 id={"input.remapper".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}

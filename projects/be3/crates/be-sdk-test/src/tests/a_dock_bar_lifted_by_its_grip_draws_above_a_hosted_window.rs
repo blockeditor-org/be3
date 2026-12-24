@@ -33,7 +33,7 @@ impl BeuiRoot for LiftedRoot {
                         id=9u64
                         placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                     >
-                        <DockBarSurface @test_id={"bar"}>||
+                        <DockBarSurface label="Tools" @test_id={"bar"}>||
                             <DockBarGrip />
                             <Button label="Bar" />
                         </DockBarSurface>

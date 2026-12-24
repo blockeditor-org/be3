@@ -75,38 +75,40 @@ pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) ->
                 <ListItem grow=1.0>
                     <Text style=TextStyle::CAPTION>"Moves"</Text>
                 </ListItem>
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRON_FIRST
-                    label="First move"
-                    disabled={at_start}
-                    @test_id={"game.history.first"}
-                    on_click={move || steps.first()}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRON_LEFT
-                    label="Previous move"
-                    disabled={at_start}
-                    @test_id={"game.history.previous"}
-                    on_click={move || steps.previous()}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRON_RIGHT
-                    label="Next move"
-                    disabled={at_end}
-                    @test_id={"game.history.next"}
-                    on_click={move || steps.next()}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRON_LAST
-                    label="Latest move"
-                    disabled={at_end}
-                    @test_id={"game.history.last"}
-                    on_click={move || steps.last()}
-                />
+                <Toolbar label="Moves">||
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRON_FIRST
+                        label="First move"
+                        disabled={at_start}
+                        @test_id={"game.history.first"}
+                        on_click={move || steps.first()}
+                    />
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRON_LEFT
+                        label="Previous move"
+                        disabled={at_start}
+                        @test_id={"game.history.previous"}
+                        on_click={move || steps.previous()}
+                    />
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRON_RIGHT
+                        label="Next move"
+                        disabled={at_end}
+                        @test_id={"game.history.next"}
+                        on_click={move || steps.next()}
+                    />
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRON_LAST
+                        label="Latest move"
+                        disabled={at_end}
+                        @test_id={"game.history.last"}
+                        on_click={move || steps.last()}
+                    />
+                </Toolbar>
             </List>
             <List direction=Direction::Horizontal spacing=Space::Xs2>
                 <ListItem length=NUMBER_WIDTH>

@@ -185,7 +185,7 @@ fn PdfToolbar(controls: Controls) -> NodeId {
         fit,
     } = controls;
     view! {
-        <DockBarSurface spacing=Space::Md @test_id={"pdf.toolbar"}>||
+        <DockBarSurface label="Pages" spacing=Space::Md @test_id={"pdf.toolbar"}>||
             <Frame @test_id={"pdf.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>

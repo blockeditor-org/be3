@@ -28,7 +28,7 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                 description="How long the session can go without input before every screen goes dark."
                 locked={read_only}
                 id={"display.screen-off".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
@@ -54,7 +54,7 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                 separated=true
                 locked={read_only}
                 id={"display.lock-after".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}

@@ -1,6 +1,5 @@
 use crate::actions::{Action, MenuNode, Pin, tidy_menu};
-use crate::labelled_node;
-use accesskit::Role;
+use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
@@ -8,14 +7,26 @@ use beui_view::types::Direction;
 /// A line of controls that the arrow keys along it, Home and End move the focus through.
 #[component]
 pub fn Toolbar(
-    /// What its tools are for, where a page has more than one.
+    /// What its tools are for. One with no name says nothing of itself to assistive technology,
+    /// for a line of one or two buttons that are what is beside them.
     #[prop(default = String::new())]
     label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
     children: NodeId,
 ) -> NodeId {
     arrow_focus(component_node(), direction);
-    component_accessibility(labelled_node(Role::Toolbar, None, label));
+    let label = create_memo(move || label.get());
+    component_accessibility(create_memo(move || {
+        let label = label.get();
+        match label.is_empty() {
+            true => Node::new(Role::GenericContainer),
+            false => {
+                let mut node = Node::new(Role::Toolbar);
+                node.set_label(label);
+                node
+            }
+        }
+    }));
     children
 }
 

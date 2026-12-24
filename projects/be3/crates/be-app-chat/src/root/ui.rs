@@ -844,15 +844,17 @@ pub fn Chat(editor: Editor) -> NodeId {
                         </List>
                     </Show>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Button
-                            label="Attach a block"
-                            glyph=ICON_PAPERCLIP
-                            icon_only=true
-                            disabled={editing}
-                            @node_ref={&attach_button}
-                            @test_id={"chat.attach"}
-                            on_click={move || attach(editor, chat, me, composer, attach_button)}
-                        />
+                        <Toolbar>||
+                            <Button
+                                label="Attach a block"
+                                glyph=ICON_PAPERCLIP
+                                icon_only=true
+                                disabled={editing}
+                                @node_ref={&attach_button}
+                                @test_id={"chat.attach"}
+                                on_click={move || attach(editor, chat, me, composer, attach_button)}
+                            />
+                        </Toolbar>
                         <ListItem grow=1.0>
                             <TextInput
                                 value={composer.draft}
@@ -1409,7 +1411,7 @@ fn MessageRow(
                                 >
                                     "Not sent"
                                 </Text>
-                                <Toolbar spacing=Space::Xs>||
+                                <Toolbar label="Unsent message" spacing=Space::Xs>||
                                     <Button
                                         label="Send again"
                                         @test_id={format!("chat.message.{key}.retry")}
@@ -1443,7 +1445,7 @@ fn MessageRow(
                         </List>
                     </ListItem>
                     <Show value={move || actionable.get() || own_actions.get()}>
-                        <Toolbar>||
+                        <Toolbar label="Message">||
                             <Show value={actionable}>
                                 <Button
                                     label="Reply"
@@ -1561,7 +1563,7 @@ fn MessageRow(
                     </List>
                 </Show>
                 <Show value={picking}>
-                    <Toolbar>||
+                    <Toolbar label="Reactions">||
                         <ForEach value={picks} view={picker} />
                     </Toolbar>
                 </Show>

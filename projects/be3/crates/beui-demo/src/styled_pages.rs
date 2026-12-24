@@ -778,6 +778,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Buttons" code={vec![ButtonRoles::SOURCE]}>
                 <ButtonRoles />
             </Sample>
+            <Sample title="A button in its places" code={vec![ButtonPlaces::SOURCE]}>
+                <ButtonPlaces />
+            </Sample>
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
@@ -880,6 +883,45 @@ fn ButtonRoles() -> NodeId {
             </List>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
         </List>
+    }
+}
+
+/// The same button on its own, in a toolbar, in a row and in a setting.
+#[sample]
+#[component]
+fn ButtonPlaces() -> NodeId {
+    let opened = create_signal(0);
+    let open = move || opened.update(|opened| *opened += 1);
+    let count = create_memo(move || format!("Opened {} times", opened.get()));
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <List spacing=SECTION_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                    <Toolbar>||
+                        <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                        <Button
+                            label="Open"
+                            glyph=ICON_PLAY
+                            role=ButtonRole::Primary
+                            on_click={open}
+                        />
+                    </Toolbar>
+                </List>
+                <ListRow on_click={|| {}}>||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <ListItem grow=1.0>
+                            <Text>"In a row"</Text>
+                        </ListItem>
+                        <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                    </List>
+                </ListRow>
+                <SettingsRow label="In a setting" compact=true>||
+                    <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                </SettingsRow>
+                <Text style=TextStyle::CAPTION>{count}</Text>
+            </List>
+        </Frame>
     }
 }
 
@@ -5691,7 +5733,7 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
         name => format!("bars.{name}.grip"),
     };
     view! {
-        <DockBarSurface @test_id={format!("bars.{name}")}>||
+        <DockBarSurface label="Tools" @test_id={format!("bars.{name}")}>||
             <Frame @test_id={grip}>
                 <DockBarGrip />
             </Frame>

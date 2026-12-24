@@ -352,13 +352,15 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_LEFT
-                    label="Back to all points"
-                    @test_id={"map.point.back"}
-                    on_click={move || state.select(None)}
-                />
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        glyph=ICON_ARROW_LEFT
+                        label="Back to all points"
+                        @test_id={"map.point.back"}
+                        on_click={move || state.select(None)}
+                    />
+                </Toolbar>
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>

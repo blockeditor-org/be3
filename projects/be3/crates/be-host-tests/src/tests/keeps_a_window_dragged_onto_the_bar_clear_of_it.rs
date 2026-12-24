@@ -33,6 +33,11 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     let (chip_x, chip_y) = (chip.0 + chip.2 / 2.0, chip.1 + chip.3 / 2.0);
     let bar = innermost(&mut host, chip_x, chip_y);
     let window = innermost(&mut host, x, y);
+    assert_ne!(
+        surface(&bar),
+        surface(&window),
+        "the bar and the window are surfaces of their own"
+    );
     host.run(&["down", &grip]);
     for step in 1..=4 {
         let step = step as f32 / 4.0;
@@ -84,5 +89,7 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
 
 /// The surface a `hit` line names: what follows its place and size.
 fn surface(line: &str) -> &str {
-    line.find("Screen").map_or("", |at| &line[at..])
+    line.splitn(6, ' ')
+        .nth(5)
+        .unwrap_or_else(|| panic!("a press lands on a surface: {line:?}"))
 }

@@ -28,7 +28,7 @@ impl BeuiRoot for PoppedRoot {
                             origin: pos2(200.0, 150.0),
                         }}
                     >
-                        <DockBarSurface>||
+                        <DockBarSurface label="Tools">||
                             <DockBarGrip />
                             <Button label="Bar" />
                         </DockBarSurface>

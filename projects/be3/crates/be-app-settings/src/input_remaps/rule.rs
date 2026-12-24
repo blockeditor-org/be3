@@ -542,7 +542,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                         </Show>
                     </List>
                 </Disclosure>
-                <Toolbar spacing=CONTROL_SPACING>||
+                <Toolbar label="Remap" spacing=CONTROL_SPACING>||
                     <Button
                         label="Duplicate"
                         glyph={Some(ICON_COPY)}

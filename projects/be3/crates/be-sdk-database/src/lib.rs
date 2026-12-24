@@ -121,15 +121,19 @@ fn DatabaseValueRow(
                     <Text style=TextStyle::CAPTION>{heading}</Text>
                 </Show>
                 <Spacer />
-                <Show value={set}>
-                    <Button
-                        icon_only=true
-                        glyph=ICON_X
-                        label="Clear"
-                        @test_id={format!("{id}.clear")}
-                        on_click={clear}
-                    />
-                </Show>
+                <Show value={set}>|| {
+                    let id = id.clone(); view! {
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph=ICON_X
+                                label="Clear"
+                                @test_id={format!("{id}.clear")}
+                                on_click={clear}
+                            />
+                        </Toolbar>
+                    }
+                }</Show>
             </List>
             <DatabaseValueControl
                 field={field}
@@ -688,14 +692,16 @@ fn LinksValue(
                         <ListItem grow=1.0>
                             <Text overflow=Overflow::Ellipsis>{label}</Text>
                         </ListItem>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Remove link"
-                            disabled={disabled}
-                            @test_id={remove_id}
-                            on_click={remove}
-                        />
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph=ICON_X
+                                label="Remove link"
+                                disabled={disabled}
+                                @test_id={remove_id}
+                                on_click={remove}
+                            />
+                        </Toolbar>
                     </List>
                 }
             }</ForEach>

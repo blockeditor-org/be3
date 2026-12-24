@@ -237,7 +237,7 @@ fn FieldRow(
                 </Interactive>
                 <Spacer />
                 <Interactive capture_presses=true>
-                    <Toolbar spacing=ROW_SPACING>||
+                    <Toolbar label="Field" spacing=ROW_SPACING>||
                         <Button
                             icon_only=true
                             glyph=ICON_ARROW_UP
@@ -605,7 +605,7 @@ fn EnumOptionRow(
         })
     });
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
+        <Toolbar label="Option" spacing=ROW_SPACING wrap=true>||
             <Button
                 label="Icon"
                 disabled={read_only}
@@ -663,33 +663,31 @@ fn EnumOptionRow(
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.default")}
             />
-            <Toolbar>||
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_UP
-                    label="Move up"
-                    disabled={read_only}
-                    @test_id={format!("database-schema.enum.{id}.{option_id}.up")}
-                    on_click={move || mover(-1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_DOWN
-                    label="Move down"
-                    disabled={read_only}
-                    @test_id={format!("database-schema.enum.{id}.{option_id}.down")}
-                    on_click={move || mover(1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_TRASH
-                    label="Delete option"
-                    disabled={read_only}
-                    @test_id={format!("database-schema.enum.{id}.{option_id}.delete")}
-                    on_click={remove}
-                />
-            </Toolbar>
-        </List>
+            <Button
+                icon_only=true
+                glyph=ICON_ARROW_UP
+                label="Move up"
+                disabled={read_only}
+                @test_id={format!("database-schema.enum.{id}.{option_id}.up")}
+                on_click={move || mover(-1)}
+            />
+            <Button
+                icon_only=true
+                glyph=ICON_ARROW_DOWN
+                label="Move down"
+                disabled={read_only}
+                @test_id={format!("database-schema.enum.{id}.{option_id}.down")}
+                on_click={move || mover(1)}
+            />
+            <Button
+                icon_only=true
+                glyph=ICON_TRASH
+                label="Delete option"
+                disabled={read_only}
+                @test_id={format!("database-schema.enum.{id}.{option_id}.delete")}
+                on_click={remove}
+            />
+        </Toolbar>
     }
 }
 

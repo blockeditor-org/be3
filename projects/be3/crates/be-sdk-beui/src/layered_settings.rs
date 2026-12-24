@@ -485,7 +485,7 @@ pub fn LayeredSettingsRow(
     #[prop(default = false)] locked: Prop<bool>,
     #[prop(default = false)] overridden: Prop<bool>,
     id: String,
-    children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     let SettingHandle {
         source,
@@ -561,8 +561,7 @@ pub fn LayeredSettingsRow(
             note={note}
             menu_test_id={format!("{id}.menu")}
             menu={menu}
-        >|| {
             children
-        }</SettingsRow>
+        />
     }
 }

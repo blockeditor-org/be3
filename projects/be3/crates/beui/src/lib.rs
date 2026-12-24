@@ -16,7 +16,9 @@ pub mod canvas;
 pub mod styled {
     pub use beui_components_styled::*;
 
-    // Hides the shades of a control's states, which only beui's own crates draw.
+    // Hides the shades of a control's states, which only beui's own crates draw, and the places
+    // that decide how a button looks, which only what holds controls says.
+    mod place {}
     mod state_shade {}
 }
 

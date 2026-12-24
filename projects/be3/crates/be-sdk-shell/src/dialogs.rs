@@ -1041,7 +1041,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                         <Button label={access_label} disabled=true on_click={|| {}} />
                     </Show>
                     <Show value={manageable}>
-                        <Toolbar>||
+                        <Toolbar label="Member">||
                             <Show value=offers>
                                 <Button
                                     icon_only=true
