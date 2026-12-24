@@ -612,6 +612,7 @@ impl TextAreaState {
         wrap_width: f32,
         color: Color,
         geometry: DocumentGeometry,
+        pixels_per_point: f32,
         square: f32,
         mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
     ) -> Option<Vec<ProseLine<L>>> {
@@ -622,6 +623,7 @@ impl TextAreaState {
         }
         let options = RowOptions {
             body_size: font_size,
+            pixels_per_point,
             mask: false,
             single_line: false,
             prose: Some(prose),

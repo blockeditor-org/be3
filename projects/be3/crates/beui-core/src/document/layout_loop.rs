@@ -160,15 +160,19 @@ impl Document {
                 continue;
             };
             let transform = rects.transform(held.given.space);
+            let window = self.window_of(boundary);
+            let at_window = ctx.window_painter(window);
             let state = PainterState {
                 origin: transform.offset,
                 scale: transform.scale,
                 space_clip: rects.space_clip(held.given.space),
+                raster: at_window.state().raster,
+                pixels_per_point: at_window.state().pixels_per_point,
                 ..held.given
             };
             let painter = Painter::resumed(ctx.clone(), state);
             self.layout_parent = self.arena.parent(boundary);
-            let viewport = self.window_viewport(self.window_of(boundary));
+            let viewport = self.window_viewport(window);
             let held = self.swap_window_viewport(viewport);
             layout::lay_out_again(self, &painter, boundary, placed.rect, rects);
             self.swap_window_viewport(held);

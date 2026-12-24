@@ -286,7 +286,7 @@ impl Element for EmbedNode {
 impl Document {
     pub(crate) fn raster_of(&self, node: NodeId) -> f32 {
         self.context().map_or(1.0, |ctx| {
-            ctx.window_pixels_per_point(self.window_of(node)) / ctx.pixels_per_point()
+            ctx.window_pixels_per_point(self.window_of(node)) / self.pixels_per_point()
         })
     }
 

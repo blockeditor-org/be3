@@ -4,8 +4,13 @@ use beui_types::{FontId, TextLayout};
 pub(crate) use beui_core::painter::Painter;
 pub(crate) use beui_text_layout::Galley as TextBlock;
 
-pub(crate) fn lay_out_text(text: &str, font: FontId, layout: TextLayout) -> Option<TextBlock> {
-    try_with_document(|document| document.layout_text(text, font, layout)).flatten()
+pub(crate) fn lay_out_text(
+    text: &str,
+    font: FontId,
+    layout: TextLayout,
+    scale: f32,
+) -> Option<TextBlock> {
+    try_with_document(|document| document.layout_text(text, font, layout, scale)).flatten()
 }
 
 pub(crate) fn lay_out(

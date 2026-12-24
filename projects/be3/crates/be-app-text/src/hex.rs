@@ -326,7 +326,7 @@ fn key(state: State, press: KeyPress) -> bool {
     true
 }
 
-fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2) -> Page {
+fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: f32) -> Page {
     let bytes = state.text.bytes();
     let len = bytes.len();
     let rows = len.div_ceil(BYTES_PER_ROW).max(1);
@@ -343,7 +343,7 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2) -> Page
         color: theme.background,
     }];
     let push_text = |origin: Pos2, string: &str, color: Color32| {
-        lay_out_text(string, font, TextLayout::DEFAULT).map(|block| PageShape::Text {
+        lay_out_text(string, font, TextLayout::DEFAULT, scale).map(|block| PageShape::Text {
             origin,
             block,
             color,
@@ -473,8 +473,8 @@ pub(crate) fn HexView(state: State) -> NodeId {
     let scale = pixels_per_point();
     let theme = use_theme();
     let geometry = create_memo(move || {
-        scale.track();
-        let char_width = lay_out_text("0", FontId::monospace(TEXT_SIZE), TextLayout::DEFAULT)
+        let font = FontId::monospace(TEXT_SIZE);
+        let char_width = lay_out_text("0", font, TextLayout::DEFAULT, scale.get())
             .map_or(TEXT_SIZE * 0.6, |block| block.size().x)
             .max(1.0);
         HexGeometry::new(char_width)
@@ -501,6 +501,7 @@ pub(crate) fn HexView(state: State) -> NodeId {
             &theme.get().resolve(),
             &geometry.get(),
             content_size.get(),
+            scale.get(),
         )
     });
     let draw = move || drawn.get().draw();

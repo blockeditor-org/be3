@@ -646,7 +646,8 @@ impl<A: Program + 'static> Stepped<A> {
                     open.placement = placement.clone();
                 }
             }
-            WindowReport::Rastered { .. }
+            WindowReport::Scaled { .. }
+            | WindowReport::Rastered { .. }
             | WindowReport::Moved { .. }
             | WindowReport::Focused { .. } => {}
             WindowReport::Closed(window) => {

@@ -120,6 +120,7 @@ impl WindowReport {
         match self {
             Self::Resized { window, .. }
             | Self::Placed { window, .. }
+            | Self::Scaled { window, .. }
             | Self::Rastered { window, .. }
             | Self::Moved { window, .. }
             | Self::Focused { window, .. } => *window,

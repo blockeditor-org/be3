@@ -144,7 +144,7 @@ struct ModuleRunner {
     runner: Runner,
     views: Views,
     windows: HashMap<ViewRef, WindowId>,
-    sized: HashMap<WindowId, (Vec2, f32)>,
+    sized: HashMap<WindowId, Laid>,
     origins: HashMap<WindowId, Pos2>,
     described: Vec<(ViewRef, u64)>,
     /// Every window's actions as the document last published them, at which of the context's
@@ -218,6 +218,14 @@ impl ViewRunner for ModuleRunner {
     fn take_output(&mut self) -> Option<FrameOutput> {
         self.runner.take_output()
     }
+}
+
+/// How large a view's window is, and the pixels per point it is laid out and drawn at.
+#[derive(Clone, Copy, PartialEq)]
+struct Laid {
+    size: Vec2,
+    scale: f32,
+    raster: f32,
 }
 
 impl ModuleRunner {
@@ -311,15 +319,23 @@ impl ModuleRunner {
                     true => region.raster,
                     false => region.scale_factor,
                 };
-                let sized = (region.rect.size() * ratio, raster / ratio);
+                let sized = Laid {
+                    size: region.rect.size() * ratio,
+                    scale: region.scale_factor / ratio,
+                    raster: raster / ratio,
+                };
                 if self.sized.insert(window, sized) != Some(sized) {
                     self.runner.push(Incoming::Window(WindowReport::Resized {
                         window,
-                        size: sized.0,
+                        size: sized.size,
+                    }));
+                    self.runner.push(Incoming::Window(WindowReport::Scaled {
+                        window,
+                        pixels_per_point: sized.scale,
                     }));
                     self.runner.push(Incoming::Window(WindowReport::Rastered {
                         window,
-                        pixels_per_point: sized.1,
+                        pixels_per_point: sized.raster,
                     }));
                 }
                 if let Some(origin) = region.origin {

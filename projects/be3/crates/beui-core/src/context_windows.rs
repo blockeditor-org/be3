@@ -19,7 +19,8 @@ use be_lib_window_system::window::{Appearance, WindowState};
 pub(crate) struct KnownWindow {
     pub(crate) size: Option<Vec2>,
     pub(crate) placement: Option<HostPlacement>,
-    pub(crate) pixels_per_point: Option<f32>,
+    pub(crate) scale: Option<f32>,
+    pub(crate) raster: Option<f32>,
     pub(crate) origin: Option<Pos2>,
 }
 
@@ -207,11 +208,18 @@ impl WindowsState {
                 let known = &mut windows.entry(*window).or_default().placement;
                 known.replace(placement.clone()).as_ref() != Some(placement)
             }
+            WindowReport::Scaled {
+                window,
+                pixels_per_point,
+            } => {
+                let known = &mut windows.entry(*window).or_default().scale;
+                known.replace(*pixels_per_point) != Some(*pixels_per_point)
+            }
             WindowReport::Rastered {
                 window,
                 pixels_per_point,
             } => {
-                let known = &mut windows.entry(*window).or_default().pixels_per_point;
+                let known = &mut windows.entry(*window).or_default().raster;
                 known.replace(*pixels_per_point) != Some(*pixels_per_point)
             }
             WindowReport::Moved { window, origin } => {
@@ -259,13 +267,25 @@ impl WindowsState {
             .and_then(|known| known.origin)
     }
 
-    /// The density the platform reports `window` drawn at, when it reported a usable one.
-    pub(crate) fn known_pixels_per_point(&self, window: WindowId) -> Option<f32> {
-        self.known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.pixels_per_point)
-            .filter(|scale| *scale > 0.0 && scale.is_finite())
+    /// The pixels per point the platform reports `window` to be laid out at, when it reported
+    /// usable ones.
+    pub(crate) fn known_scale(&self, window: WindowId) -> Option<f32> {
+        self.known_density(window, |known| known.scale)
+    }
+
+    /// The pixels per point the platform reports `window` drawn at where it is not what it is
+    /// laid out at, when it reported usable ones.
+    pub(crate) fn known_raster(&self, window: WindowId) -> Option<f32> {
+        self.known_density(window, |known| known.raster)
+    }
+
+    fn known_density(
+        &self,
+        window: WindowId,
+        of: impl Fn(&KnownWindow) -> Option<f32>,
+    ) -> Option<f32> {
+        let known = self.known.borrow();
+        of(known.get(&window)?).filter(|density| *density > 0.0 && density.is_finite())
     }
 
     pub(crate) fn dismiss(&self, id: u64) {

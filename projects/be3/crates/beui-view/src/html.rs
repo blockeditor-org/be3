@@ -19,7 +19,17 @@ pub(crate) mod offset;
 pub(crate) mod overlay;
 pub(crate) mod painter {
     pub(crate) use beui_core_html::drawing::Painter;
-    pub(crate) use beui_core_html::text_block::{TextBlock, lay_out_text};
+    pub(crate) use beui_core_html::text_block::TextBlock;
+
+    /// The browser lays text out in CSS pixels, whatever a display's scale.
+    pub(crate) fn lay_out_text(
+        text: &str,
+        font: beui_types::FontId,
+        layout: beui_types::TextLayout,
+        _scale: f32,
+    ) -> Option<TextBlock> {
+        beui_core_html::text_block::lay_out_text(text, font, layout)
+    }
 
     pub(crate) fn lay_out(
         _painter: &Painter,

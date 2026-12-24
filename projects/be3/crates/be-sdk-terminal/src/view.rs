@@ -60,8 +60,8 @@ impl Table {
     }
 }
 
-fn cell() -> Option<Vec2> {
-    let block = lay_out_text("M", TEXT.font(), TextLayout::DEFAULT)?;
+fn cell(scale: f32) -> Option<Vec2> {
+    let block = lay_out_text("M", TEXT.font(), TextLayout::DEFAULT, scale)?;
     let cell = Vec2::new(block.lines().first()?.rect.max.x, block.size().y);
     (cell.x > 0.0 && cell.y > 0.0).then_some(cell)
 }
@@ -126,11 +126,17 @@ pub fn TerminalView(
     let spill = Rc::new(Cell::new(0.0_f32));
     let padding = PADDING.px();
     let size = create_signal(Vec2::ZERO);
-    let measured = create_memo(move || cell().unwrap_or(Vec2::new(7.0, 15.0)));
+    let scale = pixels_per_point();
+    let fonts = use_font_changes();
+    let cell = create_memo(move || {
+        fonts.track();
+        cell(scale.get())
+    });
+    let measured = create_memo(move || cell.get().unwrap_or(Vec2::new(7.0, 15.0)));
     create_effect(move || {
         let size = size.get();
         let inset = 2.0 * padding;
-        let Some(cell) = cell() else {
+        let Some(cell) = cell.get() else {
             return;
         };
         let fit = Fit {

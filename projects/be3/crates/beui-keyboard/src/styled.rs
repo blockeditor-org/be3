@@ -252,10 +252,12 @@ fn Label(handle: KeyCapHandle, slot: Slot, locked: Memo<bool>, align: Align2) ->
 #[component]
 fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
     let group = create_signal(0usize);
+    let scale = pixels_per_point();
     let shown = create_memo(move || {
+        let scale = scale.get();
         emojis_in(group.get())
             .into_iter()
-            .filter(|emoji| drawn(emoji))
+            .filter(|emoji| drawn(emoji, scale))
             .collect::<Vec<_>>()
     });
     let groups: Vec<usize> = (0..EMOJI_GROUPS.len()).collect();
@@ -309,11 +311,12 @@ fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
     }
 }
 
-fn drawn(text: &str) -> bool {
+fn drawn(text: &str, scale: f32) -> bool {
     lay_out_text(
         text,
         beui_view::types::FontId::proportional(TextSize::Xl.px()),
         beui_view::types::TextLayout::DEFAULT,
+        scale,
     )
     .is_none_or(|block| block.has_every_glyph())
 }

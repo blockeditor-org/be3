@@ -3,11 +3,10 @@ use std::ops::Range;
 use beui_text_editor_core::{SynHlColorScope, SynHlStyle, TableLine, TableRow};
 use beui_view::types::FontId;
 use beui_view::types::GapWidth;
-use beui_view::types::TextLayout;
 
-use beui_view::measure::lay_out_text;
-
-use super::{Builder, Lettering, RowInputs, SpanKind, TextTone, next_character, style_font};
+use super::{
+    Builder, Lettering, RowInputs, RowOptions, SpanKind, TextTone, next_character, style_font,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CellAlign {
@@ -104,18 +103,21 @@ fn trimmed(bytes: &[u8], range: &Range<usize>) -> Range<usize> {
     start..(range.end - trail).max(start)
 }
 
-pub(super) fn text_width(text: &str, font: FontId) -> f32 {
+pub(super) fn text_width(options: &RowOptions, text: &str, font: FontId) -> f32 {
     let probe = format!("{text}|");
-    let with = lay_out_text(&probe, font, TextLayout::DEFAULT).map_or(0.0, |line| line.size().x);
-    let bar = lay_out_text("|", font, TextLayout::DEFAULT).map_or(0.0, |line| line.size().x);
-    (with - bar).max(0.0)
+    let width = |text| {
+        options
+            .lay_out(text, font)
+            .map_or(0.0, |line| line.size().x)
+    };
+    (width(&probe) - width("|")).max(0.0)
 }
 
 /// The width of `text` laid out unseen in `UNSEEN_SIZE`, measured over many copies, since a
 /// laid-out size is rounded up to a whole pixel and one copy would round to nothing.
-pub(super) fn unseen_width(text: &str, font: FontId) -> f32 {
+pub(super) fn unseen_width(options: &RowOptions, text: &str, font: FontId) -> f32 {
     const COPIES: usize = 16;
-    text_width(&text.repeat(COPIES), font) / COPIES as f32
+    text_width(options, &text.repeat(COPIES), font) / COPIES as f32
 }
 
 fn delimiter_font(inputs: &RowInputs) -> FontId {
@@ -124,7 +126,9 @@ fn delimiter_font(inputs: &RowInputs) -> FontId {
 }
 
 pub(super) fn delimiter_height(inputs: &RowInputs) -> f32 {
-    lay_out_text("", delimiter_font(inputs), TextLayout::DEFAULT)
+    inputs
+        .options
+        .lay_out("", delimiter_font(inputs))
         .map_or(0.0, |line| line.line_height())
 }
 
@@ -165,6 +169,7 @@ fn width_of(inputs: &RowInputs, row: TableRow, range: Range<usize>) -> f32 {
         .into_iter()
         .map(|(range, style)| {
             text_width(
+                &inputs.options,
                 &String::from_utf8_lossy(&bytes[range]),
                 font_of(inputs, row, style),
             )
@@ -229,7 +234,7 @@ impl Builder<'_> {
                 },
                 ..base
             };
-            width += text_width(&text, shown.font);
+            width += text_width(&self.inputs.options, &text, shown.font);
             self.push(&text, range, true, shown, SpanKind::Text);
             self.leaf(style);
         }
@@ -256,7 +261,10 @@ impl Builder<'_> {
         let spaces = content.start..content.start + lead;
         let text = String::from_utf8_lossy(&bytes[spaces.clone()]).into_owned();
         self.push(&text, spaces.clone(), true, body, SpanKind::Text);
-        (spaces.end, text_width(&text, body.font))
+        (
+            spaces.end,
+            text_width(&self.inputs.options, &text, body.font),
+        )
     }
 
     /// A table row's cells, laid out from `origin` across the row (past a quote's gutter), so
@@ -273,8 +281,12 @@ impl Builder<'_> {
         let bytes = &inputs.snapshot.bytes;
         let padding = inputs.options.geometry.cell_padding * inputs.options.scale();
         let symbol = SynHlStyle::plain(SynHlColorScope::MarkdownSymbol);
-        let pipe = text_width("|", font_of(inputs, table.row, symbol));
-        let body_pipe = text_width("|", font_of(inputs, TableRow::Body, symbol));
+        let pipe = text_width(&inputs.options, "|", font_of(inputs, table.row, symbol));
+        let body_pipe = text_width(
+            &inputs.options,
+            "|",
+            font_of(inputs, TableRow::Body, symbol),
+        );
         let parsed = cells(bytes, content.clone());
         let count = columns.widths.len().max(parsed.cells.len());
         let mut edges = Vec::with_capacity(count + 1);

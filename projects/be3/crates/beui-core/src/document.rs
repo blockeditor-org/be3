@@ -1099,7 +1099,8 @@ impl Document {
             self.measurements.forget(id);
             return None;
         }
-        self.measurements.size(id, available)
+        let scale = self.laid_out_at();
+        self.measurements.size(id, scale, available)
     }
 
     pub(crate) fn note_offer_dependent(&mut self) {
@@ -1126,15 +1127,17 @@ impl Document {
             return;
         }
         self.arena.clear_stale(id);
+        let scale = self.laid_out_at();
         self.measurements
-            .keep_size(id, available, size, offer_dependent);
+            .keep_size(id, scale, available, size, offer_dependent);
     }
 
     pub(crate) fn measured_baseline(&self, id: NodeId, available: Vec2) -> Option<Option<f32>> {
         if self.arena.stale(id) {
             return None;
         }
-        self.measurements.baseline(id, available)
+        self.measurements
+            .baseline(id, self.laid_out_at(), available)
     }
 
     pub(crate) fn remember_baseline(
@@ -1147,21 +1150,24 @@ impl Document {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
-        self.measurements.keep_baseline(id, available, baseline);
+        let scale = self.laid_out_at();
+        self.measurements
+            .keep_baseline(id, scale, available, baseline);
     }
 
     pub(crate) fn measured_min_width(&self, id: NodeId) -> Option<f32> {
         if self.arena.stale(id) {
             return None;
         }
-        self.measurements.min_width(id)
+        self.measurements.min_width(id, self.laid_out_at())
     }
 
     pub(crate) fn remember_min_width(&mut self, id: NodeId, width: f32, watermark: u64) {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
-        self.measurements.keep_min_width(id, width);
+        let scale = self.laid_out_at();
+        self.measurements.keep_min_width(id, scale, width);
     }
 
     pub(crate) fn measured_least_length(
@@ -1173,7 +1179,8 @@ impl Document {
         if self.arena.stale(id) {
             return None;
         }
-        self.measurements.least_length(id, direction, cross)
+        self.measurements
+            .least_length(id, self.laid_out_at(), direction, cross)
     }
 
     pub(crate) fn remember_least_length(
@@ -1187,8 +1194,9 @@ impl Document {
         if self.arena.layout_revision != watermark || self.arena.stale(id) {
             return;
         }
+        let scale = self.laid_out_at();
         self.measurements
-            .keep_least_length(id, direction, cross, least);
+            .keep_least_length(id, scale, direction, cross, least);
     }
 
     pub(crate) fn note_least_length(&self, reused: bool) {
@@ -1637,13 +1645,24 @@ impl Document {
         self.viewport.as_ref().map_or(1.0, |(_, _, scale)| *scale)
     }
 
-    pub fn layout_text(&self, text: &str, font: FontId, layout: TextLayout) -> Option<Galley> {
-        let (ctx, _, _) = self.viewport.as_ref()?;
-        Some(ctx.painter().layout_text(text, font, layout))
+    /// Lays `text` out for a window laid out at `scale` pixels per point.
+    pub fn layout_text(
+        &self,
+        text: &str,
+        font: FontId,
+        layout: TextLayout,
+        scale: f32,
+    ) -> Option<Galley> {
+        Some(self.context()?.layout_at(text, font, layout, scale))
+    }
+
+    /// The pixels per point of the window being laid out or drawn, else the document's.
+    fn laid_out_at(&self) -> f32 {
+        self.context().map_or(1.0, Context::pixels_per_point)
     }
 
     pub(crate) fn pixel_grid(&self) -> PixelGrid {
-        PixelGrid::new(self.pixels_per_point())
+        PixelGrid::new(self.laid_out_at())
     }
 
     pub fn measure_node(&mut self, ctx: &Context, node: NodeId, available: Vec2) -> Option<Vec2> {

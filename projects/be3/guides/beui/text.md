@@ -41,8 +41,8 @@ Each stop of a paragraph that needs breaking is classified once (`Builder::class
 
 Two scales, like pinch-zoom and Ctrl+/- in a browser:
 
-- **Layout scale** (`Context::pixels_per_point`, platform scale times zoom): text is laid out and everything snaps to the pixel grid at this scale, and galleys are cached by it. Changing it lays the document out again.
-- **Raster** (`PainterState::raster`): how much finer a subtree is drawn (a hosted window's scale, a zoomed canvas's `Zoom::raster`). Only painting reads it: under a raster other than 1, glyphs are rasterised unhinted at the scaled size at their laid-out positions, so a zoomed canvas is sharp without relayout. The browser's backend ignores it.
+- **Layout scale** (`Context::pixels_per_point`, platform scale times zoom): text is laid out and everything snaps to the pixel grid at this scale, and galleys are cached by it. Changing it lays the document out again. A window whose platform reports a scale of its own (`WindowReport::Scaled`: it is on another display) is laid out at that one, which applies while the window is measured, placed and painted (`Context::window_painter`); what was measured keeps the scale it was measured at, so a node taken to another window is measured again there. A component reads its window's with `pixels_per_point()`, and gives it to `lay_out_text`.
+- **Raster** (`PainterState::raster`): how much finer a subtree is drawn than it is laid out (a hosted window's `WindowReport::Rastered`, as Space reports for a panel seen close up, a zoomed canvas's `Zoom::raster`). Only painting reads it: under a raster other than 1, glyphs are rasterised unhinted at the scaled size at their laid-out positions, so a zoomed canvas is sharp without relayout. The browser's backend ignores it.
 
 ## Styled text
 

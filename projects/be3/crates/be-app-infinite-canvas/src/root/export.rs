@@ -617,6 +617,7 @@ fn written(
         inner.width(),
         ink.into(),
         document_geometry(),
+        core_painter(painter).ctx().pixels_per_point(),
         square,
         |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),
     ) else {

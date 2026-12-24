@@ -278,7 +278,10 @@ impl Root {
                                 window.output.size = *size;
                             }
                         }
-                        WindowReport::Rastered {
+                        WindowReport::Scaled {
+                            pixels_per_point, ..
+                        }
+                        | WindowReport::Rastered {
                             pixels_per_point, ..
                         } => {
                             if let Some(window) = windows.iter_mut().find(|to| to.output.id == id) {

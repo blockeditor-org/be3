@@ -537,6 +537,13 @@ impl Document {
                         .is_some_and(|focused| self.window_of(focused) == *window);
                     self.relayout_window(*window);
                 }
+                WindowReport::Scaled { window, .. } => {
+                    rastered = true;
+                    if let Some(root) = self.root.filter(|_| node.is_none()) {
+                        self.arena.invalidate_node(root);
+                    }
+                    self.relayout_window(*window);
+                }
                 WindowReport::Rastered { .. } => {
                     rastered = true;
                     if let Some(shown) = node.map(NodeId::from).or(self.root) {

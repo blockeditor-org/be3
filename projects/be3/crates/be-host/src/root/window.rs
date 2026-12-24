@@ -847,7 +847,10 @@ fn OpenedWindow(opened: Opened) -> NodeId {
     let on_report = Callback::new(move |report: WindowReport| {
         match &report {
             WindowReport::Resized { size: shown, .. } => size.set(*shown),
-            WindowReport::Rastered {
+            WindowReport::Scaled {
+                pixels_per_point, ..
+            }
+            | WindowReport::Rastered {
                 pixels_per_point, ..
             } => scale.set(Some(*pixels_per_point)),
             _ => {}
@@ -859,7 +862,10 @@ fn OpenedWindow(opened: Opened) -> NodeId {
     let on_display = matches!(placement, WindowPlacement::Host(_));
     let hosted = create_memo(move || opens.get() || (on_display && places.get()));
     let real = create_memo(move || Some(if hosted.get() { shown } else { WindowId::MAIN }));
-    let window = WindowHandle::new(shown, create_memo(move || size.get()), hosted, real);
+    // It only draws what the root laid out, so nothing in it asks what it is laid out at.
+    let pixels_per_point = create_memo(|| None);
+    let sized = create_memo(move || size.get());
+    let window = WindowHandle::new(shown, sized, pixels_per_point, hosted, real);
     handle.set(Some(window));
     let content = move || {
         provide_window(window);
@@ -930,6 +936,12 @@ fn in_root(report: WindowReport, window: WindowId) -> WindowReport {
     match report {
         WindowReport::Resized { size, .. } => WindowReport::Resized { window, size },
         WindowReport::Placed { placement, .. } => WindowReport::Placed { window, placement },
+        WindowReport::Scaled {
+            pixels_per_point, ..
+        } => WindowReport::Scaled {
+            window,
+            pixels_per_point,
+        },
         WindowReport::Rastered {
             pixels_per_point, ..
         } => WindowReport::Rastered {
