@@ -1,6 +1,6 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 
-use super::{DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId, TabId};
+use super::{DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId};
 
 /// The ids of a state's parts by those of the one it follows, each given once.
 struct Ids {
@@ -40,11 +40,11 @@ impl Ids {
     }
 }
 
-fn splits(node: &Node) -> Vec<(SplitId, Option<&str>)> {
+fn splits(node: &Node) -> Vec<(SplitId, &str)> {
     match node {
         Node::Leaf(_) => Vec::new(),
         Node::Split(split) => {
-            let mut found = vec![(split.id, split.key.as_deref())];
+            let mut found = vec![(split.id, split.key.as_str())];
             found.extend(splits(&split.first));
             found.extend(splits(&split.second));
             found
@@ -91,64 +91,42 @@ impl DockState {
         self
     }
 
-    /// Which of `held`'s parts each of this state's is: the one of its key, or else the one one
-    /// of its tabs was in.
+    /// Which of `held`'s parts each of this state's is: the one of its key.
     fn ids_in(&self, held: &DockState) -> Ids {
         let mut ids = Ids {
             held: HashMap::default(),
             given: HashSet::default(),
             after: held.next,
         };
-        let was = |tabs: &[TabId]| tabs.iter().find_map(|tab| held.find(*tab));
         ids.same(self.main().0, Some(held.main().0));
         let keyed: HashMap<&str, SurfaceId> = (held.surfaces.iter())
-            .filter_map(|was| Some((was.key.as_deref()?, was.id)))
+            .map(|was| (was.key.as_str(), was.id))
             .collect();
         for window in self.surfaces.iter().skip(1) {
-            let keyed = window
-                .key
-                .as_deref()
-                .and_then(|key| keyed.get(key).copied());
-            let tabs = self.surface_tabs(window.id);
-            let same = keyed.or(was(&tabs).map(|at| at.surface));
-            ids.same(window.id.0, same.map(|id| id.0));
+            let keyed = keyed.get(window.key.as_str()).copied();
+            ids.same(window.id.0, keyed.map(|id| id.0));
         }
-        let mut keyed = HashMap::<&str, GroupId>::default();
-        let mut leading = HashMap::<TabId, GroupId>::default();
-        for was in &held.groups {
-            match (was.key.as_deref(), held.group_tabs(was.id).first()) {
-                (Some(key), _) => _ = keyed.insert(key, was.id),
-                (None, Some(first)) => _ = leading.insert(*first, was.id),
-                (None, None) => {}
-            }
-        }
+        let keyed: HashMap<&str, GroupId> = (held.groups.iter())
+            .map(|was| (was.key.as_str(), was.id))
+            .collect();
         for group in &self.groups {
-            let same = match group.key.as_deref() {
-                Some(key) => keyed.get(key),
-                None => (self.group_tabs(group.id).first()).and_then(|first| leading.get(first)),
-            };
+            let same = keyed.get(group.key.as_str());
             ids.same(group.id.0, same.map(|was| was.0));
         }
         let keyed: HashMap<&str, LeafId> = held
             .panes()
             .into_iter()
-            .filter_map(|pane| Some((pane.key.as_deref()?, pane.id)))
+            .map(|pane| (pane.key.as_str(), pane.id))
             .collect();
         for pane in self.panes() {
-            let same = match pane.key.as_deref() {
-                Some(key) => keyed.get(key).copied(),
-                None => pane.entries.iter().find_map(|entry| match entry {
-                    Entry::Tab(tab) => held.find(*tab).map(|at| at.leaf),
-                    Entry::Group(_) => None,
-                }),
-            };
+            let same = keyed.get(pane.key.as_str());
             ids.same(pane.id.0, same.map(|leaf| leaf.0));
         }
         let keyed: HashMap<&str, SplitId> = (held.roots().flat_map(splits))
-            .filter_map(|(id, key)| Some((key?, id)))
+            .map(|(id, key)| (key, id))
             .collect();
         for (split, key) in self.roots().flat_map(splits) {
-            let same = key.and_then(|key| keyed.get(key));
+            let same = keyed.get(key);
             ids.same(split.0, same.map(|id| id.0));
         }
         ids
