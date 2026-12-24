@@ -1121,6 +1121,8 @@ impl SavedDockLayout {
         for place in &self.bars {
             place.apply(&mut spec);
         }
+        // The tab shown last had the focus.
+        spec.focus = self.recent.first().copied().map(TabId::new);
         let mut state = DockState::from_spec(&spec);
         state.keep_visits(
             self.recent.iter().copied().map(TabId::new).collect(),
