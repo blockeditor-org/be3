@@ -150,7 +150,7 @@ does) and `unpick` stops showing an entry, which then leaves `windows-watch`.
 **Shown and hidden.** The host keeps no shown state: whether an entry shows is the dock's. A new
 window's tab opens shown. A hidden dock window (`DockHostLayout::hide_window`) places no body for
 its tabs, so `UnshownWindows` (placed by both shells beside `WorkspaceDialogs`) keeps every listed
-window the dock does not place (`DockingLayout::window_place`) placed with `ChildMode::Hidden`. It
+window the dock does not place (`DockingLayout::is_shown`) placed with `ChildMode::Hidden`. It
 takes no room and draws nothing, the host suspends it (Linux) or stops capturing it (Windows), but
 its status keeps arriving, so a hidden window's raise can show it again. The first status heard is
 taken as it stands, so a restarted shell does not replay old raises or bells.
