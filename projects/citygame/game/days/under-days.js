@@ -31,6 +31,7 @@ function roundsBelow(c, until, now, go, stay) {
 const nameOfBack = n => `${/^(Switch|Pump|Fan|Clean|Quiet|Tool|Reading)/.test(n.name) || n.trade ? 'the ' : ''}${n.trade ? n.trade.toLowerCase() + ' shop' : n.name.toLowerCase()} on ${n.street}`;
 /** A shift that goes round the rooms of one chain (city/backs.js): a while in the first, then out to one or two of the others and back, as often as there is time for. */
 function roundsOf(c, until, now, go, stay) {
+  if (c.job.s.back?.K.act) return millShift(c, until, now, go, stay);
   const s = c.job.s, v = WALK * c.sp, L = s.pl.slots.filter(q => q.k === 'gauge' && q.round === s.round && q.n >= 0), left = () => until - now(), far = (a, b) => between(a, b) / v * 1.15 + 6; let k = c.id + (c.gauges || 0), at2 = c.segs[c.segs.length - 1].s || s;
   while (L.length && left() > 60) {
     if (at2 !== s) { if (far(at2, s) + 40 > left() || !go(s, 5, 'at work')) break; at2 = s; } stay(20 + c.r() * 30, 'at work');

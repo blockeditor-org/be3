@@ -4,7 +4,7 @@ const swing9 = (t, w, a = 1) => a * Math.sin(t * w), beat = (t, len) => { const 
 /** One hand, or both, with something in them. */
 const hold9 = (c, k, u, v, y, what, o) => { handTo(c, k, u, v, y, o); if (what) give(c, what, k); }, pair9 = (c, u, v, y, w, what, o = {}) => { handTo(c, 0, u - w, v, y, o); armTo(1, tall(c), u + w, v, y, o.twist ?? .3); if (what) give(c, what, 2); };
 const CHORE = {
-  wipe: (c, t, b) => { const u = -.05 + swing9(t, 2.6, .24), v = b.d + .2 + swing9(t, 5.2, .06); hold9(c, 0, u, v, b.y + .055, 'cloth'); armTo(1, tall(c), .3, b.d + .1, b.y + .04, .4); watch(c, u, v, b.y); },
+  wipe: (c, t, b) => { const u = -.05 + swing9(t, 2.6, .24), v = b.d + .2 + swing9(t, 5.2, .06); hold9(c, 0, u, v, b.y + .055, 'cloth'); armTo(1, tall(c), .26, b.d + .14, b.y + .05, .4); watch(c, u, v, b.y); },
   write: (c, t, b, o) => { const u = -.09 + swing9(t, .7, .06), v = b.d + .17, y = b.y + .05; lay(c, 'sheet', -.06, v + .06, b.y + .002, .15); hold9(c, 0, u + swing9(t, 9, .008), v + swing9(t, 11, .008), y, 'pencil', o); armTo(1, tall(c), .14, v, b.y + .03, .6); watch(c, u, v, y); },
   type: (c, t, b, o) => { const f = Math.floor(t * 7), v = Math.max(.48, b.d + .1); handTo(c, 0, -.1, v + .02 * hash1(f), b.y + .05 + .02 * hash1(f + .5), { ...o, twist: .2 }); armTo(1, tall(c), .1, v + .02 * hash1(f + .3), b.y + .05 + .02 * hash1(f + .8), .2); },
   chop: (c, t, b) => { const e = Math.abs(swing9(t, 6)), v = b.d + .2; lay(c, 'board', 0, v + .04, b.y + .002); hold9(c, 0, -.06 + beat(t, 6) * .1, v - .02, b.y + .1 + e * .06, 'knife', { twist: .15 }); armTo(1, tall(c), .13, v + .02, b.y + .06, .5); watch(c, 0, v, b.y); },
@@ -44,7 +44,7 @@ function growing(c, q, t, x, y, z, yaw) {
 }
 /** At work, at table and at ease. Returns true when the hands are busy. */
 function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
-  const act = q.act || '', sits = amp < 0, o = sits ? { sits: 1 } : {}; if (amp > -.98 && sits) return false; if (/coming|getting|ill|saying/.test(act)) return false;
+  const act = q.act || '', sits = amp < 0, o = sits ? { sits: 1 } : {}; if (USES.has(S.k)) { if (sits) return false; const b = tableAt(S); ERRAND[S.k]?.(c, c.T - q.t0, b || IDLE9, o, S); return true; } if (amp > -.98 && sits) return false; if (/coming|getting|ill|saying/.test(act)) return false;
   if (sits) {
     const b = tableAt(S); if (b === null) return false; if (does & DOES.meal || q.ev?.k === 'meal') { if (/drink/.test(act)) { CHORE.drink(c, t, b, o); return true; } if (q.ev?.k !== 'meal' && b) lay(c, 'eating', 0, b.d + .24, b.y + .002); CHORE.eat(c, t, b, o); return true; }
     if (S.k === 'desk' && act === 'at work' || act === 'at school') { if (!b) return false; if (act === 'at school' && hash1(Math.floor(t / 9) * 3.7 + c.id) < .04) return false; const n = nth(c, t, 17, 5); CHORE[act === 'at school' ? n ? 'write' : 'read' : n < 3 ? 'type' : n < 4 ? 'write' : 'drink'](c, t, b, o); return true; }
@@ -52,10 +52,9 @@ function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
     if (/relaxing|resting|at home|taking the air/.test(act)) { const n = Math.floor(hash1(c.id * 1.9 + Math.floor((c.T ?? 0) / 170)) * 9), w = ['read', 'drink', 'knit', 'game', 'read', 'letter', 'drink'][n]; if (!w || w === 'knit' && c.age < 11) return false; CHORE[w](c, t, w === 'drink' && S.k === 'sofa' ? null : b, o); return true; } return false;
   }
   if (does & DOES.off || act !== 'at work') { if (act === 'reading') { CHORE.read(c, t, null, o); return true; } if (does & DOES.meal) { CHORE.eat(c, t, null, o); return true; } return false; } const job = c.job?.t || '';
-  if (S.k === 'farm') return growing(c, q, t, x, y, z, yaw); if (S.k === 'staff' || S.k === 'make' || S.k === 'lab') { const b = tableAt(S); if (b === null) return false; const L = S.k === 'lab' ? ['test', 'write', 'test'] : tradeOf(job), n9 = L[nth(c, t, 23, L.length)], w = b && n9 === 'sweep' ? 'wipe' : n9; if (!b && !['list', 'sweep', 'paint'].includes(w)) { CHORE.list(c, t); return true; } CHORE[w](c, t, b || IDLE9, o); return true; }
+  if (S.k === 'farm') return growing(c, q, t, x, y, z, yaw); if (S.back?.K.act && S.k === 'staff') { CRAFT9[S.back.K.act](c, t, machineOf(S)); return true; } if (S.k === 'staff' || S.k === 'make' || S.k === 'lab') { const b = tableAt(S); if (b === null) return false; const L = S.k === 'lab' ? ['test', 'write', 'test'] : tradeOf(job), n9 = L[nth(c, t, 23, L.length)], w = b && n9 === 'sweep' ? 'wipe' : n9; if (!b && !['list', 'sweep', 'paint'].includes(w)) { CHORE.list(c, t); return true; } CHORE[w](c, t, b || IDLE9, o); return true; }
   if (S.k === 'stock') { CHORE.list(c, t); return true; } if (S.k === 'tend' || S.k === 'oxy' || S.k === 'gauge') { CHORE[nth(c, t, 15, 5) < 2 ? 'list' : 'valve'](c, t); return true; } if (S.k === 'nurse') { CHORE.list(c, t); return true; } if (S.k === 'teach') { CHORE.teach(c, t); return true; } return false;
 }
-/** Everything the hands do this moment, after the body has taken its stance: first what is owed to somebody else, then what is carried, then the work. */
 /** Locked doors near the player, and the card everybody holds to the reader on their way in. */
 const TAPS = [];
 function tapsIn(c, x, y, z, yaw, hold) {
@@ -65,6 +64,7 @@ function tapsIn(c, x, y, z, yaw, hold) {
     const i0 = k ? 8 : 4; for (let i = i0; i < i0 + 4; i++) OLD[i] = TARGET[i]; armTo(k, tall(c), u * r, v * r, 1.1 * (1 - .1 * (1 - r)), .2); for (let i = i0; i < i0 + 4; i++) TARGET[i] = lerp(OLD[i], TARGET[i], on); give(c, 'card', k); return true;
   } return false;
 }
+/** Everything the hands do this moment, after the body has taken its stance: first what is owed to somebody else, then what is carried, then the work. */
 function hands(c, q, S, hold, amp, t, m, does, x, y, z, yaw, near) {
   c.toolN = 0; if (amp < -1.05 || c.gift > game.time && takingFrom(c, x, y, z, yaw)) return; let taken = false; if (!S && near && TAPS.length && hold !== 'crate' && hold !== 'basket' && lapse < 9) tapsIn(c, x, y, z, yaw, hold); if (S && lapse < 9) { const o = S.o; if (o && near) { const d = dealNow(o); if (d) { if (S === o.staff && !(does & DOES.off)) { if (d.spot === o.buy) { o.show9 = d.shelf; taken = dealing(c, d, 1, x, y, z, yaw); } } else if (d.c === c && d.spot === S) taken = dealing(c, d, 0, x, y, z, yaw); } } }
   if (carrying(c, q, hold, amp, taken)) taken = true; if (!near || taken || c.baby || talk && talk.c === c || !S) return; busyWith(c, q, S, amp, t, m, does, x, y, z, yaw);
