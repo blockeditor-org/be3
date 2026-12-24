@@ -25,19 +25,19 @@ function planSites() { for (const plan of SITE_PLANS) plan(); for (const s of SI
 /** Is this place, or one of its lifts, within r metres? */
 const siteNear = (s, x, z, r) => Math.hypot(x - s.mid[0], z - s.mid[1]) < r || (s.hoists || []).some(h => { const [u, v] = toW(s.F, h.u, h.z); return Math.hypot(x - u, z - v) < r; });
 /** Each stands in the numbers of the nearest tower like a small house, so this comes after the houses. */
-function numberSites(n) { for (const s of SITES) { s.near = towerAt(s.p, ...s.gates[0]); s.no = (n.get(s.near) || 0) + 1; n.set(s.near, s.no); } }
+function numberSites(n) { for (const s of SITES) if (!s.back) { s.near = towerAt(s.p, ...s.gates[0]); s.no = (n.get(s.near) || 0) + 1; n.set(s.near, s.no); } }
 const adrP = s => adr(s.near) + '-' + s.no;
 function buildSites(p, make) {
   const keep = [G, R, RN, SPOTS, FR]; for (const s of SITES) if (s.p === p) {
     const c0 = C.length; SPOTS = s.nodes ? s.spots = [] : PLAT[p].spots; RN = rng(8100 + SITES.indexOf(s) * 13); const parts = s.parts || [{ at: toL(s.F, ...s.mid), build: s.build }], nearest = a => { const d = q => Math.hypot((a[1] + a[3]) / 2 - q.at[0], (a[2] + a[4]) / 2 - q.at[1]); return parts.reduce((o, q) => d(q) < d(o) ? q : o); };
-    if (s.air) roomsOf(s); for (const q of parts) { G = DETAIL.reset(); R = 0; at(s.F.x, 0, s.F.z, s.F.a / HPI, () => piece(s.name, () => { if (s.parts) carveSite(s, a => nearest(a) === q); q.build(); })); make(...toW(s.F, ...q.at), q.deep && 60); } s.cols = s.low9 = C.slice(c0); if (s.nodes) { (PLAT[p].spots.seats ??= []).push(...(s.spots.seats || [])); (PLAT[p].spots.goods ??= []).push(...(s.spots.goods || [])); }
+    if (s.air) roomsOf(s); for (const q of parts) { G = DETAIL.reset(); R = 0; at(s.F.x, 0, s.F.z, s.F.a / HPI, () => piece(s.name, () => { if (s.parts) carveSite(s, q.has || (a => nearest(a) === q)); q.build(); })); make(...toW(s.F, ...q.at), q.deep && 60); } s.cols = s.low9 = C.slice(c0); if (s.nodes) { (PLAT[p].spots.seats ??= []).push(...(s.spots.seats || [])); (PLAT[p].spots.goods ??= []).push(...(s.spots.goods || [])); }
   } [G, R, RN, SPOTS, FR] = keep;
 }
 /** On the street plan of a platform: what is walled in, and where feet need room. */
 function sitesOn(g) { for (const s of SITES) if (s.p === g.p && !g.u) for (const P of s.shut || []) g.poly(P, k => { g.B[k] |= SOLID | TALL_ | AIR; }); }
 /** The gates of a place on one street: a deck, or whatever level the ground has there. */
 const gatesOn = (s, u) => s.gates.filter(g => u ? Math.abs(g[2] - u.h) < .1 : Math.abs(g[2] - deckH(g[0], g[1])) < .1);
-const siteGoals = (p, u) => SITES.filter(s => s.p === p).flatMap(s => gatesOn(s, u).map(g => [...g, 1.3]));
+const siteGoals = (p, u) => SITES.filter(s => s.p === p).flatMap(s => [...gatesOn(s, u), ...(s.fronts || []).filter(g => Math.abs(g[2] - (u ? u.h : 0)) < .1)].map(g => [...g, 1.3]));
 /** Is there a gate here, so that the railing of the deck has to leave a gap? */
 const siteGate = (u, x, z) => SITES.some(s => s.p === u.p && gatesOn(s, u).some(g => sdSeg(g, [s.F.x, s.F.z], x, z) < 1.05 && Math.hypot(g[0] - x, g[1] - z) < 2));
 function siteLanes(g) { for (const s of SITES) if (s.p === g.p) { if (!g.u) for (const q of s.free || []) g.disc(...q, LANE); for (const q of gatesOn(s, g.u)) g.disc(q[0], q[1], 1.2, LANE); } if (!g.u) for (const s of SITES) if (s.p === g.p) for (const T of s.trails || []) g.paths.push(T); }
@@ -46,7 +46,7 @@ function siteSigns(w, i, add) { for (const s of SITES) { const G9 = s.p === w.p 
 /** Name and address side by side at (x, y, z) of the current frame. */
 function siteBoard(s, x, y, z, r, h = .34) { at(x, y, z, r, () => { const o = { bg: s.bg, em: 1.4 }, a = s.near.dist.ch + ' ' + adrP(s), k = h * .74, w = signW(s.name, h, o), v = chipW(a, k, distBg(s.near.dist)), X = -(w + v + .06) / 2; box(X - .05, -h / 2 - .05, -.05, -X + .05, h / 2 + .05, .012, 0x23282e, 11); sign(s.name, X + w / 2, 0, .02, h, o); chip(a, X + w + .06 + v / 2, 0, .02, k, distBg(s.near.dist)); }); }
 /** On the maps: the outline in its colour, and the name where a district is shown large. */
-function mapSites(m, o) { const { x, p } = m; for (const s of SITES) if (s.p === p) { const [u, v] = m.at(...s.mid); x.fillStyle = s.bg; x.globalAlpha = .75; for (const P of [s.ground, ...(s.dug ? s.air.map(a => sitePoly(s.F, ...a.slice(1, 5))) : [])]) { x.beginPath(); for (const q of P) x.lineTo(...m.at(...q)); x.closePath(); x.fill(); } x.globalAlpha = 1; if (o.wide || !m.inside(...s.mid, 30)) continue; font(x, 700, 21); const w = x.measureText(s.name).width + 18; x.fillStyle = s.bg; x.beginPath(); x.roundRect(u - w / 2, v - 15, w, 30, 7); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(s.name, u, v + 7); x.textAlign = 'left'; } }
+function mapSites(m, o) { const { x, p } = m; for (const s of SITES) if (s.p === p && !s.back) { const [u, v] = m.at(...s.mid); x.fillStyle = s.bg; x.globalAlpha = .75; for (const P of [s.ground, ...(s.dug ? s.air.map(a => sitePoly(s.F, ...a.slice(1, 5))) : [])]) { x.beginPath(); for (const q of P) x.lineTo(...m.at(...q)); x.closePath(); x.fill(); } x.globalAlpha = 1; if (o.wide || !m.inside(...s.mid, 30)) continue; font(x, 700, 21); const w = x.measureText(s.name).width + 18; x.fillStyle = s.bg; x.beginPath(); x.roundRect(u - w / 2, v - 15, w, 30, 7); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(s.name, u, v + 7); x.textAlign = 'left'; } }
 /** The place that holds this spot, for what people say about where they are. */
 const siteAt = s => s.pl.site || SITES.find(q => q.p === s.pl.p && q.ground && Math.abs(s.x - q.mid[0]) + Math.abs(s.z - q.mid[1]) <= q.reach && s.y > q.y0 - .5 && s.y < q.y1 && inPoly(q.ground, s.x, s.z));
 // ---------- rooms of their own

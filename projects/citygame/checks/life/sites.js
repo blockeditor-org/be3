@@ -1,7 +1,7 @@
 // The public places of city/sites.js: people come to every one of them, every spot in it can be reached, somebody stands behind
 // every counter, and one can get from each gate to any other without leaving the place, on foot or in its lifts.
 census(); for (const p of PS) buildNet(p); seatSlots(); populate();
-for (const s of SITES) {
+for (const s of SITES) if (!s.back) {
   const slots = PLACES.filter(q => q.p === s.p).flatMap(q => q.slots).filter(q => q.pl.out && siteAt(q) === s), lost = slots.filter(q => q.n < 0), acts = {};
   for (const c of PEOPLE) for (const q of c.segs) if (!q.a && q.s.pl.out && siteAt(q.s) === s) acts[q.act] = (acts[q.act] || 0) + 1;
   ok(`${s.name}: everything in it can be reached`, slots.length > 5 && !lost.length, `${slots.length} spots; ${lost.slice(0, 5).map(q => `${q.k} ${q.x.toFixed(1)},${q.y.toFixed(1)},${q.z.toFixed(1)}`)}`);
