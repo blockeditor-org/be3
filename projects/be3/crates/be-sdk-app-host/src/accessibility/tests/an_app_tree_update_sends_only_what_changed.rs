@@ -56,8 +56,8 @@ fn an_app_tree_update_sends_only_what_changed() {
     let grafted = graft.grafted(placing(Some("Tasks"), vec2(0.0, 10.0)), false, false);
     assert_eq!(
         grafted.nodes.len(),
-        4,
-        "a tree that changed shape is sent whole"
+        2,
+        "the node added, and the one that lists it"
     );
 
     graft
