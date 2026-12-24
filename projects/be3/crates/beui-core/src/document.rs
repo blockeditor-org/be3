@@ -517,9 +517,8 @@ impl Document {
     fn run_requested_actions(&self, ctx: &Context) {
         let live = self.actions.live_hooks();
         let path = self.focus_ancestry();
-        let hosts = self.window_hosts();
         for hook in live {
-            hook(ctx, &path, &hosts);
+            hook(ctx, &path);
         }
     }
 

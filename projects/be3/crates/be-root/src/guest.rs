@@ -662,7 +662,6 @@ impl Root {
     }
 
     /// Whether its host draws (`host.draws`), so its own surfaces do and the apps it spawns.
-    /// What spawns one before its first frame asks here first.
     async fn asked_draws(&self) -> bool {
         if let Some(draws) = self.draws.get() {
             return draws;
@@ -671,11 +670,6 @@ impl Root {
         let draws = host::draws().await.unwrap_or(true);
         self.draws.set(Some(draws));
         draws
-    }
-
-    /// `asked_draws`, once it was asked: at its first frame at the latest (`own`).
-    fn draws(&self) -> bool {
-        self.draws.get().unwrap_or(true)
     }
 
     /// Draws its own surfaces in `preferences`: each draws
@@ -2702,7 +2696,8 @@ impl frames::exports::Guest for Root {
                 root.stop_app(&app, crash);
             }
             root.settle_apps();
-            root.settle_session(time);
+            let draws = root.asked_draws().await;
+            root.settle_session(time, draws);
             root.settle_backdrop();
             let own = root
                 .own

@@ -261,9 +261,11 @@ impl Action {
             .is_none_or(beui_view::actions_host::in_key_view)
     }
 
-    fn belongs(&self, window: Option<WindowId>, host: &dyn Fn(WindowId) -> WindowId) -> bool {
+    /// Whether an action asked for in `window` may be this one: one in no window answers in
+    /// every one.
+    fn answers_in(&self, window: Option<WindowId>) -> bool {
         match (self.window(), window) {
-            (Some(own), Some(window)) => host(own) == window,
+            (Some(own), Some(asked)) => beui_view::actions_host::in_one_view(own, asked),
             _ => true,
         }
     }
@@ -590,25 +592,18 @@ impl Registry {
         &self,
         requests: &[(Option<WindowId>, String)],
         focus_path: &[NodeId],
-        hosts: &[(WindowId, WindowId)],
     ) -> Vec<String> {
         let live = self.actions(focus_path);
         let all = self.all();
-        let host = |own: WindowId| host_of(hosts, own);
-        let hosted = |action: &Action| action.window().map(host);
         let mut ran = Vec::new();
         for (window, requested) in requests {
-            let window = *window;
+            let asked = |action: &&Action| action.id() == requested && action.answers_in(*window);
             let found = live
                 .iter()
                 .chain(all.iter())
-                .filter(|action| action.id() == requested)
-                .find(|action| window.is_none() || hosted(action) == window)
-                .or_else(|| {
-                    live.iter()
-                        .chain(all.iter())
-                        .find(|action| action.id() == requested && action.belongs(window, &host))
-                });
+                .filter(asked)
+                // Asked for in a window, one of its view's own before one in no window.
+                .min_by_key(|action| window.is_some() && action.window().is_none());
             if let Some(action) = found {
                 untrack(|| action.run());
                 ran.push(requested.clone());
@@ -736,10 +731,8 @@ fn install(registry: &Registry) {
     }
     let weak = Rc::downgrade(&registry.0);
     let run: Rc<RunRequested> = Rc::new(
-        move |requests: &[(Option<WindowId>, String)],
-              path: &[NodeId],
-              hosts: &[(WindowId, WindowId)]| match weak.upgrade() {
-            Some(registry) => Registry(registry).run_requested(requests, path, hosts),
+        move |requests: &[(Option<WindowId>, String)], path: &[NodeId]| match weak.upgrade() {
+            Some(registry) => Registry(registry).run_requested(requests, path),
             None => Vec::new(),
         },
     );

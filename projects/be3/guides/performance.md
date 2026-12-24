@@ -43,9 +43,11 @@ while working on it.
 - It does not measure GPU drawing, frame pacing, TLS setup, bandwidth, a large organization, a
   warm relaunch, or two devices editing at once.
 
-The suite's `app-gestures` (`host-bench gestures`) does what a person does in a small and a large
+The suite's `app-gestures` (`host-bench gestures [LATENCY]`, milliseconds there
+and back, 30 unless given) does what a person does in a small and a large
 block of each kind, and around them: opening, typing, scrolling, dragging, undo, menus, resizing,
-starting again. It imports one file of them all (`documents.rs`) and does each gesture twice, so
+starting again. It imports one file of them all (`documents.rs`; `host-bench documents FILE ITEMS`
+writes it, to import by hand) and does each gesture twice, so
 `first` is with cold code and `again` with warm. For each it reports when what shows first changed
 (`answered`, and after how many frames), when what was asked for was on screen (`shown`), when the
 host settled, and the longest step of any app (`longest-app-step`, in CPU time). `drive frames`
