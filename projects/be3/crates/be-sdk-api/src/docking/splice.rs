@@ -1,8 +1,8 @@
 use super::{DockEntry, DockFloating, DockNode, DockNodes};
 use crate::{
     ChildId, DecodeError, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration, DockGroup,
-    DockHome, DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockTab, DockTabPath, DockTree,
+    DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockTab, DockTabPath, DockTree,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
@@ -130,13 +130,6 @@ impl Mapping<'_> {
         }
     }
 
-    fn home(&self, home: &DockHome) -> Option<DockHome> {
-        Some(DockHome {
-            tab: (self.tab)(&home.tab)?,
-            place: self.place(&home.place),
-        })
-    }
-
     fn layout(&self, nodes: &DockNodes, layout: &DockLayout) -> DockLayout {
         DockLayout {
             tree: DockTree::flatten(
@@ -147,11 +140,6 @@ impl Mapping<'_> {
                     .as_ref()
                     .and_then(|focus| (self.tab)(focus)),
             ),
-            homes: layout
-                .homes
-                .iter()
-                .filter_map(|home| self.home(home))
-                .collect(),
             bars: layout
                 .bars
                 .iter()
@@ -554,7 +542,6 @@ impl DockHosted {
         DockHosted {
             layout: DockLayout {
                 tree: DockTree::flatten(&DockNodes::default(), None),
-                homes: Vec::new(),
                 bars,
                 outside: Vec::new(),
                 unlocked: Vec::new(),

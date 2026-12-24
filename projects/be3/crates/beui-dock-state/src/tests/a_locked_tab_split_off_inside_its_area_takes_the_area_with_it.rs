@@ -44,8 +44,9 @@ fn a_locked_tab_split_off_inside_its_area_takes_the_area_with_it() {
         state.is_nested(leaf_of(&state, 10)),
         "tabs of the area group with each other"
     );
-    assert!(
-        state.at_home(TabId::new(10)),
+    assert_eq!(
+        state.area_of(leaf_of(&state, 10)),
+        Some("editors"),
         "a group in the area is in it"
     );
     assert!(!state.admits(

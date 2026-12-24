@@ -1,5 +1,4 @@
 use super::*;
-use crate::{DockSpecHome, DockSpecPlace};
 
 fn deck(stage: Vec<DockSpecEntry>) -> DockSpec {
     let mut pane = pane_spec("joined:2/stage");
@@ -42,20 +41,6 @@ fn a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane() {
     }];
     let mut state = DockState::from_spec(&DockSpec {
         focus: Some(TabId::new(11)),
-        homes: vec![
-            DockSpecHome {
-                tab: TabId::new(1),
-                place: DockSpecPlace::Area("files".to_owned()),
-            },
-            DockSpecHome {
-                tab: TabId::new(11),
-                place: DockSpecPlace::Group("joined:2".to_owned()),
-            },
-            DockSpecHome {
-                tab: TabId::new(10),
-                place: DockSpecPlace::Area("joined:2/filmstrip".to_owned()),
-            },
-        ],
         ..first.clone()
     });
     state.mark_seeded();

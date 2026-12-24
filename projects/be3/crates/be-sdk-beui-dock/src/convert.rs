@@ -4,10 +4,10 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockOutside, DockOutsidePlace,
-    DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode,
-    DockSpecPane, DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace,
-    SplitSize, TabId, joined_host, joined_key,
+    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockLock, DockMode, DockOutside,
+    DockOutsidePlace, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace, SplitSize, TabId,
+    joined_host, joined_key,
 };
 use beui::icons::Glyph;
 
@@ -494,16 +494,6 @@ pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
     let nodes = spec_nodes(spec, names, &|_| None);
     api::DockLayout {
         tree: api::DockTree::flatten(&nodes, spec.focus.and_then(|tab| names.path(tab))),
-        homes: spec
-            .homes
-            .iter()
-            .filter_map(|home| {
-                Some(api::DockHome {
-                    tab: names.path(home.tab)?,
-                    place: api_place(&home.place, names),
-                })
-            })
-            .collect(),
         bars: spec
             .bars
             .iter()
@@ -573,18 +563,18 @@ pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
     }
 }
 
-fn api_place(place: &DockSpecPlace, names: &dyn Names) -> api::DockPlace {
-    match place {
-        DockSpecPlace::Area(area) => api::DockPlace::Area(area.clone()),
-        DockSpecPlace::Group(group) => api::DockPlace::Group(names.group(group)),
+fn api_place(lock: &DockLock, names: &dyn Names) -> api::DockPlace {
+    match lock {
+        DockLock::Area(area) => api::DockPlace::Area(area.clone()),
+        DockLock::Group(group) => api::DockPlace::Group(names.group(group)),
     }
 }
 
 /// `joined` pairs the key of each group that took a tab's place with what it is keyed here.
-fn spec_place(place: &api::DockPlace, joined: &[(String, String)]) -> DockSpecPlace {
+fn lock_from_api(place: &api::DockPlace, joined: &[(String, String)]) -> DockLock {
     match place {
-        api::DockPlace::Area(area) => DockSpecPlace::Area(area.clone()),
-        api::DockPlace::Group(group) => DockSpecPlace::Group(
+        api::DockPlace::Area(area) => DockLock::Area(area.clone()),
+        api::DockPlace::Group(group) => DockLock::Group(
             joined
                 .iter()
                 .find(|(key, _)| key == group)
@@ -608,16 +598,6 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
         .collect();
     DockSpec {
         focus: layout.tree.focus.as_ref().and_then(&mut *tab),
-        homes: layout
-            .homes
-            .iter()
-            .filter_map(|home| {
-                Some(DockSpecHome {
-                    tab: tab(&home.tab)?,
-                    place: spec_place(&home.place, &joined),
-                })
-            })
-            .collect(),
         bars: layout
             .bars
             .iter()
@@ -658,7 +638,7 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
         unlocked: layout
             .unlocked
             .iter()
-            .map(|place| spec_place(place, &joined))
+            .map(|place| lock_from_api(place, &joined))
             .collect(),
         compact: layout
             .compact
