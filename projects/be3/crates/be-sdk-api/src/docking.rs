@@ -4,7 +4,7 @@ use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockBar, DockBarPlacement, DockCompact, DockDeclaration, DockGroup,
-    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
+    DockHold, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
     DockOutsidePlace, DockPane, DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow,
     DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow,
     DockWindowOpening, DockWindowPlace, Pos2, Rect, collection, nesting, string,
@@ -564,8 +564,6 @@ impl DockDeclaration {
 impl DockLayout {
     pub fn validate(&self) -> Result<(), DecodeError> {
         self.tree.nest()?;
-        collection(self.homes.len())?;
-        self.homes.iter().try_for_each(DockHome::validate)?;
         collection(self.bars.len())?;
         self.bars.iter().try_for_each(DockPlacedBar::validate)?;
         collection(self.outside.len())?;
@@ -647,13 +645,6 @@ impl DockOutside {
             DockOutsidePlace::Pane(pane) => string(&pane.key),
             DockOutsidePlace::Window(rect) => finite(*rect),
         }
-    }
-}
-
-impl DockHome {
-    fn validate(&self) -> Result<(), DecodeError> {
-        self.tab.validate()?;
-        self.place.validate()
     }
 }
 

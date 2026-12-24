@@ -47,7 +47,7 @@ fn a_locked_area_inside_a_pinned_group_keeps_the_groups_other_tabs_out() {
     for target in into_outline {
         assert!(
             !state.admits(Entry::Tab(TabId::new(11)), target),
-            "{target:?} is inside a locked area the tab does not live in"
+            "{target:?} is inside a locked area the tab is not in"
         );
         state.drop_tab(TabId::new(11), target);
     }
@@ -71,32 +71,21 @@ fn a_locked_area_inside_a_pinned_group_keeps_the_groups_other_tabs_out() {
         "the group's own panes still take its tabs"
     );
 
-    state.set_locked(DockHome::Group(group), false);
+    let into = DockDrop::Tab {
+        leaf: outline,
+        index: usize::MAX,
+    };
+    state.set_locked(DockLock::Group("nested".to_owned()), false);
     assert!(
-        state.admits(
-            Entry::Tab(TabId::new(11)),
-            DockDrop::Tab {
-                leaf: outline,
-                index: usize::MAX
-            }
-        ),
-        "once their group is unlocked, its tabs may go into the area"
+        !state.admits(Entry::Tab(TabId::new(11)), into),
+        "the area is locked whether the group around it is or not"
     );
-    state.drop_tab(
-        TabId::new(11),
-        DockDrop::Tab {
-            leaf: outline,
-            index: usize::MAX,
-        },
-    );
+    state.set_locked(DockLock::Area("outline".to_owned()), false);
+    state.drop_tab(TabId::new(11), into);
     assert_eq!(leaf_of(&state, 11), outline);
+    state.set_locked(DockLock::Area("outline".to_owned()), true);
     assert!(
-        !state.at_home(TabId::new(11)),
-        "a tab in another area of its group is not at home"
-    );
-    state.set_locked(DockHome::Group(group), true);
-    assert!(
-        !state.is_tab_locked(TabId::new(11)),
-        "so locking the group again leaves it free"
+        state.is_tab_locked(TabId::new(11)),
+        "a tab is held by the area it lies in, not the one it was declared in"
     );
 }

@@ -704,10 +704,6 @@ enum DockHold
   2 Placing
   3 Released
 
-struct DockHome
-  1 tab
-  2 place
-
 struct DockHosted
   1 layout
   2 tabs
@@ -746,7 +742,7 @@ enum DockItemKind
 
 struct DockLayout
   1 tree
-  2 homes
+  2 retired homes
   3 bars
   4 outside
   5 unlocked

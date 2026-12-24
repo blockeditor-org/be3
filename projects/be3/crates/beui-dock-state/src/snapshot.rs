@@ -1,7 +1,7 @@
 use super::{
-    Bar, DockHome, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
-    DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, Entry, Group, GroupId, Home,
-    MIN_SIDEBAR_WIDTH, Node, Split, SplitId, Surface, SurfaceId,
+    Bar, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockState, DockWindowOpening, Entry, Group, GroupId, MIN_SIDEBAR_WIDTH, Node, Split, SplitId,
+    Surface, SurfaceId,
 };
 
 fn named(key: &str) -> Option<String> {
@@ -27,16 +27,6 @@ impl DockState {
         }
         spec.focus = self.focused_tab();
         spec.see_through.clone_from(&self.see_through);
-        spec.homes = self
-            .homes
-            .iter()
-            .filter_map(|home| {
-                Some(DockSpecHome {
-                    tab: home.tab,
-                    place: self.spec_place(&home.place)?,
-                })
-            })
-            .collect();
         spec.bars = self
             .bars
             .iter()
@@ -54,27 +44,8 @@ impl DockState {
         spec.outside = self.outside.clone();
         spec.compact.clone_from(&self.compact);
         spec.auto_hidden.clone_from(&self.auto_hidden);
-        spec.unlocked = self
-            .unlocked
-            .iter()
-            .filter_map(|place| self.spec_place(place))
-            .chain(self.unlocked_keys.iter().cloned().map(DockSpecPlace::Group))
-            .collect();
+        spec.unlocked.clone_from(&self.unlocked);
         spec
-    }
-
-    fn spec_place(&self, place: &DockHome) -> Option<DockSpecPlace> {
-        match place {
-            DockHome::Area(area) => Some(DockSpecPlace::Area(area.clone())),
-            DockHome::Group(group) => Some(DockSpecPlace::Group(self.group(*group)?.key.clone()?)),
-        }
-    }
-
-    fn place_of_spec(&self, place: &DockSpecPlace) -> Option<DockHome> {
-        match place {
-            DockSpecPlace::Area(area) => Some(DockHome::Area(area.clone())),
-            DockSpecPlace::Group(key) => self.group_by_key(key).map(DockHome::Group),
-        }
     }
 
     fn spec_node(&self, node: &Node) -> DockSpecNode {
@@ -139,19 +110,6 @@ impl DockState {
         }
         state.invalidate();
         state.see_through.clone_from(&spec.see_through);
-        for home in &spec.homes {
-            let Some(place) = state.place_of_spec(&home.place) else {
-                continue;
-            };
-            // A tab hosting a joined dock keeps its home while the dock's tabs stand in its place.
-            if state.contains(home.tab) || state.hosted_by(home.tab).is_some() {
-                state.homes.push(Home {
-                    tab: home.tab,
-                    place,
-                    within: None,
-                });
-            }
-        }
         state.bars = spec
             .bars
             .iter()
@@ -169,16 +127,7 @@ impl DockState {
         state.outside = spec.outside.clone();
         state.compact.clone_from(&spec.compact);
         state.auto_hidden.clone_from(&spec.auto_hidden);
-        for place in &spec.unlocked {
-            match state.place_of_spec(place) {
-                Some(place) => state.unlocked.push(place),
-                None => {
-                    if let DockSpecPlace::Group(key) = place {
-                        state.unlocked_keys.push(key.clone());
-                    }
-                }
-            }
-        }
+        state.unlocked.clone_from(&spec.unlocked);
         state.focus = spec
             .focus
             .and_then(|tab| state.find(tab))

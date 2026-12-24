@@ -22,14 +22,15 @@ fn a_locked_pane_inside_a_pinned_group_keeps_its_tabs_in_its_area() {
         ..pane_spec("main")
     });
     state.reconcile(&spec(main));
-    let group = state.find_group("nested").expect("the group is open");
-
+    let lock = |state: &DockState, tab| state.lock_of(leaf_of(state, tab));
+    let area = DockLock::Area("locked".to_owned());
+    let group = DockLock::Group("nested".to_owned());
     assert_eq!(
-        state.home(TabId::new(10)),
-        Some(DockHome::Area("locked".to_owned())),
-        "a tab declared in a locked pane is locked to that area, inside the group too"
+        lock(&state, 10),
+        Some(area.clone()),
+        "a tab in a locked pane is held by that area, inside the group too"
     );
-    assert_eq!(state.home(TabId::new(11)), Some(DockHome::Group(group)));
+    assert_eq!(lock(&state, 11), Some(group.clone()));
 
     let free = leaf_of(&state, 11);
     state.drop_tab(
@@ -46,7 +47,7 @@ fn a_locked_pane_inside_a_pinned_group_keeps_its_tabs_in_its_area() {
     );
 
     let main = leaf_of(&state, 1);
-    state.set_locked(DockHome::Area("locked".to_owned()), false);
+    state.set_locked(area, false);
     state.drop_tab(
         TabId::new(10),
         DockDrop::Tab {
@@ -56,6 +57,7 @@ fn a_locked_pane_inside_a_pinned_group_keeps_its_tabs_in_its_area() {
     );
     assert_eq!(leaf_of(&state, 10), main, "unlocked, it leaves the group");
 
+    state.set_locked(group, false);
     let free = leaf_of(&state, 11);
     state.drop_tab(
         TabId::new(10),
@@ -67,6 +69,6 @@ fn a_locked_pane_inside_a_pinned_group_keeps_its_tabs_in_its_area() {
     assert_eq!(
         leaf_of(&state, 10),
         free,
-        "and the group takes it back, as a tab whose area is inside it"
+        "and the group takes it back once it is unlocked, as a tab declared in it"
     );
 }
