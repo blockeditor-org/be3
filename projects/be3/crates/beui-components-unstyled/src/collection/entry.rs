@@ -5,12 +5,13 @@ use std::rc::Rc;
 use accesskit::Role;
 
 use super::drops::{DraggedRow, Held};
+use super::selection::SelectingItems;
 use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
 use crate::button::{Button, ButtonHandle, Opens};
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::parting::PartingEntry;
 use crate::roving::{
-    CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemsWhile, WithMenu, menu_of,
+    CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemMenu, ItemsWhile, WithMenu, menu_of,
 };
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
@@ -163,7 +164,22 @@ where
     });
     let dragged = StoredCell::new(false);
     let (hovered, active) = (create_signal(false), create_signal(false));
-    let menu = menu_of(root.menu, &entry_key);
+    let menu = menu_of(root.menu, &entry_key).map(|menu| match root.many {
+        false => menu,
+        true => ItemContextMenu {
+            items: ItemMenu::new(move || {
+                let select = Callback::new(move |()| root.hold(&key.value()));
+                let plain = item.with_untracked(|item| item.disabled || item.heading);
+                match plain {
+                    true => menu.items.build(),
+                    false => view! {
+                        <SelectingItems selecting={root.selecting} select menu={menu.items} />
+                    },
+                }
+            }),
+            ..menu
+        },
+    });
     let has_menu = menu.is_some();
     provide_context(CollectionEntryRoot {
         item,

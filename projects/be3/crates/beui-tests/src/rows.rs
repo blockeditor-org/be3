@@ -780,3 +780,37 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
         </Frame>
     }
 }
+
+/// Rows a finger selects by holding one and tapping others, more than fit.
+#[component]
+pub fn HeldSelectionFixture() -> NodeId {
+    let selected = create_signal(Vec::<u32>::new());
+    let report = create_memo(move || {
+        let rows: Vec<String> = selected.with(|rows| rows.iter().map(u32::to_string).collect());
+        match rows.is_empty() {
+            true => "Selected nothing".to_owned(),
+            false => format!("Selected {}", rows.join(" ")),
+        }
+    });
+    view! {
+        <List spacing=Space::Xs>
+            <Frame width=Size::Custom(280.0) height=Size::Custom(230.0)>
+                <Collection
+                    item={|row: u32| CollectionItem {
+                        label: format!("Row {row}"),
+                        ..CollectionItem::default()
+                    }}
+                    on_select={selected}
+                >||
+                    <Scroll>
+                        <CollectionList
+                            keys={(1..=8).collect::<Vec<u32>>()}
+                            entry_test_id={|row: u32| format!("held.{row}")}
+                        />
+                    </Scroll>
+                </Collection>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}

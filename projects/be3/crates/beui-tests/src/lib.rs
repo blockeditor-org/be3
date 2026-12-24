@@ -263,6 +263,9 @@ pub fn Fixture(name: String) -> Root {
         "held_reorder" => view! {
             <rows::HeldReorderFixture />
         },
+        "held_selection" => view! {
+            <rows::HeldSelectionFixture />
+        },
         "text_area" => view! {
             <controls::TextAreaFixture />
         },

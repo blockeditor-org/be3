@@ -6,6 +6,7 @@
 //! (projects/be3/decisions/beui_a_move_between_drop_sites_is_the_apps.md).
 
 use crate::CarryFace;
+use crate::status::Status;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
@@ -13,7 +14,6 @@ use std::rc::Rc;
 
 use crate::drag_board::drag_board;
 use crate::drop_site::{slots_in, use_drop_site};
-use accesskit::{Live, Node, Role};
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::{After, Carry, DragPoint, DragSpec, closest, floating, move_after};
 use beui_view::primitives::*;
@@ -548,7 +548,7 @@ where
     let shown = view! {
         <Layers @node_ref=&area>
             {face}
-            <ReorderStatus announcement={announcement.read_only()} />
+            <Status said={announcement.read_only()} />
             <Overlay
                 anchor={anchor}
                 placement=Placement::At
@@ -570,22 +570,6 @@ where
         </Layers>
     };
     shown
-}
-
-#[component]
-fn ReorderStatus(announcement: ReadSignal<String>) -> NodeId {
-    component_accessibility(create_memo(move || {
-        let mut node = Node::new(Role::Status);
-        node.set_live(Live::Polite);
-        let said = announcement.get();
-        if !said.is_empty() {
-            node.set_label(said);
-        }
-        node
-    }));
-    view! {
-        <Frame />
-    }
 }
 
 /// One row of a `Reorder`, which a pointer or the keyboard (Ctrl+Shift and an arrow) carries: a

@@ -228,10 +228,11 @@ mod web {
 
     fn press(element: &web_sys::Element, event: &web_sys::MouseEvent) -> PointerPress {
         let at = placed(element, event.client_x().into(), event.client_y().into());
-        let touch = event
+        let pointer = event
             .dyn_ref::<web_sys::PointerEvent>()
-            .is_some_and(|event| event.pointer_type() == "touch");
-        crate::page::note_pointer(touch);
+            .map(web_sys::PointerEvent::pointer_type);
+        let touch = pointer.as_deref() == Some("touch");
+        crate::page::note_pointer(pointer.as_deref() == Some("pen"), touch);
         PointerPress {
             window: WindowId::MAIN,
             pos: at.pos,
@@ -995,8 +996,8 @@ mod web {
     }
 
     /// Whether `event` is the click some browsers send after a finger lifts whose hold was a
-    /// secondary press. It is nobody's, not even what the press opened under the finger or the
-    /// browser's, which would follow a link or submit a form.
+    /// secondary press or was kept. It is nobody's, not even what the press opened under the
+    /// finger or the browser's, which would follow a link or submit a form.
     fn after_hold(event: &web_sys::MouseEvent) -> bool {
         event
             .dyn_ref::<web_sys::PointerEvent>()
@@ -1015,7 +1016,7 @@ mod web {
     }
 
     thread_local! {
-        /// The last finger whose hold was a secondary press.
+        /// The last finger whose hold was a secondary press or was kept.
         static HELD: Cell<Option<i32>> = const { Cell::new(None) };
         static OWNERS: RefCell<std::collections::HashMap<i32, Owners>> = RefCell::default();
     }
@@ -1096,7 +1097,9 @@ mod web {
                 owner.let_go_of_hold();
                 owner.end_owned();
             }
-            // The finger is the keeper's from now on: the browser may no longer pan with it.
+            // The finger is the keeper's from now on: the browser may no longer pan with it, and
+            // no click follows it for the owners inside.
+            HELD.set(Some(pointer));
             keeper.hold_passed.set(true);
             if let Some(press) = held(keeper) {
                 keeper.tell_held(press, PointerButton::Primary);

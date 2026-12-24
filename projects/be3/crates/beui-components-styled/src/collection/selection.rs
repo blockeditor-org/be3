@@ -22,12 +22,11 @@ pub(super) fn SelectionBar(selection: CollectionSelectionHandle) -> NodeId {
     // It is there for fingers, whatever the device.
     provide_density(create_memo(|| Density::Comfortable));
     let CollectionSelectionHandle {
-        count,
+        said,
         has_menu,
         select_all,
         done,
     } = selection;
-    let said = create_memo(move || format!("{} selected", count.get()));
     view! {
         <List spacing=Space::None>
             <Separator />

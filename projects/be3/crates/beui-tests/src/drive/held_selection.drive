@@ -1,0 +1,28 @@
+# A finger held on a row selects it and brings up a bar beneath the rows. Taps then
+# put rows in or take them out, and while a finger holds a row, another's tap does
+# nothing.
+clock stop
+wait 'value="Selected nothing"'
+touch down '#held.8'
+pause 600
+touch up
+wait 'value="Selected 8"'
+touch down '#held.7'
+touch up
+wait 'value="Selected 7 8"'
+touch down '#held.8'
+touch up
+wait 'value="Selected 7"'
+touch down '1=#held.6'
+pause 600
+wait 'value="Selected 6 7"'
+touch down '2=#held.5'
+touch up
+touch down '#held.4'
+touch up
+wait 'value="Selected 4 6 7"'
+click '#collection.selection.all'
+wait 'value="Selected 1 2 3 4 5 6 7 8"'
+click '#collection.selection.done'
+wait 'value="Selected nothing"'
+wait not '#collection.selection.done'

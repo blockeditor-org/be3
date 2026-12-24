@@ -4,16 +4,22 @@ use super::CollectionRoot;
 use super::entry::MoreButton;
 use crate::button::ButtonHandle;
 use crate::layer_stack::on_back;
+use crate::menu::MenuItem;
 use crate::roving::{ItemContextMenu, ItemMenu};
+use crate::status::Status;
+use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::BackGesture;
+use beui_view::types::icons::ICON_SQUARE_CHECK;
 
 /// What the parts of a `Collection` say of what a finger is selecting, whatever its keys are.
 #[derive(Clone, Copy)]
 pub(super) struct SelectionRoot {
     selecting: ReadSignal<bool>,
-    count: Memo<usize>,
+    said: Memo<String>,
+    /// Scrolls to the entry last selected.
+    reveal: Callback<()>,
     /// Read tracked.
     has_menu: Func<(), bool>,
     menu: Option<ItemContextMenu>,
@@ -30,7 +36,13 @@ impl SelectionRoot {
         };
         Self {
             selecting: root.selecting.read_only(),
-            count: create_memo(move || root.picked.with(Vec::len)),
+            said: create_memo(move || format!("{} selected", root.picked.with(Vec::len))),
+            reveal: Callback::new(move |()| {
+                let last = root.range.get_untracked().map(|range| range.to);
+                if let Some((arranged, last)) = root.arranged.get_untracked().zip(last) {
+                    arranged.reveal(&last);
+                }
+            }),
             has_menu: Func::new(move |()| {
                 root.picked.with(|picked| menu_of_picked(picked).is_some())
             }),
@@ -56,8 +68,8 @@ impl SelectionRoot {
 /// What a [`CollectionSelection`]'s face is drawn from.
 #[derive(Clone, Copy)]
 pub struct CollectionSelectionHandle {
-    /// How many items are selected.
-    pub count: Memo<usize>,
+    /// How many items are selected, in words, which a screen reader is told as they change.
+    pub said: Memo<String>,
     /// Whether what is selected has a menu, for a [`CollectionSelectionMenuButton`].
     pub has_menu: Memo<bool>,
     pub select_all: Callback<()>,
@@ -70,34 +82,73 @@ pub struct CollectionSelectionHandle {
 #[component]
 pub fn CollectionSelection(
     #[prop(children)] face: RenderFn<CollectionSelectionHandle, NodeId>,
-) -> DynamicSegment<ListItem> {
+) -> NodeId {
     let SelectionRoot {
         selecting,
-        count,
+        said,
+        reveal,
         has_menu,
         select_all,
         done,
         ..
     } = SelectionRoot::of("CollectionSelection");
     view! {
-        <Show value={selecting}>|| {
-            let has_menu = create_memo(move || has_menu.call(()));
-            let shown = face.call(CollectionSelectionHandle { count, has_menu, select_all, done });
-            view! {
-                <Selecting done>{shown}</Selecting>
-            }
-        }</Show>
+        <List spacing=0.0>
+            <Status
+                said={move || match selecting.get() {
+                    true => said.get(),
+                    false => String::new(),
+                }}
+            />
+            <Show value={selecting}>|| {
+                let has_menu = create_memo(move || has_menu.call(()));
+                let shown = face.call(CollectionSelectionHandle { said, has_menu, select_all, done });
+                view! {
+                    <Selecting done reveal>{shown}</Selecting>
+                }
+            }</Show>
+        </List>
     }
 }
 
 #[component]
-fn Selecting(done: Callback<()>, children: NodeId) -> NodeId {
+fn Selecting(done: Callback<()>, reveal: Callback<()>, children: NodeId) -> NodeId {
     on_back(true, move |gesture| {
         if gesture == BackGesture::Invoked {
             done.call(());
         }
     });
+    // What it is laid out beside gives way to it, which may leave the entry held out of view.
+    let measured = measure(children);
+    let placed = create_memo(move || measured.with(Option::is_some));
+    create_effect(move || {
+        if placed.get() {
+            untrack(|| reveal.call(()));
+        }
+    });
     children
+}
+
+/// The items of an entry's `menu`, after one that starts selecting where a finger or a pen opened
+/// it: those hold no Ctrl, and a pen is never held still as a finger is.
+#[component]
+pub(super) fn SelectingItems(
+    selecting: Signal<bool>,
+    select: Callback<()>,
+    menu: ItemMenu,
+) -> Children<MenuItem> {
+    let offered = untrack(touched) && !selecting.get_untracked();
+    view! {
+        {offered.then(|| view! {
+            <MenuItem
+                label="Select"
+                glyph=ICON_SQUARE_CHECK
+                @test_id="collection.select"
+                on_click={select}
+            />
+        })}
+        {menu.build()}
+    }
 }
 
 /// A button opening the menu of what is selected, that of any one of several.

@@ -29,15 +29,20 @@ thread_local! {
 }
 
 thread_local! {
-    static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether the last press was a finger's or a pen's, and whether it was a finger's.
+    static TOUCHED: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
 }
 
-pub fn note_pointer(touch: bool) {
-    TOUCHED.with(|touched| touched.set(touch));
+pub fn note_pointer(pen: bool, finger: bool) {
+    TOUCHED.with(|touched| touched.set((pen || finger, finger)));
+}
+
+pub fn touched() -> bool {
+    TOUCHED.with(std::cell::Cell::get).0
 }
 
 pub fn touched_by_finger() -> bool {
-    TOUCHED.with(std::cell::Cell::get)
+    TOUCHED.with(std::cell::Cell::get).1
 }
 
 fn signals() -> PageSignals {

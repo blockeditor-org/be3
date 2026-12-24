@@ -800,10 +800,10 @@ impl Board {
         }) else {
             return false;
         };
-        let committing = commit && placing.chosen.is_some();
+        let dropped = commit && placing.chosen.is_some() || end == End::Taken;
         self.say(
             placing.id,
-            match committing || end == End::Taken {
+            match dropped {
                 true => "Dropped".to_owned(),
                 false => "Put down where it was".to_owned(),
             },
@@ -846,6 +846,9 @@ impl Board {
         }
         if let Some((outside, last)) = outside {
             outside(last);
+        }
+        if dropped && let Some(heard) = &placing.carry.dropped {
+            heard();
         }
         true
     }

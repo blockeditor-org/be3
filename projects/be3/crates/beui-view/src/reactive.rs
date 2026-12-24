@@ -420,6 +420,11 @@ pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }
 
+/// Whether the last press was a finger's or a pen's, which come with no keys to hold.
+pub fn touched() -> bool {
+    core::touched()
+}
+
 pub fn touched_by_finger() -> bool {
     core::touched_by_finger()
 }
