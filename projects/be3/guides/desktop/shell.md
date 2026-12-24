@@ -39,8 +39,8 @@ Things that place relative to the bars:
   `Shell::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
 
 **Displays.** All of them are bars of the shell's one dock. A `bar::ShellBar` is a kind of bar and its
-home: a further monitor's, by its `HostDisplay::id` (EDID, else connector), or none, the first
-display's, whichever monitor that is. `bar::shell_bars` declares them for every further monitor there
+home: a further monitor's, by its `HostDisplay::id` (EDID, else connector, or both where two
+monitors have one EDID), or none, the first display's, whichever monitor that is. `bar::shell_bars` declares them for every further monitor there
 is, was since the shell started, or the saved layout has bars of (`Workspace::bar_homes`), since the
 dock forgets where a bar was that is no longer declared; the ones of a monitor that is away show
 nowhere. Their ids are below be-sdk-shell's `SHELL_BARS`, from a hash of the monitor's name. The dock
@@ -80,8 +80,9 @@ Cancel and End now (projects/be3/guides/desktop/login_session.md, Power and logg
 The Apps button (`desktop.apps`, `root/programs_panel.rs`) and a tap of Super alone
 (`desktop.apps.toggle`, registered while the host offers `ProgramsWatch`) open the panel
 (`desktop.apps.panel`). Super opens it on the display the pointer was last over
-(`beui::native::last_pointer`), else the focused window's, else the first; with no Apps button on
-that display it is centred over the windows' area. It holds:
+(`beui::native::last_pointer`), else the focused window's, else the first, at that display's own
+Apps bar, else at one dragged there from another; with no Apps button on that display it is
+centred over the windows' area. It holds:
 
 - the program search (`root/launcher.rs`, a `styled::SearchList`), while `ProgramsWatch` is
   offered: a grid of tiles for an empty query (`desktop.apps.item.ID`), a list narrowed by name,
