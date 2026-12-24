@@ -3804,7 +3804,7 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 const TREEMAP_HEIGHT: f32 = 280.0;
 const DISK_HEIGHT: f32 = 240.0;
 /// About how tall a row of the groups is.
-const GROUP_ROW: f32 = 24.0;
+const GROUP_ROW: f32 = 28.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Arranged {

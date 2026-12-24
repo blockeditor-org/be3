@@ -18,10 +18,11 @@ use beui_view::types::{Align, Direction};
 
 /// The [`Collection`](super::Collection) it is placed in as rows along `direction`, down a column
 /// or side by side: the face of unstyled's `CollectionList`, which says how they are walked. A row
-/// is as tall as an [`ActionRow`](crate::action_row::ActionRow) and shows its `leading`, boxed as large as a row's icon, and its `content`, or
-/// without one its item's label over its description. It has no `Scroll` of its own: it goes among
-/// other things in one. Given an `item_size`, about how long a row is along `direction`, it builds
-/// only the rows in view, for a list too long to build whole.
+/// is as tall as an [`ActionRow`](crate::action_row::ActionRow) and shows its `leading`, boxed as
+/// large as a row's icon, and its `content`, or without one its item's label over its description.
+/// It has no `Scroll` of its own: it goes among other things in one. Given an `item_size`, about how
+/// long a row is along `direction`, it builds only the rows in view, for a list too long to build
+/// whole.
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
