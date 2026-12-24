@@ -17,7 +17,7 @@ use crate::types::{ScrollPosition, Sides};
 ///
 /// The offset is anchored to the node at the top of the viewport, found by walking down
 /// through nodes that say how far they moved their children (`Element::scroll_anchor_shift`),
-/// past any sticky child and to what follows where rows are missing (`Element::scroll_anchors`), so
+/// past any sticky child and to what follows where rows are missing (`Element::for_each_scroll_anchor`), so
 /// content above it growing or shrinking leaves what is being read in place; a frame's `translate`
 /// around it (a scroll's overscroll, a row that glides) moves nothing. The anchor is picked once a
 /// frame from the painted layout. Moving it from

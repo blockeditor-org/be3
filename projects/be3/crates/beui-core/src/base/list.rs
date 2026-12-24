@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::PixelGrid;
@@ -528,6 +529,9 @@ impl Element for ListNode {
     }
 
     fn layout(&mut self, doc: &mut Document, painter: &Painter, rect: Rect, out: &Rects) {
+        if self.items.iter().any(|item| item.size.rows_missing) {
+            doc.note_rows_missing();
+        }
         let (available_main, available_cross) = self.main_and_cross(rect.size());
         if !self.wrap {
             let line = self.line(doc, painter, available_main, available_cross, true);
@@ -585,7 +589,10 @@ impl Element for ListNode {
         Some(Vec2::ZERO)
     }
 
-    fn scroll_anchors(&self) -> Vec<(NodeId, ScrollAnchor)> {
+    fn for_each_scroll_anchor(
+        &self,
+        visit: &mut dyn FnMut(NodeId, ScrollAnchor) -> ControlFlow<()>,
+    ) {
         let anchor = |item: &ListEntry| match item.size {
             Sizing {
                 rows_missing: true, ..
@@ -593,8 +600,8 @@ impl Element for ListNode {
             Sizing { sticky: true, .. } if !self.wrap => ScrollAnchor::Sticks,
             _ => ScrollAnchor::Holds,
         };
-        let items = self.items.iter();
-        items.map(|item| (item.child, anchor(item))).collect()
+        let mut items = self.items.iter();
+        let _ = items.try_for_each(|item| visit(item.child, anchor(item)));
     }
 
     fn kind(&self) -> &'static str {

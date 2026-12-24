@@ -259,12 +259,20 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         projection.live.log_gaps()
     }
 
-    /// Whether the log cannot be read now (`LiveContent::log_unread`), subscribing the running
+    /// Whether the newest of the log cannot be read now (`LiveContent::log_unread`), subscribing the running
     /// computation.
     pub fn log_unread(&self) -> bool {
         let projection = self.inner();
         projection.announced.track();
         projection.live.log_unread()
+    }
+
+    /// Whether a page asked for from one of `places` of the log could not be read
+    /// (`LiveContent::log_page_unread`), subscribing the running computation.
+    pub fn log_page_unread(&self, places: &std::ops::Range<u64>) -> bool {
+        let projection = self.inner();
+        projection.announced.track();
+        projection.live.log_page_unread(places)
     }
 
     /// Reads the entries this device appended that the server has not taken yet

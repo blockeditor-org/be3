@@ -100,7 +100,7 @@ pub(crate) trait Backend: ActionsHost {
     fn node_offset(node: NodeId) -> Option<f32>;
     fn node_scroll_position(node: NodeId) -> Option<ScrollPosition>;
     fn node_enclosing_scroll(node: NodeId) -> Option<ScrollPosition>;
-    fn node_drive_offset(node: NodeId, value: f32);
+    fn node_drive_offset(node: NodeId, value: f32, holds: bool);
     fn node_offset_to_end(node: NodeId);
     fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static);
     fn node_row_offset<K: Clone + Hash + Eq + 'static>(node: NodeId, key: &K) -> Option<f32>;

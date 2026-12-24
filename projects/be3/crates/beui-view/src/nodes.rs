@@ -46,7 +46,7 @@ pub trait TreeNode {
     /// what a page of what it holds is. On the HTML core only a scroll beui moves (one with
     /// stops) answers; the browser's own does not.
     fn enclosing_scroll(&self) -> Option<ScrollPosition>;
-    fn drive_offset(&self, value: f32);
+    fn drive_offset(&self, value: f32, holds: bool);
     fn offset_to_end(&self);
     fn on_steer(&self, handler: impl FnMut(()) + 'static);
     fn row_offset<K: Clone + Hash + Eq + 'static>(&self, key: &K) -> Option<f32>;
@@ -125,8 +125,8 @@ impl TreeNode for NodeId {
         Active::node_enclosing_scroll(*self)
     }
 
-    fn drive_offset(&self, value: f32) {
-        Active::node_drive_offset(*self, value);
+    fn drive_offset(&self, value: f32, holds: bool) {
+        Active::node_drive_offset(*self, value, holds);
     }
 
     fn offset_to_end(&self) {

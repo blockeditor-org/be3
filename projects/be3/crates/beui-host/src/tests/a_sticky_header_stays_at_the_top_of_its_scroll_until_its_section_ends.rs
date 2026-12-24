@@ -57,7 +57,7 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
         let node = document
             .first_offset_within(scroll)
             .expect("a scroll lays its content out in an offset");
-        document.drive_offset(node, offset);
+        document.drive_offset(node, offset, false);
         harness.frame(Vec::new());
     };
 

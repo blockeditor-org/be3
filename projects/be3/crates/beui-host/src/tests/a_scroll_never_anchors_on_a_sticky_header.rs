@@ -36,7 +36,7 @@ fn a_scroll_never_anchors_on_a_sticky_header() {
         let node = document
             .first_offset_within(scroll)
             .expect("a scroll lays its content out in an offset");
-        document.drive_offset(node, 100.0);
+        document.drive_offset(node, 100.0, false);
     }
     harness.frame(Vec::new());
     assert_eq!(harness.rect(header.get()).top(), 0.0, "the header sticks");

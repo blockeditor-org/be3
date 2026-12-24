@@ -108,6 +108,30 @@ fn progress(position: ScrollPosition) -> f32 {
     }
 }
 
+/// The thumb while a pointer holds it.
+#[derive(Clone, Copy)]
+struct Held {
+    /// How far into the thumb it is held, as a fraction of the track.
+    at: f32,
+    /// Where the drag last put the scroll.
+    put: ScrollPosition,
+    /// How far rows that landed above have moved the scroll on since the press.
+    landed: f32,
+}
+
+impl Held {
+    /// Goes on from `now`, where the scroll is with what landed above it, so the next move of
+    /// the pointer moves it from there.
+    fn catch_up(&mut self, now: ScrollPosition) {
+        let landed = now.offset - self.put.offset;
+        if landed.abs() > START_SLACK {
+            self.at += thumb_start(self.put) - thumb_start(now);
+            self.landed += landed;
+        }
+        self.put = now;
+    }
+}
+
 fn offset_at(position: ScrollPosition, start: f32) -> f32 {
     let travel = thumb_travel(position);
     if travel <= 0.0 {
@@ -214,19 +238,33 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         position,
         direction,
     });
-    let grab = Rc::new(Cell::new(None::<f32>));
-    let dragged_grab = grab.clone();
-    // A press on the thumb carries it on the board; Escape scrolls back where it was pressed.
+    let thumb = StoredCell::new(None::<Held>);
+    // After each layout, so what the scroll moved by other than the drag is told from the drag.
+    create_effect(move || {
+        let now = position.get();
+        thumb.set(thumb.get().map(|mut held| {
+            held.catch_up(now);
+            held
+        }));
+    });
+    // A press on the thumb carries it on the board; Escape scrolls back to what was shown where it
+    // was pressed.
     let carry = ThumbCarry::new(
         Callback::new(|_: ValueDrag| {}),
         || false,
-        (move || position.get_untracked().offset, scroll_to),
+        (
+            move || position.get_untracked().offset,
+            move |offset: f32| scroll_to(offset + thumb.get().map_or(0.0, |held| held.landed)),
+        ),
         move |press: PointerPress| {
-            let (Some(grab), position) = (dragged_grab.get(), position.get_untracked()) else {
+            let (Some(held), position) = (thumb.get(), position.get_untracked()) else {
                 return;
             };
             if position.max_offset() > 0.0 {
-                scroll_to(offset_at(position, along(&direction, press) - grab));
+                let offset = offset_at(position, along(&direction, press) - held.at);
+                let put = ScrollPosition { offset, ..position };
+                thumb.set(Some(Held { put, ..held }));
+                scroll_to(offset);
             }
         },
     );
@@ -249,11 +287,15 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         }
         let at = along(&direction, press);
         if over_thumb(position, at) {
-            grab.set(Some(at - thumb_start(position)));
+            thumb.set(Some(Held {
+                at: at - thumb_start(position),
+                put: position,
+                landed: 0.0,
+            }));
             carry.begin();
             return;
         }
-        grab.set(None);
+        thumb.set(None);
         let page = match at < thumb_start(position) {
             true => -position.clear(),
             false => position.clear(),

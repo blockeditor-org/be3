@@ -918,7 +918,7 @@ impl Inner {
             return;
         }
         for (replica, items) in logged {
-            let size = items.last().map_or(0, |last| last.seq + 1);
+            let size = Some(items.last().map_or(0, |last| last.seq + 1));
             self.on_replica(replica, |replica, host| {
                 replica.logged(host, size, items);
             });
@@ -1580,6 +1580,22 @@ impl ContentStore {
             .collect();
         inner.logged.extend(logs);
         inner.deliver_logged();
+    }
+
+    /// Has the replicas hear that what the server has past what they hold of their logs keeps
+    /// failing to be read, as while its store fails; `refuse_log_reads` with false ends it.
+    pub fn log_stays_unread(&self) {
+        let mut inner = self.0.borrow_mut();
+        let open: Vec<_> = inner
+            .blocks
+            .values()
+            .filter_map(|held| held.replica)
+            .collect();
+        for replica in open {
+            inner.on_replica(replica, |replica, host| {
+                replica.logged(host, None, Vec::new());
+            });
+        }
     }
 
     /// Has the replicas hear nothing of what their logs take while `miss`, as those of a device

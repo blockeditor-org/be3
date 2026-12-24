@@ -193,9 +193,10 @@ pub enum ToEditor {
     /// id with its bytes and why, as a drain refused one.
     Refused(Vec<be_block_content::RefusedEntry>),
     /// Entries of the block's signed log, in order, and its length: what the replica heard
-    /// appended, every editor's own too, or none of a log that is known to hold none only now.
+    /// appended, every editor's own too, or none of a log that is known to hold none only now. No
+    /// length while what the server has past them keeps failing to be read.
     Logged {
-        size: u64,
+        size: Option<u64>,
         items: Vec<be_block_content::LogItem>,
     },
     /// The answer to `FromEditor::ReadLog`: the log's length, the entries asked for, and those
@@ -434,9 +435,13 @@ pub struct EditorMirror<C: LiveEdit> {
     log: HeldLog,
     /// The log's length as last read, none before it was.
     log_size: Option<u64>,
-    /// Whether the log could not be read as last asked (`LogPage::size`), and nothing was heard of
-    /// it since.
+    /// Whether the newest of the log could not be read as last tried (`LogPage::size`,
+    /// `ToEditor::Logged`).
     log_unread: bool,
+    /// Where each page asked for from a place starts, by the token of the read not answered yet.
+    log_pages: BTreeMap<u64, u64>,
+    /// Where each page starts that could not be read as last asked for.
+    log_pages_unread: BTreeSet<u64>,
     /// What each `append` not answered yet appends, by token.
     appending: BTreeMap<u64, Vec<u8>>,
     /// The entries this device appended that the server has not taken yet, by id: those this
@@ -491,6 +496,8 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             refused: BTreeMap::new(),
             log_size: None,
             log_unread: false,
+            log_pages: BTreeMap::new(),
+            log_pages_unread: BTreeSet::new(),
             lacking: BTreeMap::new(),
             lacking_revision: 0,
             failed: None,
@@ -634,6 +641,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         }
         self.reads += 1;
         let token = self.reads;
+        self.log_pages.extend(from.map(|from| (token, from)));
         (token, FromEditor::ReadLog { token, from, limit })
     }
 
@@ -705,11 +713,17 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.revision += 1;
     }
 
-    /// Whether the log could not be read as last asked, and this editor heard nothing of it since.
-    /// The newest of it the host reads once it can, and this hears it as entries appended
-    /// (`ToEditor::Logged`); any other page is to be asked for again.
+    /// Whether the newest of the log cannot be read: this editor holds nothing of it, or not what
+    /// the server has past what it holds. The host reads it once it can, and this hears it as
+    /// entries appended (`ToEditor::Logged`).
     pub fn log_unread(&self) -> bool {
         self.log_unread
+    }
+
+    /// Whether a page asked for from one of `places` of the log could not be read: it is to be
+    /// asked for again.
+    pub fn log_page_unread(&self, places: &std::ops::Range<u64>) -> bool {
+        self.log_pages_unread.range(places.clone()).next().is_some()
     }
 
     fn take_log(&mut self, size: Option<u64>, items: Vec<be_block_content::LogItem>) {
@@ -913,17 +927,22 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 None
             }
             ToEditor::Logged { size, items } => {
-                self.log_unread = false;
-                self.take_log(Some(size), items);
+                self.log_unread = size.is_none();
+                self.take_log(size, items);
                 None
             }
-            ToEditor::LogRead { token: _, result } => {
+            ToEditor::LogRead { token, result } => {
+                let from = self.log_pages.remove(&token);
+                let unread = !matches!(&result, Ok(page) if page.size.is_some());
+                match from {
+                    None => self.log_unread = unread,
+                    Some(from) if unread => drop(self.log_pages_unread.insert(from)),
+                    Some(from) => drop(self.log_pages_unread.remove(&from)),
+                }
                 let Ok(page) = result else {
-                    self.log_unread = true;
                     self.revision += 1;
                     return None;
                 };
-                self.log_unread = page.size.is_none();
                 // The device's outbox as it was read: what is no longer in it was taken.
                 self.kept = page
                     .kept
