@@ -594,7 +594,8 @@ impl Seen {
         }
         let waiting = self.unsealed() + self.waiting;
         if waiting > 0 {
-            // Named, so a wait that never ends says what it waited on: whether the edits were never sealed or sat in the outbox with no drain to send them.
+            // Named, so a wait that never ends says what it waited on: whether the edits were
+            // never sealed or sat in the outbox with no drain to send them.
             let outbox: Vec<String> = self
                 .outbox
                 .iter()

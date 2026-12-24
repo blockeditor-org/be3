@@ -172,7 +172,7 @@ impl Root {
     /// Shows the editor of the block the session shows, once the organization's blocks are
     /// open: started when that block changes, or again when Reload asked, and let go once the
     /// block goes. An app that stopped shows why. Its screen follows the window.
-    pub(super) fn settle_session(&self, time: Duration) {
+    pub(super) fn settle_session(&self, time: Duration, draws: bool) {
         let showing = {
             let core = self.core.borrow();
             waits_for(&core)
@@ -206,7 +206,7 @@ impl Root {
                     state: Showing::Loading,
                     children: Children::default(),
                 });
-                be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time));
+                be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time, draws));
             }
         }
         if let Some(Session {
@@ -261,7 +261,7 @@ impl Root {
                         ),
                         false => WindowRoom::HostWindow,
                     });
-                    let spawning = self.spawning();
+                    let spawning = self.spawning(draws);
                     // Settled again once its editor said something of its dock, whose bodies are
                     // then placed in the frame that shows them.
                     for _ in 0..2 {
@@ -427,10 +427,10 @@ impl Root {
 
     /// What the apps of the children the session's editor places are spawned with: the surface
     /// and fonts its own app is, and a frame asked for once one opened.
-    fn spawning(&self) -> Spawning {
+    fn spawning(&self, draws: bool) -> Spawning {
         let waker = self.waker.clone();
         Spawning {
-            surface: session_surface(self.draws()),
+            surface: session_surface(draws),
             fonts: self.fonts.borrow().clone().unwrap_or_default(),
             wake: Rc::new(move || waker.wake()),
         }
@@ -447,8 +447,7 @@ impl Root {
         if apps.is_empty() || self.load_fonts().await.is_err() {
             return;
         }
-        self.asked_draws().await;
-        let spawning = self.spawning();
+        let spawning = self.spawning(self.asked_draws().await);
         let mut embedding = self.embedding.borrow_mut();
         for app in apps {
             be_sdk_root::warm_app(app, &spawning, &mut embedding);
@@ -457,7 +456,7 @@ impl Root {
 
     /// Spawns the app that edits `block` and has the host open its editor in it, for the
     /// session shown as `round` at the frame clock's `time`.
-    async fn load_session(self, block: [u8; 16], round: u64, time: Duration) {
+    async fn load_session(self, block: [u8; 16], round: u64, time: Duration, draws: bool) {
         let window = self.window.clone();
         let spawned = Embedded::spawn_block(
             BlockSpawn {
@@ -470,7 +469,7 @@ impl Root {
                 screens: Box::new(move |editor| {
                     vec![screen(editor, &DisplayShown::main(window.get()), false)]
                 }),
-                surface: session_surface(self.draws()),
+                surface: session_surface(draws),
                 fonts: self.fonts.borrow().clone().unwrap_or_default(),
             },
             time,
@@ -589,7 +588,8 @@ impl Root {
         // be-host lays out again with its apps' answers in the frame they answer: settled only
         // from what had come by the frame's start, a child would show where it is placed now in
         // this frame or the next by how soon its placer's app answered on its thread.
-        self.settle_session(time);
+        let draws = self.asked_draws().await;
+        self.settle_session(time, draws);
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),

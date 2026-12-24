@@ -16,6 +16,10 @@ impl crate::contract::ActionsHost for super::Html {
         true
     }
 
+    fn in_one_view(_: WindowId, _: WindowId) -> bool {
+        true
+    }
+
     fn window_hosts() -> Vec<(WindowId, WindowId)> {
         Vec::new()
     }

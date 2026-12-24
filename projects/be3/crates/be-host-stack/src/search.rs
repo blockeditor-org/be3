@@ -26,7 +26,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{Hash as _, Hasher as _},
-    ops::Range,
+    ops::{Bound, Range},
     sync::{Arc, PoisonError},
     time::Duration,
 };
@@ -76,7 +76,7 @@ const TEXTS: usize = 256;
 /// How many queued blocks a round of indexing looks at, and how many at once the mirror is asked
 /// to place: it lets go of those once they are indexed, so all of a long queue would be asked for
 /// again a block at a time.
-const LOOKED_AT: usize = 64;
+pub(crate) const LOOKED_AT: usize = 64;
 
 /// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
 /// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
@@ -200,6 +200,8 @@ pub(crate) struct Settle {
 pub struct Searching {
     /// Blocks whose text their root's index has yet to take.
     dirty: BTreeSet<Uuid>,
+    /// The last of `dirty` a round looked at (`look`).
+    looked_to: Uuid,
     /// The places of entries of each block's log the server redacted since the block was last
     /// indexed: their documents go (`log_puts`).
     redacted: HashMap<Uuid, BTreeSet<u64>>,
@@ -749,16 +751,24 @@ impl Searching {
     }
 
     /// Takes the queued blocks a round looks at, those the mirror was asked for first.
-    fn look(&mut self) -> Vec<Uuid> {
+    pub(crate) fn look(&mut self) -> Vec<Uuid> {
         self.placed.retain(|block| self.dirty.contains(block));
-        let others = self.dirty.difference(&self.placed);
+        // From where the last round got to, so blocks that stay queued hold up none behind them.
+        let (before, after) = (
+            ..=self.looked_to,
+            (Bound::Excluded(self.looked_to), Bound::Unbounded),
+        );
+        let others = self.dirty.range(after).chain(self.dirty.range(before));
         let looked: Vec<Uuid> = self
             .placed
             .iter()
-            .chain(others)
+            .chain(others.filter(|block| !self.placed.contains(block)))
             .copied()
             .take(LOOKED_AT)
             .collect();
+        if let Some(last) = looked.get(self.placed.len()..).and_then(<[Uuid]>::last) {
+            self.looked_to = *last;
+        }
         for block in &looked {
             self.dirty.remove(block);
         }

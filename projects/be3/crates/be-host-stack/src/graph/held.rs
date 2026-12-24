@@ -127,15 +127,16 @@ pub(super) struct Listings {
     /// The blocks that left the last listing holding them, or lost another reason to be kept
     /// (`check`), since `take_to_check`.
     to_check: imbl::OrdSet<Uuid>,
+    /// How many blocks a listing was handed that it did not hold, or was handed without.
+    #[cfg(test)]
+    pub(super) changed: usize,
 }
 
 impl Listings {
     pub(super) fn insert(&mut self, listing: Listing, listed: Listed) {
-        self.remove(listing);
-        for block in &listed.members {
-            self.holding.entry(*block).or_default().insert(listing);
-        }
-        self.by_listing.insert(listing, listed);
+        let members = listed.members.clone();
+        let before = self.by_listing.insert(listing, listed);
+        self.held(listing, before.map(|before| before.members), &members);
     }
 
     pub(super) fn remove(&mut self, listing: Listing) {
@@ -157,14 +158,27 @@ impl Listings {
             return;
         };
         let before = std::mem::replace(&mut listed.members, members.clone());
-        for block in &members {
-            if !before.contains(block) {
-                self.holding.entry(*block).or_default().insert(listing);
+        self.held(listing, Some(before), &members);
+    }
+
+    /// `listing` holds `members` now, and held `before`.
+    fn held(
+        &mut self,
+        listing: Listing,
+        before: Option<imbl::OrdSet<Uuid>>,
+        members: &imbl::OrdSet<Uuid>,
+    ) {
+        for change in before.unwrap_or_default().diff(members) {
+            #[cfg(test)]
+            {
+                self.changed += 1;
             }
-        }
-        for block in before {
-            if !members.contains(&block) {
-                self.let_go(listing, block);
+            match change {
+                imbl::ordset::DiffItem::Add(block) => {
+                    self.holding.entry(*block).or_default().insert(listing);
+                }
+                imbl::ordset::DiffItem::Remove(block) => self.let_go(listing, *block),
+                imbl::ordset::DiffItem::Update { .. } => {}
             }
         }
     }

@@ -12,7 +12,7 @@ use crate::context::Context;
 
 /// Runs the actions the frame's `Actions::pending` ask for, given the focus path and
 /// which window hosts which.
-pub type ActionsHook = dyn Fn(&Context, &[NodeId], &[(WindowId, WindowId)]);
+pub type ActionsHook = dyn Fn(&Context, &[NodeId]);
 
 /// The actions a document describes outside itself, as its action registry last published them
 /// (from a reactive effect, whenever the list or a field of it changes), handed to the

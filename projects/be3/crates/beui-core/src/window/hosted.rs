@@ -277,7 +277,12 @@ impl Document {
     /// Whether `window` is of the view that has the keyboard.
     pub fn window_in_key_view(&self, window: WindowId) -> bool {
         self.key_window()
-            .is_none_or(|key| self.view_of_window(window) == self.view_of_window(key))
+            .is_none_or(|key| self.windows_in_one_view(window, key))
+    }
+
+    /// Whether both windows are of one view.
+    pub fn windows_in_one_view(&self, one: WindowId, other: WindowId) -> bool {
+        self.view_of_window(one) == self.view_of_window(other)
     }
 
     fn view_of_window(&self, window: WindowId) -> Option<KeyView> {

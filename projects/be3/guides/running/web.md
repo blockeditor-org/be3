@@ -145,7 +145,8 @@ no channel (`refuseFiles`): a file call on it fails at once and says so on the c
 the call (`own-memory-web-host-test`). Traps that shape this code:
 
 - SQLite's WASI build locks with a `NAME.lock` directory, which a reload mid-transaction leaves
-  behind, so `be_lib_sqlite_schema::open` uses the `unix-none` VFS on WASI; the `block-files`
+  behind, so `be_lib_sqlite_schema::open` uses the `unix-none` VFS on WASI, in exclusive locking mode so the
+  rollback journal's file stays between commits; the `block-files`
   Web Lock keeps one tab as owner (a second tab waits for it).
 - The page runs no block stack: the root's stack instance does, as a guest of its own. The
   host's own state (`host.sqlite3`) is kept from start-up by the host's worker, `web/be-worker.js` (be-host's
