@@ -600,6 +600,9 @@ pub fn CompositeEntry<K>(
     /// Whether the item is the one that is open, among what may be selected apart from it.
     #[prop(default = false)]
     current: Prop<bool>,
+    /// What its `Roving` calls disabled, for a composite that holds each item's own: the `Roving`
+    /// is asked otherwise.
+    disabled: Option<Memo<bool>>,
     #[prop(default = None)] toggled: Prop<Option<bool>>,
     #[prop(default = None)] expanded: Prop<Option<bool>>,
     /// The item's level in a tree, from 1.
@@ -626,9 +629,9 @@ where
     let active = create_signal(false);
     let has_focus = create_signal(false);
     let label = create_memo(move || label.get());
-    let disabled = create_memo({
+    let disabled = disabled.unwrap_or_else(|| {
         let key = item_key.clone();
-        move || roving.is_disabled(&key)
+        create_memo(move || roving.is_disabled(&key))
     });
     component_accessibility(create_memo(move || {
         let mut node = Node::new(role);
