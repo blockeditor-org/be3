@@ -7,7 +7,7 @@ use beui_types::{Rect, Vec2, pos2};
 use crate::child_list::{ChildHost, ChildItem, NodeChildren};
 use crate::document::Document;
 use crate::layout::share::{Part, share, snapped_run};
-use crate::node::{Element, NodeOf, Rects};
+use crate::node::{Element, NodeOf, Rects, ScrollAnchor};
 use beui_tree::child_list::ChildList;
 use beui_types::NodeId;
 
@@ -585,12 +585,16 @@ impl Element for ListNode {
         Some(Vec2::ZERO)
     }
 
-    fn sticks(&self, child: NodeId) -> bool {
-        !self.wrap
-            && self
-                .items
-                .iter()
-                .any(|item| item.child == child && item.size.sticky)
+    fn scroll_anchors(&self) -> Vec<(NodeId, ScrollAnchor)> {
+        let anchor = |item: &ListEntry| match item.size {
+            Sizing {
+                rows_missing: true, ..
+            } => ScrollAnchor::RowsMissing,
+            Sizing { sticky: true, .. } if !self.wrap => ScrollAnchor::Sticks,
+            _ => ScrollAnchor::Holds,
+        };
+        let items = self.items.iter();
+        items.map(|item| (item.child, anchor(item))).collect()
     }
 
     fn kind(&self) -> &'static str {

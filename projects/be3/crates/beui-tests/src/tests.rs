@@ -98,6 +98,7 @@ mod progress;
 mod reorder;
 mod reveal;
 mod rows;
+mod rows_missing;
 mod scroll;
 mod scroll_chain;
 mod share;

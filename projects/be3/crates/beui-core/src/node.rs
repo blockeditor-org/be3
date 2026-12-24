@@ -86,6 +86,20 @@ pub struct Outlined {
     pub outer: Rect,
 }
 
+/// How a scroll takes a child of what it holds as the anchor it keeps in place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScrollAnchor {
+    /// It may be the anchor: the first one in view is.
+    Holds,
+    /// It sticks to the edge of what scrolls it (CSS `position: sticky`), so it never is, as in
+    /// CSS's scroll anchoring: it moves with the offset, so holding it in place would shift the
+    /// offset again after every shift.
+    Sticks,
+    /// Rows are missing after it (`Sizing::rows_missing`): in view, what is shown after it is the
+    /// anchor, so the rows that come in push that nowhere.
+    RowsMissing,
+}
+
 pub trait Element: Any {
     /// Measurements are memoised per offer and dropped when the node or anything
     /// under it changes layout, so this must be a pure function of the node and its
@@ -211,11 +225,10 @@ pub trait Element: Any {
         Vec2::ZERO
     }
 
-    /// Whether `child` sticks to the edge of what scrolls it (CSS `position: sticky`). A
-    /// scroll never anchors on it, as CSS's scroll anchoring does not: it moves with the
-    /// offset, so holding it in place would shift the offset again after every shift.
-    fn sticks(&self, _child: NodeId) -> bool {
-        false
+    /// Its children in order, and how a scroll looking for its anchor among them takes each.
+    fn scroll_anchors(&self) -> Vec<(NodeId, ScrollAnchor)> {
+        let hold = |child| (child, ScrollAnchor::Holds);
+        self.children().into_iter().map(hold).collect()
     }
 
     fn turns_children(&self) -> bool {

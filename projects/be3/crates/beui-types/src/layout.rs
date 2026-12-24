@@ -49,6 +49,9 @@ pub struct Sizing {
     /// Stays at the start edge of what is visible of its list (the scroll around it) once
     /// scrolled to it, within the list, as CSS `position: sticky` does.
     pub sticky: bool,
+    /// Rows are missing here, which come in before the item after it: a scroll that shows it
+    /// keeps what it shows after it in place, rather than it or what is before it.
+    pub rows_missing: bool,
 }
 
 impl Default for Sizing {
@@ -61,6 +64,7 @@ impl Default for Sizing {
             align: None,
             gap: None,
             sticky: false,
+            rows_missing: false,
         }
     }
 }

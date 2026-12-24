@@ -36,10 +36,12 @@ mod a_reply_quotes_the_message_it_answers;
 mod a_sent_message_tells_the_chats_other_members_once_the_server_holds_it;
 mod an_image_pasted_into_the_composer_is_made_in_the_chat_and_attached;
 mod earlier_messages_are_read_a_page_at_a_time;
+mod earlier_messages_come_in_above_what_is_read_and_their_button_keeps_the_keyboard;
 mod editing_one_message_of_many_lays_out_only_that_message;
 mod imported_history_shows_apart_and_read_only;
 mod members_show_by_their_names_and_a_name_the_server_gave_is_marked;
 mod messages_are_sent_edited_reacted_to_and_deleted;
+mod missing_messages_that_cannot_be_read_say_so_where_they_were_asked_for;
 mod reactions_show_under_a_message_with_their_counts;
 mod reading_on_one_device_clears_the_count_on_another;
 mod what_came_while_away_longer_than_a_page_is_read_between_the_rows;
@@ -222,6 +224,13 @@ impl Harness {
             .filter(|word| !word.chars().all(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)))
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// How far down the window what `test_id` names is.
+    fn top(&self, test_id: &str) -> f32 {
+        let rect = self.editor.test_ids().rect(test_id);
+        rect.unwrap_or_else(|| panic!("{test_id} is laid out"))
+            .top()
     }
 
     /// Whether it shows `text` anywhere.

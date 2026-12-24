@@ -251,12 +251,12 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         projection.live.log_size()
     }
 
-    /// The last places of the log missing between the entries `with_log` reads
-    /// (`LiveContent::log_gap`), subscribing the running computation.
-    pub fn log_gap(&self) -> Option<std::ops::Range<u64>> {
+    /// The places of the log missing between the entries `with_log` reads
+    /// (`LiveContent::log_gaps`), subscribing the running computation.
+    pub fn log_gaps(&self) -> Vec<std::ops::Range<u64>> {
         let projection = self.inner();
         projection.announced.track();
-        projection.live.log_gap()
+        projection.live.log_gaps()
     }
 
     /// Whether the log cannot be read now (`LiveContent::log_unread`), subscribing the running

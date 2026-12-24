@@ -433,15 +433,13 @@ async fn follow_log<H: Host>(
     H::wake();
 }
 
-/// Records why a read of a log failed, and answers whether it is made again after a while
-/// (`Replicas::follows_at`): not while disconnected, as reconnecting follows every log.
+/// Answers whether a read of a log that failed is made again after a while
+/// (`Replicas::follows_at`), and records why one that is not failed: while disconnected neither, as
+/// reconnecting follows every log.
 fn read_again<H: Host>(peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>, error: ClientError) -> bool {
     let for_now = error.is_for_now() || matches!(error, ClientError::Contended);
-    if !unreachable(&error) {
-        match for_now {
-            true => H::record_sync(shared, error),
-            false => H::record(shared, error),
-        }
+    if !for_now && !unreachable(&error) {
+        H::record(shared, error);
     }
     for_now && peer.is_attached()
 }
