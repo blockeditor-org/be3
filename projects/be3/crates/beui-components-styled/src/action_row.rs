@@ -1,5 +1,5 @@
 use crate::list::List;
-use crate::place::Place;
+use crate::place::{Place, Placed};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::text::TextColor;
 use crate::theme::{Density, use_density};
@@ -74,7 +74,7 @@ pub fn ActionRow(
 /// beside its middle, or beside the first lines of a tall one. Under `Density::Comfortable` they are
 /// as large as on a page, for a finger.
 #[component]
-pub fn RowWithControls(controls: BuildFn<Children<ListItem>>, children: Child) -> NodeId {
+pub fn RowWithControls(controls: Build<Children<ListItem>>, children: Child) -> NodeId {
     let density = use_density();
     let place = create_memo(move || match density.get() {
         Density::Compact => Place::Row,
@@ -85,9 +85,7 @@ pub fn RowWithControls(controls: BuildFn<Children<ListItem>>, children: Child) -
             <ListItem grow=1.0>{children}</ListItem>
             <List spacing=Space::None>
                 <ListItem grow=1.0 max={CONTROLS_WITHIN.px()}>
-                    <Dynamic value={place}>|place: Place|
-                        <Controls place>|| { controls.call() }</Controls>
-                    </Dynamic>
+                    <Controls place>|| { controls.call() }</Controls>
                 </ListItem>
             </List>
         </List>
@@ -95,8 +93,8 @@ pub fn RowWithControls(controls: BuildFn<Children<ListItem>>, children: Child) -
 }
 
 #[component]
-fn Controls(place: Place, #[prop(children)] controls: Build<Children<ListItem>>) -> NodeId {
-    provide_context(place);
+fn Controls(place: Memo<Place>, #[prop(children)] controls: Build<Children<ListItem>>) -> NodeId {
+    Placed::Changing(place).provide();
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=CONTROL_SPACING>
             {controls.call()}

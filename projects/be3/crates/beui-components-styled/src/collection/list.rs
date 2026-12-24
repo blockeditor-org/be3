@@ -184,7 +184,7 @@ fn EntryFace<K>(
 where
     K: Clone + 'static,
 {
-    provide_context(Place::Row);
+    Place::Row.provide();
     mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);

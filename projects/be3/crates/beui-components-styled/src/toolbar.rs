@@ -12,7 +12,7 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::place::Place;
+use crate::place::{Place, Placed};
 use crate::tokens::{Padding, Size, Space};
 use beui_view::types::{Align, Direction};
 
@@ -42,11 +42,13 @@ pub fn Toolbar(
     let direction = create_memo(move || direction.get());
     let room = create_memo(move || room.get());
     // A line of tools in a row is no taller than the row lets its buttons be.
-    provide_context(match (Place::here(), room.get_untracked()) {
+    let around = Placed::here();
+    let place = create_memo(move || match (around.get(), room.get()) {
         (Place::Row, _) => Place::Row,
         (_, ToolbarRoom::Phone) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
+    Placed::Changing(place).provide();
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>

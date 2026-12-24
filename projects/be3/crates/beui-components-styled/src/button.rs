@@ -7,7 +7,7 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::place::Place;
+use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -216,7 +216,7 @@ pub fn Button(
     on_click: Callback<()>,
     on_focus_change: Callback<bool>,
 ) -> NodeId {
-    let place = Place::here();
+    let place = Placed::here();
     let role = create_memo(move || role.get());
     let label = unstyled::action_label(action.as_ref(), label);
     let busy = create_memo(move || busy.get());
@@ -245,7 +245,7 @@ pub fn Button(
     }
     let arrow = match opens {
         Some(Opens::Menu) => Prop::dynamic(move || {
-            (!icon_only.get() && role.get().filled(place)).then_some(ICON_CHEVRON_DOWN)
+            (!icon_only.get() && role.get().filled(place.get())).then_some(ICON_CHEVRON_DOWN)
         }),
         _ => Prop::Static(None),
     };
@@ -371,41 +371,46 @@ pub fn ButtonFace(
         tooltip,
         ..
     } = handle;
-    let place = Place::here();
+    let place = Placed::here();
     let role = create_memo(move || role.get());
     let fill_color = create_memo(move || {
         let held = active.get() || pressed.get() || handle.is_open();
-        role.get().fill(place, disabled.get(), hovered.get(), held)
+        role.get()
+            .fill(place.get(), disabled.get(), hovered.get(), held)
     });
-    let border = create_memo(move || role.get().border(place));
+    let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
         true => Justify::Center,
         false => Justify::Start,
     });
-    let padding = create_memo(move || match (place, icon_only.get()) {
-        (Place::Bar, false) if role.get().filled(place) => {
+    let padding = create_memo(move || match (place.get(), icon_only.get()) {
+        (Place::Bar, false) if role.get().filled(Place::Bar) => {
             Padding::symmetric(FILLED_IN_BAR, Space::None)
         }
         (place, icon_only) => place.padding(icon_only),
     });
-    let width = create_memo(move || place.width(icon_only.get()));
-    let height = create_memo(move || place.height(icon_only.get()));
+    let width = create_memo(move || place.get().width(icon_only.get()));
+    let height = create_memo(move || place.get().height(icon_only.get()));
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing focused radius={place.radius()} offset={place.focus_ring_offset()}>
+            <FocusRing
+                focused
+                radius={place.look(Place::radius)}
+                offset={place.look(Place::focus_ring_offset)}
+            >
                 <Frame
                     fill={fill_color}
                     border={border}
-                    radius={place.radius()}
+                    radius={place.look(Place::radius)}
                     width={width}
                     height={height}
-                    align={place.align()}
+                    align={place.look(Place::align)}
                     padding={padding}
                 >
                     <ButtonContent
                         handle
                         role
-                        text={move || place.text(icon_only.get())}
+                        text={move || place.get().text(icon_only.get())}
                         trailing_glyph
                         image
                         busy

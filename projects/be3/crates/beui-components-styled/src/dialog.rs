@@ -80,7 +80,7 @@ pub fn DialogFrame(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    provide_context(Place::Page);
+    Place::Page.provide();
     view! {
         <unstyled::Dialog
             open

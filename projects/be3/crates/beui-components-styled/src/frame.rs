@@ -321,7 +321,7 @@ fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Optio
 /// frame, while `focus` shows one, and the border's the rest of the time.
 fn focus_outline(
     focus: Prop<bool>,
-    offset: Stroke,
+    offset: Prop<Stroke>,
     under: Prop<Option<Outline>>,
     theme: ThemeStore,
 ) -> Prop<Option<Outline>> {
@@ -331,7 +331,8 @@ fn focus_outline(
     let ring = focus_ring(focus);
     Prop::dynamic(move || match ring.get() {
         true => Some(
-            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px()).offset(offset.px()),
+            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
+                .offset(offset.get().px()),
         ),
         false => under.get(),
     })
@@ -354,7 +355,7 @@ pub fn Frame(
     #[prop(default = CornerSet::ALL)] corners: Prop<CornerSet>,
     #[prop(default = None)] border: Prop<Option<Border>>,
     #[prop(default = false)] focus: Prop<bool>,
-    #[prop(default = Stroke::None)] focus_offset: Stroke,
+    #[prop(default = Stroke::None)] focus_offset: Prop<Stroke>,
     #[prop(default = Vec2::ZERO)] translate: Prop<Vec2>,
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,

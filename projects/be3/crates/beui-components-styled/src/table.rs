@@ -97,7 +97,7 @@ pub fn TableRow(
     label: Prop<String>,
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
-    provide_context(Place::Row);
+    Place::Row.provide();
     let label = create_memo(move || label.get());
     view! {
         <unstyled::TableRow>

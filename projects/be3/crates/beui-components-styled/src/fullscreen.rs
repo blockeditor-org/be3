@@ -10,7 +10,7 @@ pub fn Fullscreen(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    provide_context(Place::Page);
+    Place::Page.provide();
     view! {
         <unstyled::Modal open on_dismiss={on_dismiss}>||
             <Backdrop scrim=Scrim::Strong>{content.call()}</Backdrop>

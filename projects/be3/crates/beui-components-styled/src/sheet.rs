@@ -68,7 +68,7 @@ pub fn ModalSheet(
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    provide_context(Place::Page);
+    Place::Page.provide();
     // A sheet is what a finger gets in place of a window or a popup.
     provide_density(create_memo(|| Density::Comfortable));
     view! {
