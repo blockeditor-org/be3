@@ -21,9 +21,9 @@ function durables(homeward) {
     const a = homeward(c, q.t0, -1), z = homeward(c, q.t1, 1); if (a === null || z === null) { D.none++; continue; } hands(c); c.hg ??= acct('d', 'home', 'at home'); c.hb ??= acct('w', 'home', 'worn at home'); D.swaps++; q.ev.t = t; q.ev.th = o.th;
     const t8 = t - 1.4, t9 = t + 1.4; handOver(a, c.hb, c.b, 1); handOver(t8, c.b, o.b, 1); deal(o, t8, c, 'worn', 1, o.th, q.s); handOver(t9, o.g, c.g, 1); deal(o, t9, c, 'item', 0, o.th, q.s); handOver(z, c.g, c.hg, 1);
     let use = null; for (const s of c.segs) if (!s.a && s.t0 >= z && isHome(c, s.s) && s.act !== 'asleep') { use = (s.t0 + s.t1) / 2; break; } handOver(use ?? z + 1, c.hg, c.hb, 1); // used until it needs doing again
-    let m = staffed(o, Math.max(mod(t) + 70, o.last + 45)); if (m > mod(t) + DAYS - 20) m = mod(t) + 5; o.last = m; handOver(m, o.b, o.g, 1); for (const s of c.segs) if (s.a && s.t0 >= a - .01 && s.t1 <= z + .01 && !s.hold) s.hold = 'thing';
+    let m = staffed(o, Math.max(mod(t) + 70, o.last + 45)); if (m > mod(t) + DAYS - 20) m = mod(t) + 5; o.last = m; handOver(m, o.b, o.g, 1); if (!o.th[2]) (o.mends ??= []).push(m); for (const s of c.segs) if (s.a && s.t0 >= a - .01 && s.t1 <= z + .01 && !s.hold) s.hold = 'thing';
   }
-  for (const c of PEOPLE) for (const q of c.segs) if (!q.a && q.ev && q.ev.k === 'meal' && q.ev.o.pc) { const o = q.ev.o; c.pl ??= acct('p', 'plates', 'plate in use'); const z = q.ev.back ? q.ev.back.t0 + 1 : q.t1 - 1; handOver(q.ev.t, o.pc, c.pl, 1); handOver(z, c.pl, o.pd, 1); handOver(staffed(o, z + 24), o.pd, o.pc, 1); D.plates++; }
+  for (const c of PEOPLE) for (const q of c.segs) if (!q.a && q.ev && q.ev.k === 'meal' && q.ev.o.pc) { const o = q.ev.o; c.pl ??= acct('p', 'plates', 'plate in use'); const z = q.ev.back ? q.ev.back.t0 + 2 : q.t1 - 1; handOver(q.ev.t, o.pc, c.pl, 1); handOver(z, c.pl, o.pd, 1); handOver(staffed(o, z + 24), o.pd, o.pc, 1); D.plates++; }
 }
 /** What somebody has with them from a shop, in words. */
 function carriedThing(c) { const g = c.g ? level(c.g, c.T) : 0, b = c.b ? level(c.b, c.T) : 0; if (!g && !b) return null; let v = null, bd = 1e9; for (const q of c.segs) if (!q.a && q.ev?.th) { const d = g ? c.T - q.ev.t : q.ev.t - c.T; if (d >= 0 && d < bd) { bd = d; v = q; } } return v ? { th: v.ev.th, g: g > 0 } : null; }

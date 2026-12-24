@@ -6,6 +6,7 @@
     {"name": "homes", "file": "life/homes.js"},
     {"name": "gestures", "file": "life/gestures.js"},
     {"name": "power", "file": "life/power.js"},
+    {"name": "materials", "file": "life/materials.js"},
     {"name": "hands", "file": "life/hands.js"},
     {"name": "ties", "file": "life/ties.js"},
     {"name": "entries", "file": "city/entries.js"},

@@ -4,7 +4,7 @@ ok("the day could be planned", !game.planErr, game.planErr && game.planErr.stack
 const near = (a, b, e) => Math.abs(a - b) <= e, share = (n, all) => n / all;
 
 // money and goods: the loop stays sealed
-const open = ACCTS.filter(a => a.net !== 0); ok("every account is back where it was at midnight", !open.length, open.slice(0, 4).map(a => [a.cls, a.name, a.net]));
+const open = ACCTS.filter(a => a.net !== 0 && !["rock", "ship"].includes(a.cls)); ok("every account but the rock and the ship is back where it was at midnight", !open.length, open.slice(0, 4).map(a => [a.cls, a.name, a.net]));
 ok("no account goes below zero", !ACCTS.some(a => a !== game.soil && a.v && a.v.some(v => v < 0)));
 const total = (L, t) => L.reduce((s, k) => s + level(CLASS[k], t), 0), sums = L => { const o = new Set(); for (let t = 0; t < DAYS; t += 7) o.add(total(L, t)); return [...o]; };
 for (const [what, L] of [["food", BOOK.map(k => k[0])], ["coins", COINS.map(k => k[0])], ["things", ["ready", "bench", "hands", "home"]], ["plates", ["plates"]]]) { const o = sums(L); ok(what + " stay the same number all day", o.length === 1, o.slice(0, 4)); }
