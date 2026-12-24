@@ -17,6 +17,7 @@ mod local_thumbnails_keep_within_their_room_and_go_with_access;
 mod more_set_aside_onto_an_unsent_block_moves_its_revision;
 mod only_a_seal_the_servers_journal_holds_is_taken_back;
 mod what_search_let_go_is_kept_across_a_reopen;
+mod what_waits_unsent_starts_its_time_again_as_access_is_lost_again;
 
 /// Writes `value` as a refs row holds it and reads it back, failing unless it reads back to the
 /// same bytes.

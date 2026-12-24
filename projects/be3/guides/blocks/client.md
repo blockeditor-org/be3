@@ -854,14 +854,20 @@ sends it. `Peer::write` does both.
   drain has each refused on its own (`Peer::not_appended`).
   A block set aside before the server had it and what was made in it go only
   together (`UnsentBlock::made_in`): restoring any of them restores them all, and
-  discarding the topmost discards them all.
+  discarding the topmost discards them all. One moved out goes by itself: a creation
+  goes to where its block is as it is sent (`Peer::goes_to`), made again for there.
+  Under the id of a block someone else made, only what was written in it here waits, not
+  the creation (`Refs::put_aside`): the server has the block, and what is made in it goes there.
   `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
   search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
   `unsent` lists a row for each block a person knows, with those folded into
   their parent's and what was made in a block that waits into that block's
   (`UnsentEdit::made_in` counts it), and its Restore and Discard act on the whole
-  row. What is set aside as access was lost is told once, as it is listed
-  (`worker::lost_notice`), a refusal as its drain hears it.
+  row. What is set aside as access was lost is told as it is listed
+  (`worker::lost_notice`), and again each time access is lost again, a refusal as its drain
+  hears it. A company's timer goes by `UnsentBlock::since`, which those start again
+  (`State::lost_again`), as does more set aside of the block, and a block waits for the
+  newest of what was made in it (`worker::expired_unsent`).
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of

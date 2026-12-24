@@ -558,8 +558,9 @@ pub struct RefusedEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NotAppended {
     pub count: usize,
-    /// Why and when the first was refused.
+    /// Why the first was refused.
     pub why: String,
+    /// When the last was refused.
     pub since: i64,
 }
 
@@ -1367,6 +1368,38 @@ impl State {
         }
     }
 
+    /// Starts the time of what waits unsent of `block`, and of what was made in it, again, as this
+    /// account lost access to `block` now: what waited while it had access was not lost.
+    fn lost_again(&mut self, block: Uuid, view: bool, rows: &mut Vec<Row>) {
+        let now = be_block_commit::now_milliseconds();
+        let mut lost = vec![block];
+        while let Some(block) = lost.pop() {
+            lost.extend(self.set_aside_in(block));
+            // What was refused is let go of only once this account may not read the block
+            // (`Peer::expire_unsent`).
+            if let Some(unsent) = self.unsent.get_mut(&block)
+                && (view || unsent.refused.is_none())
+            {
+                unsent.since = now;
+                rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
+            }
+            for (order, entry) in self
+                .not_appended
+                .get_mut(&block)
+                .filter(|_| view)
+                .into_iter()
+                .flatten()
+            {
+                entry.since = now;
+                rows.push(row(
+                    Table::NotAppended,
+                    journal_entry_key(block, *order),
+                    &*entry,
+                ));
+            }
+        }
+    }
+
     /// The blocks made in `block` whose creations are set aside among the unsent.
     fn set_aside_in(&self, block: Uuid) -> impl Iterator<Item = Uuid> + '_ {
         self.placed
@@ -1382,8 +1415,9 @@ impl State {
     }
 
     /// Keeps `summary` as its block's, moving it in `placed` from its old parent to its new one.
-    fn keep(&mut self, summary: BlockSummary) {
+    fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
+        rows.push(row(Table::Summary, id.as_bytes().to_vec(), &summary));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -1396,6 +1430,12 @@ impl State {
             .is_none_or(|old| old.access != access || old.metadata != metadata)
         {
             self.unsent_changed(id);
+        }
+        if let Some(old) = &old {
+            let view = old.access.can_view() && !access.can_view();
+            if view || old.access.can_edit() && !access.can_edit() {
+                self.lost_again(id, view, rows);
+            }
         }
         if let Some(old) = old.and_then(|old| old.parent)
             && Some(old) != parent
@@ -1931,8 +1971,7 @@ impl Refs {
         if newer || state.summaries.get(&summary.id) == Some(summary) {
             return;
         }
-        state.keep(summary.clone());
-        rows.push(row(Table::Summary, summary.id.as_bytes().to_vec(), summary));
+        state.keep(summary.clone(), rows);
     }
 
     /// Keeps `listing` as holding `ids`, writing only the blocks that joined or left it, so a
@@ -2098,8 +2137,7 @@ impl Refs {
                 return self.write(rows);
             };
             summary.access = be_block_graph::Access::None;
-            state.keep(summary.clone());
-            rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+            state.keep(summary, &mut rows);
         }
         self.write(rows)
     }
@@ -2225,8 +2263,7 @@ impl Refs {
             if bytes > 0 {
                 if let Some(mut summary) = state.summaries.get(&block).cloned() {
                     summary.size = summary.size.saturating_add(bytes);
-                    state.keep(summary.clone());
-                    rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+                    state.keep(summary, &mut rows);
                 }
                 Self::add_to_tree(
                     &mut state,
@@ -2273,8 +2310,7 @@ impl Refs {
             summary.tree_size =
                 (summary.tree_size as i128 + bytes).clamp(0, u64::MAX as i128) as u64;
             at = summary.parent.and_then(BlockParent::block);
-            state.keep(summary.clone());
-            rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+            state.keep(summary, rows);
         }
     }
 
@@ -2525,7 +2561,7 @@ impl Refs {
             let kept = NotAppended {
                 count: held.len(),
                 why: refused.why.clone(),
-                since: refused.since,
+                since: held.values().map(|entry| entry.since).max()?,
             };
             Some((*block, kept))
         });
@@ -3829,21 +3865,21 @@ impl Refs {
         made
     }
 
-    /// Puts `creation`, made again before it is sent (`Peer::creation_now`), in the place of the
-    /// one waiting at `sequence`.
-    pub fn replace_creation(&self, sequence: u64, creation: Creation) -> Result<(), StoreError> {
-        self.add_keys(&creation.keys)?;
-        let op = Op::Create(creation);
-        self.write(vec![row(
-            Table::Outbox,
-            sequence.to_be_bytes().to_vec(),
-            &op,
-        )])?;
-        self.state.lock().unwrap().outbox.insert(sequence, op);
-        Ok(())
+    /// The moves of `block` that wait in the outbox, in order.
+    pub fn waiting_moves(&self, block: Uuid) -> Vec<(u64, Moving)> {
+        let state = self.state.lock().unwrap();
+        state
+            .outbox
+            .of(block)
+            .filter_map(|(sequence, op)| match op {
+                Op::Move(moving) => Some((*sequence, moving.clone())),
+                _ => None,
+            })
+            .collect()
     }
 
-    /// Whether the block's creation was set aside among the unsent edits.
+    /// Whether the block's creation was set aside among the unsent edits, so the server does not
+    /// have the block.
     pub fn creation_set_aside(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
         state
@@ -4312,9 +4348,12 @@ impl Refs {
                     value: None,
                 });
             }
+            // One the server has as someone else's is not made again by what was made here.
+            if refused == Some(Aside::Refused(ErrorCode::BlockAlreadyExists)) {
+                ops.retain(|op| !made_here(op));
+            }
             // A block the server does not have is all here, so its head stays.
-            let creates = |op: &Op| matches!(op, Op::Create(creation) if creation.block == block);
-            let uncreated = ops.iter().any(creates)
+            let uncreated = ops.iter().any(made_here)
                 || state
                     .unsent
                     .get(&block)
@@ -4326,6 +4365,14 @@ impl Refs {
                     _ => None,
                 });
             }
+            if falls_back {
+                Self::head_falls_back(&mut state, block, &mut rows);
+            }
+            if ops.is_empty() {
+                drop(state);
+                self.write(rows)?;
+                return Ok(false);
+            }
             state.unsent_revision += 1;
             let unsent = state.unsent.entry(block).or_insert(Unsent {
                 head,
@@ -4334,13 +4381,11 @@ impl Refs {
                 refused: None,
             });
             unsent.head = head.or(unsent.head);
+            unsent.since = since;
             unsent.ops.extend(ops);
             // A later setting aside (what was made of it since) keeps why it was first refused.
             unsent.refused = refused.or(unsent.refused.take());
             rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
-            if falls_back {
-                Self::head_falls_back(&mut state, block, &mut rows);
-            }
         }
         self.write(rows)?;
         Ok(true)
@@ -4494,7 +4539,7 @@ impl Refs {
     pub fn restore_unsent(&self, block: Uuid) -> Result<bool, StoreError> {
         let rows = {
             let mut state = self.state.lock().unwrap();
-            let Some(unsent) = state.unsent.remove(&block) else {
+            let Some(mut unsent) = state.unsent.remove(&block) else {
                 return Ok(false);
             };
             state.unsent_revision += 1;
@@ -4504,6 +4549,18 @@ impl Refs {
                 key: block.as_bytes().to_vec(),
                 value: None,
             }];
+            // What was made since of a block the server does not have goes behind its creation.
+            if unsent.holds_creation_of(block) {
+                let since: Vec<u64> = state.outbox.of(block).map(|(at, _)| *at).collect();
+                for sequence in since {
+                    unsent.ops.extend(state.outbox.remove(&sequence));
+                    rows.push(Row {
+                        table: Table::Outbox,
+                        key: sequence.to_be_bytes().to_vec(),
+                        value: None,
+                    });
+                }
+            }
             for op in unsent.ops {
                 let sequence = state.take();
                 rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
