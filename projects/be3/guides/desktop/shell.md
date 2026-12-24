@@ -11,12 +11,13 @@ shows from the host comes from `be3:desktop` watches, and each control shows onl
 offered.
 
 Test what it declares and does in the app's own tests (`src/tests/`) with be-sdk-test's desk
-(`BeuiTest::show_on_displays`, projects/be3/guides/desktop.md, Displays), and in the real host with
+(`BeuiTest::show_on_displays`, projects/be3/guides/desktop.md, Displays), which shows its dock on the
+first display alone, and in the real host with
 `./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop` and `drive`.
 
 ## The bars
 
-The shell is three dock-level `DockBar`s per display, declared in `DesktopBody` (`root/bar.rs`),
+The shell is three dock-level `DockBar`s per display, all declared in `DesktopBody` (`root/bar.rs`),
 each a `DockBarSurface` with a `DockBarGrip`:
 
 - Apps (`desktop.bar.apps`, `ProgramsBar`): the Apps button.
@@ -37,15 +38,17 @@ Things that place relative to the bars:
 - Toasts gather in the corner of the windows' area nearest the Status bar (`bar::toast_corner`,
   `Shell::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
 
-**Displays.** Bar ids are `bar::Bars::of(display)` (be-sdk-shell's `SHELL_BARS - 3 * display`, so
-that the ids the main dock gives joined tabs, past its own, are no other display's bar's). Display
-0's bars are dock bars of the main dock. Each further display's `Display` view holds a pane-less
-dock of its own (`desktop.dock.{n}`, `bar::display_layout`), saved under the session view's
-`display-bars-by-monitor` state as a `SavedDockLayout` naming display 0's bar ids
-(`SavedDockLayout::map_tabs`), keyed by the display's `HostDisplay::id` (EDID, else connector), so a
-monitor keeps its bars when displays are unplugged or reordered. One with none saved starts from
-display 0's. State that does not decode is not saved over; display 0 shows a notice
-(`desktop.display-bars`) with Copy report, Keep them and Reset bars.
+**Displays.** All of them are bars of the shell's one dock. A `bar::ShellBar` is a kind of bar and its
+home: a further monitor's, by its `HostDisplay::id` (EDID, else connector), or none, the first
+display's, whichever monitor that is. `bar::shell_bars` declares them for every further monitor there
+is, was since the shell started, or the saved layout has bars of (`Workspace::bar_homes`), since the
+dock forgets where a bar was that is no longer declared; the ones of a monitor that is away show
+nowhere. Their ids are below be-sdk-shell's `SHELL_BARS`, from a hash of the monitor's name. The dock
+keeps each monitor's places, starts a new one like the first, and lets a bar be dragged to another
+display (projects/be3/guides/beui/docking.md, the dock's bars): the bar's content is then made anew
+for the display it is on, whose windows and settings it shows. Each further display's
+`HostView::Display` draws only its level display and the Apps panel where no Apps bar shows
+(`DisplayBody`).
 
 Hiding a bar (grip menu > Hide) leaves "Show this display's bars" (`desktop.apps.bars`) in the
 Apps panel, and Super still opens the panel, centred over the windows' area

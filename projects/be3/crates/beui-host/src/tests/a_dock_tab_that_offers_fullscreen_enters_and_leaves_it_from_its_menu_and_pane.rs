@@ -1,6 +1,6 @@
 use super::*;
 use crate::dock::{DockPane, DockTab, DockingLayout};
-use crate::dock_host::styled::{DockArea, DockHostLayout};
+use crate::dock_host::styled::{DockDisplay, DockHostLayout};
 use crate::reactive::*;
 
 fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
@@ -72,7 +72,11 @@ fn a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane
         pos2(0.0, WIDE_VIEWPORT.y - 100.0),
         vec2(WIDE_VIEWPORT.x, 100.0),
     );
-    host.set_areas(vec![DockArea::whole(0, screen)]);
+    host.set_displays(vec![DockDisplay {
+        display: 0,
+        name: "display".to_owned(),
+        screen,
+    }]);
     harness.settle();
     assert!(
         harness.rect(harness.find("dock.away.leave")).max.y <= screen.min.y,

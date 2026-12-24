@@ -46,6 +46,8 @@ impl DockState {
                 placement: bar.placement,
                 hidden: bar.hidden,
                 pane: bar.pane.clone(),
+                home: bar.home.clone(),
+                display: bar.display.clone(),
                 slot: bar.slot,
             })
             .collect();
@@ -159,6 +161,8 @@ impl DockState {
                 placement: bar.placement,
                 hidden: bar.hidden,
                 pane: bar.pane.clone(),
+                home: bar.home.clone(),
+                display: bar.display.clone(),
                 slot: bar.slot,
             })
             .collect();

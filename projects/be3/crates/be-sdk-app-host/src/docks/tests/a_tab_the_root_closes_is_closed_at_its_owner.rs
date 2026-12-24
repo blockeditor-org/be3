@@ -15,13 +15,7 @@ fn a_tab_the_root_closes_is_closed_at_its_owner() {
     );
     assert_eq!(
         updates(&mut docks, "inner"),
-        [(
-            INNER,
-            DockUpdate::Close(DockClosedTab {
-                view: ViewId::MAIN,
-                tab: path(&[], 5),
-            })
-        )]
+        [(INNER, DockUpdate::Close(path(&[], 5)))]
     );
     assert!(updates(&mut docks, "outer").is_empty());
 }

@@ -61,7 +61,9 @@ use beui_view::window::{WindowHandle, opens_windows, provide_window, use_window,
 
 pub(crate) use bars::BarCovers;
 pub use bars::DockBarBandHandle;
-use bars::{BarHolder, BarPanels, DockBarLifted, DockBarWindows, DockBarred, Lifting};
+use bars::{
+    BarHolder, BarPanels, DockBarLifted, DockBarWindows, DockBarred, DockDisplayBars, Lifting,
+};
 use compact::DockCompactView;
 use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
@@ -69,7 +71,7 @@ use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
 use hosting::holding_area;
 use hosting::manager::{floating_surface, hide_floating};
-pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions};
+pub use hosting::{DockArea, DockDisplay, DockHost, DockHostLayout, DockWindowActions};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -370,10 +372,13 @@ struct State {
     relayed: Signal<Option<(TabId, Rect)>>,
     bar_margin: f32,
     covers: Signal<BarCovers>,
-    covered: Signal<bool>,
     reveal: reveal::BandReveal,
-    /// The displays its floating windows live on (`DockHostLayout::set_areas`).
-    areas: Signal<Vec<DockArea>>,
+    /// The displays its bars and floating windows live on (`DockHostLayout::set_displays`), what
+    /// its bars leave of each, and their names, by which it knows where a bar is.
+    displays: Signal<Vec<DockDisplay>>,
+    areas: Memo<Vec<DockArea>>,
+    names: Memo<Vec<String>>,
+    works: Signal<HashMap<usize, Rect>>,
     bars_away: Memo<bool>,
     /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
     /// choices go, which forwards them while the host holds the bar.
@@ -1285,7 +1290,7 @@ impl State {
     }
 
     /// Where its floating windows and bars are kept, in the dock's coordinates: the work area of
-    /// each display (`DockHostLayout::set_areas`), or the dock itself for one given none.
+    /// each display (`DockHostLayout::set_displays`), or the dock itself for one given none.
     fn grounds(&self) -> Vec<Rect> {
         let dock = self.rect.get();
         let works = self.areas.with(|areas| {
@@ -1671,10 +1676,11 @@ pub(crate) struct DockConfig {
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
     pub(crate) attention: Signal<(u64, Option<TabId>)>,
-    pub(crate) covered: Signal<bool>,
     pub(crate) reveal: reveal::BandReveal,
     pub(crate) area: Signal<Rect>,
-    pub(crate) areas: Signal<Vec<DockArea>>,
+    pub(crate) displays: Signal<Vec<DockDisplay>>,
+    pub(crate) works: Signal<HashMap<usize, Rect>>,
+    pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
@@ -1739,9 +1745,10 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_band,
         attention,
         covers,
-        covered,
         reveal,
         area: dock_rect_held,
+        displays,
+        works,
         areas,
         dragged_window,
         bars_away,
@@ -1783,6 +1790,13 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                 _ => None,
             })
     });
+    let names = create_memo(move || {
+        displays.with(|displays| {
+            let names = displays.iter().map(|display| display.name.clone());
+            names.collect::<Vec<_>>()
+        })
+    });
+    let further = create_memo(move || (1..names.with(Vec::len)).collect::<Vec<_>>());
     let dock_body = NodeRef::new();
     let dock = State {
         state,
@@ -1851,14 +1865,16 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         relayed: create_signal(None),
         bar_margin,
         covers,
-        covered,
         reveal,
+        displays,
         areas,
+        names,
+        works,
         bars_away,
         bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
-        lifting: Lifting::new(state, carried_bar),
+        lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
@@ -1970,7 +1986,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             <WithinKeepAlive dock>
                 <List @node_ref=&area spacing=0.0>
                     <ListItem grow=1.0>
-                        <DockBarred dock leaf={None} holder={BarHolder::Dock}>
+                        <DockBarred dock leaf={None} holder={BarHolder::Display(0)}>
                             <Frame padding=inset>
                                 <List spacing=0.0>
                                     <Show
@@ -1989,6 +2005,12 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                             </Frame>
                         </DockBarred>
                     </ListItem>
+                    <ForEach value={further}>|display: usize| {
+                        let dock = dock;
+                        view! {
+                            <DockDisplayBars dock display />
+                        }
+                    }</ForEach>
                     <DockFullscreenView dock={dock} />
                     <DockDialogs dock={dock} />
                     <DockSwitchView dock={dock} />

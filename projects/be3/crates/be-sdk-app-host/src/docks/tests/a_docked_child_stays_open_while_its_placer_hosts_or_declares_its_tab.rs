@@ -19,13 +19,7 @@ fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
     assert!(!docks.docked(INNER));
     assert_eq!(
         updates(&mut docks, "inner"),
-        [(
-            INNER,
-            DockUpdate::Hosted(DockHostedView {
-                view: ViewId::MAIN,
-                hosted: None,
-            })
-        )]
+        [(INNER, DockUpdate::Hosted(None))]
     );
     assert_eq!(
         updates(&mut docks, "shell"),

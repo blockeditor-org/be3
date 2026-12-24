@@ -4644,7 +4644,7 @@ pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
 use root_dock::RootDock;
-pub use root_dock::{DockAsk, OUTERMOST, RootBody, outermost_in};
+pub use root_dock::{DockAsk, OUTERMOST, RootBody};
 pub use windows::WindowAsk;
 pub(crate) mod windows;
 

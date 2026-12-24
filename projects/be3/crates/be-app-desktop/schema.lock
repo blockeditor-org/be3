@@ -3,5 +3,3 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 newtype KeptCalendar
-
-newtype SavedBars

@@ -20,22 +20,17 @@ mod wifi;
 mod windows;
 
 use be_sdk_beui::MediaWatch;
-use be_sdk_beui::beui::dock::{
-    DockBar, DockNode, DockPane, DockWindow, DockWindowOpening, Docking, DockingLayout, TabId,
-};
+use be_sdk_beui::beui::dock::{DockNode, DockPane, DockWindow, DockWindowOpening, Docking, TabId};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2, vec2};
+use be_sdk_beui::beui::{NodeId, Vec2, vec2};
 use be_sdk_beui::{Editor, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
     BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
-use uuid::Uuid;
 
-use bar::{
-    Bars, PROGRAMS_PLACE, ProgramsBar, STATUS_PLACE, Shell, StatusBar, WINDOWS_PLACE, WindowsBar,
-};
+use bar::{Shell, ShellBar};
 use media::MediaKeys;
 use notifications::{DesktopNotifications, DesktopToasts};
 use programs_panel::{ProgramsPanel, ProgramsPanelKey, ProgramsPanelOverlay};
@@ -55,101 +50,21 @@ impl be_sdk_beui::BeuiRoot for DesktopRoot {
             </Root>
         }
     }
-
-    #[component]
-    fn Display(editor: Editor, display: u32) -> NodeId {
-        let shared = shared(editor.block_id());
-        view! {
-            <Show
-                value={shared}
-                fallback={|| view! {
-                    <Frame />
-                }}
-            >|desktop: ReadSignal<Desktop>| {
-                let desktop = desktop.get_untracked();
-                view! {
-                    <Container>|_|
-                        <DisplayBody desktop display />
-                    </Container>
-                }
-            }</Show>
-        }
-    }
 }
 
-#[derive(Clone, Copy)]
-struct Desktop {
-    shell: Shell,
-    osd: media::Osd,
-}
-
-impl PartialEq for Desktop {
-    fn eq(&self, _: &Self) -> bool {
-        false
-    }
-}
-
-thread_local! {
-    static SHARED: std::cell::RefCell<std::collections::HashMap<Uuid, OwnedSignal<Option<Desktop>>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-fn shared_signal(block: Uuid) -> Signal<Option<Desktop>> {
-    SHARED.with(|shared| {
-        shared
-            .borrow_mut()
-            .entry(block)
-            .or_insert_with(|| OwnedSignal::new(None))
-            .handle()
-    })
-}
-
-fn shared(block: Uuid) -> ReadSignal<Option<Desktop>> {
-    shared_signal(block).read_only()
-}
-
-fn publish(block: Uuid, desktop: Desktop) {
-    let signal = shared_signal(block);
-    signal.set(Some(desktop));
-    on_cleanup(move || signal.set(None));
-}
-
+/// What the desktop shows over the windows of a display but the first.
 #[component]
-fn DisplayBody(desktop: Desktop, display: u32) -> NodeId {
-    let shell = desktop.shell;
-    let editor = shell.workspace.editor();
-    let main = shell.workspace.layout();
-    let layout = bar::display_layout(editor, main, display);
+fn DisplayBody(shell: Shell, osd: media::Osd, display: u32) -> NodeId {
     let launches = shell.programs_panel.launches();
-    let area = windows_area(layout, region_area());
-    provide_context(bar::BarArea(area));
-    let bars = Bars::of(display);
+    let area = shell.area(display);
     view! {
         <Frame>
             <List spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Docking layout>
-                        <DockPane id={"desktop".to_owned()} bare=true></DockPane>
-                        <DockBar id={bars.programs} placement=PROGRAMS_PLACE>
-                            <ProgramsBar shell display layout />
-                        </DockBar>
-                        <DockBar id={bars.windows} placement=WINDOWS_PLACE>
-                            <WindowsBar shell display />
-                        </DockBar>
-                        <DockBar id={bars.status} placement=STATUS_PLACE>
-                            <StatusBar shell display />
-                        </DockBar>
-                    </Docking>
-                </ListItem>
-                <media::LevelDisplay osd={desktop.osd} area display />
+                <media::LevelDisplay osd area display />
                 <Show value={launches}>
-                    <ProgramsPanelKey
-                        programs_panel={shell.programs_panel}
-                        windows={shell.windows}
-                        layout
-                    />
+                    <ProgramsPanelKey shell />
                 </Show>
-                <ProgramsPanelOverlay programs_panel={shell.programs_panel} display layout area />
+                <ProgramsPanelOverlay shell display area />
             </List>
         </Frame>
     }
@@ -186,20 +101,25 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let launches = programs_panel.launches();
     let keyed = editor.offered::<MediaWatch>();
     let notifications = DesktopNotifications::new(editor);
-    let region = region_area();
-    let area = windows_area(layout, region);
-    provide_context(bar::BarArea(area));
-    let bars = Bars::of(0);
-    let status = create_memo(move || match layout.is_bar_hidden(&bars.status) {
-        true => None,
-        false => layout.bar_placement(&bars.status),
+    let status = create_memo(move || {
+        let bar = ShellBar::STATUS.tab();
+        let shown = layout.bar_display(&bar) == Some(0) && !layout.is_bar_hidden(&bar);
+        layout.bar_placement(&bar).filter(|_| shown)
     });
     let corner = create_memo(move || bar::toast_corner(status.get()));
     let osd = media::Osd::new(editor);
     let layouts = layouts::Layouts::new(editor);
     let several_layouts = layouts.several;
     let shell = Shell::new(workspace, notifications, programs_panel, windows, layouts);
-    publish(editor.block_id(), Desktop { shell, osd });
+    let area = shell.area(0);
+    let bars = shell.bars;
+    editor.show_on_displays(RenderFn::new(move |display: u32| {
+        view! {
+            <Container>|_|
+                <DisplayBody shell osd display />
+            </Container>
+        }
+    }));
     let toasts = create_memo(move || shell.clear_of_status(status.get(), area.get()));
     view! {
         <Frame @node_ref={&surface}>
@@ -227,20 +147,13 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                         <ForEach value={panels}>|panel: HostPanel|
                             <PanelWindow workspace panel />
                         </ForEach>
-                        <DockBar id={bars.programs} placement=PROGRAMS_PLACE>
-                            <ProgramsBar shell display=0 layout />
-                        </DockBar>
-                        <DockBar id={bars.windows} placement=WINDOWS_PLACE>
-                            <WindowsBar shell display=0 />
-                        </DockBar>
-                        <DockBar id={bars.status} placement=STATUS_PLACE>
-                            <StatusBar shell display=0 />
-                        </DockBar>
+                        <ForEach value={bars}>|bar: ShellBar|
+                            <bar::ShellDockBar shell bar />
+                        </ForEach>
                     </Docking>
                 </ListItem>
                 <WorkspaceDialogs workspace />
                 <UnshownWindows workspace />
-                <bar::UnreadableBarsDialog editor />
                 <Show value={keyed}>
                     <MediaKeys editor osd />
                 </Show>
@@ -249,24 +162,14 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                 </Show>
                 <media::LevelDisplay osd area display=0 />
                 <Show value={launches}>
-                    <ProgramsPanelKey programs_panel windows layout />
+                    <ProgramsPanelKey shell />
                 </Show>
-                <ProgramsPanelOverlay programs_panel display=0 layout area />
+                <ProgramsPanelOverlay shell display=0 area />
                 <DesktopToasts notifications area={toasts} corner />
                 <ending::EndingToast workspace area />
             </List>
         </Frame>
     }
-}
-
-fn region_area() -> Memo<Rect> {
-    let area = container_size();
-    create_memo(move || Rect::from_min_size(Pos2::ZERO, area.map_or(Vec2::ZERO, |area| area.get())))
-}
-
-/// What the bars leave of the display `layout` is on.
-fn windows_area(layout: DockingLayout<TabId>, region: Memo<Rect>) -> Memo<Rect> {
-    create_memo(move || layout.area().unwrap_or_else(|| region.get()))
 }
 
 #[component]

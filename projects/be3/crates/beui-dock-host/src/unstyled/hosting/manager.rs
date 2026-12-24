@@ -31,27 +31,24 @@ pub struct DockWindowActions {
     pub switch_cancel: ActionBuilder,
 }
 
-/// One display the dock's floating windows live on, in the points of the dock's window.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DockArea {
-    /// The display's number, by which a window's place names it (`DockWindowPlace`).
+/// A display the dock's bars and floating windows live on, in the points of the dock's window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockDisplay {
+    /// Its number, by which a window's place names it (`DockWindowPlace`).
     pub display: u32,
+    /// What it is known by whatever its number, by which a bar's place names it
+    /// (`DockState::bar_display`).
+    pub name: String,
     /// The whole display, which a fullscreen window covers, bars and all.
     pub screen: Rect,
-    /// The display less what the shell keeps clear of windows (its bars): where windows are kept,
-    /// snapped and maximized.
-    pub work: Rect,
 }
 
-impl DockArea {
-    /// An area with nothing kept clear.
-    pub fn whole(display: u32, screen: Rect) -> Self {
-        Self {
-            display,
-            screen,
-            work: screen,
-        }
-    }
+/// A display and what the dock's bars leave of it: where windows are kept, snapped and maximized.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockArea {
+    pub display: u32,
+    pub screen: Rect,
+    pub work: Rect,
 }
 
 fn overlap(left: Rect, right: Rect) -> f32 {
@@ -112,8 +109,11 @@ pub(crate) fn hide_floating(state: &mut DockState, tab: TabId) {
 }
 
 impl DockHostLayout {
-    pub fn set_areas(&self, areas: Vec<DockArea>) {
-        self.areas.set(areas);
+    /// Puts the dock on `displays`, the first of which it is laid out over.
+    pub fn set_displays(&self, displays: Vec<DockDisplay>) {
+        if self.displays.with_untracked(|held| *held != displays) {
+            self.displays.set(displays);
+        }
     }
 
     /// Tells the dock's tabs which display the pointer is on (`DockingLayout::pointed_display`).
@@ -123,26 +123,63 @@ impl DockHostLayout {
         }
     }
 
-    /// Its areas, one per display. A dock given none is on one, whose corner is its window's.
-    pub fn areas(&self) -> Vec<DockArea> {
-        match self.areas.with(Vec::is_empty) {
-            true => {
-                let work = self.area();
-                vec![DockArea {
-                    display: 0,
-                    screen: Rect::from_min_max(Pos2::ZERO, work.max),
-                    work,
-                }]
-            }
-            false => self.areas.get(),
+    /// What its bars leave of each of its displays, once it is laid out there: `work` is not
+    /// positive before. A dock given none is on one, whose corner is its window's.
+    pub(super) fn laid_out(&self) -> Vec<DockArea> {
+        let body = self.area.get();
+        if self.displays.with(Vec::is_empty) {
+            return vec![DockArea {
+                display: 0,
+                screen: Rect::from_min_max(Pos2::ZERO, body.max),
+                work: body,
+            }];
         }
+        let works = self.works.get();
+        self.displays.with(|displays| {
+            let areas = displays.iter().enumerate().map(|(at, shown)| DockArea {
+                display: shown.display,
+                screen: shown.screen,
+                work: match at {
+                    0 => body.intersect(shown.screen),
+                    _ => works.get(&at).copied().unwrap_or(Rect::ZERO),
+                },
+            });
+            areas.collect()
+        })
+    }
+
+    /// Those of the displays it was given (`set_displays`).
+    pub(super) fn given_areas(&self) -> Vec<DockArea> {
+        match self.displays.with(Vec::is_empty) {
+            true => Vec::new(),
+            false => self.areas(),
+        }
+    }
+
+    /// What its bars leave of each of its displays: all of one it is not laid out on yet.
+    pub fn areas(&self) -> Vec<DockArea> {
+        let mut areas = self.laid_out();
+        if self.displays.with(|displays| !displays.is_empty()) {
+            for area in &mut areas {
+                if !area.work.is_positive() {
+                    area.work = area.screen;
+                }
+            }
+        }
+        areas
     }
 
     /// The area the window is on: the one it overlaps most.
     fn window_area(&self, tab: TabId) -> Option<DockArea> {
         let rect = self.window_rect(tab)?;
         let areas = self.areas().into_iter();
-        holding_area(rect, areas.map(|area| (area, area.work)))
+        holding_area(
+            rect,
+            areas.map(|area| {
+                let work = area.work;
+                (area, work)
+            }),
+        )
     }
 
     /// The display the window is on (`DockArea::display`).

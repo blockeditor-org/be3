@@ -972,6 +972,9 @@ pub mod frames {
         /// Where a window opens to fill it: the `HostPlacement` of the
         /// `WindowRequest` that opens one, which no other display has.
         pub placement: String,
+        /// The monitor it is, the same whenever that is plugged in
+        /// (`host-display.id`).
+        pub id: String,
         /// Its top left corner on the desktop.
         pub x: f32,
         pub y: f32,

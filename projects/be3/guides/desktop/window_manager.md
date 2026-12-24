@@ -16,17 +16,18 @@ app hears where it is, but one with a menu or sheet open; the rest hear once it 
 (`Embedding::place_carried`).
 
 The shell declares its dock as any docked app does (projects/be3/guides/beui/docking.md, the host
-seam): its main view the windows and the first display's bars, its view of each further display
-that display's bars alone. It hears each window's place, the tab focused and the area its bars
-leave, and asks for a window's place with one request (`DockWindowPlace`). It binds no window key
+seam), windows and every display's bars, from its main view. It hears each window's place, each
+bar's display, the tab focused and the area the bars leave of each display, and asks for a window's
+place with one request (`DockWindowPlace`). It binds no window key
 and knows of no hidden band.
 
-A display's area less its docked bars is its work area: `Desk` hands them all, by display number,
-to `DockHostLayout::set_areas`, so a window snaps to, is maximized over and is kept within the work
+`Desk` hands the dock the displays, each with its number, its monitor's name and its rect
+(`DockHostLayout::set_displays`). The dock lays each one's bars out along its edges, and what they
+leave is its work area, so a window snaps to, is maximized over and is kept within the work
 area of the display it is mostly on, or nearest, and a snapped one fills its share again whenever
 that area changes or its display goes. Bars and views go by a display's number, never its place
 among those shown. A window dragged over a bar passes beneath it. A
-fullscreen window covers its display's bars alone (`set_covered` for a further display's).
+fullscreen window covers its display's bars alone.
 
 ## Bands that hide
 
