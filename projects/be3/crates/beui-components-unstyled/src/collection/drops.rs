@@ -468,20 +468,55 @@ impl<K: Clone> Laid<K> {
 /// are.
 pub type RowDrag<K> = Func<Vec<K>, Option<Carry>>;
 
+/// What a finger held still on a row does.
+#[derive(Clone, Copy)]
+pub(crate) enum Held {
+    Lifts,
+    /// Its context menu, which hears the hold itself.
+    OpensMenu,
+    /// Calls `held` while it `can`, and lifts the row if it moves on from there.
+    Selects {
+        can: Memo<bool>,
+        held: Callback<()>,
+    },
+}
+
 /// A row that lifts what `lift` gives, by the pointer or by the keyboard while the focus is in
-/// it; with no `lift`, the row alone. A finger lifts it by holding it still, or where that opens a
-/// menu, by moving `across` the way the rows scroll. `dragged` is whether the press under way
-/// dragged, so its release is no click.
+/// it; with no `lift`, the row alone. A finger lifts it by holding it still, or where that is for
+/// something else, by moving `across` the way the rows scroll. `dragged` is whether the press under
+/// way dragged, so its release is no click.
 #[component]
 pub(crate) fn DraggedRow(
     lift: Option<Func<(), Option<Carry>>>,
-    has_menu: bool,
+    held: Held,
     across: Memo<Direction>,
     dragged: StoredCell<bool>,
     children: NodeId,
 ) -> NodeId {
+    let gesture = match held {
+        Held::Selects { held, .. } => {
+            crate::Drag::new().on_held(move |_: PointerPress| held.call(()))
+        }
+        Held::Lifts | Held::OpensMenu => crate::Drag::new(),
+    };
+    let holding = |can: bool, claim: FingerClaim| match can {
+        true => claim.held(),
+        false => claim,
+    };
     let Some(lift) = lift else {
-        return children;
+        let Held::Selects { can, .. } = held else {
+            return children;
+        };
+        return view! {
+            <Interactive
+                presses={gesture.presses()}
+                takes={move || holding(can.get(), FingerClaim::none())}
+                on_pointer={gesture.on_pointer()}
+                leaves_controls=true
+            >
+                {children}
+            </Interactive>
+        };
     };
     let lift = move |press: PointerPress| {
         dragged.set(press.pointer != PointerId::Keyboard);
@@ -489,12 +524,15 @@ pub(crate) fn DraggedRow(
     };
     let press = crate::Press::new().on_press(move |_: PointerPress| dragged.set(false));
     let source = DragSource::new(Func::new(lift))
-        .drag(crate::Drag::new().press(press))
-        .lifts_on_long_press(!has_menu)
+        .drag(gesture.press(press))
+        .lifts_on_long_press(matches!(held, Held::Lifts))
         .build();
-    let takes = match has_menu {
-        true => source.takes(move || FingerClaim::along(across.get())),
-        false => source.takes_none(),
+    let takes = match held {
+        Held::Lifts => source.takes_none(),
+        Held::OpensMenu => source.takes(move || FingerClaim::along(across.get())),
+        Held::Selects { can, .. } => {
+            source.takes(move || holding(can.get(), FingerClaim::along(across.get())))
+        }
     };
     view! {
         <Interactive
