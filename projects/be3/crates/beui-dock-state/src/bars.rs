@@ -558,7 +558,8 @@ impl DockState {
     }
 
     /// Places each bar this has and `before` had not as the bar of its key `before` had: one on its
-    /// own home, else the first display's. A display none of whose bars it had hides the bands the
+    /// own home, else the first display's, whose window it does not land over but is docked along its
+    /// edge. A display none of whose bars it had hides the bands the
     /// first does.
     pub fn adopt_bar_placements(&mut self, before: &DockState, key: &dyn Fn(TabId) -> String) {
         let arrived: Vec<TabId> = self
@@ -578,7 +579,18 @@ impl DockState {
                 })
                 .map(|held| (held.placement, held.hidden))
             };
-            if let Some((placement, hidden)) = alike(&home).or_else(|| alike(&None)) {
+            let first = || {
+                let (placement, hidden) = alike(&None)?;
+                let placement = match placement {
+                    DockBarPlacement::Window { edge, .. } => {
+                        let declared = self.bar_placement(bar)?;
+                        DockBarPlacement::Beside(edge, declared.align())
+                    }
+                    placed => placed,
+                };
+                Some((placement, hidden))
+            };
+            if let Some((placement, hidden)) = alike(&home).or_else(first) {
                 self.set_bar_placement(bar, placement);
                 self.set_bar_hidden(bar, hidden);
             }

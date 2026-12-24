@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
     ICON_BOXES, ICON_LAYOUT_GRID, ICON_MENU, ICON_PANEL_BOTTOM_OPEN, ICON_PLUS,
 };
@@ -20,14 +21,22 @@ const PANEL_WIDTH: Size = Size::Custom(400.0);
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs2;
 
+/// Where the panel is open: at a bar's button, or over a display that has none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Opened {
+    At(TabId),
+    Over(u32),
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ProgramsPanel {
     editor: Editor,
     workspace: Workspace,
     programs: Programs,
     sessions: Sessions,
-    open: Signal<Option<u32>>,
-    buttons: Signal<Vec<u32>>,
+    open: Signal<Option<Opened>>,
+    /// The bars whose buttons show, and the display each is on.
+    buttons: Signal<Vec<(TabId, u32)>>,
 }
 
 impl ProgramsPanel {
@@ -47,41 +56,36 @@ impl ProgramsPanel {
         self.programs.offered
     }
 
-    fn show(&self, display: Option<u32>) {
-        if display.is_some() && self.open.get_untracked() != display {
+    fn show(&self, at: Option<Opened>) {
+        if at.is_some() && self.open.get_untracked() != at {
             self.programs.opened();
         }
-        self.open.set(display);
+        self.open.set(at);
     }
 
-    fn toggle(&self, display: impl FnOnce() -> u32) {
+    fn toggle(&self, at: impl FnOnce() -> Opened) {
         match self.open.get_untracked() {
             Some(_) => self.show(None),
-            None => self.show(Some(display())),
+            None => self.show(Some(at())),
         }
     }
 
-    fn close(&self, display: u32) {
-        if self.open.get_untracked() == Some(display) {
+    fn close(&self, at: Opened) {
+        if self.open.get_untracked() == Some(at) {
             self.show(None);
         }
     }
 
-    fn shown_on(&self, display: u32) -> Binding<bool> {
+    fn shown_at(&self, at: Opened) -> Binding<bool> {
         let programs_panel = *self;
         let open = self.open;
         Binding::new(
-            create_memo(move || open.get() == Some(display)),
+            create_memo(move || open.get() == Some(at)),
             move |shown: bool| match shown {
-                true => programs_panel.show(Some(display)),
-                false => programs_panel.close(display),
+                true => programs_panel.show(Some(at)),
+                false => programs_panel.close(at),
             },
         )
-    }
-
-    fn has_button(&self, display: u32) -> Memo<bool> {
-        let buttons = self.buttons;
-        create_memo(move || buttons.with(|buttons| buttons.contains(&display)))
     }
 }
 
@@ -104,8 +108,18 @@ pub(crate) fn ProgramsPanelKey(shell: Shell) -> NodeId {
         });
         pointer.or_else(|| windows.focused_display()).unwrap_or(0)
     };
+    // At the display's own bar, else at another that was moved there.
+    let at = move || {
+        let display = pointed();
+        let bar = programs_panel.buttons.with(|buttons| {
+            let there = buttons.iter().filter(|(_, on)| *on == display);
+            let bar = there.min_by_key(|(bar, _)| !shell.is_home(*bar, display));
+            bar.map(|(bar, _)| *bar)
+        });
+        bar.map_or(Opened::Over(display), Opened::At)
+    };
     Action::new("desktop.apps.toggle", "Apps", move || {
-        programs_panel.toggle(|| untrack(pointed))
+        programs_panel.toggle(|| untrack(at))
     })
     .glyph(ICON_LAYOUT_GRID)
     .shortcut(Chord::tap(Key::Logo))
@@ -118,20 +132,21 @@ pub(crate) fn ProgramsPanelKey(shell: Shell) -> NodeId {
 }
 
 #[component]
-pub(crate) fn ProgramsPanelButton(shell: Shell, display: u32) -> NodeId {
+pub(crate) fn ProgramsPanelButton(shell: Shell, bar: TabId, display: u32) -> NodeId {
     let programs_panel = shell.programs_panel;
     programs_panel
         .buttons
-        .update(|buttons| buttons.push(display));
+        .update(|buttons| buttons.push((bar, display)));
+    let opened = Opened::At(bar);
     on_cleanup(move || {
         if !programs_panel.buttons.is_alive() {
             return;
         }
-        programs_panel.buttons.update(|buttons| {
-            if let Some(at) = buttons.iter().position(|shown| *shown == display) {
-                buttons.remove(at);
-            }
-        })
+        let shown = (bar, display);
+        programs_panel
+            .buttons
+            .update(|buttons| buttons.retain(|held| *held != shown));
+        programs_panel.close(opened);
     });
     let button = NodeRef::new();
     view! {
@@ -141,7 +156,7 @@ pub(crate) fn ProgramsPanelButton(shell: Shell, display: u32) -> NodeId {
             glyph={Some(ICON_LAYOUT_GRID)}
             icon_only=true
             width=PANEL_WIDTH
-            open={programs_panel.shown_on(display)}
+            open={programs_panel.shown_at(opened)}
             @test_id={"desktop.apps"}
         >|handle: PopupHandle|
             <ProgramsPanelContent
@@ -158,15 +173,8 @@ pub(crate) fn ProgramsPanelButton(shell: Shell, display: u32) -> NodeId {
 #[component]
 pub(crate) fn ProgramsPanelOverlay(shell: Shell, display: u32, area: Memo<Rect>) -> NodeId {
     let programs_panel = shell.programs_panel;
-    let open = programs_panel.open;
-    let buttoned = programs_panel.has_button(display);
-    let close = Callback::new(move |()| programs_panel.close(display));
-    let shown = create_memo(move || open.get() == Some(display) && !buttoned.get());
-    let shown = Binding::new(shown, move |now: bool| {
-        if !now {
-            programs_panel.close(display);
-        }
-    });
+    let close = Callback::new(move |()| programs_panel.close(Opened::Over(display)));
+    let shown = programs_panel.shown_at(Opened::Over(display));
     view! {
         <PopoverPopup
             label="Apps"
