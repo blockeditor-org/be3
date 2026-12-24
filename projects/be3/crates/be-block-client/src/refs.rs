@@ -3385,6 +3385,38 @@ impl Refs {
         Ok(sequences)
     }
 
+    /// Queues a move. A block the server does not have is made where it was moved to last
+    /// (`Peer::creation_now`), so a move of it that waits is replaced.
+    pub fn push_move(&self, mut moving: Moving) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let block = moving.block;
+            let creating = state
+                .outbox
+                .of(block)
+                .any(|(_, op)| matches!(op, Op::Create(_)));
+            let waiting = state.outbox.of(block).find_map(|(sequence, op)| match op {
+                Op::Move(waiting) if creating => Some((*sequence, waiting.from)),
+                _ => None,
+            });
+            if let Some((sequence, from)) = waiting {
+                state.outbox.remove(&sequence);
+                rows.push(Row {
+                    table: Table::Outbox,
+                    key: sequence.to_be_bytes().to_vec(),
+                    value: None,
+                });
+                moving.from = from;
+            }
+            let sequence = state.take();
+            let op = Op::Move(moving);
+            rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+            state.outbox.insert(sequence, op);
+        }
+        self.write(rows)
+    }
+
     /// Keeps a sealed commit in the outbox. With `sealing`, the last sequence of the block's
     /// journal the commit holds, the journal notes the seal in the same write.
     /// Keeps a sealed commit in the outbox as the block's local head, answering its sequence:
@@ -3865,17 +3897,13 @@ impl Refs {
         made
     }
 
-    /// The moves of `block` that wait in the outbox, in order.
-    pub fn waiting_moves(&self, block: Uuid) -> Vec<(u64, Moving)> {
+    /// The last move of `block` that waits in the outbox.
+    pub fn waiting_move(&self, block: Uuid) -> Option<Moving> {
         let state = self.state.lock().unwrap();
-        state
-            .outbox
-            .of(block)
-            .filter_map(|(sequence, op)| match op {
-                Op::Move(moving) => Some((*sequence, moving.clone())),
-                _ => None,
-            })
-            .collect()
+        state.outbox.of(block).fold(None, |last, (_, op)| match op {
+            Op::Move(moving) => Some(moving.clone()),
+            _ => last,
+        })
     }
 
     /// Whether the block's creation was set aside among the unsent edits, so the server does not
