@@ -4231,7 +4231,13 @@ fn ProjectTree() -> NodeId {
                             label="Delete"
                             glyph=ICON_TRASH
                             danger=true
-                            on_click={move || chosen.set(Some(format!("Delete {}", name(row))))}
+                            on_click={move || {
+                                let several = selected.get_untracked();
+                                chosen.set(Some(match several.len() > 1 && several.contains(&row) {
+                                    true => format!("Delete {} rows", several.len()),
+                                    false => format!("Delete {}", name(row)),
+                                }));
+                            }}
                         />
                     }))}
                     on_select={selected}

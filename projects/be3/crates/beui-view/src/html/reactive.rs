@@ -155,7 +155,7 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 }
 
 pub(crate) use beui_core_html::frame::after_input;
-pub(crate) use beui_core_html::page::touched_by_finger;
+pub(crate) use beui_core_html::page::{touched, touched_by_finger};
 
 pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     create_signal(true).read_only()

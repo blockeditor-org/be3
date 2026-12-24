@@ -12,6 +12,7 @@ use beui_view::types::{
 };
 
 use crate::Drag;
+use crate::status::Status;
 
 type Preview = Rc<dyn Fn() -> NodeId>;
 
@@ -873,7 +874,7 @@ fn CarriedFace(
     use beui_view::reactive::Show;
     let status = said.map(|said| {
         view! {
-            <CarryStatus said={said} />
+            <Status said={move || said.get().unwrap_or_default()} />
         }
     });
     // Built only while a carry floats a preview here: most sources never do.
@@ -931,23 +932,5 @@ fn CarriedFace(
             <Show value={replicated}>{replica()}</Show>
             {shown}
         </Layers>
-    }
-}
-
-/// A live region saying what a carry does, for a screen reader.
-#[component]
-fn CarryStatus(said: beui_view::reactive::Memo<Option<String>>) -> NodeId {
-    use beui_view::reactive::Get;
-    beui_view::reactive::component_accessibility(beui_view::reactive::create_memo(move || {
-        let mut node = accesskit::Node::new(accesskit::Role::Status);
-        node.set_live(accesskit::Live::Polite);
-        if let Some(said) = said.get() {
-            node.set_label(said);
-        }
-        node
-    }));
-    use beui_view::primitives::Frame;
-    view! {
-        <Frame />
     }
 }

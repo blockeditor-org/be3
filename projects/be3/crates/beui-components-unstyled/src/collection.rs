@@ -40,13 +40,15 @@ pub use selection::{
 pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle};
 
 /// What an item says of itself: its name, which typing jumps by, a description, whether it is
-/// `disabled`, which presses and the keyboard pass by, and, in a tree, how deep it is and whether it
-/// has rows beneath it to show.
+/// `disabled`, which presses and the keyboard pass by, whether it is a `heading` over others or a
+/// line in place of them, which selecting all passes by, and, in a tree, how deep it is and whether
+/// it has rows beneath it to show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CollectionItem {
     pub label: String,
     pub description: String,
     pub disabled: bool,
+    pub heading: bool,
     pub depth: usize,
     pub expandable: bool,
     pub expanded: bool,
@@ -394,6 +396,13 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         self.selecting.set(true);
     }
 
+    /// Lets go of what a finger selected, if it was.
+    fn stop_selecting(self) {
+        if self.selecting.get_untracked() {
+            self.rest();
+        }
+    }
+
     /// Selects the item that is open alone, as it is with nothing else chosen.
     fn rest(self) {
         let current = self.current.get_untracked();
@@ -424,8 +433,11 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn select_all(self) {
         if let Some(arrangement) = self.arranged.get_untracked() {
             let keys = arrangement.roving.keys().get_untracked();
-            let enabled = keys.into_iter().filter(|key| !self.disabled(key));
-            self.selected.set(enabled.collect());
+            let chosen = keys.into_iter().filter(|key| {
+                let item = untrack(|| self.item.call(key.clone()));
+                !item.disabled && !item.heading
+            });
+            self.selected.set(chosen.collect());
         }
     }
 
@@ -464,18 +476,21 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         }
     }
 
-    /// Lifts what a drag of the entry of `key` carries, which is what was being selected for.
+    /// Lifts what a drag of the entry of `key` carries, which is what was being selected for: once
+    /// it is dropped, that is over.
     fn lift(self, drag: RowDrag<K>, key: &K) -> Option<Carry> {
         let chosen = self.chosen.is_selected(key);
         let carry = drag.call(match chosen {
             true => self.picked.get_untracked(),
             false => vec![key.clone()],
         })?;
-        self.selecting.set(false);
-        if self.many && !chosen {
+        if !self.many {
+            return Some(carry);
+        }
+        if !chosen {
             self.select_only(key);
         }
-        Some(carry)
+        Some(carry.on_dropped(move || self.stop_selecting()))
     }
 }
 
@@ -551,8 +566,9 @@ fn commanded(held: Modifiers) -> bool {
 /// it out, a click with Shift selects from the item last chosen up to it, Shift with the keys that
 /// move the focus selects as far as they move it, and Ctrl+A selects all: none of them opens
 /// anything. A finger held still on an item selects it, and from then on a tap does what one with
-/// Ctrl does, until a [`CollectionSelection`] its face places says it is done, nothing is selected
-/// or what is selected is dragged, which a held finger does as it moves. In any other, a click with
+/// Ctrl does, until a [`CollectionSelection`] its face places says it is done, nothing that is
+/// selected is shown or it was dragged somewhere, which a held finger does as it moves. An item's menu
+/// opened by a finger or a pen begins with an item that starts the same. In any other, a click with
 /// Ctrl opens an item beside, as a middle click does, and Shift changes nothing.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
@@ -637,8 +653,9 @@ where
     });
     if many {
         create_effect(move || {
-            if picked.with(Vec::is_empty) {
-                selecting.set(false);
+            // Between two arrangements nothing is shown.
+            if picked.with(Vec::is_empty) && arranged.with(Option::is_some) {
+                untrack(|| root.stop_selecting());
             }
         });
         // The layer it is in hears Escape only where it may be closed.

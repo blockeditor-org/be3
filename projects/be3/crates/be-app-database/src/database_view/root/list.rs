@@ -98,6 +98,7 @@ pub fn ListView(data: Data) -> NodeId {
             let closed = group.as_ref().is_some_and(|group| group.closed);
             CollectionItem {
                 label: group.map(|group| group.label).unwrap_or_default(),
+                heading: true,
                 expandable: true,
                 expanded: closed == data.toggled.with(|toggled| toggled.contains(&key)),
                 ..CollectionItem::default()

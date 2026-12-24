@@ -498,6 +498,8 @@ pub struct Carry {
     source: Option<NodeId>,
     face: CarryFace,
     pub outside: Option<Rc<dyn Fn(DragPoint)>>,
+    /// Called once what is carried was dropped on a place that takes it (`on_dropped`).
+    pub dropped: Option<Rc<dyn Fn()>>,
     /// The window the carry is read in, whatever window the pointer is over (`kept_in`).
     pub window: Option<crate::window::WindowId>,
     /// Whether the carry scrolls the edge scroller whose band holds it (`scrolls_nothing`).
@@ -539,6 +541,7 @@ impl Carry {
             source: None,
             face: CarryFace::Source,
             outside: None,
+            dropped: None,
             window: None,
             scrolls: true,
             reads_outside: false,
@@ -591,6 +594,15 @@ impl Carry {
     pub fn outside(self, outside: impl Fn(DragPoint) + 'static) -> Self {
         Self {
             outside: Some(Rc::new(outside)),
+            ..self
+        }
+    }
+
+    /// Heard by the source once a place took the carry, in the document or outside it, and the
+    /// place's own commit ran: not when it is put down where it was.
+    pub fn on_dropped(self, dropped: impl Fn() + 'static) -> Self {
+        Self {
+            dropped: Some(Rc::new(dropped)),
             ..self
         }
     }

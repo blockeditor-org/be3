@@ -88,6 +88,9 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                 .filter(|row| row.id.is_some())
                 .map(|row| row_kind(editor, row))
                 .unwrap_or_default(),
+            heading: row
+                .as_ref()
+                .is_some_and(|row| row.section || row.id.is_none()),
             depth: zoom.depth(row.as_ref().map_or(0, |row| row.depth)),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
