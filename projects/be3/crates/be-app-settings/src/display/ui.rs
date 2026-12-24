@@ -40,7 +40,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     });
     let bar = editor.offered::<DesktopBarWatch>();
     let rotate_shown = create_memo(move || bar.get() && offered.get());
-    let before_rotate = create_memo(move || none.get() || arranged.get());
     let in_bar = create_memo(move || merged.with(DisplaySettings::rotate_in_bar));
     let rotate_in_bar = DisplaySettings::rotate_in_bar_setting();
     let in_bar_row = settings.row(&rotate_in_bar);
@@ -77,7 +76,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             setting={in_bar_row}
                             label="Rotate button in the bar"
                             description="A button in the desktop's bar that turns the screen."
-                            separated={before_rotate}
                             compact=true
                             locked={read_only}
                             id={"display.rotate-in-bar".to_owned()}
@@ -95,7 +93,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             setting={keyboard_row}
                             label="Keyboard button in the bar"
                             description="A button in the desktop's bar that opens the on-screen keyboard."
-                            separated={move || before_rotate.get() || rotate_shown.get()}
                             compact=true
                             locked={read_only}
                             id={"display.keyboard-in-bar".to_owned()}

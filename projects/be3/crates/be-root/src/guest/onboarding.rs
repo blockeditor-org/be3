@@ -1089,7 +1089,7 @@ pub(super) fn AddAccountDialog(
                                         />
                                     </GroupedRow>
                                 </Show>
-                                <GroupedRow separated={has_default}>
+                                <GroupedRow>
                                     <ActionRow
                                         label="On this device"
                                         detail="A local account, stored on this device"
@@ -1098,7 +1098,7 @@ pub(super) fn AddAccountDialog(
                                         on_click={move || selection.set(Some(Keeping::Device))}
                                     />
                                 </GroupedRow>
-                                <GroupedRow separated=true>
+                                <GroupedRow>
                                     <ActionRow
                                         label="Another server"
                                         detail="Connect using a server address"

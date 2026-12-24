@@ -49,13 +49,8 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
                     fallback={|| view! {
                         <SettingsRow label="Every block type has one editor." />
                     }}
-                >|block_type: Uuid, index: ReadSignal<usize>|
-                    <DefaultEditor
-                        editor={editor}
-                        settings={settings}
-                        block_type={block_type}
-                        separated={move || index.get() != 0}
-                    />
+                >|block_type: Uuid|
+                    <DefaultEditor editor={editor} settings={settings} block_type={block_type} />
                 </ForEach>
             </Section>
             <ChangesToast changes={settings.changes()} anchor={page} />
@@ -68,7 +63,6 @@ fn DefaultEditor(
     editor: Editor,
     settings: LayeredSettings<EditorSettings>,
     block_type: Uuid,
-    separated: Prop<bool>,
 ) -> NodeId {
     let choices = create_memo(move || {
         let catalog = editor.block_types();
@@ -117,7 +111,6 @@ fn DefaultEditor(
         <LayeredSettingsRow
             setting={row}
             label={name}
-            separated={separated}
             locked={read_only}
             id={format!("default-editors.{block_type}")}
         >||

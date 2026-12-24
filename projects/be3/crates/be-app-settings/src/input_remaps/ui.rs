@@ -72,7 +72,6 @@ pub fn InputRemapsView(editor: Editor) -> NodeId {
                 <SettingsRow
                     label="Edit as TOML"
                     description="The remaps are kept as TOML text, comments and all."
-                    separated={offered}
                     compact=true
                 >||
                     <Switch on={toml} label="Edit as TOML" @test_id={"input-remaps.toml"} />

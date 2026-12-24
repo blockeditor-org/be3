@@ -3,6 +3,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Extent};
 
+use crate::border::Separator;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
@@ -20,6 +21,7 @@ const SECTION_SPACING: Space = Space::Md;
 const CONTENT_SPACING: Space = Space::Lg;
 const HEADING_SPACING: Space = Space::Sm;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
+const LINE_PADDING: Padding = Padding::horizontal(Space::Xl);
 const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
@@ -68,7 +70,7 @@ pub fn Page(
 }
 
 /// A titled part of a page. `grouped` puts its rows (`SettingsRow`, `Table`) together on one
-/// bordered surface, each filling it from edge to edge.
+/// bordered surface, each filling it from edge to edge, with a line between those shown.
 #[component]
 pub fn Section(
     #[prop(default = String::new())] title: Prop<String>,
@@ -83,7 +85,7 @@ pub fn Section(
     let content = match grouped {
         true => view! {
             <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Lg>
-                <List spacing=Space::None>{children}</List>
+                <Rows rows={children} />
             </Frame>
         },
         false => view! {
@@ -94,6 +96,46 @@ pub fn Section(
         <List spacing=SECTION_SPACING>
             <Heading style=SECTION_TITLE inset title description />
             {content}
+        </List>
+    }
+}
+
+/// The rows of a grouped [`Section`], each beneath a line but for the first shown.
+#[component]
+fn Rows(rows: Children<ListItem>) -> NodeId {
+    let first = create_signal(None::<NodeId>);
+    let rows = rows
+        .map(move |ListItem { node, data }| ListItem {
+            node: view! {
+                <RuledRow first={first.read_only()}>{node}</RuledRow>
+            },
+            data,
+        })
+        .into_run();
+    let shown = rows.clone();
+    create_binding(move || first.set(shown.items().first().map(|row| row.node)));
+    view! {
+        <List spacing=Space::None>{Children::from(rows)}</List>
+    }
+}
+
+#[component]
+fn RuledRow(first: ReadSignal<Option<NodeId>>, children: Child) -> NodeId {
+    let row = component_node();
+    // A row that is not placed yet is told as it becomes the first.
+    let beneath = create_memo(move || {
+        first
+            .get()
+            .is_some_and(|first| row.try_get() != Some(first))
+    });
+    view! {
+        <List spacing=Space::None>
+            <Show value={beneath}>
+                <Frame padding=LINE_PADDING>
+                    <Separator />
+                </Frame>
+            </Show>
+            {children}
         </List>
     }
 }

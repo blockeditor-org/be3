@@ -4,7 +4,6 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::place::{AtPlace, Place};
 use beui_view::types::icons::ICON_ELLIPSIS;
 
-use crate::border::Separator;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
@@ -14,7 +13,6 @@ use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Direction, Justify};
 
-const ROW_PADDING_HORIZONTAL: Space = Space::Xl;
 const ROW_PADDING_VERTICAL: Space = Space::Lg;
 const CONTROL_SPACING: Space = Space::Md;
 const STACK_BELOW: f32 = 400.0;
@@ -32,7 +30,6 @@ const MENU_INSET: Space = Space::Md;
 pub fn SettingsRow(
     label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
-    #[prop(default = false)] separated: Prop<bool>,
     #[prop(default = false)] compact: bool,
     #[prop(default = false)] modified: Prop<bool>,
     #[prop(default = false)] locked: Prop<bool>,
@@ -69,7 +66,7 @@ pub fn SettingsRow(
         false => (0.55, 0.45),
     };
     view! {
-        <Marked separated modified>
+        <Marked modified>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
@@ -92,41 +89,30 @@ pub fn SettingsRow(
 }
 
 /// The place of an [`ActionRow`](crate::action_row::ActionRow) among the rows of a grouped
-/// `Section`, in line with its `SettingsRow`s: with their line above it while `separated`, and
-/// their mark while what it opens is `modified`.
+/// `Section`, in line with its `SettingsRow`s, and with their mark while what it opens is
+/// `modified`.
 #[component]
-pub fn GroupedRow(
-    #[prop(default = false)] separated: Prop<bool>,
-    #[prop(default = false)] modified: Prop<bool>,
-    children: Child,
-) -> NodeId {
+pub fn GroupedRow(#[prop(default = false)] modified: Prop<bool>, children: Child) -> NodeId {
     view! {
-        <Marked separated modified>
+        <Marked modified>
             <Frame padding=GROUPED_ROW_PADDING>{children}</Frame>
         </Marked>
     }
 }
 
-/// A row of a grouped `Section` after its mark, beneath its line.
+/// A row of a grouped `Section` after its mark.
 #[component]
-fn Marked(separated: Prop<bool>, modified: Prop<bool>, children: Child) -> NodeId {
+fn Marked(modified: Prop<bool>, children: Child) -> NodeId {
     let marker = create_memo(move || match modified.get() {
         true => ColorRole::Accent,
         false => ColorRole::None,
     });
     view! {
-        <List spacing=Space::None>
-            <Show value={separated}>
-                <Frame padding={Padding::horizontal(ROW_PADDING_HORIZONTAL)}>
-                    <Separator />
-                </Frame>
-            </Show>
-            <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame padding={Padding::vertical(ROW_PADDING_VERTICAL)}>
-                    <Frame width=MARKER_WIDTH fill={marker} radius=Radius::Full />
-                </Frame>
-                <ListItem grow=1.0>{children}</ListItem>
-            </List>
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <Frame padding={Padding::vertical(ROW_PADDING_VERTICAL)}>
+                <Frame width=MARKER_WIDTH fill={marker} radius=Radius::Full />
+            </Frame>
+            <ListItem grow=1.0>{children}</ListItem>
         </List>
     }
 }

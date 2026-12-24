@@ -200,7 +200,7 @@ simple whatever that costs in application code. Each layer has a picture of what
 - **Styled** says what, not how it looks. The bar: the same styled API could be reimplemented
   with terminal widgets, or with Cocoa and Android views, and apps would not change. We don't
   plan to; it is the measure of the API. Custom-drawn content is the one explicit exception
-  (`projects/be3/decisions/beui_styled_api_is_semantic.md`, `projects/be3/plans/beui_styled_semantic.md`).
+  (`projects/be3/decisions/beui_styled_api_is_semantic.md`).
 - **Collections** are one model shown in interchangeable arrangements: a folder as a tree or as
   icons keeps its selection, a rename in progress and a drag when the view changes, and a column
   view or a treemap is another arrangement, not another component (`projects/be3/plans/deferred/beui_collections.md`).

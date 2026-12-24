@@ -481,7 +481,6 @@ pub fn LayeredSettingsRow(
     setting: SettingHandle,
     label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
-    #[prop(default = false)] separated: Prop<bool>,
     #[prop(default = false)] compact: bool,
     #[prop(default = false)] locked: Prop<bool>,
     #[prop(default = false)] overridden: Prop<bool>,
@@ -555,7 +554,6 @@ pub fn LayeredSettingsRow(
         <SettingsRow
             label
             description
-            separated
             compact
             modified={modified}
             locked={locked}

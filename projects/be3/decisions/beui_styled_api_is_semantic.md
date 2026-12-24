@@ -35,10 +35,8 @@ the API.
   spacing.
 - Custom-drawn content is the explicit exception: `beui::canvas`
   (projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md).
-- be-tool-fix-rust-source fails on the primitives' re-exports the plan removed from styled, so those
+- be-tool-fix-rust-source fails on the primitives' re-exports removed from styled, so those
   do not come back.
-
-`projects/be3/plans/beui_styled_semantic.md` carries this out.
 
 ## Why
 

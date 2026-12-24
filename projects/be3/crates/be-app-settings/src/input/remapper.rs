@@ -105,50 +105,52 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
         reset();
     };
     view! {
-        <Section grouped=true title="Remaps">
-            <LayeredSettingsRow
-                setting={row}
-                label="Remapper"
-                description="The app that changes keys, buttons and wheel turns in a Linux session."
-                locked={read_only}
-                id={"input.remapper".to_owned()}
-            >||
-                <ListItem grow=1.0>
-                    <Select
-                        width={Extent::fraction(1.0)}
-                        options={view! {
-                            <ForEach value={keys}>|remapper: Uuid| {
-                                let label = create_memo(move || {
-                                    remappers.with(|remappers| {
-                                        remappers
-                                            .iter()
-                                            .find(|(id, _)| *id == remapper)
-                                            .map(|(_, name)| name.clone())
-                                            .unwrap_or_default()
-                                    })
-                                });
-                                view! {
-                                    <ChoiceItem value=remapper label={label} />
-                                }
-                            }</ForEach>
-                        }}
-                        selected={Binding::new(selected, choose)}
-                        label="Remapper"
-                        disabled={read_only}
-                        @test_id={"input.remapper"}
+        <List spacing=Space::None>
+            <Section grouped=true title="Remaps">
+                <LayeredSettingsRow
+                    setting={row}
+                    label="Remapper"
+                    description="The app that changes keys, buttons and wheel turns in a Linux session."
+                    locked={read_only}
+                    id={"input.remapper".to_owned()}
+                >||
+                    <ListItem grow=1.0>
+                        <Select
+                            width={Extent::fraction(1.0)}
+                            options={view! {
+                                <ForEach value={keys}>|remapper: Uuid| {
+                                    let label = create_memo(move || {
+                                        remappers.with(|remappers| {
+                                            remappers
+                                                .iter()
+                                                .find(|(id, _)| *id == remapper)
+                                                .map(|(_, name)| name.clone())
+                                                .unwrap_or_default()
+                                        })
+                                    });
+                                    view! {
+                                        <ChoiceItem value=remapper label={label} />
+                                    }
+                                }</ForEach>
+                            }}
+                            selected={Binding::new(selected, choose)}
+                            label="Remapper"
+                            disabled={read_only}
+                            @test_id={"input.remapper"}
+                        />
+                    </ListItem>
+                </LayeredSettingsRow>
+                <GroupedRow modified={set_here}>
+                    <ActionRow
+                        label="Remaps"
+                        detail={detail}
+                        trailing=RowTrailing::Chevron
+                        disabled={link_off}
+                        @test_id={"input.remaps"}
+                        on_click={open}
                     />
-                </ListItem>
-            </LayeredSettingsRow>
-            <GroupedRow separated=true modified={set_here}>
-                <ActionRow
-                    label="Remaps"
-                    detail={detail}
-                    trailing=RowTrailing::Chevron
-                    disabled={link_off}
-                    @test_id={"input.remaps"}
-                    on_click={open}
-                />
-            </GroupedRow>
+                </GroupedRow>
+            </Section>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
@@ -161,6 +163,6 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                     text="Resetting deletes the remaps made here, and this device follows the ones its other settings pick, if any."
                 />
             </Dialog>
-        </Section>
+        </List>
     }
 }
