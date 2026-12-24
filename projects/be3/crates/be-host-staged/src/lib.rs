@@ -92,7 +92,6 @@ fn found() -> Apps {
 }
 
 /// Puts the apps a guest's spawner handed it in place of those before.
-#[cfg(target_arch = "wasm32")]
 pub fn adopt(staged: Vec<StagedApp>) {
     *APPS.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(Apps::new(staged)));
 }

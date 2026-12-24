@@ -910,7 +910,7 @@ impl stack::Guest for Stack {
         if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
             core.stop();
         }
-        Box::pin(crate::stop_and_wait())
+        Box::pin(crate::stop_and_tell())
     }
 
     fn saving(&self, seen: u64) -> LocalFuture<SavingState> {

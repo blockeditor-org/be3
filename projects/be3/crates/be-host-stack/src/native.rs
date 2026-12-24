@@ -23,6 +23,11 @@ pub(super) fn wait_for_stopped() {
     }
 }
 
+/// Answers once every stack stopped ended (`guest::stopped`), which a thread may block for.
+pub(super) async fn stopped() {
+    wait_for_stopped();
+}
+
 impl Running {
     pub(super) fn stop(&mut self) {
         if let Some(worker) = self.0.take() {

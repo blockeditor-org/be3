@@ -500,4 +500,4 @@ impl BlockIds for Known<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
