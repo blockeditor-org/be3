@@ -1,5 +1,5 @@
 use beui_components_unstyled::LayerPolicy;
-use beui_components_unstyled::{Action, Chord, ContextMenuApi, MenuNode, tidy_menu};
+use beui_components_unstyled::{Action, Chord, MenuNode, tidy_menu};
 use beui_view::types::icons::Glyph;
 mod bars;
 mod compact;
@@ -11,6 +11,7 @@ mod keyboard;
 mod modifier_drag;
 mod reveal;
 mod switch;
+mod tab_menu;
 #[cfg(test)]
 mod tests;
 
@@ -67,11 +68,13 @@ pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
 use hosting::holding_area;
+use hosting::manager::{floating_surface, hide_floating};
 pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
 use switch::DockSwitchView;
+use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
     DockMenus, DockPaneControl, DockRequest, DockTabControl, DockTabDriver, DockTabMenu,
@@ -135,25 +138,6 @@ pub enum DockDragged {
 struct DockCarry {
     dock: u64,
     dragged: DockDragged,
-}
-
-#[derive(Clone, Copy)]
-struct TabView {
-    node: NodeRef,
-    /// Whether it is that of the group the tab is in.
-    grouped: bool,
-    /// Its menu, where it has one.
-    menu: ComponentRef<ContextMenuApi>,
-}
-
-impl TabView {
-    fn of(node: NodeRef) -> Self {
-        Self {
-            node,
-            grouped: false,
-            menu: ComponentRef::new(),
-        }
-    }
 }
 
 /// A splitter carried on the board, named with its dock (`State::id`).
@@ -323,8 +307,10 @@ struct State {
     /// content holds outside itself is a dock joined into this one, which a pane showing another
     /// tab, or building its view again, must not make it let go.
     shown: Memo<bool>,
-    /// The view of each tab in a bar, or of the group it is in there.
-    handles: Signal<HashMap<TabId, TabView>>,
+    handles: Signal<HashMap<TabId, (NodeRef, bool)>>,
+    /// The menu last asked for (`DockTabControl::open_menu`): which ask it was, whose menu, and
+    /// where.
+    asked_menu: Signal<Option<(u64, TabId, Pos2)>>,
     owner: Stored<Option<ScopeContext>>,
     tab: RenderFn<DockTabHandle, NodeId>,
     content: RenderFn<TabId, NodeId>,
@@ -407,7 +393,7 @@ impl DockTabDriver for State {
         loop {
             let held = self
                 .handles
-                .with(|handles| handles.get(&tab)?.node.try_get());
+                .with(|handles| handles.get(&tab).and_then(|(node, _)| node.try_get()));
             if let Some(node) = held {
                 return Some(node);
             }
@@ -541,26 +527,18 @@ impl DockTabDriver for State {
     }
 
     fn open_menu(&self, tab: TabId, at: Pos2) {
-        if !self.panels.is_alive() {
-            return;
-        }
-        let menu = self
-            .handles
-            .with_untracked(|handles| handles.get(&tab)?.menu.try_get());
-        if let Some(menu) = menu {
-            menu.open_at(at);
+        if self.panels.is_alive() {
+            let asked = self.asked_menu.get_untracked();
+            let asked = asked.map_or(0, |(asked, ..)| asked + 1);
+            self.asked_menu.set(Some((asked, tab, at)));
         }
     }
 
     fn hide_window(&self, tab: TabId) {
-        if !self.panels.is_alive() {
-            return;
+        if self.panels.is_alive() {
+            let root = untrack(|| self.dialog_root(tab)).unwrap_or(tab);
+            self.edit(|state| hide_floating(state, root));
         }
-        self.edit(|state| {
-            if let Some(found) = state.find(tab) {
-                state.hide_window(found.surface);
-            }
-        });
     }
 
     fn brought_forward(&self, tab: TabId) -> Option<u64> {
@@ -1049,6 +1027,21 @@ impl State {
             },
         );
         create_memo(move || shown.get())
+    }
+
+    /// Whether the tabs of `leaf` are a floating window's own.
+    fn floats(&self, leaf: LeafId) -> bool {
+        self.state.with_untracked(|state| {
+            let surface = state.surface_of(leaf).filter(|_| !state.is_nested(leaf));
+            surface.is_some_and(|surface| state.window_rect(surface).is_some())
+        })
+    }
+
+    /// Whether `tab`, or what it is a dialog of, is in a floating window.
+    fn in_window(&self, tab: TabId) -> bool {
+        let root = untrack(|| self.dialog_root(tab)).unwrap_or(tab);
+        let state = self.state;
+        state.with_untracked(|state| floating_surface(state, root).is_some())
     }
 
     fn close_tab(&self, tab: TabId) {
@@ -1764,6 +1757,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         hosts,
         shown: kept_shown().unwrap_or_else(|| create_memo(|| true)),
         handles: create_signal(HashMap::default()),
+        asked_menu: create_signal(None),
         owner: store(owner_scope()),
         on_close,
         id,
@@ -1957,6 +1951,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                     <DockFullscreenView dock={dock} />
                     <DockDialogs dock={dock} />
                     <DockSwitchView dock={dock} />
+                    <AskedTabMenu dock={dock} />
                 </List>
             </WithinKeepAlive>
         </KeepAlive>
@@ -3119,7 +3114,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                 let tab = state.with_untracked(|state| state.entry_tabs(entry).first().copied());
                 let node = handles.with_untracked(|handles| {
                     tab.and_then(|tab| handles.get(&tab))
-                        .and_then(|held| held.node.try_get())
+                        .and_then(|(handle, _)| handle.try_get())
                 });
                 node.inspect(|node| node.reveal()).is_some()
             };
@@ -3233,7 +3228,6 @@ fn DockTabView(
         focused,
         ..
     } = handle;
-    let state = dock.state;
     let title = create_memo(move || dock.entry_title(entry));
     let icon = create_memo(move || dock.entry_icon(entry));
     let picture = create_memo(move || dock.entry_picture(entry));
@@ -3242,45 +3236,16 @@ fn DockTabView(
     let has_next = create_memo(move || !last.is_selected(&Some(entry)));
     let dragged = create_memo(move || dock.carries(DockDragged::Entry(entry)));
     let close = Callback::new(move |()| dock.close_entry(entry));
-    let float = Callback::new(move |()| dock.float_entry(entry));
-    let group = Callback::new(move |()| {
-        dock.edit(|state| {
-            if let Some((leaf, index)) = state.locate(entry) {
-                state.group_with_next(leaf, index);
-            }
-        });
-    });
-    let split = Callback::new(move |()| {
-        dock.edit(|state| {
-            if let Some((leaf, index)) = state.locate(entry) {
-                state.split_with_next(leaf, index);
-            }
-        });
-    });
-    let ungroup = Callback::new(move |()| {
-        if let Entry::Group(group) = entry {
-            dock.edit(|state| state.ungroup(group));
-        }
-    });
     let pinned = match entry {
         Entry::Group(group) => dock.state.with_untracked(|state| state.is_pinned(group)),
         Entry::Tab(_) => false,
     };
     let standing = create_memo(move || dock.standing_tab(entry));
-    let floating = dock.state.with_untracked(|state| {
-        !state.is_nested(leaf)
-            && state
-                .surface_of(leaf)
-                .and_then(|surface| state.window_rect(surface))
-                .is_some()
-    });
+    let floating = dock.floats(leaf);
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
         Entry::Tab(_) => None,
     };
-    let anchored = create_memo(move || {
-        state.with(|state| !state.admits(entry, DockDrop::Window { pos: Pos2::ZERO }))
-    });
     let closable = create_memo(move || dock.entry_closable(entry));
     let waiting = create_memo(move || tabs.with(|tabs| dock.waiting(tabs)));
     let notice =
@@ -3315,107 +3280,32 @@ fn DockTabView(
         notice,
         close,
     });
-    let menu = dock.menu;
-    let fullscreen = create_memo(move || match entry {
-        Entry::Tab(tab) => dock
-            .offers_fullscreen(tab)
-            .then(|| dock.fullscreen_tab() == Some(tab)),
-        Entry::Group(_) => None,
-    });
-    let toggle_fullscreen = Callback::new(move |()| {
-        if let Entry::Tab(tab) = entry {
-            dock.toggle_fullscreen(tab);
-        }
-    });
     let tab_test_id = match entry {
         Entry::Tab(tab) => format!("dock.tab.{}", dock.test_key(tab)),
         Entry::Group(_) => String::new(),
     };
     let handle = NodeRef::new();
     let grouped_entry = matches!(entry, Entry::Group(_));
-    let view = TabView {
-        grouped: grouped_entry,
-        ..TabView::of(handle)
-    };
     let handles = dock.handles;
     create_effect(move || {
         let shown = tabs.get();
         handles.update(|handles| {
-            handles.retain(|tab, held| held.node != handle || shown.contains(tab));
+            handles.retain(|tab, (held, _)| *held != handle || shown.contains(tab));
             for tab in shown {
                 let own = handles
                     .get(&tab)
-                    .is_some_and(|held| held.node != handle && !held.grouped);
+                    .is_some_and(|(held, group)| *held != handle && !group);
                 if !(grouped_entry && own) {
-                    handles.insert(tab, view);
+                    handles.insert(tab, (handle, grouped_entry));
                 }
             }
         });
     });
     on_cleanup(move || {
         if handles.is_alive() {
-            handles.update(|handles| handles.retain(|_, held| held.node != handle));
+            handles.update(|handles| handles.retain(|_, (held, _)| *held != handle));
         }
     });
-    view! {
-        <TabMenu
-            @node_ref=&handle
-            @test_id={tab_test_id}
-            api={view.menu}
-            menu
-            grouped
-            floating
-            anchored
-            pinned
-            has_next
-            closable
-            fullscreen
-            close={close}
-            float={float}
-            group={group}
-            split={split}
-            ungroup={ungroup}
-            toggle_fullscreen={toggle_fullscreen}
-        >
-            {face}
-        </TabMenu>
-    }
-}
-
-#[component]
-fn TabMenu(
-    api: ComponentRef<ContextMenuApi>,
-    menu: RenderFn<PopupHandle, NodeId>,
-    grouped: bool,
-    floating: bool,
-    anchored: Memo<bool>,
-    pinned: bool,
-    has_next: Memo<bool>,
-    closable: Memo<bool>,
-    fullscreen: Memo<Option<bool>>,
-    close: Callback<()>,
-    float: Callback<()>,
-    group: Callback<()>,
-    split: Callback<()>,
-    ungroup: Callback<()>,
-    toggle_fullscreen: Callback<()>,
-    children: NodeId,
-) -> NodeId {
-    let offered = create_memo(move || fullscreen.with(Option::is_some));
-    let fullscreen_label = create_memo(move || match fullscreen.get() {
-        Some(true) => "Leave full screen".to_owned(),
-        Some(false) | None => "Full screen".to_owned(),
-    });
-    let stuck = create_memo(move || floating || anchored.get());
-    let alone = create_memo(move || !has_next.get());
-    let (group_label, split_label, close_label) = match grouped {
-        false => ("Group with next tab", "Split with next tab", "Close tab"),
-        true => (
-            "Add next tab to group",
-            "Split next tab into group",
-            "Close group",
-        ),
-    };
     let press = beui_components_unstyled::Press::new().on_middle_click(move || {
         if closable.get_untracked() {
             close.call(());
@@ -3423,41 +3313,17 @@ fn TabMenu(
     });
     view! {
         <ContextMenu
-            api
+            @node_ref=&handle
+            @test_id={tab_test_id}
             items={view! {
-                <MenuItem
-                    label="Pop out into a window"
-                    disabled={stuck}
-                    @test_id="dock.tab.pop-out"
-                    on_click={move || float.call(())}
-                />
-                <MenuItem label={group_label} disabled={alone} on_click={move || group.call(())} />
-                <MenuItem label={split_label} disabled={alone} on_click={move || split.call(())} />
-                <MenuItem
-                    label={close_label}
-                    disabled={move || !closable.get()}
-                    on_click={move || close.call(())}
-                />
-                {grouped.then(|| view! {
-                    <MenuItem
-                        label="Ungroup"
-                        disabled={pinned}
-                        on_click={move || ungroup.call(())}
-                    />
-                })}
-                <Show value={offered}>
-                    <MenuItem
-                        label={fullscreen_label}
-                        on_click={move || toggle_fullscreen.call(())}
-                    />
-                </Show>
+                <TabItems dock entry has_next />
             }}
         >||
             <List spacing=0.0>
                 <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                    {children}
+                    {face}
                 </Interactive>
-                <MenuPopup face=menu />
+                <MenuPopup face={dock.menu} />
             </List>
         </ContextMenu>
     }

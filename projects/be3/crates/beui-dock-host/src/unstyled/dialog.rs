@@ -15,7 +15,7 @@ use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::window::{WindowHandle, opens_windows};
 
-use super::{DockState, State, TabId, TabView, handed_claims};
+use super::{DockState, State, TabId, handed_claims};
 use beui_dock::DockMode;
 use beui_view::types::Extent;
 
@@ -283,7 +283,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             }
         });
         if handles.is_alive() {
-            handles.update(|handles| handles.retain(|_, held| held.node != header));
+            handles.update(|handles| handles.retain(|_, (held, _)| *held != header));
         }
         if dock.dialog_focus.get_untracked() == Some(tab) {
             dock.dialog_focus.set(None);
@@ -451,7 +451,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             body,
         });
         handles.update(|handles| {
-            handles.insert(tab, TabView::of(header));
+            handles.insert(tab, (header, false));
         });
         face
     };

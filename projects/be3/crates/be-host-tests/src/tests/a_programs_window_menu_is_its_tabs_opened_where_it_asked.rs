@@ -19,7 +19,7 @@ fn a_programs_window_menu_is_its_tabs_opened_where_it_asked() {
     host.wait("MenuItem \"Close tab\"");
     host.run(&["settle"]);
     let (left, top, ..) = host.place("#workspace.window");
-    let menu = host.place("MenuItem \"Pop out into a window\"");
+    let menu = host.place("MenuItem \"Hide window\"");
     assert!(
         (menu.0 - left - 40.0).abs() < 12.0 && (menu.1 - top - 12.0).abs() < 12.0,
         "the menu opens where the program asked, {menu:?} for a window at {left}, {top}"

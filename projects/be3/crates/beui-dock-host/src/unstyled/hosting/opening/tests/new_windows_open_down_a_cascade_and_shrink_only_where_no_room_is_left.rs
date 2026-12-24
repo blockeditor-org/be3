@@ -31,6 +31,18 @@ fn new_windows_open_down_a_cascade_and_shrink_only_where_no_room_is_left() {
         "a second leaves the first's corner to be seen"
     );
 
+    let fitting = vec2(800.0, 480.0);
+    let steps = [(90.0, 90.0), (122.0, 122.0)].map(|(x, y)| Pos2::new(x, y));
+    for (open, at) in [steps[0], steps[1], steps[0], steps[1]].iter().enumerate() {
+        let taken: Vec<Pos2> = steps.iter().cycle().take(open).copied().collect();
+        // 120 points are left below it: 80 to start at, and one step of 32.
+        assert_eq!(
+            cascaded(fitting, work, &taken),
+            Rect::from_min_size(*at, fitting),
+            "one that fits keeps its size however many are open"
+        );
+    }
+
     taken.remove(0);
     assert_eq!(
         cascaded(small, work, &taken).min,

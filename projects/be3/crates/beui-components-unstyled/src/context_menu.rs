@@ -95,16 +95,11 @@ pub fn ContextMenu(
         }),
         on_close: on_toolbar_close,
     };
-    let open_at = Callback::new(move |point: Pos2| {
-        at.set(Some(point));
-        open.set(true);
-    });
     api.fill(ContextMenuApi {
         overlay: root.overlay,
         list: root.list,
         toolbar: toolbar.toolbar,
         more: toolbar.more,
-        open_at,
     });
     provide_context(root);
     provide_context(toolbar);
@@ -114,7 +109,8 @@ pub fn ContextMenu(
         }
         // A finger held on a text selects a word there, and its toolbar opens this.
         if !press.touch || opens_on_hold {
-            open_at.call(press.pos);
+            at.set(Some(press.pos));
+            open.set(true);
         }
         true
     });
@@ -268,15 +264,9 @@ pub struct ContextMenuApi {
     list: NodeRef,
     toolbar: NodeRef,
     more: NodeRef,
-    open_at: Callback<Pos2>,
 }
 
 impl ContextMenuApi {
-    /// Opens it at `at`, in the window's points, as a secondary press there does.
-    pub fn open_at(&self, at: Pos2) {
-        self.open_at.call(at);
-    }
-
     pub fn menu(&self) -> NodeId {
         self.list.get()
     }

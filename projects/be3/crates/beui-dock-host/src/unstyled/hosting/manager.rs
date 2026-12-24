@@ -99,9 +99,16 @@ fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {
     )
 }
 
-fn floating_surface(state: &DockState, tab: TabId) -> Option<SurfaceId> {
+pub(crate) fn floating_surface(state: &DockState, tab: TabId) -> Option<SurfaceId> {
     let surface = state.find(standing_in(state, tab))?.surface;
     state.window_rect(surface).map(|_| surface)
+}
+
+/// Hides the floating window `tab`, or what stands in for it, is in.
+pub(crate) fn hide_floating(state: &mut DockState, tab: TabId) {
+    if let Some(surface) = floating_surface(state, tab) {
+        state.hide_window(surface);
+    }
 }
 
 impl DockHostLayout {
@@ -280,11 +287,7 @@ impl DockHostLayout {
     }
 
     pub fn hide_window(&self, tab: TabId) {
-        self.edit(|state| {
-            if let Some(surface) = floating_surface(state, tab) {
-                state.hide_window(surface);
-            }
-        });
+        self.edit(|state| hide_floating(state, tab));
     }
 
     pub(crate) fn shown_windows(&self) -> Vec<TabId> {

@@ -969,37 +969,38 @@ is never placed by the picker, and the app places it as it would without a
 place.
 
 The host answers with a status per child: what its editor says of itself
-(`child-status.state`, the same `editor-state` it published, with the size it wants
-or, placed sized to its content, the size it took), the state of the view whose
-chrome is drawn in the placer's frame (`frame`), and what only the host knows:
-whether the block could be opened at all, whether the pointer is over
-it, whether it is being given input, whether its own editor is live or only
-previewed until it is asked for, which of rotation, aspect ratio and pan-and-zoom
-it allows, how it may be resized, and why it is unavailable when it is. A
-status also carries what any child may say about itself for the tab, chip or
-header its placer shows it in: its title, icon and group (the children of one
+(`child-status.state`, the same `editor-state` it published, with the size it
+wants or, placed sized to its content, the size it took), the state of the view
+whose chrome is drawn in the placer's frame (`frame`), and what only the host
+knows: whether the block could be opened at all, whether the pointer is over it,
+whether it is being given input, whether its own editor is live or only
+previewed until it is asked for, which of rotation, aspect ratio and
+pan-and-zoom it allows, how it may be resized, and why it is unavailable when it
+is. A status also carries what any child may say about itself for the tab, chip
+or header its placer shows it in: its title, icon and group (the children of one
 app, which the placer cycles together), what the host wants said about it now
-(`notice`), and counters that count up each
-time it asks to be brought forward (`raised`, the placer shows its tab) or asks
-for attention (`rung`, the placer flashes its tab). A block editor reports none of these yet; the host fills
-them for a program window. A child reports its status only while it is placed,
-so a placer that hides a window child keeps it placed with the `hidden` mode:
-it takes no room, the host draws nothing of it and treats the window as placed
-nowhere, and its status keeps arriving, so a raise or bell of a hidden window
-is heard. Any other child placed hidden is unavailable. A placement's
-`fullscreen` says the placer shows the child full screen, `close-child` says the
-person asked to close it, which closes a program window and does nothing yet for
-any other child. A placement's `keyboard-ask` is the serial of the editor's latest ask that the
-child take the keyboard, growing with each ask the editor makes of any child: at the layout
-commit that carries a serial above every one the host acted on for the editor, the host moves
-the keyboard to the view that shows the child carrying the highest, at once, without waiting
-for the child's app, if the keyboard is within the editor's views and no view that takes the
-keyboard is open (projects/be3/decisions/keys_are_never_held.md); that, or the keyboard the host gives the
-view that shows the child, gives a program window the keyboard. A program window placed
-nowhere, or only hidden, is suspended. A block
-already open above the instance is refused, so an editor cannot be nested inside
-itself. The host bounds how many children of one view it will run as editors and
-falls back to preview rendering for the rest.
+(`notice`), and counters that count up each time it asks to be brought forward
+(`raised`, the placer shows its tab) or asks for attention (`rung`, the placer
+flashes its tab). A block editor reports none of these yet; the host fills them
+for a program window. A child reports its status only while it is placed, so a
+placer that hides a window child keeps it placed with the `hidden` mode: it
+takes no room, the host draws nothing of it and treats the window as placed
+nowhere, and its status keeps arriving, so a raise or bell of a hidden window is
+heard. Any other child placed hidden is unavailable. A placement's `fullscreen`
+says the placer shows the child full screen, `close-child` says the person asked
+to close it, which closes a program window and does nothing yet for any other
+child. A placement's `keyboard-ask` is the serial of the editor's latest ask
+that the child take the keyboard, growing with each ask the editor makes of any
+child: at the layout commit that carries a serial above every one the host acted
+on for the editor, the host moves the keyboard to the view that shows the child
+carrying the highest, at once, without waiting for the child's app, if the
+keyboard is within the editor's views and no view that takes the keyboard is
+open (projects/be3/decisions/keys_are_never_held.md); that, or the keyboard the
+host gives the view that shows the child, gives a program window the keyboard. A
+program window placed nowhere, or only hidden, is suspended. A block already
+open above the instance is refused, so an editor cannot be nested inside itself.
+The host bounds how many children of one view it will run as editors and falls
+back to preview rendering for the rest.
 
 A placement may also carry the size the parent is giving the child, which the
 host passes on as the size the child was resized to (`editor-shown.size`), and the rotation and opacity
