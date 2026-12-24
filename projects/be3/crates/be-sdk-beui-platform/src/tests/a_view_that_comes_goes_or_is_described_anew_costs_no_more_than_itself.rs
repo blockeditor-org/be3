@@ -50,14 +50,17 @@ fn a_view_that_comes_goes_or_is_described_anew_costs_no_more_than_itself() {
     one(&mut surface, &main);
     assert_eq!(told(&surface), 0, "nothing changed");
 
-    // A menu opens, as a view of its own the host lists from the next frame on, and closes.
+    // A menu opens, as a view of its own framed after its owner, and closes.
     press_secondary(&mut surface, &main, pos2(90.0, 50.0));
     let opened = one(&mut surface, &main);
     let menu = anchored_shown(&main, &opened.anchored[0]);
     assert!(told(&surface) < 40, "{} as it opens", told(&surface));
     assert!(sent(&one_anchored(&mut surface, &menu)) > 4);
-    surface.frame(&[main.clone(), menu.clone()]);
-    assert!(told(&surface) < 40, "{} once listed", told(&surface));
+    let shown = one(&mut surface, &main);
+    assert_eq!(told(&surface), 0, "nothing changed");
+    assert_eq!(shown.anchored.len(), 1, "it is still open");
+    let again = one_anchored(&mut surface, &menu);
+    assert!(again.description.is_none(), "its host holds all of it");
     surface.dismiss_anchored(&main, &[menu.view.id]);
     one(&mut surface, &main);
     assert!(told(&surface) < 40, "{} as it closes", told(&surface));
@@ -83,4 +86,10 @@ fn a_view_that_comes_goes_or_is_described_anew_costs_no_more_than_itself() {
         sent(&one(&mut surface, &main)) > ROWS,
         "the large one, asked for, is whole"
     );
+
+    // One that goes takes its open menu along, so a menu is never described from halfway on.
+    press_secondary(&mut surface, &main, pos2(90.0, 50.0));
+    assert_eq!(one(&mut surface, &main).anchored.len(), 1);
+    surface.frame(&[second]);
+    assert!(one(&mut surface, &main).anchored.is_empty());
 }
