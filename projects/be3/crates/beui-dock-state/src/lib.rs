@@ -14,6 +14,7 @@ mod following;
 mod hidden;
 mod history;
 mod joined;
+mod names;
 mod snapshot;
 mod spec;
 mod switch;
@@ -25,6 +26,7 @@ pub use history::DockVisit;
 pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
+pub use names::is_made;
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
@@ -237,7 +239,7 @@ struct Leaf {
     vertical: bool,
     icons_only: bool,
     sidebar: f32,
-    key: Option<String>,
+    key: String,
     keep: bool,
     area: Option<String>,
     bare: bool,
@@ -245,7 +247,7 @@ struct Leaf {
 }
 
 impl Leaf {
-    fn new(id: LeafId, entries: Vec<Entry>) -> Self {
+    fn new(id: LeafId, key: String, entries: Vec<Entry>) -> Self {
         Self {
             id,
             entries,
@@ -253,7 +255,7 @@ impl Leaf {
             vertical: false,
             icons_only: false,
             sidebar: SIDEBAR_WIDTH,
-            key: None,
+            key,
             keep: false,
             area: None,
             bare: false,
@@ -269,7 +271,7 @@ struct Split {
     size: SplitSize,
     first: Box<Node>,
     second: Box<Node>,
-    key: Option<String>,
+    key: String,
     adjusted: bool,
 }
 
@@ -346,7 +348,7 @@ impl Node {
         let Some(slot) = self.slot_of(target) else {
             return false;
         };
-        let placeholder = Node::Leaf(Leaf::new(target, Vec::new()));
+        let placeholder = Node::Leaf(Leaf::new(target, String::new(), Vec::new()));
         let existing = std::mem::replace(slot, placeholder);
         *slot = build(existing);
         true
@@ -389,7 +391,7 @@ struct Surface {
     window: Option<Rect>,
     /// Where the host last put this window (`DockSpecWindow::placed`).
     placed: Option<String>,
-    key: Option<String>,
+    key: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -397,7 +399,7 @@ struct Group {
     id: GroupId,
     root: Node,
     pinned: bool,
-    key: Option<String>,
+    key: String,
 }
 
 /// A part of the dock that keeps its tabs in and others out while it is locked: a pane declared
@@ -528,12 +530,13 @@ impl DockState {
         let leaf = state.new_leaf(tabs.into_iter().map(Entry::Tab).collect());
         let focus = leaf.id;
         let id = SurfaceId(state.mint());
+        let key = state.made();
         state.surfaces.push(Surface {
             id,
             root: Node::Leaf(leaf),
             window: None,
             placed: None,
-            key: None,
+            key,
         });
         state.focus = Some(focus);
         state.remember_focus();
@@ -569,7 +572,8 @@ impl DockState {
     }
 
     fn new_leaf(&mut self, entries: Vec<Entry>) -> Leaf {
-        Leaf::new(LeafId(self.mint()), entries)
+        let key = self.made();
+        Leaf::new(LeafId(self.mint()), key, entries)
     }
 
     fn surface(&self, id: SurfaceId) -> Option<&Surface> {
@@ -671,13 +675,14 @@ impl DockState {
         let leaf = self.new_leaf(entries);
         let focus = leaf.id;
         let id = SurfaceId(self.mint());
+        let key = self.made();
         self.invalidate();
         self.surfaces.push(Surface {
             id,
             root: Node::Leaf(leaf),
             window: Some(framed(rect)),
             placed: None,
-            key: None,
+            key,
         });
         self.focus = Some(focus);
         id
@@ -760,7 +765,7 @@ impl DockState {
         for _ in 0..16 {
             entry = match entry {
                 Some(Entry::Group(group)) => {
-                    let key = self.group(group).and_then(|group| group.key.as_deref());
+                    let key = self.group(group).map(|group| group.key.as_str());
                     tabs.extend(key.and_then(joined_host));
                     match self.tree_leaves(Tree::Group(group))[..] {
                         [inner] if self.is_bare(inner) => self.active_entry(inner),
@@ -841,11 +846,11 @@ impl DockState {
     }
 
     pub fn pane_key(&self, leaf: LeafId) -> Option<&str> {
-        self.leaf(leaf).and_then(|leaf| leaf.key.as_deref())
+        self.leaf(leaf).map(|leaf| leaf.key.as_str())
     }
 
     pub fn group_key(&self, group: GroupId) -> Option<&str> {
-        self.group(group).and_then(|group| group.key.as_deref())
+        self.group(group).map(|group| group.key.as_str())
     }
 
     pub fn sidebar_width(&self, leaf: LeafId) -> f32 {
@@ -1192,6 +1197,7 @@ impl DockState {
         let tree = self.tree_of(leaf)?;
         let id = added.id;
         let split = SplitId(self.mint());
+        let key = key.unwrap_or_else(|| self.made());
         let share = share.clamped();
         let size = match side.leads() {
             true => share,
@@ -1551,12 +1557,13 @@ impl DockState {
                     .unwrap_or(1);
                 let inner_id = inner.id;
                 let group = GroupId(self.mint());
+                let key = self.made();
                 self.invalidate();
                 self.groups.push(Group {
                     id: group,
                     root: Node::Leaf(inner),
                     pinned: false,
-                    key: None,
+                    key,
                 });
                 if let Some(leaf) = self.leaf_mut(leaf) {
                     leaf.entries[index] = Entry::Group(group);
@@ -1604,7 +1611,7 @@ impl DockState {
         let Some(root) = self.root_mut(tree) else {
             return;
         };
-        let placeholder = Node::Leaf(Leaf::new(replacement, Vec::new()));
+        let placeholder = Node::Leaf(Leaf::new(replacement, String::new(), Vec::new()));
         let taken = std::mem::replace(root, placeholder);
         match taken.without_leaf(leaf) {
             Some(rest) => *root = rest,
@@ -1761,7 +1768,7 @@ impl DockState {
             match self.tree_of(leaf)? {
                 Tree::Surface(_) => return None,
                 Tree::Group(group) if self.is_pinned(group) => {
-                    return self.group(group)?.key.clone().map(DockLock::Group);
+                    return Some(DockLock::Group(self.group(group)?.key.clone()));
                 }
                 Tree::Group(group) => leaf = self.holder(group)?.0,
             }
@@ -1910,7 +1917,7 @@ impl DockState {
     pub fn split_key(&self, split: SplitId) -> Option<&str> {
         self.roots()
             .find_map(|root| root.split(split))
-            .and_then(|split| split.key.as_deref())
+            .map(|split| split.key.as_str())
     }
 
     pub fn split_size(&self, split: SplitId) -> SplitSize {
