@@ -41,6 +41,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host at a phone's size, by touch, a server 30 ms away: starting, opening, typing, scrolling and finding notes, put away and brought back, offline and on, and what each costs in CPU and frames",
     },
     Benchmark {
+        name: "app-drags",
+        program: "host-bench",
+        arguments: &["drags"],
+        about: "be-host dragging tabs, a window and a splitter with a mouse and a finger over a large canvas and text: each move's frame, what stepped for it, and the drop",
+    },
+    Benchmark {
         name: "canvas",
         program: "canvas-bench",
         arguments: &[],
