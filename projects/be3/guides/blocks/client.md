@@ -540,7 +540,8 @@ taken unproven.
   hit points into, costs that page and O(log n) hashes (`LogRead::proof_hashes`).
   Offline it answers what was kept, from `from` up to the first entry it
   lacks, and fails for a log this device never read. `Peer::kept_log_tail` is
-  the newest entries as kept, without asking the server. `Peer::logged` takes an `Event::Appended`: at once when it extends
+  the newest entries as kept, without asking the server; the head may be past
+  them. `Peer::logged` takes an `Event::Appended`: at once when it extends
   the kept head, else by reading from the kept head. One told late, after a
   read moved the kept head past it (a page from the log's start, an export),
   is answered all the same, as proved against the kept head, never the head

@@ -2734,25 +2734,21 @@ impl Refs {
             .collect()
     }
 
-    /// The entries of `block`'s log this device kept up to its end at `size`, at most `limit`, in
-    /// order, from after the last it does not hold.
-    pub fn log_tail(
-        &self,
-        block: Uuid,
-        size: u64,
-        limit: usize,
-    ) -> Vec<be_block_protocol::LogEntry> {
+    /// The last entries of `block`'s log this device kept, at most `limit`, in order, from after
+    /// the last before them it does not hold.
+    pub fn log_tail(&self, block: Uuid, limit: usize) -> Vec<be_block_protocol::LogEntry> {
         let state = self.state.lock().unwrap();
         let Some(kept) = state.log_entries.get(&block) else {
             return Vec::new();
         };
+        let last = kept.last_key_value().map_or(0, |(seq, _)| *seq);
         let mut entries: Vec<_> = kept
-            .range(..size)
+            .iter()
             .rev()
-            .zip((0..size).rev())
             .take(limit)
-            .take_while(|((seq, _), at)| *seq == at)
-            .map(|((_, entry), _)| entry.clone())
+            .enumerate()
+            .take_while(|(index, (seq, _))| **seq + *index as u64 == last)
+            .map(|(_, (_, entry))| entry.clone())
             .collect();
         entries.reverse();
         entries

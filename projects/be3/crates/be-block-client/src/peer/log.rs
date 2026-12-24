@@ -1142,10 +1142,7 @@ impl<S: ObjectStore> Peer<S> {
         let from = kept.map_or(u64::MAX, before);
         let read = self.read_log(block, from, count).await?;
         let end = read.head.size;
-        // The page holds them all while the log is that long, or grew and is short.
-        let first = read.entries.first().map(|first| first.entry.seq);
-        let last = read.entries.last().map(|last| last.entry.seq + 1);
-        let read = match end == 0 || last == Some(end) && first <= Some(before(end)) {
+        let read = match end == 0 || from == before(end) {
             true => read,
             false => self.read_log(block, before(end), count).await?,
         };
@@ -1155,11 +1152,12 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// The latest entries of `block`'s signed log as this device kept them, at most `count`,
-    /// without asking the server: none if it does not hold the last it knows of.
+    /// The latest entries of `block`'s signed log this device kept, at most `count` and none
+    /// missing between them, without asking the server: none if it kept none. The log's head may
+    /// be past them, as a read that asked for others moved it.
     pub fn kept_log_tail(&self, block: Uuid, count: u32) -> Option<LogRead> {
         let kept = self.refs.log_head(block)?;
-        let entries = self.refs.log_tail(block, kept.size, count as usize);
+        let entries = self.refs.log_tail(block, count as usize);
         (!entries.is_empty()).then(|| LogRead {
             head: LogHead {
                 size: kept.size,

@@ -48,4 +48,11 @@ fn a_frame_says_whether_the_keyboard_went_where_something_asked() {
 
     let _ = embedding.key_windows(vec![EDITOR]);
     assert!(moved(&mut embedding, &[EDITOR, OTHER]), "it asked for it");
+
+    assert!(!moved(&mut embedding, &[EDITOR, OTHER, DIALOG]));
+    let _ = embedding.key_windows(Vec::new());
+    assert!(
+        !moved(&mut embedding, &[EDITOR, OTHER]),
+        "given back to what had it before, once the dialog went"
+    );
 }

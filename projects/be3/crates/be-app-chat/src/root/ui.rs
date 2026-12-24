@@ -45,6 +45,8 @@ enum RowKey {
     Logged(u64),
     /// A message of the history an import brought, by its place in the block it was written in.
     History(u64),
+    /// Messages not loaded between those shown, by the place of the first loaded after them.
+    Gap(u64),
     Kept(Uuid),
     Refused(u64),
 }
@@ -53,6 +55,7 @@ impl std::fmt::Display for RowKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Logged(seq) => write!(formatter, "{seq}"),
+            Self::Gap(seq) => write!(formatter, "gap.{seq}"),
             Self::History(seq) => write!(formatter, "history.{seq}"),
             Self::Kept(id) => write!(formatter, "kept.{id}"),
             Self::Refused(token) => write!(formatter, "refused.{token}"),
@@ -393,6 +396,27 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
     }
 }
 
+/// Reads the last page of the places `missing` from what the chat holds of its log.
+fn load_before(chat: Chat, missing: std::ops::Range<u64>) {
+    let from = missing.end.saturating_sub(PAGE).max(missing.start);
+    chat.read_log(Some(from), (missing.end - from) as u32);
+}
+
+/// Loads messages from before the row it stands over.
+#[component]
+fn EarlierMessages(id: &'static str, on_click: Callback<()>) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <Button
+                label="Earlier messages"
+                glyph=ICON_ARROW_UP
+                @test_id={id}
+                on_click={move || on_click.call(())}
+            />
+        </List>
+    }
+}
+
 #[component]
 // A view! prop takes its own closure: a reference to the function does not live long enough.
 #[allow(clippy::redundant_closure)]
@@ -428,8 +452,14 @@ pub fn Chat(editor: Editor) -> NodeId {
     let has_older = create_memo(move || first.get().is_some_and(|first| first > 0));
     let load_older = move || {
         if let Some(first) = first.get_untracked() {
-            let from = first.saturating_sub(PAGE);
-            chat.read_log(Some(from), (first - from) as u32);
+            load_before(chat, 0..first);
+        }
+    };
+    // What came while this device was away longer than a page, between what it held and the newest.
+    let gap = create_memo(move || chat.log_gap());
+    let load_gap = move || {
+        if let Some(gap) = gap.get_untracked() {
+            load_before(chat, gap);
         }
     };
 
@@ -484,6 +514,15 @@ pub fn Chat(editor: Editor) -> NodeId {
         rows.reconcile_owned(list);
     });
     let ids = rows.keys();
+    let shown_ids = create_memo(move || {
+        let mut ids = ids.get();
+        if let Some(gap) = gap.get() {
+            let after = |id: &RowKey| !matches!(id, RowKey::Logged(seq) if *seq < gap.end);
+            let at = ids.iter().position(after).unwrap_or(ids.len());
+            ids.insert(at, RowKey::Gap(gap.end));
+        }
+        ids
+    });
     let empty = create_memo(move || ids.with(Vec::is_empty));
     // The history an import brought: read-only, as the file says it was written, with no
     // verdict on when (its times are the file's word).
@@ -717,6 +756,9 @@ pub fn Chat(editor: Editor) -> NodeId {
     };
     let message_rows = {
         move |key: RowKey| {
+            if let RowKey::Gap(_) = key {
+                return view! { <EarlierMessages id="chat.gap" on_click={load_gap} /> };
+            }
             let shown = rows.get(&key);
             view! {
                 <MessageRow chat={chat} editor me names key row={shown} composer log attached />
@@ -746,18 +788,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 <EmptyState title="No messages yet" message="Say hello below." />
                             </Show>
                             <Show value={has_older}>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Sm
-                                >
-                                    <Button
-                                        label="Earlier messages"
-                                        glyph=ICON_ARROW_UP
-                                        @test_id={"chat.older"}
-                                        on_click={load_older}
-                                    />
-                                </List>
+                                <EarlierMessages id="chat.older" on_click={load_older} />
                             </Show>
                             <Show value={has_history}>
                                 <Text style=TextStyle::CAPTION @test_id={"chat.history"}>
@@ -766,7 +797,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 <ForEach value={history_ids} view={history_message_rows} />
                                 <Separator />
                             </Show>
-                            <ForEach value={ids} view={message_rows} />
+                            <ForEach value={shown_ids} view={message_rows} />
                         </List>
                     </Frame>
                 </Scroll>
@@ -1244,7 +1275,7 @@ fn MessageRow(
     // Only a message in the log takes a reply, a reaction, an edit or a deletion.
     let logged = match key {
         RowKey::Logged(seq) => Some(seq),
-        RowKey::History(_) | RowKey::Kept(_) | RowKey::Refused(_) => None,
+        RowKey::History(_) | RowKey::Gap(_) | RowKey::Kept(_) | RowKey::Refused(_) => None,
     };
     let actionable = create_memo(move || logged.is_some() && !deleted.get());
     let own_actions = create_memo(move || actionable.get() && mine.get());

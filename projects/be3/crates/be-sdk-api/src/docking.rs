@@ -770,9 +770,7 @@ impl DockUpdate {
             }
         }
     }
-}
 
-impl DockUpdate {
     /// Adds `update` to `updates`, which wait to be told: the latest of a view's or a child's dock
     /// replaces the one before.
     pub fn queue(updates: &mut Vec<Self>, mut update: Self) {

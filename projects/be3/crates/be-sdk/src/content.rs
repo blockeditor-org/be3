@@ -353,6 +353,12 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.mirror.borrow().log_size()
     }
 
+    /// The last places of the log missing between the entries `with_log` reads
+    /// (`EditorMirror::log_gap`).
+    pub fn log_gap(&self) -> Option<std::ops::Range<u64>> {
+        self.0.mirror.borrow().log_gap()
+    }
+
     /// Whether the log cannot be read now (`EditorMirror::log_unread`), as on a device that is
     /// offline and never read it: it comes once it can.
     pub fn log_unread(&self) -> bool {

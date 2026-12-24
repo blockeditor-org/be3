@@ -85,6 +85,7 @@ impl Window {
         if focused.is_some_and(|focused| self.layers.keyable(focused)) {
             if capturing.is_none() {
                 self.behind.clear();
+                self.promised = None;
             }
             return routed;
         }
@@ -159,6 +160,16 @@ impl Windows {
     /// presses (a dialog, the lock screen), one beneath it gets the keyboard only once that layer
     /// goes, and none takes it from it.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
+        self.give(window, target, true)
+    }
+
+    /// Gives the keyboard in `window` back to `target`, which had it before what now went took it:
+    /// as `focus`, but nothing asked for it (`take_moved`).
+    pub(crate) fn give_back(&mut self, window: Option<u64>, target: LayerId) -> Vec<Delivery> {
+        self.give(window, Some(target), false)
+    }
+
+    fn give(&mut self, window: Option<u64>, target: Option<LayerId>, asked: bool) -> Vec<Delivery> {
         let at = self.at(window);
         let routing = &mut self.windows[at];
         // A layer that went while the focus was elsewhere cannot take it: it goes nowhere.
@@ -168,7 +179,9 @@ impl Windows {
                 // What had it as the capturing layer came goes behind first.
                 let routed = routing.settle_focus();
                 routing.keep_behind(target);
-                routing.promised = Some(target);
+                if asked {
+                    routing.promised = Some(target);
+                }
                 routed
             }
             None if routing.layers.capturing().is_some() => routing.settle_focus(),

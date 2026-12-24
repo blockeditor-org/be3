@@ -373,8 +373,12 @@ who signed them, `be_block_content::Signer`) changes what the content shows.
   error, and the replica describes its content without the log until it
   hears entries. A follow ends with its connection, and a read made offline
   makes none: as the device connects, the host reads each open replica's log
-  on from the head it kept (`Replicas::follow_logs`), which follows it again
-  and hands on what was appended meanwhile. An editor hears each entry as
+  on from what the replica was handed (`Open::handed`, `Replicas::follow_logs`),
+  never from the head it kept, which any read moves, and which follows it again
+  and hands on what was appended meanwhile. More than a page behind, it hands on
+  the newest page alone, which leaves a gap that its editors, or a replica that
+  folds the log, read. One the server refuses for now is made again after a
+  while (`Replicas::follows_at`). An editor hears each entry as
   `ToEditor::Logged` and reads more with `FromEditor::ReadLog`
   (`ToEditor::LogRead`, whose `LogPage::kept` also names the entries this
   device appended that the server has not taken, read from its outbox, and
