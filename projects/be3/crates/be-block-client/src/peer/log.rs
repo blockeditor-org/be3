@@ -18,8 +18,8 @@ use crate::{
     refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
 };
 
-/// Why a log this device kept nothing of cannot be read without the server.
 const MAY_NOT_APPEND: &str = "you may no longer write to this";
+/// Why a log this device kept nothing of cannot be read without the server.
 const NOT_READ: &str = "this device kept none of the log";
 
 /// Where an entry `Peer::append` made went.

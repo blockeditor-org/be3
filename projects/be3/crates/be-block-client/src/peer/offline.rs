@@ -8,7 +8,7 @@ use be_block_store::ObjectStore;
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-use super::{Drained, Peer, Reconciled};
+use super::{Drained, Peer, Reconciled, scope_of};
 use crate::{
     ClientError,
     refs::{Creation, Defining, Holding, Moving, Op, Pending, PendingCounts, UnsentBlock},
@@ -222,11 +222,11 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         let from = summary.parent;
-        self.refs.push(Op::Move(Moving {
+        self.refs.push_move(Moving {
             block,
             parent,
             from,
-        }))?;
+        })?;
         summary.parent = Some(parent);
         self.refs.revise(summary)?;
         self.settle_locally()?;
@@ -1084,77 +1084,39 @@ impl<S: ObjectStore> Peer<S> {
         Ok(None)
     }
 
-    /// Whether `creation`, made offline under the scope its kept summary named
-    /// (`Creation::unchecked`), wraps a key under the key of a block its parent does not lie at
-    /// or under by the signed parent records (`Peer::signed_below`), or one it cannot tell for a
-    /// root it never pinned. A read that does not get through is a failure to send, tried again
-    /// later.
-    async fn misplaced(&self, creation: &Creation) -> Result<bool, ClientError> {
-        let BlockParent::Block(parent) = creation.parent else {
-            return Ok(false);
-        };
-        for scope in self
-            .wrapping_scopes(creation)
-            .filter(|scope| *scope != creation.block)
-        {
-            match self.signed_below(parent, scope).await {
-                Ok(()) => {}
-                // A root this device never pinned stays so: waiting would hold the outbox.
-                Err(ClientError::Forged(_) | ClientError::Locked(_)) => return Ok(true),
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(false)
-    }
-
     /// The scope keys that wrap those made with `creation`.
-    fn wrapping_keys(&self, creation: &Creation) -> impl Iterator<Item = Uuid> {
-        creation
-            .keys
-            .wrapped
-            .iter()
+    fn wrapping_keys(&self, creation: &Creation) -> Vec<Uuid> {
+        let wraps = creation.keys.wrapped.iter();
+        wraps
             .filter_map(|wrap| match wrap.wrapped_by {
-                // The escrow key is the organization's, under no block.
-                be_block_protocol::WrappedBy::Key(key)
-                    if self
-                        .keys
-                        .row(key)
-                        .is_some_and(|row| row.kind == be_block_protocol::KeyKind::Scope) =>
-                {
-                    Some(key)
-                }
+                be_block_protocol::WrappedBy::Key(key) => Some(key),
                 _ => None,
             })
-    }
-
-    /// The scopes whose keys wrap those made with `creation`.
-    fn wrapping_scopes(&self, creation: &Creation) -> impl Iterator<Item = Uuid> {
-        let scopes: HashSet<Uuid> = self
-            .wrapping_keys(creation)
-            .filter_map(|key| self.keys.block_of(key))
-            .collect();
-        scopes.into_iter()
+            // The escrow key is the organization's, under no block.
+            .filter(|key| {
+                let row = self.keys.row(*key);
+                row.is_some_and(|row| row.kind == be_block_protocol::KeyKind::Scope)
+            })
+            .collect()
     }
 
     /// Where the block of `creation`, waiting in the outbox, is to be made: where it was moved
     /// since, so it does not depend on the block it was made in, which may never be there.
     fn goes_to(&self, creation: &Creation) -> BlockParent {
         self.refs
-            .waiting_moves(creation.block)
-            .last()
-            .map_or(creation.parent, |(_, moving)| moving.parent)
+            .waiting_move(creation.block)
+            .map_or(creation.parent, |moving| moving.parent)
     }
 
-    /// The creation waiting at `sequence` as it may go up now, or none for one whose keys are
-    /// wrapped where the signed records do not place it (`misplaced`). It is made again, its name
-    /// sealed again as a commit is (`reseal`), and the outbox keeps it so before it is sent, whose
-    /// answer may be lost, when:
+    /// The creation waiting at `sequence` as it may go up now: none where the signed parent records
+    /// do not place where it goes in the scope the server says (`Peer::signed_below`), or a root on
+    /// the way was never pinned here, which stays so.
     ///
-    /// - the block was moved since (`goes_to`), or the one it is in has another root than when it
-    ///   was made there, as the server has someone else's;
-    /// - the keys its own are wrapped under were made again with the block they are of;
-    /// - the logs outdate the epoch its keys were made under, which someone who lost access may
-    ///   hold.
+    /// What it was made with is compared with what its place has now: the parent (`goes_to`), the
+    /// root of it, the scope its keys are wrapped under, and the epoch, which the logs may outdate
+    /// or a scope not sent yet have left (`KeyBook::unmade`). Where any differs, whatever moved or
+    /// changed above it, it is made again, its name sealed again as a commit is (`reseal`), and the
+    /// outbox keeps it so before it is sent, whose answer may be lost.
     async fn creation_now(
         &self,
         sequence: u64,
@@ -1163,24 +1125,34 @@ impl<S: ObjectStore> Peer<S> {
         let block = creation.block;
         let parent = self.goes_to(&creation);
         let placement = self.placement(parent).await?;
-        let mut again = crate::peer::placement_in(&creation.placement) != Some(placement)
-            || self
-                .wrapping_keys(&creation)
-                .any(|key| self.keys.unmade(key));
-        if !again {
-            if creation.unchecked && self.misplaced(&creation).await? {
-                return Ok(None);
+        let scope = match parent {
+            BlockParent::Block(parent) if !creation.owner_only => {
+                scope_of(&self.summary(parent).await?)?
             }
-            for scope in self.wrapping_scopes(&creation) {
-                again |= self.key_outdated_in(creation.key, scope).await?;
+            _ => block,
+        };
+        let wraps = self.wrapping_keys(&creation);
+        let as_made = crate::peer::placement_in(&creation.placement) == Some(placement)
+            && !wraps.is_empty()
+            && wraps
+                .iter()
+                .all(|key| self.keys.block_of(*key) == Some(scope) && !self.keys.unmade(*key))
+            && !self.key_outdated_in(creation.key, scope).await?;
+        if let BlockParent::Block(parent) = parent
+            && scope != block
+            && (creation.unchecked || !as_made)
+        {
+            match self.signed_below(parent, scope).await {
+                Ok(()) => {}
+                Err(ClientError::Forged(_) | ClientError::Locked(_)) => return Ok(None),
+                Err(error) => return Err(error),
             }
         }
-        if !again {
+        if as_made {
             return Ok(Some(creation));
         }
         let (key, keys, unchecked) = self.new_keys(block, parent, creation.owner_only).await?;
         let vault = self.commits.vault();
-        let from = creation.parent;
         let root = crate::peer::made_root(&creation).ok_or(ClientError::Forged(block))?;
         let again = Creation {
             parent,
@@ -1193,18 +1165,6 @@ impl<S: ObjectStore> Peer<S> {
         };
         self.refs.add_keys(&again.keys)?;
         self.refs.replace_op(sequence, Op::Create(again.clone()))?;
-        // The last move stays, to carry the prefixes of databases in it along (`drain_move`).
-        if let Some(((last, moving), passed)) = self.refs.waiting_moves(block).split_last()
-            && !passed.is_empty()
-        {
-            let moving = Moving {
-                from: Some(from),
-                ..moving.clone()
-            };
-            self.refs.replace_op(*last, Op::Move(moving))?;
-            let passed: Vec<u64> = passed.iter().map(|(sequence, _)| *sequence).collect();
-            self.refs.remove(&passed)?;
-        }
         self.recorded(&again.keys);
         if let Some(summary) = self.refs.summary(again.block) {
             self.refs.note(&BlockSummary {
