@@ -1,10 +1,10 @@
 use super::*;
 use crate::WindowHandle;
-use beui_view::measure::lay_out_text;
 use crate::primitives::Text;
 use crate::reactive::pixels_per_point;
 use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
+use beui_view::measure::lay_out_text;
 
 fn text_scales(shapes: Vec<Shape>) -> Vec<f32> {
     shapes
