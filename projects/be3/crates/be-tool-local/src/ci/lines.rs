@@ -228,7 +228,11 @@ fn place(path: &str) -> &str {
         Some(after) => after,
         None => match path.split_once("/crates/") {
             Some((_, after)) => after,
-            None => return path.rsplit_once('/').map_or(path, |(directory, _)| directory),
+            None => {
+                return path
+                    .rsplit_once('/')
+                    .map_or(path, |(directory, _)| directory);
+            }
         },
     };
     after.split('/').next().unwrap_or(after)

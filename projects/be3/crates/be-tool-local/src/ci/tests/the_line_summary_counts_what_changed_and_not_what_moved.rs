@@ -17,10 +17,22 @@ fn diff(files: &[(&str, &str, &str)]) -> String {
 #[test]
 fn the_line_summary_counts_what_changed_and_not_what_moved() {
     let text = summary(&diff(&[
-        ("R100", "0\t0", "crates/a/src/lib.rs => projects/be3/crates/a/src/lib.rs"),
-        ("R097", "3\t1", "crates/a/src/b.rs => projects/be3/crates/a/src/b.rs"),
+        (
+            "R100",
+            "0\t0",
+            "crates/a/src/lib.rs => projects/be3/crates/a/src/lib.rs",
+        ),
+        (
+            "R097",
+            "3\t1",
+            "crates/a/src/b.rs => projects/be3/crates/a/src/b.rs",
+        ),
         ("D", "0\t1200", "crates/gone/src/lib.rs"),
-        ("A", "10\t0", "projects/be3/crates/a/src/tests/a_row_fits.rs"),
+        (
+            "A",
+            "10\t0",
+            "projects/be3/crates/a/src/tests/a_row_fits.rs",
+        ),
         ("M", "2\t2", "projects/be3/crates/a/src/tests.rs"),
         ("M", "-\t-", "projects/be3/crates/a/icons.ttf"),
         ("M", "500\t400", "Cargo.lock"),
