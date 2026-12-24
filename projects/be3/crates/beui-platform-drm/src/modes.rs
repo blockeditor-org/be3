@@ -151,19 +151,28 @@ pub fn identity(edid: &[u8]) -> Option<Identity> {
     })
 }
 
-/// What the monitor on `connector` is known by, by itself or, where it says it is one of those in
-/// `taken`, as two sold with one serial do, by its connector too.
-pub fn monitor_id(identity: Option<&Identity>, connector: &str, taken: &[&str]) -> String {
-    let id = match identity {
-        Some(identity) if !identity.serial.is_empty() => {
-            format!("{}|{}|{}", identity.make, identity.model, identity.serial)
-        }
-        _ => return connector.to_owned(),
+/// What each of the monitors plugged in is known by, each given as what it says of itself and its
+/// connector: those that say the same, as two sold with one serial do, by their connectors too.
+pub fn monitor_ids(monitors: &[(Option<&Identity>, &str)]) -> Vec<String> {
+    let said = |identity: Option<&Identity>| {
+        let identity = identity.filter(|identity| !identity.serial.is_empty())?;
+        let Identity {
+            make,
+            model,
+            serial,
+            ..
+        } = identity;
+        Some(format!("{make}|{model}|{serial}"))
     };
-    match taken.contains(&id.as_str()) {
-        true => format!("{id}|{connector}"),
-        false => id,
-    }
+    let all: Vec<_> = monitors.iter().map(|(said_by, _)| said(*said_by)).collect();
+    let ids = all.iter().zip(monitors).map(|(id, (_, connector))| match id {
+        None => (*connector).to_owned(),
+        Some(one) if all.iter().filter(|other| *other == id).count() > 1 => {
+            format!("{one}|{connector}")
+        }
+        Some(one) => one.clone(),
+    });
+    ids.collect()
 }
 
 pub fn monitor_name(identity: Option<&Identity>, connector: &str) -> String {

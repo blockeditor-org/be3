@@ -90,10 +90,15 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             untrack(|| dock.raise_window(overlay));
         }
     });
+    // Over the display the focused window is on.
+    let over = create_memo(move || {
+        let area = dock.area_showing(state.with(DockState::focused_tab));
+        area.map_or_else(|| dock.rect.get(), |area| area.work)
+    });
     view! {
         <beui_components_unstyled::Overlay
             @node_ref=&overlay
-            anchor={move || OverlayAnchor::Rect(dock.rect.get())}
+            anchor={move || OverlayAnchor::Rect(over.get())}
             placement=Placement::CenterOn
             policy=LayerPolicy::Pass
             level=LayerLevel::Raised

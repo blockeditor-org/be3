@@ -175,6 +175,12 @@ pub(crate) fn ProgramsPanelOverlay(shell: Shell, display: u32, area: Memo<Rect>)
     let programs_panel = shell.programs_panel;
     let close = Callback::new(move |()| programs_panel.close(Opened::Over(display)));
     let shown = programs_panel.shown_at(Opened::Over(display));
+    // With its display unplugged, say.
+    on_cleanup(move || {
+        if programs_panel.open.is_alive() {
+            programs_panel.close(Opened::Over(display));
+        }
+    });
     view! {
         <PopoverPopup
             label="Apps"

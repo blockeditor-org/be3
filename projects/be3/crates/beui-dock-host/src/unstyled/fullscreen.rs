@@ -3,6 +3,7 @@ use beui_view::reactive::*;
 use beui_view::types::Rect;
 use beui_view::types::icons::Glyph;
 
+use super::hosting::DockArea;
 use super::{DockState, State, TabId, holding_area};
 
 pub struct DockAwayHandle {
@@ -35,17 +36,22 @@ impl super::State {
     /// What the full screen tab covers, in the dock's window: the whole display its window is on
     /// (`DockHostLayout::set_displays`), or `None`, the dock, for a dock given none.
     pub(super) fn fullscreen_area(&self) -> Option<Rect> {
+        let area = self.area_showing(self.state.with(DockState::fullscreen))?;
+        Some(area.screen)
+    }
+
+    /// The area `tab`'s window is on, or the first where it is in none.
+    pub(super) fn area_showing(&self, tab: Option<TabId>) -> Option<DockArea> {
         let origin = self.rect.get().min;
         let window = self.state.with(|state| {
-            let tab = state.fullscreen()?;
-            let window = state.window_rect(state.find(tab)?.surface)?;
+            let window = state.window_rect(state.find(tab?)?.surface)?;
             Some(window.translate(origin.to_vec2()))
         });
         self.areas.with(|areas| {
             let Some(window) = window else {
-                return areas.first().map(|area| area.screen);
+                return areas.first().cloned();
             };
-            holding_area(window, areas.iter().map(|area| (area.screen, area.work)))
+            holding_area(window, areas.iter().map(|area| (area.clone(), area.work)))
         })
     }
 

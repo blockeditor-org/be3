@@ -57,6 +57,7 @@ use crate::input::{
 };
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
+use crate::modes::monitor_ids;
 use crate::output::{Output, wait_for};
 use crate::outputs::{Outputs, Pictures};
 use crate::pacing::{Lane, Pacer, Wait};
@@ -730,14 +731,18 @@ impl Session {
 
     fn scan(&mut self) {
         let plugged = self.hardware.plugged();
+        let said = plugged.iter();
+        let said = said.map(|plugged| (plugged.identity.as_ref(), plugged.name.as_str()));
+        let ids = monitor_ids(&said.collect::<Vec<_>>());
         let mut guard = self.outputs.borrow_mut();
         let displays = &mut *guard;
+        // One known by another name now, as its like is plugged in, is set up anew under it.
         displays.outputs.retain(|output| {
-            plugged
-                .iter()
-                .any(|plugged| plugged.connector == output.plugged.connector)
+            plugged.iter().zip(&ids).any(|(plugged, id)| {
+                plugged.connector == output.plugged.connector && id == output.id()
+            })
         });
-        for plugged in plugged {
+        for (plugged, id) in plugged.into_iter().zip(ids) {
             if displays
                 .outputs
                 .iter()
@@ -750,6 +755,7 @@ impl Session {
                 &mut *self.hardware,
                 &displays.gpu,
                 plugged,
+                id,
                 &displays.outputs,
                 &self.display_config,
                 self.zoom,

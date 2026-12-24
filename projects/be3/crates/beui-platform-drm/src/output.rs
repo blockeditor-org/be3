@@ -13,7 +13,7 @@ use crate::density::natural_scale;
 use crate::display::{DisplayConfig, DisplayMode, DisplayUse, Monitor, chosen_scale};
 use crate::gpu::{Gpu, Submitted};
 use crate::hardware::{Hardware, Lit, Plugged};
-use crate::modes::{choose, default_mode, listed, monitor_id, monitor_name, preferred_mode};
+use crate::modes::{choose, default_mode, listed, monitor_name, preferred_mode};
 use crate::pacing::{Lane, refresh_interval};
 use crate::pointing;
 use crate::rotation::Rotation;
@@ -94,13 +94,12 @@ impl Output {
         hardware: &mut dyn Hardware,
         gpu: &Gpu,
         plugged: Plugged,
+        id: String,
         beside: &[Self],
         config: &DisplayConfig,
         zoom: f32,
         generation: u64,
     ) -> Result<Self, String> {
-        let taken: Vec<_> = beside.iter().map(Self::id).collect();
-        let id = monitor_id(plugged.identity.as_ref(), &plugged.name, &taken);
         let setup = config.display(&id);
         let chosen = choose(&plugged.modes, setup.mode).ok_or("the connector has no modes")?;
         let lit = hardware.light(

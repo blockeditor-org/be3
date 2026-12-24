@@ -38,8 +38,8 @@ fn a_window_and_its_tab_are_dragged_from_one_display_to_another() {
     assert!(fixture.hold(Modifiers::ALT, Key::Tab));
     let switcher = fixture.test.rect_of("dock.switch");
     assert!(
-        SCREEN.contains_rect(switcher),
-        "the switcher shows whole on one display: {switcher:?}"
+        BESIDE.contains_rect(switcher),
+        "the switcher shows whole on the focused window's display: {switcher:?}"
     );
     assert!(fixture.press(Modifiers::ALT, Key::Escape));
 
