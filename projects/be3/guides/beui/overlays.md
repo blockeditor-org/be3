@@ -489,6 +489,10 @@ nothing. Where several are selected, none of these opens anything:
 - A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
   selected), and Shift with a key that moves the focus selects as far as it went.
 - Ctrl+A selects every item shown.
+- A finger held on an item selects it, and taps then put items in or take them out, while
+  a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
+  many there are, selects all and has their menu, which is the `menu` of the first of them. It ends
+  with its close button, Escape, back, the last item taken out or a drag.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
 `clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
@@ -527,8 +531,8 @@ item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `
 place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
 change under a carry give it its place anew. `CollectionApi::visited` is whether what is
 carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
-or where that opens its `menu`, by dragging it across the way the entries scroll; along it, the
-finger scrolls.
+or where that opens its `menu` or selects it, by dragging it across the way the entries scroll;
+along it, the finger scrolls. Where a hold selects, moving on from it lifts all that is selected.
 
 ## Claiming presses
 

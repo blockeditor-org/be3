@@ -15,8 +15,8 @@ use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, TextInputHandle,
-    TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, CollectionSelectionHandle, ItemMenu,
+    PopupHandle, TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -26,12 +26,14 @@ use beui_view::types::{Align, Direction, TextAlign};
 mod grid;
 mod groups;
 mod list;
+mod selection;
 mod table;
 mod tree;
 
 pub use grid::CollectionGrid;
 pub use groups::CollectionGroups;
 pub use list::CollectionList;
+use selection::SelectionBar;
 pub use table::{CollectionCell, CollectionTable};
 pub use tree::CollectionTree;
 
@@ -41,7 +43,7 @@ const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 /// [`CollectionList`], [`CollectionGroups`] or a [`CollectionTable`] in it shows: unstyled's
 /// `Collection`, which says how they are selected in and opened, with menus, and entries that glide
 /// aside for what is carried over them. A name is edited in the entry, and an entry that what is carried would drop into is
-/// outlined.
+/// outlined. While a finger selects several, a bar beneath them says how many and has their menu.
 #[component]
 pub fn Collection<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::CollectionApi<K>>,
@@ -65,6 +67,7 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     unstyled::provide_settle(Movement::Settle.spring());
+    let several = !on_select.is_empty();
     view! {
         <unstyled::Collection
             api
@@ -88,7 +91,17 @@ where
             on_rename={on_rename}
             on_cancel_edit={on_cancel_edit}
         >|| {
-            content.call()
+            if !several {
+                return content.call();
+            }
+            view! {
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>{content.call()}</ListItem>
+                    <unstyled::CollectionSelection>|selection: CollectionSelectionHandle|
+                        <SelectionBar selection />
+                    </unstyled::CollectionSelection>
+                </List>
+            }
         }</unstyled::Collection>
     }
 }
