@@ -198,9 +198,10 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
 
 - Each display gets a window of the root's (be-root's `guest/displays.rs`: the host's own on the
   first, one it opens on each other) with its own view of the shell: display 0 the main view,
-  each further one a `HostView::Display(n)` of the same instance. The
-  desktop app declares in each a dock with that display's bars and draws its level display; the main
-  view alone declares windows and draws pickers and toasts (`root.rs`, `DesktopRoot`).
+  each further one a `HostView::Display(n)` of the same instance, which a beui app gives what it
+  draws there with `Editor::show_on_displays`. The desktop app's main view declares the one dock,
+  with the windows and every display's bars, and draws pickers and toasts; each further display's
+  draws its level display (`root.rs`, `DisplayBody`).
 - The dock's windows are drawn by the root, in one document over every display
   (projects/be3/guides/desktop/window_manager.md). The rest is about the windows an app opens itself
   (`windows` in the screen request), each a host window view (`HostView::Window`) placed in desktop
@@ -259,5 +260,4 @@ try it: Apps panel > Menu > Running Apps, then Crash or Kill beside `be3.desktop
 When the `SavedLayout` view state does not decode, the desktop starts nothing from it and saves nothing
 over it: be-sdk-shell's notice (`workspace.layout`; projects/be3/guides/blocks/workspaces.md, View state)
 offers Reset layout, Exit and Copy report. Running programs show behind it as windows but are not
-saved until a reset. Exit is Log out in a login session. The same holds for further displays' bar
-layouts (projects/be3/guides/desktop/shell.md).
+saved until a reset. Exit is Log out in a login session.

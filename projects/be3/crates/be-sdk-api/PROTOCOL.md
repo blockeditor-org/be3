@@ -622,7 +622,9 @@ declaring dock itself: the host splices it in as a bar of the first tab of the
 group that takes the hosting tab's place (where the hosting tab's own bars are
 lent, `DockDeclaration::splice`), the root gives a child's to the tab hosting it,
 and each level hears its own back with no owner again (`DockHosted::own`,
-`own_dock_bars`). The root gives its body the `size` the owner
+`own_dock_bars`). Such a bar names the display it is for by its name (`display`,
+none for the first), and one of a kind with a bar of the first display starts
+where that is; the layout says which it was moved to (`dock-placed-bar.home`, `display`). The root gives its body the `size` the owner
 declares, measured as the owner last laid it out along the bar's edge, keeps
 the band it is in shown while the owner says something it opened from it is
 `open`, and
@@ -649,8 +651,9 @@ whose root lets the child go or stops being the root (it joins another dock, or
 the child's declaration is withdrawn from it), or whose root goes away. An
 instance asks for the floating window of one of its tabs to be hidden, snapped
 or at a rect of a display with a `place-window` request. The dock the root hosts
-itself hears where its windows are (`dock-hosted.windows`) and what its own bars
-leave of it (`area`), and which display the pointer is on (`pointed`), whatever
+itself hears where its windows are (`dock-hosted.windows`), what its own bars
+leave of each display it is over (`areas`, each with the display's number and
+name), and which display the pointer is on (`pointed`), whatever
 is under it there; a dock joined in place of one of its tabs hears none of
 these, so moving a window tells the apps docked in it nothing. Every dock hears which of
 its tabs the user was last called back to (`called`). The host keeps a docked

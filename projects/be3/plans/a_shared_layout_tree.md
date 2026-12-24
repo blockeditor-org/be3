@@ -18,7 +18,7 @@ projects/be3/plans/a_smaller_app_protocol.md's steps or projects/be3/plans/unifi
 
 The root runs the outermost dock (projects/be3/guides/desktop/window_manager.md): it holds the state
 and draws the tabs, bars and floating windows of whatever the session's editor declares, one dock
-per display, and holds the window keys, the switcher, snapping, each display's work area and the
+over every display, and holds the window keys, the switcher, snapping, each display's work area and the
 bands that hide. The shells declare theirs through the seam any joined dock crosses.
 be-sdk-app-host's `Docks` splices what apps declare and routes what they are told.
 
@@ -132,17 +132,6 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-1. **One dock over every display.** The root's dock is one document over all displays, but each
-   further display still has a layout, a declaration and a joined link of its own, only for its
-   three bars. A bar's placement names its display instead, in `DockState` and in the protocol, so
-   the shell declares every display's bars in its one dock. A bar is saved with the monitor's own
-   identity (the display's name, as `display_layout` finds it), as now; a display the saved layout doesn't know takes the
-   primary's arrangement, the one rule, with no dialog: bars that can't be read are the default
-   ones, as any layout is. Goes: be-app-desktop's `display_layout`, `like_the_first`, `SavedBars`,
-   `UnreadableBarsDialog`, `Bars::as_bar_of`, the thread-local `SHARED` and `DisplayBody`'s dock;
-   be-root-desk's `further` and a layout per display; the ids and links per display in be-root's
-   dock.rs, be-sdk-app-host and be-sdk-beui's docked.rs. Done when a bar dragged to another display
-   stays there after a restart and none of those are left.
 2. **The tree and bars.** The root runs the dock already (Today); what is left is its types. The
    protocol's layout types become tabs, stacks, splits, views and the
    root's floating windows, with revisions (The tree, The window manager and owners); bars become
@@ -151,7 +140,7 @@ whoever serves the layout interface, never of the host directly, and that a view
    bars move onto stacks, their places saved as settings. Apps that publish no tree get their tabs
    placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
    their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
-   beui-dock*, be-sdk-beui and the shells. Depends on: step 1.
+   beui-dock*, be-sdk-beui and the shells.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and

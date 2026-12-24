@@ -163,9 +163,9 @@ pub struct DockBand {
 /// `pane` is a tab of the joined dock its owner hosts: the bar shows on the pane that holds that
 /// tab, else on the joined dock's first pane. A bar of the dock itself is on a display instead,
 /// `home` the one it was declared on and `display` the one it was moved to since, each by the name
-/// its host knows it by, or none for the first display, whichever that is. `slot` is where a saved layout had the bar among
-/// its pane's bars, counting every layer's: a restore puts the bars of layers saved apart back
-/// in that order, whichever layer comes back first.
+/// its host knows it by, or none for the first display, whichever that is. `slot` is where a saved
+/// layout had the bar among its pane's bars, counting every layer's: a restore puts the bars of
+/// layers saved apart back in that order, whichever layer comes back first.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Bar {
     pub(super) bar: TabId,
@@ -397,8 +397,8 @@ impl DockState {
         });
     }
 
-    /// Moves a tab's bar to `placement`, `slot` places in among the bars already there. `pane`, one of
-    /// `bar_panes`, moves it to the pane holding that tab (a tab that is none of them, to its
+    /// Moves a tab's bar to `placement`, `slot` places in among the bars already there. `pane`, one
+    /// of `bar_panes`, moves it to the pane holding that tab (a tab that is none of them, to its
     /// joined dock's first pane); `None` keeps it on its pane.
     pub fn place_bar_on(
         &mut self,
