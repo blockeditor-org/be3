@@ -1,5 +1,6 @@
 //! What saving and loading realistic documents costs: the stored bytes, how they split into
-//! parts, what a save after a small edit writes anew, and the time to encode and decode each.
+//! parts, what a save after a small edit writes anew, and the time to encode and decode each, to
+//! make an edit in a copy, to undo it, and to merge it with another.
 //! `./scripts/buck run -m release //projects/be3/crates/be-block-model:example-document-bench`.
 
 use std::collections::HashSet;
@@ -307,15 +308,30 @@ fn measure<R: Model>(name: &str, root: &R, edit: impl Fn(&Document<R>, usize) ->
     let bytes = document.to_bytes();
     // Loaded afresh each time: a document that was split before remembers how.
     let fresh = || Document::<R>::from_bytes(&bytes).expect("the document loads");
-    let encode = fastest(fresh, |document| {
-        std::hint::black_box(document.to_parts());
-    });
-    let decode = fastest(
-        || (),
-        |()| {
-            std::hint::black_box(fresh());
+    let encode = fastest(fresh, |document| (document.to_parts(), document));
+    let decode = fastest(|| (), |()| fresh());
+
+    let loaded = fresh();
+    let after = |edit: &Edit| {
+        let mut edited = loaded.clone();
+        edited.apply(edit);
+        edited
+    };
+    let first = edit(&loaded, 0);
+    let edited = fastest(|| (), |()| after(&first));
+    let undo = loaded
+        .step(&first)
+        .expect("the edit changes something")
+        .undo();
+    let undone = fastest(
+        || after(&first),
+        |mut edited| {
+            edited.apply(&undo);
+            edited
         },
     );
+    let (ours, theirs) = (after(&first), after(&edit(&loaded, EDITS / 2)));
+    let merge = fastest(|| (), |()| Document::merge(&loaded, &ours, &theirs));
 
     let root = document.to_parts();
     let mut parts: Vec<(be_lib_parts::Hash, usize)> = root
@@ -340,28 +356,41 @@ fn measure<R: Model>(name: &str, root: &R, edit: impl Fn(&Document<R>, usize) ->
     }
     println!(
         "{name:>10}: {:>8} bytes in {:>3} parts (median {:>5}, largest {:>6}), \
-         encode {:>7.3} ms, decode {:>7.3} ms, an edit rewrites {:>6} bytes in {:.1} parts",
+         encode {:>7.3} ms, decode {:>7.3} ms, edit {:>7.3} ms, undo {:>7.3} ms, \
+         merge {:>7.3} ms, an edit rewrites {:>6} bytes in {:.1} parts",
         bytes.len(),
         parts.len(),
         parts[parts.len() / 2].1,
         parts[parts.len() - 1].1,
         ms(encode),
         ms(decode),
+        ms(edited),
+        ms(undone),
+        ms(merge),
         anew.iter().sum::<usize>() / EDITS,
         anew.len() as f64 / EDITS as f64,
     );
-    be_tool_bench::time(&format!("document.{name}.encode"), encode);
-    be_tool_bench::time(&format!("document.{name}.decode"), decode);
+    for (does, taken) in [
+        ("encode", encode),
+        ("decode", decode),
+        ("edit", edited),
+        ("undo", undone),
+        ("merge", merge),
+    ] {
+        be_tool_bench::time(&format!("document.{name}.{does}"), taken);
+    }
 }
 
-fn fastest<T>(prepare: impl Fn() -> T, run: impl Fn(T)) -> Duration {
+/// The fastest run, without what dropping its answer takes.
+fn fastest<T, A>(prepare: impl Fn() -> T, run: impl Fn(T) -> A) -> Duration {
     let started = Instant::now();
     let mut best = Duration::MAX;
     while started.elapsed() < TIMED {
         let prepared = prepare();
         let start = Instant::now();
-        run(prepared);
+        let answer = std::hint::black_box(run(prepared));
         best = best.min(start.elapsed());
+        drop(answer);
     }
     best
 }
