@@ -129,14 +129,14 @@ where
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
-    let disabled = move || item.with_untracked(|item| item.disabled);
+    let disabled = create_memo(move || item.with(|item| item.disabled));
     let click = Callback::new(move |press: PointerPress| {
-        if !disabled() {
+        if !disabled.get_untracked() {
             root.click(&key.value(), press.clicks, press.modifiers);
         }
     });
     let open_beside = Callback::new(move |()| {
-        if !disabled() {
+        if !disabled.get_untracked() {
             root.open(&key.value(), 1, true);
         }
     });
@@ -150,10 +150,12 @@ where
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
     let lift = root.drag.map(|drag| {
-        Func::new(move |()| match editing.get_untracked() || disabled() {
-            true => None,
-            false => untrack(|| root.lift(drag, &key.value())),
-        })
+        Func::new(
+            move |()| match editing.get_untracked() || disabled.get_untracked() {
+                true => None,
+                false => untrack(|| root.lift(drag, &key.value())),
+            },
+        )
     });
     let dragged = StoredCell::new(false);
     let (hovered, active) = (create_signal(false), create_signal(false));
@@ -189,13 +191,14 @@ where
                 current
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
                 level={move || tree.then(|| item.with(|item| item.depth + 1))}
+                disabled
                 press_clicks=false
                 on_click={move || root.choose(&key.value(), 1)}
                 on_activate={move || root.choose(&key.value(), 2)}
                 on_key={move |press: KeyPress| {
                     let key = key.with(K::clone);
                     // One disabled with the keyboard on it only lets it go on.
-                    if disabled() {
+                    if disabled.get_untracked() {
                         return arrangement.key_press.call((key, press));
                     }
                     let held = press.modifiers;
