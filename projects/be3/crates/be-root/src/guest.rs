@@ -2635,11 +2635,6 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
     }
 }
 
-/// How often one frame of the root is drawn at most, each time for what drawing it told the apps:
-/// the keyboard goes back to the session's editor as what covered it goes, which passes it on to
-/// the child it was in. Apps that answer each other for ever do not hold the frame.
-const FRAME_DRAWS: usize = 4;
-
 impl Root {
     /// The layers of a frame of its, back to front: `own`, its own surface, those of the session,
     /// `session`, and what it draws over them.
@@ -2847,14 +2842,16 @@ impl frames::exports::Guest for Root {
             // root's frames too, which do not wait on them, as they draw nothing: each frame's
             // ends by that frame's deadline at the latest.
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
-            // What a frame draws may tell its apps something: the keyboard goes to one as what had
-            // it closes, or a mouse that rests is over another. They answer it in this frame while
-            // it has time, which is then drawn anew.
+            // What a frame draws may tell its apps something: the keyboard goes back to the session's
+            // editor as what covered it goes, which passes it on to the child it was in, or another
+            // app's layer comes under a mouse at rest. They answer it in this frame while it has
+            // time and rounds left, which is then drawn anew.
             let mut deadline = pin!(host::deadline());
-            let mut draws = 1;
+            let mut rounds = be_sdk_root::FRAME_ROUNDS;
             let drawn = loop {
-                let (session, in_time) =
-                    root.session_frame(time, draws > 1, deadline.as_mut()).await;
+                let (session, in_time) = root
+                    .session_frame(time, &mut rounds, deadline.as_mut())
+                    .await;
                 root.tab_on();
                 root.keys_on();
                 let list = root.layers(own.clone(), session);
@@ -2905,8 +2902,7 @@ impl frames::exports::Guest for Root {
                 let presented = root.settle_presenting();
                 root.heard(&presented);
                 root.follow_focus();
-                draws += 1;
-                if !in_time || draws > FRAME_DRAWS || !root.session_told() {
+                if !in_time || rounds == 0 || !root.session_told() {
                     break drawn;
                 }
             };

@@ -11,6 +11,7 @@ mod an_editor_opened_anew_is_relayed_though_it_says_the_same;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;
 mod what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame;
+mod what_pans_under_a_resting_mouse_has_no_frame_drawn_again;
 
 const NOW: Duration = Duration::from_secs(5);
 

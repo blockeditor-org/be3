@@ -724,7 +724,7 @@ those after, and wakes the root once it opened. The root asks again those of its
 up to `FRAME_ROUNDS` times (be-sdk-root's `frame_rounds`). What it draws may itself tell an
 app something (`Embedded::retold`): the keyboard goes back to one as what had it closes, and from
 that one into the child it was in. The root has those answer in the same frame too and draws it
-anew, up to `FRAME_DRAWS` times (be-root's `frame`). What the apps then ask of the stack and the
+anew, in the rounds the frame has left (be-root's `frame`). What the apps then ask of the stack and the
 host a frame does not wait for, but another pass of the root takes it in while the frame has time
 left (be-host's `ROOT_PASSES`). What misses the deadline comes in the next frame, and input never
 waits for any of it. Beyond that, what keeps an opening to few rounds is
