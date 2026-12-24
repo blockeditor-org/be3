@@ -614,8 +614,10 @@ impl BeuiSurface {
     fn describe_parts(&self) {
         let parts = self.drawn.parts.borrow();
         let shown = parts.iter().map(|part| (part.number(), part.shows.area));
-        let shown = shown.filter(|_| parts.len() > 1).collect();
-        self.runner.context().accessibility().set_parts(shown);
+        self.runner
+            .context()
+            .accessibility()
+            .set_parts(shown.collect());
     }
 
     /// Does an assistive technology's action on a node of its document, in beui's ids, as a
@@ -787,26 +789,19 @@ impl BeuiSurface {
             return;
         };
         let mut parts = self.drawn.parts.borrow_mut();
-        let several = parts.len() > 1;
         for part in &mut *parts {
             let CanvasPart { area, raster, .. } = part.shows;
-            let update = match several {
-                true => {
-                    let (width, height) = part.shows.size();
-                    let to_surface = HostTransform {
-                        origin: Pos2::ZERO,
-                        scale: Vec2::splat(raster),
-                    };
-                    output.escaped_accessibility_tree(
-                        part.number(),
-                        vec2(width as f32, height as f32),
-                        to_surface.point(area.min),
-                        to_surface,
-                    )
-                }
-                false => Some(output.accessibility_tree("", area.size())),
+            let (width, height) = part.shows.size();
+            let to_surface = HostTransform {
+                origin: Pos2::ZERO,
+                scale: Vec2::splat(raster),
             };
-            part.described.extend(update);
+            part.described.extend(output.escaped_accessibility_tree(
+                part.number(),
+                vec2(width as f32, height as f32),
+                to_surface.point(area.min),
+                to_surface,
+            ));
         }
     }
 
