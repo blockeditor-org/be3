@@ -46,11 +46,11 @@ def dependency(name, file = ""):
         fail("third-party/dependencies.lock.json pins no {} of {}: run ./scripts/deps lock".format(repr(file), name))
     pinned = files[file]
     return struct(
-        version = declared.get("version", ""),
         sha256 = pinned["sha256"],
         size_bytes = pinned["size"],
-        url = mirrored(pinned["sha256"]) if declared.get("hosted", True) else pinned["url"],
         upstream = pinned["url"],
+        url = mirrored(pinned["sha256"]) if declared.get("hosted", True) else pinned["url"],
+        version = declared.get("version", ""),
     )
 
 def dependency_version(name):
