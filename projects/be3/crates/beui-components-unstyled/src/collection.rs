@@ -310,7 +310,9 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             self.selected.with(|selected| {
                 keys.with(|keys| {
                     keys.iter()
-                        .find(|key| selected.contains(key))
+                        .find(|key| {
+                            selected.contains(key) && !self.item.call((*key).clone()).disabled
+                        })
                         .or_else(|| keys.iter().find(|key| Some(*key) == current.as_ref()))
                         .cloned()
                 })
@@ -565,7 +567,7 @@ where
         selected.with(|selected| {
             arrangement.roving.keys().with(|keys| {
                 keys.iter()
-                    .filter(|key| selected.contains(key))
+                    .filter(|key| selected.contains(key) && !item.call((*key).clone()).disabled)
                     .cloned()
                     .collect()
             })

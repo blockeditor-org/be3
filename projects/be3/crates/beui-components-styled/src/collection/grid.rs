@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use super::{OUTLINE_WIDTH, RenameField, highlight, part_id};
+use super::{OUTLINE_WIDTH, RenameField, highlight, mute, part_id};
 use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
@@ -69,6 +69,7 @@ fn Tile<K>(
 where
     K: Clone + 'static,
 {
+    mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let width = create_memo(move || Length::Size(size.get().width()));

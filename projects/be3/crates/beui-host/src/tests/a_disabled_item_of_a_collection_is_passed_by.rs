@@ -1,5 +1,4 @@
 use super::*;
-use crate::reactive::*;
 
 #[test]
 fn a_disabled_item_of_a_collection_is_passed_by() {

@@ -454,7 +454,8 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   board's columns).
 - Styled's `CollectionTable`: the cells of a table its children lay out, a `CollectionCell` for each
   key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
-  have headings and empty places (a game's moves). Nothing is dropped among them.
+  have headings and empty places (a game's moves). A cell shows its label alone; the item's
+  `description` says its row and column to a screen reader. Nothing is dropped among them.
 - Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable
   items are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
   shows them; it builds only the rows in view (the database's list).
@@ -476,8 +477,9 @@ A collection behaves one way, whatever its arrangement:
 - A middle click and Ctrl+Enter open an item `beside` what is shown and select nothing, and a
   middle click leaves the keyboard where it was.
 - The arrows, Home, End and typing move the focus alone.
-- An item that is `disabled` is muted, and the keyboard, presses, drags and a selection of all or
-  of a range pass it by.
+- An item that is `disabled` is muted and never selected, and the keyboard, presses, pastes, drags
+  and a selection of all or of a range pass it by. Its chevron still shows what is beneath it, and
+  its menu opens, so give it one (`menu`) only for what can be done with it.
 
 One given `on_select` selects several, which is all that tells it to; any other picks one item, and
 in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
