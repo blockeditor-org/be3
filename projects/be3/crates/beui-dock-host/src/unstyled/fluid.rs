@@ -109,8 +109,11 @@ impl State {
                 continue;
             }
             offering.borrow_mut().push(surface);
+            // Before the panes, which a bar at rest is no part of.
+            let bars = self.bars_at_rest(&state, dragged, surface, node, origin);
+            let candidates = candidates.into_iter().map(DragSpec::from);
             places.push(
-                closest(candidates)
+                closest(std::iter::once(bars).chain(candidates))
                     .shaped(node)
                     .open_where(move |point| dock.reaches(node, surface, point)),
             );
@@ -136,6 +139,52 @@ impl State {
         // in a window of its own there; listed last, so every surface's places come first.
         places.push(floats(false));
         closest(places).when_held(Modifiers::ALT, floats(true))
+    }
+
+    /// Among the tabs of the bars of `surface` where they were when `dragged` was lifted, for as
+    /// long as the panes have parted and taken the bar from there: one carried up out of its
+    /// pane's top edge reaches the bar it is over, not another that did not move. A bar in its
+    /// place takes what is over it itself (`Reorder`).
+    fn bars_at_rest(
+        &self,
+        state: &DockState,
+        dragged: DockDragged,
+        surface: SurfaceId,
+        node: NodeRef,
+        origin: Pos2,
+    ) -> DragSpec<DockPlace> {
+        let dock = *self;
+        let local = -origin.to_vec2();
+        let handles = self.handles.get_untracked();
+        let shown: Vec<LeafId> = self.bars.value().borrow().keys().copied().collect();
+        let bars: Vec<(LeafId, Rect, Direction, Vec<f32>)> = (shown.into_iter())
+            .filter(|leaf| state.surface_of(*leaf) == Some(surface))
+            .filter_map(|leaf| {
+                let rect = self.bar_rect(leaf)?.translate(local);
+                let along = match state.is_vertical(leaf) {
+                    true => Direction::Vertical,
+                    false => Direction::Horizontal,
+                };
+                let middle = |entry: Entry| {
+                    let tab = *state.entry_tabs(entry).first()?;
+                    let tab = measure(handles.get(&tab)?.0.try_get()?).get_untracked()?;
+                    Some(along.main(tab.rect.translate(local).center().to_vec2()))
+                };
+                let middles = state.entries(leaf).into_iter().filter_map(middle).collect();
+                Some((leaf, rect, along, middles))
+            })
+            .collect();
+        custom(node, move |local: Pos2, point| {
+            let (leaf, _, along, middles) = bars.iter().find(|(_, bar, ..)| bar.contains(local))?;
+            let there = dock.bar_rect(*leaf);
+            if there.is_some_and(|bar| bar.contains(point.pos)) {
+                return None;
+            }
+            let at = along.main(local.to_vec2());
+            let index = middles.iter().filter(|middle| **middle < at).count();
+            let drop = DockDrop::Tab { leaf: *leaf, index };
+            dock.carried_out(&dock.state.get_untracked(), dragged, drop, Some(surface))
+        })
     }
 
     /// The places of `tree`'s panes, inner ones (a group a pane hosts) before the pane's own.
@@ -248,6 +297,18 @@ impl State {
         drop: DockDrop,
         surface: Option<SurfaceId>,
     ) -> Option<DockPlace> {
+        let place = self.carried_out(state, dragged, drop, surface)?;
+        (*place.after != *state).then_some(place)
+    }
+
+    /// The place `drop` is for `dragged`, if the state admits it there.
+    fn carried_out(
+        &self,
+        state: &DockState,
+        dragged: DockDragged,
+        drop: DockDrop,
+        surface: Option<SurfaceId>,
+    ) -> Option<DockPlace> {
         let admitted = match dragged {
             DockDragged::Entry(entry) => {
                 !drop
@@ -274,9 +335,6 @@ impl State {
             }
             DockDragged::Bar(_) => return None,
         };
-        if after == *state {
-            return None;
-        }
         let rest = after
             .locate(moved)
             .and_then(|(leaf, _)| self.rect_after(&after, leaf, 0));
