@@ -5230,7 +5230,6 @@ pub mod editor_app {
                 Network network,
                 Account account,
                 Contacts contacts,
-                Dock dock,
                 Windows desktop::windows,
                 Input desktop::input,
                 Displays desktop::displays,
