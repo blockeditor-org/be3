@@ -35,7 +35,12 @@ pub(crate) fn watch_modifiers(document: &web_sys::Document) -> Vec<crate::dom::L
                 document.as_ref(),
                 name,
                 true,
-                move |event: web_sys::KeyboardEvent| update(&event),
+                move |event: web_sys::KeyboardEvent| {
+                    if event.type_() == "keydown" {
+                        crate::page::note_pressed(crate::page::Pressed::Key);
+                    }
+                    update(&event);
+                },
             )
         })
         .collect();

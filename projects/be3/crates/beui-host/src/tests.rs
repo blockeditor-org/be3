@@ -220,6 +220,7 @@ mod a_driver_stops_waiting_for_a_clipboard_the_window_never_answers_with;
 mod a_driver_turns_the_wheel_and_answers_without_settling_when_asked;
 mod a_driver_types_into_a_field_found_by_its_test_id;
 mod a_driver_types_key_by_key_and_sends_what_no_key_makes_as_text;
+mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
@@ -307,6 +308,7 @@ mod a_grid_moves_by_rows_and_pastes_into_the_focused_tile;
 mod a_grip_touch_cancelled_by_a_second_finger_lets_the_sheet_go;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
+mod a_heading_is_never_one_of_several_selected;
 mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
 mod a_held_finger_drags_what_it_selected_once_it_moves;
 mod a_held_finger_lifts_a_row_of_a_collection_that_has_no_menu;
@@ -989,6 +991,7 @@ mod enter_in_a_single_line_text_area_submits_rather_than_breaking_the_line;
 mod enter_lifts_a_source_whose_own_keys_turn_it_down;
 mod enter_on_an_inspector_row_selects_it_without_collapsing_it;
 mod enter_toggles_the_focused_checkbox;
+mod escape_and_back_end_a_rename_before_what_a_finger_selected;
 mod escape_back_and_a_press_outside_all_reach_a_layers_back_handler;
 mod escape_cancels_a_dock_switch_even_from_a_focused_program;
 mod escape_closes_an_open_select_popup_and_returns_focus_to_the_trigger;
@@ -2203,6 +2206,7 @@ pub(crate) struct CollectionRows {
     pub(crate) harness: Harness,
     pub(crate) selected: Signal<Vec<usize>>,
     pub(crate) disabled: Signal<Vec<usize>>,
+    pub(crate) headings: Signal<Vec<usize>>,
     opened: Signal<Vec<CollectionOpen<usize>>>,
     pub(crate) lifted: Signal<Vec<usize>>,
 }
@@ -2220,6 +2224,7 @@ impl CollectionRows {
     fn selecting(several: bool) -> Self {
         let selected = create_signal(Vec::new());
         let disabled = create_signal(Vec::new());
+        let headings = create_signal(Vec::new());
         let opened = create_signal(Vec::new());
         let lifted = create_signal(Vec::new());
         let document = build_node(move || {
@@ -2228,6 +2233,7 @@ impl CollectionRows {
                     item={move |key: usize| CollectionItem {
                         label: format!("row {key}"),
                         disabled: disabled.with(|disabled: &Vec<usize>| disabled.contains(&key)),
+                        heading: headings.with(|headings: &Vec<usize>| headings.contains(&key)),
                         ..CollectionItem::default()
                     }}
                     on_select={match several {
@@ -2259,6 +2265,7 @@ impl CollectionRows {
             harness,
             selected,
             disabled,
+            headings,
             opened,
             lifted,
         }

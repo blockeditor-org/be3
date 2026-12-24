@@ -12,7 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
 /// The [`Collection`](super::Collection) it is placed in as rows under headers, which are its
-/// items that are expandable: a tree one level deep, walked, opened and closed as unstyled's
+/// items that are a `heading`: a tree one level deep, walked, opened and closed as unstyled's
 /// `CollectionTree` is, that shows no level. A header is what `header` draws, the whole width of
 /// the list, and a row is a [`CollectionList`](super::CollectionList)'s: its `content`. It has no
 /// `Scroll` of its own, and builds only the rows in view, by `item_size`, about how tall a row is.

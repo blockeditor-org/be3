@@ -519,21 +519,25 @@ impl Document {
             if Some(id) == self.root {
                 return true;
             }
-            let element = self.arena.get(id);
-            if element
-                .as_any()
-                .downcast_ref::<OverlayNode>()
-                .is_some_and(|overlay| !overlay.open)
-            {
+            // A virtual list building its rows as it is laid out is out of the arena: it is no
+            // overlay, and shows them.
+            let closed = self.arena.try_get(id).is_some_and(|element| {
+                element
+                    .as_any()
+                    .downcast_ref::<OverlayNode>()
+                    .is_some_and(|overlay| !overlay.open)
+            });
+            if closed {
                 return false;
             }
             let Some(parent) = self.arena.parent(id) else {
                 return false;
             };
-            let mut listed = false;
-            self.arena
-                .get(parent)
-                .for_each_child(&mut |child| listed |= child == id);
+            let listed = self.arena.try_get(parent).is_none_or(|parent| {
+                let mut listed = false;
+                parent.for_each_child(&mut |child| listed |= child == id);
+                listed
+            });
             if !listed {
                 return false;
             }

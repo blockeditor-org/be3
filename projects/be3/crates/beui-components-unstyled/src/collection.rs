@@ -41,8 +41,8 @@ pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle}
 
 /// What an item says of itself: its name, which typing jumps by, a description, whether it is
 /// `disabled`, which presses and the keyboard pass by, whether it is a `heading` over others or a
-/// line in place of them, which selecting all passes by, and, in a tree, how deep it is and whether
-/// it has rows beneath it to show.
+/// line in place of them, which is never one of several selected, and, in a tree, how deep it is and
+/// whether it has rows beneath it to show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CollectionItem {
     pub label: String,
@@ -310,10 +310,6 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         Roving::new(keys, self.tab_stop(keys), options)
     }
 
-    fn disabled(self, key: &K) -> bool {
-        untrack(|| self.item.call(key.clone()).disabled)
-    }
-
     /// Which of `keys` the Tab key comes to: a selected one, else the current item.
     fn tab_stop(self, keys: Memo<Vec<K>>) -> Memo<Option<K>> {
         create_memo(move || {
@@ -389,7 +385,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn hold(self, key: &K) {
         self.focus(key.clone());
         match (self.chosen.is_selected(key), self.selecting.get_untracked()) {
-            (true, _) => {}
+            (true, _) => self.range.set(Some(Range {
+                from: key.clone(),
+                to: key.clone(),
+            })),
             (false, true) => self.toggle(key),
             (false, false) => self.select_only(key),
         }
@@ -414,15 +413,26 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         }));
     }
 
-    /// What is selected of the entries shown: what is added to, so that an item taken away since
-    /// is not selected again.
+    /// Whether the item of `key` can be one of several selected.
+    fn joins(self, key: &K) -> bool {
+        let item = untrack(|| self.item.call(key.clone()));
+        !item.disabled && !item.heading
+    }
+
+    /// What is selected of the entries shown that others can be added to, so that an item taken away
+    /// since is not selected again.
     fn picked_now(self) -> HashSet<K> {
-        self.picked
-            .with_untracked(|picked| picked.iter().cloned().collect())
+        self.picked.with_untracked(|picked| {
+            let joining = picked.iter().filter(|key| self.joins(key));
+            joining.cloned().collect()
+        })
     }
 
     /// Adds the item of `key` to what is selected, or takes it out.
     fn toggle(self, key: &K) {
+        if !self.joins(key) {
+            return;
+        }
         let mut selected = self.picked_now();
         if !selected.remove(key) {
             selected.insert(key.clone());
@@ -433,11 +443,8 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn select_all(self) {
         if let Some(arrangement) = self.arranged.get_untracked() {
             let keys = arrangement.roving.keys().get_untracked();
-            let chosen = keys.into_iter().filter(|key| {
-                let item = untrack(|| self.item.call(key.clone()));
-                !item.disabled && !item.heading
-            });
-            self.selected.set(chosen.collect());
+            self.selected
+                .set(keys.into_iter().filter(|key| self.joins(key)).collect());
         }
     }
 
@@ -458,7 +465,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             false => HashSet::default(),
         };
         let between = keys[start.min(end)..=start.max(end)].iter();
-        selected.extend(between.filter(|key| !self.disabled(key)).cloned());
+        selected.extend(between.filter(|key| self.joins(key)).cloned());
         self.select(selected, &keys[start], to);
     }
 
@@ -490,7 +497,12 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         if !chosen {
             self.select_only(key);
         }
-        Some(carry.on_dropped(move || self.stop_selecting()))
+        // The drop may have taken the collection away.
+        Some(carry.on_dropped(move || {
+            if self.selecting.is_alive() {
+                self.stop_selecting();
+            }
+        }))
     }
 }
 

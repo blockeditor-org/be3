@@ -8,6 +8,7 @@ use super::drops::{DraggedRow, Held};
 use super::selection::SelectingItems;
 use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
 use crate::button::{Button, ButtonHandle, Opens};
+use crate::layer_stack::on_back;
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::parting::PartingEntry;
 use crate::roving::{
@@ -20,7 +21,7 @@ use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
-use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
+use beui_view::types::{BackGesture, CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 
 /// What an entry's face is drawn from, in every arrangement.
 #[derive(Clone)]
@@ -164,13 +165,14 @@ where
     });
     let dragged = StoredCell::new(false);
     let (hovered, active) = (create_signal(false), create_signal(false));
+    // Not to be selected with others.
+    let plain = create_memo(move || item.with(|item| item.disabled || item.heading));
     let menu = menu_of(root.menu, &entry_key).map(|menu| match root.many {
         false => menu,
         true => ItemContextMenu {
             items: ItemMenu::new(move || {
                 let select = Callback::new(move |()| root.hold(&key.value()));
-                let plain = item.with_untracked(|item| item.disabled || item.heading);
-                match plain {
+                match plain.get_untracked() {
                     true => menu.items.build(),
                     false => view! {
                         <SelectingItems selecting={root.selecting} select menu={menu.items} />
@@ -195,7 +197,7 @@ where
     });
     let held = match (root.many, has_menu) {
         (true, _) => Held::Selects {
-            can: create_memo(move || !editing.get() && !disabled.get()),
+            can: create_memo(move || !editing.get() && !plain.get()),
             held: Callback::new(move |()| root.hold(&key.value())),
         },
         (false, true) => Held::OpensMenu,
@@ -410,6 +412,12 @@ pub fn CollectionEntryRename(
             escaped
         },
     );
+    let back = once.clone();
+    on_back(true, move |gesture| {
+        if gesture == BackGesture::Invoked {
+            back(Finish::Cancel);
+        }
+    });
     let keyboard = use_document_keyboard();
     let held = Cell::new(keyboard.get_untracked());
     let (away, left) = (once.clone(), typed.clone());

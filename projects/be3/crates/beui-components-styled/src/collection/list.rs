@@ -137,7 +137,7 @@ pub(super) fn Row<K>(
     /// The space after the row that is its own, if any.
     #[prop(default = None)]
     margin: Option<Memo<Padding>>,
-    /// What an expandable item is drawn as.
+    /// What a heading is drawn as.
     header: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
@@ -152,7 +152,7 @@ where
             @test_id={named}
         >|handle: CollectionEntryHandle<K>| {
             if let Some(header) = header
-                && handle.item.with_untracked(|item| item.expandable)
+                && handle.item.with_untracked(|item| item.heading)
             {
                 return view! {
                     <Header handle header />

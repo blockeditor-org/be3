@@ -132,6 +132,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
                 doc.input.acted = Acted::Keys;
                 if !press.key.is_media() {
                     doc.set_touched(false);
+                    doc.input.keys_at_hand = true;
                     doc.input.keyboard_held = false;
                 }
             }

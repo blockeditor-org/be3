@@ -129,15 +129,16 @@ fn Selecting(done: Callback<()>, reveal: Callback<()>, children: NodeId) -> Node
     children
 }
 
-/// The items of an entry's `menu`, after one that starts selecting where a finger or a pen opened
-/// it: those hold no Ctrl, and a pen is never held still as a finger is.
+/// The items of an entry's `menu`, after one that starts selecting, which a finger does by holding
+/// the entry: a pen is never held still as a finger is, and a screen reader holds nothing. Not where
+/// there are keys to hold Ctrl on.
 #[component]
 pub(super) fn SelectingItems(
     selecting: Signal<bool>,
     select: Callback<()>,
     menu: ItemMenu,
 ) -> Children<MenuItem> {
-    let offered = untrack(touched) && !selecting.get_untracked();
+    let offered = !untrack(keys_at_hand) && !selecting.get_untracked();
     view! {
         {offered.then(|| view! {
             <MenuItem

@@ -456,8 +456,8 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
   have headings and empty places (a game's moves). A cell shows its label alone; the item's
   `description` says its row and column to a screen reader. Nothing is dropped among them.
-- Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable
-  items are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
+- Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its items
+  that are a `heading` are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
   shows them; it builds only the rows in view (the database's list).
 
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
@@ -488,11 +488,13 @@ nothing. Where several are selected, none of these opens anything:
 - A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
 - A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
   selected), and Shift with a key that moves the focus selects as far as it went.
-- Ctrl+A selects every item shown, but for those that are a `heading` over others.
+- Ctrl+A selects every item shown.
+- An item that is a `heading` over others is never one of several: all of these pass it by, and a
+  finger held on it opens its menu.
 - A finger held on an item selects it, and taps then put items in or take them out, while
   a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
   many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
-  first in the menu of an item that a finger or a pen opened, starts the same. It ends with its close
+  first in an item's menu unless a mouse or a key opened it (`keys_at_hand`), starts the same. It ends with its close
   button, Escape, back, no selected item being shown any more, or a drag that dropped them somewhere,
   and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
   goes in the collection, not around it, or the bar is at the scroll's far end.
@@ -503,7 +505,7 @@ selects on one. `current` is the item that is open, which is not the selection: 
 selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
 reports what is selected of the entries shown, in their order, for what acts on all of it, as the
 menu of any of several selected rows does in the files pane. An item's `menu` is an `ItemMenu`, which
-builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name and Escape does not. The file tree
+builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name, and Escape and back do not. The file tree
 and the beui inspector are the full examples.
 
 The collection takes the clipboard formats `pastes` names for the focused item's key and

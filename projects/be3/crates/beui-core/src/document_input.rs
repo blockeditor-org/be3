@@ -21,6 +21,7 @@ pub struct DocumentInput {
     pub(crate) keyboard_held: bool,
     pub(crate) touched: ::beui_reactive::OwnedSignal<bool>,
     pub(crate) finger_pressed: bool,
+    pub(crate) keys_at_hand: bool,
     pub(crate) keyboard_asks: u32,
     pub(crate) activated: Option<NodeId>,
     pub(crate) activation_key: Option<Key>,
@@ -90,6 +91,12 @@ impl DocumentInput {
         self.finger_pressed && self.touched()
     }
 
+    /// Whether what was last pressed was a mouse's button or a key, not a finger, a pen, a
+    /// controller or a screen reader's action.
+    pub fn keys_at_hand(&self) -> bool {
+        self.keys_at_hand
+    }
+
     /// The modifier keys held, as they change.
     pub fn watch_modifiers(&self) -> ::beui_reactive::ReadSignal<Modifiers> {
         self.modifiers.read_only()
@@ -141,6 +148,7 @@ impl DocumentInput {
             keyboard_held: false,
             touched: ::beui_reactive::OwnedSignal::new(false),
             finger_pressed: false,
+            keys_at_hand: false,
             keyboard_asks: 0,
             activated: None,
             activation_key: None,

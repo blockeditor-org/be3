@@ -1546,6 +1546,7 @@ impl Document {
                 }
             }
             Action::Click => {
+                self.input.keys_at_hand = false;
                 if let Some(focusable) = focusable {
                     self.press_focus(Some(focusable));
                     self.activate_focusable(focusable);

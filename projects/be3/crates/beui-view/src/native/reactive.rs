@@ -43,8 +43,8 @@ pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
     with_document(|document| document.windows().watch_fullscreen())
 }
 
-pub(crate) fn touched() -> bool {
-    try_with_document(|document| document.input().touched()).unwrap_or(false)
+pub(crate) fn keys_at_hand() -> bool {
+    try_with_document(|document| document.input().keys_at_hand()).unwrap_or(false)
 }
 
 pub(crate) fn touched_by_finger() -> bool {
