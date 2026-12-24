@@ -9,7 +9,9 @@ fn what_a_holder_sent_before_its_grant_was_taken_back_still_arrives() {
     let holder = Arc::new(holder);
     let mut server = Server::new(end);
     sends(&holder, b"the last");
-    server.change(Change::TakenBack { sent: piped.sent() });
+    server.change(Change::TakenBack {
+        sent: piped.crossed(1).0,
+    });
     server.step();
     assert_eq!(
         server.heard(),

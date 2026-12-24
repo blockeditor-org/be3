@@ -228,20 +228,21 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack once it settled (`settled`), answering with what it left once what its
-    /// open blocks held is kept, so the root may let it go.
+    /// Stops its stack once it took in what it was sent (`taken_in`), answering with what it left
+    /// once what its open blocks held is kept, so the root may let it go.
     pub async fn stop(&self) -> Result<be_wasm_stack_api::StackStopped, String> {
-        self.settled().await;
+        self.taken_in().await;
         self.ask(stack::stop).await
     }
 
-    /// Answers once it did all it was sent until now, what the apps sent it over the grants of
+    /// Answers once it took in all it was sent until now, what the apps sent it over the grants of
     /// their editors too, which nothing orders the root's own calls of it against: a call that
     /// must count an app's last edits is made after. It says nothing of input an app has yet to take
-    /// in, which `input_taken` waits for.
-    pub async fn settled(&self) {
-        // One that stopped has nothing left to do.
-        let _ = self.0.instance.settled().await;
+    /// in, which `input_taken` waits for, nor of work it may go on with for as long as it runs
+    /// (indexing, sending what waits).
+    pub async fn taken_in(&self) {
+        // One that stopped has nothing left to take in.
+        let _ = self.0.instance.taken_in().await;
     }
 
     /// Why it stopped, if it did.

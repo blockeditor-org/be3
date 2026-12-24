@@ -1272,7 +1272,7 @@ impl Root {
                 be_sdk_root::input_taken().await;
                 let closed = be_sdk_root::closes_answered().await;
                 if let Some(stack) = be_sdk_root::stack::reach() {
-                    stack.settled().await;
+                    stack.taken_in().await;
                 }
                 let mut seen = 0;
                 loop {

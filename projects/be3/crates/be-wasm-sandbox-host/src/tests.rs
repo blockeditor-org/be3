@@ -476,5 +476,6 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
         }),
         started: None,
         settling: Vec::new(),
+        taking: Vec::new(),
     }
 }

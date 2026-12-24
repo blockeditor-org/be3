@@ -60,6 +60,7 @@
 //!   reports `read it`, or `no page`;
 //! - `nap NAME`: sleeps under what it holds as NAME, which its own host answers, and reports
 //!   `slept`;
+//! - `toil`: works in every step of its own from now on, and reports `toiling` first;
 //! - `let-go-of NAME`: drops what it holds as NAME, or serves by it, and reports `let go`;
 //! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
 //!   one call, reads them back in one, and reports `wrote BYTES bytes` if they came back intact.
@@ -494,6 +495,14 @@ async fn run(command: &str) -> Result<String, String> {
             let slept = under(name, || timers::sleep_until(0)).await;
             slept.map_err(|error| format!("{error:?}"))?;
             Ok("slept".to_owned())
+        }
+        ["toil"] => {
+            be_wasm_ops::guest::spawn(async {
+                loop {
+                    be_wasm_ops::guest::next_step().await;
+                }
+            });
+            Ok("toiling".to_owned())
         }
         ["let-go-of", name] => {
             shelf::stop(name);

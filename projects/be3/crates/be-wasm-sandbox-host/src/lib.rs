@@ -287,6 +287,26 @@ struct Served {
     started: Option<(OpId, Answer<Result<(), String>>)>,
     /// The guest's `settled` calls, until it settled (`Served::settled`).
     settling: Vec<(OpId, Answer<()>)>,
+    /// Its `taken-in` calls, until it took in what each waits for.
+    taking: Vec<(OpId, Answer<()>, Taking)>,
+}
+
+/// What an instance was sent as its `taken-in` was asked.
+struct Taking {
+    frames: u64,
+    /// By the pipes other instances reach it over: its end of each, and the messages sent to it.
+    crossed: Vec<(Piped, usize, u32)>,
+}
+
+impl Taking {
+    fn done(&self, instance: &Result<Instance, String>) -> bool {
+        let Ok(instance) = instance else {
+            return true;
+        };
+        let (_, taken) = instance.taken_in();
+        let crossed = |(piped, end, sent): &(Piped, usize, u32)| piped.crossed(*end).1 >= *sent;
+        taken >= self.frames && self.crossed.iter().all(crossed)
+    }
 }
 
 impl Served {
@@ -935,7 +955,7 @@ impl Server {
             .extract_if(.., |sibling| parts(sibling))
             .collect::<Vec<_>>()
         {
-            let sent = sibling.piped.sent();
+            let (sent, _) = sibling.piped.crossed(1);
             for (op, role) in [
                 (sibling.holder, Role::Holds),
                 (sibling.server, Role::Serves),
@@ -1061,6 +1081,7 @@ impl Server {
                         .as_ref()
                         .is_some_and(|(waiting, _)| *waiting == op)
                     || served.settling.iter().any(|(waiting, _)| *waiting == op)
+                    || served.taking.iter().any(|(waiting, ..)| *waiting == op)
             })
     }
 
@@ -1157,6 +1178,31 @@ impl Server {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
+            Call::InstanceTakenIn { this, reply } => {
+                let of = |sibling: &Sibling| {
+                    let ends = [sibling.holder, sibling.server];
+                    ends.iter().position(|op| *op == this.op())
+                };
+                let crossed = self.siblings.iter().filter_map(|sibling| {
+                    let end = of(sibling)?;
+                    let (sent, _) = sibling.piped.crossed(end);
+                    Some((sibling.piped.clone(), end, sent))
+                });
+                let crossed = crossed.collect();
+                match self.instances.get_mut(&this.op()) {
+                    Some(served) => {
+                        let sent = served.instance.as_ref().map(Instance::taken_in);
+                        let taking = Taking {
+                            frames: sent.map_or(0, |(sent, _)| sent),
+                            crossed,
+                        };
+                        let op = reply.op();
+                        let answer = Box::new(move |value: &()| reply.answer(value));
+                        served.taking.push((op, answer, taking));
+                    }
+                    None => reply.fail(connection, OpError::Canceled),
+                }
+            }
         }
         self.poll(connection);
         connection.outbound_len() > before
@@ -1239,6 +1285,7 @@ impl Server {
             next: None,
             started: None,
             settling: Vec::new(),
+            taking: Vec::new(),
         }
     }
 
@@ -1260,7 +1307,8 @@ impl Server {
                 let (op, outcome) = started(&Err(WHY.to_owned()));
                 connection.complete(op, outcome);
             }
-            for (_, settled) in served.settling {
+            let taking = served.taking.into_iter().map(|(op, taken, _)| (op, taken));
+            for (_, settled) in served.settling.into_iter().chain(taking) {
                 let (op, outcome) = settled(&());
                 connection.complete(op, outcome);
             }
@@ -1279,7 +1327,8 @@ impl Server {
             if let Some((started, _)) = served.started {
                 connection.complete(started, Outcome::Err(OpError::Canceled));
             }
-            for (settled, _) in served.settling {
+            let taking = served.taking.into_iter().map(|(op, taken, _)| (op, taken));
+            for (settled, _) in served.settling.into_iter().chain(taking) {
                 connection.complete(settled, Outcome::Err(OpError::Canceled));
             }
             connection.complete(op, Outcome::ended());
@@ -1311,6 +1360,15 @@ impl Server {
                 .position(|(waiting, _)| *waiting == op)
             {
                 drop(served.settling.remove(at));
+                connection.complete(op, Outcome::Err(OpError::Canceled));
+                return true;
+            }
+            if let Some(at) = served
+                .taking
+                .iter()
+                .position(|(waiting, ..)| *waiting == op)
+            {
+                drop(served.taking.remove(at));
                 connection.complete(op, Outcome::Err(OpError::Canceled));
                 return true;
             }
@@ -1491,6 +1549,15 @@ impl Server {
         self.part_stopped();
         let siblings = &self.siblings;
         for (op, served) in &mut self.instances {
+            let instance = &served.instance;
+            let taken = served
+                .taking
+                .extract_if(.., |(.., taking)| taking.done(instance));
+            for (_, taken, _) in taken {
+                let (op, outcome) = taken(&());
+                connection.complete(op, outcome);
+                answered = true;
+            }
             let busy = siblings.iter().any(|sibling| {
                 [sibling.holder, sibling.server].contains(op) && sibling.piped.waits()
             });

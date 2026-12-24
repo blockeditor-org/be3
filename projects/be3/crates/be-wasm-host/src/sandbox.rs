@@ -337,6 +337,11 @@ impl Instance {
         })
     }
 
+    /// How many frames it was sent, and how many of them a step has ended on.
+    pub fn taken_in(&self) -> (u64, u64) {
+        (self.worker.queued(), self.worker.taken_in())
+    }
+
     /// Why it has yet to take in all it was sent, or its spawner all it sent, if so: `unsettled`
     /// but for the work of the interfaces it was granted, which may go on for as long as it runs.
     pub fn untaken(&self) -> Option<&'static str> {

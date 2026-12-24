@@ -136,7 +136,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`granted_interface`). As each step ends it writes what they are doing for the spawner's
   thread: `Instance::unsettled` holds while one has work left (a type module or a worker mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
-  as its own waits on `instance.settled`, answered once the instance has nothing left to do.
+  as its own waits on `instance.settled`, answered once the instance has nothing left to do; one that must
+  only know that what was sent so far arrived, by itself or by a sibling, waits on
+  `instance.taken_in`, which work the instance goes on with on its own does not hold up.
   `timers` sleep on the server's `Clock` (be-wasm-host's `clock.rs`), the host's frame clock,
   which the instance's WASI monotonic clock reads too: it follows the monotonic clock until the
   host holds it (`Server::hold_clock`, be-wasm-root-host's `Root::hold_clock`), as be-host does

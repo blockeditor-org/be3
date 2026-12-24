@@ -71,6 +71,8 @@ struct SandboxInstanceSettledArgs
 
 struct SandboxInstanceStartedArgs
 
+struct SandboxInstanceTakenInArgs
+
 struct ServedServedNewArgs
   1 name
 
@@ -95,6 +97,7 @@ interface sandbox
   6 instance.settled
   7 instance.grant
   8 instance.revoke
+  9 instance.taken_in
 
 interface served
   1 served.new

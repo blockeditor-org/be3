@@ -60,6 +60,7 @@ pub const CHECKS: &[&str] = &[
     "takes back what it granted an instance and those below it",
     "gives an instance no memory past its limit within a step",
     "shares files with an instance and those below it",
+    "hears what an instance took in while its own work goes on",
     "has one instance serve another",
 ];
 
@@ -192,6 +193,26 @@ async fn stops(instance: &Instance) -> Result<String, String> {
 
 async fn started(instance: &Instance) -> Result<Result<(), String>, String> {
     instance.started().await.map_err(called)
+}
+
+/// Sends `instance` a command (`crate::command`).
+async fn tell(instance: &Instance, command: &str) -> Result<(), String> {
+    let told = instance.send(vec![crate::command(command)]).await;
+    told.map_err(called)
+}
+
+/// What an instance sends next is a report, `wanted`, and nothing else: no frame of what two
+/// instances make of each other comes to their spawner.
+async fn hears(instance: &Instance, wanted: &str) -> Result<(), String> {
+    let frames = instance.next().await.map_err(called)??;
+    let alone = matches!(&frames[..], [frame] if frame.starts_with(wanted.as_bytes()));
+    holds(alone, || {
+        let frames: Vec<_> = frames
+            .iter()
+            .map(|it| String::from_utf8_lossy(it))
+            .collect();
+        format!("not {wanted:?}, but {frames:?}")
+    })
 }
 
 /// Runs the check `name` in the guest that holds the sandbox, or says how it does not hold.
@@ -467,6 +488,27 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             }
             Ok(())
         }
+        "hears what an instance took in while its own work goes on" => {
+            let server = spawn(ENTRY, linked(Vec::new()));
+            let holder = spawn(ENTRY, linked(Vec::new()));
+            let shelf = Grant::Sibling(SiblingGrant {
+                name: "shelf".to_owned(),
+                server: server.op(),
+            });
+            holder.grant(shelf).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            tell(&server, "toil").await?;
+            hears(&server, "toiling").await?;
+            tell(&holder, "shelve-last shelf").await?;
+            hears(&holder, "asked").await?;
+            let mut settled = pin!(server.settled());
+            let mut taken_in = pin!(server.taken_in());
+            let settled = poll_fn(|cx| match settled.as_mut().poll(cx) {
+                Poll::Ready(_) => Poll::Ready(true),
+                Poll::Pending => taken_in.as_mut().poll(cx).map(|_| false),
+            });
+            holds(!settled.await, || "it settled while it works on".to_owned())
+        }
         "has one instance serve another" => {
             let [holder, other, server] =
                 [(); 3].map(|()| spawn(ENTRY, linked(vec![Grant::Timers])));
@@ -478,23 +520,6 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             };
             let grant = |name, server| holder.grant(shelf(name, server));
             let shelved = || GrantName::Sibling("shelf".to_owned());
-            let tell = async |instance: &Instance, command: &str| {
-                let told = instance.send(vec![crate::command(command)]).await;
-                told.map_err(called)
-            };
-            // What an instance sends next is a report, `wanted`, and nothing else: no frame of
-            // what the two make of each other comes to their spawner.
-            let hears = async |instance: &Instance, wanted: &str| {
-                let frames = instance.next().await.map_err(called)??;
-                let alone = matches!(&frames[..], [frame] if frame.starts_with(wanted.as_bytes()));
-                holds(alone, || {
-                    let frames: Vec<_> = frames
-                        .iter()
-                        .map(|it| String::from_utf8_lossy(it))
-                        .collect();
-                    format!("not {wanted:?}, but {frames:?}")
-                })
-            };
             let ran = async |command: &str, wanted: &str| {
                 tell(&holder, command).await?;
                 hears(&holder, wanted).await
