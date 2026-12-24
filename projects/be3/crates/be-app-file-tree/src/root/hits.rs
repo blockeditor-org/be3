@@ -13,25 +13,31 @@ use uuid::Uuid;
 use super::rows::RowKey;
 use super::ui::PADDING;
 
-/// The index's hits for what the filter holds, none while it is empty or unanswered.
-pub(crate) fn content_hits(editor: Editor, filter: Memo<String>) -> Memo<Vec<SearchHit>> {
+/// The index's hits for what the filter holds, and whether it has yet to answer.
+pub(crate) fn content_hits(
+    editor: Editor,
+    filter: Memo<String>,
+) -> (Memo<Vec<SearchHit>>, Memo<bool>) {
     let search = create_memo(move || {
         let text = filter.get();
         (!text.is_empty()).then_some(Search { text, within: None })
     });
     let results = editor.search(search);
-    create_memo(move || {
+    let hits = create_memo(move || {
         results
             .get()
             .map(|results| results.hits)
             .unwrap_or_default()
-    })
+    });
+    let pending =
+        create_memo(move || search.with(Option::is_some) && results.with(Option::is_none));
+    (hits, pending)
 }
 
 /// What the filter finds that Enter opens.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Answer {
-    /// The first row whose name matches, which the files show in their place.
+    /// The first row that opens and whose name matches, which the files show in their place.
     Row(RowKey),
     Hit(HitKey),
 }

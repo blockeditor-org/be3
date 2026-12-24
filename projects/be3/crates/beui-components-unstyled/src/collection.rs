@@ -92,6 +92,7 @@ pub(crate) struct CollectionRoot<K: 'static> {
     /// The same two, for each entry to hear of itself alone.
     chosen: Selector<K, HashSet<K>>,
     opened: Selector<Option<K>>,
+    highlighted: Selector<Option<K>>,
     editing: Selector<Option<K>>,
     menu: Option<ItemMenus<K>>,
     drag: Option<RowDrag<K>>,
@@ -571,7 +572,8 @@ fn commanded(held: Modifiers) -> bool {
 /// A plain click, Space and Enter select an item alone and open it (`on_open`). A middle click and
 /// Ctrl+Enter open an item beside what is shown and select nothing. The arrow keys, Home, End and
 /// typing move the focus alone. `current` is the item that is open, which is what is selected
-/// whenever it changes.
+/// whenever it changes. `highlighted` is one that Enter in a field outside opens: it looks selected,
+/// which changes nothing of what is.
 ///
 /// One given `on_select` selects several, and reports what is selected of the items shown, in
 /// their order. A click with Ctrl (Command) and Ctrl+Space add an item to what is selected or take
@@ -598,6 +600,7 @@ pub fn Collection<K>(
     label: Prop<String>,
     item: Func<K, CollectionItem>,
     #[prop(default = None)] current: Prop<Option<K>>,
+    #[prop(default = None)] highlighted: Prop<Option<K>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
     menu: Option<ItemMenus<K>>,
     drag: Option<RowDrag<K>>,
@@ -642,6 +645,7 @@ where
         selected,
         chosen: create_set_selector(move || selected.get()),
         opened: create_selector(move || current.get()),
+        highlighted: create_selector(move || highlighted.get()),
         editing: create_selector(move || editing.get()),
         menu,
         drag,

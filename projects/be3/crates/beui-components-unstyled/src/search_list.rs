@@ -35,6 +35,7 @@ struct SearchListRoot<K: 'static> {
     gridded: Memo<bool>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
+    pending: Memo<bool>,
 }
 
 /// What a [`SearchListField`] needs of its list, whatever keys its rows.
@@ -87,7 +88,11 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         }
     }
 
+    /// Chooses the highlighted row, unless the rows are still those of the text before.
     fn submit(&self) {
+        if self.pending.get_untracked() {
+            return;
+        }
         if let Some(key) = self.highlighted.get_untracked() {
             self.choose(key);
         }
@@ -158,7 +163,8 @@ pub fn SearchList<K>(
     #[prop(default = false)] focused: Prop<bool>,
     on_focus_change: Callback<bool>,
     search_accessibility: Option<Prop<Node>>,
-    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
     #[prop(default = false)]
     pending: Prop<bool>,
     /// What a screen reader is told of what is found, as it changes; else how many keys match.
@@ -194,6 +200,7 @@ where
         gridded: create_memo(move || gridded.get()),
         highlight: create_selector(move || highlighted.get()),
         on_select,
+        pending: create_memo(move || pending.get()),
     };
     api.fill(SearchListApi(state));
     provide_context(state);
@@ -238,7 +245,7 @@ where
         }
     });
     let answered =
-        create_memo(move || !pending.get() && query.with(|query| !query.trim().is_empty()));
+        create_memo(move || !state.pending.get() && query.with(|query| !query.trim().is_empty()));
     let counted = move || match shown.with(Vec::len) {
         _ if !answered.get() => String::new(),
         0 => "Nothing matches".to_owned(),

@@ -28,6 +28,7 @@ use beui_view::types::{BackGesture, CursorIcon, Key, KeyPress, Modifiers, Pointe
 pub struct CollectionEntryHandle<K> {
     pub key: K,
     pub item: Memo<CollectionItem>,
+    /// Whether it is selected, or the one highlighted.
     pub selected: Memo<bool>,
     /// Whether this is the item that is open.
     pub current: Memo<bool>,
@@ -128,6 +129,7 @@ where
     let chosen = root.chosen.memo(entry_key.clone());
     let named = Some(entry_key.clone());
     let current = root.opened.memo(named.clone());
+    let highlighted = root.highlighted.memo(named.clone());
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
@@ -275,7 +277,7 @@ where
                 let face = face.call(CollectionEntryHandle {
                     key: handle_key,
                     item,
-                    selected,
+                    selected: create_memo(move || selected.get() || highlighted.get()),
                     current,
                     buries_current,
                     landing,
