@@ -32,7 +32,7 @@ fn a_turned_layers_tree_is_turned_with_it() {
     embedding.own_described(vec![OwnTree {
         surface: 7,
         serial: 1,
-        update: Some(update),
+        updates: vec![update],
     }]);
     let tree = embedding
         .describe(None, vec2(100.0, 100.0))

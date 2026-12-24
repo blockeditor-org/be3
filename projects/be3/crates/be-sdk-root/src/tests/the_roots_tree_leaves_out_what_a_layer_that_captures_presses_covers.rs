@@ -15,12 +15,12 @@ fn described(serial: u64) -> Vec<OwnTree> {
         OwnTree {
             surface,
             serial,
-            update: Some(TreeUpdate {
+            updates: vec![TreeUpdate {
                 nodes: vec![(NodeId(1), window), (NodeId(2), shown)],
                 tree: Some(Tree::new(NodeId(1))),
                 tree_id: TreeId::ROOT,
                 focus: NodeId(1),
-            }),
+            }],
         }
     };
     vec![tree(SESSION, "Session"), tree(LOCK, "Lock")]

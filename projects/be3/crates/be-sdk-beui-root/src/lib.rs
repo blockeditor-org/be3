@@ -35,7 +35,6 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
-    collections::HashSet,
     rc::Rc,
     sync::{
         Arc,
@@ -351,9 +350,9 @@ struct DrawnPart {
     /// frames since damaged it, as be-sdk's driver draws an app's screens.
     history: std::collections::VecDeque<Option<Region>>,
     look: Option<(f32, Color32)>,
-    /// What the document's frames changed of the surface's tree since the root last took it
+    /// What each of the document's frames changed of the surface's tree since the root last took it
     /// (`take_descriptions`).
-    described: Option<TreeUpdate>,
+    described: Vec<TreeUpdate>,
 }
 
 impl DrawnPart {
@@ -366,7 +365,7 @@ impl DrawnPart {
             stale: true,
             history: std::collections::VecDeque::new(),
             look: None,
-            described: None,
+            described: Vec::new(),
         }
     }
 }
@@ -586,7 +585,7 @@ impl BeuiSurface {
             false => {
                 self.runner.accessibility_deactivated();
                 for part in &mut *self.drawn.parts.borrow_mut() {
-                    part.described = None;
+                    part.described.clear();
                 }
             }
         }
@@ -601,7 +600,7 @@ impl BeuiSurface {
         let trees = parts.iter_mut().map(|part| OwnTree {
             surface: part.surface.id(),
             serial: self.serial,
-            update: part.described.take(),
+            updates: std::mem::take(&mut part.described),
         });
         trees.collect()
     }
@@ -802,16 +801,7 @@ impl BeuiSurface {
                 }
                 false => Some(output.accessibility_tree("", area.size())),
             };
-            match (&mut part.described, update) {
-                (Some(kept), Some(update)) => {
-                    let again: HashSet<_> = update.nodes.iter().map(|(id, _)| *id).collect();
-                    kept.nodes.retain(|(id, _)| !again.contains(id));
-                    kept.nodes.extend(update.nodes);
-                    kept.focus = update.focus;
-                }
-                (kept @ None, update) => *kept = update,
-                (Some(_), None) => {}
-            }
+            part.described.extend(update);
         }
     }
 

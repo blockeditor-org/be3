@@ -10,12 +10,12 @@ fn piece(surface: u32, focused: bool) -> OwnTree {
     OwnTree {
         surface,
         serial: 1,
-        update: Some(TreeUpdate {
+        updates: vec![TreeUpdate {
             nodes: vec![(NodeId(1), root), (NodeId(2), Node::new(Role::TextInput))],
             tree: Some(Tree::new(NodeId(1))),
             tree_id: TreeId::ROOT,
             focus: NodeId(if focused { 2 } else { 1 }),
-        }),
+        }],
     }
 }
 

@@ -113,11 +113,11 @@ use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
 /// name (`Surface::Root`), its serial, which a surface made in place of another under the same
-/// id changes (`BeuiSurface::serial`), and what changed of its tree since last heard.
+/// id changes (`BeuiSurface::serial`), and what each frame since last heard changed of its tree.
 pub struct OwnTree {
     pub surface: u32,
     pub serial: u64,
-    pub update: Option<be_sdk_api::accesskit::TreeUpdate>,
+    pub updates: Vec<be_sdk_api::accesskit::TreeUpdate>,
 }
 
 /// An app that stopped once it started, as a root says so (`Embedding::take_stopped`).
@@ -1725,12 +1725,12 @@ impl Embedding {
                 .or_insert_with(|| (tree.serial, Graft::new(embedded::next_document())));
             // The root's own document describes it: a tree that is not one is the root's
             // failure, which stops it.
-            if let Some(update) = tree.update
-                && let Err(invalid) = graft.update(update, &[])
-            {
-                panic!(
-                    "the root's own surface described an accessibility tree that is not one: {invalid}"
-                );
+            for update in tree.updates {
+                if let Err(invalid) = graft.update(update, &[]) {
+                    panic!(
+                        "the root's own surface described an accessibility tree that is not one: {invalid}"
+                    );
+                }
             }
         }
     }
