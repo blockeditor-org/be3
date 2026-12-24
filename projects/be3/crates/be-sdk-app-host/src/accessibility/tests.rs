@@ -17,8 +17,10 @@ mod an_app_tree_update_sends_only_what_changed;
 mod an_empty_run_is_one_only_alone_in_its_text;
 mod an_empty_run_under_a_node_that_takes_a_selection_is_one_only_alone;
 mod an_invalid_tree_update_is_refused_and_the_tree_kept;
+mod updates_leave_the_tree_that_sending_it_whole_would;
 mod line_links_stay_in_the_node_that_holds_their_run;
 mod line_links_that_loop_or_name_no_run_are_left_out;
+mod a_row_added_to_a_long_list_sends_the_row_and_the_list;
 mod many_nodes_moved_at_once_are_renumbered_in_linear_time;
 
 fn update(nodes: Vec<(u64, Node)>, root: Option<u64>, focus: u64) -> TreeUpdate {
