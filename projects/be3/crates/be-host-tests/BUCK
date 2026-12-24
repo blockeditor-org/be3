@@ -224,6 +224,7 @@ APPS = {
     "on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it": ["chat"],
     "on_e_paper_a_line_parts_the_files_from_the_editors": ["desktop", "settings"],
     "on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once": ["desktop"],
+    "on_e_paper_the_keyboard_moving_between_texts_is_drawn_once": ["text"],
     "on_e_paper_the_root_shows_white_where_its_session_shows_nothing": ["settings"],
     "on_e_paper_what_a_person_does_in_a_chat_and_the_files_is_drawn_once": ["chat"],
     "on_e_paper_what_a_person_does_on_a_canvas_is_drawn_once_and_ink_keeps_up_with_the_pen": ["infinite-canvas"],

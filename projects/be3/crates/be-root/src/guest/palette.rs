@@ -420,13 +420,17 @@ impl Root {
         rows
     }
 
+    /// Finds the blocks the palette's search asks for, and names its rows.
+    pub(super) fn settle_palette(&self) {
+        self.find_blocks();
+        self.name_rows();
+    }
+
     /// Closes the palette once its document said it closed or a row was picked: the keyboard
     /// goes back to the layer that had it, or for a row picked to the layer showing the screen it
     /// runs on, as be-host focuses the chosen row's view. The row runs there once the frame is
     /// drawn without the palette, when that layer has heard it has the keyboard (`picked`).
-    pub(super) fn settle_palette(&self) {
-        self.find_blocks();
-        self.name_rows();
+    fn close_palette_when_done(&self) {
         let picked = {
             let palette = self.palette.borrow();
             let Some(palette) = palette.as_ref() else {
@@ -615,11 +619,12 @@ impl Root {
         *self.palette.borrow_mut() = None;
     }
 
-    /// Draws the palette's frame.
+    /// Draws the palette's frame, which is gone from the root's at once if it closed.
     pub(super) fn palette_frame(&self) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
             palette.surface.frame();
         }
+        self.close_palette_when_done();
     }
 
     /// The layer showing the palette while it is open: over everything but the lock screen,
