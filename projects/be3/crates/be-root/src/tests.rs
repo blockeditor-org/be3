@@ -190,7 +190,6 @@ fn request(time: u64) -> FrameRequest {
             safe_area: Default::default(),
         }],
         reports: Vec::new(),
-        describe: false,
         held: None,
         presents_late: false,
         clock_stopped: false,

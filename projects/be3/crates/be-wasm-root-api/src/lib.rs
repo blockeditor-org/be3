@@ -933,11 +933,6 @@ pub mod frames {
         /// carries input. A window the host closed, or would not open (the
         /// host's own id, or one open already), is reported `Closed`.
         pub reports: Vec<u8>,
-        /// Whether the host shows the root's accessibility tree this frame, as
-        /// a screen reader or a driver (drive's `tree`, `find` and presses by
-        /// name) asks it to: the root then answers it (`frame-done`'s
-        /// `accessibility`), and asks the apps it embeds to describe theirs.
-        pub describe: bool,
         /// The staged app (by its id) whose instances' frames the root takes
         /// in nothing of, counting them settled, until this names it no longer,
         /// then all of it in order: as though it were slow to answer
@@ -1122,8 +1117,7 @@ pub mod frames {
         /// Whether the window fills the screen: while an editor the
         /// root shows presents (`editor-state.presents`).
         pub fullscreen: bool,
-        /// The root's accessibility tree for the window, while the
-        /// host asks for it (`frame-request.describe`): be-sdk-api's
+        /// The root's accessibility tree for the window: be-sdk-api's
         /// `accessibility::Description` of what changed since its last frame
         /// (`SentTree`), in be-wasm-ops' encoding, in the window's points,
         /// with ids the root chooses, which the host grafts under that

@@ -409,8 +409,6 @@ pub struct RootShell {
     /// The document's windows showing the root's windows of their own whose input it wants
     /// every sample of.
     every_sample_in: Vec<WindowId>,
-    /// Whether the root was last asked for its tree (`frame-request.describe`).
-    describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
     platform: platform::Shown,
     /// Whether the person did anything (a key, the pointer, a touch) since the last frame:
@@ -471,9 +469,8 @@ fn whole(area: beui::Rect) -> Affine {
 /// root to do (`input.act`).
 ///
 /// Published every frame once the root described itself, whether or not it sent a change: a
-/// frame whose tree no one took (nothing listened, `Runner::accessibility_requested`) still counts as known, so the
-/// next listener's reset (`accessibility_known`) is answered with the whole graft, which holds
-/// what that frame changed.
+/// frame whose tree no one took (no program read it) still counts as known, and a program that starts
+/// to read is answered with the whole graft (`Runner::accessibility_requested`, `known`).
 fn publish_tree(
     graft: &mut be_sdk_app_host::accessibility::Graft,
     context: &beui::native::Context,
@@ -751,7 +748,6 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             window_trees: std::collections::BTreeMap::new(),
             every_sample_in: Vec::new(),
-            describing: false,
             platform: platform::Shown::default(),
             active: false,
             hurried: false,
@@ -1126,14 +1122,6 @@ impl RootShell {
         for (id, item) in self.pasted.take() {
             root.answer_paste(id, item.as_ref().map(be_sdk_api::ops::encode));
         }
-        // A driver or a screen reader asks for the tree. A frame follows the one that starts it, which
-        // the root answers with its whole tree once its surfaces and apps described theirs.
-        let describing = context.accessibility().active()
-            && (context.drive().automated() || context.accessibility().requested());
-        if describing && !self.describing {
-            context.request_repaint();
-        }
-        self.describing = describing;
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(sim) = &mut self.sim {
@@ -1453,7 +1441,6 @@ impl RootShell {
             preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
             windows,
             reports: Vec::new(),
-            describe: false,
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
             // `drive present late`).
             held: context.drive().held(),
@@ -1473,7 +1460,6 @@ impl RootShell {
         area: beui::Rect,
     ) -> FrameRequest {
         let mut request = self.request_in(context, time, self.host_window(context, area));
-        request.describe = self.describing;
         // Natively in each window it opened too, with the popups of the program windows it placed,
         // which it shows over every window.
         #[cfg(not(target_arch = "wasm32"))]

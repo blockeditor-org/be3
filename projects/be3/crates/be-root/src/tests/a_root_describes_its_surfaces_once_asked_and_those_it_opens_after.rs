@@ -22,7 +22,6 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
                     safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: true,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

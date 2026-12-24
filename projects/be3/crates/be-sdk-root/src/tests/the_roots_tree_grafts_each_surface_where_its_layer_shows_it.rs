@@ -44,18 +44,8 @@ fn the_roots_tree_grafts_each_surface_where_its_layer_shows_it() {
             layers: vec![layer],
         }],
     });
-    set_describing(false);
     embedding.own_described(own_tree(Some(described())));
-    assert!(
-        embedding.describe(None, vec2(100.0, 100.0)).is_none(),
-        "no tree while the host asks for none"
-    );
-
-    set_describing(true);
-    embedding.own_described(own_tree(Some(described())));
-    let tree = embedding
-        .describe(None, vec2(100.0, 100.0))
-        .expect("a tree while the host asks for one");
+    let tree = embedding.describe(None, vec2(100.0, 100.0));
     let node = |tree: &TreeUpdate, id: NodeId| {
         tree.nodes
             .iter()
@@ -96,9 +86,7 @@ fn the_roots_tree_grafts_each_surface_where_its_layer_shows_it() {
     // only the window node and the pane go again.
     let _ = embedding.focus(None, Some(OWN));
     embedding.own_described(own_tree(None));
-    let tree = embedding
-        .describe(None, vec2(100.0, 100.0))
-        .expect("a tree while the host asks for one");
+    let tree = embedding.describe(None, vec2(100.0, 100.0));
     assert_eq!(
         tree.focus, button,
         "the focused layer's focus is the tree's"
@@ -115,14 +103,11 @@ fn the_roots_tree_grafts_each_surface_where_its_layer_shows_it() {
         serial: 2,
         updates: vec![described()],
     }]);
-    let tree = embedding
-        .describe(None, vec2(100.0, 100.0))
-        .expect("a tree while the host asks for one");
+    let tree = embedding.describe(None, vec2(100.0, 100.0));
     assert!(
         tree.nodes
             .iter()
             .any(|(_, node)| node.role() == Role::Button),
         "the new surface's tree is sent whole"
     );
-    set_describing(false);
 }

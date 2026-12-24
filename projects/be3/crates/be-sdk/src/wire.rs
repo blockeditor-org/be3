@@ -258,11 +258,6 @@ impl Guest for Exports {
         Box::pin(std::future::ready(()))
     }
 
-    fn describe(&self, on: bool) -> LocalFuture<()> {
-        self.0.screens(move |screens| screens.describe(on));
-        Box::pin(std::future::ready(()))
-    }
-
     fn run_action(
         &self,
         view: be_sdk_api::ViewRef,

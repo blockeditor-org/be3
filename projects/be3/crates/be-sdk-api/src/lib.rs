@@ -3640,8 +3640,6 @@ pub mod app {
     }
 
     pub trait App {
-        /// Whether the host wants screens described to assistive technology.
-        async fn describe(on: bool);
         /// Runs the action `id` of the view `view` (`view-state.actions`), from
         /// whatever listed it: a menu shown anywhere, the command palette, a
         /// driver. `anchor`, in host coordinates, is what the menu it was picked

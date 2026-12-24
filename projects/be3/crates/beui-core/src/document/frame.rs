@@ -372,14 +372,6 @@ impl Document {
         self.requests.send_file_dialogs(ctx);
         let regrouped = self.escapes.take_regrouped();
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
-            if !ctx.accessibility().active() {
-                let mut tree = self.accessibility_tree.borrow_mut();
-                match tree.take_inspected() {
-                    true => tree.discard_changes(),
-                    false => tree.reset(),
-                }
-                return;
-            }
             let full = !ctx.accessibility().known(self.accessibility_id) || regrouped;
             if let Some(fragment) = self.accessibility_update(full) {
                 ctx.accessibility().publish(self.accessibility_id, fragment);

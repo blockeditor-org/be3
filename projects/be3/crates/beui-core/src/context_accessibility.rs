@@ -1,7 +1,7 @@
 //! What a context publishes to assistive technology and hears back: the documents' fragments,
-//! the actions asked of them, whether anything listens, and a dump kept for tests and tools.
+//! the actions asked of them, and a dump kept for tests and tools.
 
-use std::cell::{Cell, Ref, RefCell};
+use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
 use accesskit::ActionRequest;
@@ -22,8 +22,6 @@ pub(crate) struct Kept {
 pub(crate) struct AccessibilityState {
     pub(crate) fragments: RefCell<Vec<Fragment>>,
     pub(crate) actions: RefCell<Vec<ActionRequest>>,
-    pub(crate) active: Cell<bool>,
-    pub(crate) requested: Cell<bool>,
     pub(crate) known: RefCell<HashSet<u32>>,
     pub(crate) published: RefCell<HashSet<u32>>,
     pub(crate) kept: RefCell<Option<Kept>>,
@@ -31,14 +29,6 @@ pub(crate) struct AccessibilityState {
 }
 
 impl AccessibilityState {
-    /// Turns building the accessibility tree on or off; off forgets what was published.
-    pub(crate) fn set_active(&self, active: bool) {
-        self.active.set(active);
-        if !active {
-            self.reset();
-        }
-    }
-
     /// Forgets which documents' trees were published, so each publishes its whole tree again.
     pub(crate) fn reset(&self) {
         self.known.borrow_mut().clear();
@@ -55,17 +45,6 @@ impl AccessibilityState {
             *self.parts.borrow_mut() = parts;
             self.reset();
         }
-    }
-
-    /// Whether the accessibility tree is built.
-    pub(crate) fn active(&self) -> bool {
-        self.active.get()
-    }
-
-    /// Whether assistive technology asks for the tree, as set with
-    /// `Context::accessibility().set_requested`.
-    pub(crate) fn requested(&self) -> bool {
-        self.requested.get()
     }
 
     /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
@@ -120,8 +99,6 @@ impl AccessibilityState {
         Self {
             fragments: RefCell::new(Vec::new()),
             actions: RefCell::new(Vec::new()),
-            active: Cell::new(true),
-            requested: Cell::new(false),
             known: RefCell::new(HashSet::default()),
             published: RefCell::new(HashSet::default()),
             kept: RefCell::new(Some(Kept::default())),

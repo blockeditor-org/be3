@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_root::{Embedding, set_describing};
+use be_sdk_root::Embedding;
 use beui::reactive::*;
 use beui::styled::*;
 
@@ -30,8 +30,6 @@ fn what_came_and_went_between_two_takings_of_its_tree_is_in_no_tree() {
         },
     )
     .expect("the surface shows");
-    set_describing(true);
-    surface.set_describing(true);
     let mut embedding = Embedding::new(be_lib_layers::LayerId(1));
     surface.frame();
     embedding.own_described(surface.take_descriptions());
@@ -42,5 +40,4 @@ fn what_came_and_went_between_two_takings_of_its_tree_is_in_no_tree() {
     let taken = surface.take_descriptions();
     assert_eq!(taken[0].updates.len(), 2, "one for each frame");
     embedding.own_described(taken);
-    set_describing(false);
 }

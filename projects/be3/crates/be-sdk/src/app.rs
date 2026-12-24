@@ -124,9 +124,9 @@ pub struct ShownView {
     pub pixels: [u32; 2],
     pub age: u32,
     pub spec: FrameSpec,
-    /// Whether the host asks the view to describe itself: a number that changes whenever the
-    /// host holds none of its tree, so it describes the whole tree again rather than what
-    /// changed (its screen changed, or describing started again).
+    /// The number of the accessibility tree the host holds of the view, whose changes the view
+    /// describes each frame: another number is another tree (its screen changed), which it
+    /// describes whole. None for a view the host takes no tree of.
     pub describe: Option<u64>,
     /// Nothing shows its editor (`editor-shown.hidden`).
     pub hidden: bool,

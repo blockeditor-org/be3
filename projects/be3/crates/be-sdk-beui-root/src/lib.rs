@@ -311,8 +311,6 @@ pub struct BeuiSurface {
     due: Option<Duration>,
     /// Where its document took input in its last frame.
     areas: Rc<RefCell<Areas>>,
-    /// Whether the root asks it for its accessibility tree (`set_describing`).
-    describing: bool,
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
@@ -557,7 +555,6 @@ impl BeuiSurface {
             wake,
             due: Some(Duration::ZERO),
             areas,
-            describing: false,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
             unheard_keys: Vec::new(),
@@ -566,35 +563,10 @@ impl BeuiSurface {
         Ok(surface)
     }
 
-    /// Has its document describe itself, or stop: while it describes, each frame it runs keeps
-    /// what changed of its accessibility tree for the root to take (`take_descriptions`), the
-    /// first after it starts the whole tree, which is due at once. While it does not, its
-    /// document builds no tree at all, as an app's does while its host asks none of it.
-    pub fn set_describing(&mut self, describing: bool) {
-        if self.describing == describing {
-            return;
-        }
-        self.describing = describing;
-        self.runner.context().accessibility().set_active(describing);
-        match describing {
-            true => {
-                self.runner.accessibility_requested();
-                self.due = Some(Duration::ZERO);
-                (self.wake)();
-            }
-            false => {
-                self.runner.accessibility_deactivated();
-                for part in &mut *self.drawn.parts.borrow_mut() {
-                    part.described.clear();
-                }
-            }
-        }
-    }
-
-    /// The tree of each surface it is drawn on, with what changed of it since this was last asked
-    /// while it describes itself (`set_describing`): an AccessKit update in the surface's pixels
-    /// (its root scaled from the document's points), with beui's ids, which the root grafts into
-    /// the tree it hands its host (`Embedding::describe`).
+    /// The tree of each surface it is drawn on, with what changed of it since this was last asked:
+    /// an AccessKit update in the surface's pixels (its root scaled from the document's points),
+    /// with beui's ids, which the root grafts into the tree it hands its host
+    /// (`Embedding::describe`).
     pub fn take_descriptions(&mut self) -> Vec<OwnTree> {
         let mut parts = self.drawn.parts.borrow_mut();
         let trees = parts.iter_mut().map(|part| OwnTree {
@@ -760,9 +732,7 @@ impl BeuiSurface {
         }
         let unheard = self.requests().unheard_keys.clone();
         self.unheard_keys.extend(unheard);
-        if self.describing {
-            self.keep_descriptions();
-        }
+        self.keep_descriptions();
         if let Some(failure) = self.runner.failure() {
             panic!("a surface of the root's own stopped: {failure}");
         }

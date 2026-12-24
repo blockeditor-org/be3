@@ -312,7 +312,7 @@ struct Root {
 #[derive(Default)]
 struct SentOfWindow {
     /// Its accessibility tree, while its host asks for it (`asked-of-window.accessibility`).
-    tree: Option<be_sdk_api::SentTree>,
+    tree: be_sdk_api::SentTree,
     /// Its input method area (`asked-of-window.ime`).
     ime: Option<be_wasm_root_api::ImeShown>,
 }
@@ -2641,7 +2641,6 @@ impl frames::exports::Guest for Root {
             root.embedding.borrow_mut().show_in(desktop_windows(&shown));
             *root.windows.borrow_mut() = shown;
             root.utc_offset.set(request.utc_offset);
-            be_sdk_root::set_describing(request.describe);
             be_sdk_root::set_host_popups(
                 request
                     .host_popups
@@ -2663,7 +2662,6 @@ impl frames::exports::Guest for Root {
                 request.clock_stopped,
             );
             be_sdk_root::take_in_deferred();
-            root.each_surface(&mut |surface| surface.set_describing(request.describe));
             be_sdk_root::set_clock(
                 time,
                 Duration::from_nanos(request.wall_clock),
@@ -3008,22 +3006,11 @@ impl frames::exports::Guest for Root {
                 .iter()
                 .map(|shown| {
                     let sent = sent.entry(shown.window).or_default();
-                    // Its accessibility tree while its host asks for it: its own surfaces' and
-                    // its apps' screens', in the order its layers are drawn. Once its host asks
-                    // for none it lets go of the tree it held, so it is sent whole again.
-                    let accessibility = match embedding.describe(shown.window, shown.area().size())
-                    {
-                        Some(tree) => {
-                            let held = sent.tree.get_or_insert_with(Default::default);
-                            let described =
-                                be_sdk_api::accessibility::Description::from(held.describe(tree));
-                            Some(be_wasm_ops::encode(&described))
-                        }
-                        None => {
-                            sent.tree = None;
-                            None
-                        }
-                    };
+                    // Its accessibility tree: its own surfaces' and its apps' screens', in the
+                    // order its layers are drawn.
+                    let tree = embedding.describe(shown.window, shown.area().size());
+                    let described = be_sdk_api::accessibility::Description::from(sent.tree.describe(tree));
+                    let accessibility = Some(be_wasm_ops::encode(&described));
                     // Its input method area only when it changed, as the layer list.
                     let ime = match &ime {
                         Some(area) => be_wasm_root_api::ImeShown::At(

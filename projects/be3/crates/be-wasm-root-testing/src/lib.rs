@@ -235,7 +235,7 @@ struct Frames {
     opened: Rc<RefCell<OpenedWindows>>,
     /// What it says, each a label in its tree, in order.
     said: Rc<RefCell<Vec<String>>>,
-    /// How many of them its host was last shown in its tree, while the host asks for it.
+    /// How many of them its host was last shown in its tree.
     described: Rc<Cell<Option<usize>>>,
     /// Whether it offers a picture as it draws its next frame (`OFFERS_A_PICTURE`).
     offers_picture: Rc<Cell<bool>>,
@@ -520,19 +520,16 @@ impl Frames {
         }
     }
 
-    /// Its tree, as a frame hands it to its host: while its host asks for it (`describe`), whole
-    /// whenever it said more or its host just began asking, and otherwise none.
-    fn tree(&self, describe: bool) -> Option<Vec<u8>> {
+    /// Its tree, as a frame hands it to its host: whole whenever it said more, and otherwise none.
+    fn tree(&self) -> Option<Vec<u8>> {
         if self.invalid_tree.take() {
             let button = (NodeId(2), Node::new(Role::Button));
             return Some(tree(vec![NodeId(2), NodeId(2)], vec![button]));
         }
         let said = self.said.borrow();
-        let describes = describe.then_some(said.len());
-        if self.described.replace(describes) == describes {
+        if self.described.replace(Some(said.len())) == Some(said.len()) {
             return None;
         }
-        describes?;
         let labels: Vec<_> = said
             .iter()
             .zip(2..)
@@ -594,7 +591,7 @@ impl Frames {
             }
             .to_owned(),
             pointer_locked: windows.locked(None).is_some(),
-            accessibility: self.tree(request.describe),
+            accessibility: self.tree(),
             ..AskedOfWindow::nothing(None)
         }];
         if second {

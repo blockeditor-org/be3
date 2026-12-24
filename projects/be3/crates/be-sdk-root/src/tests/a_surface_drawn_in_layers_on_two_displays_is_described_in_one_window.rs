@@ -37,7 +37,6 @@ fn a_surface_drawn_in_layers_on_two_displays_is_described_in_one_window() {
         tree_id: TreeId::ROOT,
         focus: NodeId(1),
     };
-    set_describing(true);
     embedding.own_described(vec![OwnTree {
         surface: 7,
         serial: 1,
@@ -45,10 +44,8 @@ fn a_surface_drawn_in_layers_on_two_displays_is_described_in_one_window() {
     }]);
     let panes = [None, Some(3)].map(|window| {
         let tree = embedding.describe(window, size);
-        let tree = tree.expect("a tree while the host asks for one");
         let (_, node) = &tree.nodes[0];
         node.children().len()
     });
-    set_describing(false);
     assert_eq!(panes, [1, 0], "all of it in the window of its first layer");
 }

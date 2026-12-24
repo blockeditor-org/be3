@@ -504,10 +504,8 @@ impl ModuleRunner {
         if self.described == described {
             return;
         }
-        match described.is_empty() {
-            true => self.runner.accessibility_deactivated(),
-            false => self.runner.accessibility_requested(),
-        }
+        // A tree the host holds none of is described whole.
+        self.runner.context().accessibility().reset();
         self.described = described;
     }
 

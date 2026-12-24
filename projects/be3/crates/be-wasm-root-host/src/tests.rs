@@ -155,7 +155,6 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
                 safe_area: Default::default(),
             }],
             reports: Vec::new(),
-            describe: false,
             held: None,
             presents_late: false,
             clock_stopped: false,

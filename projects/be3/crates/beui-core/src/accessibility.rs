@@ -311,7 +311,6 @@ pub struct AccessibilityTree {
     focus: Option<AccessNodeId>,
     changed: Vec<SpaceId>,
     orphaned: Vec<AccessNodeId>,
-    inspected: bool,
     scale: Option<f32>,
     inert: HashSet<NodeId>,
     /// The nodes that root a view's tree, in the order they were found: each node whose parent
@@ -506,14 +505,6 @@ impl AccessibilityTree {
 
     pub(crate) fn describes(&self, id: NodeId) -> bool {
         self.entries.contains_key(&id)
-    }
-
-    pub fn take_inspected(&mut self) -> bool {
-        std::mem::take(&mut self.inspected)
-    }
-
-    pub fn discard_changes(&mut self) {
-        self.changed.clear();
     }
 
     /// The part all of `rect` is in.
@@ -1285,7 +1276,6 @@ impl Document {
 
     pub fn accessibility_view(&self) -> Option<AccessibilityView<'_>> {
         let root = self.refresh_accessibility()?;
-        self.accessibility_tree.borrow_mut().inspected = true;
         Some(AccessibilityView {
             document: self,
             tree: self.accessibility_tree.borrow(),

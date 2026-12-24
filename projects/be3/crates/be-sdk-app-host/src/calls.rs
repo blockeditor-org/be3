@@ -52,7 +52,6 @@ pub enum AppCall {
     },
     BlockTypes(Catalog),
     DebugTemplates(Vec<be_sdk_api::DebugTemplate>),
-    Describe(bool),
     RunAction {
         view: ViewRef,
         id: String,
@@ -112,7 +111,6 @@ impl AppCall {
             | Self::Draw { .. }
             | Self::BlockTypes(_)
             | Self::DebugTemplates(_)
-            | Self::Describe(_)
             | Self::Surface(..)
             | Self::Paintings => false,
         }
