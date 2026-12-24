@@ -57,8 +57,8 @@ target.
 
 | Elsewhere | |
 | --- | --- |
-| Start again with all of this in the account, nothing sent or indexed yet: its folder and canvas shown | **3,831** (settled 19,660) |
-| Close it while it still indexes: gone | **314** |
+| Start again with all of this in the account, its import sent but not indexed yet: its folder and canvas shown | **3,264–3,605** in three runs (everything indexed 19,639–20,458) |
+| Close it in the first second of that: gone | **252–1,177** in three runs |
 | Import a file of 5,000 blocks and 10,000 messages: shown | **15,232** (settled 42,137, step **7,718**) |
 | Switch between a large text and a large canvas: shown | 31 / 29 |
 | Open the settings: settled | **357** / 22 |
@@ -84,7 +84,7 @@ laid out, commits written, steps taken), never by time.
 
 ### 1. Starting again shows what this device holds at once
 
-Started again with a large canvas open, the app shows its folder and the canvas after 3.8 s, while the
+Started again with a large canvas open, the app shows its folder and the canvas after 3.3–3.6 s, while the
 store indexes what was imported for another 16 s.
 
 - Find what the first screen waits for, and show it from what this device holds.
@@ -136,6 +136,9 @@ answer until it ends.
 - The store's one thread serves every app, so all its long work gives it back every few milliseconds:
   the import, sealing and sending what waits (a commit for each block), reading a large block for the
   search index and merging the index's segments. Find any other by its longest step.
+- What this device imports is indexed only as the next start's catch-up lists it, so until then no
+  search finds it. Index it as it is imported, like any other edit.
+- Closing waits for the step the store is in, so how long it takes varies with what that is.
 - The server tells a device of its own creations (`Event::Roots`), so each block made at the top
   lists the whole top level again: leave out the connection that made the change.
 - Hold: commits per 1,000 imported blocks, and the most blocks one step takes.

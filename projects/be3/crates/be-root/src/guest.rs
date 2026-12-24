@@ -1247,7 +1247,8 @@ impl Root {
     /// while the system stops it (`stopping`), once the rest is saved.
     ///
     /// Asked again while it waits, it goes on waiting. `settle_dialog` takes the answer, says what
-    /// it waits for once that takes a while, and offers to close without, unless `stopping`.
+    /// it waits for once that takes a while, and offers to close without, unless `stopping`: an edit
+    /// made just before is most often saved by then, and asks nothing.
     fn ask_close(&self, stopping: bool) {
         if let Some(waits) = &*self.close_waits.borrow() {
             if waits.stopping || !stopping {
@@ -1275,19 +1276,19 @@ impl Root {
                     stack.taken_in().await;
                 }
                 let mut seen = 0;
-                loop {
-                    let saving = be_sdk_root::stack::reached(|stack| stack.saving(seen)).await;
-                    match saving {
-                        Ok(saving) if saving.unsaved && stopping => seen = saving.generation,
-                        saving => {
-                            return !stopping
-                                && (!closed || saving.is_ok_and(|saving| saving.unsaved));
-                        }
-                    }
+                while let Ok(saving) = be_sdk_root::stack::reached(|stack| stack.saving(seen)).await
+                    && saving.unsaved
+                {
+                    seen = saving.generation;
+                    unsaved.set((!stopping).then_some(true));
+                    waker.wake();
                 }
+                !stopping && !closed
             });
-            unsaved.set(answer.await);
-            waker.wake();
+            if let Some(answer) = answer.await {
+                unsaved.set(Some(answer));
+                waker.wake();
+            }
         });
         self.waker.wake();
     }
@@ -1883,14 +1884,17 @@ impl Root {
             .borrow()
             .as_ref()
             .and_then(|waits| waits.unsaved.get());
+        let late = self.late_to_close();
         if asks_close && matches!(closed, Some(Closed::Confirmed)) {
             self.answer_close(HostCommand::Close);
         } else if asks_close && (closed.is_some() || asked == Some(Asked::Close)) {
             self.answer_close(HostCommand::StayOpen);
         } else if waited == Some(false) {
             self.answer_close(HostCommand::Close);
-        } else if waited == Some(true) {
-            self.close_waits.take();
+        } else if waited == Some(true) && late {
+            if let Some(waits) = self.close_waits.take() {
+                waits.stops.close();
+            }
             self.close_discards.set(true);
         }
         let (reauthenticating, signing_in, discarding, leaving, pairing) = {
@@ -2484,7 +2488,7 @@ struct CloseWait {
     stopping: bool,
     /// The frame clock's time of the first frame since.
     since: Cell<Option<Duration>>,
-    /// Whether anything is unsaved, once that is known, until the root's next frame.
+    /// Whether anything is unsaved, once that is known, or an editor did not finish closing.
     unsaved: Rc<Cell<Option<bool>>>,
     /// Rung as the person stops it.
     stops: Closing,
@@ -2874,8 +2878,11 @@ impl frames::exports::Guest for Root {
                 owes.push("the root is loading its session's block".to_owned());
             }
             // An app that has yet to take in its input or finish closing an editor owes that itself,
-            // unless held back.
-            if root.close_waits.borrow().is_some() && !be_sdk_root::waits_for_apps() {
+            // unless held back, and the stack what it has yet to save.
+            let asks = |waits: &CloseWait| waits.unsaved.get() != Some(true);
+            if root.close_waits.borrow().as_ref().is_some_and(asks)
+                && !be_sdk_root::waits_for_apps()
+            {
                 owes.push("the root asks whether anything is unsaved before it closes".to_owned());
             }
             root.told.set(wants);

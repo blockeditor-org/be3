@@ -102,7 +102,7 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.run(&["--no-settle", "click", "#file-tree.host-menu"]);
     host.run(&["--no-settle", "pause", "500"]);
     host.run(&["--no-settle", "click", "#host.menu.close"]);
-    host.run(&["--no-settle", "pause", "500"]);
+    host.run(&["--no-settle", "pause", "1100"]);
     host.run(&["--no-settle", "wait", DISCARD]);
     host.run(&["--no-settle", "click", "Button \"Discard and close\""]);
     // The disk catches up meanwhile, and the host, closing, stops once it saved.

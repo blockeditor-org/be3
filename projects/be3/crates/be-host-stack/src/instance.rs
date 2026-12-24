@@ -129,6 +129,9 @@ pub trait Editors {
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
     /// they asked for, and the artifacts they watch being made again, under way.
     fn busy(&self) -> Vec<String>;
+    /// How many transfers of blocks they asked for are under way: one cut short may have taken its
+    /// block out of one container and not put it in the other, so each counts as unsaved.
+    fn transfers(&self) -> usize;
     /// As the stack starts (`start`): whether the session's editor is the desktop shell
     /// (`StartConfig`'s `desktop`).
     fn start(&mut self, desktop: bool);
@@ -651,7 +654,10 @@ impl Stack {
         if self.0.hurried.get() {
             crate::seal_owed();
         }
-        let saved = self.0.saving.count(saving_now());
+        let saved = self
+            .0
+            .saving
+            .count(saving_now(self.0.editors.borrow().transfers()));
         let stated = self.0.state.wanted() && self.0.state.count(state_now());
         let stepped = self.0.in_step.count(self.in_step_now());
         let closed = self
@@ -1481,15 +1487,18 @@ fn state_now() -> StackStateShown {
     }
 }
 
-/// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it).
-fn saving_now() -> SavingState {
+/// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it):
+/// none is while one of the `transfers` their editors asked for is under way
+/// (`Editors::transfers`).
+pub fn saving_now(transfers: usize) -> SavingState {
     let status = crate::status();
+    let unsaved = status.unsaved + transfers;
     SavingState {
         generation: 0,
-        unsaved: status.unsaved > 0,
+        unsaved: unsaved > 0,
         saves: status.saves,
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
-        losing: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
+        losing: u32::try_from(unsaved + status.kept).unwrap_or(u32::MAX),
         sync: status.sync_state(),
     }
 }
