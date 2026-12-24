@@ -14,6 +14,8 @@ pub(crate) const ROWS_MISSING: &str = "--beui-rows-missing";
 
 thread_local! {
     static SCROLLERS: RefCell<HashMap<NodeId, Weak<Scroller>>> = RefCell::default();
+    /// The nodes to reveal since the last layout, and the part of each.
+    static WANTED: RefCell<Vec<(NodeId, Option<Rect>)>> = RefCell::default();
 }
 
 pub struct Scroller {
@@ -127,28 +129,34 @@ pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
 }
 
 /// Brings the part of `node` that `part` takes (fractions of its size) into view in the
-/// scrolls around it, or the whole node where `part` is `None`; a canvas reveals the node.
+/// scrolls around it, or the whole node where `part` is `None`; a canvas reveals the node. The next
+/// layout does it, by when a node revealed as it is built is in the page.
 pub fn reveal_part(node: NodeId, part: Option<Rect>) {
+    WANTED.with(|wanted| wanted.borrow_mut().push((node, part)));
+    crate::frame::request_frame();
+}
+
+/// Tells the scrolls and canvases around each node to be revealed, and whether there was one.
+pub(crate) fn tell_wanted() -> bool {
+    let wanted = WANTED.with(RefCell::take);
     #[cfg(target_arch = "wasm32")]
-    {
+    for (node, part) in &wanted {
         let mut held = false;
-        for viewer in crate::dom::nodes_above(crate::dom::dom(node)) {
-            if viewer == node {
+        for viewer in crate::dom::nodes_above(crate::dom::dom(*node)) {
+            if viewer == *node {
                 continue;
             }
             if let Some(scroller) = find(viewer) {
-                scroller.reveal.set(Some((node, part)));
+                scroller.reveal.set(Some((*node, *part)));
                 held = true;
             }
-            crate::canvas::reveal_in(viewer, node);
+            crate::canvas::reveal_in(viewer, *node);
         }
         if !held {
-            reveal_in_page(node);
+            reveal_in_page(*node);
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (node, part);
-    crate::frame::request_frame();
+    !wanted.is_empty()
 }
 
 #[cfg(target_arch = "wasm32")]

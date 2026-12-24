@@ -110,6 +110,9 @@ pub fn Fixture(name: String) -> Root {
         "rows_missing" => view! {
             <RowsMissingFixture />
         },
+        "filtered" => view! {
+            <FilteredFixture />
+        },
         "virtual_list" => view! {
             <VirtualListFixture />
         },
@@ -1458,6 +1461,67 @@ fn RowsMissingFixture() -> NodeId {
                     read.set(0);
                     offset.set(0.0);
                 }}
+            />
+        </List>
+    }
+}
+
+/// Sixty rows, which a press narrows to the ones found, the best first, and brings back, and the
+/// one highlighted among them, which each press reveals.
+#[component]
+fn FilteredFixture() -> NodeId {
+    let rows = create_signal((0..60_u32).collect::<Vec<u32>>());
+    let highlighted = create_signal(30_u32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        let at = rows.with(|rows| rows.iter().position(|row| *row == highlighted.get()));
+        let at = at.map_or(-1.0, |at| at as f32 * 20.0 - offset);
+        format!("Row {} at {at:.0}, offset {offset:.0}", highlighted.get())
+    });
+    let show = move |shown: Vec<u32>, row: u32| {
+        highlighted.set(row);
+        rows.set(shown);
+    };
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset on_change={move |now: ScrollPosition| position.set(Some(now))}>
+                    <List spacing=0.0>
+                        <ForEach value={rows}>|row: u32| {
+                            let node = NodeRef::new();
+                            create_effect(move || {
+                                rows.track();
+                                if highlighted.get() == row {
+                                    node.get().reveal();
+                                }
+                            });
+                            view! {
+                                <Frame
+                                    @node_ref=&node
+                                    height=20.0
+                                    fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                                />
+                            }
+                        }</ForEach>
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button
+                id="filtered.all"
+                label="All"
+                on_click={move || show((0..60).collect(), 30)}
+            />
+            <Button
+                id="filtered.few"
+                label="Few"
+                on_click={move || show((0..12).rev().map(|row| row * 5).collect(), 55)}
+            />
+            <Button
+                id="filtered.last"
+                label="Last"
+                on_click={move || show((0..12).rev().map(|row| row * 5).collect(), 0)}
             />
         </List>
     }

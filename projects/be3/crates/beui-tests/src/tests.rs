@@ -67,6 +67,7 @@ mod drag;
 mod drags;
 mod editing;
 mod fields;
+mod filtered;
 mod floating;
 mod focus;
 mod frame;

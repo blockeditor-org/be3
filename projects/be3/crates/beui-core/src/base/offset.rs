@@ -13,7 +13,20 @@ use beui_types::NodeId;
 
 use beui_types::ScrollPosition;
 
-#[derive(Clone)]
+/// What a frame keeps in place through its layouts, which settle as it is chosen once: nothing is
+/// taken back up once it is let go.
+enum Kept {
+    /// The first thing shown, after all that it is in, outermost first, and how far the frame has
+    /// moved it on. The innermost still there is held, as a row may be laid out anew for those that
+    /// come in above it.
+    Shown {
+        anchors: Vec<OffsetAnchor>,
+        applied: f32,
+    },
+    /// What was revealed in the frame, or the part of it, which stays in view.
+    Revealed(NodeId, Option<Rect>),
+}
+
 struct OffsetAnchor {
     id: NodeId,
     /// Where it starts in the content, but for the translations of the frames it is in, which
@@ -32,14 +45,11 @@ pub struct OffsetNode {
     pub fits: bool,
     pub position: Option<ScrollPosition>,
     anchored: bool,
-    /// What the frame whose number it has holds in place: the first thing shown, after all that it
-    /// is in, outermost first. The innermost still there is held, as a row may be laid out anew for
-    /// those that come in above it.
-    kept: Option<(u64, Vec<OffsetAnchor>)>,
+    /// What the frame whose number it has keeps in place through its layouts.
+    kept: Option<(u64, Kept)>,
     /// The item the last layout showed first after where rows are missing (`Sizing::rows_missing`),
     /// which is held once they come in, even if what stood in for them went as they did.
     past_missing: Option<NodeId>,
-    applied: f32,
     pub on_change: Callback<ScrollPosition>,
     pub on_steer: Callback<()>,
     pub reported: Option<ScrollPosition>,
@@ -65,7 +75,6 @@ impl OffsetNode {
             anchored: false,
             kept: None,
             past_missing: None,
-            applied: 0.0,
             on_change: Callback::empty(),
             on_steer: Callback::empty(),
             reported: None,
@@ -173,67 +182,75 @@ impl OffsetNode {
         self.kept = None;
     }
 
-    fn frame_anchor(
-        &mut self,
-        doc: &Document,
-        out: &Rects,
-        host: NodeId,
-        snapping: bool,
-    ) -> Vec<OffsetAnchor> {
+    /// Picks what this frame keeps in place, in its first layout.
+    fn keep(&mut self, doc: &Document, out: &Rects, host: NodeId, snapping: bool) {
         let frame = doc.layout_frame();
-        if let Some((kept, anchor)) = &self.kept
-            && *kept == frame
-        {
-            return anchor.clone();
+        if self.kept.as_ref().is_some_and(|(kept, _)| *kept == frame) {
+            return;
         }
-        let anchor = match snapping {
+        let anchors = match snapping {
             true => Vec::new(),
             false => self.anchor(doc, out, host).0,
         };
-        self.kept = Some((frame, anchor.clone()));
-        self.applied = 0.0;
-        anchor
+        let applied = 0.0;
+        self.kept = Some((frame, Kept::Shown { anchors, applied }));
     }
 
-    fn drift(
-        &mut self,
-        doc: &Document,
-        out: &Rects,
-        host: NodeId,
-        anchors: &[OffsetAnchor],
-    ) -> f32 {
-        let held = anchors.iter().rev().find_map(|anchor| {
-            let there = doc.contains(anchor.id);
-            Some((
-                anchor,
-                self.content_start(out, host, anchor.id).filter(|_| there)?,
-            ))
-        });
-        let Some((anchor, start)) = held else {
-            return 0.0;
-        };
-        let mut shift = 0.0;
-        let mut above = doc.arena.parent(anchor.id);
-        for _ in 0..ANCHOR_DEPTH {
-            match above.filter(|above| *above != host) {
-                Some(node) => {
-                    let element = doc.arena.get(node);
-                    let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
-                    let inset = element.scroll_anchor_inset();
-                    shift += self.direction.main(by + inset);
-                    above = doc.arena.parent(node);
+    /// How far what was shown has moved since the frame's last layout.
+    fn drift(&mut self, doc: &Document, out: &Rects, host: NodeId) -> f32 {
+        let mut kept = self.kept.take();
+        let mut moved = 0.0;
+        if let Some((_, Kept::Shown { anchors, applied })) = &mut kept {
+            while let Some(anchor) = anchors.last() {
+                let start = self.content_start(out, host, anchor.id);
+                if let Some(start) = start.filter(|_| doc.contains(anchor.id)) {
+                    let within = self.moved_within(doc, host, anchor.id);
+                    let drift = start - within - anchor.start;
+                    moved = drift - std::mem::replace(applied, drift);
+                    break;
                 }
-                None => break,
+                anchors.pop();
             }
         }
-        let drift = start - shift - anchor.start;
-        drift - std::mem::replace(&mut self.applied, drift)
+        self.kept = kept;
+        moved
     }
 
-    fn revealed(&mut self, doc: &mut Document, out: &Rects, host: NodeId, main: f32) -> f32 {
-        let Some((target, part)) = doc.take_reveal(host) else {
+    /// How far what `node` is in, up to `host`, moves it along: each frame's translation, and the
+    /// padding it is laid in.
+    fn moved_within(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
+        let mut moved = 0.0;
+        let mut above = doc.arena.parent(node);
+        for _ in 0..ANCHOR_DEPTH {
+            let Some(node) = above.filter(|above| *above != host) else {
+                break;
+            };
+            let element = doc.arena.get(node);
+            let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
+            moved += self.direction.main(by + element.scroll_anchor_inset());
+            above = doc.arena.parent(node);
+        }
+        moved
+    }
+
+    /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
+    /// layouts keep that in view instead of keeping in place what was shown.
+    fn revealed(
+        &mut self,
+        doc: &mut Document,
+        out: &Rects,
+        host: NodeId,
+        main: f32,
+        offset: f32,
+    ) -> f32 {
+        let asked = doc.take_reveal(host).or(match &self.kept {
+            Some((_, Kept::Revealed(target, part))) => Some((*target, *part)),
+            _ => None,
+        });
+        let Some((target, part)) = asked else {
             return 0.0;
         };
+        self.kept = Some((doc.layout_frame(), Kept::Revealed(target, part)));
         let mut shown = Some(target);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             match shown {
@@ -265,7 +282,7 @@ impl OffsetNode {
             ),
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
-        let shown = revealed_offset(start - before, end + after, self.offset, main);
+        let shown = revealed_offset(start - before, end + after, offset, main);
         let Some(revealed) = shown else {
             return 0.0;
         };
@@ -273,7 +290,7 @@ impl OffsetNode {
             let on_steer = self.on_steer;
             doc.report_after_layout(move || on_steer.call(()));
         }
-        revealed - self.offset
+        revealed - offset
     }
 
     /// What was shown first by the last layout, wherever it has been moved since, after all that it
@@ -410,7 +427,7 @@ impl Element for OffsetNode {
             self.to_end = false;
         }
         let snapping = self.snaps_to_end();
-        let anchors = self.frame_anchor(doc, out, host, snapping);
+        self.keep(doc, out, host, snapping);
         self.anchored = true;
         let content = self.content_length(doc, painter, main, cross);
         if snapping {
@@ -424,13 +441,14 @@ impl Element for OffsetNode {
         self.place(doc, painter, rect, out, position, host);
         doc.replace_pinned_to_end(pinned);
         let settling = doc.invalidated_after_layout() != invalidated;
-        let shift = doc.take_anchor_shift() + self.drift(doc, out, host, &anchors);
-        let revealed = self.revealed(doc, out, host, main);
-        doc.report_anchor_shift(outer);
-        let shift = match snapping {
-            true => revealed,
-            false => shift + revealed,
+        let reported = doc.take_anchor_shift();
+        let held = match snapping {
+            true => 0.0,
+            false => reported + self.drift(doc, out, host),
         };
+        let revealed = self.revealed(doc, out, host, main, self.offset + held);
+        doc.report_anchor_shift(outer);
+        let shift = held + revealed;
         if shift != 0.0 {
             self.offset += shift;
             self.anchored = false;
