@@ -16,7 +16,7 @@ use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
 
-use be_sdk_app_host::calls::{BlockIds, EditorCall, EditorHeard, Outbound, Visit};
+use be_sdk_app_host::calls::{BlockIds, EditorHeard, Outbound, Visit};
 use be_sdk_app_host::editor_wire::EditorWire;
 
 use crate::serving::{InstanceRole, Serving, ServingHost};
