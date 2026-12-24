@@ -585,7 +585,10 @@ impl Graft {
                 self.changed
                     .extend(self.named_by.get(&id).into_iter().flatten());
             }
-            pending.extend(self.children(id).map(|child| (child, depth + 1, renumbered)));
+            pending.extend(
+                self.children(id)
+                    .map(|child| (child, depth + 1, renumbered)),
+            );
         }
         check.extend(nodes);
         check.extend(recounted);
