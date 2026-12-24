@@ -142,6 +142,7 @@ impl<P: Pictures> WebGuest<P> {
             Runs::Linked { extension, grants } => {
                 let extension = absolute(extension);
                 set(&message, "extension", &extension.as_str().into());
+                set(&message, LIBRARIES, &get(&js_sys::global(), LIBRARIES_HELD));
                 let granted = js_sys::Object::new();
                 set(&granted, "net", &grants.net.into());
                 set(&granted, "timers", &grants.timers.into());
@@ -523,7 +524,10 @@ fn listen<P: Pictures>(
                 wake();
                 return;
             }
-            "ready" => Event::Ready(produced(&data)),
+            "ready" => {
+                keep_libraries(&get(&data, LIBRARIES));
+                Event::Ready(produced(&data))
+            }
             "stepped" => Event::Stepped(produced(&data)),
             // A step the worker ran itself, with what its capability calls answered.
             "ran" => Event::Ran(produced(&data)),
@@ -551,6 +555,30 @@ fn listen<P: Pictures>(
     }) as Box<dyn FnMut(web_sys::MessageEvent)>);
     worker.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
     onmessage
+}
+
+/// The compiled libraries a worker is started with, and answers it had to fetch.
+const LIBRARIES: &str = "libraries";
+
+/// The global that holds, on the page and in each worker, the libraries linked guests share, by
+/// identity: be-host's `web/dylink.js` links from it and adds what it fetches.
+const LIBRARIES_HELD: &str = "be3Libraries";
+
+/// Keeps the libraries a worker fetched for the ones started after it: the module is shared, not
+/// copied, so each is fetched, hashed and compiled once.
+fn keep_libraries(fetched: &JsValue) {
+    let Some(fetched) = fetched.dyn_ref::<js_sys::Map>() else {
+        return;
+    };
+    let global = js_sys::global();
+    match get(&global, LIBRARIES_HELD).dyn_ref::<js_sys::Map>() {
+        Some(held) => fetched.for_each(&mut |library, identity| {
+            if !held.has(&identity) {
+                held.set(&identity, &library);
+            }
+        }),
+        None => set(&global, LIBRARIES_HELD, fetched),
+    }
 }
 
 fn spawn() -> Result<web_sys::Worker, String> {

@@ -275,7 +275,7 @@ export function runtime(post) {
         post({ kind: "error", message: String((error && error.message) || error) });
     }
 
-    function report(kind, step) {
+    function report(kind, step, more = {}) {
         const extra = extension?.report() ?? {};
         const sent = capabilities ? routed(outbox) : outbox;
         const busy = capabilities?.busy() ?? false;
@@ -284,7 +284,7 @@ export function runtime(post) {
         outbox = [];
         const wasWoken = woken;
         woken = false;
-        post({ ...extra.fields, kind, frames, busy, crossed, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
+        post({ ...extra.fields, ...more, kind, frames, busy, crossed, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
         if (extra.failure) fail(extra.failure);
     }
 
@@ -372,6 +372,10 @@ export function runtime(post) {
     // bytes, or the zero seed.
     async function start(data) {
         limit = data.limit;
+        // The libraries its spawner has compiled, which the extension links it to and which it
+        // hands on to what it spawns.
+        const handed = data.libraries?.size ?? 0;
+        if (data.libraries) globalThis.be3Libraries = data.libraries;
         await grant(data);
         const loading = data.extension ? import(data.extension) : null;
         let fetched = null;
@@ -418,7 +422,9 @@ export function runtime(post) {
         for (const message of held) extension?.receive(message);
         held = [];
         running = true;
-        report("ready", 0);
+        // Those it had to fetch, its spawner hands to the next.
+        const libraries = globalThis.be3Libraries;
+        report("ready", 0, libraries?.size > handed ? { libraries } : {});
     }
 
     return {
