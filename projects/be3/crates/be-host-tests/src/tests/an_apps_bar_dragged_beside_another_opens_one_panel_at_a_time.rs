@@ -3,7 +3,9 @@ use super::*;
 /// The Apps panels open, by where they are.
 fn panels(host: &mut HostTest) -> Vec<String> {
     let tree = host.tree();
-    let shown = tree.lines().filter(|line| line.contains("#desktop.apps.panel"));
+    let shown = tree
+        .lines()
+        .filter(|line| line.contains("#desktop.apps.panel"));
     shown
         .filter_map(|line| Some(line.split_once(" at ")?.1.to_owned()))
         .collect()
