@@ -4624,14 +4624,6 @@ pub async fn frame_rounds(
     left: &mut usize,
     mut deadline: Pin<&mut impl Future>,
 ) -> bool {
-    // Another pass of the frame past its deadline takes in what came and waits for nothing: what
-    // the pass before had open just now is waited for by the frame after.
-    let late = std::future::poll_fn(|context| Poll::Ready(deadline.as_mut().poll(context)));
-    if late.await.is_ready() {
-        frames(apps(), now, std::pin::pin!(std::future::ready(()))).await;
-        settle();
-        return false;
-    }
     while *left > 0 {
         let mut asked = apps();
         if *left < FRAME_ROUNDS {
