@@ -1,54 +1,6 @@
 use super::*;
-use be_sdk_api::{
-    ChildContent, DockDeclaration, DockDeclaredChild, DockItem, DockItemKind, DockMessage,
-    DockPane, DockTab, DockTabPath, DockTree, DockUpdate,
-};
+use be_sdk_api::{ChildContent, DockMessage, DockTabPath};
 
-fn inner() -> DockDeclaration {
-    DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Pane(DockPane {
-                        key: "inner".to_owned(),
-                        active: None,
-                        vertical: false,
-                        icons_only: false,
-                        sidebar: 180.0,
-                        keep: false,
-                        area: None,
-                        empty: None,
-                        bare: false,
-                        hide_empty_bar: false,
-                    }),
-                },
-                DockItem {
-                    depth: 1,
-                    kind: DockItemKind::Tab(DockTabPath::own(5)),
-                },
-            ],
-            focus: None,
-        },
-        tabs: vec![DockTab {
-            tab: DockTabPath::own(5),
-            key: "5".to_owned(),
-            title: "Inner".to_owned(),
-            glyph: String::new(),
-            closable: false,
-            back_closes: true,
-            unread: 0,
-            group: None,
-            notice: None,
-            picture: None,
-            may_fullscreen: false,
-            may_hide: false,
-            view: Default::default(),
-        }],
-        dialogs: Vec::new(),
-        bars: Vec::new(),
-    }
-}
 
 #[test]
 fn a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab() {
@@ -59,11 +11,7 @@ fn a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab() {
 
     session
         .host()
-        .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-            child,
-            declaration: Some(inner()),
-            epoch: 1,
-        })]);
+        .receive_dock_updates(child_dock(child, dock_of(vec![dock_tab(5, "Inner")]), pane_tree(dock_stack(), &[5])));
     show_docked(&mut session, &[(View::MAIN, 0)], false);
     show_docked(&mut session, &[(View::MAIN, 0)], false);
 

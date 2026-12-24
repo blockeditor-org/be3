@@ -12,7 +12,7 @@ fn placed_outer() -> [DockedChild; 1] {
 fn a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_unplaced() {
     let mut docks = nested();
     docks.placed(ROOT, &[], None);
-    host_seen(&mut docks, DockHold::Placing, 0);
+    host_heard(&mut docks, DockHold::Placing, 0);
     docks.placed(ROOT, &placed_outer(), None);
     docks.placed(ROOT, &[], None);
     assert!(

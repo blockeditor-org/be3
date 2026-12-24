@@ -14,7 +14,7 @@ fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
 
     docks.heard(
         "outer",
-        vec![declare(OUTER, Some(declaration("outer", &[(1, "one")])))],
+        vec![declare(OUTER, Some(declaration(&[(1, "one")])))],
     );
     assert!(!docks.docked(INNER));
     assert_eq!(
@@ -27,8 +27,7 @@ fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
             ROOT,
             DockUpdate::Child(DockDeclaredChild {
                 child: OUTER_CHILD,
-                declaration: Some(declaration("outer", &[(1, "one")])),
-                epoch: 0,
+                declaration: Some(declaration(&[(1, "one")])),
             })
         )]
     );
@@ -54,7 +53,6 @@ fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
             DockUpdate::Child(DockDeclaredChild {
                 child: OUTER_CHILD,
                 declaration: None,
-                epoch: 0,
             })
         )]
     );
