@@ -73,7 +73,6 @@ impl Escapes {
     pub(crate) fn paints_into(&self, window: WindowId) -> bool {
         self.held.iter().any(|escape| escape.paint == window)
     }
-
 }
 
 impl Document {
