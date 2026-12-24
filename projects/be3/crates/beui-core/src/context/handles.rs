@@ -4,7 +4,7 @@
 
 use super::*;
 
-use crate::accessibility::{Fragment, View};
+use crate::accessibility::Fragment;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
 use be_lib_window_system::clip::Clip;
@@ -220,19 +220,19 @@ impl<'a> Accessibility<'a> {
         self.context.inner.accessibility.reset()
     }
 
-    /// Has the next frame tell the whole of `view`, and of the others only what changed: whoever
+    /// Has the next frame tell the whole of `window`, and of the others only what changed: whoever
     /// holds that one's tree holds none of it yet.
-    pub fn describe_whole(&self, view: View) {
+    pub fn describe_whole(&self, window: WindowId) {
         self.context
             .inner
             .accessibility
             .asked
             .borrow_mut()
-            .push(view);
+            .push(window);
     }
 
-    /// The views to tell the whole of this frame (`describe_whole`).
-    pub(crate) fn asked(&self) -> Vec<View> {
+    /// The windows to tell the whole of this frame (`describe_whole`).
+    pub(crate) fn asked(&self) -> Vec<WindowId> {
         self.context.inner.accessibility.asked.borrow().clone()
     }
 

@@ -331,7 +331,7 @@ pub struct AccessibilityTree {
 /// Where a node of a document whose windows or escaped layers are each a view of their own is
 /// described: in a window's tree, or in an escaped layer's. A part's is a layer's by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum View {
+enum View {
     Window(WindowId),
     Layer(u64),
 }
@@ -1107,8 +1107,8 @@ impl Document {
     }
 
     /// What to tell of the document this frame: its whole tree if `full`, else what changed of it
-    /// and the whole of each of the `asked` views (`Accessibility::describe_whole`).
-    pub fn accessibility_update(&self, full: bool, asked: &[View]) -> Option<Fragment> {
+    /// and the whole of each of the `asked` windows (`Accessibility::describe_whole`).
+    pub fn accessibility_update(&self, full: bool, asked: &[WindowId]) -> Option<Fragment> {
         let root = self.refresh_accessibility()?;
         let mut tree = self.accessibility_tree.borrow_mut();
         let mut changed = std::mem::take(&mut tree.changed);
@@ -1172,13 +1172,13 @@ impl Document {
         })
     }
 
-    /// Adds what `nodes` lacks of the `asked` views, as they were split last: what went to one
+    /// Adds what `nodes` lacks of the `asked` windows, as they were split last: what went to one
     /// since is added as it is split (`split_into_views`).
     fn add_views(
         &self,
         tree: &AccessibilityTree,
         root: AccessNodeId,
-        asked: &[View],
+        asked: &[WindowId],
         nodes: &mut Vec<(AccessNodeId, Node)>,
     ) {
         let mut roots: HashMap<AccessNodeId, View> = tree.roots.iter().copied().collect();
@@ -1186,7 +1186,7 @@ impl Document {
         let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
         let mut pending: Vec<AccessNodeId> = roots
             .iter()
-            .filter(|(_, view)| asked.contains(view))
+            .filter(|(_, view)| matches!(view, View::Window(window) if asked.contains(window)))
             .map(|(id, _)| *id)
             .collect();
         while let Some(id) = pending.pop() {

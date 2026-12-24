@@ -19,7 +19,6 @@ use be_sdk::{
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
-use beui_core::accessibility::View as Described;
 use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
@@ -513,13 +512,9 @@ impl ModuleRunner {
             if sent.is_some_and(|(held, _)| *held == describe) {
                 continue;
             }
-            let view = match anchored_layer(id.view) {
-                Some(layer) => Some(Described::Layer(layer)),
-                None => self.windows.get(&id).copied().map(Described::Window),
-            };
-            // One with no window yet is all new in the frame that opens it.
-            if let Some(view) = view {
-                self.runner.context().accessibility().describe_whole(view);
+            // One with no window yet is all new in the frame that opens it, as an anchored one is.
+            if let Some(window) = self.windows.get(&id).copied() {
+                self.runner.context().accessibility().describe_whole(window);
             }
         }
     }
@@ -719,9 +714,13 @@ impl ModuleRunner {
         // is shown again.
         self.sent_actions
             .retain(|view, _| regions.iter().any(|region| region.id() == *view));
-        // And its accessibility tree, which it sends whole again.
-        self.sent_nodes
-            .retain(|view, _| regions.iter().any(|region| region.id() == *view));
+        // And its accessibility tree, which it sends whole again. An anchored view is framed by
+        // itself (`anchored_frame`), so it is shown for as long as its owner holds it.
+        let mut sent = std::mem::take(&mut self.sent_nodes);
+        sent.retain(|view, _| {
+            regions.iter().any(|region| region.id() == *view) || self.owner_of(*view).is_some()
+        });
+        self.sent_nodes = sent;
         let context = self.runner.context();
         let version = context.actions().version();
         if version != self.actions_version {

@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use accesskit::ActionRequest;
 use be_lib_stable_hash::HashSet;
-use beui_types::Rect;
+use beui_types::{Rect, WindowId};
 
-use crate::accessibility::{Fragment, View};
+use crate::accessibility::Fragment;
 
 /// A context's accessibility (`Context::accessibility`): the fragments its documents publish
 /// each frame and the actions asked of them.
@@ -18,8 +18,8 @@ pub(crate) struct AccessibilityState {
     pub(crate) known: RefCell<HashSet<u32>>,
     pub(crate) published: RefCell<HashSet<u32>>,
     pub(crate) parts: RefCell<Rc<[(u64, Rect)]>>,
-    /// The views to describe whole this frame (`Accessibility::describe_whole`).
-    pub(crate) asked: RefCell<Vec<View>>,
+    /// The windows to describe whole this frame (`Accessibility::describe_whole`).
+    pub(crate) asked: RefCell<Vec<WindowId>>,
 }
 
 impl AccessibilityState {
