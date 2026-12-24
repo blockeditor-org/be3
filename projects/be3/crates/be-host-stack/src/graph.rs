@@ -1347,10 +1347,8 @@ impl Graph {
             (true, false) => {
                 self.known.insert(block, false);
             }
-            (false, true) => {
-                if self.known.remove(&block) == Some(true) {
-                    self.unknown.push(block);
-                }
+            (false, true) if self.known.remove(&block) == Some(true) => {
+                self.unknown.push(block);
             }
             _ => {}
         }

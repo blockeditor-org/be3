@@ -127,6 +127,9 @@ enum Opening {
     Creation(crate::creations::CreationTarget),
 }
 
+/// The app and editor that show something, and what the editor opens on.
+type Chosen = (Arc<AppManifest>, Uuid, Opening);
+
 impl StackEditors {
     /// The app and editor that show `shown`, and what it opens on (a block, or a dialog an
     /// editor placed), or why none does; none while the stack may yet list its block.
@@ -134,7 +137,7 @@ impl StackEditors {
         &mut self,
         shown: &Shown,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Option<Result<(Arc<AppManifest>, Uuid, Opening), String>> {
+    ) -> Option<Result<Chosen, String>> {
         if let Shown::Block(shown) = shown {
             let block = Uuid::from_bytes(shown.block);
             self.asked.push(block);
@@ -151,7 +154,7 @@ impl StackEditors {
         &mut self,
         shown: &Shown,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Result<(Arc<AppManifest>, Uuid, Opening), String> {
+    ) -> Result<Chosen, String> {
         self.read_templates();
         opening(&self.templates, shown, shell)
     }
@@ -184,7 +187,7 @@ fn opening(
     templates: &crate::creations::Templates,
     shown: &Shown,
     shell: Option<be_host_stack::instance::Shell>,
-) -> Result<(Arc<AppManifest>, Uuid, Opening), String> {
+) -> Result<Chosen, String> {
     let dialog = match shown {
         Shown::Block(shown) => {
             return editor_of(shown, shell)
@@ -643,7 +646,8 @@ impl be_host_stack::instance::Editors for StackEditors {
             .busy()
             .into_iter()
             .chain([(remaking, "an artifact is being made again")])
-            .filter_map(|(busy, reason)| busy.then(|| reason.to_owned()))
+            .filter(|(busy, _)| *busy)
+            .map(|(_, reason)| reason.to_owned())
             .collect()
     }
 
@@ -997,7 +1001,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             return None;
         }
         let manifests = apps.manifests();
-        let types = crate::serving::AppCatalog::of(&manifests);
+        let types = crate::serving::AppCatalog::of(manifests);
         let catalog = be_wasm_stack_api::BlockCatalog {
             generation: 0,
             catalog: be_sdk_api::ops::encode(&types.catalog),

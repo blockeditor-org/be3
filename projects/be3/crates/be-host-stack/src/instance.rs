@@ -1129,7 +1129,7 @@ impl stack::Guest for Stack {
         let editor = self.0.asks.ask(move || {
             let shell = stack.shell();
             let mut editors = stack.0.editors.borrow_mut();
-            editors.editor_of(&shown, after.clone(), shell)
+            editors.editor_of(&shown, after, shell)
         });
         Box::pin(async move { editor.await.unwrap_or_else(|| Err(STOPPED.to_owned())) })
     }
