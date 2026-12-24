@@ -120,8 +120,9 @@ workspace-ui puts them in its editors pane, or floating where the host opens win
 **Child status to the tab** (`program::WindowBody`, `Workspace::hear`): `title` and `icon` onto the
 tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raised` shows the tab and
 gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
-`child-placement.fullscreen`; `rung` flashes the chip; `unresponsive` says "Not responding" and `notice` its words in place of the tab's title
-(the Windows host uses it to say how to get back; Linux sets none); `intrinsic` is the size the
+`child-placement.fullscreen`; `rung` flashes the chip; `unresponsive` shows "Not responding" in place
+of the tab's title, and else `notice` its words (the Windows host uses it to say how to get back;
+Linux sets none); `intrinsic` is the size the
 program picked, which only a dialog's card follows (a new card opens at the listing's `size` until
 the status is first heard, so it never shows or configures its program at a placeholder size first).
 A new window's dock window is declared at the listing's `size` (or a default size when there is
