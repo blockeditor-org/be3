@@ -13,6 +13,8 @@ pub const SERVE: &str = "serve";
 pub struct Server {
     pub address: SocketAddr,
     pub url: String,
+    /// The account `serve` made.
+    pub account: uuid::Uuid,
     /// The browser session `serve` made for the account, which approves sign-ins.
     cookie: String,
     child: Option<Child>,
@@ -36,8 +38,10 @@ impl Server {
         let mut line = String::new();
         let _ = stdout.read_line(&mut line);
         std::thread::spawn(move || std::io::copy(&mut stdout, &mut std::io::stderr()));
-        let (address, cookie) = line.trim().split_once(' ').unwrap_or_default();
-        let Ok(address) = address.parse::<SocketAddr>() else {
+        let mut said = line.split_whitespace();
+        let mut next = || said.next().unwrap_or_default();
+        let (address, account, cookie) = (next(), next(), next());
+        let (Ok(address), Ok(account)) = (address.parse::<SocketAddr>(), account.parse()) else {
             drop(child.stdin.take());
             let status = child.wait().map_err(|error| error.to_string())?;
             return Err(format!(
@@ -47,6 +51,7 @@ impl Server {
         Ok(Self {
             address,
             url: format!("http://{address}"),
+            account,
             cookie: cookie.to_owned(),
             child: Some(child),
         })
@@ -81,22 +86,23 @@ pub fn serve(build_info: &Path, data: &Path) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
-    let (cookie, listener) = runtime
+    let (account, cookie, listener) = runtime
         .block_on(async {
             let store = ServerStore::open(data)?;
             let (profile, _) = store.register(EMAIL, "Ada").await?;
-            store.browser_session(profile.account).await
+            let cookie = store.browser_session(profile.account).await?;
+            Ok((profile.account, cookie))
         })
-        .map_err(|error| format!("could not make the account: {error}"))
-        .and_then(|cookie| {
+        .map_err(|error: be_server::ServerError| format!("could not make the account: {error}"))
+        .and_then(|(account, cookie)| {
             runtime
                 .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-                .map(|listener| (cookie, listener))
+                .map(|listener| (account, cookie, listener))
                 .map_err(|error| error.to_string())
         })?;
     let address = listener.local_addr().map_err(|error| error.to_string())?;
     let mut stdout = std::io::stdout();
-    writeln!(stdout, "{address} {cookie}")
+    writeln!(stdout, "{address} {account} {cookie}")
         .and_then(|()| stdout.flush())
         .map_err(|error| error.to_string())?;
     let (shutdown, stopped) = tokio::sync::oneshot::channel();

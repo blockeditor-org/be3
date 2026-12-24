@@ -1,6 +1,7 @@
 use be_block_client::ExportedEntry;
 use be_block_client::transfer::{SavedBlock, encode};
 use be_block_content::{BlockContent, BlockMetadata};
+use be_block_keys::RecoverySecret;
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_database::{
     Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
@@ -16,10 +17,17 @@ use uuid::Uuid;
 /// The folder `large_and_small` puts everything in.
 pub const FOLDER: &str = "Documents";
 const COLUMNS: usize = 100;
+const CHAT_APP: &str = "be3.chat";
+
+/// Who wrote the messages of the chats: a device shows only those an account it can look up signed.
+pub struct Author {
+    pub account: Uuid,
+    pub secret: RecoverySecret,
+}
 
 /// A block file of a folder holding a small and a large block of each kind people open most:
 /// what a gesture is timed in.
-pub fn large_and_small(items: usize) -> Vec<u8> {
+pub fn large_and_small(items: usize, author: &Author) -> Vec<u8> {
     let mut file = File::default();
     let folder = file.add::<FolderContent>(None, FOLDER, None);
     for (size, [bytes, shapes, rows, messages, children]) in [
@@ -40,7 +48,7 @@ pub fn large_and_small(items: usize) -> Vec<u8> {
         );
         file.add_database(folder, &named("database"), rows);
         let chat = file.add::<ChatContent>(Some(folder), &named("chat"), None);
-        file.0[chat].log = messages_in(file.0[chat].id, messages);
+        file.0[chat].log = messages_in(file.0[chat].id, messages, author);
         let inner = file.add::<FolderContent>(Some(folder), &named("folder"), None);
         for item in 0..children {
             file.add::<FolderContent>(Some(inner), &format!("Item {item}"), None);
@@ -115,9 +123,8 @@ impl File {
     }
 }
 
-/// The log of `chat`, its entries signed by nobody: an import keeps them, shown as such.
-fn messages_in(chat: Uuid, count: usize) -> Vec<ExportedEntry> {
-    let author = Uuid::now_v7();
+/// The log of `chat`, as `author` wrote it.
+fn messages_in(chat: Uuid, count: usize, author: &Author) -> Vec<ExportedEntry> {
     let start = 1_770_000_000_000;
     (0..count)
         .map(|message| {
@@ -129,17 +136,21 @@ fn messages_in(chat: Uuid, count: usize) -> Vec<ExportedEntry> {
                 reply_to: None,
                 attachments: Vec::new(),
             };
+            let id = Uuid::now_v7();
+            let said = be_block_client::Said {
+                salt: Default::default(),
+                bytes: entry.encode(),
+            };
+            let signed = be_block_protocol::log_signed(id, said.hash(CHAT_APP));
+            let signature = author.secret.sign_authored(chat.into_bytes(), &signed);
             ExportedEntry {
                 block: chat,
                 seq: message as u64,
-                id: Uuid::now_v7(),
-                author,
+                id,
+                author: author.account,
                 arrival: time,
-                said: Some(be_block_client::Said {
-                    salt: Default::default(),
-                    bytes: entry.encode(),
-                }),
-                signature: vec![0; 64],
+                said: Some(said),
+                signature,
             }
         })
         .collect()
