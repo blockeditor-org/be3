@@ -381,7 +381,7 @@ impl Graft {
             }
         }
         self.focus = Some(update.focus);
-        self.let_go(detached);
+        self.let_go(detached, &mut touched);
         let settled = self.settle(touched);
         if settled.is_err() {
             // Known only once taken: a graft that went too deep lets go of the whole tree, an
@@ -722,7 +722,7 @@ impl Graft {
     }
 
     /// Lets go of `detached`, which an update cut off from the root, and everything under it.
-    fn let_go(&mut self, mut detached: Vec<NodeId>) {
+    fn let_go(&mut self, mut detached: Vec<NodeId>, touched: &mut Touched) {
         while let Some(id) = detached.pop() {
             if Some(id) == self.root || self.places.contains_key(&id) {
                 continue;
@@ -738,6 +738,7 @@ impl Graft {
             // What names it is sent without it.
             self.changed
                 .extend(self.named_by.get(&id).into_iter().flatten());
+            touched.named.push(id);
             if let Some(local) = self.local.remove(&id) {
                 self.remote.remove(&local);
             }
