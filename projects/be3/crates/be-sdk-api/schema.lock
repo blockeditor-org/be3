@@ -500,6 +500,7 @@ struct ChildStatus
   27 frame
   28 answer
   29 card
+  30 unresponsive
 
 struct Color
   1 red
@@ -1436,6 +1437,7 @@ struct MenuAction
   2 label
   3 radio
   4 pin
+  5 danger
 
 enum MenuEntry
   1 Action
@@ -2680,6 +2682,9 @@ struct WindowResizeBegin
   1 view
   2 edge
 
+struct WindowsEndProgramArgs
+  1 window
+
 struct WindowsOpenProgramsWatchNewArgs
 
 struct WindowsOpenProgramsWatchNextArgs
@@ -2911,3 +2916,4 @@ interface windows
   10 retired super_kept_watch.next
   11 pick
   12 unpick
+  13 end_program

@@ -438,10 +438,22 @@ impl DesktopHost for Win32 {
         if entry.kind != EntryKind::Window {
             return;
         }
-        // Only ever asked: its process may own windows the person did not close (Explorer's, every
-        // Store app's), and one that is busy closes once it answers again.
+        // One that is busy closes once it answers again.
         if let Err(error) = be_host_win32::close_window(entry.handle) {
             eprintln!("be-host: {} did not close: {error}", entry.title);
+        }
+    }
+
+    fn end_program(window: HostWindowId) {
+        let snapshot = snapshot();
+        let Some(entry) = snapshot.entry(entry_id(window)) else {
+            return;
+        };
+        if entry.kind != EntryKind::Window {
+            return;
+        }
+        if let Err(error) = be_host_win32::end_program(entry.handle) {
+            be_host_base::notices::report(format!("{} was not ended: {error}", entry.title));
         }
     }
 

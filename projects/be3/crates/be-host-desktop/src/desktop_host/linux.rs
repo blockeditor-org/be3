@@ -426,6 +426,13 @@ impl DesktopHost for Linux {
         }
     }
 
+    fn end_program(window: HostWindowId) {
+        if let Some(windows) = windows() {
+            windows.end_program(WindowId(window.0));
+            be_host_base::host::wake();
+        }
+    }
+
     fn fullscreen(window: HostWindowId, fullscreen: bool) {
         if let Some(windows) = windows() {
             windows.request_fullscreen(WindowId(window.0), fullscreen);
@@ -496,7 +503,6 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
         maximized: info.maximized,
         fullscreen: info.fullscreen,
         responding: info.responding,
-        close_ends: info.close_ends,
         icon: icon.map(|icon| Picture {
             width: icon.width(),
             height: icon.height(),

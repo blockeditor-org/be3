@@ -19,7 +19,7 @@ use smithay::wayland::compositor::with_states;
 use crate::presentation::{Place, Presented};
 use crate::render::{Gpu, Textures, WindowPicture};
 use crate::server::{Server, Watch};
-use crate::state::{NOTICE_READ, ServerEvent, State, WindowId};
+use crate::state::{ServerEvent, State, WindowId};
 use crate::windows::{Command, Delivered, Launch, WindowInfo, Windows};
 
 /// The desktop's name in `XDG_CURRENT_DESKTOP`, as the login session's entry
@@ -457,13 +457,18 @@ impl Compositor {
         }
     }
 
-    fn force_close(&mut self, id: WindowId) {
-        let pid = self
-            .server
-            .state
-            .client_pid(id)
-            .and_then(rustix::process::Pid::from_raw);
-        if let Some(pid) = pid {
+    /// Disconnects the client of `id`, and kills its process where the compositor launched it and
+    /// no window of the process still responds.
+    fn end_program(&mut self, id: WindowId) {
+        let state = &self.server.state;
+        let pid = state.client_pid(id);
+        let shared = state
+            .windows()
+            .into_iter()
+            .any(|other| state.client_pid(other) == pid && state.responding(other));
+        if let Some(pid) = pid.and_then(rustix::process::Pid::from_raw)
+            && !shared
+        {
             self.end_launched(pid);
         }
         self.server.state.disconnect(id);
@@ -533,7 +538,6 @@ impl Compositor {
                     modal: state.modal(id),
                     fullscreen: self.fullscreen_area(id),
                     responding: state.responding(id),
-                    close_ends: state.close_ends(id).is_some(),
                     icon: state.icon(id),
                     inhibits_shortcuts: state.inhibits_shortcuts(id),
                     pointer: state.held_pointer(id),
@@ -933,13 +937,12 @@ impl Compositor {
                         .configure(id, size.into(), configured.activated);
                 }
                 Command::Close(id) => {
-                    let ends = (self.server.state.close_ends(id))
-                        .is_some_and(|since| now >= since + NOTICE_READ);
-                    if ends {
-                        self.force_close(id);
-                    } else {
-                        self.server.state.close(id, now);
-                        self.server.state.ping(id, now);
+                    self.server.state.close(id);
+                    self.server.state.ping(id, now);
+                }
+                Command::End(id) => {
+                    if !self.server.state.responding(id) {
+                        self.end_program(id);
                     }
                 }
                 Command::Launch(launch) => self.launch(&launch, now),

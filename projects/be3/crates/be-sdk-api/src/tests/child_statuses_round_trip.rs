@@ -51,6 +51,7 @@ fn child_statuses_round_trip() {
             group: None,
             raised: 0,
             rung: 0,
+            unresponsive: false,
             notice: None,
         },
         ChildStatus {
@@ -82,7 +83,8 @@ fn child_statuses_round_trip() {
             group: Some("org.example.Terminal".into()),
             raised: 3,
             rung: 1,
-            notice: Some("Not responding".into()),
+            unresponsive: true,
+            notice: Some("Click to use this window".into()),
         },
     ];
     assert_eq!(

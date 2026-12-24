@@ -86,9 +86,6 @@ pub struct WindowId(pub u64);
 const WHEEL_NOTCH: f64 = 15.0;
 
 pub const PING_TIMEOUT: Duration = Duration::from_secs(3);
-/// How long the notice that closing a window again ends it is up before closing it does: sooner,
-/// nobody read it, as with the second press of a double click.
-pub const NOTICE_READ: Duration = Duration::from_secs(1);
 
 struct Ping {
     client: ClientId,
@@ -235,8 +232,6 @@ pub struct State {
     pub(crate) keyboard_window: Option<WindowId>,
     pings: Vec<Ping>,
     unresponsive: Vec<ClientId>,
-    /// The windows asked to close since their client stopped responding: closing one again ends it.
-    close_ends: Vec<(WindowId, Instant)>,
     disconnected: Vec<ClientId>,
     pub(crate) xwayland: XWaylandState,
     pub(crate) tablet: crate::tablet::Tablet,
@@ -339,7 +334,6 @@ impl State {
             keyboard_window: None,
             pings: Vec::new(),
             unresponsive: Vec::new(),
-            close_ends: Vec::new(),
             disconnected: Vec::new(),
             xwayland,
             tablet: crate::tablet::Tablet::new(handle),
@@ -852,11 +846,7 @@ impl State {
         })
     }
 
-    pub fn close(&mut self, id: WindowId, now: Instant) {
-        if !self.responding(id) && self.close_ends(id).is_none() {
-            self.close_ends.push((id, now));
-            self.events.push(ServerEvent::Changed(id));
-        }
+    pub fn close(&mut self, id: WindowId) {
         if let Some(toplevel) = self.toplevel(id) {
             toplevel.send_close();
         } else if let Some(surface) = self.find(id).and_then(|window| window.window.x11_surface()) {
@@ -906,8 +896,6 @@ impl State {
             .collect();
         self.pings.retain(|ping| live.contains(&ping.client));
         self.unresponsive.retain(|client| live.contains(client));
-        let windows = self.windows();
-        self.close_ends.retain(|(id, _)| windows.contains(id));
         let mut due = None;
         let mut late = Vec::new();
         for ping in &self.pings {
@@ -940,13 +928,6 @@ impl State {
     pub fn responding(&self, id: WindowId) -> bool {
         self.client(id)
             .is_none_or(|client| !self.unresponsive.contains(&client.id()))
-    }
-
-    /// Since when its notice says that closing `id` again ends it: it was asked to close then,
-    /// and has not responded since before.
-    pub fn close_ends(&self, id: WindowId) -> Option<Instant> {
-        let (_, since) = self.close_ends.iter().find(|(held, _)| *held == id)?;
-        Some(*since)
     }
 
     pub fn client_pid(&self, id: WindowId) -> Option<i32> {
@@ -1586,8 +1567,6 @@ impl XdgShellHandler for State {
             self.pings.retain(|ping| ping.client != client);
             if let Some(index) = self.unresponsive.iter().position(|held| *held == client) {
                 self.unresponsive.remove(index);
-                let answered = self.client_windows(&client);
-                self.close_ends.retain(|(id, _)| !answered.contains(id));
                 self.changed_client(&client);
             }
         }
