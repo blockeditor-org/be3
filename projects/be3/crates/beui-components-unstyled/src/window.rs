@@ -17,7 +17,7 @@ use beui_view::types::window::{
 use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 use beui_view::window::{
     WindowHandle, clear_window, forget_window, opens_windows, placed_windows, provide_window,
-    use_window, window_origin,
+    use_window, window_origin, window_pixels_per_point,
 };
 
 use crate::layer_policy::LayerPolicy;
@@ -126,7 +126,8 @@ pub fn Window(
         (true, Some(reported)) => reported,
         _ => size.get(),
     });
-    let scaled = create_signal(None::<f32>);
+    // A window opened again under the id it had is reported nothing it was told before.
+    let scaled = create_signal(window_pixels_per_point(id));
     let pixels_per_point = create_memo(move || match hosted.get() {
         true => scaled.get(),
         false => outer.and_then(|outer| outer.pixels_per_point.get()),

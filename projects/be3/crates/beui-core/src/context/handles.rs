@@ -663,6 +663,24 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.placement(window)
     }
 
+    /// Says `window` opens at `size` and `pixels_per_point`, before its platform reports them: it
+    /// is laid out so from its first frame, and a report that repeats them changes nothing.
+    pub fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
+        self.context
+            .inner
+            .windows
+            .expect(window, size, pixels_per_point);
+    }
+
+    pub(crate) fn forget(&self, window: WindowId) {
+        self.context.inner.windows.forget(window);
+    }
+
+    /// The pixels per point `window` is laid out at, where they are known to be its own.
+    pub fn pixels_per_point(&self, window: WindowId) -> Option<f32> {
+        self.context.inner.windows.known_scale(window)
+    }
+
     /// Where `window` lies on the screen, as it last reported.
     pub fn origin(&self, window: WindowId) -> Option<Pos2> {
         self.context.inner.windows.origin(window)

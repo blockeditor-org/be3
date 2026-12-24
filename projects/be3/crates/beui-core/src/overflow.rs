@@ -146,7 +146,7 @@ impl Document {
 
     pub(crate) fn outlined_extent(&self, rects: &Rects, id: NodeId) -> Option<Rect> {
         let mut extent = rects.get(&id)?;
-        let grid = self.pixel_grid();
+        let grid = self.pixel_grid_in(self.window_of(id));
         let mut pending = vec![id];
         let mut visited = 0;
         while let Some(node) = pending.pop() {

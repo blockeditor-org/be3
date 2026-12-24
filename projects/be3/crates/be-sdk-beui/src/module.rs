@@ -318,12 +318,18 @@ fn ViewWindow(
             beui::native::try_with_document(|document| document.forget_window(window));
         }
     });
-    let initial = requested.with_untracked(|requested| {
-        requested
-            .iter()
-            .find(|view| view.id == id)
-            .map_or(beui::Vec2::ZERO, |view| view.size)
+    let opened = requested.with_untracked(|requested| {
+        let opened = requested.iter().find(|view| view.id == id);
+        opened.map(|view| (view.size, view.pixels_per_point()))
     });
+    if let Some((size, scale)) = opened {
+        beui::native::try_with_document(|document| {
+            if let Some(context) = document.context() {
+                context.windows().expect(window, size, scale);
+            }
+        });
+    }
+    let initial = opened.map_or(beui::Vec2::ZERO, |(size, _)| size);
     let size = create_memo(move || {
         requested.with(|requested| {
             requested

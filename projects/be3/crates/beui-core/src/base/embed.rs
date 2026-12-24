@@ -12,7 +12,7 @@ use beui_types::NodeId;
 use beui_types::{Rect, Vec2};
 
 /// Where an embed was laid out, in window coordinates, and the clip around it. `raster` is
-/// its window's raster over the document's scale (1 unless the host draws the window
+/// its window's raster over the scale the window is laid out at (1 unless the host draws the window
 /// finer or coarser), announced again when a `WindowReport::Rastered` changes it, so the
 /// host can draw the embed as sharp as the window.
 #[derive(Clone, Copy, Debug, PartialEq)]

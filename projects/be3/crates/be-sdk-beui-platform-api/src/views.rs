@@ -30,6 +30,11 @@ impl View {
         }
     }
 
+    /// The pixels per point it is laid out at.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.scale_factor / self.ratio
+    }
+
     pub fn chrome_drawn(&self) -> bool {
         self.spec.chrome == be_sdk::FrameChrome::Drawn
     }

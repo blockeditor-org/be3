@@ -444,7 +444,7 @@ impl Painter {
     }
 
     pub fn pixel_grid(&self) -> PixelGrid {
-        PixelGrid::new(self.context.pixels_per_point())
+        PixelGrid::new(self.state.pixels_per_point)
     }
 
     pub fn with_clip_rect(&self, clip: Rect) -> Self {
