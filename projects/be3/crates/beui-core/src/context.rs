@@ -344,6 +344,7 @@ impl Context {
             }
         }
         let accessibility = std::mem::take(&mut *self.inner.accessibility.fragments.borrow_mut());
+        self.inner.accessibility.asked.borrow_mut().clear();
         let dump = match &mut *self.inner.accessibility.kept.borrow_mut() {
             Some(kept) => {
                 let window = self.inner.windows.window.borrow();

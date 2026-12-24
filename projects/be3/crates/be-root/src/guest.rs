@@ -311,7 +311,7 @@ struct Root {
 /// What the root's host holds of one of its windows.
 #[derive(Default)]
 struct SentOfWindow {
-    /// Its accessibility tree, while its host asks for it (`asked-of-window.accessibility`).
+    /// Its accessibility tree (`asked-of-window.accessibility`).
     tree: be_sdk_api::SentTree,
     /// Its input method area (`asked-of-window.ime`).
     ime: Option<be_wasm_root_api::ImeShown>,
@@ -3023,9 +3023,11 @@ impl frames::exports::Guest for Root {
                     // Its accessibility tree: its own surfaces' and its apps' screens', in the
                     // order its layers are drawn.
                     let tree = embedding.describe(shown.window, shown.area().size());
-                    let described =
-                        be_sdk_api::accessibility::Description::from(sent.tree.describe(tree));
-                    let accessibility = Some(be_wasm_ops::encode(&described));
+                    let accessibility = sent.tree.describe(tree).map(|described| {
+                        be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(
+                            described,
+                        ))
+                    });
                     // Its input method area only when it changed, as the layer list.
                     let ime = match &ime {
                         Some(area) => be_wasm_root_api::ImeShown::At(

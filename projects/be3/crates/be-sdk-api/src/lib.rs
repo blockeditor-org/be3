@@ -752,7 +752,7 @@ pub mod types {
         pub scrims: Vec<Scrim>,
         pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<PressClaim>,
-        /// Only while the host asks the app to `describe`.
+        /// What changed of its accessibility tree since its last report: none when nothing did.
         pub description: Option<Description>,
         /// Set on the report of a screen the app opened for a view it
         /// anchored: how that view hangs, which every report of it repeats.
@@ -2449,11 +2449,11 @@ pub mod accessibility {
         pub focus: NodeId,
     }
 
-    /// What a screen describes to assistive technology.
+    /// What changed of what a screen describes to assistive technology.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Description {
-        pub tree: Option<TreeUpdate>,
+        pub tree: TreeUpdate,
         /// Nodes of `tree` sent without what the host already holds of them from earlier
         /// descriptions: a node that changed sends its long list of children only when the
         /// list did, and a long value (a text's) as its edit (`Graft::update`).
@@ -5553,9 +5553,9 @@ impl ViewState {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Description {
-    pub tree: Option<accesskit::TreeUpdate>,
+    pub tree: accesskit::TreeUpdate,
     /// What nodes of `tree` leave out, which the host holds (`accessibility::Description::kept`).
     pub kept: Vec<accessibility::KeptNode>,
 }
@@ -5572,6 +5572,7 @@ pub struct SentTree {
     /// The node that last listed each node as a child.
     parents: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::NodeId>,
     root: Option<accesskit::NodeId>,
+    focus: Option<accesskit::NodeId>,
     /// How many nodes were looked at to see what an update cut off.
     #[cfg(test)]
     looked_at: usize,
@@ -5582,14 +5583,15 @@ impl SentTree {
     const LONG_VALUE: usize = 256;
 
     /// `tree`, an update of the tree (AccessKit's, of what changed, or all of it), less what
-    /// the host holds.
-    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Description {
+    /// the host holds: none when it holds all of it.
+    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Option<Description> {
+        let mut changed = self.focus.replace(tree.focus) != Some(tree.focus);
         // Nodes that may be cut off from the root, each with the parent it has if it is.
         let mut cut_off = Vec::new();
-        if let Some(described) = &tree.tree
-            && let Some(root) = self.root.replace(described.root)
-        {
-            cut_off.push((root, None));
+        if let Some(described) = &tree.tree {
+            let before = self.root.replace(described.root);
+            changed |= before != Some(described.root);
+            cut_off.extend(before.map(|root| (root, None)));
         }
         let mut kept = Vec::new();
         for (id, node) in std::mem::take(&mut tree.nodes) {
@@ -5634,10 +5636,7 @@ impl SentTree {
                 cut_off.extend(node.children().iter().map(|child| (*child, Some(id))));
             }
         }
-        Description {
-            tree: Some(tree),
-            kept,
-        }
+        (changed || !tree.nodes.is_empty()).then_some(Description { tree, kept })
     }
 
     /// `node`, which changed since the host was sent `held`, less what the host holds of it.

@@ -372,7 +372,8 @@ impl Document {
         self.requests.send_file_dialogs(ctx);
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
             let full = !ctx.accessibility().known(self.accessibility_id);
-            if let Some(fragment) = self.accessibility_update(full) {
+            let asked = ctx.accessibility().asked();
+            if let Some(fragment) = self.accessibility_update(full, &asked) {
                 ctx.accessibility().publish(self.accessibility_id, fragment);
             }
         });

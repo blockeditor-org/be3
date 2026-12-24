@@ -293,10 +293,9 @@ beui-dock-host's (projects/be3/guides/beui/docking.md).
 
 ## Accessibility
 
-While a screen reader or a driver (projects/be3/guides/running/drive.md) is attached, the
-host calls the app's `describe(true)`, and each composited view's
-`FrameReport` carries an incremental AccessKit tree in the view's points and
-the editor's own node ids. be-sdk-beui-platform fills it from the document's
+Each composited view's `FrameReport` carries what changed of its AccessKit tree
+(`description`, none when nothing did), in the view's points and the editor's own
+node ids, whether or not anything reads it. be-sdk-beui-platform fills it from the document's
 tree, so a beui editor needs only the labels and `@test_id`s it already has;
 another framework fills `Frame::description` itself. The host renumbers the
 nodes into its own tree, shows each view as a pane named after the app with its
@@ -317,8 +316,9 @@ is left out, and a node that changed leaves out what stayed, listed in
 value (a text area's) as its edit (`ValueSplice`). `Graft::update` puts them
 back from the node it holds (`KeptNode::restore`), and refuses a kept node it
 does not hold. A view starts a new `SentTree` whenever its `describe` number
-changes, which be-sdk changes when the view's screen changes or describing
-starts again, since the host then holds none of its tree; be-sdk's
+changes, which be-sdk changes when the view's screen changes, since the host then
+holds none of its tree: the document gathers that view's nodes whole and of the others
+only what changed (`Context::accessibility().describe_whole`). be-sdk's
 `merge_tree` carries `kept` through the frames between two reports. be-root's
 `frame-done.accessibility` is such a description too.
 

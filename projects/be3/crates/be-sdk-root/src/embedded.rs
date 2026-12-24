@@ -3050,19 +3050,15 @@ impl State {
                     if report.anchored.is_none() && report.backdrop.is_some() {
                         self.last_backdrop.clone_from(&report.backdrop);
                     }
-                    if let Some((tree, kept)) =
-                        report.description.as_ref().and_then(|description| {
-                            let tree = description.tree.clone()?;
-                            let kept = description.kept.clone();
-                            Some((be_sdk_api::accesskit::TreeUpdate::from(tree), kept))
-                        })
-                    {
+                    if let Some(description) = &report.description {
+                        let tree =
+                            be_sdk_api::accesskit::TreeUpdate::from(description.tree.clone());
                         // A tree AccessKit would reject stops the app: the rest of the window's tree is left as it was.
                         let graft = self
                             .described
                             .entry(report.screen)
                             .or_insert_with(|| Graft::new(next_document()));
-                        if let Err(invalid) = graft.update(tree, &kept) {
+                        if let Err(invalid) = graft.update(tree, &description.kept) {
                             self.fail(format!(
                                 "it described its screen in an accessibility tree that is not one: {invalid}"
                             ));

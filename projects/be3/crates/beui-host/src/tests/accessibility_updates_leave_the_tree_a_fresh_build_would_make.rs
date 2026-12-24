@@ -135,7 +135,7 @@ fn assert_matches_fresh(harness: &Harness, mirror: &Mirror, step: &str) {
         .accessibility_tree
         .replace(AccessibilityTree::default());
     let fresh = document
-        .accessibility_update(true)
+        .accessibility_update(true, &[])
         .expect("the document has an accessibility tree");
     document.accessibility_tree.replace(kept);
 
@@ -149,7 +149,7 @@ fn assert_matches_fresh(harness: &Harness, mirror: &Mirror, step: &str) {
 
     let fresh: HashMap<AccessNodeId, AccessNode> = fresh.nodes.into_iter().collect();
     let full: HashMap<AccessNodeId, AccessNode> = document
-        .accessibility_update(true)
+        .accessibility_update(true, &[])
         .expect("the document has an accessibility tree")
         .nodes
         .into_iter()

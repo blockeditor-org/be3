@@ -1,4 +1,3 @@
-use std::cell::Ref;
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -17,7 +16,6 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
-use beui_core::program::accessibility_dump::AccessibilityDump;
 use beui_core::program::{Program, next_batch};
 use beui_types::ClipItem;
 use beui_types::Color32;
@@ -288,10 +286,6 @@ impl Runner {
         self.output.take()
     }
 
-    pub fn keep_accessibility(&mut self) {
-        self.context.accessibility().keep(true);
-    }
-
     /// The platform's adapter asks for the tree, as a program starts to read it: the next frame
     /// answers with all of it, and each after with what changed, until
     /// `accessibility_deactivated`. An adapter takes no changes to a tree it has yet to be given.
@@ -309,17 +303,8 @@ impl Runner {
         self.context.accessibility().action(request);
     }
 
-    pub fn accessibility(&self) -> Option<Ref<'_, AccessibilityDump>> {
-        self.context.accessibility().kept()
-    }
-
     pub fn output(&self) -> Option<&FrameOutput> {
         self.output.as_ref()
-    }
-
-    pub fn accessibility_text(&self) -> Option<String> {
-        self.accessibility()
-            .map(|dump| dump.rendered().text().to_owned())
     }
 
     /// For a window closed from outside: asks the program's `close_requested`, and
@@ -1081,10 +1066,6 @@ impl App for Runner {
 
     fn refresh_interval(&self) -> Option<Duration> {
         self.context.pacing().refresh_interval()
-    }
-
-    fn accessibility_text(&self) -> Option<String> {
-        Runner::accessibility_text(self)
     }
 
     fn exit(&mut self) {
