@@ -54,14 +54,14 @@ struct Asked {
 /// The walls and regions of every display's hidden bands, sent to the host as one, in the
 /// desktop's points where a band's are its document's.
 #[derive(Clone, Copy)]
-pub(super) struct HiddenEdges {
+struct HiddenEdges {
     around: Signal<Around>,
     input: Signal<Option<ScreenInputState>>,
     asked: Signal<BTreeMap<u32, Asked>>,
 }
 
 impl HiddenEdges {
-    pub(super) fn new(
+    fn new(
         around: Signal<Around>,
         input: Signal<Option<ScreenInputState>>,
         on_watch: Callback<WatchedScreen>,
@@ -116,6 +116,15 @@ impl HiddenEdges {
         create_memo(move || input.with(Option::is_some))
     }
 
+    /// The screen of the display numbered `display`, in the document.
+    fn screen(&self, display: u32) -> Option<Rect> {
+        self.around.with(|around| {
+            let mut displays = around.displays.iter();
+            let shown = displays.find(|shown| shown.display == display)?;
+            Some(shown.screen)
+        })
+    }
+
     fn ask(&self, id: u32, asked: Option<Asked>) {
         if !self.asked.is_alive()
             || self
@@ -135,10 +144,16 @@ impl HiddenEdges {
     }
 }
 
-/// Lets `layout`'s bands hide where the host says what happens at the edges of `display`, and
+/// Lets `layout`'s bands hide where the host says what happens at the edges of the displays, and
 /// brings out each hidden one.
 #[component]
-pub(super) fn HiddenBands(edges: HiddenEdges, layout: DockHostLayout, display: u32) -> NodeId {
+pub(super) fn HiddenBands(
+    around: Signal<Around>,
+    input: Signal<Option<ScreenInputState>>,
+    layout: DockHostLayout,
+    on_watch: Callback<WatchedScreen>,
+) -> NodeId {
+    let edges = HiddenEdges::new(around, input, on_watch);
     let heard = edges.heard();
     create_effect(move || {
         if heard.get() {
@@ -149,12 +164,12 @@ pub(super) fn HiddenBands(edges: HiddenEdges, layout: DockHostLayout, display: u
         layout
             .hidden_bands()
             .into_iter()
-            .map(|band| band.edge)
+            .map(|band| (band.display, band.edge))
             .collect::<Vec<_>>()
     });
     view! {
         <Layers>
-            <ForEach value={hidden}>|edge: DockEdge|
+            <ForEach value={hidden}>|(display, edge): (u32, DockEdge)|
                 <HiddenBandEdge edges layout display edge />
             </ForEach>
         </Layers>
@@ -162,11 +177,11 @@ pub(super) fn HiddenBands(edges: HiddenEdges, layout: DockHostLayout, display: u
 }
 
 /// Where a band is, and whether it is held out or covers a full screen window.
-fn band_of(layout: DockHostLayout, edge: DockEdge) -> Option<HiddenBand> {
+fn band_of(layout: DockHostLayout, display: u32, edge: DockEdge) -> Option<HiddenBand> {
     layout
         .hidden_bands()
         .into_iter()
-        .find(|band| band.edge == edge)
+        .find(|band| (band.display, band.edge) == (display, edge))
 }
 
 /// The id of the wall along `edge` of `display`; its regions are the two after twice it.
@@ -238,9 +253,8 @@ fn HiddenBandEdge(
     edge: DockEdge,
 ) -> NodeId {
     let id = edge_id(display, edge);
-    let band = create_memo(move || band_of(layout, edge));
-    let around = edges.around;
-    let screen = create_memo(move || around.with(|around| around.displays.get(&display).copied()));
+    let band = create_memo(move || band_of(layout, display, edge));
+    let screen = create_memo(move || edges.screen(display));
     let heard = create_memo(move || {
         let corner = edges.corner();
         edges.input.with(|input| {
@@ -320,7 +334,7 @@ fn HiddenBandEdge(
             held.ticked = None;
         }
         motion.set(held);
-        layout.reveal(edge, held.amount);
+        layout.reveal(display, edge, held.amount);
         if closing.get_untracked() && (is_open || held.amount == 0.0) {
             closing.set(false);
         }
@@ -514,7 +528,7 @@ fn HiddenBandEdge(
     });
     on_cleanup(move || {
         edges.ask(id, None);
-        layout.reveal(edge, 0.0);
+        layout.reveal(display, edge, 0.0);
     });
     view! {
         <Frame />

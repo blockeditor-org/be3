@@ -1,4 +1,4 @@
-use be_sdk_api::{AppIdentity, Hello, SurfaceSupport, ViewId};
+use be_sdk_api::{AppIdentity, Hello, SurfaceSupport};
 use be_sdk_app_host::session::Session;
 
 use super::*;
@@ -38,11 +38,7 @@ fn an_app_slow_to_draw_is_told_only_the_latest_of_a_dock() {
     run.session.connect(&hello, run.preferences());
     let mut updates = DockUpdates::default();
     let step = |updates: &mut DockUpdates, editor| {
-        let released = be_sdk_api::DockHostedView {
-            view: ViewId::MAIN,
-            hosted: None,
-        };
-        updates.queue(EditorInstanceId(editor), DockUpdate::Hosted(released));
+        updates.queue(EditorInstanceId(editor), DockUpdate::Hosted(None));
     };
     step(&mut updates, 1);
     assert_eq!(told(&mut updates, &mut run), 1, "the first at once");

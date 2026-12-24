@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn dock_bar_requests_round_trip_and_reach_the_root_through_their_owner() {
-    let view = ViewRef {
-        instance: EditorInstanceId(1),
-        view: ViewId::MAIN,
-    };
+    let instance = EditorInstanceId(1);
     let requests = [
         DockRequest::PlaceBar(DockBarPlace {
             bar: DockTabPath::own(7),
@@ -37,8 +34,8 @@ fn dock_bar_requests_round_trip_and_reach_the_root_through_their_owner() {
         docks: requests
             .iter()
             .map(|request| {
-                DockMessage::Request(DockViewRequest {
-                    view,
+                DockMessage::Request(DockInstanceRequest {
+                    instance,
                     request: request.clone(),
                 })
             })

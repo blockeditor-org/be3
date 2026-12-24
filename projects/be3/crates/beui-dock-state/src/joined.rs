@@ -428,6 +428,8 @@ impl DockState {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(|pane| map.pane(pane)),
+                    home: None,
+                    display: None,
                     slot: bar.slot,
                 })
             })

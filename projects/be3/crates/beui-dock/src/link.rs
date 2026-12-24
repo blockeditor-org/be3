@@ -57,7 +57,8 @@ impl DockDeclaration {
 /// `owner` is `None` for a dock bar: the root gives it to the hosting tab. `kind` is what the root
 /// places bars by: the declaring dock's `key()` in-process, `{block type}/{key}` across apps, so the
 /// same bar of every instance of an editor shares one placement. `placement` and `pane`
-/// (`DockState::place_bar_on`) are where it starts.
+/// (`DockState::place_bar_on`) are where it starts, and `display` a dock bar's home
+/// (`DockState::bar_display`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaredBar {
     pub tab: TabId,
@@ -66,6 +67,7 @@ pub struct DockDeclaredBar {
     pub owner: Option<TabId>,
     pub placement: DockBarPlacement,
     pub pane: Option<TabId>,
+    pub display: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,10 +128,10 @@ pub struct DockHosted {
     pub fullscreen: Option<TabId>,
     pub mode: DockMode,
     pub covers: Vec<(TabId, Rect)>,
-    /// What the dock's own docked bars leave of it, from the corner of the display it is on: for
-    /// the dock hosted itself, not one joined to a tab of it.
-    pub area: Option<Rect>,
-    /// Where the floating window of each tab in one is, for the dock hosted itself as `area` is:
+    /// The displays it is on, the first first: for the dock hosted itself, not one joined to a tab
+    /// of it.
+    pub areas: Vec<DockHostedArea>,
+    /// Where the floating window of each tab in one is, for the dock hosted itself as `areas` are:
     /// a joined one hears nothing of the moves of the window it is in.
     pub windows: Vec<(TabId, DockWindowPlace)>,
     /// The display the pointer is on, over whatever is shown there, for the dock hosted itself.
@@ -137,6 +139,26 @@ pub struct DockHosted {
     /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
     /// and how many calls there were.
     pub called: Option<(TabId, u64)>,
+}
+
+/// A display a dock is on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockHostedArea {
+    /// The display's number, by which a window's place names it.
+    pub display: u32,
+    /// What the host knows the display by, whatever its number is by then: empty where it has none.
+    pub name: String,
+    /// What the dock's own docked bars leave of it, from its corner.
+    pub rect: Rect,
+}
+
+impl DockHosted {
+    /// The display the dock's own bar `bar` is on; `None` while it is on none there.
+    pub fn bar_display(&self, bar: TabId) -> Option<u32> {
+        let names: Vec<String> = self.areas.iter().map(|area| area.name.clone()).collect();
+        let at = self.state.bar_display(bar, &names)?;
+        Some(self.areas.get(at)?.display)
+    }
 }
 
 /// Where a floating window of a dock is, or is to go. Displays count from 0 in the order the host
@@ -599,7 +621,7 @@ impl Registry {
                     .iter()
                     .filter_map(|(tab, rect)| Some((inner(*tab)?, *rect)))
                     .collect(),
-                area: None,
+                areas: Vec::new(),
                 windows: Vec::new(),
                 pointed: None,
                 called: above

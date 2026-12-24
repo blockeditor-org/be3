@@ -24,8 +24,8 @@ fn a_restored_bar_withdrawn_before_it_lands_does_not_stop_saving() {
     let mut only_stage = hosted(stage, bar, moved, false, 1);
     let mut with_side = hosted(stage, bar, moved, true, 1);
     for update in [&mut only_stage, &mut with_side] {
-        if let DockUpdate::Hosted(view) = update {
-            view.hosted.as_mut().unwrap().layout.bars.clear();
+        if let DockUpdate::Hosted(Some(hosted)) = update {
+            hosted.layout.bars.clear();
         }
     }
     test.receive_dock_updates(vec![only_stage]);

@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_api::{DockClosedTab, DockTabPath, DockUpdate};
+use be_sdk_api::{DockTabPath, DockUpdate};
 
 #[test]
 fn a_docked_editor_follows_the_roots_focus_and_closes_what_it_closes() {
@@ -19,10 +19,7 @@ fn a_docked_editor_follows_the_roots_focus_and_closes_what_it_closes() {
 
     session
         .host()
-        .receive_dock_updates(vec![DockUpdate::Close(DockClosedTab {
-            view: ViewId::MAIN,
-            tab: DockTabPath::own(2),
-        })]);
+        .receive_dock_updates(vec![DockUpdate::Close(DockTabPath::own(2))]);
     show_docked(&mut session, &[(View::MAIN, 0)], true);
 
     assert!(CLOSED.with(std::cell::Cell::get));

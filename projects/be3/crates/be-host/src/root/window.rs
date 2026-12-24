@@ -515,6 +515,7 @@ impl Surfaces {
             .into_iter()
             .map(|display| be_wasm_root_api::Display {
                 placement: Displays::placement_of(&display.id).0,
+                id: display.id,
                 x: display.position.x,
                 y: display.position.y,
                 size: be_wasm_root_api::WindowSize {

@@ -575,6 +575,10 @@ enum DockAlign
   2 Center
   3 End
 
+struct DockBand
+  1 display
+  2 edge
+
 struct DockBar
   1 tab
   2 key
@@ -584,6 +588,7 @@ struct DockBar
   6 size
   7 pane
   8 open
+  9 display
 
 struct DockBarEdge
   1 edge
@@ -633,10 +638,6 @@ struct DockChildRequest
   2 owner
   3 request
 
-struct DockClosedTab
-  1 view
-  2 tab
-
 struct DockCompact
   1 stage
   2 shown
@@ -655,8 +656,9 @@ struct DockDeclaration
   4 bars
 
 struct DockDeclare
-  1 view
+  1 retired view
   2 declaration
+  3 instance
 
 struct DockDeclaredChild
   1 child
@@ -715,14 +717,20 @@ struct DockHosted
   7 mode
   8 covers
   9 restored
-  10 area
+  10 retired area
   11 windows
   12 called
   13 pointed
+  14 areas
 
-struct DockHostedView
-  1 view
-  2 hosted
+struct DockHostedArea
+  1 display
+  2 name
+  3 rect
+
+struct DockInstanceRequest
+  1 instance
+  2 request
 
 struct DockItem
   1 depth
@@ -794,6 +802,8 @@ struct DockPlacedBar
   3 placement
   4 hidden
   5 pane
+  6 home
+  7 display
 
 struct DockPlacedWindow
   1 tab
@@ -856,10 +866,6 @@ enum DockUpdate
   2 Close
   3 Child
   4 ChildRequest
-
-struct DockViewRequest
-  1 view
-  2 request
 
 struct DockWindow
   1 key
