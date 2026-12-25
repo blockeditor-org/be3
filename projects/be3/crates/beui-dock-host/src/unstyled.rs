@@ -1723,13 +1723,19 @@ fn body_edges(state: &DockState, leaf: LeafId) -> DockSides {
     let titled = matches!(tree, Tree::Surface(surface) if state.window_rect(surface).is_some())
         && leaves.len() > 1;
     let beside = state.is_vertical(leaf);
-    let bare = state.is_bare(leaf);
+    let bare = state.is_bare(leaf) || barless(state, leaf);
     DockSides {
         left: around.left && at.min.x <= 0.0 && (bare || !beside),
         top: around.top && at.min.y <= 0.0 && (bare || beside) && !titled,
         right: around.right && at.max.x >= SIDE,
         bottom: around.bottom && at.max.y >= SIDE,
     }
+}
+
+/// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
+fn barless(state: &DockState, leaf: LeafId) -> bool {
+    let mut held = (state.entries(leaf).into_iter()).flat_map(|entry| state.standing_tabs(entry));
+    held.next().is_none() && state.hides_empty_bar(leaf)
 }
 
 fn vacant_leaf(state: &DockState) -> LeafId {
@@ -2884,18 +2890,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
         .unwrap_or_else(|| state.with_untracked(DockState::main));
     let nested = matches!(tree, Tree::Group(_));
     let floating = !nested && state.with_untracked(|state| state.window_rect(surface).is_some());
-    let contents = create_memo(move || {
-        state.with(|state| {
-            state
-                .entries(leaf)
-                .into_iter()
-                .flat_map(|entry| state.standing_tabs(entry))
-                .collect::<Vec<_>>()
-        })
-    });
-    let vacant = create_memo(move || contents.with(Vec::is_empty));
-    let bar_shown =
-        create_memo(move || !(vacant.get() && state.with(|state| state.hides_empty_bar(leaf))));
+    let bar_shown = create_memo(move || state.with(|state| !barless(state, leaf)));
     let sidebar_width = dock.sidebar_width(Some(leaf));
     let icons_only = dock.icons_only(Some(leaf));
     let close = Callback::new(move |()| dock.close_leaf(leaf));
