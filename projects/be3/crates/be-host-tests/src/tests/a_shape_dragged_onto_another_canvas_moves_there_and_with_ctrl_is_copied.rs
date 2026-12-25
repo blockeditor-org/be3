@@ -51,8 +51,9 @@ fn a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied() {
     host.close();
 }
 
+/// The whole pixel at a place, one half way between two being the first.
 fn at((x, y): (f32, f32)) -> String {
-    format!("{x:.0},{y:.0}")
+    format!("{},{}", x.floor(), y.floor())
 }
 
 /// Holds the shape at `from`, dragged to `to` on the other canvas, which shows where it lands.

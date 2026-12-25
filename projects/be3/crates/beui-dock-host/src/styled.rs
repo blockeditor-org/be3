@@ -71,7 +71,7 @@ const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Custom(9.0);
-const WINDOW_CORNER: Size = Size::Custom(9.0);
+const WINDOW_CORNER: f32 = 9.0;
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
 const ACCENT_LINE: Size = Size::Custom(2.0);
 const TAB_HEIGHT: Size = Size::Toolbar;
@@ -1066,13 +1066,9 @@ fn DockClose(
 fn DockCorner(shown: Prop<bool>, corners: CornerSet) -> DynamicSegment<ListItem> {
     view! {
         <Show value={shown}>
-            <Pane
-                material=Material::Clear
-                width=WINDOW_CORNER
-                height=WINDOW_CORNER
-                radius=WINDOW_RADIUS
-                corners
-            />
+            <ListItem length=WINDOW_CORNER>
+                <Pane material=Material::Clear radius=WINDOW_RADIUS corners />
+            </ListItem>
         </Show>
     }
 }

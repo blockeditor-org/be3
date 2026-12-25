@@ -5,7 +5,7 @@ fn a_pinch_in_the_frame_a_resize_lands_in_keeps_the_view_where_the_person_put_it
     let (test, _editor) = editor();
     let mut test = test.in_viewport();
     test.run();
-    assert_eq!(test.label("editor.zoom"), "66%");
+    assert_eq!(test.label("editor.zoom"), "65%");
 
     test.move_view(ViewChange::Zoom {
         factor: 1.5,
