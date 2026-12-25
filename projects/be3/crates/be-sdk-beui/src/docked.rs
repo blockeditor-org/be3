@@ -258,16 +258,20 @@ impl DockedTabs {
 
     /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
     /// one gives it where it has that room, known from the frame that declares the bar. A bar given
-    /// less is laid out in what it has (`BarPanel`), so its layout does not say.
+    /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
+    /// that shows its dock itself and only lends its bars is measured once it is asked for.
     pub(crate) fn measure_bars(
         &self,
         document: &mut beui::native::Document,
         context: &beui::native::Context,
     ) {
         let link = self.link.borrow().clone();
-        if let Some(link) = link.filter(|link| link.docked) {
+        if let Some(link) = link {
             let bodies = link.bar_bodies.handle();
             for tab in link.bars() {
+                if !link.docked && !link.panels.borrow().contains_key(&tab) {
+                    continue;
+                }
                 let measured = beui::native::with_reactive_scope(document, || {
                     link.panel(tab, None)?;
                     link.panels.borrow().get(&tab)?.bar
