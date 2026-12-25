@@ -18,4 +18,4 @@ function opensFor(h, d, q, dt) {
 function openDoor() { if (!atDoor || bench) return false; atDoor.d.held = 4.5; { const { d, k } = atDoor, o = k.at ?? d.w / 2 + .28; pokeAt(d.x + Math.cos(d.a) * o, d.y + 1.14, d.z - Math.sin(d.a) * o); } sound.tone(740, .07, .1); sound.tone(990, .1, .1, .09); return true; }
 /** The reader beside a locked door: a dark plate with a lamp. */
 function reader(d, put) { const k = d.lk, s = Math.sin(d.a), c = Math.cos(d.a), o = k.at ?? d.w / 2 + .28, n = -k.side * (k.off ?? .075), x = d.x + c * o + s * n, z = d.z - s * o + c * n, on = d.open > .05; put(x, d.y + 1.02, z, d.a, .13, .24, .04, 0x23282e, 11, d.room); const m = -k.side * .024; put(x + s * m, d.y + 1.17, z + c * m, d.a, .07, .05, .012, on ? 0x5fe08a : k.own ? 0x5fe08a : 0xff4a3a, 14, d.room); }
-const DOORS = 1600; // most door leaves and lamps drawn at once
+const DOORS = 2400; // most door leaves and lamps drawn at once
