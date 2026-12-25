@@ -549,8 +549,8 @@ struct Unanswered {
     epoch: u64,
     reply: Reply<Result<Publication, String>>,
     publishing: Arc<Publishing>,
-    /// The block's metadata as this device knew it when it asked.
-    described: Option<Vec<u8>>,
+    /// What the block was defined as when it asked (`defined`).
+    defined: Option<be_block_content::Entries>,
 }
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
@@ -1505,10 +1505,10 @@ struct Open {
     held: Option<Io>,
     /// Why its last publish failed, if it did: what a host stuck owing a seal names.
     publish_error: Option<String>,
-    /// The block's metadata when the server was asked for what it refused last
-    /// (`PublishOutcome::Refused`), until it takes something: with another it may take that too
-    /// (`Replicas::described_anew`).
-    refused_described: Option<Vec<u8>>,
+    /// What the block was defined as when the server was asked for what it refused last
+    /// (`PublishOutcome::Refused`), until it takes something: defined otherwise it may take that
+    /// too (`Replicas::described_anew`).
+    refused_defined: Option<be_block_content::Entries>,
 }
 
 /// What keeping an open replica's edits writes (`Open::keeping`).
@@ -3719,7 +3719,7 @@ impl<H: Host> Replicas<H> {
                 reporting: None,
                 held: None,
                 publish_error: None,
-                refused_described: None,
+                refused_defined: None,
             },
         );
         if reader {
@@ -5120,7 +5120,7 @@ impl<H: Host> Replicas<H> {
             epoch,
             reply,
             publishing,
-            described,
+            defined,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
@@ -5150,8 +5150,8 @@ impl<H: Host> Replicas<H> {
             Err(why) | Ok(PublishOutcome::Refused(why)) => Some(why.clone()),
             Ok(_) => None,
         };
-        open.refused_described = match &result {
-            Ok(PublishOutcome::Refused(_)) => described,
+        open.refused_defined = match &result {
+            Ok(PublishOutcome::Refused(_)) => defined,
             _ => None,
         };
         if delivered
@@ -6839,10 +6839,10 @@ impl<H: Host> Replicas<H> {
     /// changes without its head moving, which would have it ask by itself.
     pub(crate) fn described_anew(&mut self, ctx: Ctx<'_, H>) {
         let anew = self.open.values_mut().filter_map(|open| {
-            let refused = open.refused_described.as_ref()?;
-            let known = ctx.0.known_summary(open.block)?;
-            (known.metadata != *refused).then(|| {
-                open.refused_described = None;
+            let refused = open.refused_defined.as_ref()?;
+            let known = defined(ctx.0, open.block)?;
+            (known != *refused).then(|| {
+                open.refused_defined = None;
                 open.block
             })
         });
@@ -8709,7 +8709,7 @@ impl<H: Host> Replicas<H> {
                         epoch,
                         reply,
                         publishing: Arc::clone(&publishing),
-                        described: peer.known_summary(block).map(|known| known.metadata),
+                        defined: defined(peer, block),
                     },
                 );
                 #[cfg(test)]
@@ -8783,14 +8783,18 @@ impl<H: Host> Replicas<H> {
                         ..base.clone().expect("a commit is saved with its base")
                     };
                     // With nothing to commit, the server's journal is trimmed with no new commit,
-                    // and one it does not take leaves the seal unmade, as a commit's does.
+                    // and one it does not take leaves the seal unmade, as a commit's does: rejected
+                    // for the head the server has, which the replica merges with if it is another.
                     if let Some(Ok(Saved::Unchanged(head))) = saved
                         && !made_up
                         && !peer.pending_commits(block).contains(&head)
                     {
                         match peer.trim_journal(block, tag, run, base(head)).await {
                             Ok(true) => {}
-                            Ok(false) => saved = Some(Ok(Saved::Rejected { head: Some(head) })),
+                            Ok(false) => {
+                                let head = peer.known_remote_head(block);
+                                saved = Some(Ok(Saved::Rejected { head }));
+                            }
                             Err(error) if unreachable(&error) => {}
                             Err(error) => saved = Some(Err(error)),
                         }
@@ -9196,6 +9200,17 @@ fn distinct(heads: &[Option<CommitId>]) -> Vec<CommitId> {
         }
     }
     told
+}
+
+/// What `block` is defined as (`BlockMetadata::defined`), as this device knows it. What is derived
+/// of its content is left out: known while a seal of this device's waits, the metadata is that
+/// seal's, which derives another, and defines the same.
+pub(crate) fn defined<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+) -> Option<be_block_content::Entries> {
+    let known = peer.known_summary(block)?;
+    Some(peer.metadata(&known).ok()?.defined)
 }
 
 fn known_head_of<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Option<CommitId> {

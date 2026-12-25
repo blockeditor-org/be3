@@ -1,0 +1,32 @@
+use super::*;
+use be_type_database::database::{Database, DatabaseContent};
+
+/// Another device names a database while a long prefix here is unsealed, and the server refuses
+/// their merge. The prefix is undone: what is left is what the replica's own commit holds, which
+/// is not the server's head, so it still has the name to merge in.
+#[test]
+fn an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more() {
+    let harness = Harness::relayed().on_manual_clock();
+    harness.connect();
+    let block = Uuid::new_v4();
+    open(block, DatabaseContent::CONTENT_TYPE);
+    let mut editor = Editor::<DatabaseContent>::attach(block);
+    editor.wait("was sent the database", |_| true);
+    editor.operate(Database::set_prefix("ROW"));
+    wait_until("owes a seal for the prefix", |shared| shared.owing > 0);
+    flush_and_send();
+    editor.operate(Database::set_prefix(
+        "p".repeat(be_block_content::metadata::MAX_NAME_BYTES),
+    ));
+    wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
+    let mut sends = Sends::of(&harness, block);
+    name_with_little_room(&harness, block);
+    sends.stand(block, "told the merge was refused");
+
+    editor.operate(Database::set_prefix("ROW"));
+    flush_and_send();
+    wait_until("told nothing is wrong any more", |shared| {
+        shared.sync_error.is_none() && shared.error.is_none()
+    });
+    assert_eq!(unsent_commits(block), 0);
+}

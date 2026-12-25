@@ -233,6 +233,7 @@ mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_
 mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
 mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
+mod an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more;
 mod an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
 mod an_empty_message_reaches_the_host_on_the_open_channel;
@@ -2156,8 +2157,12 @@ fn name_with_little_room(harness: &Harness, block: Uuid) -> String {
 fn named_with_little_room(harness: &Harness, block: Uuid) {
     let name = name_with_little_room(harness, block);
     wait_until("heard the name", |shared| {
-        let node = shared.graph.get(block);
-        node.is_some_and(|node| node.metadata.name().as_ref() == Some(&name)) && shared.owing == 0
+        // The listing has the name before the replica is on the head that gives it.
+        let served = shared.peer.as_ref().and_then(|peer| peer.known_remote_head(block));
+        shared.owing == 0
+            && shared.graph.get(block).is_some_and(|node| {
+                node.metadata.name().as_ref() == Some(&name) && node.head == served
+            })
     });
 }
 
