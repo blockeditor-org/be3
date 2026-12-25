@@ -1259,6 +1259,19 @@ pub(crate) fn next_hold(doc: &Document) -> Option<Instant> {
     doc.pointers.sessions.iter().filter_map(held).min()
 }
 
+/// A finger that `event` moves far enough to drag is held no more, however long it was down: a frame
+/// hears only where it last moved, not when it set off.
+pub(crate) fn moves_off(doc: &mut Document, event: &PointerEvent) {
+    let moved = |session: &&mut Session| {
+        session.pointer == event.pointer && past_threshold(session, event.pos)
+    };
+    if event.phase == PointerPhase::Move
+        && let Some(session) = doc.pointers.sessions.iter_mut().find(moved)
+    {
+        session.long_press = None;
+    }
+}
+
 /// Holds the fingers held still past the long-press delay by the frame's `at`.
 pub(crate) fn long_presses(doc: &mut Document, frame: &Frame) {
     let mut fired = Vec::new();

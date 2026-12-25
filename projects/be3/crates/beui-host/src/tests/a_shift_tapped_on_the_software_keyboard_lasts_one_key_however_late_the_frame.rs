@@ -34,7 +34,11 @@ fn a_shift_tapped_on_the_software_keyboard_lasts_one_key_however_late_the_frame(
     let touch = |phase| touch_event(1, phase, shift);
     harness.frame(vec![touch(TouchPhase::Start)]);
     let up = (Duration::from_millis(50), touch(TouchPhase::End));
-    harness.late_frame(Duration::from_secs(1), [up]);
+    let other = (
+        Duration::from_millis(600),
+        Input::PointerMoved(pos2(5.0, 5.0)),
+    );
+    harness.late_frame(Duration::from_secs(1), [up, other]);
     for _ in 0..2 {
         harness.touch(TouchPhase::Start, w);
         harness.touch(TouchPhase::End, w);

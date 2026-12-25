@@ -53,7 +53,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         }
         let tap = taps.contains(&index);
         let at = times[index];
-        until(document, &frame, at);
+        hold_until(document, &frame, at);
         let kept = match run_in(document, |doc| {
             doc.input_at = Some(at);
             doc.validate_focus();
@@ -91,15 +91,8 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     run_in(document, |doc| doc.fire_due_timers(frame.at));
 }
 
-/// Fires the timers and holds the fingers that were due by `at`, before what happened then: a
-/// frame may come much later than its input, whose release or leaving stops them.
-fn until(document: &mut Document, frame: &pointer::Frame, at: Instant) {
-    hold_until(document, frame, at);
-    if document.next_timer().is_some_and(|due| due <= at) {
-        run_in(document, |doc| doc.fire_due_timers(at));
-    }
-}
-
+/// Holds the fingers that rested long enough by `at`, before what happened then: a frame may come
+/// much later than its input, whose release is no hold's.
 fn hold_until(document: &mut Document, frame: &pointer::Frame, at: Instant) {
     document.input_at = None;
     if pointer::next_hold(document).is_some_and(|due| due <= at) {
@@ -114,7 +107,8 @@ fn pointer_step(
     event: beui_types::PointerEvent,
 ) {
     let at = event.time.min(frame.at);
-    until(document, frame, at);
+    pointer::moves_off(document, &event);
+    hold_until(document, frame, at);
     let frame = &frame.at(at);
     let down = run_in(document, |doc| {
         doc.input_at = Some(event.time);
