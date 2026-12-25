@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::*;
 
+mod a_run_after_a_stop_numbers_edits_above_any_lost;
 mod replicas_fed_one_order_agree_on_the_holder_at_every_number;
 mod resuming_beside_a_seal_that_keeps_the_same_stash_merges_from_the_lesser;
 mod resuming_only_merges_when_history_actually_diverged;
