@@ -21,8 +21,8 @@ fn what_a_zoom_brings_into_view_is_built_over_several_frames() {
     let near = nodes(&editor);
 
     editor.set_view(
-        Rect::from_center_size(pos2(size.x / 2.0, size.y / 2.0), size * 0.05),
-        0.05,
+        Rect::from_center_size(pos2(size.x / 2.0, size.y / 2.0), size * 0.1),
+        0.1,
     );
     let mut grown = vec![near];
     for _ in 0..20 {

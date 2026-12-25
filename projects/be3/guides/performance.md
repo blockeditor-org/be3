@@ -159,10 +159,14 @@ What keeps a gesture's cost independent of the document's size:
   settled part as kept pieces joined on seams (`PathPaint::with_seams`), which the renderer
   fills as one path so the seams do not show.
 - Only the shapes near the view have signals and nodes (`Entities::shown`): those in the view and
-  half its size around it. A hundred at most are built in a frame, the view's own first, so that
+  half its size around it, less where they are crowded. Those under 8 to 4 pixels on screen, and the
+  smaller ones where there are more than 2,000, have none: a run of them that follow one another
+  is one drawing of their stand-ins (`root/stand_in.rs`), kept through a pan or zoom. 50 at most
+  are built or let go of in a frame, the view's own first, their stand-ins drawn until then, so that
   zooming out over the whole canvas holds up no frame. Hit tests, bindings, the selection box and
   the lasso read the rest from the content, through the grid
-  (`opening_and_selecting_build_nothing_for_what_is_out_of_view`).
+  (`opening_and_selecting_build_nothing_for_what_is_out_of_view`,
+  `what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes`).
 
 ## Comparing two builds
 

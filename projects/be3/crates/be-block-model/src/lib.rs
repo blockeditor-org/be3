@@ -345,6 +345,20 @@ impl fmt::Display for Malformed {
 
 impl std::error::Error for Malformed {}
 
+/// The fields of one object (`Document::fields_of`), blank where there is none.
+#[derive(Clone, Copy)]
+pub struct FieldsOf<'a> {
+    tree: &'a Tree,
+    fields: Option<&'a Fields>,
+}
+
+impl FieldsOf<'_> {
+    pub fn field<M, F: Field>(self, field: FieldRef<M, F>) -> F {
+        let index = usize::from(field.index());
+        F::read(self.tree, &Fields::read_as::<F>(self.fields, index))
+    }
+}
+
 pub struct Document<R> {
     tree: Tree,
     references: OnceLock<references::Index>,
@@ -497,11 +511,15 @@ impl<R: Model> Document<R> {
     }
 
     pub fn field<M, F: Field>(&self, object: ObjectId, field: FieldRef<M, F>) -> F {
-        let fields = self.tree.fields(object);
-        F::read(
-            &self.tree,
-            &Fields::read_as::<F>(fields, usize::from(field.index())),
-        )
+        self.fields_of(object).field(field)
+    }
+
+    /// `object`, found once to read several of its fields.
+    pub fn fields_of(&self, object: ObjectId) -> FieldsOf<'_> {
+        FieldsOf {
+            tree: &self.tree,
+            fields: self.tree.fields(object),
+        }
     }
 
     pub fn ids<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> Vec<ObjectId> {

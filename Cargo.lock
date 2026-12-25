@@ -1050,6 +1050,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-stable-hash",
  "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",

@@ -3,7 +3,7 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
-use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasPoint, CanvasShape};
+use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -18,13 +18,14 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
-use super::entities::Embedding;
+use super::entities::{Embedding, Piece};
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
 use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
+use super::stand_in::StandIns;
 use super::state::{CanvasState, Gesture, Tool};
 use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
@@ -58,10 +59,14 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
         Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
     });
+    // In steps, so that what is built changes a few times in a zoom and not in all its frames.
+    let least = create_memo(move || {
+        let scale = camera.get().map_or(1.0, |camera| camera.scale);
+        LEAST_BUILT / scale.max(f32::MIN_POSITIVE).log2().ceil().exp2()
+    });
     create_effect(move || {
-        let held = state.entities.window().get_untracked();
-        let window = viewed.get().map(|view| window_around(view, held));
-        state.entities.show(window);
+        let (view, least) = (viewed.get(), least.get());
+        state.entities.show(view, least);
     });
     let pinned = create_memo(move || {
         [state.editing_text.get(), state.focused_editor.get()]
@@ -69,8 +74,18 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             .flatten()
             .collect::<Vec<_>>()
     });
-    let near = state.entities.shown(pinned, viewed, state.previewing());
-    let near_ids = create_memo(move || near.get().into_iter().collect::<HashSet<Uuid>>());
+    let pieces = state
+        .entities
+        .shown(pinned, viewed, least, state.previewing());
+    let near_ids = create_memo(move || {
+        pieces.with(|pieces| {
+            let built = pieces.iter().filter_map(|piece| match piece {
+                Piece::Built(id) => Some(*id),
+                Piece::StandIns(..) => None,
+            });
+            built.collect::<HashSet<Uuid>>()
+        })
+    });
     let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
         let Some(scale) = camera.get().map(|camera| camera.scale) else {
             return Vec::new();
@@ -145,8 +160,11 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                         <ForEach value={tiles}>|tile: GridTile|
                             <GridTileItem tile look={grid} frames />
                         </ForEach>
-                        <ForEach value={near}>|id: Uuid|
-                            <EntityShape state id />
+                        <ForEach
+                            value={pieces}
+                            key={|piece: &Piece| piece.key()}
+                        >|piece: ReadSignal<Piece>|
+                            <PieceItem state piece />
                         </ForEach>
                         <ForEach value={embedding}>|id: Uuid|
                             <EntityEmbed state id />
@@ -171,26 +189,12 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     built
 }
 
-/// The part of the world whose entities are shown for `view`: more than the view, so that a pan
-/// finds the next ones there, and `held`, what was shown before, for as long as it does for that.
-fn window_around(view: WorldRect, held: Option<WorldRect>) -> WorldRect {
-    let size = view.size();
-    held.filter(|held| {
-        let shown = held.size();
-        held.contains_rect(view) && shown.x <= size.x * MOST_SHOWN && shown.y <= size.y * MOST_SHOWN
-    })
-    .unwrap_or_else(|| WorldRect {
-        min: CanvasPoint::new(view.min.x - size.x / 2.0, view.min.y - size.y / 2.0),
-        max: CanvasPoint::new(view.max.x + size.x / 2.0, view.max.y + size.y / 2.0),
-    })
-}
-
-/// How many times the view's width or height is shown at most, once zoomed in.
-const MOST_SHOWN: f32 = 4.0;
-
 /// The size on screen from which a block is shown by its app, and not as its card alone, which
 /// says as much of one that small. One shown already is kept a little below it.
 const LEAST_EMBEDDED: f32 = 24.0;
+
+/// The size on screen under which an entity is drawn as its stand-in.
+const LEAST_BUILT: f32 = 8.0;
 
 const REVEAL_STEP: f32 = 0.35;
 
@@ -555,6 +559,24 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
                 }}
             />
         </CanvasItem>
+    }
+}
+
+#[component]
+fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>) -> CanvasItem {
+    match piece.get_untracked() {
+        Piece::Built(id) => view! {
+            <EntityShape state id />
+        },
+        Piece::StandIns(..) => {
+            let of = create_memo(move || match piece.get() {
+                Piece::StandIns(_, run) => run,
+                Piece::Built(_) => Vec::new(),
+            });
+            view! {
+                <StandIns state of />
+            }
+        }
     }
 }
 

@@ -138,6 +138,9 @@ fn frame(test: &mut BeuiTest<CanvasRoot>, events: Vec<Input>) -> Frame {
     let started = Instant::now();
     test.step(events);
     let wall = started.elapsed();
+    if std::env::var_os("EACH").is_some() {
+        eprintln!("frame {wall:?}");
+    }
     Frame {
         wall,
         latest: test.document().performance().latest(),
