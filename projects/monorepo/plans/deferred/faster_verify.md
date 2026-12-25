@@ -55,7 +55,6 @@ What is left, for the user:
 - Pipelining off (`nightly_features`' metadata compiles): 670 s less work, a longer chain to
   be-host. Measure verify's wall time and critical path from `target/build-record.json`.
 - Codegen units: 4 rather than 16 took 7% less CPU on a test module at opt-level 1.
-- `-Zthreads=8` against 1 made no difference to the CPU of a type module's compile.
 
 ## The cache
 

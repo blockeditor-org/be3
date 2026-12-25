@@ -3,7 +3,7 @@ load("@root//projects/monorepo/buck:project.bzl", "project_settings")
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "be_test", "snapshot_attrs")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 load("@root//projects/monorepo/buck/platforms:plans.bzl", "per_plan")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "RUSTC_THREADS", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only", "opt_flags")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only", "opt_flags")
 load(":inputs.bzl", "cargo_inputs")
 load(":layers.bzl", "check_layers")
 
@@ -177,14 +177,12 @@ def _plan_flags():
 
 # Cargo.toml's [profile.dev.package] settings for the crate and its plan's flags,
 # ahead of the flags its BUCK file passes, at a workspace crate's opt level
-# (OPT_LEVELS in projects/monorepo/buck/platforms/profile.bzl). rustc's frontend runs on several
-# threads (RUSTC_THREADS): the crates under beui are a chain, each typechecked
-# only once the one below it is, and that chain is most of what a change to one
-# of them waits on.
+# (OPT_LEVELS in projects/monorepo/buck/platforms/profile.bzl). No -Zthreads: with more than
+# one thread rustc's output differs from run to run.
 def _rustc_flags(crate, kwargs):
     if "srcs" in kwargs:
         fail("Rust sources are inferred; srcs is not supported")
-    return [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("member") + dev_only(crate.get("profile_flags", [])) + _plan_flags() + kwargs.pop("rustc_flags", [])
+    return SYMBOL_FLAGS + opt_flags("member") + dev_only(crate.get("profile_flags", [])) + _plan_flags() + kwargs.pop("rustc_flags", [])
 
 # A proc macro's own visibility, which the root PACKAGE's default cannot give:
 # the prelude's rust_library makes it an alias of the library, and gives the
