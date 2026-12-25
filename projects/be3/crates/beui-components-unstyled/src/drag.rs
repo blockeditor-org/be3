@@ -256,7 +256,7 @@ impl Drag {
                         }
                         self.on_drag_end.call(DragEnd {
                             press,
-                            velocity: ended.velocity.get(),
+                            velocity: ended.velocity.at(input.time),
                             cancelled,
                         });
                     }

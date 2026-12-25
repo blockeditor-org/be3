@@ -45,7 +45,12 @@ impl Velocity {
         };
     }
 
-    pub fn get(&self) -> Vec2 {
-        self.velocity
+    /// How fast it moves as of `now`, over the window that ends then: what rested since its last
+    /// sample is slower, as a finger that holds still before it lets go sends nothing.
+    pub fn at(&self, now: Instant) -> Vec2 {
+        let rested = (self.samples.back()).map_or(0.0, |(last, _)| {
+            now.saturating_duration_since(*last).as_secs_f32()
+        });
+        self.velocity * (1.0 - rested / TOUCH_VELOCITY_WINDOW).max(0.0)
     }
 }
