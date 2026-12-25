@@ -1,0 +1,32 @@
+use super::*;
+
+/// A board and a text the canvas showed as the app stopped each open again in an instance of
+/// their own, so the board stopping its own twice more leaves the text's running: the board alone is
+/// given up on, until the person tries it again. One that stopped nothing for a while shares the
+/// app's instance again.
+#[test]
+fn what_an_app_stopped_on_runs_alone_until_it_stopped_too_often() {
+    let [board, beside, other] = [1, 2, 3].map(|id| thing(&up(id, ChildMode::Live).shown));
+    let at = Duration::from_secs;
+    let stopped = |thing: &stops::Thing, now| {
+        let why = "the app ran out of memory\n(at canvas.rs:1:1)";
+        stops::stopped(thing.clone(), "Canvas", why, now)
+    };
+    assert_eq!(stops::apart(board.clone(), at(0)), None);
+    assert_eq!(stopped(&board, at(10)), None);
+    assert_eq!(stopped(&beside, at(10)), None);
+    assert_eq!(stops::apart(board.clone(), at(11)), Some(board.clone()));
+    assert_eq!(stops::apart(beside.clone(), at(11)), Some(beside.clone()));
+    assert_eq!(stops::apart(other.clone(), at(11)), None);
+
+    assert_eq!(stopped(&board, at(100)), None);
+    let said = "Canvas stopped 3 times showing this: the app ran out of memory";
+    assert_eq!(stopped(&board, at(200)).as_deref(), Some(said));
+    assert_eq!(stops::given_up(&beside), None);
+
+    assert_eq!(stops::apart(beside.clone(), at(1000)), None);
+    assert_eq!(stops::given_up(&board).as_deref(), Some(said));
+    stops::try_again(&board);
+    assert_eq!(stops::given_up(&board), None);
+    assert_eq!(stopped(&board, at(1001)), None);
+}

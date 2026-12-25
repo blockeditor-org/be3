@@ -2804,6 +2804,7 @@ fn available_status(
         capabilities: be_sdk_beui::EditorCapabilities::default(),
         resize: be_sdk_beui::ResizeMode::None,
         error: None,
+        reopens: false,
         creation: None,
         preview: Default::default(),
         picked: None,

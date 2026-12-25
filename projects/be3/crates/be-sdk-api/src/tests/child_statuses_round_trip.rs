@@ -32,6 +32,7 @@ fn child_statuses_round_trip() {
             capabilities: EditorCapabilities::default(),
             resize: ResizeMode::Both,
             error: None,
+            reopens: false,
             creation: Some(CreationProgress::Options),
             preview: ChildPreview::Image(PreviewImage {
                 image: 12,
@@ -69,7 +70,8 @@ fn child_statuses_round_trip() {
             interaction: InteractionMode::Live,
             capabilities: EditorCapabilities::default(),
             resize: ResizeMode::Both,
-            error: Some("the block is already open above this editor".into()),
+            error: Some("Canvas stopped 3 times showing this".into()),
+            reopens: true,
             creation: None,
             preview: Default::default(),
             answer: None,

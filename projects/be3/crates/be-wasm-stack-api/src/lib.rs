@@ -1418,6 +1418,9 @@ pub mod types {
         /// its app could not start or stopped, or the root shows no such
         /// child yet.
         pub error: Option<String>,
+        /// Whether its app stopped too often on what it shows for the root to open it again,
+        /// until its placer asks to (`shell-message.reopen-child`): `error` says why.
+        pub reopens: bool,
         /// How the root shows a child placed as a preview.
         pub preview: ShownPreview,
         /// For a child placed as a preview whose editor painted its preview

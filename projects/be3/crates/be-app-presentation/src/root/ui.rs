@@ -12,7 +12,9 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
-use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, LoadingPane};
+use be_sdk_beui::{
+    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, FailedChild, LoadingPane,
+};
 use uuid::Uuid;
 
 use super::slides::{Notes, Slides};
@@ -220,34 +222,49 @@ fn Stage(
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|
-                <SlideStatus state={handle.state} />
+                <SlideStatus editor state={handle.state} />
             </ChildBlock>
         </Frame>
     }
 }
 
+/// What a slide's place shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlideShown {
+    Slide,
+    Loading,
+    Missing,
+    Failed,
+}
+
 #[component]
-fn SlideStatus(state: ReadSignal<ChildState>) -> NodeId {
-    let hidden = create_memo(move || state.with(|state| !state.available || state.error.is_some()));
-    let problem = create_memo(move || {
-        state.with(|state| match &state.error {
-            Some(error) => Some(error.clone()),
-            None if state.placed => None,
-            None => Some("This slide's block could not be found.".to_owned()),
+fn SlideStatus(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
+    let shown = create_memo(move || {
+        state.with(|state| match (&state.error, state.placed) {
+            (Some(_), _) => SlideShown::Failed,
+            (None, false) => SlideShown::Missing,
+            (None, true) if state.available => SlideShown::Slide,
+            (None, true) => SlideShown::Loading,
         })
     });
     view! {
         <Layers>
-            <Show value={hidden}>
-                <Show
-                    value={problem}
-                    fallback={|| view! {
+            <Dynamic value={shown}>|shown: SlideShown| {
+                match shown {
+                    SlideShown::Slide => view! {
+                        <Frame />
+                    },
+                    SlideShown::Loading => view! {
                         <LoadingPane label="Loading this slide" />
-                    }}
-                >|problem: ReadSignal<String>|
-                    <EmptyState title={problem} />
-                </Show>
-            </Show>
+                    },
+                    SlideShown::Missing => view! {
+                        <EmptyState title="This slide's block could not be found." />
+                    },
+                    SlideShown::Failed => view! {
+                        <FailedChild editor state />
+                    },
+                }
+            }</Dynamic>
         </Layers>
     }
 }
@@ -461,7 +478,7 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                         on_focus={Callback::new(move |()| typing_into.set(None))}
                         @test_id={"presentation.notes"}
                     >|handle: ChildBlockHandle|
-                        <SlideStatus state={handle.state} />
+                        <SlideStatus editor state={handle.state} />
                     </ChildBlock>
                 </Show>
             </Layers>
@@ -660,7 +677,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Uui
                     block={target}
                     mode=ChildMode::Preview
                 >|handle: ChildBlockHandle|
-                    <SlideStatus state={handle.state} />
+                    <SlideStatus editor state={handle.state} />
                 </ChildBlock>
             </Frame>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>

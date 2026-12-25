@@ -500,6 +500,7 @@ struct ShownChild
   11 room
   12 frame
   13 card
+  14 reopens
 
 struct ShownDialog
   1 content

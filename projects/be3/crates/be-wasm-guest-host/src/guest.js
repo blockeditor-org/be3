@@ -119,7 +119,11 @@ export function pureWasi(guest, seed) {
             }
             const lines = line.split("\n");
             line = lines.pop();
-            for (const complete of lines) console.error(complete);
+            for (const complete of lines) {
+                // How Rust's standard library says, just before it traps, that an allocation failed.
+                if (complete.startsWith("memory allocation of ")) guest.outOfMemory = true;
+                console.error(complete);
+            }
             memory.setUint32(written >>> 0, total, true);
             return SUCCESS;
         },
@@ -147,6 +151,8 @@ export function runtime(post) {
     const guest = {
         exports: null,
         memory: null,
+        // Whether it said that it ran out of memory, which its trap does not.
+        outOfMemory: false,
         // The guest's cabi_realloc, by which it finds room for an answer.
         realloc: null,
         bindRealloc(exported) {
@@ -272,7 +278,8 @@ export function runtime(post) {
         guest.exports = null;
         running = false;
         stopCapabilities();
-        post({ kind: "error", message: String((error && error.message) || error) });
+        const message = guest.outOfMemory ? "the app ran out of memory" : String((error && error.message) || error);
+        post({ kind: "error", message });
     }
 
     function report(kind, step, more = {}) {

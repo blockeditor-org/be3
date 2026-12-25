@@ -2703,6 +2703,7 @@ name = "be-sdk-root"
 version = "0.1.0"
 dependencies = [
  "be-lib-build-id",
+ "be-lib-failure-budget",
  "be-lib-geometry",
  "be-lib-input-router",
  "be-lib-layers",

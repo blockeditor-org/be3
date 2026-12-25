@@ -323,7 +323,7 @@ fn SidePanel(
                     top_bar=TopBar::Hidden
                     @test_id={id}
                 >|handle: ChildBlockHandle|
-                    <PanelStatus state={handle.state} loading={loading.to_owned()} />
+                    <PanelStatus editor state={handle.state} loading={loading.to_owned()} />
                 </ChildBlock>
             </ListItem>
         </List>

@@ -170,6 +170,32 @@ impl LinesWithout {
     }
 }
 
+/// How Rust's standard library begins the line it writes to standard error as an allocation that
+/// cannot fail does, just before it traps.
+const ALLOCATION_FAILED: &[u8] = b"memory allocation of ";
+
+/// Hears in what a guest writes to its standard error that its memory ran out, which its trap does
+/// not say.
+#[derive(Default)]
+struct OutOfMemory {
+    /// How the line it is writing begins, as far as tells it from another.
+    line: Vec<u8>,
+    said: bool,
+}
+
+impl OutOfMemory {
+    fn hear(&mut self, written: &[u8]) {
+        for byte in written {
+            match byte {
+                b'\n' => self.line.clear(),
+                _ if self.line.len() < ALLOCATION_FAILED.len() => self.line.push(*byte),
+                _ => {}
+            }
+            self.said |= self.line == ALLOCATION_FAILED;
+        }
+    }
+}
+
 enum Open {
     Directory(PathBuf),
     File { file: File, append: bool },
@@ -182,6 +208,7 @@ pub(crate) struct Wasi {
     environment: Vec<String>,
     stdout: Output,
     stderr: Output,
+    out_of_memory: Mutex<OutOfMemory>,
     /// Each preopened directory's descriptor and the name the guest knows it by.
     preopened: Vec<(u32, String)>,
     open: Mutex<HashMap<u32, Open>>,
@@ -275,6 +302,7 @@ impl Wasi {
                 .collect(),
             stdout,
             stderr,
+            out_of_memory: Mutex::default(),
             next: Mutex::new(3 + preopened.len() as u32),
             preopened,
             open: Mutex::new(open),
@@ -282,6 +310,11 @@ impl Wasi {
             clock: Clock::default(),
             random: Random::System,
         }))
+    }
+
+    /// Whether the guest said, as it trapped, that it ran out of memory.
+    pub(crate) fn ran_out_of_memory(&self) -> bool {
+        lock(&self.out_of_memory).said
     }
 
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Open>> {
@@ -488,7 +521,10 @@ fn fd_write(call: &Call) -> Answer {
     let bytes = call.gathered(call.u32(1), call.u32(2))?;
     match fd {
         STDOUT => call.wasi.stdout.write(true, &bytes),
-        STDERR => call.wasi.stderr.write(false, &bytes),
+        STDERR => {
+            lock(&call.wasi.out_of_memory).hear(&bytes);
+            call.wasi.stderr.write(false, &bytes);
+        }
         _ => {
             let mut open = call.wasi.open();
             match open.get_mut(&fd) {
@@ -1131,6 +1167,9 @@ fn pure_answer(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .call(name, &words, &mut PureMemory(&view), &mut |line| {
+                let mut out_of_memory = lock(&wasi.out_of_memory);
+                out_of_memory.hear(line.as_bytes());
+                out_of_memory.hear(b"\n");
                 eprintln!("{}: {line}", pure.name)
             }),
         None => Err(be_wasm_pure_wasi::Stopped::Fault(format!(

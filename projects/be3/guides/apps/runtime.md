@@ -1023,13 +1023,21 @@ terminal host gets `:terminal-host`'s files uploaded beside it instead (projects
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
 message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
-reach the host); every view of the app then shows `CrashNotice` with a Reload
-button, and the host shows a toast. A wasm trap, a failed session, a step not
+reach the host), and the root says in a toast that it stopped and why, also of one it
+let go of since (`Embedding::take_stopped`). A wasm trap, a failed session, a step not
 finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
-(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A stopped
-app describes nothing to the window's tree: its views say why it stopped. Under
-a root, the root says so of an app it let go of once it stopped too
-(`Embedding::take_stopped`), as the children showing it close.
+(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
+does not say that the guest's memory ran out; the line Rust's standard library writes
+before it does, which the host listens for (`OutOfMemory` in be-wasm-host's wasi.rs,
+`outOfMemory` in be-wasm-guest-host's guest.js).
+
+The session's own app shows its notice with a Reload button in its place
+(`SessionNotice`). What a child showed is opened again at once in an instance of its own,
+so if it stops again it is known to be at fault, and the app's other editors, in other
+instances, run on. An app that stops on the same thing three times within ten minutes is not
+started for it again (`children/stops.rs` in be-sdk-root): its placer shows why
+(`child-status.error`), with a button that asks the root to try again (`FailedChild`,
+`shell-message.reopen-child`); a preview shows its block's label.
 
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
 catches one: every guest thread
@@ -1048,9 +1056,6 @@ its isolates (`terminate_execution`), so every thread stops at its next loop
 or call, including one blocked in `memory.atomic.wait`; in the browser the worker and
 its threads' workers are terminated. The Apps debug window's Crash and
 Kill buttons try both ways an app stops.
-
-`Frame::stopped` is how a view says it will draw nothing more (closed, or
-failed with the panic); the host shows the error in its place with a restart.
 
 An app that stopped starts again as a new instance, which the root spawns (under the root, the
 session picker starts a stopped session's app again); no app restarts in place. The host keeps

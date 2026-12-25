@@ -491,6 +491,7 @@ impl Embedded {
             editor.app,
             editor.module,
             editor.extensions,
+            None,
             &crate::children::SpawnWith {
                 surface: spawn.surface,
                 fonts: spawn.fonts,
@@ -3418,6 +3419,7 @@ impl State {
                 | ShellMessage::RunAction(_)
                 | ShellMessage::CommitChild(_)
                 | ShellMessage::DismissChild(_)
+                | ShellMessage::ReopenChild(_)
                 | ShellMessage::CloseChild(_)
                 | ShellMessage::LeaveFrame => {
                     self.told.push((instance, message));
@@ -3767,7 +3769,7 @@ async fn hear(state: Weak<RefCell<State>>, instance: Rc<Instance>, stop: Rc<Stop
                     state.run.pacing.need();
                     state.wake();
                 }
-                Ok(Err(failure)) => return state.fail(format!("the app stopped: {failure}")),
+                Ok(Err(failure)) => return state.fail(failure),
                 Err(error) => {
                     return state
                         .fail(format!("the host stopped answering for the app: {error:?}"));
@@ -3784,7 +3786,7 @@ async fn hear(state: Weak<RefCell<State>>, instance: Rc<Instance>, stop: Rc<Stop
         match next {
             Ok(Ok(frames)) => state.receive(frames),
             Ok(Err(failure)) => {
-                state.fail(format!("the app stopped: {failure}"));
+                state.fail(failure);
                 return;
             }
             Err(error) => {

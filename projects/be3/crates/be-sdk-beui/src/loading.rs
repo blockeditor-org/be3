@@ -2,6 +2,10 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
+use be_sdk_api::ChildId;
+
+use crate::{ChildState, Editor};
+
 /// How many things a view still waits for: each `LoadingPane` shown, and each child preview
 /// whose picture has not come. The preview view provides one, so a picture of it is known to
 /// show its content (`presented-frame.loading`), as a thumbnail must.
@@ -47,6 +51,33 @@ pub fn FailedPane(error: String) -> NodeId {
         <Frame @test_id={"editor.failed"}>
             <EmptyState title={error} />
         </Frame>
+    }
+}
+
+/// Why `editor`'s child whose `state` this is shows nothing (`ChildState::error`), with a button
+/// to try it again where the host waits for that (`ChildState::reopens`).
+#[component]
+pub fn FailedChild(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
+    let error = create_memo(move || state.with(|state| state.error.clone().unwrap_or_default()));
+    let reopens = create_memo(move || state.with(|state| state.child.filter(|_| state.reopens)));
+    view! {
+        <Show
+            value={reopens}
+            fallback={move || view! {
+                <EmptyState title={error} />
+            }}
+        >|child: ReadSignal<ChildId>|
+            <EmptyState
+                title={error}
+                action={view! {
+                    <Button
+                        label="Try again"
+                        @test_id={"editor.child.reopen"}
+                        on_click={move || editor.host().reopen_child(child.get_untracked())}
+                    />
+                }}
+            />
+        </Show>
     }
 }
 

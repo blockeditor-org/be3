@@ -103,6 +103,7 @@ pub fn child_status<H: ServingHost + Default>(
             .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
         resize: described.map_or(ResizeMode::None, |editor| editor.resize),
         error,
+        reopens: child.reopens,
         creation: facts.creation,
         preview,
         // A host panel the root draws says it is done with its dialog accepted, which closes the
@@ -155,6 +156,7 @@ fn window_status(
         capabilities: EditorCapabilities::default(),
         resize: ResizeMode::None,
         error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
+        reopens: false,
         creation: None,
         preview: ChildPreview::Hosted,
         answer: None,

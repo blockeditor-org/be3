@@ -21,6 +21,8 @@ pub struct ChildState {
     pub capabilities: EditorCapabilities,
     pub resize: ResizeMode,
     pub error: Option<String>,
+    /// Whether `EditorHost::reopen_child` opens it again, after `error`.
+    pub reopens: bool,
     pub child: Option<ChildId>,
     /// The view whose chrome is drawn in its placer's frame: its menu, and the actions it names.
     pub frame: ViewState,
@@ -57,6 +59,7 @@ impl ChildState {
             capabilities: status.capabilities,
             resize: status.resize,
             error: status.error,
+            reopens: status.reopens,
             child,
             frame: status.frame,
             creation: status.creation,
