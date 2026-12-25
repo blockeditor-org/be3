@@ -2158,12 +2158,28 @@ fn named_with_little_room(harness: &Harness, block: Uuid) {
     let name = name_with_little_room(harness, block);
     wait_until("heard the name", |shared| {
         // The listing has the name before the replica is on the head that gives it.
-        let served = shared.peer.as_ref().and_then(|peer| peer.known_remote_head(block));
+        let served = shared
+            .peer
+            .as_ref()
+            .and_then(|peer| peer.known_remote_head(block));
         shared.owing == 0
             && shared.graph.get(block).is_some_and(|node| {
                 node.metadata.name().as_ref() == Some(&name) && node.head == served
             })
     });
+}
+
+/// The name and the prefix of rows the server has of the database `block`.
+fn named_and_prefixed(harness: &Harness, block: Uuid) -> (Option<String>, Option<String>) {
+    runtime().block_on(async {
+        let another = harness.outside_peer().await;
+        let summary = another.summary(block).await.expect("the database is read");
+        let metadata = another.metadata(&summary).expect("its metadata opens");
+        (
+            metadata.get(&be_block_content::NAME),
+            metadata.get(&be_block_content::ROW_PREFIX),
+        )
+    })
 }
 
 fn unsent_commits(block: Uuid) -> usize {

@@ -33,15 +33,8 @@ fn a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_unti
     });
     flush_and_send();
     assert_eq!(unsent_commits(block), 0);
-    let outside = runtime();
-    let another = outside.block_on(harness.outside_peer());
-    let summary = outside
-        .block_on(another.summary(block))
-        .expect("the database is read");
-    let metadata = another.metadata(&summary).expect("its metadata opens");
-    assert_eq!(metadata.get(&be_block_content::NAME), Some(name));
     assert_eq!(
-        metadata.get(&be_block_content::ROW_PREFIX).as_deref(),
-        Some("ROW")
+        named_and_prefixed(&harness, block),
+        (Some(name), Some("ROW".to_owned()))
     );
 }

@@ -20,7 +20,7 @@ fn an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more() {
     ));
     wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
     let mut sends = Sends::of(&harness, block);
-    name_with_little_room(&harness, block);
+    let name = name_with_little_room(&harness, block);
     sends.stand(block, "told the merge was refused");
 
     editor.operate(Database::set_prefix("ROW"));
@@ -29,4 +29,15 @@ fn an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more() {
         shared.sync_error.is_none() && shared.error.is_none()
     });
     assert_eq!(unsent_commits(block), 0);
+
+    // The head the server has holds as much already, so an edit after shows it saves again.
+    editor.operate(Database::set_prefix("NEXT"));
+    wait_until("owes a seal for the next prefix", |shared| {
+        sends.due(shared)
+    });
+    flush_and_send();
+    assert_eq!(
+        named_and_prefixed(&harness, block),
+        (Some(name), Some("NEXT".to_owned()))
+    );
 }
