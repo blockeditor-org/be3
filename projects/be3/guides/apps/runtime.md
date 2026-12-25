@@ -813,7 +813,8 @@ poll that applies them, in the same host frame. Since that painting waits, the
 children that only move in the same layout, and the views' sizes (a fit
 child's), wait with it rather than change a frame early. A stop or restart
 drops a frame held this way. Holding it never lets the app draw into the
-texture on screen: each surface has two textures; the app presents only to
+texture on screen: a surface that is drawn has two textures (it lets one go
+once it is still, and makes it again to be drawn); the app presents only to
 answer a `Draw` (`be_sdk::runtime`); the host sends no `Draw` while one is
 unanswered, and at most one a pass, after that pass's poll; so the next `Draw`
 goes out after the poll that shows the held frame.
