@@ -1373,15 +1373,6 @@ impl<G: Inline> Core<G> {
                 return Progress::Drawn(Err("no frame is being drawn".to_owned()));
             };
             let now = Instant::now();
-            // Checked before stepping, so a root that keeps waking itself, or children that keep
-            // sending, cannot hold the frame past it.
-            if now >= drawing.give_up {
-                let failure = format!(
-                    "the root's frame took over {}ms past its deadline",
-                    self.patience.as_millis()
-                );
-                return self.finish(Err(failure));
-            }
             if now >= drawing.deadline {
                 self.pass_deadline();
             }
@@ -1389,10 +1380,10 @@ impl<G: Inline> Core<G> {
             let Some(drawing) = &self.drawing else {
                 continue;
             };
-            let ticket = drawing.ticket;
+            let (ticket, give_up) = (drawing.ticket, drawing.give_up);
             // Past the deadline, the root itself may take until its patience runs out.
             let until = match drawing.passed {
-                true => drawing.give_up,
+                true => give_up,
                 false => drawing.deadline,
             };
             if let Some(outcome) = self.drawn.take() {
@@ -1400,6 +1391,17 @@ impl<G: Inline> Core<G> {
                     .decode(outcome)
                     .map_err(|error| format!("the root did not draw its frame: {error}"));
                 return self.finish(drawn);
+            }
+            // Checked before stepping, so a root that keeps waking itself, or children that keep
+            // sending, cannot hold the frame past it, but after its answer is taken: one that came
+            // in a long step (a slow phone's first) is a frame drawn late, not a root that stopped.
+            if now >= give_up {
+                let failure = format!(
+                    "the root's frame took over {}ms past its deadline, still awaiting {:?}",
+                    self.patience.as_millis(),
+                    self.awaited(None)
+                );
+                return self.finish(Err(failure));
             }
             match self.step() {
                 Ok(true) if yield_at.is_some_and(|at| Instant::now() >= at) => {

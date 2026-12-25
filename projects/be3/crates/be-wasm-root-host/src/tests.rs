@@ -11,6 +11,7 @@ use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 use super::*;
 
 mod a_child_that_answers_after_its_frame_wakes_the_host;
+mod a_frame_answered_in_a_step_that_outlasts_the_patience_is_still_drawn;
 mod a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_ask;
 mod a_frame_begun_and_polled_is_drawn_without_its_host_ever_waiting;
 mod a_frame_past_its_deadline_draws_without_the_child_it_waits_for;

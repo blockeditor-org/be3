@@ -26,7 +26,7 @@ const SIM_ROUNDS: usize = 10_000;
 /// The root guest, run inline on the thread that holds it. Dropping it stops the root and every
 /// instance it spawned.
 pub struct Root {
-    core: Core<App>,
+    pub(crate) core: Core<App>,
     bell: Arc<Bell>,
     /// What each of the root's own surfaces showed when it last presented it, kept until the
     /// root lets the surface go: one it configured afresh (a new size) shows its last frame
