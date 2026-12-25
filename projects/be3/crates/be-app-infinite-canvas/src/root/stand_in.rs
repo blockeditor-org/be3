@@ -80,8 +80,8 @@ impl StandIn {
                 rotation = 0.0;
                 Look::Block(entity.block)
             }
-            CanvasShape::Raster => Look::Block(None),
-            CanvasShape::Frame => return None,
+            // A raster not decoded yet is drawn by nothing: it may be empty where others show.
+            CanvasShape::Raster | CanvasShape::Frame => return None,
         };
         Some(Self {
             look,
@@ -135,6 +135,10 @@ impl StandIn {
             }
             Look::Line(points) => {
                 // Its points are the world's, turned already.
+                if let [point] = **points {
+                    let dot = Rect::from_center_size(point, Vec2::splat(self.width));
+                    painter.rect_filled(dot, self.width / 2.0, stroke);
+                }
                 for pair in points.windows(2) {
                     painter.line(pair[0], pair[1], self.width, stroke);
                 }

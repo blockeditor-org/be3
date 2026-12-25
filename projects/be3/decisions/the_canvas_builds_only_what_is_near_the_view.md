@@ -1,8 +1,9 @@
 # The canvas builds only what is near the view
 
-The infinite canvas makes nodes and signals only for the shapes near the view that are large enough
-on screen, and at most a fixed number of them. The others in view are drawn as stand-ins: their box,
-ellipse or line in their own colours, many in one drawing. Everything else reads the document through
+The infinite canvas makes nodes and signals only for the shapes near the view, and zoomed out only
+for those large enough on screen, and at most a fixed number of them. The others in view are drawn
+as stand-ins: their box, ellipse or line in their own colours, many in one drawing. What a person is
+drawing, holding or editing is always built, in the same frame. Everything else reads the document through
 the grid.
 
 ## Why
@@ -12,7 +13,9 @@ the grid.
 - With them built, a frame costs as much as there is in view: 14 ms for 8,000 small shapes, and
   0.3 ms as stand-ins.
 - A shape's reach (stroke, wobble, labels) is known without its nodes: the grid keeps it for hit tests.
-- What a pan or a zoom brings into view is built 50 shapes a frame, its stand-ins drawn until then.
+- What a pan or a zoom brings into view is built 30 shapes a frame, its stand-ins drawn until then.
+
+- Small handwriting is still handwriting, so nothing is left as a stand-in at full size and closer.
 
 ## Rejected
 

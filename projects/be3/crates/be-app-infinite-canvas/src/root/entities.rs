@@ -54,10 +54,17 @@ struct Slots {
     slots: RefCell<HashMap<Uuid, Slot>>,
     released: RefCell<HashSet<Uuid>>,
     catalog: RefCell<Catalog>,
-    /// The `least` the window has few enough to build for (`Entities::show`).
-    roomy_for: Cell<Option<f32>>,
+    /// The `least` the window was chosen for (`Entities::show`).
+    window_for: Cell<f32>,
     /// The entities that have nodes (`Entities::shown`).
     built: RefCell<HashSet<Uuid>>,
+    /// The size step from which the window's entities were last wanted built.
+    built_from: Cell<i32>,
+    /// The entities edited a few at a time since the window was chosen, by anyone: what a person
+    /// is making or holding, which is built whatever its size.
+    edited: RefCell<HashSet<Uuid>>,
+    /// Lets go of the signals nothing watches any more, once what stopped watching has run.
+    sweeping: Cell<Option<Timer>>,
     /// Sets of entities read as they change (`Entities::among`), each with a count of the edits
     /// that touched one of its entities.
     followed: RefCell<Vec<(Signal<Selection>, Signal<u64>)>>,
@@ -129,13 +136,21 @@ struct Wanted {
     inside: HashSet<Uuid>,
     /// What to build nodes and signals for.
     built: HashSet<Uuid>,
+    /// Those of them to build in this very frame.
+    held: HashSet<Uuid>,
     /// All of it, and what is still built, in the order it is drawn.
     order: Vec<Uuid>,
 }
 
-/// Which doubling of the unit `length` is in.
-fn octave(length: f32) -> i32 {
-    length.max(f32::MIN_POSITIVE).log2().floor() as i32
+/// Which step of sizes `length` is in, two of them to a doubling.
+fn size_step(length: f32) -> i32 {
+    (length.max(f32::MIN_POSITIVE).log2() * 2.0).floor() as i32
+}
+
+/// The size in the world of what is `on_screen` long at a camera's `scale`, or up to a step
+/// larger: it changes a few times in a zoom, not in each of its frames.
+pub(crate) fn stepped(on_screen: f32, scale: f32) -> f32 {
+    on_screen / ((scale.max(f32::MIN_POSITIVE).log2() * 2.0).ceil() / 2.0).exp2()
 }
 
 struct Listed {
@@ -204,10 +219,16 @@ impl Edges {
 const CELL: f32 = 256.0;
 
 /// How many entities a frame builds or lets go of at most: each takes some 0.05 ms.
-const AT_ONCE: usize = 50;
+const AT_ONCE: usize = 30;
 
 /// How many entities are built at most, the largest first.
 const MOST_BUILT: usize = 2_000;
+
+/// How much further what is built already goes past a limit before it is let go of.
+pub(crate) const HELD: f32 = 0.75;
+
+/// How long a view that builds in one frame is left alone first.
+const REST: Duration = Duration::from_millis(200);
 
 /// About how many stand-ins follow one another in one drawing.
 const RUN: usize = 256;
@@ -450,7 +471,7 @@ impl Catalog {
             };
             crossed |= shown(was.as_ref()) != shown(Some(&listed))
                 || was.as_ref().is_some_and(|was| {
-                    shown(Some(was)) && octave(was.side()) != octave(listed.side())
+                    shown(Some(was)) && size_step(was.side()) != size_step(listed.side())
                 });
             kinds_changed |= listed.frame
                 || was.is_none_or(|was| (was.frame, was.embeds) != (listed.frame, listed.embeds));
@@ -514,8 +535,11 @@ impl Entities {
             slots: RefCell::default(),
             released: RefCell::default(),
             catalog: RefCell::new(Catalog::default()),
-            roomy_for: Cell::default(),
+            window_for: Cell::default(),
             built: RefCell::default(),
+            built_from: Cell::new(i32::MAX),
+            edited: RefCell::default(),
+            sweeping: Cell::default(),
             followed: RefCell::new(Vec::new()),
         });
         let entities = Self {
@@ -536,15 +560,18 @@ impl Entities {
             };
             let window = entities.window.get_untracked();
             let catalogued = slots.catalog.borrow_mut().refresh(content, touched, window);
-            if catalogued.crossed {
-                entities.crossed.update(|crossed| *crossed += 1);
-            }
             let shows_stand_in = {
                 let (catalog, built) = (slots.catalog.borrow(), slots.built.borrow());
                 let mut changed = catalogued.changed.iter();
                 changed.any(|id| !built.contains(id) && is_in(catalog.listed.get(id), window))
             };
-            if shows_stand_in {
+            let few = catalogued.changed.len() <= AT_ONCE;
+            if few {
+                slots.edited.borrow_mut().extend(&catalogued.changed);
+            }
+            if catalogued.crossed || (few && shows_stand_in) {
+                entities.crossed.update(|crossed| *crossed += 1);
+            } else if shows_stand_in {
                 entities.stood_in.update(|edits| *edits += 1);
             }
             for (ids, edits) in &*slots.followed.borrow() {
@@ -569,14 +596,6 @@ impl Entities {
             }
             entities.extent.set(catalogued.extent);
         });
-        create_effect_on(
-            move || {
-                content.track();
-                draft.track();
-                entities.window.track();
-            },
-            move |_, _| entities.sweep(),
-        );
         entities
     }
 
@@ -736,40 +755,20 @@ impl Entities {
     }
 
     /// Shows the entities around `view` (`shown`), building none that draws less than `least`: in
-    /// more than the view, so that a pan finds the next ones there, though in little more where
-    /// there are too many to build. What is around it already stays for as long as it does for
-    /// that, so that few of the frames of a pan or a zoom change it.
+    /// more than the view, so that a pan finds the next ones there. The window stays while the
+    /// view is in it and `least` the same, so that few of the frames of a pan or a zoom change it.
     pub(crate) fn show(&self, view: Option<WorldRect>, least: f32) {
-        let held = self.window.get_untracked();
-        let window = view.map(|view| {
-            let around = |held: &WorldRect, most: f32| {
-                let (size, shown) = (view.size(), held.size());
-                held.contains_rect(view) && shown.x <= size.x * most && shown.y <= size.y * most
-            };
-            let roomy_for = &self.slots.value().roomy_for;
-            let kept = held.filter(|held| {
-                around(held, 1.5) || (around(held, 4.0) && roomy_for.get() == Some(least))
-            });
-            kept.unwrap_or_else(|| {
-                let roomy = view.grown(0.5);
-                let crowded = self.crowded(roomy, least);
-                roomy_for.set((!crowded).then_some(least));
-                match crowded {
-                    true => view.grown(0.125),
-                    false => roomy,
-                }
-            })
-        });
-        self.window.set(window);
-    }
-
-    /// Whether `rect` has more to build in it than is built at once.
-    fn crowded(&self, rect: WorldRect, least: f32) -> bool {
         let slots = self.slots.value();
-        let catalog = slots.catalog.borrow();
-        let near = self.touching(rect);
-        let built = near.iter().filter_map(|id| catalog.listed.get(id));
-        built.filter(|listed| listed.side() >= least).count() > MOST_BUILT
+        let held = self.window.get_untracked();
+        if let (Some(held), Some(view)) = (held, view)
+            && slots.window_for.get() == least
+            && held.contains_rect(view)
+        {
+            return;
+        }
+        slots.window_for.set(least);
+        slots.edited.borrow_mut().clear();
+        self.window.set(view.map(|view| view.grown(0.5)));
     }
 
     /// The part of the world whose entities are shown.
@@ -788,53 +787,70 @@ impl Entities {
         };
         let slots = self.slots.value();
         let catalog = slots.catalog.borrow();
-        let mut always: HashSet<Uuid> = pinned.get().into_iter().collect();
-        always.extend(self.drafted.get());
-        // How many there are of each size, in octaves from `least` up.
-        let least = octave(least.get());
+        let mut held: HashSet<Uuid> = pinned.get().into_iter().collect();
+        held.extend(self.drafted.get());
+        held.extend(slots.edited.borrow().intersection(&inside));
+        // How many there are of each size, in steps from `least` up.
+        let least = least.get();
+        let all = least == 0.0;
+        let least = size_step(least);
         let mut sizes = BTreeMap::<i32, usize>::new();
-        let size_of = |id: &Uuid| Some(octave(catalog.listed.get(id)?.side()).max(least - 1));
+        let size_of = |id: &Uuid| Some(size_step(catalog.listed.get(id)?.side()).max(least - 1));
         for size in inside.iter().filter_map(size_of) {
             *sizes.entry(size).or_default() += 1;
         }
-        let mut held = 0;
+        // Those built already stay for a few more, rather than come and go with one of them.
+        let before = slots.built_from.get();
+        let mut count = 0;
         let built_from = sizes
             .range(least..)
             .rev()
-            .take_while(|(_, count)| {
-                held += **count;
-                held <= MOST_BUILT
+            .take_while(|(size, of_size)| {
+                count += **of_size;
+                let most = match **size >= before {
+                    true => MOST_BUILT as f32 / HELD,
+                    false => MOST_BUILT as f32,
+                };
+                all || count as f32 <= most
             })
             .last()
-            .map(|(size, _)| *size);
-        let mut built = always;
-        built.extend(inside.iter().copied().filter(|id| {
-            size_of(id).is_some_and(|size| built_from.is_some_and(|from| size >= from))
-        }));
+            .map_or(i32::MAX, |(size, _)| *size);
+        slots.built_from.set(built_from);
+        let mut built = held.clone();
+        let large = |id: &Uuid| size_of(id).is_some_and(|size| size >= built_from);
+        built.extend(inside.iter().copied().filter(large));
         drop(catalog);
-        let held = slots.built.borrow();
+        let mut has_nodes = slots.built.borrow_mut();
         let mut all = inside.clone();
-        all.extend(built.iter().chain(&*held));
+        all.extend(built.iter().chain(&*has_nodes));
         // Most of them are read off the whole list faster than each is found in it.
-        let order = match self.ids.with_untracked(Vec::len) < all.len() * 8 {
+        let count = all.len();
+        let order: Vec<Uuid> = match self.ids.with_untracked(Vec::len) < count * 8 {
             true => self.ids.with_untracked(|ids| {
                 let listed = ids.iter().filter(|id| all.contains(id));
                 listed.copied().collect()
             }),
             false => self.listed_untracked(all),
         };
+        if order.len() < count {
+            let listed: HashSet<Uuid> = order.iter().copied().collect();
+            has_nodes.retain(|id| listed.contains(id));
+        }
         Wanted {
             inside,
             built,
+            held,
             order,
         }
     }
 
     /// The entities to show, in the order they are drawn. Those of `least` or more in the
     /// world's units are built, `AT_ONCE` more in each frame, `view`'s first, and those wanted no
-    /// more let go of as slowly; of more than `MOST_BUILT`, the largest. What a zoom brings into
-    /// view may be the whole canvas, which would hold a frame up and be slow to move. The others
-    /// are drawn by their stand-ins. A preview, which is drawn once, builds them all at once.
+    /// more let go of as slowly; of more than `MOST_BUILT`, the largest, unless `least` is none.
+    /// What a zoom brings into view may be the whole canvas, which would hold a frame up and be
+    /// slow to move. The others are drawn by their stand-ins. What a person is making or holding
+    /// is built at once. A preview, which is drawn once, builds them all at once, and without
+    /// motion, as on e-paper, they are built in one frame when the view rests.
     pub(crate) fn shown(
         &self,
         pinned: Memo<Vec<Uuid>>,
@@ -843,6 +859,11 @@ impl Entities {
         preview: bool,
     ) -> ReadSignal<Vec<Piece>> {
         let entities = *self;
+        let sweeping = create_timer(move || {
+            entities.sweep();
+            None
+        });
+        self.slots.value().sweeping.set(Some(sweeping));
         let shown = create_signal(Vec::new());
         let wanted = store(RefCell::new(Wanted::default()));
         let show = move || {
@@ -855,7 +876,7 @@ impl Entities {
             let more = {
                 let wanted = wanted.value();
                 let (wanted, mut built) = (wanted.borrow(), slots.built.borrow_mut());
-                let mut left = match preview {
+                let mut left = match preview || !motion().animates() {
                     true => usize::MAX,
                     false => AT_ONCE,
                 };
@@ -897,7 +918,8 @@ impl Entities {
             untrack(|| {
                 let changed = {
                     let slots = entities.slots.value();
-                    let built = slots.built.borrow();
+                    let mut built = slots.built.borrow_mut();
+                    built.extend(&now.held);
                     built.symmetric_difference(&now.built).count()
                 };
                 wanted.with(|wanted| wanted.replace(now));
@@ -908,8 +930,12 @@ impl Entities {
                     }
                     false => {
                         show();
-                        started.set(true);
-                        next.start(Duration::ZERO);
+                        let animates = motion().animates();
+                        started.set(animates);
+                        next.restart(match animates {
+                            true => Duration::ZERO,
+                            false => REST,
+                        });
                     }
                 }
             });
@@ -1076,6 +1102,9 @@ impl Entities {
             slot.watchers = slot.watchers.saturating_sub(1);
         }
         slots.released.borrow_mut().insert(id);
+        if let Some(sweeping) = slots.sweeping.get() {
+            sweeping.start(Duration::ZERO);
+        }
     }
 
     /// Lets go of the signals nothing watches any more: not at once, as what stopped watching may

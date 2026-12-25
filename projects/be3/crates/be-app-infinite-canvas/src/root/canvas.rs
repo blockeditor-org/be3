@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
-use super::entities::{Embedding, Piece};
+use super::entities::{Embedding, HELD, Piece, stepped};
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
@@ -59,10 +59,15 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
         Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
     });
-    // In steps, so that what is built changes a few times in a zoom and not in all its frames.
-    let least = create_memo(move || {
+    // None at full size and closer.
+    let least = create_memo(move |previous: Option<&f32>| {
         let scale = camera.get().map_or(1.0, |camera| camera.scale);
-        LEAST_BUILT / scale.max(f32::MIN_POSITIVE).log2().ceil().exp2()
+        let least = |scale: f32| match scale >= 1.0 {
+            true => 0.0,
+            false => stepped(LEAST_BUILT, scale),
+        };
+        let now = least(scale);
+        previous.map_or(now, |held| held.clamp(least(scale / HELD), now))
     });
     create_effect(move || {
         let (view, least) = (viewed.get(), least.get());
@@ -72,6 +77,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         [state.editing_text.get(), state.focused_editor.get()]
             .into_iter()
             .flatten()
+            .chain(state.strokes().get())
             .collect::<Vec<_>>()
     });
     let pieces = state
@@ -94,7 +100,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let focused = state.focused_editor.get();
         let large = |entity: &Embedding| {
             let least = match held.contains(&entity.id) {
-                true => LEAST_EMBEDDED * 0.75,
+                true => LEAST_EMBEDDED * HELD,
                 false => LEAST_EMBEDDED,
             };
             entity.side * scale >= least || focused == Some(entity.id)
@@ -190,7 +196,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
 }
 
 /// The size on screen from which a block is shown by its app, and not as its card alone, which
-/// says as much of one that small. One shown already is kept a little below it.
+/// says as much of one that small.
 const LEAST_EMBEDDED: f32 = 24.0;
 
 /// The size on screen under which an entity is drawn as its stand-in.
