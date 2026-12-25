@@ -12,7 +12,7 @@ fn a_new_child_is_placed_or_deleted_by_its_parents_next_head() {
         for (child, listed) in [(3, true), (4, false)] {
             graph.insert(id(child), new()).unwrap();
             assert!(graph.is_live(id(child)), "its parent lists it by and by");
-            assert_eq!(graph.unplaced(id(1)).contains(&id(child)), true);
+            assert!(graph.unplaced(id(1)).contains(&id(child)));
             if listed {
                 graph.set_references(id(1), &[id(child)]).unwrap();
             }

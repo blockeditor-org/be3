@@ -345,8 +345,9 @@ fn require_held_place(
         .children(BlockParent::Block(parent))
         .into_iter()
         .any(|child| {
+            // One not placed yet may never be, as when the device that made it stopped.
             child != held
-                && graph.holds(child)
+                && graph.refers(parent, child)
                 && graph
                     .get(child)
                     .is_some_and(|node| node.content_type == content_type)
