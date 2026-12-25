@@ -40,9 +40,7 @@ impl Host {
         words: &[&str],
         shows: Option<&[&str]>,
     ) -> Result<(), String> {
-        self.within(LONG, &["settle"])?;
-        self.run(&["frames"])?;
-        let before = self.power()?;
+        let before = self.begins()?;
         let started = Instant::now();
         let unsettled: Vec<&str> = std::iter::once("--no-settle")
             .chain(words.iter().copied())
@@ -56,7 +54,14 @@ impl Host {
             self.within(LONG, &wait)?;
             shown = Some(started.elapsed());
         }
-        self.measured(name, started, shown, before.cpu)
+        self.measured(name, started, shown, before)
+    }
+
+    /// Settles, for a gesture to begin, and says the CPU time spent until then.
+    pub fn begins(&mut self) -> Result<Duration, String> {
+        self.within(LONG, &["settle"])?;
+        self.run(&["frames"])?;
+        Ok(self.power()?.cpu)
     }
 
     /// Reports the gesture `name`, begun at `started` with `spent` of CPU time behind it, and which
@@ -83,7 +88,10 @@ impl Host {
         }
         be_tool_bench::time(&format!("{name}.longest-app-step"), longest_app(&frames));
         be_tool_bench::count(&format!("{name}.frames"), drawn(&frames)?);
-        be_tool_bench::time(&format!("{name}.longest-frame"), longest(&frames, "window")?);
+        be_tool_bench::time(
+            &format!("{name}.longest-frame"),
+            longest(&frames, "window")?,
+        );
         be_tool_bench::time(&format!("{name}.cpu"), cpu);
         steps(&name, &frames);
         Ok(())
