@@ -17,15 +17,15 @@ struct Moving {
 
 impl Missed {
     /// A frame that began at `began` took `took`, on a display that refreshes every `refresh`, and
-    /// something still moves after it or not. Answers with the line to log once what moved is still
-    /// and missed frames.
+    /// something still moves after it or not. Answers how many refreshes passed in vain since the
+    /// frame before, and the line to log once what moved is still and missed frames.
     pub(crate) fn frame(
         &mut self,
         began: Instant,
         took: Duration,
         refresh: Duration,
         moves: bool,
-    ) -> Option<String> {
+    ) -> (u32, Option<String>) {
         let Some(moving) = &mut self.0 else {
             self.0 = moves.then_some(Moving {
                 began,
@@ -33,30 +33,33 @@ impl Missed {
                 missed: 0,
                 longest: took,
             });
-            return None;
+            return (0, None);
         };
         let since = began.saturating_duration_since(moving.began);
         let refreshes = (since.as_secs_f64() / refresh.as_secs_f64()).round() as u32;
         moving.began = began;
         moving.frames += 1;
-        moving.missed += refreshes.saturating_sub(1);
+        let vain = refreshes.saturating_sub(1);
+        moving.missed += vain;
         moving.longest = moving.longest.max(took);
         if moves {
-            return None;
+            return (vain, None);
         }
         let Moving {
             frames,
             missed,
             longest,
             ..
-        } = self.0.take()?;
-        (missed > 0).then(|| {
+        } = *moving;
+        self.0 = None;
+        let line = (missed > 0).then(|| {
             format!(
                 "beui: {frames} frames one after another missed {missed} refreshes at {:.0} Hz, the longest took {:.1} ms",
                 1.0 / refresh.as_secs_f64(),
                 longest.as_secs_f64() * 1000.0,
             )
-        })
+        });
+        (vain, line)
     }
 
     /// The window is out of sight, where nothing is late.

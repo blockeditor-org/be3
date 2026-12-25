@@ -511,6 +511,8 @@ fn produced<P: Pictures>(data: &JsValue) -> Produced<P> {
         painted: get(data, "painted").is_truthy(),
         took: StepTime {
             step: milliseconds(data, "step"),
+            wall: milliseconds(data, "step"),
+            core: None,
             gpu: milliseconds(data, "gpu"),
             submit: milliseconds(data, "submit"),
         },

@@ -461,6 +461,12 @@ impl Root {
         self.core.take_host_commands()
     }
 
+    /// Answers the root's calls for the host's performance report (`host.performance-report`)
+    /// with `report`, which is made only if one waits.
+    pub fn answer_reports(&mut self, report: impl FnOnce() -> String) {
+        self.core.answer_reports(report);
+    }
+
     /// The pages the root asked to open since the last call (`host.open-page`), oldest first,
     /// which the host opens with its own capability.
     pub fn take_pages(&mut self) -> Vec<String> {
@@ -690,10 +696,10 @@ impl Root {
         self.core.apps()
     }
 
-    /// The steps the root's apps finished since last asked, and the longest's time, by
-    /// app: what `drive frames` counts for each.
-    pub fn take_app_steps(&mut self) -> Vec<(String, u64, Duration)> {
-        self.core.take_app_steps()
+    /// Tells `each` the steps the root's apps finished since last asked, by the name each app was
+    /// spawned with: an app of several instances is told once an instance.
+    pub fn each_app_steps(&mut self, each: impl FnMut(&str, be_wasm_guest_host::Steps)) {
+        self.core.each_app_steps(each);
     }
 
     /// The awaited ops open between the root, its host and the instances it spawned

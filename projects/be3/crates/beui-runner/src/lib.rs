@@ -16,7 +16,7 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
-use beui_core::program::{Program, next_batch};
+use beui_core::program::{FrameTiming, Program, next_batch};
 use beui_types::ClipItem;
 use beui_types::Color32;
 use beui_types::Event;
@@ -111,6 +111,8 @@ pub struct Runner {
     /// The time its last frame showed, which no later one shows a time before.
     last: Option<Instant>,
     missed: missed::Missed,
+    /// How its last frame went, which the program hears as the next begins (`Program::framed`).
+    timed: Option<FrameTiming>,
     last_physical: Option<Vec2>,
     platform_keyboard: Option<bool>,
     keyboard_attached: Option<bool>,
@@ -179,6 +181,7 @@ impl Runner {
             refresh: None,
             last: None,
             missed: missed::Missed::default(),
+            timed: None,
             last_physical: None,
             platform_keyboard: None,
             keyboard_attached: None,
@@ -405,6 +408,9 @@ impl Runner {
     ) -> Option<Frame> {
         if self.layers.iter().any(|layer| layer.holds_frames()) {
             return None;
+        }
+        if let Some(timed) = self.timed.take() {
+            self.program.framed(&timed);
         }
         let started = std::time::Instant::now();
         self.tasks.poll_woken();
@@ -754,6 +760,7 @@ impl Runner {
             services(&mut self.layers, platform).raise_window();
         }
 
+        let updated = started.elapsed();
         let background = self.background;
         let mut pending = match seen {
             true => rendering.prepare(shown, scale, background),
@@ -772,6 +779,7 @@ impl Runner {
                 pending |= beside.draw(rendering, platform, shown, seen);
             }
         }
+        let prepared = started.elapsed().saturating_sub(updated);
         self.context
             .pacing()
             .note_prepared(std::time::Instant::now());
@@ -803,15 +811,27 @@ impl Runner {
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
             beside.capture(&mut self.layers, false);
         }
-        match self.context.pacing().refresh_interval() {
-            Some(refresh) if seen && !self.context.clock().stopped() => {
-                let moves = frame.holds_wakes(false, refresh);
-                let line = self.missed.frame(began, started.elapsed(), refresh, moves);
-                if let Some(line) = line {
-                    eprintln!("{line}");
-                }
+        if seen && !self.context.clock().stopped() {
+            let refresh = self.context.pacing().refresh_interval();
+            let moves = refresh.is_some_and(|refresh| frame.holds_wakes(false, refresh));
+            let (missed, line) = match refresh {
+                Some(refresh) => (self.missed).frame(began, started.elapsed(), refresh, moves),
+                None => (0, None),
+            };
+            if let Some(line) = line {
+                eprintln!("{line}");
             }
-            _ => self.missed.hidden(),
+            self.timed = Some(FrameTiming {
+                refreshed,
+                started,
+                updated,
+                prepared,
+                presented: Duration::ZERO,
+                missed,
+                moves,
+            });
+        } else {
+            self.missed.hidden();
         }
         let closing = output.close_requested || self.closing;
         self.shown = layered;
@@ -827,7 +847,12 @@ impl Runner {
         if self.exited {
             return false;
         }
-        self.contain(Self::run_present).unwrap_or(false)
+        let began = Instant::now();
+        let again = self.contain(Self::run_present).unwrap_or(false);
+        if let Some(timed) = &mut self.timed {
+            timed.presented += began.elapsed();
+        }
+        again
     }
 
     fn run_present(&mut self) -> bool {

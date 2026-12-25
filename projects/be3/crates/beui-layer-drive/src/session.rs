@@ -45,6 +45,7 @@ const NOTHING_OUTSIDE: &str = "this program has nothing outside its window to ke
 const NOTHING_RUNNING: &str = "this program lists nothing it runs";
 const NOTHING_KEPT: &str = "this program opens the pages it is asked to, and keeps none to list";
 const NO_MEMORY: &str = "this program reads no memory of its own";
+const NO_FRAMES_KEPT: &str = "this program keeps no report of its frames";
 const FRAME: Duration = Duration::from_micros(16_667);
 
 /// The frames a long pause is divided into, before the last few of a frame interval each.
@@ -129,6 +130,8 @@ Reading the program:
                             line, which a test's in-process be-host keeps rather than opens
   memory                    the memory the program holds, NAME BYTES per line: be-host's resident
                             memory, then each wasm guest's linear memory
+  performance               how the program's last frames went, second by second and the worst
+                            apart: be-host's report, as its Copy performance report copies it
 The platform's side:
   shot FILE.png [TARGET] [in WINDOW]   a screenshot of what the platform shows, of TARGET only
                             when given (the main window unless in WINDOW names another display's)
@@ -222,7 +225,7 @@ fn kind(command: &str) -> Option<Kind> {
         | "hold" | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline"
         | "network" | "background" | "foreground" | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
-        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" => Kind::Reading,
+        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" | "performance" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
         "gone" | "reveal" | "shown" => Kind::Reading,
         "shot" | "resize" | "focus" | "blur" | "clipboard" | "upload" | "save" | "dismiss"
@@ -1936,6 +1939,10 @@ impl Session {
                     memory.into_iter().map(|line| line + "\n").collect(),
                 ))),
                 None => Err(NO_MEMORY.to_owned()),
+            },
+            "performance" => match frame.program.performance() {
+                Some(report) => Ok(Started::Done(Reply::Text(report))),
+                None => Err(NO_FRAMES_KEPT.to_owned()),
             },
             "env" => Ok(Started::Done(Reply::Text(
                 frame

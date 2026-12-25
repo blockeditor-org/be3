@@ -125,7 +125,7 @@ struct Root {
     /// session shows no view with a backdrop.
     theme_background: Rc<Cell<beui::color::Color32>>,
     /// Its host's notices as toasts, which beui draws, made on its first frame.
-    toasts: Rc<RefCell<Option<BeuiSurface>>>,
+    toasts: ToastSurface,
     /// Its menu, which beui draws, made on its first frame: what opens the block stack's
     /// dialogs and its panel.
     menu: Rc<RefCell<Option<BeuiSurface>>>,
@@ -251,7 +251,7 @@ struct Root {
     /// (`be_sdk_root::when_apps_change`), which `settle_apps` reads.
     apps_changed: Rc<Cell<bool>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
-    own_toasts: Rc<Cell<Option<Signal<Vec<OwnToast>>>>>,
+    own_toasts: OwnToasts,
     /// How many performance panels watch the host's statistics: the host keeps them while any
     /// does.
     statistics_watchers: Rc<Cell<u32>>,

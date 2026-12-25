@@ -404,6 +404,10 @@ pub struct RootShell {
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
+    /// The steps each app finished since drive last asked, which its `frames` lists by app.
+    app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
+    /// How its last frames went, for the report a person copies (`host.performance-report`).
+    report: crate::report::Report,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -758,6 +762,8 @@ impl RootShell {
             #[cfg(target_os = "android")]
             shows: false,
             passes: beui::native::FrameTimes::default(),
+            app_steps: Default::default(),
+            report: crate::report::Report::new(Instant::now()),
             waker: None,
             notices: None,
             pasted: Rc::default(),
@@ -1168,6 +1174,7 @@ impl RootShell {
         } else {
             let mut request = self.request(context, time, area);
             let started = since(Instant::now());
+            let worked = be_wasm_host::thread_time();
             let mut passes = 0;
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
@@ -1208,6 +1215,7 @@ impl RootShell {
                 passes += 1;
                 let took = pass_started.elapsed();
                 self.passes.add(took);
+                self.report.passed(took, waited);
                 longest_work = longest_work.max(took.saturating_sub(waited));
                 // What the host sent the root in serving this pass (a call's answer, frames
                 // relayed to an app) is stepped through it again in this host frame, so it reaches
@@ -1268,6 +1276,10 @@ impl RootShell {
                     false => Instant::now(),
                 };
             };
+            self.report.root_ran(
+                be_wasm_host::thread_time().saturating_sub(worked),
+                be_wasm_host::thread_core(),
+            );
             self.show_window(context, window);
             self.publish_trees(context, area);
             // The root's frame is the wait on its apps; what follows until the window's frame is
@@ -1319,7 +1331,9 @@ impl RootShell {
                 };
                 shown = Some(window);
                 passes += 1;
-                longest_work = longest_work.max(pass_started.elapsed());
+                let took = pass_started.elapsed();
+                self.report.passed(took, Duration::ZERO);
+                longest_work = longest_work.max(took);
                 // Not while drive has apps present late, as natively.
                 let served = !request.presents_late
                     && self
@@ -1366,6 +1380,37 @@ impl RootShell {
                 }
             }
         }
+    }
+
+    /// Takes in the steps its apps finished and what the guests did to the disk since the last
+    /// frame, for drive's `frames` and the performance report.
+    fn note_steps(&mut self, context: &beui::native::Context) {
+        self.report
+            .refreshes_every(context.pacing().refresh_interval());
+        #[cfg(not(target_arch = "wasm32"))]
+        self.report.disk(be_wasm_host::take_disk());
+        let Self {
+            root: Some(root),
+            report,
+            app_steps,
+            ..
+        } = self
+        else {
+            return;
+        };
+        root.each_app_steps(|app, steps| {
+            report.stepped(app, &steps);
+            let times = beui::native::FrameTimes {
+                count: steps.count,
+                longest: steps.longest,
+            };
+            match app_steps.get_mut(app) {
+                Some(held) => held.merge(times),
+                None => {
+                    app_steps.insert(app.to_owned(), times);
+                }
+            }
+        });
     }
 
     /// Asks the root the window shows what it painted and what a press reaches, as drive does.
@@ -1683,6 +1728,7 @@ impl RootShell {
             self.stopped(&why);
             return None;
         }
+        root.answer_reports(|| self.report.text(Instant::now()));
         root.show_core(host_view(&self.core));
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
@@ -2058,6 +2104,7 @@ impl beui::native::Program for RootShell {
         // The host's frame begins: its clock, which the screen lock and the displays' question
         // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
+        self.report.begins();
         // What Android's push receiver asks of the root while it runs.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
@@ -2118,6 +2165,7 @@ impl beui::native::Program for RootShell {
         self.frame(context, time, rect);
         #[cfg(not(target_arch = "wasm32"))]
         self.frame_over(context, time, rect);
+        self.note_steps(context);
         // What the root asked of its host in its frame starts with this host frame: the file
         // dialogs open as its end opens them (`be_host_base::host::finish`), and the reads start
         // off its thread, each waking the host once read. Left for the next, nothing would say
@@ -2219,6 +2267,7 @@ impl beui::native::Program for RootShell {
         time: Option<Instant>,
     ) -> bool {
         self.active |= activity(input);
+        self.report.heard(input, time);
         #[cfg(not(target_arch = "wasm32"))]
         if self.core.desktop && matches!(input, Input::Focus(true)) {
             Host::refocused();
@@ -2448,19 +2497,18 @@ impl beui::native::Program for RootShell {
         Err("holds: be-host steps its apps in rounds only in process, under a test".to_owned())
     }
 
+    fn framed(&mut self, frame: &beui::native::FrameTiming) {
+        self.report.framed(frame);
+    }
+
+    fn performance(&self) -> Option<String> {
+        Some(self.report.text(Instant::now()))
+    }
+
     /// The frames the root's apps ran since last asked, by app, which `drive frames` reports
     /// beside the window's, and how often a host frame stepped the root.
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
-        let mut steps: Vec<(String, beui::native::FrameTimes)> = Vec::new();
-        if let Some(root) = self.root.as_mut() {
-            for (app, count, longest) in root.take_app_steps() {
-                let times = beui::native::FrameTimes { count, longest };
-                match steps.iter_mut().find(|(held, _)| *held == app) {
-                    Some((_, held)) => held.merge(times),
-                    None => steps.push((app, times)),
-                }
-            }
-        }
+        let mut steps: Vec<_> = std::mem::take(&mut self.app_steps).into_iter().collect();
         steps.push(("root passes".to_owned(), std::mem::take(&mut self.passes)));
         steps
     }

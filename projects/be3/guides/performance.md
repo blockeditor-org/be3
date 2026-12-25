@@ -249,6 +249,28 @@ for this (`release` in the open bench, `lift` for the canvas bench's pen lift).
   (projects/be3/guides/tracker.md): `be new-database`, `add-column` and `import` of a generated CSV make a
   tracker of any size.
 
+## The performance report
+
+For a device nothing can be attached to. "Copy performance report" at the top of the Performance
+panel (the host's menu, Performance) copies how be-host's last frames went as text to paste into a
+chat, and `drive performance` prints the same. be-host always keeps the last 7,200 frames drawn by a
+running clock (a minute at 120 Hz), so have the person do what stutters, then copy. It names the
+device, the build and the apps, never what the person works on: keep it so when adding to it.
+
+- Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
+  (Android) and, for each guest, how many of its modules came from V8's code cache and how much
+  optimised code is kept of them.
+- A line for each second that drew frames, the median and longest of each part of a frame, then the
+  20 worst frames with every part, the core each step's thread ended on, and each app's steps in
+  wall and CPU time. A wall time far over its CPU time is a thread the system gave no core to; a
+  long CPU time on a low core is a slow core; a long `present` waits on the display or the GPU.
+- The block stack's writes and syncs of its files are those the host does for it (`fd_write`,
+  `fd_pwrite`, `fd_sync`); what a commit costs beside them is in the stack's own steps.
+
+The parts are recorded where they were measured already, on the frame's thread, with no lock and no
+allocation: the runner's times (`Program::framed`), the root's passes and wait, and the apps' steps
+as `drive frames` counts them (crates/be-host/src/report.rs).
+
 ## Starting be-host
 
 Reopening the host goes straight to the workspace the last session left, with every step that

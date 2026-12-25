@@ -187,9 +187,38 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// How the last frame went, told as the next begins, so that how long it took to present is
+    /// in it: only a frame in sight, by a clock that runs.
+    fn framed(&mut self, _frame: &FrameTiming) {}
+
+    /// How its last frames went, as text to send whoever looks into why they were late, which
+    /// drive's `performance` prints: `None` for a program that keeps none.
+    fn performance(&self) -> Option<String> {
+        None
+    }
+
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {
         Vec::new()
     }
+}
+
+/// When a frame began and what each part of it took, as the runner that ran it saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameTiming {
+    /// The display's refresh it began for, if the platform said.
+    pub refreshed: Option<Instant>,
+    pub started: Instant,
+    /// How long until the program and the layers had made what it shows, from `started`.
+    pub updated: Duration,
+    /// How long drawing that took, encoding it for the GPU.
+    pub prepared: Duration,
+    /// How long presenting it took: waiting for the surface's next texture, submitting and
+    /// handing it over. Zero for a frame that showed nothing new.
+    pub presented: Duration,
+    /// The display's refreshes that passed since the frame before while something moved.
+    pub missed: u32,
+    /// Whether something still moves after it: an animation, or a scroll.
+    pub moves: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

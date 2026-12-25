@@ -90,6 +90,67 @@ pub(super) struct OwnToast {
     _retry: Option<Sender<()>>,
 }
 
+/// The id of the next toast of the root's own, after those in `own`.
+fn next_toast(own: &[OwnToast]) -> u64 {
+    own.iter()
+        .map(|own| own.toast.id + 1)
+        .max()
+        .unwrap_or(OWN_TOASTS)
+}
+
+/// A toast of the root's own saying `message`, which goes by itself.
+fn said_toast(own: &[OwnToast], message: &str) -> OwnToast {
+    OwnToast {
+        toast: Toast {
+            id: next_toast(own),
+            message: message.to_owned(),
+            ..Toast::default()
+        },
+        report: String::new(),
+        _retry: None,
+    }
+}
+
+/// The surface the root's toasts show on, and those of its own on it: none before its first frame.
+pub(super) type ToastSurface = Rc<RefCell<Option<BeuiSurface>>>;
+pub(super) type OwnToasts = Rc<Cell<Option<Signal<Vec<OwnToast>>>>>;
+
+/// Shows the toast of the root's own `make` makes after those it is handed, once its toasts show.
+pub(super) fn show_own_toast(
+    toasts: &ToastSurface,
+    own: &OwnToasts,
+    make: impl FnOnce(&[OwnToast]) -> OwnToast,
+) {
+    if let (Some(surface), Some(own)) = (&mut *toasts.borrow_mut(), own.get()) {
+        surface.enter(|| {
+            own.update(|own| {
+                let toast = make(own);
+                own.push(toast);
+            });
+        });
+    }
+}
+
+/// Copies how its host's last frames went (`host.performance-report`), and says in a toast that
+/// it did, for which `wake` has the root draw.
+pub(super) fn copy_performance_report(
+    toasts: ToastSurface,
+    own: OwnToasts,
+    wake: impl FnOnce() + 'static,
+) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot answer has stopped, which the root hears from its frames.
+        let Ok(report) = host::performance_report().await else {
+            return;
+        };
+        copy_report(report);
+        show_own_toast(&toasts, &own, |own| {
+            said_toast(own, "Performance report copied")
+        });
+        wake();
+    });
+}
+
 /// A toast of the root's own saying `what` failed for `why`: its first line after `what`, and
 /// Copy report, which copies all of it. Each is numbered after those in `own`. With a `retry` it
 /// stays until the person presses Retry or dismisses it, either of which drops `retry`.
@@ -108,14 +169,9 @@ pub(super) fn failure_toast(
         label: "Copy report".to_owned(),
     };
     let first = why.lines().next().unwrap_or_default();
-    let id = own
-        .iter()
-        .map(|own| own.toast.id + 1)
-        .max()
-        .unwrap_or(OWN_TOASTS);
     OwnToast {
         toast: Toast {
-            id,
+            id: next_toast(own),
             message: format!("{what}: {first}"),
             danger: true,
             sticky: retry.is_some(),

@@ -15,7 +15,10 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -532,7 +535,9 @@ fn fd_write(call: &Call) -> Answer {
                     if *append {
                         errno!(io(file.seek(SeekFrom::End(0))));
                     }
+                    let began = Instant::now();
                     errno!(io(file.write_all(&bytes)));
+                    DISK.wrote(began.elapsed());
                 }
                 Some(Open::Directory(_)) => return Ok(EISDIR),
                 None => return Ok(EBADF),
@@ -552,7 +557,9 @@ fn fd_pwrite(call: &Call) -> Answer {
     let Some(Open::File { file, .. }) = open.get_mut(&call.u32(0)) else {
         return Ok(EBADF);
     };
+    let began = Instant::now();
     errno!(io(write_at(file, &bytes, call.u64(3))));
+    DISK.wrote(began.elapsed());
     call.write_u32(call.u32(4), bytes.len() as u32)?;
     Ok(SUCCESS)
 }
@@ -649,6 +656,60 @@ fn fd_close(call: &Call) -> Answer {
     })
 }
 
+/// What the guests' writes and syncs of their files cost since last asked (`take_disk`): in
+/// be-host the block stack's, the one guest that keeps files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Disk {
+    pub writes: u32,
+    pub longest_write: Duration,
+    pub syncs: u32,
+    pub longest_sync: Duration,
+}
+
+/// `Disk` as the guests' threads count it, in microseconds, with no lock the frame that reads it
+/// could wait on.
+struct Counted {
+    writes: AtomicU32,
+    longest_write: AtomicU32,
+    syncs: AtomicU32,
+    longest_sync: AtomicU32,
+}
+
+static DISK: Counted = Counted {
+    writes: AtomicU32::new(0),
+    longest_write: AtomicU32::new(0),
+    syncs: AtomicU32::new(0),
+    longest_sync: AtomicU32::new(0),
+};
+
+impl Counted {
+    fn wrote(&self, took: Duration) {
+        Self::count(&self.writes, &self.longest_write, took);
+    }
+
+    fn synced(&self, took: Duration) {
+        Self::count(&self.syncs, &self.longest_sync, took);
+    }
+
+    fn count(count: &AtomicU32, longest: &AtomicU32, took: Duration) {
+        count.fetch_add(1, Ordering::Relaxed);
+        let took = u32::try_from(took.as_micros()).unwrap_or(u32::MAX);
+        longest.fetch_max(took, Ordering::Relaxed);
+    }
+}
+
+/// What every guest's writes and syncs cost since the last call.
+pub fn take_disk() -> Disk {
+    let take = |count: &AtomicU32| count.swap(0, Ordering::Relaxed);
+    let time = |count| Duration::from_micros(take(count).into());
+    Disk {
+        writes: take(&DISK.writes),
+        longest_write: time(&DISK.longest_write),
+        syncs: take(&DISK.syncs),
+        longest_sync: time(&DISK.longest_sync),
+    }
+}
+
 /// A guest's sync makes what it wrote durable, unless `BE3_NO_FSYNC` is set, as
 /// projects/monorepo/crates/be-tool-run-test sets it for every test (be_block_store::FileStore::open): its SQLite
 /// syncs at every commit.
@@ -661,7 +722,12 @@ fn fd_sync(call: &Call) -> Answer {
     let syncs = *SYNCS.get_or_init(|| std::env::var_os("BE3_NO_FSYNC").is_none());
     let open = call.wasi.open();
     Ok(match open.get(&fd) {
-        Some(Open::File { file, .. }) if syncs => errno!(io(file.sync_all()).map(|()| SUCCESS)),
+        Some(Open::File { file, .. }) if syncs => {
+            let began = Instant::now();
+            errno!(io(file.sync_all()));
+            DISK.synced(began.elapsed());
+            SUCCESS
+        }
         Some(Open::File { .. }) => SUCCESS,
         Some(Open::Directory(_)) => SUCCESS,
         None => EBADF,

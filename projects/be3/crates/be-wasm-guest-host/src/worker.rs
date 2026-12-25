@@ -11,8 +11,35 @@ pub struct StepTime {
     /// The CPU time of the thread that ran it, or its wall time where the platform has no fine
     /// enough clock of that (Windows, the web).
     pub step: Duration,
+    /// Its wall time, which a thread the system gave no core to lengthens.
+    pub wall: Duration,
+    /// The core its thread ran on as it ended, where the platform says.
+    pub core: Option<u16>,
     pub gpu: Duration,
     pub submit: Duration,
+}
+
+/// The steps a guest finished since its host last asked (`Worker::take_stepped`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Steps {
+    /// Those it took on frames sent to it, and those it woke itself for.
+    pub count: u64,
+    /// The longest one's `StepTime::step`, and all of theirs.
+    pub longest: Duration,
+    pub cpu: Duration,
+    /// All of their wall time.
+    pub wall: Duration,
+    /// The core the last of them ended on, where the platform says.
+    pub core: Option<u16>,
+}
+
+impl Steps {
+    fn add(&mut self, took: StepTime) {
+        self.longest = self.longest.max(took.step);
+        self.cpu += took.step;
+        self.wall += took.wall;
+        self.core = took.core.or(self.core);
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -157,7 +184,7 @@ pub struct Worker<C: Channel> {
     released: Vec<u32>,
     presents: u64,
     took: Option<StepTime>,
-    stepped: (u64, Duration),
+    stepped: Steps,
     taken_in: u64,
     steps: u64,
     watched: Option<(u64, Duration)>,
@@ -182,7 +209,7 @@ impl<C: Channel> Worker<C> {
             released: Vec::new(),
             presents: 0,
             took: None,
-            stepped: (0, Duration::ZERO),
+            stepped: Steps::default(),
             taken_in: 0,
             steps: 0,
             watched: None,
@@ -376,8 +403,8 @@ impl<C: Channel> Worker<C> {
         std::mem::take(&mut self.released)
     }
 
-    pub fn take_stepped(&mut self) -> (u64, Duration) {
-        std::mem::replace(&mut self.stepped, (0, Duration::ZERO))
+    pub fn take_stepped(&mut self) -> Steps {
+        std::mem::take(&mut self.stepped)
     }
 
     fn handle(&mut self, event: Event<C::Presented>) -> Option<String> {
@@ -389,12 +416,12 @@ impl<C: Channel> Worker<C> {
             Event::Stepped(produced) => {
                 self.stepping = false;
                 self.taken_in = self.sent();
-                self.stepped.0 += 1;
-                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.stepped.count += 1;
+                self.stepped.add(produced.took);
                 self.absorb(produced);
             }
             Event::Ran(produced) => {
-                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.stepped.add(produced.took);
                 self.absorb(produced);
             }
             Event::Failed(error) => return Some(error),

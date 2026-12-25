@@ -728,6 +728,11 @@ pub mod host {
         /// Asks the program showing the window `window` to close it, as its placer asked
         /// (`shell-message.close-child`): it goes from `windows` once it closed.
         async fn close_window(window: u64);
+        /// How the host's last frames went, as text for a person to send whoever looks into why
+        /// they were late: the device and the build, then what each second and the worst frames
+        /// spent on what. The host always keeps it, and it never names what the person works
+        /// on: no titles, accounts, ids or addresses.
+        async fn performance_report() -> String;
     }
 }
 

@@ -25,6 +25,7 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
+use super::notices::{failure_toast, show_own_toast};
 use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
 use crate::{
     CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, ROOT_LAYER, SESSION_NOTICE_LAYER, lock_layer,
@@ -410,15 +411,9 @@ impl Root {
     }
 
     fn toast_own(&self, what: &str, why: &str, retry: Option<be_wasm_ops::guest::Sender<()>>) {
-        if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
-        {
-            surface.enter(|| {
-                own.update(|own| {
-                    let toast = super::notices::failure_toast(own, what, why, retry);
-                    own.push(toast);
-                });
-            });
-        }
+        show_own_toast(&self.toasts, &self.own_toasts, |own| {
+            failure_toast(own, what, why, retry)
+        });
     }
 
     /// What the apps of the children the session's editor places are spawned with: the surface
