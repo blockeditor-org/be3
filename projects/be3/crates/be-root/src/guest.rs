@@ -2836,7 +2836,11 @@ impl frames::exports::Guest for Root {
                     _ => None,
                 };
                 root.embedding.borrow_mut().intercept_for(interceptor);
-                let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
+                let dock = root
+                    .dock
+                    .borrow_mut()
+                    .as_mut()
+                    .map(dock::RootDock::interceptor);
                 root.embedding.borrow_mut().intercept_by(dock);
                 let pieces = root.dock.borrow().as_ref().map(dock::RootDock::pieces);
                 root.embedding

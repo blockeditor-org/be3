@@ -12,12 +12,13 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
         every_key: true,
         holds_pointer: false,
     };
-    let mut escape = |chords| {
+    let mut escape = |carries| {
         keys.by = Some(Interceptor {
             layer: DOCK,
             surface: DOCK_SURFACE,
-            chords,
+            chords: vec![KeyChord::new(Key::Escape, Modifiers::NONE)],
             handles_back: false,
+            carries,
         });
         let press = Input::Key(Keystroke {
             key: Some(Key::Escape),
@@ -34,8 +35,6 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
         let heard = keys.hand(None, ROOT, hands, every_key, routed, None);
         heard.last().map(|delivery| delivery.target)
     };
-    let tab = KeyChord::new(Key::Tab, CTRL);
-    assert_eq!(escape(vec![tab]), Some(PROGRAM));
-    let carrying = vec![tab, KeyChord::new(Key::Escape, Modifiers::NONE)];
-    assert_eq!(escape(carrying), Some(DOCK));
+    assert_eq!(escape(false), Some(PROGRAM), "an Escape of its own");
+    assert_eq!(escape(true), Some(DOCK));
 }

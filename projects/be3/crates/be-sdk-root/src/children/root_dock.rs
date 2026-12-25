@@ -231,11 +231,11 @@ impl Children {
         }
         // Who owns the tab of a joined dock it shows is known once the docks place it, or as soon
         // as what it last showed stands in it again.
-        let mut unresolved = self.unresolved_bodies.iter();
+        let unshown = self
+            .waiting_bodies()
+            .any(|(editor, view, _)| (editor, view) == (body.editor, ViewId(body.tab)));
         let stands = |held: &TabAsk| self.body_layer(held).is_some_and(drawn);
-        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab)))
-            && !self.bodies.iter().filter(shown).any(stands)
-        {
+        if unshown && !self.bodies.iter().filter(shown).any(stands) {
             return None;
         }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;
