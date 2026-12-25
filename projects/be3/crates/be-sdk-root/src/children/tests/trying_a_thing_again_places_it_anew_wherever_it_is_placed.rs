@@ -19,7 +19,7 @@ fn trying_a_thing_again_places_it_anew_wherever_it_is_placed() {
         .last()
         .expect("given up on");
     children.reopen_child(EditorInstanceId(1), ChildId(1));
-    assert_eq!(stops::given_up(&asked), None);
+    assert_eq!(stops::given_up(&asked, Duration::ZERO), None);
     let left: Vec<ChildId> = children.shown.iter().map(|child| child.child).collect();
     assert_eq!(left, [ChildId(2)]);
     let nested = children.shown[0].editor.nested.borrow();

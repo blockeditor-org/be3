@@ -9,11 +9,12 @@ fn what_was_given_up_on_is_forgotten_in_time_once_no_place_shows_it() {
     let place = stops::ended(shown.clone(), "Canvas", at(0));
     assert_eq!(&*place, "Canvas was ended");
     assert_eq!(stops::apart(shown.clone(), at(1000)), None);
-    assert_eq!(stops::given_up(&shown).as_ref(), Some(&place));
+    assert_eq!(stops::given_up(&shown, at(1000)).as_ref(), Some(&place));
     drop(place);
     stops::ended(shown.clone(), "Canvas", at(1000));
-    stops::apart(shown.clone(), at(1500));
-    assert!(stops::given_up(&shown).is_some(), "a tab may be back");
-    stops::apart(shown.clone(), at(1600));
-    assert_eq!(stops::given_up(&shown), None);
+    assert!(
+        stops::given_up(&shown, at(1500)).is_some(),
+        "a tab may be back"
+    );
+    assert_eq!(stops::given_up(&shown, at(1600)), None);
 }

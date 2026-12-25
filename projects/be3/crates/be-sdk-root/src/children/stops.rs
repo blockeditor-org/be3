@@ -32,9 +32,11 @@ struct Stopped {
 }
 
 impl Stopped {
-    /// Whether a place shows that it is opened no more.
-    fn shown(&self) -> bool {
+    /// Whether it still counts at the frame clock's `now`: lately, or as long as a place shows
+    /// that it is opened no more.
+    fn counts(&self, now: Duration) -> bool {
         (self.given_up.as_ref()).is_some_and(|why| Rc::strong_count(why) > 1)
+            || now.saturating_sub(self.last) < WITHIN
     }
 }
 
@@ -82,18 +84,29 @@ pub(super) fn stopped(
     })
 }
 
-/// Why `thing` is opened no more, if it is not.
-pub(super) fn given_up(thing: &Thing) -> Option<Rc<str>> {
-    STOPPED.with_borrow(|stopped| stopped.get(thing)?.given_up.clone())
+/// What `read` answers of `thing`, if that still counts at the frame clock's `now`: what no longer
+/// does is forgotten.
+fn recorded<T>(
+    thing: &Thing,
+    now: Duration,
+    read: impl FnOnce(&Stopped) -> Option<T>,
+) -> Option<T> {
+    STOPPED.with_borrow_mut(|stopped| {
+        stopped.retain(|_, stopped| stopped.counts(now));
+        read(stopped.get(thing)?)
+    })
+}
+
+/// Why `thing` is opened no more as of the frame clock's `now`, if it is not.
+pub(super) fn given_up(thing: &Thing, now: Duration) -> Option<Rc<str>> {
+    recorded(thing, now, |stopped| stopped.given_up.clone())
 }
 
 /// `thing`, if an app stopped on it lately as of the frame clock's `now`: the instance it opens
 /// in is its alone.
 pub(super) fn apart(thing: Thing, now: Duration) -> Option<Thing> {
-    STOPPED.with_borrow_mut(|stopped| {
-        stopped.retain(|_, stopped| stopped.shown() || now.saturating_sub(stopped.last) < WITHIN);
-        stopped.get(&thing)?.instance.map(|_| thing)
-    })
+    recorded(&thing, now, |stopped| stopped.instance)?;
+    Some(thing)
 }
 
 /// The person asked for `thing` again at the frame clock's `now`: it may stop an app as often as

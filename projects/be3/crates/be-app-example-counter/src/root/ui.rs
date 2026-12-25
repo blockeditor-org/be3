@@ -12,6 +12,14 @@ const BUTTON_WIDTH: f32 = 44.0;
 pub fn Counter(editor: Editor) -> NodeId {
     let counter = editor.block_content::<CounterContent>();
     let count = counter.field(ObjectId::ROOT, CounterModel::COUNT);
+    // A host's tests check with one that what an app stops on whenever it opens stays closed.
+    let opened = StoredCell::new(false);
+    create_effect(move || {
+        let count = count.get().get();
+        if counter.ready().is_ok() && !opened.replace(true) {
+            assert!(count >= 0, "a counter below zero stops its app as it opens");
+        }
+    });
     let shown = create_memo(move || count.get().get().to_string());
     let decrement = move || counter.operate(CounterModel::add(-1));
     let increment = move || counter.operate(CounterModel::add(1));
