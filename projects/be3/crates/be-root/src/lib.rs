@@ -34,20 +34,16 @@
 
 use be_lib_layers::LayerId;
 
-/// The root's own surface, under everything.
+/// The backdrop under everything, a layer of no surface.
 pub const ROOT_LAYER: LayerId = LayerId(0);
-
-/// The id of the root's own surface, which `ROOT_LAYER` shows. It and every other surface of
-/// the root's but the statistics panel's and the other displays' lock screens fill the host's
-/// window (`frame-request`'s `window`),
-/// at its pixels per point, and follow it as it resizes.
-pub const ROOT_SURFACE: u32 = 0;
 
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);
 
 /// A surface of the root's own that beui draws its host's notices on, as toasts at its top
-/// right: clear but for them.
+/// right: clear but for them. It and every other surface of the root's but the statistics
+/// panel's and the other displays' lock screens fill the host's window (`frame-request`'s
+/// `window`), at its pixels per point, and follow it as it resizes.
 pub const TOAST_SURFACE: u32 = 4;
 
 /// The layer showing `DIALOG_SURFACE` while the dialog is open, over everything but the lock

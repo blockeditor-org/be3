@@ -109,6 +109,11 @@ impl OwnSurface {
         host::present(&self.surface(), changed.as_deref());
     }
 
+    /// Shows nothing until it is next drawn and presented: its host lets go of its textures.
+    pub fn clear(&self) {
+        self.surface.take();
+    }
+
     /// Fills the whole surface with `rgba`, sRGB-encoded as an app's screens hold their pixels,
     /// and presents it.
     pub fn fill(&self, rgba: [f64; 4]) -> Result<(), String> {
