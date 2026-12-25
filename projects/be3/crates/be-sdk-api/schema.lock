@@ -453,6 +453,7 @@ struct ChildPlacement
   17 anchor
   18 fullscreen
   19 keyboard_ask
+  20 stands
 
 struct ChildPlacements
   1 instance
@@ -2535,10 +2536,7 @@ enum ViewChange
   3 KeepFitted
   4 Fit
   5 PanDrag
-
-struct ViewChange#Zoom
-  1 factor
-  2 anchor
+  6 Show
 
 enum ViewEdge
   1 Top
@@ -2579,6 +2577,11 @@ struct ViewSize
 struct ViewState
   1 menu
   2 actions
+
+struct ViewTarget
+  1 world
+  2 at
+  3 scale
 
 struct ViewportMetrics
   1 logical

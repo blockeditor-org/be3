@@ -41,6 +41,7 @@ fn host_window_messages_round_trip() {
                 docks: None,
                 anchor: None,
                 fullscreen: false,
+                stands: 0,
                 keyboard_ask: 0,
             }],
             occluders: Vec::new(),

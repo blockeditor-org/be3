@@ -13,7 +13,7 @@ fn block_type_colors_are_shown_on_a_phone() {
         .unwrap()
         .color = Some([203, 91, 125]);
     fixture.test.catalog(types);
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, true);
+    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
     fixture.test.settle();
     fixture
         .test

@@ -35,6 +35,20 @@ pub(crate) fn ChildPopover(
     on_state: Callback<ChildState>,
     on_dismiss: Callback<()>,
 ) -> NodeId {
+    // The sheet it was asked in stands until its own shows in that one's place.
+    let standing = StoredCell::new(match shown {
+        Shown::Sheet => stand_sheet(),
+        Shown::Anchored => None,
+    });
+    let stood = Callback::new(move |()| {
+        if let Some(standing) = standing.take() {
+            standing.vanish.call(());
+        }
+    });
+    on_cleanup(move || stood.call(()));
+    let stands = standing
+        .get()
+        .map_or(0, |standing| standing.height.round() as u32);
     let ready = create_memo(move || shown == Shown::Sheet || sized.get());
     let window = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
@@ -58,7 +72,13 @@ pub(crate) fn ChildPopover(
                 _ => 0.0,
             }}
             @test_id={testing}
-            on_state={move |state: ChildState| on_state.call(state)}
+            stands
+            on_state={move |state: ChildState| {
+                if state.said.intrinsic.is_some() {
+                    stood.call(());
+                }
+                on_state.call(state)
+            }}
         />
     };
     let inner = match shown {

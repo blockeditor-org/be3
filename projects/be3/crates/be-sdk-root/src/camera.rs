@@ -18,21 +18,28 @@
 //! camera, as under be-host: its view follows its place (`Children`).
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
 use be_lib_layers::{Layer, LayerId, Surface};
+use be_lib_motion::zoom::{Glide, PinchHold, zoomed};
 use be_lib_ui_types::input::{
     Input, Key, Modifiers, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
-use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame};
+use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame, ViewTarget};
 use be_wasm_stack_api::PanMode;
 
 use crate::Delivery;
+use crate::embedded::preferences;
 use be_lib_ui_types::input::{SCROLL_LINE, SCROLL_PAGE};
 
+/// How long the first frame of a camera's way counts as: it has none before it to count from.
+const MOTION_FRAME: Duration = Duration::from_micros(16_667);
 /// How far a camera zooms out and in, as be-host's camera does.
 const MIN_ZOOM: f32 = 1.0 / 64.0;
 const MAX_ZOOM: f32 = 32.0;
+/// How near where it goes a camera counts as there, in points: it does not glide so little.
+const STILL: f32 = 0.01;
 /// How much a point of Ctrl and the wheel zooms, as be-host's camera does.
 const WHEEL_ZOOM: f32 = 0.002;
 /// How many moves an editor's asks keep while no camera takes them, as be-host's
@@ -158,7 +165,13 @@ struct Press {
 #[derive(Debug)]
 struct Camera {
     spec: CameraSpec,
+    /// Where it looks, or goes to while it glides.
     viewport: Viewport,
+    /// Its way there from where it looked as an editor's command moved it.
+    glide: Option<Glide>,
+    /// Whether the person did anything since it first showed: until then its editor still opens,
+    /// and what it asks for is there at once.
+    used: bool,
     /// The fit the editor keeps (`view-change.keep-fitted`).
     fitted: Option<FitArea>,
     /// What the host was told last: the rect its content shows at, and the scale.
@@ -174,6 +187,9 @@ struct Camera {
     /// the two then pan and zoom it until fewer than two are left.
     fingers: Vec<Finger>,
     pinching: bool,
+    /// The two fingers' zoom, held where they began, and where between them it is about: kept
+    /// once they lift, while it catches up.
+    hold: Option<(PinchHold, Pos2)>,
 }
 
 /// A finger down on a camera's content.
@@ -192,6 +208,8 @@ impl Camera {
         Self {
             spec,
             viewport: Viewport::default(),
+            glide: None,
+            used: false,
             fitted: None,
             told: None,
             dragging: None,
@@ -199,6 +217,7 @@ impl Camera {
             pinch: 1.0,
             fingers: Vec::new(),
             pinching: false,
+            hold: None,
         }
     }
 
@@ -215,30 +234,112 @@ impl Camera {
         }
     }
 
-    /// Where its content shows, in the screen's points.
-    fn shown(&self) -> Rect {
-        Rect::from_center_size(
-            self.spec.area.center() + self.viewport.pan,
-            self.content() * self.viewport.zoom,
-        )
+    /// Where it goes: where its content's middle shows, from the area's, and its zoom.
+    fn target(&self) -> CanvasView {
+        CanvasView::new(Pos2::ZERO + self.viewport.pan, self.viewport.zoom)
     }
 
+    /// Looks at `view`, as `target` says it.
+    fn look(&mut self, view: CanvasView) {
+        self.viewport = Viewport {
+            zoom: view.scale,
+            pan: view.origin.to_vec2(),
+            moved: true,
+        };
+    }
+
+    /// Where it looks now, on its way.
+    fn view(&self) -> CanvasView {
+        let to = self.target();
+        self.glide.map_or(to, |glide| glide.at(to))
+    }
+
+    /// Where its content shows, in the screen's points, and its zoom.
+    fn shown(&self) -> (Rect, f32) {
+        let view = self.view();
+        let middle = self.spec.area.center() + view.origin.to_vec2();
+        let size = self.content() * view.scale;
+        (Rect::from_min_size(middle - size * 0.5, size), view.scale)
+    }
+
+    /// Pans it, on its way too.
     fn pan(&mut self, by: Vec2) {
         self.viewport.pan += by;
         self.viewport.moved = true;
+        if let Some(glide) = &mut self.glide {
+            glide.pan(by);
+        }
     }
 
-    /// Zooms by `factor` about `anchor`, in the screen's points: its area's centre for none.
-    fn zoom(&mut self, factor: f32, anchor: Option<Pos2>) {
-        let anchor = anchor.unwrap_or_else(|| self.spec.area.center());
-        let old = self.viewport.zoom;
-        let new = (old * factor).clamp(MIN_ZOOM, MAX_ZOOM);
-        if new != old {
-            let offset = anchor - self.spec.area.center();
-            self.viewport.pan = offset - (offset - self.viewport.pan) * (new / old);
-            self.viewport.zoom = new;
+    /// Stops it where it looks.
+    fn stop(&mut self) {
+        if self.glide.is_some() {
+            self.look(self.view());
+            self.glide = None;
         }
-        self.viewport.moved = true;
+        self.hold = None;
+    }
+
+    /// Zooms by `factor` about `anchor`, in the screen's points, from where it looks.
+    fn zoom(&mut self, factor: f32, anchor: Pos2) {
+        let about = Pos2::ZERO + (anchor - self.spec.area.center());
+        self.look(zoomed(self.view(), factor, about, (MIN_ZOOM, MAX_ZOOM)));
+        self.glide = None;
+    }
+
+    /// Has it on its way from where it looks to where `aim` points it: there at once while its
+    /// editor opens, or if the person wants no motion.
+    fn glide(&mut self, aim: impl FnOnce(&mut Self)) {
+        let from = self.view();
+        self.hold = None;
+        aim(self);
+        let to = self.target();
+        let glides = self.used
+            && preferences().motion.animates()
+            && ((to.scale / from.scale - 1.0).abs() > 1e-4
+                || to.origin.distance(from.origin) > STILL);
+        self.glide = glides.then(|| Glide::new(from));
+    }
+
+    /// Shows what it shows at `from` at `at`, both in the screen's points: glides there, zoomed
+    /// to `zoom`, or moves there at the zoom it goes to.
+    fn show(&mut self, from: Pos2, at: Pos2, zoom: Option<f32>) {
+        let view = self.view();
+        let scale = zoom.unwrap_or(self.viewport.zoom).clamp(MIN_ZOOM, MAX_ZOOM);
+        let corner = self.spec.area.center().to_vec2();
+        let origin = at - corner + (view.origin - (from - corner)) * (scale / view.scale);
+        let to = CanvasView::new(origin, scale);
+        match zoom {
+            Some(_) => self.glide(|camera| camera.look(to)),
+            None => self.look(to),
+        }
+    }
+
+    /// Glides one step, by `factor` about the middle of its area, on from where it goes.
+    fn glide_by(&mut self, factor: f32) {
+        self.glide(|camera| {
+            let to = camera.target();
+            camera.look(zoomed(to, factor, Pos2::ZERO, (MIN_ZOOM, MAX_ZOOM)));
+        });
+    }
+
+    /// `passed` since the last frame, which its glide goes on by, and the zoom its fingers hold.
+    fn step(&mut self, passed: Duration) {
+        if self.glide.as_mut().is_some_and(|glide| !glide.step(passed)) {
+            self.glide = None;
+        }
+        if let Some((mut hold, about)) = self.hold {
+            let factor = hold.step(passed);
+            self.hold = Some((hold, about));
+            if factor != 1.0 {
+                self.zoom(factor, about);
+            }
+        }
+    }
+
+    /// Whether another frame moves it.
+    fn moving(&self) -> bool {
+        self.glide.is_some() || self.hold.is_some_and(|(hold, _)| hold.moving())
     }
 
     /// Fits what the editor keeps fitted, unless something moved it since.
@@ -258,13 +359,17 @@ impl Camera {
         let mut cancel = None;
         match change {
             ViewChange::Pan(by) => self.pan(by),
-            ViewChange::Zoom { factor, anchor } => {
-                self.zoom(factor, anchor.map(|at| Pos2::new(at.x, at.y)));
+            ViewChange::Zoom(factor) => self.glide_by(factor),
+            ViewChange::Show(target) => {
+                let (shown, zoom) = self.shown();
+                let from = shown.min + target.world.to_vec2() * zoom;
+                self.show(from, target.at, target.scale);
             }
             ViewChange::KeepFitted(area) => self.fitted = area,
-            ViewChange::Fit => {
-                self.viewport.moved = false;
-            }
+            ViewChange::Fit => self.glide(|camera| {
+                camera.viewport.moved = false;
+                camera.follow();
+            }),
             // Only an editor that pans with one finger hands its presses over, as under be-host.
             ViewChange::PanDrag if self.spec.pan == PanMode::OneFinger => {
                 cancel = self.take_press(self.spec.layer);
@@ -275,26 +380,35 @@ impl Camera {
         cancel
     }
 
-    /// Hears what `placed`, an editor its editor places, asked of a camera: a pan, a zoom about
-    /// a point of its view, or its press handed over. A fit is the placed editor's own, which
-    /// it asks as moves. `layer` answers each layer as the window was drawn last.
+    /// Hears what `placed`, an editor its editor places and was last told `told`, asked of a
+    /// camera: a pan, a zoom, a view of its own world, or its press handed over. A fit is the
+    /// placed editor's own, which it asks as a view. `layer` answers each layer as the window was
+    /// drawn last.
     fn hear_placed<'a>(
         &mut self,
         placed: PlacedPanner,
+        told: Option<ViewFrame>,
         change: ViewChange,
         layer: &impl Fn(LayerId) -> Option<&'a Layer>,
     ) -> Option<Delivery> {
         let mut cancel = None;
         match change {
             ViewChange::Pan(by) => self.pan(by),
-            ViewChange::Zoom { factor, anchor } => {
+            ViewChange::Zoom(factor) => self.glide_by(factor),
+            ViewChange::Show(target) => {
                 // Its view's point where its layer shows it, in this camera's points.
-                let anchor = anchor.and_then(|at| {
+                let at = |at: Pos2| {
                     let shown = layer(placed.layer)?;
                     let at = Pos2::new(at.x * placed.raster, at.y * placed.raster);
                     self.local(shown.transform.apply(at), layer(self.spec.layer)?)
-                });
-                self.zoom(factor, anchor);
+                };
+                if let Some(told) = told {
+                    let from = told.view.min + target.world.to_vec2() * told.scale;
+                    if let (Some(from), Some(to)) = (at(from), at(target.at)) {
+                        let factor = self.view().scale / told.scale.max(f32::EPSILON);
+                        self.show(from, to, target.scale.map(|scale| scale * factor));
+                    }
+                }
             }
             ViewChange::PanDrag if placed.pan == PanMode::OneFinger => {
                 cancel = self.take_press(placed.layer);
@@ -338,7 +452,7 @@ impl Camera {
     /// What to tell the editor of the part of its world it shows, once it changed: its app's
     /// handle, the editor and its view.
     fn tell(&mut self) -> Option<(u64, EditorInstanceId, ViewFrame)> {
-        let shown = (self.shown(), self.viewport.zoom);
+        let shown = self.shown();
         if self.told == Some(shown) {
             return None;
         }
@@ -397,17 +511,19 @@ impl Held {
                 self.fit = true;
                 self.moves.clear();
             }
+            ViewChange::Show(ViewTarget { scale: Some(_), .. }) => {
+                self.moves.clear();
+                self.moves.push(change);
+            }
             ViewChange::Pan(by) => match self.moves.last_mut() {
                 Some(ViewChange::Pan(last)) => *last += by,
                 _ => self.moves.push(change),
             },
-            ViewChange::Zoom { factor, anchor } => match self.moves.last_mut() {
-                Some(ViewChange::Zoom {
-                    factor: last,
-                    anchor: at,
-                }) if *at == anchor => *last *= factor,
+            ViewChange::Zoom(factor) => match self.moves.last_mut() {
+                Some(ViewChange::Zoom(last)) => *last *= factor,
                 _ => self.moves.push(change),
             },
+            ViewChange::Show(_) => self.moves.push(change),
             // A live gesture no camera follows is not replayed later.
             ViewChange::PanDrag => {}
         }
@@ -444,6 +560,8 @@ pub(crate) struct Cameras {
     /// Where the mouse pointer is in the main window, in its points: the wheel and a pinch read
     /// it.
     pointer: Option<Pos2>,
+    /// The frame that last moved a camera on its way, while one is.
+    stepped: Option<Duration>,
 }
 
 impl Cameras {
@@ -459,6 +577,7 @@ impl Cameras {
         live: &[u64],
         layer: impl Fn(LayerId) -> Option<&'a Layer>,
         laid: impl Fn(LayerId) -> Option<Rect>,
+        told: impl Fn(u64, EditorInstanceId) -> Option<ViewFrame>,
     ) -> Vec<Delivery> {
         let mut kept = Vec::with_capacity(specs.len());
         for spec in specs {
@@ -495,7 +614,7 @@ impl Cameras {
             .collect();
         for key in held {
             for change in self.held.remove(&key).into_iter().flat_map(Held::changes) {
-                cancels.extend(self.route(key, change, &layer));
+                cancels.extend(self.route(key, change, &layer, &told));
             }
         }
         // What each placed editor laid out with now; its moves in this batch go through.
@@ -504,7 +623,10 @@ impl Cameras {
             let key = (instance, editor);
             match self.owner(key) {
                 Some((_, Some(placed)))
-                    if matches!(change, ViewChange::Pan(_) | ViewChange::Zoom { .. }) =>
+                    if matches!(
+                        change,
+                        ViewChange::Pan(_) | ViewChange::Show(ViewTarget { scale: None, .. })
+                    ) =>
                 {
                     let now = laid(placed.layer);
                     // One that says no view it laid out with is not waited for.
@@ -515,14 +637,14 @@ impl Cameras {
                         continue;
                     }
                     let before = self.view_of(key);
-                    cancels.extend(self.route(key, change, &layer));
-                    // Waited on only once it moved the camera: a zoom held at its limit, or a
-                    // pan of nothing, changes no view the child would lay out with.
+                    cancels.extend(self.route(key, change, &layer, &told));
+                    // Waited on only once it moved the camera: a pan of nothing changes no view
+                    // the child would lay out with.
                     if self.view_of(key) != before {
                         moving.insert(key, now);
                     }
                 }
-                Some(_) => cancels.extend(self.route(key, change, &layer)),
+                Some(_) => cancels.extend(self.route(key, change, &layer, &told)),
                 None => self.held.entry(key).or_default().hold(change),
             }
         }
@@ -549,7 +671,7 @@ impl Cameras {
         let looks = self
             .cameras
             .iter()
-            .map(|camera| (camera.key(), (camera.shown(), camera.viewport.zoom)))
+            .map(|camera| (camera.key(), camera.shown()))
             .collect();
         LOOKING.with_borrow_mut(|looking| *looking = looks);
     }
@@ -589,8 +711,7 @@ impl Cameras {
     /// its zoom.
     fn view_of(&self, key: (u64, EditorInstanceId)) -> Option<(Rect, f32)> {
         let (index, _) = self.owner(key)?;
-        let camera = &self.cameras[index];
-        Some((camera.shown(), camera.viewport.zoom))
+        Some(self.cameras[index].shown())
     }
 
     /// Forgets the presses the cameras hold on their editors' layers: one handed on to a child
@@ -607,12 +728,13 @@ impl Cameras {
         key: (u64, EditorInstanceId),
         change: ViewChange,
         layer: &impl Fn(LayerId) -> Option<&'a Layer>,
+        told: &impl Fn(u64, EditorInstanceId) -> Option<ViewFrame>,
     ) -> Option<Delivery> {
         let (index, placed) = self.owner(key)?;
         let camera = &mut self.cameras[index];
         match placed {
             None => camera.hear(change),
-            Some(placed) => camera.hear_placed(placed, change, layer),
+            Some(placed) => camera.hear_placed(placed, told(key.0, key.1), change, layer),
         }
     }
 
@@ -653,6 +775,13 @@ impl Cameras {
             .copied()
     }
 
+    /// The person did something: what an editor asks of its camera from now on is glided to.
+    pub(crate) fn used(&mut self) {
+        for camera in &mut self.cameras {
+            camera.used = true;
+        }
+    }
+
     /// Takes the gestures over a camera's content out of `routed`, the deliveries the main
     /// window's input `raw` made, and moves the camera: the editor never hears them, as under
     /// be-host, where they are the host's. `layer` answers each layer as the window was drawn
@@ -679,6 +808,10 @@ impl Cameras {
             Input::PointerLeft => self.let_go(false),
             Input::Focus(false) | Input::PointersCancelled => self.let_go(true),
             _ => {}
+        }
+        let key = matches!(raw, Input::Key(stroke) if stroke.pressed);
+        if key || crate::presses(raw).is_some() {
+            self.used();
         }
         let mut out = Vec::with_capacity(routed.len());
         let mut moved = false;
@@ -749,13 +882,13 @@ impl Cameras {
                         ScrollDelta::Pages(by) => by * SCROLL_PAGE,
                     };
                     match delivery.modifiers.ctrl && by.y != 0.0 {
-                        true => camera.zoom((by.y * WHEEL_ZOOM).exp(), Some(local)),
+                        true => camera.zoom((by.y * WHEEL_ZOOM).exp(), local),
                         false => camera.pan(by),
                     }
                     true
                 }
                 Input::Zoom(factor) => {
-                    camera.zoom(*factor, Some(local));
+                    camera.zoom(*factor, local);
                     true
                 }
                 Input::Touchpad(TouchpadGesture::PinchBegan(_)) => {
@@ -765,7 +898,7 @@ impl Cameras {
                 Input::Touchpad(TouchpadGesture::Pinched { delta, scale, .. }) => {
                     let factor = scale / camera.pinch.max(f32::EPSILON);
                     camera.pinch = *scale;
-                    camera.zoom(factor, Some(local));
+                    camera.zoom(factor, local);
                     camera.pan(*delta / raster);
                     true
                 }
@@ -823,6 +956,10 @@ impl Cameras {
             };
             let camera = &mut self.cameras[index];
             if camera.pinching {
+                // Another two fingers than those that began hold the zoom anew.
+                if camera.fingers.len() == 1 {
+                    camera.hold = None;
+                }
                 camera.fingers.push(Finger {
                     id,
                     at: local,
@@ -833,6 +970,8 @@ impl Cameras {
                     moved: false,
                 };
             }
+            // A finger that lands stops it where it looks.
+            camera.stop();
             if camera.fingers.is_empty() {
                 camera.fingers.push(Finger {
                     id,
@@ -898,7 +1037,7 @@ impl Cameras {
             return Touched::Heard;
         }
         let mut moved = false;
-        if let (Some((from, apart)), Some((to, now_apart)), false) = (
+        if let (Some((from, apart)), Some((to, _)), false) = (
             before,
             spread(&camera.fingers),
             matches!(phase, TouchPhase::End | TouchPhase::Cancel),
@@ -907,10 +1046,14 @@ impl Cameras {
                 camera.pan(to - from);
                 moved = true;
             }
-            if apart > 0.0 && now_apart > 0.0 && now_apart != apart {
-                camera.zoom(now_apart / apart, Some(to));
-                moved = true;
-            }
+            let zoom = camera.viewport.zoom;
+            camera.hold.get_or_insert_with(|| {
+                let room = (MIN_ZOOM / zoom, MAX_ZOOM / zoom);
+                (PinchHold::new(apart, room), to)
+            });
+        } else if camera.fingers.len() >= 2 && spread(&camera.fingers) != before {
+            // So do the two of three that stay.
+            camera.hold = None;
         }
         // A finger left after a pinch stays the camera's until it lifts.
         if camera.fingers.is_empty() {
@@ -923,6 +1066,51 @@ impl Cameras {
             cancels: Vec::new(),
             moved,
         }
+    }
+
+    /// Zooms the cameras two fingers pinch, once every finger the input moved is where it went.
+    pub(crate) fn read_pinches(&mut self) {
+        let mut moved = false;
+        for camera in &mut self.cameras {
+            let (Some((mut hold, _)), Some((about, apart))) =
+                (camera.hold, spread(&camera.fingers))
+            else {
+                continue;
+            };
+            let mut factor = hold.moved(apart);
+            if !preferences().motion.animates() {
+                factor *= hold.finish();
+            }
+            camera.hold = Some((hold, about));
+            if factor != 1.0 {
+                camera.zoom(factor, about);
+                moved = true;
+            }
+        }
+        if moved {
+            self.settled();
+        }
+    }
+
+    /// A frame `now` starts: the cameras on their way go on.
+    pub(crate) fn step(&mut self, now: Duration) {
+        let moving = self.moving();
+        for camera in &mut self.cameras {
+            camera.step(match self.stepped {
+                Some(last) => now.saturating_sub(last),
+                // The frame before it may be long ago.
+                None => MOTION_FRAME,
+            });
+        }
+        self.stepped = self.moving().then_some(now);
+        if moving {
+            self.settled();
+        }
+    }
+
+    /// Whether another frame moves a camera.
+    pub(crate) fn moving(&self) -> bool {
+        self.cameras.iter().any(Camera::moving)
     }
 
     /// Ends the mouse's pans, and with `all` every pointer's and the fingers' pinches.

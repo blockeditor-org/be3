@@ -46,16 +46,6 @@ const SETTLED: f32 = 0.5;
 /// How soon after one sheet starts leaving another opening takes its place, and the other way.
 const HANDOFF: Duration = Duration::from_millis(100);
 
-/// What a `Sheet` tells its face.
-#[derive(Clone, Copy)]
-pub struct SheetHandle {
-    pub scroll: ScrollHandle,
-    /// Whether it holds more than it shows at its highest, which then scrolls under its grip:
-    /// pulled past its end, only what it holds gives. One that does not gives as a whole, and
-    /// its surface must reach its foot still.
-    pub scrolls: Memo<bool>,
-}
-
 /// What the parts of a sheet share, found through context.
 #[derive(Clone, Copy)]
 struct SheetRoot {
@@ -92,8 +82,11 @@ enum Offer {
     Leaving {
         at: Instant,
         from: f32,
+        stand: Callback<()>,
         vanish: Callback<()>,
     },
+    /// A sheet of another document stands this high until the first of this one shows.
+    Standing(f32),
     Entering {
         at: Instant,
         take: Callback<f32>,
@@ -101,9 +94,12 @@ enum Offer {
 }
 
 impl Offer {
-    fn at(self) -> Instant {
+    fn stands(self) -> bool {
         match self {
-            Offer::Leaving { at, .. } | Offer::Entering { at, .. } => at,
+            Offer::Leaving { at, .. } | Offer::Entering { at, .. } => {
+                now().saturating_duration_since(at) < HANDOFF
+            }
+            Offer::Standing(_) => true,
         }
     }
 }
@@ -117,14 +113,50 @@ fn offers() -> Offers {
 
 /// The offer made within `HANDOFF` of now, taken.
 fn take_offer() -> Option<Offer> {
-    offers()
-        .0
-        .take()
-        .filter(|offer| now().saturating_duration_since(offer.at()) < HANDOFF)
+    offers().0.take().filter(|offer| offer.stands())
 }
 
 fn offer(offer: Offer) {
     offers().0.set(Some(offer));
+}
+
+/// A sheet that closed just now and stands where it was, for one another document draws to take
+/// its place ([`stand_sheet`]).
+#[derive(Clone, Copy)]
+pub struct StandingSheet {
+    pub height: f32,
+    /// Takes it away, once the other shows.
+    pub vanish: Callback<()>,
+}
+
+/// Holds the sheet of this document that is closing where it stands, if one just began to: what
+/// opens in its place is another document's sheet, which is told the height
+/// ([`sheet_stands_at`]) and takes a while to show.
+pub fn stand_sheet() -> Option<StandingSheet> {
+    match take_offer()? {
+        Offer::Leaving {
+            from,
+            stand,
+            vanish,
+            ..
+        } => {
+            stand.call(());
+            Some(StandingSheet {
+                height: from,
+                vanish,
+            })
+        }
+        other => {
+            offer(other);
+            None
+        }
+    }
+}
+
+/// The first sheet of this document to open takes the place of another document's, which stands
+/// at `height` (`StandingSheet::height`): it goes on from there rather than rising.
+pub fn sheet_stands_at(height: f32) {
+    offer(Offer::Standing(height));
 }
 
 /// Which place a sheet is settling on, by name rather than offset, so it follows the stops as
@@ -147,18 +179,9 @@ struct Stops {
 
 impl Stops {
     /// A sheet of `height` (its grip and what it holds) on a screen `extent` tall, with stops
-    /// at `shares` of it, never taller than it holds; or, `fit`, one stop at its height, never
-    /// above `rest`, past which what it holds scrolls.
-    fn of(height: f32, extent: f32, shares: &[f32], rest: f32, fit: bool) -> Self {
+    /// at `shares` of it, never taller than it holds.
+    fn of(height: f32, extent: f32, shares: &[f32], rest: f32) -> Self {
         let highest = shares.iter().copied().fold(0.0, f32::max);
-        if fit {
-            let top = height.min(rest * extent).max(0.0);
-            return Self {
-                top,
-                stops: vec![top],
-                rest: top,
-            };
-        }
         let top = height.min(highest * extent).max(0.0);
         let mut stops: Vec<f32> = shares
             .iter()
@@ -213,13 +236,12 @@ impl Stops {
 
 /// A panel rising from the bottom of a narrow screen: a vertical `Scroll` whose one offset
 /// raises it and, past its highest stop, scrolls what it holds (the module's doc). It rests on
-/// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`; or, `fit`,
-/// at its own height up to `rest`: past
-/// that what it holds scrolls. A release that settles below its lowest stop, a tap above it, Escape and a
-/// back gesture ask `on_close`; it goes only when `open` turns false, sliding down out of sight,
-/// and then `on_gone`. `on_presence` hears how far it is up, from 0 to 1 at its lowest stop. A
-/// sheet opening just as another closes in the same document starts at the other's height, so
-/// the two read as one sheet changing content.
+/// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`. A flick takes it to
+/// the next stop that way and a slower release to the nearest: one below its lowest stop, a tap above
+/// it, Escape and a back gesture ask `on_close`; it goes only when `open` turns false, sliding down out
+/// of sight, and then `on_gone`. `on_presence` hears how far it is up, from 0 to 1 at its lowest stop.
+/// A sheet opening just as another closes in the same document starts at the other's height, so the
+/// two read as one sheet changing content.
 ///
 /// Its face places a [`SheetPanel`] around its surface, which holds a [`SheetGrip`] and then a
 /// [`SheetContent`]. It is a `Scroll`, whose `Scrollbar` and `ScrollMarker` go beside the panel.
@@ -229,7 +251,6 @@ pub fn Sheet(
     #[prop(default = true)] open: Prop<bool>,
     rest: f32,
     stops: Vec<f32>,
-    #[prop(default = false)] fit: bool,
     #[prop(default = ComponentRef::new())] scroll: ComponentRef<ScrollApi>,
     /// Told the height its grip takes.
     #[prop(default = create_signal(0.0))]
@@ -237,17 +258,20 @@ pub fn Sheet(
     /// Filled with its panel.
     #[prop(default = NodeRef::new())]
     panel: NodeRef,
+    /// Told that it stands, closed, for another document's sheet to take its place (`stand_sheet`).
+    #[prop(default = create_signal(false))]
+    stands: Signal<bool>,
     on_presence: Callback<f32>,
     on_gone: Callback<()>,
     on_close: Callback<()>,
-    #[prop(children)] face: Render<SheetHandle, NodeId>,
+    #[prop(children)] face: Render<ScrollHandle, NodeId>,
 ) -> NodeId {
     let shares: Rc<[f32]> = Rc::from(stops);
     let extent = create_memo(move || extent.get().max(1.0));
     let height = create_signal(0.0_f32);
     let placed = {
         let shares = Rc::clone(&shares);
-        create_memo(move || Stops::of(height.get(), extent.get(), &shares, rest, fit))
+        create_memo(move || Stops::of(height.get(), extent.get(), &shares, rest))
     };
     let snaps = create_memo(move || {
         let mut snaps = vec![0.0];
@@ -329,10 +353,20 @@ pub fn Sheet(
             settle_on(Aim::Rest, Some(0.0));
         }
     });
+    let stand = Callback::new(move |()| {
+        aim.set(None);
+        stands.set(true);
+        if laid_out()
+            && let Some(api) = api()
+        {
+            api.scroll_to(raised.get_untracked());
+        }
+    });
     let enter = move || {
         let turned_back = leaving.get_untracked() && laid_out();
         gone.set(false);
         leaving.set(false);
+        stands.set(false);
         kept.set(0.0);
         match take_offer() {
             // The offer is its own, made as it set out: it rises back from where it is.
@@ -341,6 +375,7 @@ pub fn Sheet(
                 vanish.call(());
                 take.call(from);
             }
+            Some(Offer::Standing(from)) => take.call(from),
             _ => offer(Offer::Entering { at: now(), take }),
         }
         match laid_out() {
@@ -385,6 +420,7 @@ pub fn Sheet(
                     offer(Offer::Leaving {
                         at: now(),
                         from,
+                        stand,
                         vanish,
                     });
                     match from > SETTLED && laid_out() {
@@ -573,7 +609,7 @@ pub fn Sheet(
                 bar_from={top}
                 on_change={move |at: ScrollPosition| position.set(Some(at))}
             >|scroll: ScrollHandle| {
-                face.call(SheetHandle { scroll, scrolls })
+                face.call(scroll)
             }</Scroll>
         </Frame>
     }
@@ -674,7 +710,6 @@ struct ModalSheetRoot {
     presence: Signal<f32>,
     rest: f32,
     stops: Stored<Vec<f32>>,
-    fit: bool,
     room: SheetRoom,
     on_close: Callback<()>,
     on_outside: Callback<()>,
@@ -687,7 +722,6 @@ pub fn ModalSheet(
     open: Prop<bool>,
     rest: f32,
     stops: Vec<f32>,
-    #[prop(default = false)] fit: bool,
     /// Told the room it has as it is laid out, for its owner to size what it holds by.
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
@@ -705,7 +739,6 @@ pub fn ModalSheet(
         presence,
         rest,
         stops: store(stops),
-        fit,
         room,
         on_close,
         on_outside: outside,
@@ -731,13 +764,12 @@ pub fn ModalSheet(
 /// The sheet of a [`ModalSheet`] and the space over it, which a press outside lands on and a
 /// drag in lowers the sheet from.
 #[component]
-pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) -> NodeId {
+pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -> NodeId {
     let ModalSheetRoot {
         open,
         presence,
         rest,
         stops,
-        fit,
         room,
         on_close,
         on_outside,
@@ -751,15 +783,16 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
             gone.set(false);
         }
     });
+    let whole = NodeRef::new();
+    let stands = create_signal(false);
     if let Some(presence) = use_overlay_presence() {
+        // Standing for the sheet that takes its place, it still shuts out all that it covers.
+        presence.linger_while(create_memo(move || stands.get() && !gone.get()), whole);
         presence.linger_while(create_memo(move || !gone.get()), panel);
     }
     let scroll = ComponentRef::<ScrollApi>::new();
     let extent = room.extent;
-    let highest = match fit {
-        true => rest,
-        false => stops.iter().copied().fold(rest, f32::max),
-    };
+    let highest = stops.iter().copied().fold(rest, f32::max);
     let press = crate::Press::new()
         .on_click(on_outside)
         .listening(gestures::scroll_drag(
@@ -771,7 +804,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
             },
         ));
     let built = view! {
-        <List spacing=0.0>
+        <List @node_ref=&whole spacing=0.0>
             <ListItem grow=1.0 min={move || extent.get() * (1.0 - highest)}>
                 <Interactive
                     @test_id={"sheet.outside"}
@@ -787,14 +820,14 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
                     open
                     rest
                     stops
-                    fit
                     scroll
                     on_presence={presence}
                     on_gone={move || gone.set(true)}
                     grip={room.grip}
                     panel
+                    stands
                     on_close={on_close}
-                >|sheet: SheetHandle| {
+                >|sheet: ScrollHandle| {
                     face.call(sheet)
                 }</Sheet>
             </ListItem>

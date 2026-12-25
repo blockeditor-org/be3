@@ -158,6 +158,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0);
         if let Some(wanted) = wanted
+            && !sheet
             && size.get_untracked() != wanted
         {
             editor.remember_picker_size(wanted);

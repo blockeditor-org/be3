@@ -1313,8 +1313,9 @@ pub mod types {
         /// What it runs: the app protocol's `child-content`, in be-wasm-ops' encoding.
         pub content: Vec<u8>,
         /// Whether it opens as a sheet, laid out for touch, as be-host opens a dialog placed in
-        /// a view anchored to an edge of its owner's (a phone's sheet).
-        pub sheet: bool,
+        /// a view anchored to an edge of its owner's (a phone's sheet), and the height it goes on
+        /// from (`child-placement.stands`).
+        pub sheet: Option<u32>,
         /// For a host panel the root draws, whether it is done with: a pick from the host's
         /// menu, or Escape in it, which the host tells its placer as the dialog's answer
         /// (`child-status.answer`), as be-host tells it of its own panel.

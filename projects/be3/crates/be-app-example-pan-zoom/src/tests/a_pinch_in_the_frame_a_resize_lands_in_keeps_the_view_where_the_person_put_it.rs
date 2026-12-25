@@ -7,10 +7,7 @@ fn a_pinch_in_the_frame_a_resize_lands_in_keeps_the_view_where_the_person_put_it
     test.run();
     assert_eq!(test.label("editor.zoom"), "65%");
 
-    test.move_view(ViewChange::Zoom {
-        factor: 1.5,
-        anchor: None,
-    });
+    test.pinch_view(1.5);
     test.set_size(Vec2::new(1400.0, 900.0));
     assert_eq!(
         test.label("editor.zoom"),

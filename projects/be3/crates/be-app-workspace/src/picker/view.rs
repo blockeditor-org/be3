@@ -47,6 +47,16 @@ pub fn PickerView(picker: Picker) -> NodeId {
         fit(picker, held, menu, failure);
         let host = picker.host();
         create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
+    } else {
+        // As a sheet it fits itself, and says a size only as it shows.
+        let menu_open = picker.menu_open();
+        let shows =
+            create_memo(move || menu_open.get() || surface.get() || error.with(Option::is_some));
+        create_effect(move || {
+            if shows.get() {
+                picker.editor().set_intrinsic_size(Some(SURFACE_SIZE));
+            }
+        });
     }
     let view = view! {
         <List spacing=Space::None>

@@ -85,6 +85,7 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
         docks: None,
         anchor: None,
         fullscreen: false,
+        stands: 0,
         keyboard_ask: 0,
     }
 }
@@ -190,7 +191,7 @@ fn panel(shown: bool) -> (PanelPlace, ChildPlacement, Option<Layer>) {
         panel: be_sdk_api::HostPanel::Performance,
         size: be_lib_geometry::vec2(100.0, 100.0),
         raster: 1.0,
-        sheet: false,
+        sheet: None,
     };
     let layer = be_lib_layers::Layer {
         id: LayerId(300),

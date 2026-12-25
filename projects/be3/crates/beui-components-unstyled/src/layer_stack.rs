@@ -557,6 +557,7 @@ pub fn Overlay(
             on_closed_with_parent={reports.on_closed_with_parent}
             content={move || {
                 presence.provide();
+                provide_context(crate::scroll::ScrollAround::NONE);
                 content.call()
             }}
         />

@@ -602,6 +602,12 @@ pub mod types {
         /// The placer shows the child full screen. The host tells a program
         /// window it is full screen while this is set.
         pub fullscreen: bool,
+        /// For a dialog in a view anchored to an edge, which opens as a sheet:
+        /// how high the sheet it takes the place of stands, in whole points,
+        /// which its own goes on from; 0 for none. The placer takes that one
+        /// away once the dialog says how large it is, which it does as its
+        /// sheet shows.
+        pub stands: u32,
         /// The editor's latest ask that this child take the keyboard, as the
         /// person opening it or bringing it forward would: a serial that grows
         /// with each ask the editor makes, of any of its children; 0 for none.
@@ -1093,8 +1099,9 @@ pub mod types {
         pub filter: BlockFilter,
         pub parent: BlockLocation,
         /// Placed in a view attached to an edge: the picker draws itself as
-        /// a sheet, laid out for touch.
-        pub sheet: bool,
+        /// a sheet, laid out for touch, which goes on from this height
+        /// (`child-placement.stands`).
+        pub sheet: Option<u32>,
     }
 
     /// A form renaming a block another editor placed as a child
@@ -1105,7 +1112,7 @@ pub mod types {
         pub block_id: BlockId,
         /// Placed in a view attached to an edge: the form draws itself as a
         /// sheet.
-        pub sheet: bool,
+        pub sheet: Option<u32>,
     }
 
     /// A host component opening on a block (the manifest's `hosts`): no frame,
@@ -2578,14 +2585,22 @@ pub mod shell_types {
         Rect(be_lib_geometry::Rect),
     }
 
+    /// What an editor asks its camera to show: the world's point `world` at `at` in the
+    /// editor's points, at `scale`, or as near it as the camera zooms, or at the scale it has.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewTarget {
+        pub world: be_lib_geometry::Pos2,
+        pub at: be_lib_geometry::Pos2,
+        pub scale: Option<f32>,
+    }
+
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewChange {
         Pan(be_lib_geometry::Vec2),
-        Zoom {
-            factor: f32,
-            anchor: Option<be_lib_geometry::Pos2>,
-        },
+        Zoom(f32),
+        Show(ViewTarget),
         KeepFitted(Option<FitArea>),
         Fit,
         PanDrag,
@@ -5356,7 +5371,7 @@ pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
     EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
-    TemplateDescriptor, ViewChange,
+    TemplateDescriptor, ViewChange, ViewTarget,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
 pub use types::{

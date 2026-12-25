@@ -27,8 +27,8 @@ pub(super) struct PanelSurface {
     /// The size of its place, in points, and the pixels per point it is drawn at.
     size: (f32, f32),
     raster: f32,
-    /// Whether it shows as a sheet, as its place opens it.
-    sheet: bool,
+    /// Whether it shows as a sheet, as its place opens it, and the height that goes on from.
+    sheet: Option<u32>,
     surface: BeuiSurface,
     /// What a performance panel shows, once its view was made.
     statistics: Rc<Cell<Option<Shown>>>,
@@ -520,8 +520,12 @@ impl Root {
                 }
             });
             match sheet {
-                true => MenuShape::Sheet { done },
-                false => MenuShape::Rows { wants, done },
+                Some(stands) => MenuShape::Sheet {
+                    stands,
+                    wants,
+                    done,
+                },
+                None => MenuShape::Rows { wants, done },
             }
         };
         let mut surface = BeuiSurface::new(
@@ -547,7 +551,7 @@ impl Root {
                     }
                 }
                 // A sheet's scrim shows its placer beneath it.
-                HostPanel::Menu if sheet => view! {
+                HostPanel::Menu if sheet.is_some() => view! {
                     <Root clear_color=ColorRole::None>{menu.view(shape())}</Root>
                 },
                 HostPanel::Menu => view! {

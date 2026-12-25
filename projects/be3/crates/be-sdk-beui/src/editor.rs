@@ -13,7 +13,7 @@ use beui::native::EmbedSlot;
 use beui::native::WindowFit;
 use beui::native::try_with_document;
 use beui::reactive::*;
-use beui::{CanvasView, Pos2, Rect, Vec2};
+use beui::{CanvasView, Rect, Vec2};
 use uuid::Uuid;
 
 use crate::{
@@ -117,6 +117,7 @@ struct ChildRecord {
     fit: Prop<Option<Vec2>>,
     dialog: Prop<Option<DialogFrame>>,
     fullscreen: Prop<bool>,
+    stands: u32,
     /// The serial of the editor's latest ask that the child take the keyboard (`keyboard-ask`).
     keyboard: ReadSignal<u64>,
     placed: PlacedChild,
@@ -1145,6 +1146,7 @@ impl Editor {
         fit: Prop<Option<Vec2>>,
         dialog: Prop<Option<DialogFrame>>,
         fullscreen: Prop<bool>,
+        stands: u32,
         keyboard: Prop<u64>,
         report: Callback<ChildState>,
         details: Callback<()>,
@@ -1202,6 +1204,7 @@ impl Editor {
                 fit,
                 dialog,
                 fullscreen,
+                stands,
                 keyboard: ask.read_only(),
                 placed,
                 zone: document_zone(),
@@ -1452,8 +1455,9 @@ impl Editor {
         self.state().core.zoom(factor);
     }
 
-    pub fn zoom_at(&self, factor: f32, anchor: Pos2) {
-        self.state().core.zoom_at(factor, anchor);
+    /// Zooms to `scale`, what is in the middle of the content staying there.
+    pub fn zoom_to(&self, scale: f32) {
+        self.state().core.zoom_to(scale);
     }
 
     pub(crate) fn keep_fitted_area(&self, area: Option<FitArea>) {
@@ -1588,6 +1592,7 @@ impl Editor {
                 record.docks,
                 anchor,
                 record.fullscreen.get_untracked(),
+                record.stands,
                 record.keyboard.get_untracked(),
             )
         };

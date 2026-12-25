@@ -53,6 +53,7 @@ fn a_scrolled_sheets_grip_lowers_it_and_leaves_what_it_holds_where_it_was() {
     );
     harness.touch(TouchPhase::Move, from + vec2(0.0, 60.0));
     harness.touch(TouchPhase::Move, from + vec2(0.0, 30.0));
+    harness.advance(Duration::from_millis(200));
     harness.touch(TouchPhase::End, from + vec2(0.0, 30.0));
     harness.settle();
     assert_eq!(

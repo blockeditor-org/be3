@@ -50,6 +50,12 @@ const END_SLACK: f32 = 1.0;
 const AUTOSCROLL_GAIN: f32 = 6.0;
 const AUTOSCROLL_ACCELERATION: f32 = 0.02;
 
+/// How fast, in points a second, a finger let go is a flick, rather than one that put what it
+/// drags down: slower than any swipe.
+const FLICK_VELOCITY: f32 = 125.0;
+/// How far it dragged by then, in points: a slip of the finger is no flick.
+const FLICK_DISTANCE: f32 = 40.0;
+
 /// What a `Scroll` tells its face.
 #[derive(Clone, Copy)]
 pub struct ScrollHandle {
@@ -138,6 +144,8 @@ struct Momentum {
     /// Whether a finger or a drag holds it.
     held: bool,
     dragging: bool,
+    /// How far the drag that holds it moved.
+    dragged: f32,
     velocity: f32,
     fling: Option<Fling>,
     autoscroll: f32,
@@ -161,6 +169,7 @@ impl Momentum {
             let_go: None,
             held: false,
             dragging: false,
+            dragged: 0.0,
             velocity: 0.0,
             fling: None,
             autoscroll: 0.0,
@@ -260,6 +269,7 @@ impl Momentum {
 
     fn grab(&mut self) {
         self.held = true;
+        self.dragged = 0.0;
         self.let_go = None;
         self.velocity = 0.0;
         self.fling = None;
@@ -268,6 +278,7 @@ impl Momentum {
     }
 
     fn drag(&mut self, position: &mut ScrollPosition, delta: f32, pulls: bool) {
+        self.dragged += delta;
         let raw = position.offset + self.pull - delta;
         position.offset = raw.clamp(0.0, position.max_offset());
         self.pull = match pulls {
@@ -283,6 +294,7 @@ impl Momentum {
         self.velocity = velocity;
         if self.pull == 0.0 {
             self.coast(position);
+            self.flick(position);
             return;
         }
         // Thrown back in hard enough to pass the end, it flings through it and on; else what
@@ -292,6 +304,22 @@ impl Momentum {
         });
         if self.fling.is_none() {
             self.let_go();
+        }
+    }
+
+    /// Let go at a flick's speed, it goes on to the next stop that way, however far: it never comes
+    /// back against the finger.
+    fn flick(&mut self, position: &ScrollPosition) {
+        let comes_back = self
+            .snap
+            .is_some_and(|stop| (stop - position.offset) * self.velocity <= 0.0);
+        if comes_back
+            && self.velocity.abs() >= FLICK_VELOCITY
+            && self.dragged.abs() >= FLICK_DISTANCE
+        {
+            let forwards = self.velocity > 0.0;
+            let next = self.next_stop(position.offset, forwards, position.max_offset());
+            self.snap = next.or(self.snap);
         }
     }
 
@@ -526,6 +554,15 @@ struct BrowserMoves {
     to: Callback<f32>,
 }
 
+/// The scroll of beui's own that a part is in: none from where an overlay begins, which lies over
+/// what holds it and does not scroll with that.
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollAround(Option<Stored<Motion>>);
+
+impl ScrollAround {
+    pub(crate) const NONE: Self = Self(None);
+}
+
 struct Motion {
     node: Cell<Option<NodeId>>,
     /// How the browser's own scroll is moved, where it is that.
@@ -548,6 +585,10 @@ struct Motion {
     overscroll: Placed,
     /// The offset it last drove the scroll to.
     driven: Cell<f32>,
+    /// The scroll it is in, if that goes the same way.
+    outer: Option<Stored<Motion>>,
+    /// How far the drag that holds it moved `outer`, once it did (`share`).
+    lent: Cell<Option<f32>>,
 }
 
 impl Motion {
@@ -751,8 +792,62 @@ impl Motion {
     }
 
     fn drag(&self, gesture: DragGesture) {
-        self.drag_moves(gesture);
+        self.drag_moves(self.share(gesture));
         self.report();
+    }
+
+    /// What of `gesture` is its own to take: at its end it hands the drag on to the scroll it is in,
+    /// which goes back to where it was first when the finger turns. The one that moves last goes on
+    /// with the speed it is let go at.
+    fn share(&self, gesture: DragGesture) -> DragGesture {
+        let axis = self.axis();
+        let outer = (self.outer)
+            .and_then(|outer| outer.try_value())
+            .filter(|outer| outer.axis() == axis);
+        let (Some(outer), Some(position)) = (outer, self.placed()) else {
+            return gesture;
+        };
+        if gesture.started {
+            self.lent.set(None);
+        }
+        let along = axis.main(gesture.delta);
+        let lent = self.lent.get();
+        let theirs = match lent {
+            Some(lent) if along * lent > 0.0 => along.signum() * along.abs().min(lent.abs()),
+            _ => {
+                let room = match along > 0.0 {
+                    true => position.offset,
+                    false => position.max_offset() - position.offset,
+                };
+                let past = along.signum() * (along.abs() - room).max(0.0);
+                match lent.is_some() || !outer.chains(past) {
+                    true => past,
+                    false => 0.0,
+                }
+            }
+        };
+        let over = gesture.ended || gesture.cancelled;
+        if theirs == 0.0 && (lent.is_none() || !over) {
+            return gesture;
+        }
+        let moved = lent.unwrap_or(0.0) - theirs;
+        self.lent.set(Some(moved).filter(|_| !over));
+        let still = |mine: bool| match mine {
+            true => gesture.velocity,
+            false => Vec2::ZERO,
+        };
+        let goes_on = moved.abs() > EDGE_SLACK;
+        outer.drag(DragGesture {
+            started: lent.is_none(),
+            delta: axis.axes(theirs, 0.0),
+            velocity: still(goes_on),
+            ..gesture
+        });
+        DragGesture {
+            delta: axis.axes(along - theirs, 0.0),
+            velocity: still(!goes_on),
+            ..gesture
+        }
     }
 
     fn drag_moves(&self, gesture: DragGesture) {
@@ -1035,8 +1130,9 @@ impl Motion {
 /// them, a [`Scrollbar`](crate::Scrollbar) with its thumb and a [`ScrollMarker`].
 ///
 /// A gesture that starts with the scroll already at its edge that way is turned
-/// down so an enclosing scroll takes it; the choice is made once per gesture, so
-/// a fling past the end never moves the outer scroll mid-gesture. Unclaimed input
+/// down so an enclosing scroll takes it. A finger's drag also goes on from the one to the other as
+/// it reaches the edge; a wheel, and a fling past the end, stay with the scroll they began in, and
+/// neither leaves an overlay for what is under it. Unclaimed input
 /// is taken even at the edge, so the outermost scroll can still be pulled.
 ///
 /// `fit` makes it as long as its content, up to what it is given; a `Frame` with
@@ -1089,6 +1185,7 @@ pub fn Scroll(
     let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
     let browser = CORE == Core::Html && !snapping;
     let reported = create_signal(None::<ScrollPosition>);
+    let outer = use_context::<ScrollAround>().and_then(|around| around.0);
     let motion = store(Motion {
         node: Cell::default(),
         browser: Cell::default(),
@@ -1105,8 +1202,11 @@ pub fn Scroll(
         latch: (!browser).then(WheelLatch::new),
         overscroll: Placed::new(),
         driven: Cell::new(0.0),
+        outer,
+        lent: Cell::default(),
     });
     api.fill(ScrollApi(motion));
+    provide_context(ScrollAround((!browser).then_some(motion)));
     let position = create_memo(move || reported.get().unwrap_or_default());
     let focused = create_signal(false);
     provide_context(ScrollRoot {
@@ -1172,8 +1272,8 @@ pub struct ScrollOverscrollHandle {
     pub bring_back: Callback<f32>,
 }
 
-/// What shows that its [`Scroll`] is pulled past an end, placed in the [`ScrollViewport`] around
-/// what scrolls. The offset stays within its ends; the face draws the pull (moving, stretching or
+/// What shows that its [`Scroll`] is pulled past an end, placed in its [`ScrollViewport`] around
+/// what scrolls, or around the viewport to move that. The offset stays within its ends; the face draws the pull (moving, stretching or
 /// lighting what scrolls, in paint alone) and, once let go, brings it back to 0 however it likes.
 /// A finger taking hold again goes on from where the pull is then. Without one a scroll stops at
 /// its ends, as it does without motion.

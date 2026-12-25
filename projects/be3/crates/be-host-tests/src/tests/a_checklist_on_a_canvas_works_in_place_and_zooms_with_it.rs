@@ -15,6 +15,7 @@ fn a_checklist_on_a_canvas_works_in_place_and_zooms_with_it() {
     host.record();
 
     host.click("#editor.zoom_in");
+    host.pause(300);
     let zoomed = host.place(PANE);
     let zoomed_button = host.place("#checklist.add");
     let zoom = zoomed.2 / pane.2;
@@ -27,6 +28,7 @@ fn a_checklist_on_a_canvas_works_in_place_and_zooms_with_it() {
         "its content grows with it rather than laying out again, from {button:?} to {zoomed_button:?}"
     );
     host.click("#editor.zoom_out");
+    host.pause(300);
 
     host.run(&["move", "#checklist.draft"]);
     host.record();

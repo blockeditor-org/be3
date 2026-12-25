@@ -97,8 +97,13 @@ pub(super) enum MenuShape {
         done: Callback<()>,
     },
     /// A sheet it draws itself over its place, rising from the bottom, as on a phone: a pick,
-    /// Escape or a swipe down goes to `done`.
-    Sheet { done: Callback<()> },
+    /// Escape or a swipe down goes to `done`. It goes on from `stands`, the height of the sheet it
+    /// takes the place of, which `wants` says it does.
+    Sheet {
+        stands: u32,
+        wants: Callback<Vec2>,
+        done: Callback<()>,
+    },
 }
 
 /// The root's menu, the organization's: how its changes sync; its unsent edits while there are
@@ -121,7 +126,7 @@ pub(super) fn HostMenu(
 ) -> NodeId {
     let done = match shape {
         MenuShape::Button => Callback::empty(),
-        MenuShape::Rows { done, .. } | MenuShape::Sheet { done } => done,
+        MenuShape::Rows { done, .. } | MenuShape::Sheet { done, .. } => done,
     };
     // A pick closes the panel it was made in, as be-host's does.
     let want = Callback::new(move |asking: Asking| {
@@ -330,17 +335,25 @@ pub(super) fn HostMenu(
                 </List>
             </Frame>
         },
-        MenuShape::Sheet { done } => view! {
-            <MenuPopup
-                items
-                open={Binding::new(true, move |open: bool| {
-                    if !open {
-                        done.call(());
-                    }
-                })}
-                sheet=true
-            />
-        },
+        MenuShape::Sheet {
+            stands,
+            wants,
+            done,
+        } => {
+            sheet_stands_at(stands as f32);
+            wants.call(Vec2::ZERO);
+            view! {
+                <MenuPopup
+                    items
+                    open={Binding::new(true, move |open: bool| {
+                        if !open {
+                            done.call(());
+                        }
+                    })}
+                    sheet=true
+                />
+            }
+        }
         MenuShape::Rows { wants, done } => {
             // The popover starts at a size of its own and grows to what the rows want, which they
             // measure against what that start gave them: that plus what their scroll holds beyond

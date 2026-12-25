@@ -17,10 +17,11 @@ fn fingers_pass_over_a_drawing_surface_while_canvas_touch_is_off() {
     let surface = NodeRef::new();
     let button = NodeRef::new();
     let document = build_node(move || {
-        let zoomed =
-            crate::unstyled::gestures::pan_zoom(Callback::empty(), move |gesture: ZoomGesture| {
-                zoom.set(zoom.get_untracked() * gesture.factor)
-            });
+        let zoomed = crate::unstyled::gestures::pan_zoom(
+            Callback::empty(),
+            move |gesture: ZoomGesture| zoom.set(zoom.get_untracked() * gesture.factor),
+            || (0.0, f32::INFINITY),
+        );
         let press = beui::styled::Press::new()
             .on_press(move |press: PointerPress| drawn.update(|drawn| drawn.push(press.touch)))
             .on_secondary_press(move |_: PointerPress| {

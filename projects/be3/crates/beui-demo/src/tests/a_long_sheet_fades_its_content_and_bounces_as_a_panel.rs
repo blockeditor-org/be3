@@ -64,6 +64,15 @@ fn a_long_sheet_fades_its_content_and_bounces_as_a_panel() {
         test.settle();
     }
     test.snapshot("sheet_fades_at_the_end");
+    // Pulled past its end, the whole of it goes up, its grip too.
+    let from = pos2(200.0, 500.0);
+    touch(&mut test, TouchPhase::Start, from);
+    touch(&mut test, TouchPhase::Move, from - vec2(0.0, 60.0));
+    touch(&mut test, TouchPhase::Move, from - vec2(0.0, 100.0));
+    assert!(test.rect_of("sheet.handle").top() < 50.0);
+    test.snapshot("a_scrolled_sheet_pulled_past_its_end");
+    touch(&mut test, TouchPhase::Cancel, from - vec2(0.0, 100.0));
+    test.settle();
     let from = test.rect_of("sheet.handle").center();
     touch(&mut test, TouchPhase::Start, from);
     touch(&mut test, TouchPhase::Move, from + vec2(0.0, 160.0));

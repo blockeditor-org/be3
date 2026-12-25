@@ -12,7 +12,7 @@ use crate::graph::BlockParent;
 use crate::link::Subject;
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
-use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::ClipItem;
 use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
@@ -26,7 +26,7 @@ use be_sdk_api::{
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
     LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
-    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, Watched,
+    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -156,13 +156,16 @@ pub struct OpenRequest {
 pub struct PickerRequest {
     pub filter: BlockFilter,
     pub parent: BlockParent,
-    pub sheet: bool,
+    /// It draws itself as a sheet, which goes on from this height (`sheet_stands_at`): that of the
+    /// sheet it takes the place of, or 0.
+    pub sheet: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenameRequest {
     pub block: Uuid,
-    pub sheet: bool,
+    /// As `PickerRequest::sheet`.
+    pub sheet: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2017,11 +2020,12 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::Pan(delta)));
     }
 
-    pub fn zoom_view(&self, factor: f32, anchor: Option<Pos2>) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Zoom {
-            factor,
-            anchor,
-        }));
+    pub fn zoom_view(&self, factor: f32) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Zoom(factor)));
+    }
+
+    pub fn show_view(&self, target: ViewTarget) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Show(target)));
     }
 
     pub fn keep_fitted(&self, area: Option<FitArea>) {
@@ -2631,6 +2635,7 @@ impl EditorHost {
         docks: bool,
         anchor: Option<Rect>,
         fullscreen: bool,
+        stands: u32,
         keyboard_ask: u64,
     ) -> ChildId {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
@@ -2670,6 +2675,7 @@ impl EditorHost {
                 docks,
                 anchor,
                 fullscreen,
+                stands,
                 keyboard_ask,
             });
         child

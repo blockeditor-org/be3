@@ -17,6 +17,6 @@ fn zooming_asks_the_host_instead_of_moving_the_view() {
     let changes = test.take_view_changes();
     assert!(matches!(
         changes.as_slice(),
-        [ViewChange::Zoom { factor, .. }] if *factor > 1.0
+        [ViewChange::Zoom(factor)] if *factor > 1.0
     ));
 }

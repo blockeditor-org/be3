@@ -72,6 +72,7 @@ pub fn ChildBlock(
         fit: Prop::Static(None),
         dialog: Prop::Static(None),
         fullscreen: Prop::Static(false),
+        stands: 0,
         keyboard,
         labelled,
         on_state,
@@ -100,6 +101,9 @@ pub fn Subregion(
     #[prop(default = None)] fit: Prop<Option<beui::Vec2>>,
     #[prop(default = false)] dialog: bool,
     #[prop(default = false)] fullscreen: Prop<bool>,
+    /// How high the sheet it takes the place of stands (`child-placement.stands`).
+    #[prop(default = 0)]
+    stands: u32,
     /// How many times the editor asked that the child take the keyboard (`ChildBlock`'s).
     #[prop(default = 0)]
     keyboard: Prop<u64>,
@@ -135,6 +139,7 @@ pub fn Subregion(
         fit,
         dialog,
         fullscreen,
+        stands,
         keyboard,
         labelled: Prop::Static(true),
         on_state,
@@ -162,6 +167,7 @@ struct Placing {
     fit: Prop<Option<beui::Vec2>>,
     dialog: Prop<Option<DialogFrame>>,
     fullscreen: Prop<bool>,
+    stands: u32,
     keyboard: Prop<u64>,
     labelled: Prop<bool>,
     on_state: Callback<ChildState>,
@@ -191,6 +197,7 @@ fn SubregionView(
         fit,
         dialog,
         fullscreen,
+        stands,
         keyboard,
         labelled,
         on_state,
@@ -250,6 +257,7 @@ fn SubregionView(
         fit,
         dialog,
         fullscreen,
+        stands,
         keyboard,
         on_state,
         on_details,

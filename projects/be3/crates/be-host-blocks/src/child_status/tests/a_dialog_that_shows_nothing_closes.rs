@@ -8,7 +8,7 @@ fn a_dialog_that_shows_nothing_closes() {
         let child = ShownChild {
             shows: Some(Shown::Dialog(be_wasm_stack_api::ShownDialog {
                 content: Vec::new(),
-                sheet: false,
+                sheet: None,
                 done: false,
             })),
             shown_in: None,
