@@ -137,6 +137,7 @@ void main(){
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 const FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
+uniform int uTest; // what to leave out, for page/bench.js to see what it costs
 uniform highp sampler2D uRooms,uOpen;
 in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; in float vH; out vec4 o;
 vec2 gw2;
@@ -174,7 +175,8 @@ vec3 openLight(int id,float S,float H,vec3 n,float on,float ao,float m,vec3 V,in
   vec4 A=texelFetch(uOpen,ivec2(9,id),0);if(A.w>0.&&on<1.){vec4 B=texelFetch(uOpen,ivec2(10,id),0);vec3 C=texelFetch(uOpen,ivec2(11,id),0).rgb*(1.-on);L+=C*(seenOf(A.xyz-vW,B.xy,vec2(A.w,B.z),n)*mix(ao,1.,.5)+4.*A.w*B.z/S*ao);}
   return L;}
 void main(){
-  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
+  if(uTest==5){o=vec4(vC*(.5+.3*vN.y),1./gl_FragCoord.w);return;}
+  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; if(uTest==4)m=0; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
   if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; vec3 wx=dFdx(vW),wy=dFdy(vW); vec2 qx=dFdx(q),qy=dFdy(q); float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
   if(m==0) alb*=.96+.08*vn(q*7.)*far;
@@ -210,10 +212,10 @@ vec3 gr=hq.x*qT+hq.y*qB;
 #endif
 vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   // round things are made of flat pieces, and those are what the shadow map has seen
-  vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?shadow(vW,fn):0.; if(s>0.)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
-  bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if(!own||m==12){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
+  vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?uTest==1?1.:shadow(vW,fn):0.; if(s>0.&&uTest!=1)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
+  bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if((!own||m==12)&&uTest!=2){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
   if(vR==0){
-    vec3 sp; vec3 D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
+    vec3 sp=vec3(0),D=sp;if(uTest!=3)D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
   } else {
     vec4 A=texelFetch(uRooms,ivec2(0,vR),0),B=texelFetch(uRooms,ivec2(1,vR),0),C=texelFetch(uRooms,ivec2(2,vR),0); int rid=vR;
 #if !defined(NPC)&&!defined(INST)

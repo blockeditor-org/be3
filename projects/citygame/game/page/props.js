@@ -10,7 +10,7 @@ class Display {
     if (!seen || big && now - Display.last < 90) return false; if (big) Display.last = now; return true;
   }
   /** Redraw only when the key changes. */
-  draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, this.w, this.h); this.t.needsUpdate = true; }
+  draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, this.w, this.h); this.t.needsUpdate = true; game.drawn9 = (game.drawn9 || 0) + this.c.width * this.c.height; }
 }
 Display.last = 0;
 const font = (x, w, s) => x.font = `${w} ${s}px Jost,Futura,sans-serif`;
