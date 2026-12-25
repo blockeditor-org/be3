@@ -104,6 +104,9 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             block,
             parent: BlockParent::Block(Uuid::new_v4()),
             from: some.then_some(BlockParent::Detached),
+            unplaced: some.then(|| be_block_graph::Unplaced {
+                over: Some(commit(b"parent")),
+            }),
         };
         let defining = Defining {
             block,

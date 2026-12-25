@@ -1026,6 +1026,7 @@ fn placed(id: u128, parent: BlockParent, changed: u64) -> be_block_protocol::Blo
         changed,
         entry: None,
         held: false,
+        unplaced: None,
         opens_inside: false,
         sets_access: false,
         size: 0,

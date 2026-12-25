@@ -18,6 +18,7 @@ fn a_folder_read_again_while_thousands_of_operations_wait_reads_only_its_blocks_
             block: Uuid::from_u128((moved + 1) << 80),
             parent: elsewhere,
             from: None,
+            unplaced: None,
         }))
         .unwrap();
     }

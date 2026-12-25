@@ -814,8 +814,12 @@ impl Edit {
                     BlockParent::Root | BlockParent::Detached => false,
                 };
                 seen.graph.placing(*block, placing);
-                seen.graph
-                    .update(*block, |node| node.parent = Some(*parent));
+                let above = parent.block().and_then(|above| seen.graph.get(above));
+                let unplaced = above.map(|above| be_block_graph::Unplaced { over: above.head });
+                seen.graph.update(*block, |node| {
+                    node.parent = Some(*parent);
+                    node.unplaced = unplaced;
+                });
             }
             Edit::Define {
                 block,

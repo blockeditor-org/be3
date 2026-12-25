@@ -22,6 +22,7 @@ fn a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard
         head: None,
         locked: false,
         held: true,
+        unplaced: None,
         sets_access: false,
         size: 0,
         tree_size: 0,

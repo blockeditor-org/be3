@@ -244,6 +244,7 @@ const SCHEMA: &str = "
         author          TEXT NOT NULL,
         parent_kind     INTEGER NOT NULL,
         parent_id       TEXT,
+        unplaced     TEXT,
         head            TEXT,
         metadata        BLOB NOT NULL DEFAULT x'',
         version         INTEGER NOT NULL DEFAULT 0,

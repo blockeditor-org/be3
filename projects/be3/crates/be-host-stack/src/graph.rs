@@ -5,7 +5,7 @@ use std::{
 
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, Entries};
-use be_block_graph::{Access, BlockParent};
+use be_block_graph::{Access, BlockParent, Unplaced};
 use be_block_repository::{local_id, masked, scope_mask};
 use be_sdk_api::BlockIdRole;
 use uuid::Uuid;
@@ -66,6 +66,7 @@ pub struct Node {
     pub head: Option<CommitId>,
     pub locked: bool,
     pub held: bool,
+    pub unplaced: Option<Unplaced>,
     pub sets_access: bool,
     /// Bytes the server keeps for this block alone, and with every block below it.
     pub size: u64,
@@ -105,6 +106,7 @@ impl Clone for Node {
             head: self.head,
             locked: self.locked,
             held: self.held,
+            unplaced: self.unplaced,
             sets_access: self.sets_access,
             size: self.size,
             tree_size: self.tree_size,
@@ -342,10 +344,9 @@ pub struct Graph {
     /// it had, and the replica says nothing more until the head changes again.
     reported: imbl::OrdMap<Uuid, CommitId>,
     placing: std::collections::HashSet<Uuid>,
-    /// Blocks holding edits this device made that no commit holds, left by a run that was
-    /// killed, until a replica reports what they reference with those edits (`refer`): what
-    /// their head says is not what they hold now, so no child is taken for deleted by it.
-    unsealed: std::collections::HashSet<Uuid>,
+    /// Children, each after its parent, that the parent listed and lists no more, though its head
+    /// is still the one from before they were its children: deleted, not waiting to be placed.
+    let_go: std::collections::HashSet<(Uuid, Uuid)>,
     /// The last children whose parent's references took them in (`placed`), with that parent,
     /// so a child that drops out of them again while it still names the parent is noticed
     /// (`dropped`): a block that then reads as deleted.
@@ -387,7 +388,7 @@ pub(crate) struct GraphDelta {
     unreadable: Option<<imbl::OrdMap<Uuid, CommitId> as Diff>::Delta>,
     reported: Option<<imbl::OrdMap<Uuid, CommitId> as Diff>::Delta>,
     placing: Option<std::collections::HashSet<Uuid>>,
-    unsealed: Option<std::collections::HashSet<Uuid>>,
+    let_go: Option<std::collections::HashSet<(Uuid, Uuid)>>,
     organization_settings: Option<Option<Uuid>>,
     owner_offers: Option<<imbl::OrdSet<Uuid> as Diff>::Delta>,
 }
@@ -427,7 +428,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
-            unsealed,
+            let_go,
             placed_recently: _,
             dropped: _,
             unlisted_held: _,
@@ -448,7 +449,7 @@ impl Diff for Graph {
             unreadable: Diff::diff(&old.unreadable, unreadable),
             reported: Diff::diff(&old.reported, reported),
             placing: changed(&old.placing, placing),
-            unsealed: changed(&old.unsealed, unsealed),
+            let_go: changed(&old.let_go, let_go),
             organization_settings: changed(&old.organization_settings, organization_settings),
             owner_offers: Diff::diff(&old.owner_offers, owner_offers),
         };
@@ -466,7 +467,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
-            unsealed,
+            let_go,
             organization_settings,
             owner_offers,
         } = &delta;
@@ -483,7 +484,7 @@ impl Diff for Graph {
             || unreadable.is_some()
             || reported.is_some()
             || placing.is_some()
-            || unsealed.is_some()
+            || let_go.is_some()
             || organization_settings.is_some()
             || owner_offers.is_some();
         changed.then_some(delta)
@@ -504,7 +505,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
-            unsealed,
+            let_go,
             organization_settings,
             owner_offers,
         } = delta;
@@ -547,8 +548,8 @@ impl Diff for Graph {
         if let Some(placing) = placing {
             self.placing = placing;
         }
-        if let Some(unsealed) = unsealed {
-            self.unsealed = unsealed;
+        if let Some(let_go) = let_go {
+            self.let_go = let_go;
         }
         if let Some(organization_settings) = organization_settings {
             self.organization_settings = organization_settings;
@@ -588,7 +589,7 @@ impl PartialEq for Graph {
             unreadable,
             reported,
             placing,
-            unsealed,
+            let_go,
             placed_recently: _,
             dropped: _,
             unlisted_held: _,
@@ -608,7 +609,7 @@ impl PartialEq for Graph {
             && *unreadable == other.unreadable
             && *reported == other.reported
             && *placing == other.placing
-            && *unsealed == other.unsealed
+            && *let_go == other.let_go
             && *organization_settings == other.organization_settings
             && *owner_offers == other.owner_offers
     }
@@ -679,8 +680,9 @@ impl Deletions<'_> {
         None
     }
 
-    /// Whether `node`'s parent holds it: its parent's content references it; or, while the
-    /// parent's content is not read, as the server says (`held`).
+    /// Whether `node`'s parent holds it: the parent's content references it, or was last
+    /// published before the block was its child, unless it let go of it since (`let_go`); or,
+    /// while the parent's content is not read, as the server says (`held`).
     fn holds(&mut self, node: &Node) -> bool {
         let graph = self.graph;
         if graph.placing.contains(&node.id) {
@@ -693,7 +695,13 @@ impl Deletions<'_> {
                 // From an earlier head, what the server says holds too: a child another device
                 // added since is not taken for deleted until the new head is read.
                 Some(parent) if parent.access.can_view() => match &parent.references {
-                    _ if parent.unfiled() || graph.unsealed.contains(&parent.id) => true,
+                    _ if parent.unfiled() => true,
+                    Some(_)
+                        if node.unplaced == Some(Unplaced { over: parent.head })
+                            && !graph.let_go.contains(&(parent.id, node.id)) =>
+                    {
+                        true
+                    }
                     Some(references) => {
                         let set = self.sets.entry(parent.id).or_insert_with(|| {
                             #[cfg(test)]
@@ -1703,12 +1711,6 @@ impl Graph {
             && !references
                 .iter()
                 .any(|reference| self.placing.contains(reference))
-            && !self.unsealed.contains(&block)
-    }
-
-    /// Marks the blocks holding edits this device made that no commit holds (`unsealed`).
-    pub fn left_unsealed(&mut self, blocks: impl IntoIterator<Item = Uuid>) {
-        self.unsealed.extend(blocks);
     }
 
     pub fn refer(&mut self, block: Uuid, references: Vec<Uuid>) {
@@ -1722,6 +1724,7 @@ impl Graph {
                     .is_some_and(|node| node.references.as_ref() != Some(all))
             });
         if let Some(all) = all {
+            self.note_let_go(block, &all);
             self.change_node(block, |node| node.references = Some(all));
             self.moved();
             self.relist(Listing::References(block));
@@ -1734,9 +1737,33 @@ impl Graph {
         }
         self.placed(block, &references);
         self.referenced.insert(block, references);
-        if self.unsealed.remove(&block) {
-            self.moved();
+    }
+
+    /// Notes the children `parent` listed and does not in `now` though its head, from before they
+    /// were its children, never did: let go, where one it never listed is not placed yet.
+    fn note_let_go(&mut self, parent: Uuid, now: &[Uuid]) {
+        let Some(node) = self.nodes.get(&parent) else {
+            return;
+        };
+        let now: std::collections::HashSet<&Uuid> = now.iter().collect();
+        let gone = node
+            .references
+            .iter()
+            .flatten()
+            .filter(|child| !now.contains(child))
+            .filter_map(|child| self.nodes.get(child))
+            .filter(|child| {
+                child.parent == Some(BlockParent::Block(parent))
+                    && child.unplaced == Some(Unplaced { over: node.head })
+            })
+            .map(|child| (parent, child.id));
+        let gone: Vec<(Uuid, Uuid)> = gone.collect();
+        if gone.is_empty() && self.let_go.is_empty() {
+            return;
         }
+        self.let_go
+            .retain(|(from, child)| *from != parent || !now.contains(child));
+        self.let_go.extend(gone);
     }
 
     fn placed(&mut self, parent: Uuid, references: &[Uuid]) {
