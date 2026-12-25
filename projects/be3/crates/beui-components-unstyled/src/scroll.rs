@@ -554,6 +554,15 @@ struct BrowserMoves {
     to: Callback<f32>,
 }
 
+/// The scroll of beui's own that a part is in: none from where an overlay begins, which lies over
+/// what holds it and does not scroll with that.
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollAround(Option<Stored<Motion>>);
+
+impl ScrollAround {
+    pub(crate) const NONE: Self = Self(None);
+}
+
 struct Motion {
     node: Cell<Option<NodeId>>,
     /// How the browser's own scroll is moved, where it is that.
@@ -1121,8 +1130,9 @@ impl Motion {
 /// them, a [`Scrollbar`](crate::Scrollbar) with its thumb and a [`ScrollMarker`].
 ///
 /// A gesture that starts with the scroll already at its edge that way is turned
-/// down so an enclosing scroll takes it; the choice is made once per gesture, so
-/// a fling past the end never moves the outer scroll mid-gesture. Unclaimed input
+/// down so an enclosing scroll takes it. A finger's drag also goes on from the one to the other as
+/// it reaches the edge; a wheel, and a fling past the end, stay with the scroll they began in, and
+/// neither leaves an overlay for what is under it. Unclaimed input
 /// is taken even at the edge, so the outermost scroll can still be pulled.
 ///
 /// `fit` makes it as long as its content, up to what it is given; a `Frame` with
@@ -1175,9 +1185,7 @@ pub fn Scroll(
     let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
     let browser = CORE == Core::Html && !snapping;
     let reported = create_signal(None::<ScrollPosition>);
-    let outer = use_context::<ScrollRoot>()
-        .filter(|outer| !outer.browser)
-        .map(|outer| outer.motion);
+    let outer = use_context::<ScrollAround>().and_then(|around| around.0);
     let motion = store(Motion {
         node: Cell::default(),
         browser: Cell::default(),
@@ -1198,6 +1206,7 @@ pub fn Scroll(
         lent: Cell::default(),
     });
     api.fill(ScrollApi(motion));
+    provide_context(ScrollAround((!browser).then_some(motion)));
     let position = create_memo(move || reported.get().unwrap_or_default());
     let focused = create_signal(false);
     provide_context(ScrollRoot {

@@ -1,7 +1,7 @@
 # A modal sheet opens to rest at half the screen and closes when its handle
 # is dragged down. A second tap on its row as it leaves reaches nothing beneath it; one
-# above it does. A finger let go in a flick closes it, and one that put it down a little lower
-# does not.
+# above it does. A finger that pulls what it holds down closes it from past half its height,
+# and not from less.
 clock stop
 wait 'value="Sheet open false closed 0"'
 click 'Button "Pick"'
@@ -26,28 +26,25 @@ wait 'value="Beneath 2"'
 click 'Button "Pick"'
 pause 1000
 wait 'Row 1'
-touch down '#sheet.outside+20,590'
+touch down '#sheet.outside+20,580'
 pause 16
-touch move '#sheet.outside+20,610'
+touch move '#sheet.outside+20,600'
 pause 16
-touch move '#sheet.outside+20,630'
+touch move '#sheet.outside+20,620'
 pause 16
-touch move '#sheet.outside+20,650'
-pause 16
-touch move '#sheet.outside+20,670'
+touch move '#sheet.outside+20,640'
 pause 500
 touch up
 pause 1000
 wait 'Row 1'
-touch down '#sheet.outside+20,590'
+touch down '#sheet.outside+20,580'
 pause 16
-touch move '#sheet.outside+20,610'
+touch move '#sheet.outside+20,620'
 pause 16
-touch move '#sheet.outside+20,630'
+touch move '#sheet.outside+20,660'
 pause 16
-touch move '#sheet.outside+20,650'
-pause 16
-touch move '#sheet.outside+20,670'
+touch move '#sheet.outside+20,710'
+pause 500
 touch up
 pause 1000
 wait not 'Row 1'
