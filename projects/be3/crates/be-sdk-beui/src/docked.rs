@@ -259,7 +259,7 @@ impl DockedTabs {
                 })
                 .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
                 let sized = bodies.with_untracked(|bodies| bodies.get(&tab).map(|bar| bar.size));
-                if let Some(size) = measured.filter(|size| size.x > 0.0 && size.y > 0.0)
+                if let Some(size) = measured
                     && sized != Some(size)
                 {
                     beui::native::with_reactive_scope(document, || {

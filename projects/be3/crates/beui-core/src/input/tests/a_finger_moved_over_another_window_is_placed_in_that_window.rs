@@ -33,4 +33,29 @@ fn a_finger_moved_over_another_window_is_placed_in_that_window() {
         heard.extend(events.map(|event| (event.window, event.pos.x)));
     }
     assert_eq!(heard, [(pressed, 40.0), (other, 200.0), (other, 210.0)]);
+
+    input.begin_frame(
+        vec![
+            Event::PointerWindow(pressed),
+            touch(TouchPhase::Start, 40.0),
+            Event::PointerWindow(other),
+            touch(TouchPhase::Move, 200.0),
+        ],
+        now + std::time::Duration::from_secs(5),
+    );
+    let tap = Event::Touch {
+        id: TouchId {
+            device: 0,
+            finger: 2,
+        },
+        phase: TouchPhase::Start,
+        pos: Pos2::new(90.0, 90.0),
+        force: None,
+    };
+    input.begin_frame(vec![tap], now + std::time::Duration::from_secs(9));
+    assert_eq!(
+        input.pointer.clicks(),
+        1,
+        "a tap in the window it is over is that window's first finger"
+    );
 }

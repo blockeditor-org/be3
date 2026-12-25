@@ -203,4 +203,49 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
         Some(Placement::Over(Edge::Bottom, Align::Center)),
         "let go above the bottom, thrown down or at rest, the bar floats over the bottom"
     );
+
+    let left = beui::pos2(stage.min.x + 4.0, stage.center().y);
+    let carried = |session: &mut EditorSession| {
+        let bar = body(session, child, 9);
+        ask(
+            session,
+            child,
+            moved(beui::pos2(2.0, 2.0), DockDragStage::Move),
+        );
+        let at = left - bar.min.to_vec2();
+        ask(session, child, moved(at, DockDragStage::Move));
+        at
+    };
+    let at = carried(&mut session);
+    ask(&mut session, child, moved(at, DockDragStage::Cancel));
+    assert_eq!(
+        placement(),
+        Some(Placement::Over(Edge::Bottom, Align::Center)),
+        "a carry called off leaves the bar where it was"
+    );
+
+    carried(&mut session);
+    for (declaration, epoch) in [(None, 2), (Some(barred()), 3)] {
+        session
+            .host()
+            .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
+                child,
+                declaration,
+                epoch,
+            })]);
+        show_docked(&mut session, &[(View::MAIN, 6)], false);
+        show_docked(&mut session, &[(View::MAIN, 6)], false);
+    }
+    assert_ne!(
+        placement().map(Placement::edge),
+        Some(Edge::Left),
+        "an app that stops in the middle of a carry drops nothing"
+    );
+    let at = carried(&mut session);
+    ask(&mut session, child, moved(at, DockDragStage::Drop));
+    assert_eq!(
+        placement().map(Placement::edge),
+        Some(Edge::Left),
+        "and once it is back its bar is carried as before"
+    );
 }

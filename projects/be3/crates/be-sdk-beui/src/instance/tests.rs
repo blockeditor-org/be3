@@ -221,6 +221,8 @@ thread_local! {
         const { std::cell::Cell::new(None) };
     static BAR: std::cell::Cell<Option<beui::dock::DockBarControl>> =
         const { std::cell::Cell::new(None) };
+    static BAR_EMPTY: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
+        const { std::cell::Cell::new(None) };
     static BAR_ASKING: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
         const { std::cell::Cell::new(None) };
 }
@@ -294,11 +296,18 @@ fn BarProbe() -> beui::NodeId {
     use beui::reactive::*;
     let bar = beui::dock::use_dock_bar();
     BAR.with(|held| held.set(bar));
-    let vertical =
+    let upright =
         create_memo(move || bar.is_some_and(|bar| bar.direction() == beui::Direction::Vertical));
     let length = |length: f32| beui::styled::Length::Size(beui::styled::Size::Custom(length));
-    let width = create_memo(move || length(if vertical.get() { 24.0 } else { 120.0 }));
-    let height = create_memo(move || length(if vertical.get() { 120.0 } else { 24.0 }));
+    let empty = create_signal(false);
+    BAR_EMPTY.with(|held| held.set(Some(empty)));
+    let sized = move |vertical: f32, across: f32| match (empty.get(), upright.get()) {
+        (true, _) => length(0.0),
+        (false, true) => length(vertical),
+        (false, false) => length(across),
+    };
+    let width = create_memo(move || sized(24.0, 120.0));
+    let height = create_memo(move || sized(120.0, 24.0));
     let asking = create_signal(false);
     BAR_ASKING.with(|held| held.set(Some(asking)));
     view! {

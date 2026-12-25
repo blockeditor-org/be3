@@ -123,11 +123,13 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                     }
                     control.begin_move(press);
                 })
+                .on_drag_end(move |end: beui_components_unstyled::DragEnd| {
+                    control.end_move(end.cancelled);
+                })
                 .press(press.on_pressed_change(move |active: bool| {
                     if !active {
                         pressed.set(None);
                         moved.set(false);
-                        control.end_move();
                     }
                 })),
         )
