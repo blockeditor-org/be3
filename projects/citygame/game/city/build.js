@@ -113,7 +113,7 @@ let roomsDirty = true; const roomRows = [];
 function newRoom(x0, y0, z0, x1, y1, z1, col = 0xfff0dc, inten = 1, closed = 1) {
   const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); if (RBS) RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); if (G && G.dry) return 0; const id = freeRooms.pop() || 0, o = id * 12, f = v => Math.pow(v / 255, 2.2);
   roomData.set([Math.min(a, c), T.y + y0, Math.min(b, d), inten, Math.max(a, c), T.y + y1, Math.max(b, d), closed, f(col >> 16), f((col >> 8 & 255) * .8 + 51), f((col & 255) * .7 + 76), 1], o);
-  if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) { CH.rooms.push(id); (CH.unit ??= {})[id] = UN; } return id;
+  openData.fill(0, id * OPENN, id * OPENN + OPENN); openData[id * OPENN + 3] = -1; openRow(id); if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) { CH.rooms.push(id); (CH.unit ??= {})[id] = UN; } return id;
 }
 /** The rooms of a storey that is drawn, as a ring, smallest first. A wall is painted as part of the storey, of the stairwell or
  * the corridor, or of the flat on one side of it, and each point of it finds the room it looks into along the ring; where it
@@ -147,7 +147,7 @@ function sign(txt, x, y, z, h, o = {}) {
   return [sw, sh];
 }
 const signSink = () => ({ p: [], u: [], e: [], k: [] });
-function signGeo(s) { const g = new THREE.BufferGeometry(), A = THREE.Float32BufferAttribute; g.setAttribute('position', new A(s.p, 3)); g.setAttribute('auv', new A(s.u, 2)); g.setAttribute('em', new A(s.e, 1)); g.userData.names = s.k; return g; }
+function signGeo(s) { const g = new THREE.BufferGeometry(), A = THREE.Float32BufferAttribute; g.setAttribute('position', new A(s.p, 3)); g.setAttribute('auv', new A(s.u, 2)); g.setAttribute('em', new A(s.e, 1)); if (s.r) g.setAttribute('room', new A(s.r, 1)); g.userData.names = s.k; return g; }
 // ---- global collider hash (8 m cells)
 const HASH = new Map(), hk = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
 function worldBox(b) { const F = b[6]; if (!F || F === F_WORLD) return b; let r = [1e9, b[1], 1e9, -1e9, b[4], -1e9]; for (const x of [b[0], b[3]]) for (const z of [b[2], b[5]]) { const [u, v] = toW(F, x, z); r[0] = Math.min(r[0], u); r[3] = Math.max(r[3], u); r[2] = Math.min(r[2], v); r[5] = Math.max(r[5], v); } return r; }

@@ -124,7 +124,7 @@ void main(){
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 const FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
-uniform highp sampler2D uRooms;
+uniform highp sampler2D uRooms,uOpen;
 in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; in float vH; out vec4 o;
 vec2 gw2;
 float grid(vec2 q,vec2 s,float w,float fw){vec2 d=abs(fract(q/s-.5)-.5)*s,f=gw2*.9+1e-4;
@@ -141,6 +141,25 @@ float relief(int m,vec2 q,float e){
   if(m==16){float rw=floor(q.y/.42);vec2 f=fract(vec2(q.x+mod(rw,2.)*.17,q.y)/vec2(.34,.42));return -.03*smoothstep(0.,.1+e,f.y)*(f.y*.7+.3)+.022*sin(f.x*3.14159);}
   if(m==18){vec2 s=vec2(1.3,1.6);return -.007*jt(q,s,.01,e);}
   float rw=floor(q.y/.3);vec2 f=abs(fract(vec2(q.x/.38+h11(rw)*3.,q.y/.3))-.5);return -.016*smoothstep(.40,.5+e,max(f.x,f.y))+.004*vn(q*9.);}
+// ---- light that comes in: windows, open doors, emergency lamps. game/city/windows.js says where they are.
+vec3 edge(vec3 a,vec3 b){float x=dot(a,b),y=abs(x),v=(.8543985+(.4965155+.0145206*y)*y)/(3.4175940+(4.1616724+y)*y);return cross(a,b)*(x>0.?v:.5*inversesqrt(max(1.-x*x,1e-7))-v);}
+/** How much of what a surface at the origin sees is a rectangle around c, half sizes h, whose face lies across o. */
+float seenOf(vec3 c,vec2 o,vec2 h,vec3 n){if(dot(c.xz,o)<=.005)return 0.;vec3 t=vec3(o.y,0,-o.x)*h.x,u=vec3(0,h.y,0),a=normalize(c-t-u),b=normalize(c+t-u),d=normalize(c+t+u),e=normalize(c-t+u),F=edge(a,b)+edge(b,d)+edge(d,e)+edge(e,a);
+  float l=length(F),z=dot(F,n)*sign(dot(F,c)+1e-6);return max(0.,(l*l+z)/(l+1.));}
+/** What it is like outside an opening: by day, by night, and which way it comes from. */
+void outside(vec3 c,vec2 o,out vec4 a,out vec3 da,out vec3 b){float pl,k,f;vec2 u,v;vec3 q=volP(c+vec3(o.x,.2,o.y)*2.3,pl,k);volUV(q,u,v,f);vec2 w=f>.5?v:u;a=textureLod(uVA,w,0.);float g=1./max(a.a,.02);a.rgb=max(a.rgb*g*1.5,vec3(.12,.118,.115));da=textureLod(uWA,w,0.).rgb*g;b=(textureLod(uVB,w,0.).rgb*.7+textureLod(uWB,w,0.).a*lampC(c.x)*.2)*g*lampK();}
+/** All of it. S: the walls of the room in square metres; m: a glossy floor mirrors windows by so much. */
+vec3 openLight(int id,float S,float H,vec3 n,float on,float ao,float m,vec3 V,inout vec3 em){
+  vec3 L=vec3(0);vec3 r=reflect(-V,vec3(0,1,0));
+  for(int i=0;i<4;i++){vec4 A=texelFetch(uOpen,ivec2(i*2,id),0),B=texelFetch(uOpen,ivec2(i*2+1,id),0);if(B.w<=0.){if(i<3){i=2;continue;}break;}
+    vec3 c=A.xyz-vW;vec2 o=B.xy,h=vec2(A.w,B.z);float d=max(dot(c.xz,o),0.);vec3 R,sky,dir=normalize(c);vec4 a=vec4(0);vec3 da,b;float su=0.;vec4 X=i==3?texelFetch(uOpen,ivec2(8,id),0):vec4(1);
+    if(X.w>.5){outside(A.xyz,o,a,da,b);R=a.rgb*dayA()*max(1.+dot(da,dir),.15)+b;sky=a.rgb*dayA()*max(1.+dot(da,vec3(o.x,0,o.y)),.15)+b;su=max(dot(uSunD.xz,o),0.)*uDay;if(su>.02)su*=(shadow1(A.xyz+vec3(o.y,0,-o.x)*h.x*.6)+shadow1(A.xyz-vec3(o.y,0,-o.x)*h.x*.6))*.5;}else R=sky=X.rgb;
+    float g=4.*h.x*h.y*B.w;L+=R*B.w*seenOf(c,o,h,n)*mix(ao,1.,.35);
+    // what the room itself throws back: more of it near the opening
+    L+=(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(.8+1.9*exp(-d/H))*ao*(.85+.15*n.y);
+    if(m>0.&&dot(r.xz,o)>.01){vec3 p=r*(d/dot(r.xz,o))-c;float e=.05+.05*d;vec2 q=smoothstep(h+e,h-e,abs(vec2(dot(p.xz,vec2(o.y,-o.x)),p.y)));em+=R*B.w*q.x*q.y*m*.45;}}
+  vec4 A=texelFetch(uOpen,ivec2(9,id),0);if(A.w>0.&&on<1.){vec4 B=texelFetch(uOpen,ivec2(10,id),0);vec3 C=texelFetch(uOpen,ivec2(11,id),0).rgb*(1.-on);L+=C*(seenOf(A.xyz-vW,B.xy,vec2(A.w,B.z),n)*mix(ao,1.,.5)+4.*A.w*B.z/S*ao);}
+  return L;}
 void main(){
   vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
@@ -179,16 +198,19 @@ vec3 gr=hq.x*qT+hq.y*qB;
 vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   // round things are made of flat pieces, and those are what the shadow map has seen
   vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?shadow(vW,fn):0.; if(s>0.)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
-  Vol v=vol(vW+gn*1.25); vec3 I=irr(v,n); float oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);
+  bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if(!own||m==12){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
   if(vR==0){
     vec3 sp; vec3 D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
   } else {
-    vec4 A=texelFetch(uRooms,ivec2(0,vR),0),B=texelFetch(uRooms,ivec2(1,vR),0),C=texelFetch(uRooms,ivec2(2,vR),0);
+    vec4 A=texelFetch(uRooms,ivec2(0,vR),0),B=texelFetch(uRooms,ivec2(1,vR),0),C=texelFetch(uRooms,ivec2(2,vR),0); int rid=vR;
 #if !defined(NPC)&&!defined(INST)
     // see chainRooms(): each point of a storey's walls takes the light of the room it looks into
-    vec3 at=p+ln*.12;if(abs(B.w)>1.5&&!((B.w<0.||fract(B.w)>.1)&&all(greaterThan(at,A.xyz))&&all(lessThan(at,B.xyz)))){int id0=int(abs(B.w)-.5),id=id0;for(int i=0;i<40;i++){vec4 a1=texelFetch(uRooms,ivec2(0,id),0),b1=texelFetch(uRooms,ivec2(1,id),0);if(all(greaterThan(at,a1.xyz))&&all(lessThan(at,b1.xyz))){A=a1;B=vec4(b1.xyz,1.);C=texelFetch(uRooms,ivec2(2,id),0);break;}id=int(-b1.w-.5);if(id<=0||id==id0)break;}}
+    vec3 at=p+ln*.12;if(abs(B.w)>1.5&&!((B.w<0.||fract(B.w)>.1)&&all(greaterThan(at,A.xyz))&&all(lessThan(at,B.xyz)))){int id0=int(abs(B.w)-.5),id=id0,nr=0;float nd=.1;for(int i=0;i<40;i++){vec4 a1=texelFetch(uRooms,ivec2(0,id),0),b1=texelFetch(uRooms,ivec2(1,id),0);if(all(greaterThan(at,a1.xyz))&&all(lessThan(at,b1.xyz))){A=a1;B=vec4(b1.xyz,1.);C=texelFetch(uRooms,ivec2(2,id),0);rid=id;nr=0;break;}
+      if(id!=id0){float d9=length(max(max(a1.xyz-at,at-b1.xyz),0.));if(d9<nd){nd=d9;nr=id;}} /* a sample at an edge may lie a hair inside the wall: the nearest room, not the whole storey's light */
+      id=int(-b1.w-.5);if(id<=0||id==id0)break;}
+      if(nr>0){A=texelFetch(uRooms,ivec2(0,nr),0);B=vec4(texelFetch(uRooms,ivec2(1,nr),0).xyz,1.);C=texelFetch(uRooms,ivec2(2,nr),0);rid=nr;}}
 #endif
-    float on=.05+.95*C.a; A.w*=on; if(m==6)em*=C.a;
+    A.w*=own?C.a:.05+.95*C.a; if(m==6||m==9)em*=C.a;
     if(abs(B.w)>.5){
       vec3 d0=max(p-A.xyz,0.),d1=max(B.xyz-p,0.),k=1.-a; vec3 K=C.rgb*A.w; float dir=0.;
 #if defined(NPC)||defined(INST)
@@ -202,7 +224,9 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
       float ao=1.;
       ao*=1.-.45*k.x*exp(-d0.x*2.6);ao*=1.-.45*k.x*exp(-d1.x*2.6);ao*=1.-.45*k.z*exp(-d0.z*2.6);ao*=1.-.45*k.z*exp(-d1.z*2.6);ao*=1.-.5*k.y*exp(-d0.y*2.6);ao*=1.-.25*k.y*exp(-d1.y*3.);
       float ht=clamp(d0.y/max(B.y-A.y,.1),0.,1.); float e=n.y>.5?.8:n.y<-.5?.62:mix(.62,.7,ht)+.08*n.x;
-      L+=K*(e*.2*ao+dir*.8*mix(ao,1.,.4)) + v.a*dayA()*max(1.+.667*dot(v.da,n),.12)*.4*ao;
+      L+=K*(e*.2*ao+dir*.8*mix(ao,1.,.4));
+      if(own){vec3 s3=max(B.xyz-A.xyz,vec3(1.));L+=openLight(rid,2.*(s3.x*s3.y+s3.y*s3.z+s3.z*s3.x),s3.y,n,C.a,ao,n.y>.9?gl*(.25+2.2*pow(1.-max(dot(V,n),0.),3.)):0.,V,em)+vec3(.0080,.0090,.0108)*(.8+.2*n.y)*ao;}
+      else L+=v.a*dayA()*max(1.+.667*dot(v.da,n),.12)*.4*ao;
 #if !defined(NPC)&&!defined(INST)
       if(n.y>.9&&gl>.09){ vec3 r=reflect(-normalize(vV),ln); float t=(d1.y)/max(r.y,.05); vec2 h=(p+r*t).xz, sz=B.xz-A.xz, nn=max(floor(sz/3.+.5),1.), ce=sz/nn;
         vec2 f=abs(fract((h-A.xz)/ce)-.5)*ce; float bl=.06+t*.05; float lm=(1.-smoothstep(.35-bl,.35+bl,f.x))*(1.-smoothstep(.35-bl,.35+bl,f.y));
@@ -248,15 +272,15 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
   float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
 #endif
 }`;
-const SVS = GLSL_COMMON + GLSL_RISE + `in vec2 auv; in float em; out vec2 vU; out float vE; out vec3 vW; void main(){vU=auv;vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;
+const SVS = GLSL_COMMON + GLSL_RISE + `in vec2 auv; in float em,room; out vec2 vU; out float vE; out vec3 vW; flat out int vR; void main(){vU=auv;vR=int(room+.5);vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;
 #ifdef RIGID
 w.y+=uCar*uUp;
 #else
 w.y+=risen(vW,0.).y*uUp;
 #endif
 gl_Position=projectionMatrix*viewMatrix*w;}`;
-const SFS = GLSL_COMMON + GLSL_VOL + `uniform sampler2D uT; in vec2 vU; in float vE; in vec3 vW; out vec4 o;
-void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));o=vec4(pow(c,vec3(2.2))*l,1./gl_FragCoord.w);}`;
+const SFS = GLSL_COMMON + GLSL_VOL + `uniform sampler2D uT; uniform highp sampler2D uRooms,uOpen; in vec2 vU; in float vE; in vec3 vW; flat in int vR; out vec4 o;
+void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));if(vR>0&&vE<1.01)l*=mix(.07+(texelFetch(uOpen,ivec2(1,vR),0).w>0.?.28*uDay:0.),1.,texelFetch(uRooms,ivec2(2,vR),0).a);o=vec4(pow(c,vec3(2.2))*l,1./gl_FragCoord.w);}`;
 const PLANET_FS = GLSL_COMMON + `in vec2 vU; out vec4 o; uniform vec3 uL;
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float z=i.z*57.;return mix(mix(mix(h21(i.xy+z),h21(i.xy+vec2(1,0)+z),f.x),mix(h21(i.xy+vec2(0,1)+z),h21(i.xy+vec2(1,1)+z),f.x),f.y),mix(mix(h21(i.xy+z+57.),h21(i.xy+vec2(1,0)+z+57.),f.x),mix(h21(i.xy+vec2(0,1)+z+57.),h21(i.xy+vec2(1,1)+z+57.),f.x),f.y),f.z);}
 float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<8;i++){s+=a*n3(p);p=p*2.03+7.1;a*=.52;}return s;}
@@ -327,10 +351,10 @@ const FXB_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform ve
 ${GLSL_DEPTH}void main(){float c=1./dz(vU),w=0.;vec2 g=slope(vU,uP);vec4 s=vec4(0);for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 q=vec2(x,y),u=vU+q*uP;float k=1./(.04+abs((1./dz(u)-c-dot(g,q))/c)*18.);s+=textureLod(uX,u,0.)*k;w+=k;}o=s/w;}`;
 const EXP_FS = `precision highp float; uniform sampler2D uT,uL,uF; uniform float uK; out vec4 o;
 void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+.5)/vec2(12.,9.);vec3 c=min(textureLod(uT,u,0.).rgb+textureLod(uF,u,0.).rgb,vec3(6.));vec2 q=u-vec2(.5,.45);float k=exp(-dot(q,q)*5.),l=dot(c,vec3(.25,.6,.15));k*=smoothstep(.0008,.01,l)*.97+.03;s+=k*log(l+.004);m+=k*l;w+=k;}
- float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,2.6),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
+ float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,3.3),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
 const OUT_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
  vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
- c+=fx.rgb;c+=texture(uB,vU).rgb*.13;c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
+ c+=fx.rgb;c+=texture(uB,vU).rgb*.13;{float l=dot(c,vec3(.25,.6,.15));c=mix(l*vec3(.78,.98,1.25),c,mix(.35,1.,smoothstep(.0,.03,l)));} /* eyes see hardly any colour in the dark */ c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;
