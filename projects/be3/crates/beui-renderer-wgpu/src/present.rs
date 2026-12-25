@@ -187,7 +187,9 @@ fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
         required_features: browser_features(adapter),
         required_limits: adapter.limits(),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        memory_hints: wgpu::MemoryHints::Performance,
+        // Blocks that start at 8 MB and grow with what is allocated, where `Performance` takes
+        // 128 MB for the first texture.
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
         trace: wgpu::Trace::Off,
     }
 }
