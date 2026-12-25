@@ -1,17 +1,17 @@
 use std::rc::Rc;
 
-use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath};
-use beui::NodeId;
+use beui::dock::use_dock_bar;
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
+use beui::{Direction, NodeId};
 
 use crate::HostsChildren;
 
 /// What a dock says of the body it built for one of its bars.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BarBody {
-    /// As it was last laid out.
+    /// As it is with room for all of it.
     pub size: beui::Vec2,
     /// Whether a menu or panel opened from it shows.
     pub open: bool,
@@ -28,8 +28,7 @@ pub fn DockBarRoom(
     body: NodeId,
 ) -> NodeId {
     let (child, path) = shown;
-    // The bar's size as it measured, and whether it runs across (along a top or bottom edge) where
-    // it docks at an edge, and whether something opened from it shows.
+    // The bar's size as it measured, and whether something opened from it shows.
     let declared = create_memo(move || {
         heard.track();
         let bar = untrack(|| docks.declared(child))
@@ -39,18 +38,17 @@ pub fn DockBarRoom(
             .map(|bar| bar.size)
             .filter(|size| size.x > 0.0 && size.y > 0.0)
             .unwrap_or(EMPTY_BAR);
-        let open = bar.as_ref().is_some_and(|bar| bar.open);
-        let across = bar.and_then(|bar| match bar.placement {
-            api::DockBarPlacement::Over(at) | api::DockBarPlacement::Beside(at) => Some(matches!(
-                at.edge,
-                api::DockEdge::Top | api::DockEdge::Bottom
-            )),
-            api::DockBarPlacement::Window(_) => None,
-        });
-        (size, across, open)
+        (size, bar.is_some_and(|bar| bar.open))
+    });
+    // Whether it runs across (along a top or bottom edge) where the dock shows it at an edge,
+    // which is not always the one the child declared it at.
+    let control = use_dock_bar();
+    let across = create_memo(move || {
+        let placement = control.as_ref()?.placement();
+        (!placement.is_window()).then(|| placement.direction() == Direction::Horizontal)
     });
     if let Some(within) = use_context::<OverlaysWithin>() {
-        within.follow(create_memo(move || declared.get().2));
+        within.follow(create_memo(move || declared.get().1));
     }
     // Along the edge it docks at, the bar is at most as long as it measured, so a band shorter
     // than the bar (a phone's) squeezes it and its surface scrolls, rather than cutting it off;
@@ -61,14 +59,8 @@ pub fn DockBarRoom(
     };
     view! {
         <beui::styled::Frame
-            width={move || {
-                let (size, across, _) = declared.get();
-                length(size.x, across == Some(true))
-            }}
-            height={move || {
-                let (size, across, _) = declared.get();
-                length(size.y, across == Some(false))
-            }}
+            width={move || length(declared.get().0.x, across.get() == Some(true))}
+            height={move || length(declared.get().0.y, across.get() == Some(false))}
         >
             {body}
         </beui::styled::Frame>

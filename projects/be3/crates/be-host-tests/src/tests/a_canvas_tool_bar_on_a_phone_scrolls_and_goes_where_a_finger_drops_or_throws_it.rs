@@ -48,6 +48,17 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
         "a bar thrown goes to the edge it flies to: {thrown:?}"
     );
     host.snapshot("a_canvas_tool_bar_thrown_on_a_phone");
+
+    host.run(&["resize", "844x390"]);
+    host.run(&["settle"]);
+    let (x, _) = centre(&mut host);
+    drags(&mut host, (x, 340.0), (x, 80.0), 20);
+    let last = host.place("#infinite-canvas.dock.ignore-touch");
+    assert!(
+        last.0 > 700.0 && last.1 + last.3 <= 390.0,
+        "a bar longer than a phone on its side is high scrolls to its end: {last:?}"
+    );
+    host.snapshot("a_canvas_tool_bar_on_a_phone_on_its_side");
     host.close();
 }
 
