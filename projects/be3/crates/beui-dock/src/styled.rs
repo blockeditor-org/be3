@@ -9,7 +9,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, PointerPress};
+use beui_view::types::{Direction, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -83,6 +83,8 @@ pub fn DockBarSurface(
     }
 }
 
+/// What a bar is carried by, a finger's drag of it too, which scrolls the bar anywhere else on it.
+/// A press opens the bar's menu.
 #[component]
 pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
     let Some(control) = control.or_else(use_dock_bar) else {
@@ -136,7 +138,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
-            takes={drag_source.takes_none()}
+            takes={drag_source.takes(FingerClaim::all())}
             cursor=beui_view::types::CursorIcon::Grab
         >
             <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
