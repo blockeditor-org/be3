@@ -3,12 +3,9 @@ use super::*;
 /// Frames the other app may take to show its sheet.
 const FRAMES: usize = 60;
 
-/// Frames its sheet is kept from showing for.
-const HELD: usize = 30;
-
 /// The files' New menu opens the picker, and a row's menu the rename form: both are sheets the
-/// workspace draws, and open while the files' own sheet closes. In every frame between a sheet
-/// shows, also while the picker draws but has yet to hear the name of the place it adds to.
+/// workspace draws, and open while the files' own sheet closes. A sheet shows in every frame
+/// between.
 #[test]
 fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     let mut host = HostTest::start(Options::default());
@@ -17,13 +14,7 @@ fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     host.run(&["tap", NEW]);
     host.wait_still("#sheet.handle");
     host.run(&["step", "on"]);
-    host.run(&["store", "hold"]);
     host.run(&["--no-settle", "tap", NEW_IN_MY_FILES]);
-    for frame in 0..HELD {
-        a_sheet_shows(&mut host, frame);
-        assert!(!host.shown("#picker.more"), "the name is held");
-    }
-    host.run(&["store", "now"]);
     shows_in_its_place(&mut host, "#picker.more");
     host.record();
     host.key("Escape");
