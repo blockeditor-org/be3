@@ -612,6 +612,7 @@ mod a_sheet_opened_as_another_closes_takes_its_place_without_sliding;
 mod a_sheet_opened_from_inside_a_scroll_is_pulled_past_its_end_apart_from_it;
 mod a_sheet_pulled_past_its_top_stretches_and_springs_back;
 mod a_sheet_rises_as_it_opens_on_a_spring;
+mod a_shift_tapped_on_the_software_keyboard_lasts_one_key_however_late_the_frame;
 mod a_shifted_child_in_a_scrolled_view_still_paints;
 mod a_short_dock_without_a_stage_stacks_its_tabs;
 mod a_short_wide_dock_gathers_the_panes_beside_its_stage_to_its_right;
@@ -678,6 +679,7 @@ mod a_tab_past_the_edge_of_a_narrow_inspectors_strip_scrolls_into_view_and_opens
 mod a_tab_split_out_of_a_window_keeps_its_panel_on_screen;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
 mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
+mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
 mod a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on;
 mod a_tap_during_a_fling_stops_it_without_clicking_a_row;
 mod a_tap_intercepted_for_a_document_runs_its_tap_action;
@@ -721,6 +723,7 @@ mod a_toolbar_leaves_the_focus_where_it_is_but_to_a_text_field_in_it;
 mod a_tooltip_appears_after_a_dwell_and_leaves_the_control_clickable;
 mod a_tooltip_escapes_its_region_and_takes_no_input;
 mod a_tooltip_shows_while_its_control_holds_the_keyboard_focus_and_describes_it;
+mod a_tooltip_the_pointer_left_before_it_was_due_never_shows_however_late_the_frame;
 mod a_touch_beside_a_control_reaches_the_nearest_one;
 mod a_touch_fling_glides_to_a_stop_and_stops_asking_for_frames;
 mod a_touch_fling_that_ends_without_moving_keeps_its_momentum;
@@ -1141,6 +1144,7 @@ mod plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale;
 mod pointer_motion_only_reaches_what_lies_under_the_pointer;
 mod pointing_at_the_edge_of_a_scroll_brings_back_its_scrollbar_with_its_track;
 mod pointing_inside_the_autoscroll_dead_zone_leaves_the_scroll_still;
+mod presses_are_double_clicks_by_when_they_happened_not_by_when_their_frames_came;
 mod pressing_a_floating_windows_bar_gives_the_keyboard_to_what_it_shows;
 mod pressing_a_sliders_knob_keeps_its_value_until_it_is_dragged;
 mod pressing_enter_past_the_bottom_of_a_text_area_scrolls_the_caret_into_view;
@@ -1580,6 +1584,22 @@ impl Harness {
 
     pub(crate) fn resize(&mut self, size: Vec2) {
         self.0.resize(size);
+    }
+
+    /// Pushes `inputs`, each as having happened that long from now, and draws their frame only
+    /// `late` from now.
+    pub(crate) fn late_frame(
+        &mut self,
+        late: Duration,
+        inputs: impl IntoIterator<Item = (Duration, Input)>,
+    ) {
+        let now = self.context().clock().now();
+        for (after, input) in inputs {
+            let incoming = Incoming::points(input).at(Some(now + after));
+            self.runner().push(incoming);
+        }
+        self.advance(late);
+        self.frame(Vec::new());
     }
 
     pub(crate) fn frames_to_settle(&mut self) -> usize {

@@ -12,6 +12,9 @@ pub struct TimerState {
     listed: Cell<bool>,
     /// The document frame it last fired in, so a frame fires it at most once.
     fired_in: Cell<u64>,
+    /// The document frame it was last started in: one its input started waits for its layout.
+    armed_in: Cell<u64>,
+    frame: Rc<Cell<u64>>,
 }
 
 impl TimerState {
@@ -26,6 +29,7 @@ impl TimerState {
 
     fn arm(self: &Rc<Self>, due: Instant) {
         self.due.set(Some(due));
+        self.armed_in.set(self.frame.get());
         if !self.listed.replace(true) {
             self.armed.borrow_mut().push(Rc::downgrade(self));
         }
@@ -51,16 +55,18 @@ impl TimerState {
 pub struct Timer(Stored<TimerState>);
 
 impl Timer {
+    /// Fires `delay` after the input being handled happened, or after now with none.
     pub fn start(&self, delay: Duration) {
         let Some(state) = self.0.try_value() else {
             return;
         };
-        let due = now() + delay;
+        let due = input_time() + delay;
         if state.due.get().is_some_and(|held| held <= due) {
             return;
         }
         state.arm(due);
-        try_with_document(|document| document.timer_started(&state.armed, delay));
+        let wait = due.saturating_duration_since(now());
+        try_with_document(|document| document.timer_started(&state.armed, wait));
     }
 
     pub fn restart(&self, delay: Duration) {
@@ -129,13 +135,18 @@ pub fn wall_clock() -> Duration {
 }
 
 pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
-    let armed = with_document(|document| document.timers.list());
+    let (armed, frame) = with_document(|document| {
+        let timers = &document.timers;
+        (timers.list(), Rc::clone(&timers.frame))
+    });
     let state = store(TimerState {
         due: Cell::new(None),
         work: Box::new(work),
         armed,
         listed: Cell::new(false),
         fired_in: Cell::new(0),
+        armed_in: Cell::new(0),
+        frame,
     });
     on_cleanup(move || {
         state.try_with(|state| state.due.set(None));
@@ -151,7 +162,7 @@ pub(crate) type Timers = Vec<Weak<TimerState>>;
 pub(crate) struct FrameTimers {
     list: Rc<RefCell<Timers>>,
     /// Counts the frames that ran timers, so a frame fires each timer at most once.
-    frame: Cell<u64>,
+    frame: Rc<Cell<u64>>,
     /// From the frame's timers until it asks for a frame for the next one due: a timer started
     /// meanwhile needs no repaint of its own.
     open: Cell<bool>,
@@ -178,9 +189,20 @@ impl FrameTimers {
         self.open.set(false);
     }
 
-    /// Fires the timers due by `now` that have not fired in this frame, and says whether any
-    /// did.
-    pub(crate) fn fire_due(&self, now: Instant) -> bool {
+    /// Fires the timers due by `at` that were not started and have not fired in this frame, whose
+    /// time is `now`.
+    pub(crate) fn fire_due(&self, at: Instant, now: Instant) {
+        let frame = self.frame.get();
+        self.fire(now, |timer, due| due <= at && timer.armed_in.get() != frame);
+    }
+
+    /// Fires the timers due by `now`, the frame's time, that have not fired in it, and says whether
+    /// any did.
+    pub(crate) fn fire_left(&self, now: Instant) -> bool {
+        self.fire(now, |_, due| due <= now)
+    }
+
+    fn fire(&self, now: Instant, wanted: impl Fn(&TimerState, Instant) -> bool) -> bool {
         let frame = self.frame.get();
         let mut timers = self.list.borrow_mut();
         timers.retain(|timer| {
@@ -191,7 +213,8 @@ impl FrameTimers {
         let due: Vec<_> = timers
             .iter()
             .filter_map(Weak::upgrade)
-            .filter(|timer| timer.due().is_some_and(|due| due <= now) && timer.fired_in() != frame)
+            .filter(|timer| timer.fired_in() != frame)
+            .filter(|timer| timer.due().is_some_and(|due| wanted(timer, due)))
             .collect();
         drop(timers);
         for timer in &due {

@@ -388,6 +388,13 @@ Input pushed without `Incoming::Time` happens at the frame clock's `now`, so
 tests step time by stepping frames. [platforms.md](platforms.md) has the
 runner, coalescing and each platform's input traps.
 
+A frame may come long after its input, so what is timed goes by when each event
+happened, not by the frame's `now`: before each event the document fires the
+timers and holds the fingers that were due by then, and the rest after the last,
+so a release or a leaving pointer stops what was not due yet. A handler asks
+`input_time()` for how long something was held, rested or away; `now()` is for
+what is drawn.
+
 ## Develop a base component
 
 A primitive is declared once in `projects/be3/crates/beui-view/src/components/<name>.rs`:

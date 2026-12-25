@@ -5,9 +5,11 @@ pub mod pointer;
 
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
+use crate::input::event_times;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
 use beui_types::Vec2;
@@ -33,6 +35,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let events = ctx.input(|input| input.events.clone());
     let pointer_events = ctx.input(|input| input.pointer_events.clone());
     let frame = pointer::Frame::new(ctx, rects);
+    let times = event_times(&events, frame.at);
     let taps = run_in(document, |doc| {
         pointer::begin(doc, &frame);
         taps(doc, &events)
@@ -49,12 +52,10 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
             pointed += 1;
         }
         let tap = taps.contains(&index);
-        let at = match events.get(index + 1) {
-            Some(Event::Time(at)) => Some(*at),
-            _ => None,
-        };
+        let at = times[index];
+        until(document, &frame, at);
         let kept = match run_in(document, |doc| {
-            doc.input_at = at;
+            doc.input_at = Some(at);
             doc.validate_focus();
             key_event(doc, ctx, event)
         }) {
@@ -66,8 +67,8 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     for (index, pointer_event) in pointer_events.iter().enumerate().skip(pointed) {
         pointer_step(document, &frame, index, *pointer_event);
     }
+    hold_until(document, &frame, frame.at);
     run_in(document, |doc| {
-        doc.input_at = None;
         pointer::end_frame(doc, &frame);
         if let Some(internals) = ctx.comps_query() {
             ctx.answer_comps(doc.component_tree().text(doc, internals));
@@ -87,6 +88,23 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         }
         doc.validate_focus();
     });
+    run_in(document, |doc| doc.fire_due_timers(frame.at));
+}
+
+/// Fires the timers and holds the fingers that were due by `at`, before what happened then: a
+/// frame may come much later than its input, whose release or leaving stops them.
+fn until(document: &mut Document, frame: &pointer::Frame, at: Instant) {
+    hold_until(document, frame, at);
+    if document.next_timer().is_some_and(|due| due <= at) {
+        run_in(document, |doc| doc.fire_due_timers(at));
+    }
+}
+
+fn hold_until(document: &mut Document, frame: &pointer::Frame, at: Instant) {
+    document.input_at = None;
+    if pointer::next_hold(document).is_some_and(|due| due <= at) {
+        run_in(document, |doc| pointer::long_presses(doc, &frame.at(at)));
+    }
 }
 
 fn pointer_step(
@@ -95,6 +113,9 @@ fn pointer_step(
     index: usize,
     event: beui_types::PointerEvent,
 ) {
+    let at = event.time.min(frame.at);
+    until(document, frame, at);
+    let frame = &frame.at(at);
     let down = run_in(document, |doc| {
         doc.input_at = Some(event.time);
         pointer::event(doc, frame, index, event)

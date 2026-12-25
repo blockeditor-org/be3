@@ -973,7 +973,7 @@ fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
         let away = intent.over.is_none()
             && intent
                 .left_at
-                .is_some_and(|left| now().duration_since(left) > SUBMENU_DELAY);
+                .is_some_and(|left| input_time().duration_since(left) > SUBMENU_DELAY);
         let from = intent.last.replace(press.pos).filter(|_| !away);
         intent.left_at = None;
         let entered = intent.over != Some(at);
@@ -1149,7 +1149,7 @@ fn leave(state: MenuContentRoot, at: Focus) {
         let mut intent = intent.borrow_mut();
         if intent.over == Some(at) {
             intent.over = None;
-            intent.left_at = Some(now());
+            intent.left_at = Some(input_time());
         }
         intent.pending == Some(at)
     };

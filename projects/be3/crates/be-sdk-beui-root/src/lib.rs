@@ -712,7 +712,10 @@ impl BeuiSurface {
                 continue;
             }
             let input = delivery.input.clone().scaled(1.0 / self.canvas.raster);
-            self.runner.push(Incoming::points(input));
+            let at = delivery
+                .time
+                .map(|time| self.root.0.epoch + Duration::from_nanos(time));
+            self.runner.push(Incoming::points(input).at(at));
             self.due = Some(Duration::ZERO);
         }
     }
