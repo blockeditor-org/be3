@@ -1,7 +1,7 @@
 // Not more pictures than the graphics card can draw. A browser takes orders for pictures without waiting for them: on a slow card, a
 // phone above all, they pile up, and the screen shows ever older ones while the game believes that all is well. Behind every
 // picture goes a fence that tells when it is done. When the oldest is late, the next picture is left out until it has come.
-const PACE = { q: [], lag: 0, worst: 0, left: 0, given: 0, told: 0, late: 100, script: 0, slow: 0, fast: 0, wait: 600, brisk: false, run: 0, seen: 0, kept: 0, rest: 0, nap: 5000, odd: 0, owed: 0 };
+const PACE = { q: [], lag: 0, worst: 0, left: 0, given: 0, told: 0, late: 100, script: 0, slow: 0, fast: 0, wait: 600, brisk: false, run: 0, seen: 0, kept: 0, rest: 0, nap: 5000, odd: 0, owed: 0, sum: 0, n: 0, late9: 0, easy: 0 };
 /** A screen that shows more than about ninety pictures a second leaves too little time to do everything for each of them. There the people
  *  and the storeys being furnished take turns, while walking, looking and drawing go on with every picture. If the pictures do not come
  *  that fast all the same, it is dropped for a while, since then people would only move in larger steps for nothing. ms: since the last picture. */
@@ -10,9 +10,14 @@ function pace(ms) {
   if (!p.brisk) { if (p.known && now > p.rest) { p.brisk = true; p.seen = p.kept = 0; } return; }
   p.seen++; if (quick) p.kept++; if (p.seen < 90) return; if (p.kept < 36) { p.brisk = false; p.rest = now + p.nap; p.nap = Math.min(60000, p.nap * 2); } else p.nap = 5000; p.seen = p.kept = 0;
 }
+/** Whether a train is going by in sight: its doors and passengers have to keep up with it. */
+function trainSeen(t) {
+  if (!t.dx || Math.abs(t.x - P.x) > 70 || Math.abs(P.z) > 60) return false; const V = VIEW9, e = V.e; if (!e) return true;
+  for (let u = -21; u <= 21; u += 6) { const x = t.x + u - V.x, y = 13.5 - V.y, z = t.z - V.z, k = -(x * e[8] + y * e[9] + z * e[10]); if (k < -4 || Math.abs(x * e[0] + y * e[1] + z * e[2]) - k * V.tw > 6 * V.lw || Math.abs(x * e[4] + y * e[5] + z * e[6]) - k * V.th > 6 * V.lh || hiddenBall(t.x + u, 13.5, t.z, 3.8)) continue; return true; } return false;
+}
 /** The storeys around and everybody in them, both at once or by turns. */
 function stepCity(dt) {
-  const p = PACE; game.brisk = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager && !trains.some(t => t.dx && Math.abs(t.x - P.x) < 70 && Math.abs(P.z) < 60); p.odd ^= 1; p.owed += dt;
+  const p = PACE; game.brisk = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager && !trains.some(trainSeen); p.odd ^= 1; p.owed += dt;
   if (!game.brisk || p.odd) attempt('the floors around', stream); if (!game.brisk || !p.odd) { const d = Math.min(.05, p.owed); p.owed = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
 }
 /** Looks which pictures are done. True when another one may be ordered. */
@@ -29,6 +34,11 @@ function ordered() { const g = renderer.getContext(); if (!g.fenceSync || PACE.g
  *  a coarser picture would not make them any faster. Where there is no word from the card, only the clock is left to go by. */
 function govern(dt) {
   const p = PACE, now = performance.now(), lag = Math.max(p.lag, p.q.length ? now - p.q[0].t : 0), told = renderer.getContext().fenceSync && p.given < 3, script = p.script > dt * 600, behind = told ? lag > (TOUCH ? 50 : 90) || dt > .027 && lag > 40 && !script : dt > .027 && !script;
+  if (p.known && told) { // a screen of 120 pictures a second: the card has eight thousandths of a second for each. Forty at a time are looked at
+    p.sum += dt * 1000; p.late9 += lag > 13 ? 1 : 0; if (++p.n < 40) return; const ms = p.sum / p.n, late = p.late9 / p.n; p.sum = p.late9 = p.n = 0; p.easy = ms < 8.8 && late < .1 ? p.easy + 40 : 0;
+    if (ms > 9.4 && late > .5 && post.q > .62) { if (post.q < p.tried) p.wait *= 2; post.q = Math.max(.62, post.q * .9); p.tried = 0; p.easy = 0; resize(); }
+    else if (p.easy > p.wait * 2 && post.q < 1) { post.q = Math.min(1, post.q / .9); p.tried = post.q + .01; p.easy = 0; resize(); } return;
+  }
   p.slow = behind ? p.slow + 1 : Math.max(0, p.slow - .5); p.fast = !behind && dt < .019 && lag < 25 ? p.fast + 1 : 0;
   if (p.slow > 45 && post.q > .5) { if (post.q < p.tried) p.wait *= 2; post.q *= .84; p.slow = p.fast = 0; p.tried = 0; resize(); }
   else if (p.fast > p.wait && post.q < 1) { post.q = Math.min(1, post.q / .84); p.tried = post.q + .01; p.fast = 0; resize(); } // and finer again once it has had time to spare, but more and more rarely if that was too much

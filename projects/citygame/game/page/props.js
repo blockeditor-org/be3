@@ -10,7 +10,11 @@ class Display {
     if (!seen || big && now - Display.last < 90) return false; if (big) Display.last = now; return true;
   }
   /** Redraw only when the key changes. */
-  draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, this.w, this.h); this.t.needsUpdate = true; game.drawn9 = (game.drawn9 || 0) + this.c.width * this.c.height; }
+  draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; fn(this.blank(), this.w, this.h); this.done(); }
+  /** The same bit by bit, for what takes longer than a picture may: fn stops now and then, and nothing shows before it is through. */
+  *slowly(key, fn) { this.key = key; yield* fn(this.blank(), this.w, this.h); this.done(); }
+  blank() { const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; return x; }
+  done() { this.t.needsUpdate = true; game.drawn9 = (game.drawn9 || 0) + this.c.width * this.c.height; }
 }
 Display.last = 0;
 const font = (x, w, s) => x.font = `${w} ${s}px Jost,Futura,sans-serif`;

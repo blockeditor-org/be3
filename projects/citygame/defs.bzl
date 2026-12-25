@@ -61,9 +61,8 @@ def _city_stored_impl(ctx: AnalysisContext) -> list[Provider]:
         ),
         category = "city_stored",
     )
-    return [
-        DefaultInfo(default_output = out, sub_targets = {name: [DefaultInfo(default_output = out.project(name))] for name in ["shapes.bin", "world.bin", "world.js"]}),
-    ]
+    files = {name: [DefaultInfo(default_output = out.project(name))] for name in ["shapes.bin", "world.bin", "world.js"]}
+    return [DefaultInfo(default_output = out, sub_targets = files)]
 
 city_stored = rule(
     attrs = _NODE

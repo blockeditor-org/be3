@@ -17,8 +17,8 @@ function unpackShapes(buf) {
 }
 /** The order in which all that is drawn: page/patch.js. Takes longer than everything above, so the page gets it later. */
 function patchAll({ head, starts, p, i2, i4 }) {
-  const d2 = new Uint16Array(i2.length), d4 = new Uint32Array(i4.length); let a = 0, b = 0; const rows = head.geos.map(([n, ni, wide], j) => {
-    if (!ni) return null; const q = patchUp(p.subarray(starts[j] * 3, (starts[j] + n) * 3), wide ? i4.subarray(b, b + ni) : i2.subarray(a, a + ni)); if (wide) { d4.set(q.index, b); b += ni; } else { d2.set(q.index, a); a += ni; } return q.rows; }); return { d2, d4, rows };
+  const d2 = new Uint16Array(i2.length), d4 = new Uint32Array(i4.length); const cells = [], more = []; let a = 0, b = 0; const rows = head.geos.map(([n, ni, wide], j) => {
+    if (!ni) { cells.push(null); more.push(null); return null; } const q = patchUp(p.subarray(starts[j] * 3, (starts[j] + n) * 3), wide ? i4.subarray(b, b + ni) : i2.subarray(a, a + ni)); if (wide) { d4.set(q.index, b); b += ni; } else { d2.set(q.index, a); a += ni; } cells.push(q.cells); more.push(q.more); return q.rows; }); return { d2, d4, rows, cells, more };
 }
 if (typeof document === 'undefined' && typeof postMessage === 'function') importScripts('patch.js');
 if (typeof document === 'undefined' && typeof postMessage === 'function') onmessage = async e => { try { const o = unpackShapes(await inflated(new URL(e.data, location.href), n => postMessage({ n }))), keep = { head: o.head, starts: o.starts, p: o.p.slice(), i2: o.i2.slice(), i4: o.i4.slice() }; postMessage({ o }, [o.p.buffer, o.n.buffer, o.c.buffer, o.r.buffer, o.i2.buffer, o.i4.buffer, o.marks.buffer]); const d = patchAll(keep); postMessage({ d }, [d.d2.buffer, d.d4.buffer]); } catch (err) { postMessage({ error: String(err) }); } };

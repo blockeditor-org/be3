@@ -348,8 +348,8 @@ float dz(vec2 u){ivec2 p=px(u);float z=texelFetch(uT,p,0).a,d=texelFetch(uZ,p,0)
 /** How 1/depth changes from one step e to the next. On a flat surface it is the same all over, so a neighbour that lies on the same slanted wall can be told from one behind it. */
 vec2 slope(vec2 u,vec2 e){float c=1./dz(u),l=c-1./dz(u-vec2(e.x,0)),r=1./dz(u+vec2(e.x,0))-c,d=c-1./dz(u-vec2(0,e.y)),t=1./dz(u+vec2(0,e.y))-c;return vec2(abs(l)<abs(r)?l:r,abs(d)<abs(t)?d:t);}
 `;
-const FX_FS = `#define SHADES ${TOUCH ? 8 : 12}
-#define HAZE ${TOUCH ? 8 : 14}
+const FX_FS = `#define SHADES ${TOUCH ? 6 : 12}
+#define HAZE ${TOUCH ? 6 : 14}
 ` + GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
 uniform highp sampler2D uT; uniform vec2 uP,uTan; uniform mat4 uCM; uniform vec3 uCP; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}/** The very point seen there: depth and direction of the same point of the picture. */
@@ -376,11 +376,23 @@ void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 
 const OUT_FS = `#define FLAT ${TOUCH ? 1 : 0} // a phone does without the slopes of walls when it spreads the haze over the picture
 precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+#if FLAT==1
+/** Edges smoothed along themselves, after T. Lottes: a phone would have to write several samples of every point to memory for the real thing. */
+vec3 smoothed(vec3 m,float E){vec2 r=1./vec2(textureSize(uT,0));
+#define LU(c) (1.-1./(1.+dot(c,vec3(.25,.6,.15))*E*2.))
+  float a=LU(texture(uT,vU+vec2(-.5,-.5)*r).rgb),b=LU(texture(uT,vU+vec2(.5,-.5)*r).rgb),c=LU(texture(uT,vU+vec2(-.5,.5)*r).rgb),d=LU(texture(uT,vU+vec2(.5,.5)*r).rgb),l=LU(m),lo=min(l,min(min(a,b),min(c,d))),hi=max(l,max(max(a,b),max(c,d)));
+  if(hi-lo<max(.02,hi*.09))return m;vec2 k=vec2(c+d-a-b,a+c-b-d);float q=1./(min(abs(k.x),abs(k.y))+max((a+b+c+d)*.03,.004));k=clamp(k*q,-6.,6.)*r;
+  vec3 A=.5*(min(texture(uT,vU-k/6.).rgb,vec3(8.))+min(texture(uT,vU+k/6.).rgb,vec3(8.))),B=A*.5+.25*(min(texture(uT,vU-k*.5).rgb,vec3(8.))+min(texture(uT,vU+k*.5).rgb,vec3(8.)));float e=LU(B);return e<lo||e>hi?A:B;}
+#endif
 void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=vec2(0);
 #if FLAT==0
  sl=slope(vU,uP);
 #endif
  for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
- vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
+ vec3 c=t.rgb;
+#if FLAT==1
+ c=smoothed(c,E);
+#endif
+ float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
  c+=fx.rgb;c+=texture(uB,vU).rgb*.13;{float l=dot(c,vec3(.25,.6,.15));c=mix(l*vec3(.78,.98,1.25),c,mix(.35,1.,smoothstep(.0,.03,l)));} /* eyes see hardly any colour in the dark */ c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;

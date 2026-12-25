@@ -8,11 +8,11 @@ export default async (p, ok) => {
             const v = benchViews()[i], yaw = i * 1.7, out = { bad: [], whole: [], all: 0, left: 0, tested: 0 }; for (let k = 0; k < 3; k++) { Object.assign(P, { x: v[1], y: v[2] + 0.02, z: v[3], pitch: v[4], yaw, vx: 0, vy: 0, vz: 0 }); frame(1 / 60); }
             const V = VIEW9, e = V.e, h = V.points * V.th, add = PIECES.add; let got = null; PIECES.add = (a, c) => got.push([a, c]);
             for (const m of inView) {
-                const q = m.lies; if (!q?.rows || q.rows.length < 24 || m.material !== MAT.main) continue; const I = m.geometry.index.array, A = m.geometry.attributes.position.array, C = m.geometry.attributes.acol.array, Q = patchUp(A, I), M = m.matrixWorld.elements, seen = new Uint8Array(q.ni);
-                got = []; seenPatches(m, true); seenPatches(m, false); for (const [a, c] of got) seen.fill(1, a - q.i0, a - q.i0 + c);
+                const q = m.lies; if (!q?.rows || q.rows.length < 24 || m.material !== MAT.main) continue; const I = m.geometry.index.array, A = m.geometry.attributes.position.array, C = m.geometry.attributes.acol.array, Q = patchUp(A, I), M = m.matrixWorld.elements, seen = new Uint8Array(q.nw);
+                got = []; const at9 = HIDDEN.at, T9 = { ...TUFTS }; HIDDEN.at = null; TUFTS.large = TUFTS.small = 1e-6; seenPatches(m, true); seenPatches(m, false); HIDDEN.at = at9; Object.assign(TUFTS, T9); for (const [a, c] of got) if (a - q.i0 < q.nw) seen.fill(1, a - q.i0, a - q.i0 + c);
                 { const sum9 = (L) => { let a = 0, b = 0; for (let t = 0; t < L.length; t += 3) { const k = L[t] * 7 + L[t + 1] * 13 + L[t + 2] * 31; a += k; b = (b ^ Math.imul(k, 2654435761)) >>> 0; } return a + " " + b; }; if (Q.index.length !== I.length || sum9(I) !== sum9(Q.index)) out.whole.push(i); }
                 const pl = platAt(m.ball.center.x);
-                for (let t = 0; t < q.ni; t += 3) {
+                for (let t = 0; t < q.nw; t += 3) {
                     out.all++; if (seen[t]) continue; out.left++; if (out.left % 5) continue; out.tested++;
                     const T = [0, 1, 2].map((j) => { const o = Q.index[t + j] * 3, x = M[0] * A[o] + M[8] * A[o + 2] + M[12], z = M[2] * A[o] + M[10] * A[o + 2] + M[14]; let y = A[o + 1]; const deep = C[(o / 3) * 4 + 3] >= 224; y += deep && RISE.at[pl].length ? riseAt(x, y - 0.5, z) : risen(pl, x, y, z); const X = x - V.x, Y = y - V.y, Z = z - V.z; return [X * e[0] + Y * e[1] + Z * e[2], X * e[4] + Y * e[5] + Z * e[6], -(X * e[8] + Y * e[9] + Z * e[10])]; });
                     const [a, b, c] = T, k = [0, 1, 2].map((j) => [b[j] - a[j], c[j] - a[j]]), N = [k[1][0] * k[2][1] - k[2][0] * k[1][1], k[2][0] * k[0][1] - k[0][0] * k[2][1], k[0][0] * k[1][1] - k[1][0] * k[0][1]], l = Math.hypot(...N) || 1;
