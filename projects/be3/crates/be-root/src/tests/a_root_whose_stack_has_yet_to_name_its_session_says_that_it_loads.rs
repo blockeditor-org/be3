@@ -22,7 +22,10 @@ fn a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads() {
     );
     time += 1;
     let done = step(&mut root, time);
-    assert!(done.loading, "its host hears that it shows nothing else yet");
+    assert!(
+        done.loading,
+        "its host hears that it shows nothing else yet"
+    );
     let layer = layer_of(&done, SESSION_NOTICE_LAYER).expect("it still shows");
     assert!(!layer.takes(be_lib_geometry::pos2(10.0, 10.0)));
 }
