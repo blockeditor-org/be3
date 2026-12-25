@@ -6,6 +6,11 @@ use std::time::{Duration, Instant};
 use crate::power::Power;
 use crate::{Host, LONG, longest, longest_app};
 
+/// How often a wait for something to show looks whether its app stopped.
+const LOOKS: Duration = Duration::from_secs(10);
+/// What stands where an app stays closed (be-sdk-root's `Stops`).
+const STAYS_CLOSED: &str = " times showing this: ";
+
 /// How long after a gesture settled what it cost is counted for: keeping an edit and sending it
 /// follow what shows.
 const FOLLOWS: Duration = Duration::from_secs(1);
@@ -48,13 +53,30 @@ impl Host {
         self.within(LONG, &unsettled)?;
         let mut shown = None;
         if let Some(shows) = shows {
-            let wait: Vec<&str> = std::iter::once("wait")
-                .chain(shows.iter().copied())
-                .collect();
-            self.within(LONG, &wait)?;
+            self.waits_for(shows)?;
             shown = Some(started.elapsed());
         }
         self.measured(name, started, shown, before)
+    }
+
+    /// Waits until `shows` shows, or an app stays closed for stopping too often.
+    fn waits_for(&mut self, shows: &[&str]) -> Result<(), String> {
+        let wait: Vec<&str> = std::iter::once("wait")
+            .chain(shows.iter().copied())
+            .collect();
+        let until = Instant::now() + LONG;
+        loop {
+            let Err(why) = self.within(LOOKS, &wait) else {
+                return Ok(());
+            };
+            let tree = self.run(&["tree"])?;
+            if let Some(stopped) = tree.lines().find(|line| line.contains(STAYS_CLOSED)) {
+                return Err(stopped.trim().to_owned());
+            }
+            if Instant::now() > until {
+                return Err(why);
+            }
+        }
     }
 
     /// Settles, for a gesture to begin, and says the CPU time spent until then.
