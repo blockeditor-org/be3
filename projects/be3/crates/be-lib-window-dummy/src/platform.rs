@@ -11,7 +11,7 @@ use be_lib_window_system::window::WindowSize;
 use crate::Simulation;
 
 /// The display it paces frames to, as a 60 Hz screen would.
-pub(crate) const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
+const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
 
 /// A platform with no screen: one window of `window`'s size and scale, drawn offscreen
 /// (`Surface::Offscreen`), that grows to `screen` in fullscreen. With `displays`, which it hands
@@ -72,21 +72,17 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     app.resumed(&mut window)?;
     loop {
         let started = Instant::now();
-        let mut animating = false;
-        let next = match app.frame(&mut window, SafeArea::default()) {
+        let (next, held) = match app.frame(&mut window, SafeArea::default()) {
             Some(frame) => {
-                let presenting = app.present();
-                let next = frame.next(presenting);
-                animating = !frame.unpaced && next.is_some_and(|wait| wait <= FRAME_INTERVAL);
-                match next {
-                    Some(Duration::ZERO) if frame.unpaced => Some(started),
-                    Some(Duration::ZERO) => Some(started + FRAME_INTERVAL),
-                    Some(wait) => started.checked_add(wait),
-                    None => None,
-                }
+                let next = frame.next(app.present());
+                let after = next.map(|wait| paced(wait, frame.unpaced));
+                (
+                    after.and_then(|after| started.checked_add(after)),
+                    holds_wakes(next, frame.unpaced),
+                )
             }
             None if app.exited() => break,
-            None => None,
+            None => (None, false),
         };
         // A window the app placed on a display in that frame opens there at once, and the
         // next frame takes in what it reported.
@@ -94,9 +90,7 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             true => Some(started),
             false => next,
         };
-        // An animation's next frame is the display's next: a wake before it, as an app answering
-        // the last makes, is for that one too.
-        if animating && let Some(at) = next {
+        if held && let Some(at) = next {
             std::thread::sleep(at.saturating_duration_since(Instant::now()));
         }
         let woken = match next {
@@ -112,4 +106,18 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         while receiver.try_recv().is_ok() {}
     }
     Ok(app.outcome()?)
+}
+
+/// How long after a frame began the next does, which it asked for in `wait`.
+fn paced(wait: Duration, unpaced: bool) -> Duration {
+    match wait.is_zero() && !unpaced {
+        true => FRAME_INTERVAL,
+        false => wait,
+    }
+}
+
+/// Whether a wake before the next frame, due in `next`, waits for it: an animation's is the
+/// display's next, and what an app answers the last with is for that one too.
+pub(crate) fn holds_wakes(next: Option<Duration>, unpaced: bool) -> bool {
+    !unpaced && next.is_some_and(|wait| wait <= FRAME_INTERVAL)
 }

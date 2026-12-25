@@ -431,7 +431,10 @@ impl Host {
         let started = Instant::now();
         self.within(LONG, &["hurry", "on"])?;
         self.within(SENDING, &["synced"])?;
-        be_tool_bench::time(&measured::metric(&format!("{name}, sent")), started.elapsed());
+        be_tool_bench::time(
+            &measured::metric(&format!("{name}, sent")),
+            started.elapsed(),
+        );
         self.run(&["hurry", "off"]).map(drop)
     }
 
