@@ -211,7 +211,8 @@ visit, closing what it leaves, however that was shown: the tab, or, going out of
 joined in, that document (`DockState::left_going_back`), unless its tab says `back_closes=false` (a
 program's window, whose close ends the program). `Docking`'s `root` names the tab under every other
 where the dock is too narrow for panes and stacks its tabs (a workspace's files): back goes there from
-a tab no visit led to, as in a saved layout, and ends there, however it was reached. The switcher walks
+a tab no visit led to, as in a saved layout, and ends there, however it was reached. A dock joined into
+another gives it no root. The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.

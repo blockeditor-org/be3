@@ -1501,7 +1501,8 @@ pub mod types {
     pub struct DockDeclaration {
         pub tree: DockTree,
         /// The tab every other is stacked over where the dock is too narrow
-        /// for panes and shows one tab at a time, which Back ends at.
+        /// for panes and shows one tab at a time, which Back ends at. A child's
+        /// dock spliced into its parent's leaves the parent's as it is.
         pub root: Option<DockTabPath>,
         pub tabs: Vec<DockTab>,
         pub dialogs: Vec<DockDialog>,

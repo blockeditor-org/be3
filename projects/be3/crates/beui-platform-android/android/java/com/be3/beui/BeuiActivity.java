@@ -96,6 +96,8 @@ public class BeuiActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // What is under way is over, as it is for beui, whether Android says so or not.
+        endBack();
         BeuiView.nativeLifecycle(LIFECYCLE_BACKGROUND);
         super.onPause();
     }
@@ -136,6 +138,11 @@ public class BeuiActivity extends Activity {
             Back.unregister(this, backCallback);
             backCallback = null;
         }
+    }
+
+    private void endBack() {
+        goingBack = false;
+        registerBack();
     }
 
     @Override
@@ -287,11 +294,6 @@ public class BeuiActivity extends Activity {
             this.activity = activity;
         }
 
-        private void ended() {
-            activity.goingBack = false;
-            activity.registerBack();
-        }
-
         @Override
         public void onBackStarted(BackEvent event) {
             activity.goingBack = true;
@@ -306,13 +308,13 @@ public class BeuiActivity extends Activity {
         @Override
         public void onBackCancelled() {
             BeuiView.nativeBack(BACK_CANCELLED, 0f, 0);
-            ended();
+            activity.endBack();
         }
 
         @Override
         public void onBackInvoked() {
             BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
-            ended();
+            activity.endBack();
         }
     }
 }

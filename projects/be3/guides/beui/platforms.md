@@ -209,6 +209,8 @@ Per-device behaviour that spans platforms:
   without a release, and cancels a pointer grab. winit and the web send it on
   losing focus; winit on Wayland also when the pointer leaves with a button
   held, because a compositor grab sends `wl_pointer.leave` and no release.
+  The runner sends it as the program goes to the background, with a cancelled
+  back gesture, on every platform.
 
 ## Clipboard and paste
 

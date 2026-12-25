@@ -332,6 +332,7 @@ impl Runner {
                     for input in [
                         Input::Modifiers(beui_types::Modifiers::NONE),
                         Input::PointersCancelled,
+                        Input::Back(beui_types::BackGesture::Cancelled),
                     ] {
                         let let_go = Incoming::from(input).in_window(window);
                         self.intake.incoming.push(let_go);

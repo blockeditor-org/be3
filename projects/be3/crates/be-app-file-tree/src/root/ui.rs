@@ -314,80 +314,80 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                 <FilesToolbar adding shown={chrome} />
                 <ListItem grow=1.0>
                     <Frame @node_ref={&content_node}>
-                            <Frame fill=ColorRole::Background>
-                                <List spacing=Space::None>
-                                    <Show value={filtering}>
-                                        <Frame
-                                            padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+                        <Frame fill=ColorRole::Background>
+                            <List spacing=Space::None>
+                                <Show value={filtering}>
+                                    <Frame
+                                        padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+                                    >
+                                        <Text
+                                            style=TextStyle::CAPTION
+                                            @test_id={"file-tree.matches"}
                                         >
-                                            <Text
-                                                style=TextStyle::CAPTION
-                                                @test_id={"file-tree.matches"}
-                                            >
-                                                {count}
-                                            </Text>
-                                        </Frame>
-                                        <ContentHits editor hits={content} />
-                                    </Show>
-                                    <ListItem grow=1.0>
-                                        <PointerOver over={tree.under_pointer()}>
-                                            <Collection
-                                                api=collection
-                                                item={item}
-                                                current={focused}
-                                                highlighted
-                                                menu={move |key: RowKey| {
-                                                    has_menu(tree, &key).then(|| {
-                                                        ItemMenu::new(move || view! {
-                                                            <RowMenu tools key={key.clone()} />
-                                                        })
+                                            {count}
+                                        </Text>
+                                    </Frame>
+                                    <ContentHits editor hits={content} />
+                                </Show>
+                                <ListItem grow=1.0>
+                                    <PointerOver over={tree.under_pointer()}>
+                                        <Collection
+                                            api=collection
+                                            item={item}
+                                            current={focused}
+                                            highlighted
+                                            menu={move |key: RowKey| {
+                                                has_menu(tree, &key).then(|| {
+                                                    ItemMenu::new(move || view! {
+                                                        <RowMenu tools key={key.clone()} />
                                                     })
-                                                }}
-                                                editing={renaming.editing()}
-                                                drag={drag}
-                                                drops={row_drops(editor, tree)}
-                                                pastes={move |key: RowKey| {
-                                                    match tree.find(&key).is_some_and(|row| row.can_add) {
-                                                        true => vec![formats::BLOCKS.to_owned()],
-                                                        false => Vec::new(),
-                                                    }
-                                                }}
-                                                on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                    paste_into(editor, tree.find(&key), pasted)
-                                                }}
-                                                on_open={open}
-                                                on_select={selection}
-                                                on_edit={move |key: RowKey| renaming.start(key)}
-                                                on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                                on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                            >||
-                                                <Dynamic value={display}>|shown: Display| {
-                                                    let size = match shown {
-                                                        Display::Tree => return view! {
-                                                            <RowTree
-                                                                tools
-                                                                shown={shown_keys}
-                                                                filter
-                                                                on_reveal={move |key: RowKey| reveal(editor, tree, zoom, &key)}
-                                                            />
-                                                        },
-                                                        Display::SmallIcons => TileSize::Small,
-                                                        Display::LargeIcons => TileSize::Large,
-                                                    };
-                                                    view! {
-                                                        <IconGrid
+                                                })
+                                            }}
+                                            editing={renaming.editing()}
+                                            drag={drag}
+                                            drops={row_drops(editor, tree)}
+                                            pastes={move |key: RowKey| {
+                                                match tree.find(&key).is_some_and(|row| row.can_add) {
+                                                    true => vec![formats::BLOCKS.to_owned()],
+                                                    false => Vec::new(),
+                                                }
+                                            }}
+                                            on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                paste_into(editor, tree.find(&key), pasted)
+                                            }}
+                                            on_open={open}
+                                            on_select={selection}
+                                            on_edit={move |key: RowKey| renaming.start(key)}
+                                            on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                            on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                        >||
+                                            <Dynamic value={display}>|shown: Display| {
+                                                let size = match shown {
+                                                    Display::Tree => return view! {
+                                                        <RowTree
                                                             tools
-                                                            size
-                                                            focus
                                                             shown={shown_keys}
+                                                            filter
+                                                            on_reveal={move |key: RowKey| reveal(editor, tree, zoom, &key)}
                                                         />
-                                                    }
-                                                }</Dynamic>
-                                            </Collection>
-                                        </PointerOver>
-                                    </ListItem>
-                                </List>
-                            </Frame>
+                                                    },
+                                                    Display::SmallIcons => TileSize::Small,
+                                                    Display::LargeIcons => TileSize::Large,
+                                                };
+                                                view! {
+                                                    <IconGrid
+                                                        tools
+                                                        size
+                                                        focus
+                                                        shown={shown_keys}
+                                                    />
+                                                }
+                                            }</Dynamic>
+                                        </Collection>
+                                    </PointerOver>
+                                </ListItem>
+                            </List>
+                        </Frame>
                     </Frame>
                 </ListItem>
             </List>
