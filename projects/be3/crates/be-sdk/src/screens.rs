@@ -654,7 +654,18 @@ impl Screens {
                     }
                     return true;
                 }
-                self.requests = screens;
+                let before = std::mem::replace(&mut self.requests, screens);
+                // An editor of no screen is laid out no more, which would send what it holds
+                // back once that is due (`settle_view_state`).
+                for request in &before {
+                    let of = |other: &ScreenRequest| other.instance == request.instance;
+                    if !self.requests.iter().any(of)
+                        && let Some(session) = self.sessions.get(&request.instance)
+                    {
+                        session.release();
+                        self.reporting.insert(request.instance);
+                    }
+                }
                 self.relayout();
             }
             Delivery::Input(batch) => {
@@ -684,7 +695,7 @@ impl Screens {
                 call(self);
                 return true;
             }
-            Delivery::Shutdown | Delivery::Paintings(_) => return false,
+            Delivery::Shutdown | Delivery::Paintings(_) | Delivery::PutAway(_) => return false,
         }
         self.touch_everything();
         true

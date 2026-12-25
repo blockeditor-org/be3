@@ -1,7 +1,10 @@
-use be_sdk_api::{EditorInstanceId, EditorShown};
+use be_sdk_api::{
+    EditorInstanceId, EditorShown, ParentView, Pos2, ScreenId, ScreenRequest, Vec2, ViewId,
+    ViewPlacement, ViewportMetrics,
+};
 
 use super::*;
-use crate::{Instance, Waker, editor_session::EditorSession, screens::Screens};
+use crate::{Instance, Waker, editor_session::EditorSession, screens::Screens, wire::Delivery};
 
 const EDITOR: EditorInstanceId = EditorInstanceId(1);
 
@@ -11,6 +14,31 @@ impl Instance for Still {
     fn connect(&mut self, _block_id: Uuid) {}
 
     fn open_view(&mut self, _view: be_sdk_api::View) {}
+}
+
+fn screen() -> ScreenRequest {
+    ScreenRequest {
+        screen: ScreenId(1),
+        instance: EDITOR,
+        view: ViewId::MAIN,
+        placement: ViewPlacement::Parent(ParentView::Main),
+        frame: None,
+        metrics: ViewportMetrics {
+            logical: Vec2 { x: 100.0, y: 80.0 },
+            visible: Pos2::ZERO,
+            pixel_width: 100,
+            pixel_height: 80,
+            scale_factor: 1.0,
+            raster: 1.0,
+        },
+        windows: false,
+        host_place: None,
+        origin: None,
+        docked: false,
+        anchor_space: None,
+        fit: false,
+        shown: EditorShown::default(),
+    }
 }
 
 /// An editor whose app may be killed any time after says where it stood first.
@@ -31,9 +59,17 @@ fn view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away() {
         screens.adopt(EDITOR, session(fixture));
         screens.release();
     };
+    let loses_its_last_screen = |fixture: &Fixture| {
+        let mut screens = Screens::new(Vec::new(), Waker::default());
+        screens.adopt(EDITOR, session(fixture));
+        screens.deliver(Delivery::Screens(vec![screen()]));
+        assert!(fixture.editor.host().holds_view_state());
+        screens.deliver(Delivery::Screens(Vec::new()));
+    };
     for (what, goes) in [
         ("hides", &hides as &dyn Fn(&Fixture)),
         ("is put away", &is_put_away),
+        ("loses its last screen", &loses_its_last_screen),
     ] {
         let mut fixture = Fixture::new();
         fixture.frame(Duration::ZERO, Some(1));
