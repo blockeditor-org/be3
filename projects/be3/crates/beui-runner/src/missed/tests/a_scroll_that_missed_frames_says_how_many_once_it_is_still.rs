@@ -14,8 +14,7 @@ fn a_scroll_that_missed_frames_says_how_many_once_it_is_still() {
             vain.push(passed);
             assert_eq!(line, None);
         }
-        let (passed, line) =
-            missed.frame(start + refresh * *last, Duration::ZERO, refresh, false);
+        let (passed, line) = missed.frame(start + refresh * *last, Duration::ZERO, refresh, false);
         vain.push(passed);
         line
     };

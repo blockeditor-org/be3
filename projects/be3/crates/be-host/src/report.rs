@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use beui::{Input, PenPhase, TouchPhase};
 use beui::native::FrameTiming;
+use beui::{Input, PenPhase, TouchPhase};
 
 mod device;
 
@@ -235,12 +235,17 @@ impl Report {
             cpu: micros(steps.cpu),
         };
         let held = &mut self.now.apps;
-        if let Some(same) = held.iter_mut().find(|held| held.count > 0 && held.app == app) {
+        if let Some(same) = held
+            .iter_mut()
+            .find(|held| held.count > 0 && held.app == app)
+        {
             // Another instance of the app.
             same.count = same.count.saturating_add(steps.count);
             same.wall = same.wall.saturating_add(steps.wall);
             same.cpu = same.cpu.saturating_add(steps.cpu);
-        } else if let Some(least) = held.iter_mut().min_by_key(|held| (held.count > 0, held.wall))
+        } else if let Some(least) = held
+            .iter_mut()
+            .min_by_key(|held| (held.count > 0, held.wall))
             && (least.count == 0 || least.wall < steps.wall)
         {
             *least = steps;
@@ -318,7 +323,8 @@ impl Report {
              wN writes, sN syncs, and the longest.\n",
         );
         let seconds = self.seconds(now);
-        let mut worst = String::from("\nWorst frames, seconds ago, cause, refreshes missed before\nago c miss");
+        let mut worst =
+            String::from("\nWorst frames, seconds ago, cause, refreshes missed before\nago c miss");
         for (name, _) in PARTS {
             let _ = write!(worst, " {name}");
         }
@@ -326,9 +332,8 @@ impl Report {
         for frame in self.worst(&seconds) {
             self.write_frame(&mut worst, frame, now);
         }
-        let mut table = String::from(
-            "\nEach second with frames, median/longest\nago frames:causes miss",
-        );
+        let mut table =
+            String::from("\nEach second with frames, median/longest\nago frames:causes miss");
         for (name, _) in PARTS {
             let _ = write!(table, " {name}");
         }

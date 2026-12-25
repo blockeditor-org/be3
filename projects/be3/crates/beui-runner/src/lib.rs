@@ -811,28 +811,32 @@ impl Runner {
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
             beside.capture(&mut self.layers, false);
         }
-        if seen && !self.context.clock().stopped() {
-            let refresh = self.context.pacing().refresh_interval();
-            let moves = refresh.is_some_and(|refresh| frame.holds_wakes(false, refresh));
-            let (missed, line) = match refresh {
-                Some(refresh) => (self.missed).frame(began, started.elapsed(), refresh, moves),
-                None => (0, None),
-            };
-            if let Some(line) = line {
-                eprintln!("{line}");
+        let running = !self.context.clock().stopped();
+        let refresh = self.context.pacing().refresh_interval();
+        let moves = refresh.is_some_and(|refresh| frame.holds_wakes(false, refresh));
+        let missed = match refresh {
+            Some(refresh) if seen && running => {
+                let took = started.elapsed();
+                let (missed, line) = self.missed.frame(began, took, refresh, moves);
+                if let Some(line) = line {
+                    eprintln!("{line}");
+                }
+                missed
             }
-            self.timed = Some(FrameTiming {
-                refreshed,
-                started,
-                updated,
-                prepared,
-                presented: Duration::ZERO,
-                missed,
-                moves,
-            });
-        } else {
-            self.missed.hidden();
-        }
+            _ => {
+                self.missed.hidden();
+                0
+            }
+        };
+        self.timed = running.then_some(FrameTiming {
+            refreshed,
+            started,
+            updated,
+            prepared,
+            presented: Duration::ZERO,
+            missed,
+            moves,
+        });
         let closing = output.close_requested || self.closing;
         self.shown = layered;
         self.output = Some(output);

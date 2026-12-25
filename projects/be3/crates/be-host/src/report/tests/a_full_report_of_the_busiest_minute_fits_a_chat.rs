@@ -13,7 +13,14 @@ fn a_full_report_of_the_busiest_minute_fits_a_chat() {
     for at in 0..FRAMES as u32 {
         report.begins();
         report.passed(ms(56.7), ms(12.3));
-        for app in ["text", "workspace", "stack", "infinite-canvas", "chat", "map"] {
+        for app in [
+            "text",
+            "workspace",
+            "stack",
+            "infinite-canvas",
+            "chat",
+            "map",
+        ] {
             report.stepped(app, &long);
         }
         report.framed(&FrameTiming {
@@ -30,5 +37,11 @@ fn a_full_report_of_the_busiest_minute_fits_a_chat() {
     let table = text.split("ago frames").nth(1).unwrap_or_default();
     let seconds = table.split("\n\n").next().unwrap_or_default().lines();
     assert!(seconds.count() > 45, "most of the minute is in it:\n{text}");
-    assert_eq!(text.lines().rev().take_while(|line| line.contains(" 9 ")).count(), WORST);
+    assert_eq!(
+        text.lines()
+            .rev()
+            .take_while(|line| line.contains(" 9 "))
+            .count(),
+        WORST
+    );
 }

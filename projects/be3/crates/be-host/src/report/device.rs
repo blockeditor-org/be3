@@ -92,7 +92,10 @@ fn cores(cpus: &std::path::Path) -> String {
 #[cfg(target_os = "android")]
 fn thermal() -> Option<i32> {
     use jni::{jni_sig, jni_str, objects::JValue};
-    if property(c"ro.build.version.sdk").parse().is_ok_and(|sdk: u32| sdk < 29) {
+    if property(c"ro.build.version.sdk")
+        .parse()
+        .is_ok_and(|sdk: u32| sdk < 29)
+    {
         return None;
     }
     beui_host_window::on_activity(|env, activity| {
@@ -139,8 +142,8 @@ fn code() -> String {
     if guests.is_empty() {
         return "V8 keeps no code cache\n".to_owned();
     }
-    let mut text = "V8, modules from the code cache and optimised code kept (main is the root):"
-        .to_owned();
+    let mut text =
+        "V8, modules from the code cache and optimised code kept (main is the root):".to_owned();
     for (guest, loaded, modules, bytes) in guests {
         let _ = write!(text, " {guest} {loaded}/{modules} {} KB;", bytes / 1024);
     }

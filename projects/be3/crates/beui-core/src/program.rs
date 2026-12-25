@@ -188,7 +188,7 @@ pub trait Program: std::any::Any {
     }
 
     /// How the last frame went, told as the next begins, so that how long it took to present is
-    /// in it: only a frame in sight, by a clock that runs.
+    /// in it: not one drawn while the clock was stopped, whose times say nothing.
     fn framed(&mut self, _frame: &FrameTiming) {}
 
     /// How its last frames went, as text to send whoever looks into why they were late, which
@@ -215,7 +215,8 @@ pub struct FrameTiming {
     /// How long presenting it took: waiting for the surface's next texture, submitting and
     /// handing it over. Zero for a frame that showed nothing new.
     pub presented: Duration,
-    /// The display's refreshes that passed since the frame before while something moved.
+    /// The display's refreshes that passed since the frame before while something moved, in a
+    /// window in sight.
     pub missed: u32,
     /// Whether something still moves after it: an animation, or a scroll.
     pub moves: bool,

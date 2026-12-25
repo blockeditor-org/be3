@@ -225,7 +225,9 @@ fn kind(command: &str) -> Option<Kind> {
         | "hold" | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline"
         | "network" | "background" | "foreground" | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
-        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" | "performance" => Kind::Reading,
+        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" | "performance" => {
+            Kind::Reading
+        }
         // Old names, here only so the parser refuses them with a pointer to the new forms.
         "gone" | "reveal" | "shown" => Kind::Reading,
         "shot" | "resize" | "focus" | "blur" | "clipboard" | "upload" | "save" | "dismiss"
