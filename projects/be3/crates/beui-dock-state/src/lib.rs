@@ -618,6 +618,7 @@ pub struct DockState {
     switch: Option<DockSwitch>,
     lookup: Lookup,
     shows: u64,
+    root: Option<TabId>,
     see_through: Vec<TabId>,
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
@@ -649,6 +650,7 @@ impl DockState {
             switch: None,
             lookup: Lookup::default(),
             shows: 0,
+            root: None,
             see_through: Vec::new(),
             compact: Vec::new(),
             hidden: Vec::new(),
@@ -1368,7 +1370,7 @@ impl DockState {
 
     pub fn close(&mut self, tab: TabId) -> bool {
         let shown = self.stacked_tab() == Some(tab);
-        let opener = self.back().map(|visit| visit.from);
+        let opener = self.back_index().map(|index| self.history[index].from);
         if !self.remove(tab) {
             return false;
         }

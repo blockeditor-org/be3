@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn going_back_closes_a_tab_it_opened_and_returns_from_a_tab_switched_to() {
+fn going_back_undoes_the_last_visit_whether_it_opened_the_tab_or_switched_to_it() {
     let tab = TabId::new;
     let mut state = DockState::new([tab(1)]);
     assert_eq!(state.back(), None, "the first tab shown has no way back");
@@ -14,7 +14,6 @@ fn going_back_closes_a_tab_it_opened_and_returns_from_a_tab_switched_to() {
         Some(DockVisit {
             from: tab(3),
             to: tab(1),
-            opened: false,
         }),
         "a tab switched to goes back to the tab it was switched from"
     );
@@ -26,7 +25,6 @@ fn going_back_closes_a_tab_it_opened_and_returns_from_a_tab_switched_to() {
         Some(DockVisit {
             from: tab(2),
             to: tab(3),
-            opened: true,
         }),
         "going back undoes only the last visit, and a tab opened from another remembers it"
     );

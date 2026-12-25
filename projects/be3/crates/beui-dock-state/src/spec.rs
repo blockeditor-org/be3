@@ -16,6 +16,8 @@ pub struct DockSpec {
     pub main: Option<DockSpecNode>,
     pub windows: Vec<DockSpecWindow>,
     pub focus: Option<TabId>,
+    /// The tab at the bottom of the stack a narrow dock shows one tab of (`DockState::back`).
+    pub root: Option<TabId>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
     pub homes: Vec<DockSpecHome>,
@@ -342,6 +344,7 @@ impl DockState {
     }
 
     pub fn reconcile_keeping(&mut self, spec: &DockSpec, kept: &HashSet<TabId>) {
+        self.root = spec.root;
         self.see_through.clone_from(&spec.see_through);
         self.reconcile_bars(spec);
         if !self.seeded {

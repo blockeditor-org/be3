@@ -17,6 +17,7 @@ impl HostsChildren for Barred {
                 items: Vec::new(),
                 focus: None,
             },
+            root: None,
             tabs: Vec::new(),
             dialogs: Vec::new(),
             bars: vec![DockBar {

@@ -223,6 +223,7 @@ pub fn declaration_to_api(
     }
     api::DockDeclaration {
         tree: api::DockTree::flatten(&nodes, spec.focus.and_then(|tab| names.path(tab))),
+        root: spec.root.and_then(|tab| names.path(tab)),
         tabs: declaration
             .described()
             .filter_map(|tab| {
@@ -389,6 +390,7 @@ pub(crate) fn declaration_from_api(
             .focus
             .as_ref()
             .map(|focus| paths.tab(focus)),
+        root: declaration.root.as_ref().map(|root| paths.tab(root)),
         ..spec
     };
     let mut tabs: Vec<DockDeclaredTab> = declaration

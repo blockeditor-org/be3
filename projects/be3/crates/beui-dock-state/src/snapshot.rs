@@ -26,6 +26,7 @@ impl DockState {
             }
         }
         spec.focus = self.focused_tab();
+        spec.root = self.root;
         spec.see_through.clone_from(&self.see_through);
         spec.homes = self
             .homes
@@ -138,6 +139,7 @@ impl DockState {
             });
         }
         state.invalidate();
+        state.root = spec.root;
         state.see_through.clone_from(&spec.see_through);
         for home in &spec.homes {
             let Some(place) = state.place_of_spec(&home.place) else {

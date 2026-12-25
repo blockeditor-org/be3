@@ -1113,19 +1113,22 @@ impl State {
         self.edit(|state| state.show(tab));
     }
 
+    /// Whether going back closes the tab it leaves, however that was shown, rather than leave it
+    /// open behind the one it goes to.
     fn closes_going_back(&self, visit: DockVisit) -> bool {
-        visit.opened && self.closable.call(visit.to) && self.back_closes.call(visit.to)
+        self.closable.call(visit.to) && self.back_closes.call(visit.to)
     }
 
     fn go_back(&self) {
         let Some(visit) = self.state.with_untracked(DockState::back) else {
             return;
         };
-        match self.closes_going_back(visit) {
-            true => self.close_tab(visit.to),
-            false => self.edit(|state| {
-                state.go_back();
-            }),
+        let closes = self.closes_going_back(visit);
+        self.edit(|state| {
+            state.go_back();
+        });
+        if closes {
+            self.close_tab(visit.to);
         }
     }
 
@@ -2249,13 +2252,9 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
     };
     let closing = untrack(|| dock.closes_going_back(visit));
     let mut after = dock.state.get_untracked();
-    match closing {
-        true => {
-            after.close(visit.to);
-        }
-        false => {
-            after.go_back();
-        }
+    after.go_back();
+    if closing {
+        after.close(visit.to);
     }
     let behind = visit.from;
     let shown = create_memo(move || Some(behind));

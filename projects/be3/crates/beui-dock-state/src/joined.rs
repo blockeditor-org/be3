@@ -378,6 +378,7 @@ impl DockState {
             .focus
             .and_then(|focus| copied.leaves.get(&focus).copied())
             .or_else(|| out.leaves(main).first().copied());
+        out.root = self.root.and_then(|tab| (map.tab)(tab));
         out.recent = self
             .recent
             .iter()
@@ -391,7 +392,6 @@ impl DockState {
                 Some(DockVisit {
                     from: (map.tab)(visit.from)?,
                     to: (map.tab)(visit.to)?,
-                    opened: visit.opened,
                 })
             })
             .collect();

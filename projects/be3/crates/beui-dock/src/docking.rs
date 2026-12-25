@@ -871,7 +871,13 @@ impl AnyDockingLayout {
         }
     }
 
-    fn spec(&self, nodes: &[Rc<DockNode>], focus: Option<&DockId>, found: &mut Found) -> DockSpec {
+    fn spec(
+        &self,
+        nodes: &[Rc<DockNode>],
+        focus: Option<&DockId>,
+        root: Option<&DockId>,
+        found: &mut Found,
+    ) -> DockSpec {
         let mut spec = DockSpec::default();
         found.staged = nodes.iter().any(|node| staged(node));
         for node in nodes {
@@ -944,6 +950,7 @@ impl AnyDockingLayout {
             Some(focus) => Some(self.mint(focus)),
             None => found.stage.as_ref().map(|(_, tab)| *tab),
         };
+        spec.root = root.map(|root| self.mint(root)).or(found.root);
         spec.see_through = found
             .tabs
             .iter()
@@ -1147,6 +1154,8 @@ impl AnyDockingLayout {
         let root = spec.main.as_ref()?;
         let root = self.foreign_node(host, &joined, root, found);
         let focus = spec.focus.map(|inner| self.mint_foreign(host, inner));
+        let root_tab = spec.root.map(|inner| self.mint_foreign(host, inner));
+        found.root = found.root.or(root_tab);
         for inner in &spec.see_through {
             let tab = self.mint_foreign(host, *inner);
             found.see_through.push(tab);
@@ -1301,6 +1310,8 @@ struct Found {
     /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
     bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
+    /// The root a dock joined into this one names, which is this one's where it names none.
+    root: Option<TabId>,
     see_through: Vec<TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
     staged: bool,
@@ -1328,6 +1339,7 @@ impl Default for Found {
             groups: HashMap::default(),
             dialogs: Vec::new(),
             parts: HashMap::default(),
+            root: None,
             see_through: Vec::new(),
             staged: false,
             stage: None,
@@ -1564,11 +1576,13 @@ pub fn provide_dock_chrome(shown: ReadSignal<bool>) {
 
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
-/// stage, else on its first pane.
+/// stage, else on its first pane. `root` is the tab every other is stacked over where the dock is
+/// too narrow for panes and shows one tab at a time: back ends there, however either was reached.
 #[component]
 pub fn Docking(
     layout: Option<AnyDockingLayout>,
     focus: Option<DockId>,
+    root: Option<DockId>,
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
@@ -1650,7 +1664,7 @@ pub fn Docking(
             chrome_shown: chrome.is_none_or(|chrome| chrome.0.get()),
             ..Found::default()
         };
-        let declared = layout.spec(&items, focus.as_ref(), &mut held);
+        let declared = layout.spec(&items, focus.as_ref(), root.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
         untrack(|| {

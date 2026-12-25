@@ -1082,6 +1082,7 @@ impl Docks {
 fn empty_declaration() -> DockDeclaration {
     DockDeclaration {
         tree: DockTree::flatten(&Default::default(), None),
+        root: None,
         tabs: Vec::new(),
         dialogs: Vec::new(),
         bars: Vec::new(),

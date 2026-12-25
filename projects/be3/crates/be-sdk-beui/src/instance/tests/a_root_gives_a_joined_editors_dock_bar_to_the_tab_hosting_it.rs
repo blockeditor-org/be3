@@ -31,6 +31,7 @@ fn declared() -> DockDeclaration {
             ],
             focus: None,
         },
+        root: None,
         tabs: vec![DockTab {
             tab: DockTabPath::own(5),
             key: "5".to_owned(),
