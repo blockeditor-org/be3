@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use be_block_content::BlockContent;
+use be_block_keys::RecoveryPhrase;
 use be_tool_drive::Driven;
 use be_type_infinite_canvas::{CanvasContent, CanvasEntity, CanvasShape};
 use beui_layer_drive::Reply;
@@ -12,6 +13,9 @@ use beui_paint_snapshot::Snapshot;
 mod cores;
 mod documents;
 mod gestures;
+mod measured;
+mod phone;
+mod power;
 mod server;
 
 const SIZE: &str = "1100x720";
@@ -23,6 +27,8 @@ const BULK_PER_FRAME: usize = 1_000;
 const CANVAS_APP: &str = "be3.infinite-canvas";
 const TEXT_BYTES: usize = 50 * 1024 * 1024;
 const LONG: Duration = Duration::from_secs(600);
+/// The server takes `be_server::log::MAX_ENTRIES_PER_MINUTE` messages a minute of an import.
+const SENDING: Duration = Duration::from_secs(1_800);
 const BLOCK: &str = "#workspace.block";
 const SHAPE: &str = "infinite-canvas.entity.";
 /// Puts the text's caret at its start, which scrolls it to the top (select all, then Left), and
@@ -46,7 +52,7 @@ fn main() -> ExitCode {
             .and_then(|items| {
                 let author = documents::Author {
                     account: uuid::Uuid::now_v7(),
-                    secret: be_block_keys::RecoveryPhrase::generate().secret(),
+                    secret: RecoveryPhrase::generate().secret(),
                 };
                 std::fs::write(file, documents::large_and_small(items, &author))
                     .map_err(|error| error.to_string())
@@ -54,6 +60,7 @@ fn main() -> ExitCode {
         [] => run(LATENCY, documents_and_devices),
         [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
+        [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
     match ran {
@@ -82,7 +89,7 @@ fn setting(name: &str, default: usize) -> Result<usize, String> {
     }
 }
 
-type Measures = fn(&Settings, &server::Server) -> Result<(), String>;
+type Measures = fn(&Settings, &mut server::Server) -> Result<(), String>;
 
 /// Runs `measures` against a server `latency` milliseconds away and back.
 fn run(latency: &str, measures: Measures) -> Result<(), String> {
@@ -118,12 +125,12 @@ fn measure(settings: &Settings, measures: Measures) -> Result<(), String> {
     let build_info = Path::new(&settings.program).with_file_name(be_lib_build_id::FILE);
     let cores = cores::Cores::split()?;
     eprintln!("{}", cores.describe());
-    let server = server::Server::start(&build_info, &settings.out.join("server"), &cores)?;
+    let mut server = server::Server::start(&build_info, &settings.out.join("server"), &cores)?;
     cores.keep_to_app()?;
-    measures(settings, &server)
+    measures(settings, &mut server)
 }
 
-fn documents_and_devices(settings: &Settings, server: &server::Server) -> Result<(), String> {
+fn documents_and_devices(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let url = server.url.clone();
     let (first, stroke) = first_device(settings, server, &url)?;
     let second = second_device(settings, server, &url, &first.phrase)?;
@@ -144,7 +151,7 @@ fn first_device(
     url: &str,
 ) -> Result<(Device, Stroke), String> {
     let started = Instant::now();
-    let mut host = Host::start(settings)?;
+    let mut host = Host::start(settings, SIZE)?;
     be_tool_bench::time("first.start", started.elapsed());
     host.add_account(server, url)?;
     let phrase = host.save_phrase()?;
@@ -291,7 +298,7 @@ fn second_device(
     phrase: &[String],
 ) -> Result<Device, String> {
     let started = Instant::now();
-    let mut host = Host::start(settings)?;
+    let mut host = Host::start(settings, SIZE)?;
     be_tool_bench::time("second.start", started.elapsed());
     let signing_in = Instant::now();
     host.add_account(server, url)?;
@@ -368,16 +375,57 @@ struct Host {
 }
 
 impl Host {
-    fn start(settings: &Settings) -> Result<Self, String> {
+    fn start(settings: &Settings, size: &str) -> Result<Self, String> {
         let driven = Driven::start(be_tool_drive::Start {
             program: settings.program.clone(),
-            size: SIZE.to_owned(),
+            size: size.to_owned(),
             libraries: settings.libraries.clone(),
             ..be_tool_drive::Start::default()
         })?;
         Ok(Self {
             driven: Some(driven),
         })
+    }
+
+    /// Signs in to a new account on `server`, opens it and imports the block file `file` makes of
+    /// who signed in, then waits until its folder `folder` shows and all of it is sent.
+    fn sign_in_with(
+        &mut self,
+        server: &server::Server,
+        settings: &Settings,
+        folder: &str,
+        file: impl FnOnce(&documents::Author) -> Vec<u8>,
+    ) -> Result<(), String> {
+        self.add_account(server, &server.url)?;
+        let phrase = self.save_phrase()?.join(" ");
+        let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
+        let author = documents::Author {
+            account: server.account,
+            secret: phrase.secret(),
+        };
+        self.click("Button \"Personal\"")?;
+        self.wait("Pane \"Files\"")?;
+        self.run(&["settle"])?;
+        self.run(&["hurry", "off"])?;
+        // That no browser opened to sign in with, which covers a small window's toolbar.
+        self.click("Button \"Dismiss\"")?;
+        self.run(&["wait", "not", "Button \"Dismiss\""])?;
+        let path = settings.out.join("documents.block");
+        std::fs::write(&path, file(&author)).map_err(|error| error.to_string())?;
+        self.click("#file-tree.new")?;
+        self.click("MenuItem \"New in My files…\"")?;
+        self.wait("#picker.import")?;
+        self.gesture(
+            "import",
+            &["upload", &path.to_string_lossy(), "#picker.import"],
+            Some(&[&format!("TreeItem \"{folder}\"")]),
+        )?;
+        // Sealed at once and sent, so nothing of it is counted in what follows.
+        let started = Instant::now();
+        self.within(LONG, &["hurry", "on"])?;
+        self.within(SENDING, &["synced"])?;
+        be_tool_bench::time("import.sent", started.elapsed());
+        self.run(&["hurry", "off"]).map(drop)
     }
 
     fn driven(&mut self) -> &mut Driven {

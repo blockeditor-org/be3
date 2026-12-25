@@ -53,6 +53,21 @@ writes it, to import by hand) and does each gesture twice, so
 (`answered`, and after how many frames), when what was asked for was on screen (`shown`), when the
 host settled, and the longest step of any app (`longest-app-step`, in CPU time). `drive frames`
 gives the same for a gesture made by hand: ask it once before, as it starts counting anew.
+It also reports what the gesture cost until a second after it settled, so that a list still
+gliding and an edit being kept count: the frames the window drew (`frames`) and the CPU time of
+every thread of be-host (`cpu`), its answering drive included. With no display the window is drawn
+at 60 Hz at most (be-lib-window-dummy), so an answer that takes a second frame takes up to 17 ms more, as it does
+on a screen.
+
+`left_alone` (`measured.rs`) reports a minute in which nobody does anything: how often the host's
+threads woke (`alone.wakeups`, their voluntary context switches, by thread on stderr), the frames
+and the CPU time. Judge a change to timers, retries or animations by it.
+
+`app-notes-on-a-phone` (`host-bench phone [LATENCY]`) reports the same at a phone's size and by
+touch: starting, scrolling and opening notes, typing with the space the keyboard leaves, going
+back, searching, put away and brought back, and with the server gone (`Server::reachable`). A
+scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `twice` and
+`left_alone`, with its name in `main.rs` and an entry in the suite.
 
 ### beui
 

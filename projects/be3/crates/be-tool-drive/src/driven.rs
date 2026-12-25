@@ -194,6 +194,14 @@ impl Driven {
         Ok(())
     }
 
+    /// The program's process, or none for a session of a shared host.
+    pub fn process(&self) -> Option<u32> {
+        match &self.child {
+            Some(Running::Own(child)) => Some(child.id()),
+            _ => None,
+        }
+    }
+
     pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = timeout;
     }

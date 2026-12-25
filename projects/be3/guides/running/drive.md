@@ -27,7 +27,8 @@ A command goes where it can only mean one thing:
 
 - the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`,
   `network`, which tells the program its network changed (`Lifecycle::NetworkChanged`), as a
-  platform does when it comes back, and `lose-gpu`, which destroys the device the wgpu renderer
+  platform does when it comes back, `background` and `foreground`, which put it out of sight and
+  bring it back as a phone does (`Lifecycle::Background`), and `lose-gpu`, which destroys the device the wgpu renderer
   draws with, as a lost GPU is, and settles once the program goes on on the one opened in its
   place;
 - reading the program: `tree`, `ids`, `find`, `paint`, `overflows`, `windows`, `actions`, ...;
