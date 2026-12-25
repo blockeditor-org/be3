@@ -314,7 +314,8 @@ keeps the size it was laid out at while the dock carries anything (`DockHeldSize
 the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
 spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
 rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
-`Embedding::place_carried`). So no app or program in it lays out or draws until the drop commits, and
+`Embedding::place_carried`), a tab gliding home and a gap closing in a bar counted with the panes
+(`moving`). So no app or program in it lays out or draws until the drop commits, and
 once then; a panel
 dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
