@@ -34,7 +34,13 @@ fn a_tooltip_the_pointer_left_before_it_was_due_never_shows_however_late_the_fra
     harness.frame(vec![Input::PointerMoved(on)]);
     harness.late_frame(
         late,
-        [(Duration::from_millis(50), Input::PointerMoved(off))],
+        [
+            (Duration::from_millis(50), Input::PointerMoved(off)),
+            (
+                Duration::from_millis(600),
+                Input::PointerMoved(off + vec2(1.0, 0.0)),
+            ),
+        ],
     );
     harness.settle();
     assert_eq!(shown.get_untracked(), 0, "the pointer only passed over it");

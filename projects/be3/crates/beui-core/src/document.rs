@@ -542,7 +542,8 @@ impl Document {
     }
 
     /// Fires the timers due by `at`, when the first of the frame's input happened: what that input
-    /// stops was not due yet, however late the frame is. `interact` fires the rest.
+    /// stops was not due yet, however late the frame is. `interact` fires the rest once it handled
+    /// the input.
     fn run_timers(&self, at: Instant) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);
@@ -574,10 +575,6 @@ impl Document {
     /// this frame.
     pub(crate) fn fire_due_timers(&self, at: Instant) {
         self.timers.fire_due(at, self.now);
-    }
-
-    pub(crate) fn next_timer(&self) -> Option<Instant> {
-        self.timers.next_due()
     }
 
     /// Fires every timer due that has not fired in this frame, and says whether any did.

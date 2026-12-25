@@ -122,7 +122,10 @@ pub fn SoftwareKeyboard(
             ));
             for event in input.pointer_events() {
                 let now = event.time.min(now);
-                engine.tick(now);
+                // A frame hears only where a finger last moved, not when it set off.
+                if event.phase != PointerPhase::Move {
+                    engine.tick(now);
+                }
                 match event.phase {
                     PointerPhase::Down(PointerButton::Primary) => {
                         if let Some(at) = Engine::hit(engine.layout(), rect, event.pos) {
