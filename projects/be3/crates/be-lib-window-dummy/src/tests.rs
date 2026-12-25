@@ -14,6 +14,7 @@ use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowSize;
 
+use crate::platform::FRAME_INTERVAL;
 use crate::{Dummy, side_by_side};
 
 /// What a window was reported in one frame, and the offscreen surface it was given.
@@ -26,15 +27,31 @@ struct Seen {
     surface: Option<(u32, u32)>,
 }
 
-/// An app that opens a window on the second display it is handed, and keeps what each of its
-/// windows was reported and given until the second has its size.
-struct OnTheSecondDisplay {
+/// An app of what it does as it is resumed and at each frame, the last its last.
+struct Scripted<R, F> {
     windows: Vec<AppWindow>,
-    seen: Rc<RefCell<Vec<Seen>>>,
+    resumed: R,
+    frame: F,
     exited: bool,
 }
 
-impl App for OnTheSecondDisplay {
+/// A frame that asks for the next in `repaint_after`.
+fn next_in(repaint_after: Duration) -> Frame {
+    Frame {
+        pending: false,
+        deferred: false,
+        repaint: false,
+        repaint_after,
+        animating: false,
+        unpaced: false,
+    }
+}
+
+impl<R, F> App for Scripted<R, F>
+where
+    R: FnMut(&Setup) -> Option<AppWindow>,
+    F: FnMut(&[AppWindow], &mut dyn PlatformHandle) -> Option<Frame>,
+{
     fn app_id(&self) -> Option<String> {
         None
     }
@@ -46,13 +63,7 @@ impl App for OnTheSecondDisplay {
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
         let mut setup = Setup::new(be_lib_window_system::app::Waker::new(|| {}));
         platform.provide(&mut setup);
-        let displays = setup.get::<Displays>().ok_or("no displays")?;
-        let second = &displays.displays()[1];
-        self.windows.push(AppWindow::new(
-            WindowId::from_raw(7),
-            displays.placement(&second.id),
-            second.size,
-        ));
+        self.windows.extend((self.resumed)(&setup));
         Ok(())
     }
 
@@ -65,37 +76,9 @@ impl App for OnTheSecondDisplay {
     }
 
     fn frame(&mut self, platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
-        for window in &self.windows {
-            let size = window.reports.take_size();
-            let scale = window.reports.take_scale();
-            let origin = window.reports.take_origin();
-            if size.is_some() || scale.is_some() || origin.is_some() {
-                let surface = match platform.surface(window.id) {
-                    Some(Surface::Offscreen { width, height }) => Some((width, height)),
-                    _ => None,
-                };
-                self.seen.borrow_mut().push(Seen {
-                    window: window.id,
-                    size,
-                    scale,
-                    origin,
-                    surface,
-                });
-            }
-        }
-        self.exited = self
-            .seen
-            .borrow()
-            .iter()
-            .any(|seen| seen.window != WindowId::MAIN);
-        (!self.exited).then_some(Frame {
-            pending: false,
-            deferred: false,
-            repaint: false,
-            repaint_after: Duration::MAX,
-            animating: false,
-            unpaced: false,
-        })
+        let frame = (self.frame)(&self.windows, platform);
+        self.exited = frame.is_none();
+        frame
     }
 
     fn present(&mut self) -> bool {
@@ -128,3 +111,4 @@ impl App for OnTheSecondDisplay {
 }
 
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;
+mod an_animation_woken_before_the_next_refresh_waits_for_it;
