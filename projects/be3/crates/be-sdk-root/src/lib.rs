@@ -792,8 +792,7 @@ impl Embedding {
     /// everything beneath, and while an editor presents, the root's layer answers for it.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
-        let presenting = self.apps.iter().any(Embedded::is_presenting);
-        let over = self.windows.own_capturing(window);
+        let takes = self.takes_back(window);
         delivered
             .into_iter()
             .map(|delivery| {
@@ -801,22 +800,7 @@ impl Embedding {
                 {
                     return delivery;
                 }
-                let mut shown = self.windows.layers(window).iter().rev();
-                let taker = shown.find(|layer| {
-                    layer.shown
-                        && app_surface(layer.surface).is_some_and(|(instance, surface)| {
-                            let mut apps = self.apps.iter();
-                            apps.find(|app| app.instance() == instance)
-                                .and_then(|app| app.window(surface))
-                                .is_some_and(|requests| requests.handles_back)
-                        })
-                });
-                let around = self.intercepting.by.as_ref().filter(|by| by.handles_back);
-                let around = around.and_then(|by| {
-                    let mut shown = self.windows.layers(window).iter();
-                    shown.find(|layer| layer.shown && layer.id == by.layer)
-                });
-                match over.or(taker.or(around).filter(|_| !presenting)) {
+                match takes {
                     Some(layer) => Delivery {
                         target: layer.id,
                         surface: layer.surface,
@@ -826,6 +810,39 @@ impl Embedding {
                 }
             })
             .collect()
+    }
+
+    /// Whether something in `window` goes back on the system's back now: a layer
+    /// (`takes_back`), or the presenting, which it ends.
+    pub fn handles_back(&self, window: Option<u64>) -> bool {
+        self.takes_back(window).is_some() || self.apps.iter().any(Embedded::is_presenting)
+    }
+
+    /// The layer in `window` the system's back goes to, if one goes back: a surface of the root's
+    /// own over everything, else, while no app presents, the topmost app that goes back, else the
+    /// root's dock.
+    fn takes_back(&self, window: Option<u64>) -> Option<&Layer> {
+        if let Some(over) = self.windows.own_capturing(window) {
+            return Some(over);
+        }
+        if self.apps.iter().any(Embedded::is_presenting) {
+            return None;
+        }
+        let mut shown = self.windows.layers(window).iter().rev();
+        let taker = shown.find(|layer| {
+            layer.shown
+                && app_surface(layer.surface).is_some_and(|(instance, surface)| {
+                    let mut apps = self.apps.iter();
+                    apps.find(|app| app.instance() == instance)
+                        .and_then(|app| app.window(surface))
+                        .is_some_and(|requests| requests.handles_back)
+                })
+        });
+        taker.or_else(|| {
+            let by = self.intercepting.by.as_ref().filter(|by| by.handles_back)?;
+            let mut shown = self.windows.layers(window).iter();
+            shown.find(|layer| layer.shown && layer.id == by.layer)
+        })
     }
 
     /// The surface of the root's own that captures presses over everything in `window` (a dialog,

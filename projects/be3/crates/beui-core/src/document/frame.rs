@@ -127,7 +127,7 @@ impl Document {
         }
         self.dismiss_layers(ctx);
         if self.wants_back {
-            ctx.handle_back();
+            ctx.requests().handle_back();
         }
         if let Some(end) = self.tabbed_past.take() {
             ctx.tabbed_past(end);

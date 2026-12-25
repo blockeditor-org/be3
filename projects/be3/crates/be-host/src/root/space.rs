@@ -594,6 +594,7 @@ impl RootShell {
                 cursor_window: None,
                 pointer_locked: drawn.asked.pointer_locked,
                 every_sample: drawn.asked.every_sample,
+                handles_back: drawn.asked.handles_back,
                 ..self.requests
             };
             let mut windows = drawn.layers.windows.iter();

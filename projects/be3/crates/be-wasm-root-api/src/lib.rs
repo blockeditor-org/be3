@@ -1117,6 +1117,10 @@ pub mod frames {
         /// held in place with its moves reported as motion: while the focused
         /// surface holds the lock.
         pub pointer_locked: bool,
+        /// Whether something in the window goes back on the system's back now
+        /// (`BackGesture`), as a dialog closes on it. While nothing does, a
+        /// phone's back leaves the app and never reaches the root.
+        pub handles_back: bool,
         /// Whether the window fills the screen: while an editor the
         /// root shows presents (`editor-state.presents`).
         pub fullscreen: bool,
@@ -1255,6 +1259,7 @@ impl AskedOfWindow {
             cursor: "default".to_owned(),
             cursor_window: None,
             pointer_locked: false,
+            handles_back: false,
             fullscreen: false,
             accessibility: None,
         }

@@ -1881,6 +1881,13 @@ impl Session {
             }))
         };
         let input = |frames: Frames| incoming(points(frames));
+        // As a phone, whose back reaches the program only while it said something goes back.
+        let goes_back = self.shown[gesture]
+            .as_ref()
+            .is_some_and(|shown| shown.window.requests.handles_back);
+        if command == "back" && self.gestures[gesture].back.is_none() && !goes_back {
+            return Err("nothing goes back here: a phone's back leaves the app".to_owned());
+        }
         if let Some(frames) =
             crate::plan::plan(&mut self.gestures[gesture], command, arguments, scale, &at)?
         {

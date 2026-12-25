@@ -534,7 +534,7 @@ fn take_acts(
 }
 
 /// What a root's frame asks of its window (`frame-done`'s `cursor`, `pointer-locked`,
-/// `every-sample` and `fullscreen`).
+/// `every-sample`, `handles-back` and `fullscreen`).
 #[derive(Clone, Copy, Default)]
 struct Requests {
     cursor: CursorIcon,
@@ -542,6 +542,7 @@ struct Requests {
     cursor_window: Option<u64>,
     pointer_locked: bool,
     every_sample: bool,
+    handles_back: bool,
     fullscreen: bool,
 }
 
@@ -1737,6 +1738,7 @@ impl RootShell {
                 cursor_window: pointed.cursor_window,
                 pointer_locked: pointed.pointer_locked,
                 every_sample,
+                handles_back: main.handles_back,
                 fullscreen: main.fullscreen,
             },
         };
@@ -2096,6 +2098,7 @@ impl beui::native::Program for RootShell {
             cursor_window,
             pointer_locked,
             every_sample,
+            handles_back,
             fullscreen,
         } = self.requests;
         // Over a program window, the cursor its program asks for.
@@ -2118,6 +2121,9 @@ impl beui::native::Program for RootShell {
         }
         if every_sample {
             context.windows().want_every_sample(WindowId::MAIN);
+        }
+        if handles_back {
+            context.requests().handle_back();
         }
         for window in &self.every_sample_in {
             context.windows().want_every_sample(*window);

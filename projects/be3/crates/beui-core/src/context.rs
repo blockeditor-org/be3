@@ -481,10 +481,6 @@ impl Context {
         window.requests.unheard_keys.push(chord);
     }
 
-    pub(crate) fn handle_back(&self) {
-        self.inner.windows.window.borrow_mut().requests.handles_back = true;
-    }
-
     pub(crate) fn intercept_keys(&self, chords: &[KeyChord]) {
         let mut window = self.inner.windows.window.borrow_mut();
         for chord in chords {

@@ -6,7 +6,7 @@
 # Boots an Android emulator (if one isn't running), installs be3's APK, launches
 # it, waits until its root shows, and prints the app's logcat plus a screenshot
 # path. Fails if the app stops, shows nothing within SHOW_LIMIT seconds or fails
-# to call into Java.
+# to call into Java, or if Back and the launcher do not leave it and bring it back.
 #
 # Usage:
 #   ./scripts/android-emulator [run] [--apk APK] [--package ID] [--no-install]
@@ -174,6 +174,29 @@ install_apk() {
     "$ADB" shell "echo $sum > /data/local/tmp/be3-apk.sha256"
 }
 
+# Whether the app, shown in process $1, goes behind on Back and draws again when it is brought back.
+leave_and_return() {
+    local i behind=false
+    "$ADB" shell input keyevent BACK
+    for i in $(seq 1 30); do
+        if ! grep -q "topResumedActivity=.*$PACKAGE/" <<< "$("$ADB" shell dumpsys activity activities)"; then
+            behind=true
+            break
+        fi
+        sleep 1
+    done
+    # -W answers once the window has drawn.
+    if ! $behind; then
+        echo "shown, but Back does not leave it"
+    elif ! grep -q 'Status: ok' <<< "$(timeout 60 "$ADB" shell "$START -W" 2>&1)"; then
+        echo "shown, but does not draw when it is brought back"
+    elif [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r')" != "$1" ]; then
+        echo "shown, but stopped when it was left"
+    else
+        echo shown
+    fi
+}
+
 launch() {
     "$ADB" shell am force-stop "$PACKAGE"
     "$ADB" logcat -c
@@ -182,9 +205,11 @@ launch() {
     trap 'kill "$logcat_pid" 2>/dev/null || true' EXIT
 
     log "launching $PACKAGE"
+    # As the launcher starts it, so Back puts it behind and its next start brings it forward.
+    local START="am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PACKAGE/$ACTIVITY"
     local i out
     for i in 1 2 3 4 5; do
-        out="$("$ADB" shell am start -n "$PACKAGE/$ACTIVITY" 2>&1)"
+        out="$("$ADB" shell "$START" 2>&1)"
         grep -q 'Error\|result code=-92' <<< "$out" || break
         log "am start not ready yet, retrying"; sleep 5
     done
@@ -207,8 +232,8 @@ launch() {
                 break
             fi
             if grep -q 'be-host: the root shows' "$OUT_DIR/logcat.txt"; then
-                status="shown"
-                ! grep 'a call into Java failed' "$OUT_DIR/logcat.txt" || status="shown, but a call into Java failed"
+                status="$(leave_and_return "$pid")"
+                ! grep 'a call into Java failed' "$OUT_DIR/logcat.txt" || status="$status, but a call into Java failed"
                 break
             fi
             sleep 1

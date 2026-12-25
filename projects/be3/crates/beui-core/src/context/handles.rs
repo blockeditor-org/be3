@@ -128,6 +128,11 @@ impl<'a> Requests<'a> {
         self.context.inner.services.set_share_sheet(sheet)
     }
 
+    /// Says something in the window goes back on the system's back.
+    pub fn handle_back(&self) {
+        self.context.inner.windows.window.borrow_mut().requests.handles_back = true;
+    }
+
     /// Says which `formats` a paste may bring where the keyboard types.
     pub fn accept_pastes(&self, formats: &[String]) {
         let mut window = self.context.inner.windows.window.borrow_mut();

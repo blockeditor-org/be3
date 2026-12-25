@@ -200,7 +200,8 @@ can land beside it, or outside the sheet and close it. Wait for it to settle fir
 button gives (projects/be3/guides/beui/overlays.md, Back and `BackSlide`). `back left` or `back right` starts
 one from that edge and holds it; `back PROGRESS` (0 to 1) moves it there, starting one from the
 left if none is under way; `back commit` ends it as invoked, `back cancel` as cancelled, so a
-test can stop part way and see what the gesture previews.
+test can stop part way and see what the gesture previews. While nothing the program shows goes
+back, a gesture is refused, as a phone's back leaves the app then and never reaches it.
 
 `pen draw` packs PER_FRAME samples into each frame, as a fast stylus or a backed-up program
 delivers them. `motion DX DY` is relative motion for a locked pointer. `a11y` acts through the

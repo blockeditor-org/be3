@@ -8,7 +8,7 @@ Without KVM the emulator's system image never becomes usable, even booted withou
 acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
 Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
 `.github/workflows/ci.yml` starts each pull request's APK in the emulator, fails if the app
-stops or shows nothing, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
+stops, shows nothing or does not come back after Back, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
 artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
 ## APK identities
@@ -36,7 +36,9 @@ The first command builds the APK into `target/android/be-host.apk`. The second b
 emulator if it is not running, installs the APK if it changed, launches be-host, waits until
 its root shows (the log line `be-host: the root shows`) and prints its log. It exits non-zero if
 be-host died or showed nothing in two minutes: its last `be-host: waiting for ...` line then says
-what the start hangs on. It writes `logcat.txt`, `app.log` and `screen.png` to
+what the start hangs on. It also fails if a call into Java failed (logged as such), or if Back
+does not leave be-host and the launcher does not bring it back, drawn, in the same process. It
+writes `logcat.txt`, `app.log` and `screen.png` to
 `/tmp/be3-android`. `--apk PATH` installs a different APK, which is how to compare a
 branch against main. The runner defaults to the dev package; for a CI or
 deployed APK also pass `--package com.be3.host.ci` or `--package com.be3.host`.
@@ -75,7 +77,9 @@ Without KVM, most phone behaviour still reproduces headless at phone size:
 - The keyboard opening: `drive resize 390x480@3`. On API 30 and later the keyboard's inset
   shrinks the area be-host lays out in, and a page's scroll goes on under the keyboard
   (`BeuiView`'s window insets, projects/be3/crates/beui-platform-android).
-- The back gesture: `drive back` is a whole one; `drive back left` (or `right`) starts one and
+- The back gesture: Android hands it to be-host only while the root said something goes back
+  (`asked-of-window.handles-back`), and leaves the app otherwise, which `drive back` refuses
+  likewise. `drive back` is a whole one; `drive back left` (or `right`) starts one and
   leaves it running, `drive back 0.5` moves it, and `drive back commit` or `back cancel` ends it.
 - Offline: host tests have `HostTest::offline` (a drop the device notices at once) and
   `HostTest::unreachable` (connections stay open and carry nothing, noticed only once a ping
