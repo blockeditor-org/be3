@@ -11,7 +11,7 @@ const APART = .66, STEP_BACK = .85;
 /** How many seconds somebody is behind the one they walk with: less when they walk fast, so that it is no more than a step or two. */
 function trailing(c, q, t, dt) {
   const w = c.abreast ??= { k: 0, to: 0, e: 0, dt, tick: 0 }, tick = crowdNow.tick; w.fresh = w.tick < tick - 3; w.tick = tick; w.dt = dt; if (w.fresh) w.k = w.to = 0; else w.k += clamp(w.to - w.k, -dt * .5, dt * .4); w.to = 0; if (w.still) { w.k = 1; w.still = 0; }
-  const l = legs(c, q).find(l => t < l.t1); if (w.fresh && l && (l.k === 'lwait' || l.k === 'lride')) w.k = 1; /* nobody is a step behind in a lift, not even when first seen */ const pace = l && l.c ? l.c[l.c.length - 1] / (l.t1 - l.t0) : 0, brisk = pace > 1.7 ? 1.7 / pace : 1; w.brisk = w.fresh || !w.brisk ? brisk : w.brisk + clamp(brisk - w.brisk, -dt * .4, dt * .4);
+  const l = legs(c, q).find(l => t < l.t1); if (l && (l.k === 'lwait' || l.k === 'lride')) w.k = 1; /* nobody is a step behind in a lift */ const pace = l && l.c ? l.c[l.c.length - 1] / (l.t1 - l.t0) : 0, brisk = pace > 1.7 ? 1.7 / pace : 1; w.brisk = w.fresh || !w.brisk ? brisk : w.brisk + clamp(brisk - w.brisk, -dt * .4, dt * .4);
   return STEP_BACK * w.brisk * (q.no + 1) * (1 - w.k) * clamp((q.t1 - t) / 5, 0, 1) * clamp((t - q.t0) / 4, 0, 1);
 }
 /** From the leader's line to a place beside it. POS is where they would be right behind. */
