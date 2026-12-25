@@ -99,11 +99,12 @@ threads together. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or 10 
 - Closed in the first second of that, it was gone after 252–1,177.
 - Left alone for a minute with nine tabs open, it drew 90–96 frames, its threads woke 328–346 times and it
   spent 301–307 of CPU time.
-- A tab carried over a large text and a canvas, 90 moves: a move's frame took 3 (median), and the longest,
-  as it is lifted, 9–18. The longest frame of its drop took 18–24, a text laid out at its new width; one
-  that misses the frame shows at its old width until the next.
-- The splitter moved between two texts: a move's frame took 15 (median), 19 at the longest: both are laid
-  out and the layout is saved each move.
+- A tab carried over a large text and a canvas, 90 moves: a move's frame took 3.3–5.0 (median), and the
+  longest, as it is lifted, 8.6–19; its CPU was 980–1,900 for all of it. The longest frame of its drop took
+  14–26, a text laid out at its new width, and 32–38 where it floats in a window of its own; a text that
+  misses the frame shows at its old width until the next.
+- The splitter moved between two texts: a move's frame took 17 (median), 19 at the longest, and 2,800–3,000
+  of CPU for all of it: both are laid out and the layout is saved each move.
 
 A phone's window, on a small account of notes (`phone` in projects/be3/guides/performance.md). It runs on the
 same VM, so it stands for how much work each thing is and not for a phone's speed.
