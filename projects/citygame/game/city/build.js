@@ -43,6 +43,8 @@ let G = null, C = null, S = null, R = 0, CH = null, T = { r: 0, c: 1, s: 0, x: 0
 const wx = (x, z) => T.x + x * T.c + z * T.s, wz = (x, z) => T.z - x * T.s + z * T.c;
 /** Nested transform; r is in quarter turns and may be fractional. */
 function at(x, y, z, r, fn) { const o = T; let q = o.r + r; const w = Math.round(q); if (Math.abs(q - w) < 1e-6) q = w & 3; T = { r: q, c: q === w || Number.isInteger(q) ? COS[q & 3] : Math.cos(q * HPI), s: Number.isInteger(q) ? SIN[q & 3] : Math.sin(q * HPI), x: wx(x, z), y: o.y + y, z: wz(x, z) }; fn(); T = o; }
+/** The same around something that is built bit by bit. */
+function* atBits(x, y, z, r, fn) { const o = T; at(x, y, z, r, () => { x = T; }); T = x; yield* fn(); T = o; }
 // corner bits: x | y<<1 | z<<2
 const FACES = [[5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2], [0, 1, 5, 4], [4, 5, 7, 6], [1, 0, 2, 3]];
 const FN = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

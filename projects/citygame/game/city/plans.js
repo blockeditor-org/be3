@@ -92,12 +92,12 @@ function shareOut(u, k) {
   u.share = { s, c, rooms, wash }; u.dx = c + s * .75; return true;
 }
 /** A floor of rooms: the corridor and the passages from it, the walls, and every tenant's rooms with a lock on the door. */
-function roomsFloor(b, f, ty, low) {
+function* roomsFloor(b, f, ty, low) {
   const t = ty[1], o = planOf(b, f), E = ext(b, f), [, , paint, fc, fm, li] = PRIVATE[t], wall = paint[(b.id + f) % paint.length], shops = t === 'shops', A = pts(b, f, -.3), top = 3.55, hallC = shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, hallM = shops ? 19 : 4, glow9 = shops ? 0xffd6a0 : 0xffe9cf;
   if (b.poly) { const big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, glow9, .9); polySlab(A, 0, .012, hallC, hallM, low ? [] : [HOLE], 1); polySlab(A, top + .02, 3.7, 0xf4f1ea, 0, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]); for (let x = -6; x <= 6; x += 3) box(x - .35, top - .02, -.38, x + .35, top, .32, li, 6, 0, 59); }
   else { const ax = E[0] + .3, hx = E[2] - .3, z0 = oneSided(E) ? E[1] + .3 : -1.05; finish(ax, z0, hx, 1.05, hallC, hallM, glow9, .85); if (shops) for (let x = ax + 1.2; x < hx - .3; x += 2.4) { box(x - .09, 3.18, z0, x + .09, 3.5, 1.05, 0x5b3f2c, 3); bx(x, 2.86, -.02, .2, .3, .2, 0xffc98a, 6); } }
   const hall = R, edge = outTo;
-  for (const r of [2, 0]) at(0, 0, 0, r, () => {
+  for (const r of [2, 0]) yield* atBits(0, 0, 0, r, function* () {
     const mine = o.units.filter(u => u.r === r), S = sideOf(b, f, r);
     for (const w of o.ways) if (w.r === r) { if (b.poly) { for (let z = w.z0 + 1.6; z < w.z1 - .5; z += 3) { const x = (w.x0 + w.x1) / 2; box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59); } } else { const E9 = side(E, r); finish(w.x0 === E9.x0 ? w.x0 + .3 : w.x0, w.z0 === BACK0 ? BACK0 : 1.05, w.x1 === E9.x1 ? w.x1 - .3 : w.x1, w.z1, hallC, hallM, glow9, .85); } R = hall; }
     for (const l of o.lines) if (l.r === r) partZ(l.z0, S.deep(l.x) + (b.poly ? .08 : 0), l.x, l.hole ? [{ c: l.hole, w: 1 }] : [], wall);
@@ -105,7 +105,7 @@ function roomsFloor(b, f, ty, low) {
       const ui = o.units.indexOf(u); UN = ui; Object.assign(u, { wall, fc, fm, li, hall, back0: 0 }); u.bare = vacant(b, f, ui); RN = rng(b.seed + f * 977 + ui * 131 + 1); R = hall; u.sg = u.dx + 1.25 < u.x1 ? .85 : -.85; if (!('balcony' in u)) u.balcony = hasBalcony(b, f) && u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(q => q.r === u.r && q.i === u.i1 - 1) ? side(E, r).x0 + (u.i1 - .5) * M : undefined;
       const xa = b.poly && u.ends[0] ? edge(S.A, u.x0, 1.1, -1) : u.ends[0] ? u.x0 : u.xa - (r || u.xa !== CR ? .05 : -.05), xb = b.poly && u.ends[1] ? edge(S.A, u.x1, 1.1, 1) : u.ends[1] ? u.x1 : u.xb + (r || u.xb !== -CW ? .05 : -.05);
       if (shops) { u.trade = tradeAt(b, f, ui); shopFront(b, f, u, ui); } else { partX(xa, xb, 1.1, [{ c: u.dx, w: 1 }], wall); lockLast(b, f, ui, u.sg); at(u.dx + u.sg, 1.6, 1.04, 2, () => { sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }); if (u.bare) sign('To let', 0, .24, 0, .2, TO_LET); }); }
-      NEST = 0; roomIn(u, b.poly && u.ends[0] ? -99 : u.x0, u.z0, b.poly && u.ends[1] ? 99 : u.x1, u.z1, fc, fm, li, .95, true); NEST = 1; furnish(t, u); NEST = 0; UN = -1; R = hall;
+      NEST = 0; roomIn(u, b.poly && u.ends[0] ? -99 : u.x0, u.z0, b.poly && u.ends[1] ? 99 : u.x1, u.z1, fc, fm, li, .95, true); NEST = 1; furnish(t, u); NEST = 0; UN = -1; R = hall; yield;
     }
   });
   if (!b.poly) for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? E[2] - .7 : E[0] + .7, .6, 1.2);

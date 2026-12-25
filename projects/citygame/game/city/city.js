@@ -219,10 +219,16 @@ function roofTop(b, W, D) {
 }
 // ---------- floor interiors
 const chunkM = new Mesher(120000);
-function buildChunk(b, f, dry = 0) {
-  setCore(b);  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, y: f * FH, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
+/** What a builder keeps in its head while it works on a storey. It is put down between two bits, so that others can build meanwhile. */
+const inHead = () => [G, C, S, R, CH, T, FR, NEST, RM, RN, SPOTS, UN, SP, SOFTQ, RBS, TAG, TAGN, TAGK, coreOf];
+function toHead(h) { let c; [G, C, S, R, CH, T, FR, NEST, RM, RN, SPOTS, UN, SP, SOFTQ, RBS, TAG, TAGN, TAGK, c] = h; if (c) setCore(c); }
+/** Furnishes a storey bit by bit: every call of the function it returns does one, and gives the storey once it is finished. */
+function slowChunk(b, f, mesher) { const work = chunkBits(b, f, 0, mesher); let mine = null; return () => { const others = inHead(); if (mine) toHead(mine); try { const r = work.next(); mine = inHead(); return r.done ? r.value : null; } finally { toHead(others); } }; }
+function buildChunk(b, f, dry = 0) { const work = chunkBits(b, f, dry, chunkM); let r; do r = work.next(); while (!r.done); return r.value; }
+function* chunkBits(b, f, dry, mesher) {
+  setCore(b);  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, y: f * FH, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : mesher.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
   const E = ext(b, f), ty = floorType(b, f), roof = f === b.hi, low = f === b.lo;
-  at(0, f * FH, 0, 0, () => {
+  yield* atBits(0, f * FH, 0, 0, function* () {
     // stairs and lift doors
     const sr = newRoom(-CW, 0, 1.15, 1.4, roof ? 2.96 : 4, 4.05, 0xfff0d8, .85); R = sr; UN = -1;
     if (!roof) { core(b, f); if (CR > CW) { const S9 = sideOf(b, f, 0); if (noWing(S9)) box(CR, 0, 1.05, outTo(S9.A, S9.hi, 1.1, 1), 3.7, 1.15, b.p ? 0xdcebea : 0xf0dcc0, 0, 1); } box(-CW, 0, HZ0, HX0, .035, HZ1, 0x9a9184, 2, 0, 4); if (low) box(HX0, 0, HZ0, 1.4, .035, HZ1, 0x9a9184, 2, 0, 4); box(-CW, 3.62, HZ0, HX0, 3.7, HZ1, 0xf4f1ea, 0, 0, 8); box(-3.8, 3.6, 2.2, -3.1, 3.62, 3, 0xffe8cc, 6, 0, 8);
@@ -234,17 +240,17 @@ function buildChunk(b, f, dry = 0) {
     if (!roof) for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => noteBox(w.x0, 0, w.h - .3, w.x1, 3.7, w.h, 1));
     for (const k of carsOf(b)) box(3.54 + k.dx, 1.08, 1.014, 4.02 + k.dx, 1.76, 1.05, 0x14181c, 11); /* what the panel hangs on: player/cars.js */
     for (const k of carsOf(b)) door(2.8 + k.dx, 1.1, 0, 1.3, 2.25, { lift: k, f, c: 0xd9dcdc, m: 11 });
-    if (roof) { if (attic(b)) furnishAttic(b); return; }
-    if (ty[0] === 'priv') roomsFloor(b, f, ty, low); else publicFloor(b, f, ty, low);
+    if (roof) { if (attic(b)) furnishAttic(b); return; } yield;
+    if (ty[0] === 'priv') yield* roomsFloor(b, f, ty, low); else yield* publicFloor(b, f, ty, low); yield;
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
     if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.balcony !== undefined) at(0, 0, 0, u.r, () => door(u.balcony, side(E, u.r).h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
   });
-  { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); SP = sp0; RBS = null;
-  if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; }
+  yield; { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); SP = sp0; RBS = null;
+  if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; } yield;
   if (!roof) { chainRooms(b.rooms[f], ch.rooms[0], ty[0] === 'priv' ? ch.rooms[1] : 0, ch.rooms); for (const d of ch.doors) if (!d.lift) for (const s of [0, 1]) { // each face of a door has the light of its side
     const k = s ? -.16 : .16, [u, w] = toL(b.F, d.x + Math.sin(d.a) * k, d.z + Math.cos(d.a) * k); d[s ? 'back' : 'room'] = sdPoly(pts(b, f), u, w) > 0 ? 0 : lightAt(b.rooms[f], u, d.y + 1, w); }
-    lightStorey(b, f, ch); }
-  ch.mesh = new THREE.Mesh(chunkM.geo(), MAT.main); if (S.p.length) ch.sign = new THREE.Mesh(signGeo(S), MAT.sign); for (const m of [ch.mesh, ch.sign]) if (m) { m.position.set(b.x, 0, b.z); m.rotation.y = b.a; }
+    yield; lightStorey(b, f, ch); yield; }
+  ch.mesh = new THREE.Mesh(mesher.geo(), MAT.main); if (S.p.length) ch.sign = new THREE.Mesh(signGeo(S), MAT.sign); for (const m of [ch.mesh, ch.sign]) if (m) { m.position.set(b.x, 0, b.z); m.rotation.y = b.a; }
   FR = F_WORLD; CH = null; SPOTS = null; return ch;
 }
 /** How high the ridge or the tip of a roof is above its own floor. */

@@ -94,18 +94,18 @@ function endRooms(u, o, t, q, od, s) {
     const za = u.z0 + .35, dz = za + 1.1, inn = { fc: ['cafe', 'gym', 'pool'].includes(t) ? 0xd8d4c8 : u.fc, fm: ['cafe', 'gym', 'pool'].includes(t) ? 5 : u.fm }; NEST = 1; chamber(u, o, { s: e, w: Math.abs(c - edge), za, c: dz, ...inn }, make); NEST = 0; at(c - e * .06, 1.62, dz + (dz + 1.4 < u.deep(c) ? .85 : -.75), e < 0 ? 1 : 3, () => sign(name, 0, 0, 0, .16, { bg: '#3a4a52' })); }
 }
 /** A floor that is open to all. */
-function publicFloor(b, f, ty, low) {
+function* publicFloor(b, f, ty, low) {
   const t = ty[1], [lab, fc, fm, li] = PUBLIC[t], E = ext(b, f), rect = !b.poly, A = rect ? null : pts(b, f, -.3), top = 3.55, ax = E[0] + .3, az = E[1] + .3, hx = E[2] - .3, hz = E[3] - .3;
   if (rect) finish(ax, az, hx, hz, fc, fm, li, 1, low ? 1 : 2); else {
     const ap = walls(b, f)[0].h - .3, big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, li, 1); polySlab(A, 0, .02, fc, fm, low ? [] : [HOLE], 1); polySlab(A, top, 3.7, 0xf4f1ea, 0, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]);
     for (let x = -9; x <= 9; x += 3) for (let z = -9; z <= 9; z += 3) if (Math.hypot(x, z) < ap - 1 && !(Math.abs(x) < 4.6 && z > .7 && z < 4.6)) box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59);
   }
   at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); const hall = R, od = openings(b, f);
-  const q = { c: pick(CLOTH) }, k = hsh(b.id, f, 41), wall = [0xf1eee6, 0xe8d3c2, 0xd8e2d6][k * 3 | 0]; for (const r of rect && oneSided(E) ? [0] : [2, 0]) at(0, 0, 0, r, () => {
+  const q = { c: pick(CLOTH) }, k = hsh(b.id, f, 41), wall = [0xf1eee6, 0xe8d3c2, 0xd8e2d6][k * 3 | 0]; for (const r of rect && oneSided(E) ? [0] : [2, 0]) yield* atBits(0, 0, 0, r, function* () {
     const s = r ? -1 : 1, S = sideOf(b, f, r), in9 = rect ? .3 : 0, u = { ...S, poly: rect ? 0 : 1, giant: isGiant(b), ends: [true, true], outs: [], r, k, x0: S.lo + in9, x1: S.hi - in9, z0: Z9, z1: S.deep(0), hall: b.rooms[f], wall, fc, fm, li }; /* walls take the light of whichever room they are in */ R = hall; if (u.z1 - u.z0 < 1.2) return;
     if (!rect) u.z1 = Math.min(S.deep(u.x0 + .3), S.deep(u.x1 - .3), u.z1); const o = roomsIn({ ...u, z1: S.deep(0) }, rect ? u.x0 : -99, u.z0, rect ? u.x1 : 99, S.deep(0), true, rect && !u.giant ? '13' : ''); o.W = o.W.filter(w => w.r); if (r) o.goals = [[clamp(-2.8, o.x0 + .5, o.x1 - .5), u.z0 + .25]]; else { o.goals = [-1, 1].filter(p => p < 0 ? o.x0 < -CW - 1 : o.x1 > CR + 1).map(p => [p < 0 ? -CW - .8 : CR + .8, u.z0 + .25]); if (!o.goals.length) o.goals = [[(o.x0 + o.x1) / 2, u.z0 + .25]]; o.starts = o.goals.length; }
     const outs = []; for (const d of od) { const X = s * d.x, Z = s * d.z, u9 = s * Math.sin(d.a), v = s * Math.cos(d.a); if (Z < 0) continue; const amid = X > -CW && X < CR; if (!r && X > -CW - .4 && X < CR + .4 && v > .5) outs.push(X, X - u9 * 1.4); if (Z < 1.2) { o.free.push(X > 0 ? [o.x1 - 1.5, u.z0, o.x1 + 9, u.z0 + .4] : [o.x0 - 9, u.z0, o.x0 + 1.5, u.z0 + .4]); continue; } o.door(X, Z, Math.abs(v) > Math.abs(u9) ? 2 : u9 > 0 ? 3 : 1, 2.3, 1.8); const p9 = X - u9 * 1.1, px = r || amid ? p9 : X < 0 ? Math.min(p9, -CW - .85) : Math.max(p9, CR + .85), pz = Z - v * 1.1; if (r || px < -CW || px > CR) { const lean = v < -.1 && Math.abs(u9) > .3 ? pz * -v / Math.abs(u9) : 0; /* the wall leans in towards the lift */ o.free.push([px - .8 - (u9 > 0 ? lean : 0), u.z0, px + .8 + (u9 < 0 ? lean : 0), pz + .3]); } }
     if (!r && Math.abs(o.x0) + o.x1 > CW + CR + .4) { backOfHouse(u, o, o.x0, o.x1, t, outs); } if (!r && noWing(S)) o.block(CR, u.z0, 99, 99); q.k = r ? 0 : 1; q.lift = r ? [-2.8, u.z0] : [o.x1 > -o.x0 ? CR + 1 : -CW - 1, u.z0 + .5]; q.sun = [(o.x0 + o.x1) / 2, S.deep(0)]; o.big = r || rect && oneSided(E); q.big = o.big; q.vast = Math.round((o.x1 - o.x0) * (S.deep(0) - u.z0) / 55); q.much = clamp(q.vast, 1, 4);
-    if (t === 'cinema' && o.big) { auditorium(u, o, S.lo, S.hi, q); return; } if (r || !q.big) endRooms(u, o, t, q, od, s); NEST = 0; OPEN9[t](o, q); R = hall;
+    if (t === 'cinema' && o.big) { auditorium(u, o, S.lo, S.hi, q); return; } if (r || !q.big) endRooms(u, o, t, q, od, s); NEST = 0; yield; OPEN9[t](o, q); R = hall; yield;
   });
 }
