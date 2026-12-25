@@ -5,7 +5,7 @@ struct Globals {
   view:vec4f,     // width, height (CSS pixels), focal length, windows
   material:vec4f, // refractive index, tint, dispersion, the wallpaper's depth
   target_:vec4f,  // samples, width, height (device pixels), the wallpaper's aspect
-  look:vec4f,     // theme (LIGHT, DARK, OLED, PAPER), the wallpaper's brightness, -, -
+  look:vec4f,     // theme (LIGHT, DARK, OLED, PAPER), the wallpaper's brightness, -, how strongly polished edges mirror the lamps
   eye:vec4f,      // where it is, and how far its picture is shifted sideways
   right:vec4f,    // its axes; the desktop's aspect
   up:vec4f,       // whether it has left its place in front of the screen
@@ -108,11 +108,20 @@ fn onWall(p:vec3f)->vec2f {let st=p.xy/G.material.w*G.view.z;return wallUV(vec2f
 // A point as the eye sees it: across, up and away.
 fn seenFrom(p:vec3f)->vec3f {let d=p-G.eye.xyz;return vec3f(dot(d,G.right.xyz),dot(d,G.up.xyz),dot(d,G.ahead.xyz));}
 fn screenUV(q:vec3f)->vec2f {let st=q.xy/q.z*G.view.z-vec2f(G.eye.w,0.0);return vec2f(st.x*G.view.y/G.view.x+0.5,0.5-st.y);}
+// The glass's own blue, which an OLED theme goes without: there its light is the same, but grey.
+fn cool(c:vec3f)->vec3f {return select(c,vec3f(dot(c,vec3f(0.2126,0.7152,0.0722))),G.look.x==OLED);}
+// What a polished edge mirrors: the wallpaper's colours, far out of focus, and two lamps overhead, the right one fainter.
+fn lamps(r:vec3f)->vec3f {
+  let around=linear(textureSampleLevel(wallTex,smooth_,vec2f(0.5+r.x*0.35,0.42-r.y*0.35),6.0).rgb)*G.look.y;
+  let across=smoothstep(-0.62,-0.57,r.x)*(1.0-smoothstep(0.02,0.07,r.x))+0.6*smoothstep(0.17,0.22,r.x)*(1.0-smoothstep(0.50,0.55,r.x));
+  let lamp=smoothstep(0.34,0.40,r.y)*(1.0-smoothstep(0.84,0.98,r.y))*across*step(r.z,0.3);
+  return mix(vec3f(dot(around,vec3f(0.333))),around,select(0.75,0.0,G.look.x==OLED))*(0.55+0.6*smoothstep(-0.5,0.7,r.y))+vec3f(1.9,1.85,1.78)*lamp;
+}
 fn softLight(rd:vec3f)->vec3f {
   let env=wall(vec2f(0.5+atan2(rd.x,abs(rd.z)+0.001)*0.30,0.46-rd.y*0.45),3.0);
   let sky=smoothstep(-0.25,0.65,rd.y);
   let strip=pow(max(dot(rd,normalize(vec3f(-0.5,0.75,-0.35))),0.0),14.0);
-  return env*0.52+vec3f(0.16,0.22,0.28)*(0.4+sky*0.8)+vec3f(0.72,0.78,0.83)*strip;
+  return env*0.52+cool(vec3f(0.16,0.22,0.28)*(0.4+sky*0.8)+vec3f(0.72,0.78,0.83)*strip);
 }
 // Past the wallpaper's own edges it goes on mirrored and ever more blurred, and far out it gives way
 // to the room's light.
@@ -167,39 +176,117 @@ fn beyondClear(ro:vec3f,rd:vec3f,orig:vec3f,pane:u32)->vec3f {
   let shift=G.right.xyz*d.x+G.up.xyz*d.y;
   return vec3f(landed(p-shift,0.0,b,rd).x,landed(p,0.0,b,rd).y,landed(p+shift,0.0,b,rd).z);
 }
+// Frost scatters the light, so each of its samples is a ray of its own that may meet another window than
+// the rest do: one choice for them all would leave the edge of a window behind the frost sharp. They also start
+// apart, so that a window the glass lies right on is blurred too. A window's edge is as soft to a sample as the
+// samples are apart, or each would draw a faint edge of its own.
+fn covers(p:vec2f,k:i32,soft:f32)->f32 {
+  let r=panes[k].rect;let d=abs(p-r.xy)-r.zw;return 1.0-smoothstep(-soft,soft,max(d.x,d.y));
+}
+fn offAt(i:i32,spread:f32)->vec3f {
+  let r=sqrt((f32(i)+0.5)/12.0)*spread*1.1;let a=f32(i)*2.39996323;return vec3f(cos(a),sin(a),0.0)*r;
+}
+// What all the samples meet, where no window's edge is within their reach: one of the windows, or the
+// wallpaper with (-1) or without (-2) a window in front of it in the picture so far. Else -3.
+fn meets(ro:vec3f,rd:vec3f,pane:u32,spread:f32)->i32 {
+  if(rd.z<=0.05){return -3;}
+  for(var k=i32(pane)-1;k>=0;k--){
+    let D=panes[k].depth;let t=(D.x-D.y-ro.z)/rd.z;if(t<=0.0){return -3;}
+    let q=abs((ro+rd*t).xy-panes[k].rect.xy)-panes[k].rect.zw;let d=max(q.x,q.y);let reach=spread*(1.0+0.35*t)*1.6;
+    if(abs(d)<reach){return -3;}
+    if(d<0.0){return k;}
+  }
+  let t=(G.material.w-ro.z)/rd.z;if(t<=0.0){return -3;}
+  let p=ro+rd*t;let reach=spread*(1.0+0.35*t)*1.6;var met=-2;
+  for(var k=i32(pane)-1;k>=0;k--){
+    let D=panes[k].depth;let along=(D.x-D.y-G.eye.z)/(p.z-G.eye.z);if(along<=0.0||along>=1.0){continue;}
+    let q=abs(mix(G.eye.xy,p.xy,along)-panes[k].rect.xy)-panes[k].rect.zw;let d=max(q.x,q.y);
+    if(abs(d)<reach){return -3;}
+    if(d<0.0){met=-1;}
+  }
+  return met;
+}
 fn beyondFrost(ro:vec3f,rd:vec3f,pane:u32,spread:f32)->vec3f {
-  let b=beneath(ro,rd,pane);
-  if(b.none){return softLight(rd);}
-  let p=ro+rd*b.t;let radius=spread*b.t;
-  let shown=radius/max(seenFrom(p).z,0.05)*G.view.z;
-  let lod=clamp(log2(max(shown*G.target_.z*0.45,1.0)),0.0,f32(textureNumLevels(backTex))-1.0);
-  var sum=vec3f(0.0);
+  let all=meets(ro,rd,pane,spread);
+  if(all> -3){
+    var z=G.material.w;if(all>=0){z=panes[all].depth.x-panes[all].depth.y;}
+    let t=(z-ro.z)/rd.z;let p=ro+rd*t;let radius=spread*(1.0+0.35*t);let lod=lodOf(p,radius);var sum=vec3f(0.0);
+    for(var i=0;i<12;i++){
+      let at=p+offAt(i,spread)*(1.0+0.35*t);
+      if(all== -1){sum+=wallAt(at,lod,rd);}else{sum+=frosted(at,lod,rd);}
+    }
+    return sum/12.0;
+  }
+  let ahead=rd.z>0.001;var sum=vec3f(0.0);
   for(var i=0;i<12;i++){
-    let r=sqrt((f32(i)+0.5)/12.0)*radius*1.1;let a=f32(i)*2.39996323;
-    sum+=landed(p+(G.right.xyz*cos(a)+G.up.xyz*sin(a))*r,lod,b,rd);
+    let off=offAt(i,spread);let start=ro+off*1.0;let way=rd+off*0.35;
+    var left=1.0;
+    for(var k=i32(pane)-1;k>=0&&left>0.01;k--){
+      let D=panes[k].depth;let t=(D.x-sign(way.z)*D.y-start.z)/way.z;
+      if(t<=0.0){continue;}
+      let radius=spread*(1.0+0.35*t);let p=start+way*t;let c=covers(p.xy,k,radius*0.35);
+      if(c>0.0){sum+=left*c*frosted(p,lodOf(p,radius),way);left*=1.0-c;}
+    }
+    if(left<=0.01){continue;}
+    let t=(G.material.w-start.z)/way.z;
+    if(!ahead||t<=0.0){sum+=left*softLight(way);continue;}
+    let p=start+way*t;let radius=spread*(1.0+0.35*t);
+    // How much of the wallpaper there the picture so far shows a window in front of.
+    var hidden=0.0;
+    for(var k=i32(pane)-1;k>=0;k--){
+      let D=panes[k].depth;let along=(D.x-D.y-G.eye.z)/(p.z-G.eye.z);
+      if(along>0.0&&along<1.0){hidden=max(hidden,covers(mix(G.eye.xy,p.xy,along),k,radius*0.35));}
+    }
+    var c=vec3f(0.0);
+    if(hidden<1.0){c+=(1.0-hidden)*frosted(p,lodOf(p,radius),way);}
+    if(hidden>0.0){c+=hidden*wallAt(p,lodOf(p,radius),way);}
+    sum+=left*c;
   }
   return sum/12.0;
 }
+fn lodOf(p:vec3f,radius:f32)->f32 {
+  let shown=radius/max(seenFrom(p).z,0.05)*G.view.z;
+  return clamp(log2(max(shown*G.target_.z*0.45,1.0)),0.0,f32(textureNumLevels(backTex))-1.0);
+}
+// What the picture so far shows at a point; past its edges, the wallpaper goes on and a window's edge repeats.
+fn frosted(p:vec3f,lod:f32,rd:vec3f)->vec3f {
+  let q=seenFrom(p);let uv=screenUV(q);let over=any(abs(uv-vec2f(0.5))>vec2f(0.5));
+  if(q.z<0.05){return softLight(rd);}
+  if(over&&p.z>G.material.w-0.01){return wallAt(p,lod,rd);}
+  return linear(textureSampleLevel(backTex,smooth_,clamp(uv,vec2f(0.001),vec2f(0.999)),lod).rgb);
+}
 fn fresnel(c:f32,ior:f32)->f32 {let x=(1.0-ior)/(1.0+ior);return x*x+(1.0-x*x)*pow(1.0-clamp(c,0.0,1.0),5.0);}
-// A frosted face's own colour, and how much of it there is.
-fn veil(kind:f32,hover:f32)->vec4f {
-  let dark=G.look.x>=DARK;let oled=G.look.x==OLED;
-  // In a dark theme clear glass is smoked, so what is behind it doesn't glare.
-  if(kind<=CLEAR){return select(vec4f(0.0),select(vec4f(0.008,0.012,0.021,0.78),vec4f(0.0,0.0,0.0,0.84),oled),dark);}
-  var v=select(vec4f(0.76,0.85,0.92,0.56),vec4f(0.020,0.029,0.048,0.74),dark);
-  if(kind==ACTIVE){v=select(vec4f(0.90,0.95,1.0,0.74),vec4f(0.05,0.085,0.17,0.72),dark);}
-  if(kind==FAINT){v.a=select(0.20,0.36,dark);}
-  if(kind==PANEL){v=select(vec4f(0.86,0.91,0.95,0.74),vec4f(0.012,0.017,0.027,0.80),dark);}
-  if(kind==RED){v=select(vec4f(0.86,0.24,0.26,0.42),vec4f(0.36,0.035,0.045,0.56),dark);}
-  if(oled){v=vec4f(v.rgb*0.3,min(v.a+0.16,0.94));}
-  if(hover>0.5){v=vec4f(mix(v.rgb,select(vec3f(1.0),vec3f(0.20,0.27,0.40),dark),0.45),min(v.a+0.10,0.9));
-    if(kind==RED){v=vec4f(0.72,0.05,0.06,0.78);}}
+// What light a face adds of its own, which is what tells it from a plain page behind it. An OLED
+// theme's faces add none, so over black they are black and only their edges catch the light.
+fn glow(kind:f32,hover:f32)->vec3f {
+  let dark=G.look.x>=DARK;let oled=G.look.x==OLED;var v=vec3f(0.0);
+  if(kind==FROST||kind==PANEL){v=vec3f(0.011,0.016,0.026);}
+  if(kind==FAINT){v=vec3f(0.004,0.006,0.010);}
+  if(oled){v=vec3f(0.0);}
+  if(kind==ACTIVE){v=select(vec3f(0.030,0.052,0.110),vec3f(0.032),oled);}
+  if(kind==RED){v=vec3f(0.14,0.012,0.016);}
+  if(!dark){v=select(vec3f(0.0),vec3f(0.10),kind==ACTIVE);}
+  if(hover>0.5){v+=select(vec3f(0.06),cool(vec3f(0.022,0.030,0.045)),dark);if(kind==RED){v=vec3f(0.40,0.03,0.035);}}
   return v;
+}
+// Stains what is behind: its hue is kept, and made stronger, while its brightness is held to where
+// print on the face can be read. Nothing is laid over it, so colour comes through and black stays black.
+fn stain(c:vec3f,kind:f32)->vec3f {
+  let light=dot(c,vec3f(0.2126,0.7152,0.0722));
+  if(G.look.x>=DARK){
+    let most=select(select(0.105,0.085,kind==PANEL),0.075,kind<=CLEAR||kind==ACTIVE);
+    let held=most*(1.0-exp(-light*1.15/most));
+    return max(vec3f(held)+(c-vec3f(light))*(held/max(light,1e-4))*1.45,vec3f(0.0));
+  }
+  if(kind<=CLEAR){return c;}
+  let least=select(select(0.40,0.44,kind==PANEL),0.58,kind==ACTIVE);
+  let held=least+(0.90-least)*pow(clamp(light,0.0,1.0),0.7);
+  return clamp(vec3f(held)+(c-vec3f(light))*min(1.9,0.55*held/max(light,0.02)),vec3f(0.0),vec3f(1.0));
 }
 struct Traced {color:vec3f,hit:bool};
 fn trace(dir:vec3f,pane:u32)->Traced {
   let ior=G.material.x;let tint=G.material.y;
-  var ro=G.eye.xyz;var rd=dir;var sum=vec3f(0.0);var left=vec3f(1.0);var spread=0.0;
+  var ro=G.eye.xyz;var rd=dir;var sum=vec3f(0.0);var left=vec3f(1.0);var spread=0.0;var through=-1.0;
   for(var layer=0;layer<4;layer++){
     let h=windowHit(ro,rd,pane);
     if(h.at.x>9e4){if(layer==0){return Traced(vec3f(0.0),false);}break;}
@@ -209,14 +296,20 @@ fn trace(dir:vec3f,pane:u32)->Traced {
     let face=printed(p,n,pane,h.piece);
     if(face.a<0.0){return Traced(sum+left*face.rgb,true);}
     let fr=fresnel(-dot(rd,n),ior);let edge=clamp(1.0-abs(n.z),0.0,1.0);
-    let edgeColor=select(vec3f(0.15,0.57,1.0),vec3f(0.98,0.18,0.22),red);
-    sum+=left*fr*beyond(p+n*0.003,reflect(rd,n),pane)*mix(vec3f(1.0),edgeColor,clamp(pow(edge,0.6)*0.65*tint,0.0,0.95));
+    // Seen straight on, an OLED face reflects nothing, or black would turn grey.
+    let shine=select(1.0,smoothstep(0.02,0.35,edge),G.look.x==OLED);
+    let edgeColor=select(cool(vec3f(0.15,0.57,1.0)),vec3f(0.98,0.18,0.22),red);
+    sum+=left*fr*shine*beyond(p+n*0.003,reflect(rd,n),pane)*mix(vec3f(1.0),edgeColor,clamp(pow(edge,0.6)*0.65*tint,0.0,0.95));
+    // A polished edge: bright where it faces a lamp, so the light slides along it as the window moves.
+    if(layer==0&&G.look.w>0.0&&edge>0.001){
+      let polished=smoothstep(0.0,0.12,edge)*G.look.w;
+      sum+=left*polished*lamps(reflect(rd,n))*select(vec3f(1.05),vec3f(1.10,0.50,0.50),red);left*=1.0-0.55*polished;
+    }
     left*=1.0-fr;
     sum+=left*ink(face)*face.a;left*=1.0-face.a;
     if(max(left.r,max(left.g,left.b))<0.0005){return Traced(sum,true);}
     {
-      let v=veil(kind,pieces[h.piece].look.z);
-      sum+=left*v.rgb*v.a;left*=1.0-v.a;
+      sum+=left*glow(kind,pieces[h.piece].look.z);through=max(through,kind);
       if(red){left*=vec3f(1.0,0.45,0.48);}
     }
     rd=normalize(refract(rd,n,1.0/ior));ro=p+rd*0.00055;
@@ -225,7 +318,7 @@ fn trace(dir:vec3f,pane:u32)->Traced {
       let ex=pieceHit(ro,rd,pane,h.piece);
       if(ex.x>9e4){break;}
       let e=ro+rd*ex.x;
-      left*=exp(-vec3f(0.70,0.19,0.035)*tint*(ex.x+1.35*(edge+clamp(1.0-abs(ex.w),0.0,1.0))));
+      left*=exp(-cool(vec3f(0.70,0.19,0.035))*tint*(ex.x+1.35*(edge+clamp(1.0-abs(ex.w),0.0,1.0))));
       if(ex.w< -0.9999&&within(e.xy,h.piece)< -pieces[h.piece].look.x){
         // The print on the front, seen from inside the glass.
         if(kind==PLATE){return Traced(sum+left*G.backing.rgb,true);}
@@ -234,17 +327,17 @@ fn trace(dir:vec3f,pane:u32)->Traced {
       let out=refract(rd,-ex.yzw,ior);
       if(dot(out,out)>1e-5){
         let back=fresnel(dot(rd,ex.yzw),ior);
-        sum+=left*back*beyond(e+ex.yzw*0.003,reflect(rd,-ex.yzw),pane);left*=1.0-back;
+        sum+=left*back*select(1.0,smoothstep(0.02,0.35,1.0-abs(ex.w)),G.look.x==OLED)*beyond(e+ex.yzw*0.003,reflect(rd,-ex.yzw),pane);left*=1.0-back;
         rd=normalize(out);ro=e+rd*0.00065;
         if(kind>=FROST&&abs(ex.w)>0.85&&rd.z*ex.w>0.0){spread=max(spread,select(0.085,0.16,kind==PANEL));}
         escaped=true;break;
       }
       rd=normalize(reflect(rd,-ex.yzw));ro=e+rd*0.00065;
     }
-    if(!escaped){return Traced(sum+left*softLight(rd)*vec3f(0.57,0.78,0.95),true);}
+    if(!escaped){return Traced(sum+left*softLight(rd)*cool(vec3f(0.57,0.78,0.95)),true);}
   }
-  if(spread>0.0){return Traced(sum+left*beyondFrost(ro,rd,pane,spread),true);}
-  return Traced(sum+left*beyondClear(ro,rd,dir,pane),true);
+  if(spread>0.0){return Traced(sum+left*stain(beyondFrost(ro,rd,pane,spread),through),true);}
+  return Traced(sum+left*stain(beyondClear(ro,rd,dir,pane),through),true);
 }
 // Whether one ray will do: flat glass, or opaque print, clear of any edge the pixel could show.
 fn plain(rd:vec3f,pane:u32)->bool {

@@ -17,14 +17,14 @@ every window's pixels, so only it can refract them.
 The look was settled in a browser mock-up drawn with WebGPU, over several rounds with the user. This plan
 builds that look. In projects/be3/plans/glass/, all of it deleted when this plan is done:
 
-- `look.jpg`: what the desktop looks like. Top: dark, and light with a popover open. Bottom: from the side, as
-  Space will see it, and close-ups with the glass made 24 points thick. Look at it first.
-- `look-app.jpg`: what be3 looks like without a wallpaper. Top: three phones, with a chat, a page with its menu
-  open and the sheet of open tabs. Bottom: the app window.
+- `look.jpg`: what the desktop looks like. Top: dark and light, with a popover open. Middle: from the side, as
+  Space will see it, and dark OLED. Bottom: close-ups of the edges. Look at it first.
+- `look-app.jpg`: what be3 looks like without a wallpaper. Top: four phones, with a chat, a page with its menu
+  open, the sheet of open tabs, and pictures under a menu in dark OLED. Bottom: the app window.
 - `glass.wgsl`: the shader, ready to port. `trace` follows a ray through a window's pieces, `windowHit` and
-  `pieceHit` meet them, `beneath`, `beyondClear` and `beyondFrost` read what is behind, `veil` holds
-  every material's tint, `plain` picks the pixels one ray is enough for, and `plateVertex` with
-  `plateFragment` draws the flat of plates.
+  `pieceHit` meet them, `beneath`, `beyondClear` and `beyondFrost` read what is behind, `stain` and `glow` hold
+  every material's colouring, `lamps` is the light on polished edges, `plain` picks the pixels one ray is enough
+  for, and `plateVertex` with `plateFragment` draws the flat of plates.
 - `glass.js`: what drives it. `render` turns windows in points into slabs, and `look` draws one eye's
   picture: the copy and its smaller levels, the scissors, what is drawn again and the picture kept of
   unchanged windows.
@@ -41,10 +41,9 @@ materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT
 `RED` Danger. Where it differs from this plan, follow the plan:
 
 - It chooses looks by kind and theme in the shader. Here a pane carries its look and the theme holds the
-  values: tints from `veil`, frost from `trace`'s `spread`, the edge colour from `edgeColor`. `veil` has
-  no value for `PLATE`, whose colour is its content's background: a tint of the theme's `Background`
-  at full cover.
-- It reads the wallpaper as a texture of its own (`wall`, `wallAt`, `beneath`'s `bare`), since it
+  values: the stain from `stain`, the glow from `glow`, frost from `trace`'s `spread`, the edge colour from
+  `edgeColor`, the absorption from `trace`'s `exp`, and the grey an OLED theme has for each from `cool`.
+- It reads the wallpaper as a texture of its own (`wall`, `wallAt`, `beneath`'s `bare`, `lamps`' `around`), since it
   knows there is one. Here what is behind is only what was drawn so far. A ray that leaves that
   picture takes its nearest edge on a desktop, and in Space the light Space gives.
 - It prints content in the ray tracer (`printed`, `printAt`). Here the surface is a quad drawn
@@ -56,7 +55,12 @@ materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT
 ## Rules
 
 - **Two looks, no third.** Glass, or solid. A flat imitation (tint, blur and drawn side walls) was
-  tried and set aside as not good enough.
+  tried and set aside as not good enough. So were windows of paper, card, brushed and smooth metal and glazed
+  ceramic: glass was the clear choice, and what was worth keeping of the metal, light on its polished edges, is
+  part of the glass.
+- **Glass casts no shadows.** Shadows between windows were tried and did not add enough. Edges tell layers apart.
+- **Glass takes the colour of what is behind it.** Nothing is laid over what shows through; only its brightness is held to
+  where text can be read, so a picture scrolling under a bar shows its colours, and black stays black.
 - **Two designs of the chrome, no third.** A window on the desktop, a Space panel and the ordinary app window are
   one design, the dock's tiled one, from the same faces. The phone's is the other, the stacked one.
   Nothing is laid out differently to show glass off.
@@ -79,16 +83,27 @@ materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT
 rest of a title bar or bar), `Chrome` (tabs and bar parts), `Active` (the selected or focused one), `Faint` (a hidden
 window's chip), `Panel` (menus and popovers) and `Danger` (close). Each theme gives each material:
 
-- a tint: a colour and how much of it covers what is behind, blended as linear light. Full cover is a
-  plate, which nothing shows through;
+- a stain: how bright what is behind may show in a dark theme, or how dark in a light one, so that text on it can be read.
+  Its hue is kept and made a little stronger. In dark themes at most 0.105 of white as linear light, 0.085 for `Panel`,
+  and 0.075 for `Clear` and `Active`; in light ones at least 0.40, 0.44 for `Panel` and 0.58 for `Active`, and
+  `Clear` is not stained. A plate has an opaque colour in its place, its content's background (the theme's
+  `Background`), which nothing shows through;
+- a glow: a little light its face adds, which tells it from a plain page behind it, and more of it while hovered. In an
+  OLED theme only `Active`, `Danger` and what is hovered have one, so over black a pane is black;
 - a frost amount, 0 for clear: 0.085 for tabs and bar parts, 0.16 for `Panel`;
-- an edge colour, which the light in its bevels takes: blue, red for `Danger`;
-- how strongly glass absorbs light along its way through it: 1.34, but 0.4 in a light theme over a plain
-  colour, where the full strength outlines every piece in dark blue. The light theme's materials hold
-  both, and the window's offer says whether there is a picture behind;
+- an edge colour, which what its bevels reflect takes: blue, red for `Danger`, grey in an OLED theme;
+- an absorption: how much of each colour glass takes from light along its way through it, (0.70, 0.19, 0.035) times a
+  strength, or in an OLED theme the grey of the same brightness, so its glass has no blue. The strength is 1.34, but
+  0.4 in a light theme over a plain colour, where the full strength outlines every piece in dark blue. The light
+  theme's materials hold both, and the window's offer says whether there is a picture behind;
+- whether its flat face reflects, which only an OLED theme's does not: it would turn black grey. Its edges still do;
 - a solid `ColorRole` with an optional border, for when it is not glass.
 
-A theme may give no glass at all: E-paper gives none.
+These but the last, the solid one, are a pane's *look*. A theme may give no glass at all: E-paper gives none.
+
+A field, tile or button lying on a `Panel` is filled with `ColorRole::OnPanel`, which is see-through so the colour behind
+the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the ordinary control
+colour in E-paper. It is the same with glass on or off.
 
 `Pane material=…` is the styled component: a radius, a border and children as `Frame` has, and
 hovered and pressed looks from the theme. `Frame` stays the plain fill. The dock's faces
@@ -111,17 +126,17 @@ In points, in every theme and with glass on or off:
   whose every tab can close has a `Chrome` one there instead, as it has Close pane today.
 - A side bar (`DockSideBar`) is the same row turned: grip, tabs, `Clear`, More, down the panel's side, as wide as today,
   its shown tab reaching sideways into the body. A bare pane has no row, and is a plate.
-- Panels are parted by a 5 seam with no pane in it, so what is behind the window shows, bare,
+- Panels are parted by a 3 seam with no pane in it, so what is behind the window shows, bare,
   between two pieces of glass. In a window without glass it is filled with `Border`, or `Background` in the
   E-paper theme (the base primitive's `Behind`, below). The seam is what a splitter drags, with 3 more taken either side.
-- Pieces in a row stand 1.5 apart. The window's outer corners have radius 9, a shown tab's top 7,
-  another tab's top 4, and corners between pieces 2 or 3.
+- Pieces in a row stand 0.5 apart. The window's outer corners have radius 9, a shown tab's top 4, and every
+  other corner 1; the desktop's bars have outer corners of 10. Wider gaps and rounder corners looked loose.
 - The focused window's shown tab has a 2 high accent line at its top and an accent icon. Focus changes no
   glass.
 - The desktop's three bars (projects/be3/guides/desktop/shell.md, The bars) stay three movable dock bars. The
   band they share is 38 high and 8 from the display's edges, and reads as one slab: `Chrome` tiles (the focused
   window's chip and an open popup's button `Active`, a hidden window's `Faint`) with `Clear` between.
-- A popover is one `Panel` of radius 12, and controls in it are ordinary solid ones.
+- A popover is one `Panel` of radius 12.
 
 **The app window is this same window.** It is the dock's home window, which the faces already tell from a
 floating one by their handles' `floating`: the system around it moves, resizes and closes it, so it
@@ -135,7 +150,7 @@ The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass
 whole window. Its bars float over it, and it scrolls under them, clear of them at rest:
 
 - The stacked bar is 46 high, 8 from the window's sides and from the safe area's top, with round ends. It is one
-  slab of `Chrome` cut 1.5 apart into Back (50 wide), the icon and name (what is left), the
+  slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), the
   tab's pinned actions with More (44 each, one piece), and the count of open tabs (50). A button whose menu or
   sheet is open, and a chosen tool, is `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
@@ -164,7 +179,7 @@ still told as `covers`, which `keep_clear` keeps a canvas's fitted content out o
 
 ### The base primitive (beui-view, beui-core)
 
-The base `Frame` takes one more prop, `glass`: concrete values of a tint, a frost and an edge colour. It
+The base `Frame` takes one more prop, `glass`: the concrete values of a look. It
 is no new base node (projects/be3/decisions/beui_base_layer_kept_small.md). A `Frame` with it either
 
 - reports its rect, corner radii and look to its window's output and paints no fill or outline, or
@@ -199,8 +214,8 @@ root fills under the window's glass as it fills a `backdrop` under a view's chil
 - `ScreenRequest.glass`: whether the host draws glass under this view. The root says so for
   windows, anchored views, the shell's own view and a joined dock's bars (`ChildContent::DockTab` of a bar), on hosts that
   can draw it. It never does for a child placed in another editor's content, which may be zoomed, turned or shown as a picture.
-- `FrameReport.glass`: the view's panes, bottom first, each a rect, four corner radii, a tint (a
-  colour with alpha), a frost amount, an edge colour and its strength, and `above`: how many of the view's
+- `FrameReport.glass`: the view's panes, bottom first, each a rect, four corner radii, a look (Materials and `Pane`,
+  above), and `above`: how many of the view's
   `ChildPlacements.children`, from the first, the pane lies over, whichever layer each asks for and whether or not it is
   shown. 0 is a plate, under them all; a stacked bar lies over the page. It names nothing of beui's, and any framework can fill it.
 - `ChildPlacement.insets`: how much of the child its placer covers at each edge. `ScreenRequest.insets` is that, as
@@ -250,12 +265,15 @@ in the list it keeps the single pass and the direct draw of today, so Off costs 
 
 Slabs, eyes, and the picture behind them, in; pixels out. It knows wgpu and be-lib-geometry, and
 nothing of windows, layers, themes or apps. A slab is a pose in 3D, a size and its panes. Thickness,
-bevel, refractive index and the distances between slabs are its constants, not a theme's or an
-app's, so all glass is one glass. The compositor turns glass layers into slabs facing the screen, spaced
-as `faceOf` in the mock-up spaces them: closer together the more there are, so none reaches the
-plane the lowest picture is on. Glass over its own view's children (`above` more than 0) and an anchored
-view's glass lie close instead: a bar's back (a joined tool bar's too) half a thickness over what it covers, and the anchored view's
-two and a half. A bar on a page looks wrong floating high above it. Space gives slabs as its panels hang.
+bevel, refractive index, the edge light and the distances between slabs are its constants, not a theme's or an
+app's, so all glass is one glass.
+
+The compositor turns glass layers into slabs facing the screen, spaced as `faceOf` in the mock-up spaces them: each lies
+right on the one under it, a hair apart so that no two faces meet. Only the lowest floats, clear of the wallpaper. Slabs
+spread evenly in depth looked far apart, and bent what is behind them too much. Glass over its own view's children
+(`above` more than 0) lies close to them: a bar's back (a joined tool bar's too) half a thickness over what it covers,
+since a bar on a page looks wrong floating high above it. An anchored view's glass lies right on the slab under it, or two and a
+half thicknesses over a page. Space gives slabs as its panels hang.
 
 It must also run in a wasm guest on be3:gpu, since Space will be one.
 
@@ -263,16 +281,17 @@ What the mock-up settled:
 
 | | |
 |---|---|
-| Slab | 10 points thick; refractive index 1.52; bevel 16% of half the thickness |
-| Eye | over the display's middle, seeing the display at 1.2 times its height away |
+| Slab | 10 points thick; refractive index 1.52; bevels 1.5 points wide, or half of a piece's smaller half if that is less |
+| Eye | over the display's middle, seeing the display at 1.2 times its height away. With the wallpaper 6.15 away, the lowest slab's face is at 5.5 |
 | Rays | intersect flat faces exactly; march only bevels and rounded corners |
 | Front face | sized for its depth so it shows exactly on the layer's own rect, so content is one texel a pixel and presses need no mapping |
 | Plates | draw their flat inside as a plain quad, not through the ray tracer, which is most of the area |
-| Edge colour | light is absorbed along its way through (`exp(-(0.70, 0.19, 0.035) · strength · length)`, longer at bevels), which makes the blue |
+| Edge colour | light is absorbed along its way through (`exp(-absorption · length)`, longer at bevels), which makes the blue |
+| Edge light | at 27%. A bevel mirrors two lamps up in front of it, the right one at 0.6 of the left's strength, and a little of the light around, as polished metal does (`lamps`). The light slides along the edges as a window or the eye moves. It is on bevels alone, never on a flat face. What is around is read near the pixel, at the smallest level the reach covers, or is the plain colour |
 | Reflected light | `softLight`'s, whose `env` is the picture behind, or over a plain colour that colour, so a bar takes no tint from another panel |
-| Frost | 12 blurred taps, spread 0.085 of the distance behind the glass, 0.16 for panels. Glass that lies close adds 0.75 to that distance (with the eye 6.15 from the lowest picture), or the page's words show through a bar |
+| Frost | 12 rays scattered within a radius of the frost amount · (1 + 0.35 · the distance behind the glass), or · (0.75 + the distance) for glass that lies close, or the page's words show through a bar. Each finds for itself which slab under it it meets, whose edge is soft within 0.35 of the radius, and reads the blurred copy there. Choosing one slab for all 12 left the edges of windows sharp behind frost. Where no edge is within reach, which is most of the area, `meets` finds the one slab and the rays are 12 plain taps |
 | Samples | one ray where `plain` says so; at bevels and edges 8, or 4 from 1.5 pixels a point |
-| Clear glass in a dark theme | tinted dark too (about 78% cover), or bright wallpapers glare through |
+| Clear glass in a dark theme | stained too, or bright wallpapers glare through |
 | Copies and blurs | limited to the damaged area; moving a window redraws only it and the glass that can see it |
 
 ### Wallpaper
@@ -311,7 +330,10 @@ setting says.
   picture of the lowest unchanged ones, and copy, blur and draw only inside the damage.
 - Waiting for the GPU to finish before starting the next frame made drags stutter although each frame
   took under 5 ms. Pace by the display.
-- A reflection over content turned OLED black grey, so content has none.
+- A reflection over content turned OLED black grey, so content has none, nor has any flat face there.
+- A film of colour laid over what is behind made frost look like paint: pictures under it lost their colours. A stain
+  replaced it.
+- `smoothstep` with its bounds the wrong way round is undefined in WGSL. Write `1.0 - smoothstep(low, high, x)`.
 - A bar's label mirrored in its own edges looked like a ghost of the text over a plain colour. Drawing the
   surface over the slab, as this plan does, leaves it out.
 - The app window was first drawn as bars floating over full-height panels. It was a third design to maintain, and was
@@ -348,12 +370,14 @@ setting says.
    be-lib-layers, be-host (`changed_area`), and every match on `Surface`.
 5. **The glass, and the setting.** be-lib-glass, the compositor drawing with it, and the `glass`
    setting with its row in the settings editor. A painting of the window lists each pane as its data
-   (rect, radii, tint, frost), so host tests stay exact. Done when: be-lib-glass's tests
+   (rect, radii, look), so host tests stay exact. Done when: be-lib-glass's tests
    draw a few scenes through lavapipe and compare them with kept images within a tolerance (one pane
-   at two places on the screen, frost, glass over glass, a bar lying close over a page's text in a light and a dark theme, content clipped at the bevel, exact
+   at two places on the screen with the edge light moved between them, frost with a window's edge behind it, glass over glass,
+   an OLED theme's panes over black, black but for their edges, a bar lying close over a page's text in a light and a dark theme, content clipped at the bevel, exact
    content colours, a child's content clipped as its placer's is); a host test shows that a change under a pane redraws the
    pane and no more than its reach; and the setting turns glass off with no layout. A
-   decision file records that the host blurs and refracts for glass, and
+   decision file records that the host blurs and refracts for glass, and what was rejected (Rules, above: the flat
+   imitation, the other materials, shadows), and
    projects/be3/plans/host_as_platform_adapter.md's "Nothing in the host blurs" goes. Record here, from
    lavapipe, the cost of a frame with a window moving against the same frame with glass off.
    Depends on: steps 1, 3 and 4. Crates: be-lib-glass, be-host, be-wasm-root-api,
