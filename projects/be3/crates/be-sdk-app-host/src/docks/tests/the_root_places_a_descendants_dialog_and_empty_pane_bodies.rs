@@ -25,13 +25,13 @@ fn the_root_places_a_descendants_dialog_and_empty_pane_bodies() {
 
     for (tab, what) in [(6, "the dialog's body"), (7, "the empty pane's body")] {
         assert_eq!(
-            docks.resolve(ROOT, &path(&[OUTER_CHILD, INNER_CHILD], tab)),
+            docks.resolve(ROOT, ViewId::MAIN, &path(&[OUTER_CHILD, INNER_CHILD], tab)),
             Some((INNER_BLOCK, tab)),
             "{what} is no tab of the layout but is placed"
         );
     }
     assert_eq!(
-        docks.resolve(ROOT, &path(&[OUTER_CHILD, INNER_CHILD], 8)),
+        docks.resolve(ROOT, ViewId::MAIN, &path(&[OUTER_CHILD, INNER_CHILD], 8)),
         None
     );
     let delivered = docks

@@ -360,7 +360,12 @@ impl Docks {
         self.docked(instance) && self.declared.contains_key(&instance)
     }
 
-    pub fn resolve(&self, placer: EditorInstanceId, path: &DockTabPath) -> Option<(Uuid, u64)> {
+    pub fn resolve(
+        &self,
+        placer: EditorInstanceId,
+        view: ViewId,
+        path: &DockTabPath,
+    ) -> Option<(Uuid, u64)> {
         if path.via.is_empty() || self.docked(placer) {
             return None;
         }
@@ -372,10 +377,14 @@ impl Docks {
             block = Some(record.block);
         }
         let own = DockTabPath::own(path.tab);
-        let shown = self
-            .hosted
-            .get(&owner)
-            .is_some_and(|hosted| hosted.visible.contains(&own))
+        // What the outermost instance places in a tab of its own shows as the dock hosting that
+        // tab says, in the same frame, rather than once its app has said so of the child.
+        let outermost = self.outermost.as_ref();
+        let visible = match outermost.filter(|held| held.instance == placer) {
+            Some(outermost) => outermost.visible.contains(&DockTabPath::own(view.0)),
+            None => (self.hosted.get(&owner)).is_some_and(|hosted| hosted.visible.contains(&own)),
+        };
+        let shown = visible
             || self
                 .declared
                 .get(&owner)
