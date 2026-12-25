@@ -9,14 +9,8 @@ use std::sync::Arc;
 const TEXT: &str = "first line here\nsecond line here\nthird line here";
 const NEAR: f32 = 0.5;
 
-fn at(harness: &Harness, state: &TextAreaState, byte: usize) -> Pos2 {
-    let canvas = harness.rect(state.canvas().get());
-    let rect = state
-        .layout()
-        .get_untracked()
-        .caret_rect(byte)
-        .expect("the byte was laid out")
-        .translate(canvas.min.to_vec2());
+fn at(harness: &mut Harness, state: &TextAreaState, byte: usize) -> Pos2 {
+    let rect = text_caret(harness, *state, byte);
     pos2(rect.min.x + 0.25, rect.center().y)
 }
 
@@ -70,7 +64,7 @@ fn assert_near(painted: Pos2, expected: Pos2, what: &str) {
     );
 }
 
-fn assert_caret(harness: &Harness, state: &TextAreaState, byte: usize, what: &str) {
+fn assert_caret(harness: &mut Harness, state: &TextAreaState, byte: usize, what: &str) {
     assert_eq!(state.caret_indices(), vec![byte], "{what}");
     assert_eq!(state.selection_ranges(), vec![byte..byte], "{what}");
     let carets = painted_carets(harness);
@@ -87,7 +81,7 @@ fn assert_caret(harness: &Harness, state: &TextAreaState, byte: usize, what: &st
     assert_eq!(painted_selection(harness), Vec::new(), "{what}");
 }
 
-fn assert_selection(harness: &Harness, state: &TextAreaState, range: Range<usize>, what: &str) {
+fn assert_selection(harness: &mut Harness, state: &TextAreaState, range: Range<usize>, what: &str) {
     assert_eq!(state.selection_ranges(), vec![range.clone()], "{what}");
     let marks = painted_selection(harness);
     let (Some(first), Some(last)) = (marks.first(), marks.last()) else {
@@ -118,29 +112,35 @@ fn clicking_and_dragging_in_a_text_area_moves_the_caret_and_selects() {
     let second = TEXT.find("second").expect("the text has a second line");
     let third = TEXT.find("third").expect("the text has a third line");
 
-    harness.click(at(&harness, &state, second + 3));
-    assert_caret(&harness, &state, second + 3, "the first click");
+    let pressed = at(&mut harness, &state, second + 3);
+    harness.click(pressed);
+    assert_caret(&mut harness, &state, second + 3, "the first click");
 
-    harness.click(at(&harness, &state, second + 9));
-    assert_caret(&harness, &state, second + 9, "a click on the same line");
+    let pressed = at(&mut harness, &state, second + 9);
+    harness.click(pressed);
+    assert_caret(&mut harness, &state, second + 9, "a click on the same line");
 
-    harness.click(at(&harness, &state, third + 4));
-    assert_caret(&harness, &state, third + 4, "a click on another line");
+    let pressed = at(&mut harness, &state, third + 4);
+    harness.click(pressed);
+    assert_caret(&mut harness, &state, third + 4, "a click on another line");
 
-    harness.drag(at(&harness, &state, 1), at(&harness, &state, 8));
-    assert_selection(&harness, &state, 1..8, "a drag within a line");
+    let (from, to) = (at(&mut harness, &state, 1), at(&mut harness, &state, 8));
+    harness.drag(from, to);
+    assert_selection(&mut harness, &state, 1..8, "a drag within a line");
 
-    harness.drag(
-        at(&harness, &state, second + 2),
-        at(&harness, &state, third + 5),
+    let (from, to) = (
+        at(&mut harness, &state, second + 2),
+        at(&mut harness, &state, third + 5),
     );
+    harness.drag(from, to);
     assert_selection(
-        &harness,
+        &mut harness,
         &state,
         second + 2..third + 5,
         "a drag across lines",
     );
 
-    harness.click(at(&harness, &state, 5));
-    assert_caret(&harness, &state, 5, "a click after a drag");
+    let pressed = at(&mut harness, &state, 5);
+    harness.click(pressed);
+    assert_caret(&mut harness, &state, 5, "a click after a drag");
 }

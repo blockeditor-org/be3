@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::{TextAreaApi, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -46,10 +46,7 @@ fn a_long_press_in_a_text_area_selects_the_word_and_its_toolbar_steps_aside_whil
         "with the selection's actions on it"
     );
 
-    let handles = harness
-        .document()
-        .api::<TextAreaApi>(surface)
-        .handles(harness.document());
+    let handles = text_handles(&mut harness, surface);
     let [_, end] = handles[..] else {
         panic!("a word selected by touch shows two handles, not {handles:?}");
     };

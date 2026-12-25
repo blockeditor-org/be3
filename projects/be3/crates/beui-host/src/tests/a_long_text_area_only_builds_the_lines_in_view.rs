@@ -62,14 +62,8 @@ fn a_long_text_area_only_builds_the_lines_in_view() {
         harness.frame(Vec::new());
     }
     let visible = harness.rect(area.get());
-    let canvas = harness.rect(state.canvas().get());
     let caret = *state.caret_indices().first().expect("the area has a caret");
-    let rect = state
-        .layout()
-        .get_untracked()
-        .caret_rect(caret)
-        .expect("the caret was laid out")
-        .translate(canvas.min.to_vec2());
+    let rect = text_caret(&mut harness, state, caret);
     assert_eq!(caret, state.bytes().len());
     assert!(
         visible.contains_rect(rect),

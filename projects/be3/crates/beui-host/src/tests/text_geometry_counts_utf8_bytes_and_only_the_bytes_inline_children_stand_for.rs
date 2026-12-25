@@ -5,13 +5,28 @@ use crate::primitives::{Gap, Icon, Span};
 use crate::reactive::*;
 use crate::{Color32, FontId, TextGlyph};
 
-fn laid_out(document: Document, text: NodeRef) -> TextGeometry {
+struct Laid {
+    harness: Harness,
+    text: NodeId,
+}
+
+impl Laid {
+    fn read<R>(&mut self, read: impl FnOnce(&TextGeometry) -> R) -> R {
+        let text = self.text;
+        crate::native::with_reactive_scope(self.harness.document_mut(), || {
+            measure_text(text)
+                .with_untracked(|laid| read(laid.as_ref().expect("a laid-out text is measured")))
+        })
+    }
+}
+
+fn laid_out(document: Document, text: NodeRef) -> Laid {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| {
-        measure_text(text.get()).get_untracked()
-    })
-    .expect("a laid-out text is measured")
+    Laid {
+        harness,
+        text: text.get(),
+    }
 }
 
 fn bytes(geometry: &TextGeometry) -> std::ops::Range<usize> {
@@ -31,7 +46,7 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
     let font = FontId::proportional(14.0);
 
     let text = NodeRef::new();
-    let wide = laid_out(
+    let mut wide = laid_out(
         build_node(move || {
             view! {
                 <List spacing=0.0>
@@ -42,21 +57,25 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     assert_eq!(
-        bytes(&wide),
+        wide.read(bytes),
         0..7,
         "offsets are UTF-8 bytes: a, \u{e9} (2), \u{20ac} (3), b"
     );
-    let after_e = wide.caret_rect(3, 1.0).expect("a byte index has a caret");
-    let after_euro = wide.caret_rect(6, 1.0).expect("a byte index has a caret");
+    let after_e = wide
+        .read(|laid| laid.caret_rect(3, 1.0))
+        .expect("a byte index has a caret");
+    let after_euro = wide
+        .read(|laid| laid.caret_rect(6, 1.0))
+        .expect("a byte index has a caret");
     assert!(after_e.min.x < after_euro.min.x);
     assert_eq!(
-        wide.index_at(after_euro.center()),
+        wide.read(|laid| laid.index_at(after_euro.center())),
         Some(6),
         "the index under a caret is its byte offset"
     );
 
     let text = NodeRef::new();
-    let gapped = laid_out(
+    let mut gapped = laid_out(
         build_node(move || {
             view! {
                 <List spacing=0.0>
@@ -71,10 +90,10 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         }),
         text,
     );
-    assert_eq!(bytes(&gapped), 0..4, "a Gap and an Icon hold no bytes");
+    assert_eq!(gapped.read(bytes), 0..4, "a Gap and an Icon hold no bytes");
 
     let text = NodeRef::new();
-    let item = laid_out(
+    let mut item = laid_out(
         build_node(move || {
             view! {
                 <List spacing=0.0>
@@ -91,13 +110,13 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     assert_eq!(
-        bytes(&item),
+        item.read(bytes),
         0..7,
         "an inline TextItem with no text stands for U+FFFC, three bytes"
     );
 
     let text = NodeRef::new();
-    let described = laid_out(
+    let mut described = laid_out(
         build_node(move || {
             let stands = Some(std::rc::Rc::<str>::from("- "));
             view! {
@@ -114,13 +133,13 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     assert_eq!(
-        bytes(&described),
+        described.read(bytes),
         0..4,
         "an inline TextItem given text stands for that text's bytes"
     );
 
     let text = NodeRef::new();
-    let anchored = laid_out(
+    let mut anchored = laid_out(
         build_node(move || {
             view! {
                 <List spacing=0.0>
@@ -136,13 +155,13 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     assert_eq!(
-        bytes(&anchored),
+        anchored.read(bytes),
         0..4,
         "a TextItem placed at an index holds no bytes"
     );
 
     let text = NodeRef::new();
-    let plain = laid_out(
+    let mut plain = laid_out(
         build_node(move || {
             view! {
                 <List spacing=0.0>
@@ -155,7 +174,7 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     let text = NodeRef::new();
-    let marked = laid_out(
+    let mut marked = laid_out(
         build_node(move || {
             let glyphs = vec![
                 TextGlyph::new(1..2, "\u{b7}", font, Color32::WHITE),
@@ -172,13 +191,13 @@ fn text_geometry_counts_utf8_bytes_and_only_the_bytes_inline_children_stand_for(
         text,
     );
     assert_eq!(
-        bytes(&marked),
-        bytes(&plain),
+        marked.read(bytes),
+        plain.read(bytes),
         "a glyph counts as the bytes it is drawn over"
     );
     assert_eq!(
-        carets(&marked, 5),
-        carets(&plain, 5),
+        marked.read(|laid| carets(laid, 5)),
+        plain.read(|laid| carets(laid, 5)),
         "a glyph takes no room: every caret sits where it would without it"
     );
 }

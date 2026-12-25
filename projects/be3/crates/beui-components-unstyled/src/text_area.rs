@@ -1932,21 +1932,6 @@ fn Editing(field: Field) -> NodeId {
     }
 }
 
-fn area_hit(tree: &impl Inspect, cx: &Context, pos: Pos2) -> Option<usize> {
-    let held = cx.held.value();
-    let rows = held.rows.borrow();
-    let placed: Vec<(Rect, &RowEntry)> = rows
-        .values()
-        .filter_map(|entry| Some((tree.node_rect(entry.row.try_get()?)?, entry)))
-        .collect();
-    let (_, entry) = placed
-        .iter()
-        .find(|(rect, _)| pos.y < rect.max.y)
-        .or(placed.last())?;
-    let display = entry.text()?.index_at(pos)?;
-    Some(entry.row().to_source(display))
-}
-
 #[component]
 fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
     let built = view! {
@@ -1984,9 +1969,8 @@ impl TextAreaApi {
         self.0.shown.get_untracked()
     }
 
-    pub fn index_at(&self, tree: &impl Inspect, pos: Pos2) -> usize {
-        let cx = self.0.cx;
-        area_hit(tree, &cx, pos).unwrap_or(0)
+    pub fn index_at(&self, pos: Pos2) -> usize {
+        self.0.cx.hit(pos).unwrap_or(0)
     }
 
     pub fn remote_cursors(&self) -> Vec<RemoteTextCursor> {
@@ -1997,26 +1981,14 @@ impl TextAreaApi {
         self.0.cx.state
     }
 
-    pub fn handles(&self, tree: &impl Inspect) -> Vec<Pos2> {
+    /// Where the handles in view are, each at the middle of what a finger takes.
+    pub fn handles(&self) -> Vec<Pos2> {
         let cx = self.0.cx;
-        let held = cx.held.value();
-        let rows = held.rows.borrow();
-        cx.handles()
+        cx.shown_handles()
             .into_iter()
             .filter_map(|(handle, byte)| {
-                let line = line_of(&cx.starts.get_untracked(), byte);
-                let entry = rows.get(&line)?;
-                let caret = entry
-                    .text()?
-                    .caret_rect(entry.row().to_display(byte), cx.caret_width())?;
-                let viewport = cx.viewport.try_get().and_then(|node| tree.node_rect(node));
-                let shown = viewport.is_none_or(|viewport| match cx.single_line {
-                    true => (viewport.min.x - HANDLE_SLACK..=viewport.max.x + HANDLE_SLACK)
-                        .contains(&caret.min.x),
-                    false => caret.max.y > viewport.min.y && caret.min.y < viewport.max.y,
-                });
-                let center = handle_center(caret, handle, cx.scale());
-                shown.then_some(Pos2::new(center.x, center.y))
+                let center = handle_center(cx.caret_rect_at(byte)?, handle, cx.scale());
+                Some(Pos2::new(center.x, center.y))
             })
             .collect()
     }

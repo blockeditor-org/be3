@@ -21,10 +21,11 @@ fn tapping_the_caret_handle_shows_a_toolbar_that_asks_the_host_to_paste() {
     harness.touch(TouchPhase::End, start);
     harness.frame(Vec::new());
 
-    let handles = harness
+    let area = harness
         .document()
         .api::<unstyled::TextInputApi>(input)
-        .handles(harness.document());
+        .area();
+    let handles = text_handles(&mut harness, area);
     let [handle] = handles[..] else {
         panic!("a caret placed by touch shows one handle, not {handles:?}");
     };

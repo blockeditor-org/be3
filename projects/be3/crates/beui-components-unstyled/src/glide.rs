@@ -59,7 +59,8 @@ impl GlideMotion {
 struct Motion {
     motion: Cell<GlideMotion>,
     armed: Cell<bool>,
-    from: Cell<Option<Pos2>>,
+    /// How far from where it rests the point it sets out from was, once that was read.
+    begun: Cell<Option<Vec2>>,
     placed: Cell<Option<Pos2>>,
 }
 
@@ -71,6 +72,8 @@ pub struct GlideApi {
     shown: Signal<Vec2>,
     frames: Animation,
     held: Signal<Option<GlideHold>>,
+    /// The point of the window it sets out from, until the layout that took it there is done.
+    starting: Signal<Option<Pos2>>,
     node: NodeRef,
 }
 
@@ -102,6 +105,7 @@ impl GlideApi {
     /// home.
     pub fn hold(self, hold: Option<GlideHold>) {
         let released = self.held.get_untracked().is_some() && hold.is_none();
+        self.starting.set(None);
         self.held.set(hold);
         if released && self.displacement() != Vec2::ZERO {
             self.start();
@@ -134,6 +138,7 @@ pub fn Glide(
     let stored = store(Motion::default());
     let shown = create_signal(Vec2::ZERO);
     let held = create_signal(None::<GlideHold>);
+    let starting = create_signal(None::<Pos2>);
     let node = NodeRef::new();
     let frames = create_animation(
         move |frame| {
@@ -161,6 +166,7 @@ pub fn Glide(
         shown,
         frames,
         held,
+        starting,
         node,
     };
     api.fill(glide);
@@ -176,22 +182,15 @@ pub fn Glide(
         };
         let state = stored.value();
         let was = state.placed.replace(Some(placed));
-        let from = state.from.take();
-        if held.with_untracked(Option::is_some) {
+        let elsewhere =
+            held.with_untracked(Option::is_some) || starting.with_untracked(Option::is_some);
+        let Some(was) = was.filter(|was| *was != placed && state.armed.get() && !elsewhere) else {
             return;
-        }
-        let mut moved = from
-            .and_then(|from| untrack(|| glide.from_rest(from)))
-            .unwrap_or(Vec2::ZERO);
-        if let Some(was) = was.filter(|_| state.armed.get()) {
-            moved += was - placed;
-        }
-        if moved != Vec2::ZERO {
-            let mut motion = state.motion.get();
-            motion.moved(moved);
-            state.motion.set(motion);
-            glide.start();
-        }
+        };
+        let mut motion = state.motion.get();
+        motion.moved(was - placed);
+        state.motion.set(motion);
+        glide.start();
     });
     // Held, it stays at a point of the window whatever scrolls or moves around it.
     create_effect(move || {
@@ -218,7 +217,12 @@ pub fn Glide(
             waited.get() < 2
         },
         move || {
-            stored.try_with(|state| state.armed.set(false));
+            stored.try_with(|state| {
+                state.armed.set(false);
+                if state.begun.get().is_some() {
+                    starting.set(None);
+                }
+            });
         },
     );
     let arm_now = move || {
@@ -231,22 +235,28 @@ pub fn Glide(
         create_effect_on_change(move || on.track(), move |_, _| arm_now());
     }
     create_effect(move || {
-        let Some(from) = from.get() else {
+        // Held, it is where it is held, wherever it came from.
+        let Some(from) = from.get().filter(|_| held.with_untracked(Option::is_none)) else {
+            return;
+        };
+        stored.with(|state| state.begun.set(None));
+        starting.set(Some(from));
+    });
+    // It sets out from a point of the window: until the layout that placed it is done, what holds
+    // it may still move (a window opening around it).
+    create_effect(move || {
+        let Some(away) = starting.get().and_then(|from| glide.from_rest(from)) else {
             return;
         };
         let state = stored.value();
-        match untrack(|| glide.from_rest(from)) {
-            // Placed already, it starts from there now, and is armed so that a move this
-            // same update makes is added on.
-            Some(moved) => {
-                arm_now();
-                let mut motion = state.motion.get();
-                motion.moved(moved);
-                state.motion.set(motion);
-                glide.start();
-            }
-            None => state.from.set(Some(from)),
+        let begun = state.begun.replace(Some(away));
+        if begun.is_none() {
+            arm_now();
         }
+        let mut motion = state.motion.get();
+        motion.moved(away - begun.unwrap_or(Vec2::ZERO));
+        state.motion.set(motion);
+        glide.start();
     });
     built
 }

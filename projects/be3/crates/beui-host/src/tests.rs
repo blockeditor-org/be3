@@ -2125,6 +2125,26 @@ fn key_event(key: Key, pressed: bool) -> Input {
     })
 }
 
+/// Where the caret of a text area stands at `byte`, in the window.
+pub(crate) fn text_caret(
+    harness: &mut Harness,
+    state: crate::unstyled::TextAreaState,
+    byte: usize,
+) -> Rect {
+    let canvas = harness.rect(state.canvas().get());
+    let caret = crate::native::with_reactive_scope(harness.document_mut(), || {
+        state.layout().get_untracked().caret_rect(byte)
+    });
+    caret
+        .expect("the byte was laid out")
+        .translate(canvas.min.to_vec2())
+}
+
+pub(crate) fn text_handles(harness: &mut Harness, area: NodeId) -> Vec<Pos2> {
+    let area = harness.document().api::<crate::unstyled::TextAreaApi>(area);
+    crate::native::with_reactive_scope(harness.document_mut(), || area.handles())
+}
+
 pub(crate) fn with_installed<R>(document: &mut Document, f: impl FnOnce(&mut Document) -> R) -> R {
     crate::native::with_reactive_scope(document, || crate::native::with_document(f))
 }

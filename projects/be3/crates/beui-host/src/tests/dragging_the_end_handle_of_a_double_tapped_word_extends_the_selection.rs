@@ -32,10 +32,11 @@ fn dragging_the_end_handle_of_a_double_tapped_word_extends_the_selection() {
         Some(&(0..5))
     );
 
-    let handles = harness
+    let area = harness
         .document()
         .api::<unstyled::TextInputApi>(input)
-        .handles(harness.document());
+        .area();
+    let handles = text_handles(&mut harness, area);
     let [_, end] = handles[..] else {
         panic!("a touch selection shows two handles, not {handles:?}");
     };
