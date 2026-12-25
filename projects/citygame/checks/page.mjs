@@ -47,6 +47,8 @@ await page.route("**/*", (route) => {
 await page.addInitScript(() => {
     window.GI_PASSES = 0;
     for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "bufferData", "bufferSubData"]) WebGL2RenderingContext.prototype[k] = () => {};
+    const ext = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (n) { const e = ext.call(this, n); if (n === "WEBGL_multi_draw" && e) for (const k in e) if (typeof e[k] === "function") e[k] = () => {}; return e; };
 });
 const started = performance.now();
 try {

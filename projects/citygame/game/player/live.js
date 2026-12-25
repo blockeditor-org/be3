@@ -6,20 +6,30 @@ function stepPlayer(dt) { player(dt); stepLift(dt); stepBelow(dt); if (lift.ridi
 function stepAround(dt) { stream(); doorsAndPeople(dt); if (started) atLocker(); else drawBelow(); }
 /** Things that never move: their matrices are settled once. */
 const FIXED = [], NEAR = 4, FAR = 2, BOTH = 1;
-function fix(m) { m.updateMatrix(); m.matrixAutoUpdate = false; m.updateWorldMatrix(true, false); m.matrixWorldAutoUpdate = false; m.frustumCulled = false; const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); m.ball = g.boundingSphere.clone().applyMatrix4(m.matrixWorld); m.ball.radius += RISE.most; FIXED.push(m); return m; }
+/** Middle and radius of each of them, in the same order: thousands are gone through in every frame. */
+let BALLS = new Float32Array(4096 * 4);
+function fix(m) { m.updateMatrix(); m.matrixAutoUpdate = false; m.updateWorldMatrix(true, false); m.matrixWorldAutoUpdate = false; m.frustumCulled = false; const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); m.ball = g.boundingSphere.clone().applyMatrix4(m.matrixWorld); m.ball.radius += RISE.most; const o = FIXED.length * 4, q = m.ball; if (o >= BALLS.length) { const old = BALLS; BALLS = new Float32Array(o * 2); BALLS.set(old); } BALLS[o] = q.center.x; BALLS[o + 1] = q.center.y; BALLS[o + 2] = q.center.z; BALLS[o + 3] = q.radius; FIXED.push(m); return m; }
 /** For what moves about and is tested against the view by three.js, which knows nothing of the heights that game/city/rise.js adds: up there it looks for a thing up to `most` metres too low. */
 function highUp(m) { const g = m.geometry; g.computeBoundingSphere(); g.boundingSphere.radius += RISE.most; return m; }
-function unfix(m) { const i = FIXED.indexOf(m); if (i >= 0) { FIXED[i] = FIXED[FIXED.length - 1]; FIXED.pop(); } }
+function unfix(m) { const i = FIXED.indexOf(m); if (i >= 0) { const z = FIXED.length - 1; FIXED[i] = FIXED[z]; BALLS.copyWithin(i * 4, z * 4, z * 4 + 4); FIXED.pop(); } }
+/** A new storey in the picture, and out of it again: the page draws them all in one go if it can (page/batch.js). */
+function putUp(m) { fix(m); if (typeof batchUp !== 'function' || !batchUp(m)) scene.add(m); }
+function takeDown(m) { unfix(m); if (m.lies) m.lies.b.drop(m); else scene.remove(m); m.geometry.dispose(); }
 // ---------- streaming
 const live = new Map();
 function chunkDist(b, f) { const c = camera.position, [x, z] = toL(b.F, c.x, c.z), dy = Math.max(0, f * FH - c.y, c.y - (f + 1) * FH); if (b.poly) return Math.hypot(Math.max(0, Math.hypot(x, z) - (f === b.hi ? 6 : b.poly.R(f))), dy); const E = f === b.hi && !attic(b) ? rectAt(9, 9) : ext(b, Math.min(f, b.hi - 1)); return Math.hypot(Math.max(0, E[0] - x, x - E[2]), dy, Math.max(0, E[1] - z, z - E[3])); }
-function ensure(b, f) { if (f < b.lo || f > b.hi) return; const k = b.id * 64 + f + 16; let c = live.get(k); if (!c) { c = buildChunk(b, f); live.set(k, c); c.pl = placeOf.get(k); if (c.pl) { c.pl.ch = c; if (!c.pl.roof) c.spots.forEach((s, i) => s.ref = c.pl.slots[i]); } scene.add(c.mesh); fix(c.mesh); if (c.sign) { scene.add(c.sign); fix(c.sign); } } c.used = game.time; return c; }
+function ensure(b, f) { if (f < b.lo || f > b.hi) return; const k = b.id * 64 + f + 16; let c = live.get(k); if (!c) { if (HALF9.k === k) while (!(c = HALF9.next())); else c = buildChunk(b, f); stands9(k, c); } c.used = game.time; return c; }
+function stands9(k, c) { if (HALF9.k === k) HALF9.k = null; live.set(k, c); c.pl = placeOf.get(k); if (c.pl) { c.pl.ch = c; if (!c.pl.roof) c.spots.forEach((s, i) => s.ref = c.pl.slots[i]); } putUp(c.mesh); if (c.sign) putUp(c.sign); c.used = game.time; }
+/** The storey that is being furnished a bit at a time, so that no frame has to wait for a whole one: its number, and what does the next bit. */
+const HALF9 = { k: null, next: null, mesher: null };
+/** Goes on with it for so many milliseconds, or starts on that one. */
+function furnishOn(b, f, ms) { const k = b.id * 64 + f + 16, t0 = performance.now(); if (HALF9.k === null) { HALF9.next = slowChunk(b, f, HALF9.mesher ??= new Mesher(120000)); HALF9.k = k; } do { let c = null; try { c = HALF9.next(); } catch (e) { HALF9.k = null; throw e; } if (c) { stands9(HALF9.k, c); return true; } } while (performance.now() - t0 < ms); return false; }
 function stream() {
   for (const h of HOUSES) { const d = Math.hypot(camera.position.x - h.x, camera.position.z - h.z); h.mesh.visible = d < 45 && Math.abs(camera.position.y - h.y - 6) < 30; h.glass.visible = d < 42; }
   for (const [m, x, z, near] of game.detail) m.visible = near ? Math.hypot(camera.position.x - x, camera.position.z - z) < near : Math.abs(camera.position.x - x) < (Math.abs(x) < 100 ? 200 : 290);
   const c = camera.position, want = []; for (const b of B) { const d = Math.max(0, Math.hypot(c.x - b.x, c.z - b.z) - b.rad); b.glass.visible = d < 36; if (d > 35) continue; const f0 = Math.floor(c.y / FH); for (let f = Math.max(b.lo, f0 - 8); f <= Math.min(b.hi, f0 + 8); f++) { const q = chunkDist(b, f); if (q < 34) want.push([q, b, f]); } }
-  want.sort((a, b) => a[0] - b[0]); let n = 0; const t0 = performance.now(); for (const [q, b, f] of want) { const k = b.id * 64 + f + 16; if (live.has(k)) live.get(k).used = game.time; else if (lift.riding && lift.moving && b === towerOf(lift.b)) continue; else if (q < .1 || (freeRooms.length > 200 && (performance.now() - t0 < 5 || game.eager))) { ensure(b, f); n++; } }
-  for (const [k, h] of live) { const on = h.used === game.time; h.mesh.visible = on; if (h.sign) h.sign.visible = on; if (!on && (game.time - h.used > 25 || freeRooms.length < 500)) { scene.remove(h.mesh); unfix(h.mesh); h.mesh.geometry.dispose(); if (h.sign) { scene.remove(h.sign); unfix(h.sign); h.sign.geometry.dispose(); } chainRooms(h.b.rooms[h.f], 0, 0, []); freeRooms.push(...h.rooms.filter(Boolean)); live.delete(k); if (h.pl) h.pl.ch = null; } }
+  want.sort((a, b) => a[0] - b[0]); const t0 = performance.now(); for (const [q, b, f] of want) { const k = b.id * 64 + f + 16; if (live.has(k)) live.get(k).used = game.time; else if (lift.riding && lift.moving && b === towerOf(lift.b)) continue; else if (q < .1 || game.eager && freeRooms.length > 200) ensure(b, f); else while (freeRooms.length > 200 && !live.has(k)) { const left = (q < 12 ? 6 : 2.5) - (performance.now() - t0); if (left <= 0 || !furnishOn(b, f, left)) break; } }
+  for (const [k, h] of live) { const on = h.used === game.time; h.mesh.visible = on; if (h.sign) h.sign.visible = on; if (!on && (game.time - h.used > 25 || freeRooms.length < 500 || game.crammed === game.time)) { takeDown(h.mesh); if (h.sign) takeDown(h.sign); chainRooms(h.b.rooms[h.f], 0, 0, []); freeRooms.push(...h.rooms.filter(Boolean)); live.delete(k); if (h.pl) h.pl.ch = null; } }
 }
 // ---------- trains
 /** Where train k is at t: `at` a platform (call i of its round), or on the way from there `to` the next one, and for how much longer. */
