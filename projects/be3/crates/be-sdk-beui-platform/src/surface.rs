@@ -132,7 +132,7 @@ pub(crate) fn paint(
 ) -> Option<Vec<SurfaceRect>> {
     let output = painter.output.as_ref()?;
     let scale = output.pixels_per_point;
-    let (region, shift) = planned(damage, (width, height), scale)?;
+    let (region, moved) = planned(damage, (width, height), scale)?;
     let screen = vec2(width as f32, height as f32);
     let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
     let background = painter
@@ -154,43 +154,33 @@ pub(crate) fn paint(
     let renderer = painter
         .renderer
         .get_or_insert_with(|| beui_renderer_wgpu::Renderer::new(&resources));
-    // What the scroll moved, copied on the texture that holds the frame before
-    // (`Surface::repaint` keeps a move only for it), with where it landed changed too.
-    let landed = shift.and_then(|shift| {
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let landed = renderer.shift(&gpu.device, &mut encoder, target.buffer, shift, scale);
-        gpu.queue.submit([encoder.finish()]);
-        landed.map(|[x, y, width, height]| SurfaceRect {
-            x,
-            y,
-            width,
-            height,
-        })
-    });
-    renderer.draw_onto(
+    let changed = renderer.draw_onto(
         &gpu.device,
         &gpu.queue,
         output,
         (screen, scale),
         repaint,
-        target.view,
-        target.texture,
+        target.buffer,
+        target.behind.map(|behind| beui_renderer_wgpu::Behind {
+            shown: &behind.shown,
+            lacks: &behind.lacks,
+        }),
+        moved,
     );
-    Some(match renderer.scissors() {
-        Some(scissors) => scissors
-            .iter()
-            .map(|[x, y, width, height]| SurfaceRect {
-                x: *x,
-                y: *y,
-                width: *width,
-                height: *height,
-            })
-            .chain(landed)
-            .collect(),
-        None => target.whole(),
-    })
+    Some(changed.map_or_else(
+        || target.whole(),
+        |changed| {
+            changed
+                .into_iter()
+                .map(|[x, y, width, height]| SurfaceRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+                .collect()
+        },
+    ))
 }
 
 fn erased_under(output: WindowOutput, overlays: &[Rect], by: Vec2) -> WindowOutput {

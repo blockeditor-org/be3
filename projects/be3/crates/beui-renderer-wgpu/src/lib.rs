@@ -17,6 +17,7 @@ use beui_types::{ImageId, PathStyle};
 use beui_types::{Pos2, Rect, Vec2};
 use beui_vello::vello_common::kurbo::Affine;
 
+mod behind;
 pub mod filter;
 mod group;
 pub mod mips;
@@ -24,6 +25,7 @@ pub mod present;
 mod resources;
 mod scene;
 
+pub use behind::Behind;
 pub use resources::{Resources, panic_on_errors, watch_loss};
 use scene::{Item, Painted};
 
@@ -1512,9 +1514,10 @@ impl Renderer {
         self.scissors.as_deref()
     }
 
-    /// Draws `output` onto `target`, `size` pixels showing `screen` points at
-    /// `pixels_per_point`, over what it holds: prepares `repaint`, then renders and submits. How a
-    /// guest draws a document into a surface's texture (be-sdk-beui-platform's screens,
+    /// Draws `output`, `screen` pixels at `pixels_per_point`, onto `target`, brought up to what
+    /// is shown first with what `moved` moved copied to where it landed, unless `repaint` paints
+    /// over it. Returns what of the target then differs from what is shown; none for all of it.
+    /// How a guest draws a document into a surface's texture (be-sdk-beui-platform's screens,
     /// be-sdk-beui-root's surfaces).
     #[allow(clippy::too_many_arguments)]
     pub fn draw_onto(
@@ -1524,20 +1527,33 @@ impl Renderer {
         output: &WindowOutput,
         (screen, pixels_per_point): (Vec2, f32),
         repaint: Repaint,
-        target: &wgpu::TextureView,
-        size: (u32, u32),
-    ) {
+        target: &wgpu::Texture,
+        behind: Option<Behind<'_>>,
+        moved: Option<Moved>,
+    ) -> Option<Vec<[u32; 4]>> {
         self.prepare(device, queue, output, screen, pixels_per_point, repaint);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let landed = match (behind, &self.scissors) {
+            (Some(behind), Some(painted)) => behind.bring_up(
+                &mut encoder,
+                target,
+                (moved, self.origin, self.bounds),
+                pixels_per_point,
+                painted,
+            ),
+            _ => Vec::new(),
+        };
         self.render(
             device,
             queue,
             &mut encoder,
-            target,
-            size,
+            &target.create_view(&wgpu::TextureViewDescriptor::default()),
+            (target.width(), target.height()),
             wgpu::LoadOp::Load,
         );
         queue.submit([encoder.finish()]);
+        let painted = self.scissors.as_ref()?;
+        Some(painted.iter().copied().chain(landed).collect())
     }
 
     /// Renders the prepared frame into `target`: what lies between the drawings and filters, and

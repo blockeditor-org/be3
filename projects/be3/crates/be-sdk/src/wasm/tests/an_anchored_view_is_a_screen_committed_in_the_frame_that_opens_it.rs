@@ -60,9 +60,11 @@ fn an_anchored_view_is_a_screen_committed_in_the_frame_that_opens_it() {
         [(ViewId(4), [60, 81]), (ViewId(5), [50, 60])],
         "each view was painted at the raster over its zoom on each axis, in the frame that opened it"
     );
-    let damage = presented.presented.expect("the frame presented").damage;
+    let painted = presented.presented.expect("the frame presented").painted;
     assert!(
-        damage.iter().any(|damage| damage.screen == anchored[0].0),
-        "the frame presented the views with the screen: {damage:?}"
+        painted
+            .iter()
+            .any(|painted| painted.screen == anchored[0].0),
+        "the frame presented the views with the screen: {painted:?}"
     );
 }

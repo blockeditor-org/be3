@@ -196,6 +196,8 @@ pub trait Program: std::any::Any {
 pub struct FrameTimes {
     pub count: u64,
     pub longest: Duration,
+    /// How many pixels they painted, where that is counted, apart from those copied.
+    pub painted: u64,
 }
 
 impl FrameTimes {
@@ -207,6 +209,7 @@ impl FrameTimes {
     pub fn merge(&mut self, other: Self) {
         self.count += other.count;
         self.longest = self.longest.max(other.longest);
+        self.painted += other.painted;
     }
 }
 

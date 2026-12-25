@@ -131,7 +131,6 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
     let presented = presented
         .presented
         .expect("an unrendered frame is still presented, so the host knows what it shows");
-    assert!(presented.damage.is_empty(), "nothing was drawn");
     assert_eq!(
         presented
             .painted

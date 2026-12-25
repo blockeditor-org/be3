@@ -117,6 +117,7 @@ mod several_webgpu_devices_are_lost_apart;
 mod submitted_work_wakes_the_app_once_the_gpu_has_done_it;
 mod unbinding_a_vertex_buffer_takes_no_offset_or_size;
 mod webgpu_maps_and_work_settle_through_the_poll;
+mod what_a_scroll_moved_on_a_surface_does_not_count_as_painted;
 
 /// wasi:webgpu's side of the host: a device requested as an app would, and what its promises
 /// settle to.

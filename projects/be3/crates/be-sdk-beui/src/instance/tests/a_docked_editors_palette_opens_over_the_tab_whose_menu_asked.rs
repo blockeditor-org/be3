@@ -14,7 +14,7 @@ fn a_docked_editors_palette_opens_over_the_tab_whose_menu_asked() {
     show_docked(&mut session, &shown, true);
     show_docked(&mut session, &shown, true);
 
-    let frames = session.frame(&[(ViewId::MAIN, 0), (ViewId(2), 0)]);
+    let frames = session.frame(&[ViewId::MAIN, ViewId(2)]);
     assert!(
         !frames[1].floating.is_empty(),
         "the palette floats over the tab whose menu opened it"

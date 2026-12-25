@@ -526,11 +526,13 @@ them:
   it is and where the copy carried it (the inspector beside a page, its repaint
   flashes). A move inside `Context::clipped` or `scaled` (screen simulation, a
   zoomed inspector) is always painted again instead. Every presenter copies a
-  move on the texture holding the frame before (`Renderer::shift`) and paints
-  the rest: the standalone one, a DRM screen (`Screen::change`), an app's
-  surface (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a
-  root's own surface; a move meeting other damage not yet painted is painted
-  where it landed. `settle_moves` checks whole pixels at the window's scale
+  move and paints the rest: the standalone one and a DRM screen
+  (`Screen::change`) on the texture holding the frame before
+  (`Renderer::shift`), an app's surface (be-sdk's `Damage::Moved`) and a root's
+  own from the texture shown to the one drawn next (`Renderer::draw_onto`),
+  since those are drawn on two in turn; what that one lacks besides is copied
+  in place, so a frame only ever paints its own damage. A move meeting other
+  damage not yet painted is painted where it landed. `settle_moves` checks whole pixels at the window's scale
   only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
   checks again at that scale and paints the move again when it is not whole.
   An app's view erased under its overlays paints a move meeting one again. A

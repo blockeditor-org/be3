@@ -33,6 +33,12 @@ fn a_step_the_guest_took_on_its_own_counts_by_its_time_alone() {
     for _ in 0..3 {
         assert_eq!(worker.poll(), None);
     }
-    assert_eq!(worker.take_stepped(), (0, Duration::from_millis(5)));
-    assert_eq!(worker.take_stepped(), (0, Duration::ZERO));
+    assert_eq!(
+        worker.take_stepped(),
+        Steps {
+            longest: Duration::from_millis(5),
+            ..Steps::default()
+        }
+    );
+    assert_eq!(worker.take_stepped(), Steps::default());
 }

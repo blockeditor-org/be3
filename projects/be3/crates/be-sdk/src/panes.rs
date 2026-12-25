@@ -1,5 +1,5 @@
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{EditorInstanceId, ScreenDamage, SurfaceRect, ViewId};
+use be_sdk_api::{EditorInstanceId, ViewId};
 use be_sdk_api::{ScreenLayout, ScreenPlacement};
 use std::time::Duration;
 
@@ -31,7 +31,6 @@ impl Panes {
         layout: &ScreenLayout,
         screens: &mut Screens,
         fresh: &HashSet<u32>,
-        rendered: bool,
     ) -> Ran {
         let mut repaint = Duration::MAX;
         let mut animating = false;
@@ -69,18 +68,7 @@ impl Panes {
                 loading,
             };
         }
-        let shown: Vec<(ScreenPlacement, u32)> = layout
-            .screens
-            .iter()
-            .map(|placement| {
-                let age = match rendered {
-                    true => be_wasm_gpu_guest::surface_age(placement.surface),
-                    false => 0,
-                };
-                (*placement, age)
-            })
-            .collect();
-        let frames = screens.frame(&shown);
+        let frames = screens.frame(&layout.screens);
         for (placement, frame) in &frames {
             let Some(session) = screens.session(placement.instance) else {
                 continue;
@@ -143,16 +131,14 @@ impl Panes {
         format: wgpu::TextureFormat,
         screens: &mut Screens,
         painting: Vec<ScreenPlacement>,
-    ) -> Result<Vec<ScreenDamage>, String> {
-        let mut damage = Vec::new();
+    ) -> Result<(), String> {
         for placement in painting {
             let Some(session) = screens.session(placement.instance) else {
                 continue;
             };
-            let texture = be_wasm_gpu_guest::acquire_surface_texture(placement.surface)?;
-            let age = be_wasm_gpu_guest::surface_age(placement.surface);
+            let (texture, behind) = be_wasm_gpu_guest::acquire_surface_texture(placement.surface)?;
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            if age == 0 {
+            if behind.is_none() {
                 clear(device, queue, &view);
             }
             let target = PaintTarget {
@@ -164,24 +150,21 @@ impl Panes {
                 height: placement.height,
                 texture: (texture.width(), texture.height()),
                 buffer: &texture,
-                age,
+                behind: behind.as_ref(),
             };
-            let drawn = session.paint(placement.view, &target);
-            let drawn = match age {
-                0 => target.whole(),
-                _ => drawn,
-            };
+            let mut drawn = session.paint(placement.view, &target);
+            match &behind {
+                None => drawn = target.whole(),
+                Some(behind) if drawn.is_empty() => bring_up(device, queue, behind, &texture),
+                Some(_) => {}
+            }
             let changed: Vec<[u32; 4]> = drawn
                 .iter()
                 .map(|rect| [rect.x, rect.y, rect.width, rect.height])
                 .collect();
-            be_wasm_gpu_guest::present_surface(placement.surface, Some(&changed));
-            damage.extend(drawn.into_iter().map(|rect: SurfaceRect| ScreenDamage {
-                screen: placement.screen,
-                rect,
-            }));
+            be_wasm_gpu_guest::present_surface(placement.surface, texture, Some(&changed));
         }
-        Ok(damage)
+        Ok(())
     }
 }
 
@@ -189,6 +172,31 @@ fn hidden(screens: &mut Screens, instance: EditorInstanceId) -> bool {
     screens
         .session(instance)
         .is_some_and(|session| session.hidden())
+}
+
+/// Makes `texture`, which nothing was painted on, show what is shown.
+fn bring_up(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    behind: &be_wasm_gpu_guest::Behind,
+    texture: &wgpu::Texture,
+) {
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    for &[x, y, width, height] in &behind.lacks {
+        let at = |texture| wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        };
+        let extent = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        encoder.copy_texture_to_texture(at(&behind.shown), at(texture), extent);
+    }
+    queue.submit([encoder.finish()]);
 }
 
 fn clear(device: &wgpu::Device, queue: &wgpu::Queue, view: &wgpu::TextureView) {

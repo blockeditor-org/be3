@@ -135,7 +135,7 @@ fn show_docked(session: &mut EditorSession, screens: &[(View, u64)], docked: boo
         .map(|(shown, screen)| dock_screen(*shown, *screen, docked))
         .unzip();
     session.place(&placements, &requests);
-    let framed: Vec<_> = screens.iter().map(|(shown, _)| (shown.id, 0)).collect();
+    let framed: Vec<_> = screens.iter().map(|(shown, _)| shown.id).collect();
     session.frame(&framed);
     session.frame(&framed);
 }

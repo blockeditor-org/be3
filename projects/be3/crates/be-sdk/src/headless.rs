@@ -122,13 +122,7 @@ impl HeadlessApp {
     }
 
     pub fn draw(&mut self) -> Vec<(ScreenPlacement, Frame)> {
-        let shown: Vec<(ScreenPlacement, u32)> = self
-            .screens
-            .layout()
-            .screens
-            .iter()
-            .map(|placement| (*placement, 0))
-            .collect();
+        let shown = self.screens.layout().screens.clone();
         let screens = &mut self.screens;
         let frames = self.executor.enter(|| screens.frame(&shown));
         self.drawn = true;

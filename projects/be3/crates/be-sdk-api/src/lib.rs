@@ -794,13 +794,6 @@ pub mod types {
         pub height: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen)]
-    pub struct ScreenDamage {
-        pub screen: crate::ScreenId,
-        pub rect: SurfaceRect,
-    }
-
     /// `painted` is the placement each surface the frame painted was painted
     /// at: its size and raster are those of the texture now on that surface,
     /// which the host shows at that size whatever size the layout has asked for
@@ -810,7 +803,6 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct PresentedFrame {
         pub sequence: u64,
-        pub damage: Vec<ScreenDamage>,
         pub painted: Vec<ScreenPlacement>,
         /// The screens of `painted` whose view still waited for something it
         /// shows (its content, a child's picture) when painted: a host taking
@@ -5365,8 +5357,8 @@ pub use types::{
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
-    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
+    SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{

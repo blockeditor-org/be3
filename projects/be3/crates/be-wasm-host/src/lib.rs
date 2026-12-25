@@ -947,6 +947,15 @@ impl App {
         )
     }
 
+    /// `Gpu::take_painted`.
+    pub fn take_painted(&mut self) -> u64 {
+        self.state_mut()
+            .device
+            .ready_mut()
+            .map(Gpu::take_painted)
+            .unwrap_or_default()
+    }
+
     /// The gpu errors the app raised since the last call that no error scope or listener of its
     /// caught, which its host writes to its log.
     pub fn take_logged(&mut self) -> Vec<String> {
@@ -1178,6 +1187,7 @@ impl Presenting {
             took: StepTime {
                 gpu,
                 submit,
+                painted: app.take_painted(),
                 ..sent.took
             },
         }

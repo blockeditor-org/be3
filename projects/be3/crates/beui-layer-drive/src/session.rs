@@ -789,8 +789,12 @@ impl Session {
         std::iter::once(("window".to_owned(), window))
             .chain(others)
             .map(|(name, times)| {
+                let painted = match times.painted {
+                    0 => String::new(),
+                    pixels => format!(", {pixels} pixels painted"),
+                };
                 format!(
-                    "{name}: {} frames, the longest {:.3} ms\n",
+                    "{name}: {} frames, the longest {:.3} ms{painted}\n",
                     times.count,
                     times.longest.as_secs_f64() * 1000.0
                 )

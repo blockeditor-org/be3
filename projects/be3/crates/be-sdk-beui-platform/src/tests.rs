@@ -62,7 +62,6 @@ fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels,
-        age: 0,
         spec: FrameSpec::default(),
         describe: None,
         hidden: false,

@@ -47,8 +47,8 @@ fn an_open_beui_overlay_is_reported_over_the_child_it_covers() {
     let mut session = session::<OverlaidRoot>(BLOCK_TYPE);
     frame(&mut session, None, TopBar::Hidden);
 
-    session.run(ViewId::MAIN, 0);
-    session.run(ViewId::MAIN, 0);
+    session.run(ViewId::MAIN);
+    session.run(ViewId::MAIN);
 
     let report = session
         .report(ViewId::MAIN)

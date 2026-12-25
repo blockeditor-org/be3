@@ -88,7 +88,6 @@ struct ViewState {
     children: Vec<ChildPlacement>,
     occluders: Vec<Occluder>,
     reported_children: Option<ReportedChildren>,
-    age: u32,
     windows: bool,
     fit: bool,
     docked: bool,
@@ -870,7 +869,6 @@ impl EditorSession {
             pixels: self
                 .placement(view)
                 .map_or([0, 0], |placement| [placement.width, placement.height]),
-            age: state.map_or(0, |state| state.age),
             spec: self
                 .views
                 .get(&view)
@@ -890,16 +888,13 @@ impl EditorSession {
         }
     }
 
-    pub fn run(&mut self, view: ViewId, age: u32) -> Frame {
-        self.frame(&[(view, age)]).pop().unwrap_or_default()
+    pub fn run(&mut self, view: ViewId) -> Frame {
+        self.frame(&[view]).pop().unwrap_or_default()
     }
 
-    pub fn frame(&mut self, views: &[(ViewId, u32)]) -> Vec<Frame> {
+    pub fn frame(&mut self, views: &[ViewId]) -> Vec<Frame> {
         crate::clock::step(FRAME_STEP);
-        let begun: Vec<ShownView> = views
-            .iter()
-            .map(|(view, age)| self.begin(*view, *age))
-            .collect();
+        let begun: Vec<ShownView> = views.iter().map(|view| self.begin(*view)).collect();
         let module = self.module.clone();
         let mut frames = module
             .with_handler(|handler| handler.frame(&begun))
@@ -912,11 +907,8 @@ impl EditorSession {
             .collect()
     }
 
-    pub fn begin(&mut self, view: ViewId, age: u32) -> ShownView {
+    pub fn begin(&mut self, view: ViewId) -> ShownView {
         self.open(view);
-        if let Some(state) = self.views.get_mut(&view) {
-            state.age = age;
-        }
         let context = self.context(view);
         if !context.view.is_anchored() {
             self.host.begin_view(view);

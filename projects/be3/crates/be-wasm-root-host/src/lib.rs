@@ -1274,7 +1274,7 @@ impl<G: Inline> Core<G> {
     }
 
     /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
-    fn take_app_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
+    fn take_app_steps(&mut self) -> Vec<(String, be_wasm_guest_host::Steps)> {
         self.sandbox.take_steps()
     }
 

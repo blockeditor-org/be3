@@ -13,7 +13,7 @@ use std::{
 
 use be_wasm_capabilities_host::{GivenExtension, Role, within};
 use be_wasm_guest_host::{
-    Wake,
+    Steps, Wake,
     pipe::{Change, Handed, Piped, pipe},
     shipped_path,
 };
@@ -729,28 +729,21 @@ impl Server {
         names
     }
 
-    /// How many steps its instances finished on frames sent to them since last asked, and the
-    /// longest step's time, by name (`Instance::take_stepped`): the frames `drive frames` counts
+    /// What the steps its instances finished since last asked came to, by name (`Instance::take_stepped`): the frames `drive frames` counts
     /// for each app, as be-host's runtimes count their own. A step an instance took on its own
     /// (`Event::Ran`) counts for the time.
-    pub fn take_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
-        let mut steps: BTreeMap<String, (u64, std::time::Duration)> = BTreeMap::new();
+    pub fn take_steps(&mut self) -> Vec<(String, Steps)> {
+        let mut steps: BTreeMap<String, Steps> = BTreeMap::new();
         for served in self.instances.values_mut() {
             let Ok(instance) = &mut served.instance else {
                 continue;
             };
-            let (count, longest) = instance.take_stepped();
-            if (count, longest) == (0, std::time::Duration::ZERO) {
-                continue;
+            let stepped = instance.take_stepped();
+            if stepped != Steps::default() {
+                steps.entry(served.name.clone()).or_default().merge(stepped);
             }
-            let held = steps.entry(served.name.clone()).or_default();
-            held.0 += count;
-            held.1 = held.1.max(longest);
         }
-        steps
-            .into_iter()
-            .map(|(name, (count, longest))| (name, count, longest))
-            .collect()
+        steps.into_iter().collect()
     }
 
     /// Whether the guest may have `instances` more at once and `memory` more bytes in their
