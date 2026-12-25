@@ -75,7 +75,8 @@ pub struct EditorView {
 
 /// A view state as it is stored: the value encoded (as an `Option`, so it is a message whatever
 /// the value is), the blocks its `ViewRef`s name in place.
-/// Read and written only through `EditorView::view_state` and `set_view_state`; the field is
+/// Read with `decode` (or `EditorView::view_state`) and written only through
+/// `EditorView::set_view_state`; the field is
 /// public, and hidden, so a test can store a value that cannot be read.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -90,7 +91,8 @@ impl ViewState {
         Ok(Self { bytes })
     }
 
-    fn decode<K: ViewStateKind>(&self) -> Result<K, String> {
+    /// The `K` it holds, an error when it cannot be read.
+    pub fn decode<K: ViewStateKind>(&self) -> Result<K, String> {
         be_wasm_schema::decode::<Option<K>>(&self.bytes)
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "it holds no value".to_owned())
@@ -148,8 +150,7 @@ impl EditorView {
             .then(|| self.put_stored(K::ID, stored.as_ref(), time, origin)))
     }
 
-    /// The view state kept under `id` as it is stored, for tests.
-    #[doc(hidden)]
+    /// The view state of the kind `id` as it is stored, none when nothing is.
     pub fn stored(&self, id: Uuid) -> Option<&ViewState> {
         self.state.get(&id)
     }
