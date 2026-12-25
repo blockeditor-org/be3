@@ -1,7 +1,7 @@
 // The maps. A printed one on every map board, drawn once for the place where it hangs and turned the way you face when you read
 // it; and a booklet in your pocket with an overview and a page for every district. Every picture is of one floor: the ground or a
 // deck, the one you stand on unless you leaf up or down. Warren has pages of its own kind, in levels.js.
-const MAPC = { page: '#e4ebe8', land: '#f8f4ea', street: '#ffffff', ink: '#14181c', soft: '#5d6a6e', station: '#d2452b', house: '#6b5a4822', sky: '#2c5f74' };
+const MAPC = { page: '#e4ebe8', land: '#f8f4ea', street: '#ffffff', ink: '#14181c', soft: '#5d6a6e', station: '#d2452b', house: '#a99c8d', sky: '#2c5f74' };
 const GROUND = [];
 /** The ground in the colours of the districts, for one platform and the district in focus. */
 function groundPic(p, focus) {
@@ -37,23 +37,22 @@ class Sheet {
   inside(X, Z, m = 0) { const [a, b] = this.at(X, Z), r = this.rect; return a > r[0] + m && b > r[1] + m && a < r[0] + r[2] - m && b < r[1] + r[3] - m; }
   draw(focus, o = {}) {
     const { x, p, s } = this, P = PLAT[p], path = (Q, shut) => { x.beginPath(); for (const q of Q) x.lineTo(q[0], q[1]); if (shut) x.closePath(); }; x.save(); x.beginPath(); x.rect(...this.rect); x.clip(); x.lineJoin = x.lineCap = 'round';
-    const pale = b => focus && b.dist !== focus || o.f && !(b.doors[o.f] || []).some(d => UPS.some(u => u.name === d.to)); this.world(() => {
+    this.world(() => {
       x.fillStyle = '#c5d0cd'; x.save(); x.translate(.9, 1.6); path(RIM[p], 1); x.fill(); x.restore();
       x.strokeStyle = MAPC.station; x.lineWidth = 5; path([[stopX(p) + (through(p) ? -160 : 0), 0], [stopX(p) + (through(p) ? 160 : P.s * 110), 0]]); x.stroke();
       x.save(); path(RIM[p], 1); x.clip(); x.imageSmoothingEnabled = true; x.drawImage(groundPic(p, focus), P.cx - 101, -101, 202, 202);
       for (const w of WALLS[p]) { x.strokeStyle = '#8a745a66'; x.lineWidth = 1.1; path(w.pts); x.stroke(); }
-      x.fillStyle = MAPC.house; x.strokeStyle = MAPC.house; for (const h of HOUSES) if (h.p === p && !h.host) { path(h.fp, 1); x.fill(); }
+      
       const g = GRIDS.find(g => g.p === p && !g.u); x.strokeStyle = MAPC.street; x.fillStyle = MAPC.street; if (!o.wide) for (const [a, b, r] of streetDiscs(p)) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } x.lineWidth = o.wide ? 1.3 : 1.5; for (const Q of g.paths) { path(Q); x.stroke(); } x.lineWidth = o.wide ? 3.4 : 2.8; for (const Q of mainWays(p)) { path(Q); x.stroke(); } if (o.f) { x.fillStyle = '#e4ebe8b0'; path(RIM[p], 1); x.fill(); } // seen from a deck the ground lies far below
       x.strokeStyle = '#8a6a48'; for (const q of STAIRS[p]) for (let i = 0; i < 5; i++) { x.lineWidth = .55; path([toW(q.F, -1.5, .6 + i * 1.4), toW(q.F, 1.5, .6 + i * 1.4)]); x.stroke(); } for (const c of CLIMBS) if (c.p === p) for (let z = .3; z < c.n * STEPM; z += 1.1) { x.lineWidth = .5; path([toW(c.F, -c.w, z), toW(c.F, c.w, z)]); x.stroke(); } x.restore();
       x.strokeStyle = '#9aa9a6'; x.lineWidth = .7; path(RIM[p], 1); x.stroke();
-      x.fillStyle = MAPC.station; x.beginPath(); x.roundRect(stopX(p) - 28.8, -hallP(p)[2][1] * P.s, 57.6, hallP(p)[2][1] * 2 * P.s, 3); x.fill();
-      // towers: a little smaller than they are and with round corners, which is how you remember them
-      for (const b of B) if (b.p === p) { const k = pale(b), Q = b.fp.map(q => [lerp(q[0], b.x, .2), lerp(q[1], b.z, .2)]); x.fillStyle = x.strokeStyle = k ? mixHex(b.dist.c, MAPC.land, o.f && b.hi <= o.f ? .75 : .45) : b.dist.c; x.lineWidth = Math.min(4.4, b.rad * .3); path(Q, 1); x.fill(); x.stroke(); }
-      if (!o.wide) paintDecks(x, p, o.f || 0, path);
+      if (!o.f) { paintHouses(x, p, 0); paintSites(x, p); } if (!(o.f > 0)) paintHall(x, p, o.f || 0);
+      if (!o.wide) paintDecks(x, p, o.f || 0, path); if (o.f > 0) { paintHouses(x, p, o.f, 1); paintHall(x, p, o.f); }
+      for (const b of B) if (b.p === p) paintTower(x, b, o.f || 0, focus && b.dist !== focus, o.wide);
     });
-    if (!o.f) mapSites(this, o); x.textAlign = 'center'; const num = (b, h) => { let [X, Y] = this.at(b.x, b.z); const k = pale(b); if (b === b.dist.mark && !o.wide) { symbol(x, b.dist.name, X, Y - h * .52, h * .4, k ? '#ffffffb0' : '#fff'); Y += h * .4; } x.fillStyle = k ? '#ffffffc0' : '#fff'; font(x, 700, k ? h * .8 : h); x.fillText(b.no, X, Y + h * .35); const t = floorType(b, o.f || 0); if (!o.wide && focus && !k && t[0] === 'pub' && t[1] !== 'lobby') { const w = b.rad * s * 1.1; fit(x, typeName(t), 700, 25, w); x.fillText(typeName(t), X, Y + h * .35 + 27); } };
-    for (const b of B) if (b.p === p) num(b, o.wide ? 28 : clamp(s * 7, 34, 60)); { const [X, Y] = this.at(stopX(p), 0); x.fillStyle = '#fff'; font(x, 700, clamp(s * 6, 26, 44)); x.fillText(through(p) ? `Station, floor ${GATES[p][0].f}` : 'Station', X, Y + clamp(s * 6, 26, 44) * .35); }
-    if (!o.wide) stepBadges(this, o.f || 0); this.names(focus, o);
+     for (const b of B) if (b.p === p) towerTag(this, b, o.f || 0, o.wide ? 23 : clamp(s * 5, 26, 40), focus && b.dist !== focus, o.wide ? null : focus);
+    stationTag(x, ...this.at(stopX(p), 0), clamp(s * 5, 26, 40));
+    if (!o.wide && !o.f) siteTags(this); if (!o.wide) stepBadges(this, o.f || 0); this.names(focus, o);
     x.restore(); x.textAlign = 'left';
   }
   /** The names of the districts, where they cover the fewest numbers. */
@@ -68,7 +67,7 @@ function districtSheet(x, d, rect, yaw = 0, also = []) { const c = Math.cos(yaw)
 function indexCol(x, d, X, foot, f = 0) {
   x.fillStyle = d.c; x.fillRect(X, 0, 1600 - X, 150); symbol(x, d.name, X + 78, 76, 46); x.fillStyle = '#fff'; font(x, 700, 84); x.fillText(d.name, X + 146, 92); font(x, 500, 28); x.fillText(PLAT[d.p].name + ' platform', X + 150, 130); d.T.forEach((b, i) => { const y = 200 + i * 54; x.fillStyle = d.c; x.beginPath(); x.roundRect(X + 34, y - 27, 50, 42, 10); x.fill(); x.fillStyle = '#fff'; font(x, 700, 32); x.textAlign = 'center'; x.fillText(b.no, X + 59, y + 6); x.textAlign = 'left'; x.fillStyle = MAPC.ink; fit(x, b.name, 500, 36, 1600 - X - 130); x.fillText(b.name, X + 102, y + 7); });
   { const L = floorsOf(d.p), w = Math.min(64, (1600 - X - 60) / L.length); L.forEach((g, i) => { const a = X + 34 + i * w, y = 634, on = g === f; x.fillStyle = on ? PLANC.here : '#e4ebe8'; x.beginPath(); x.roundRect(a, y, w - 8, 46, 9); x.fill(); x.fillStyle = on ? INK : MAPC.soft; x.textAlign = 'center'; font(x, 700, 30); x.fillText(floorTag(g), a + (w - 8) / 2, y + 34); }); x.textAlign = 'left'; }
-  font(x, 500, 24); x.fillStyle = MAPC.soft; x.strokeStyle = MAPC.sky; x.lineWidth = 9; let y = 722; x.beginPath(); x.moveTo(X + 34, y - 8); x.lineTo(X + 84, y - 8); x.stroke(); x.strokeStyle = '#e9f4f6'; x.lineWidth = 5; x.stroke(); x.fillText('Skybridge', X + 102, y); x.strokeStyle = MAPC.sky; x.lineWidth = 3; x.setLineDash([10, 8]); x.beginPath(); x.moveTo(X + 262, y - 8); x.lineTo(X + 312, y - 8); x.stroke(); x.setLineDash([]); x.fillText('Deck above', X + 326, y); foot(X + 34, 780);
+  font(x, 500, 24); x.fillStyle = MAPC.soft; x.strokeStyle = MAPC.sky; x.lineWidth = 9; let y = 722; x.beginPath(); x.moveTo(X + 34, y - 8); x.lineTo(X + 84, y - 8); x.stroke(); x.strokeStyle = '#e9f4f6'; x.lineWidth = 5; x.stroke(); x.fillText('Skybridge', X + 102, y); x.strokeStyle = MAPC.sky; x.lineWidth = 3; x.setLineDash([10, 8]); x.beginPath(); x.moveTo(X + 262, y - 8); x.lineTo(X + 312, y - 8); x.stroke(); x.setLineDash([]); x.fillText('Deck above', X + 326, y); openKey(x, X + 34, 600); foot(X + 34, 780);
 }
 const wideSheet = (x, p, rect) => { const Q = PS.flatMap(p => RIM[p].map(q => [q[0] - PLAT[p].cx, q[1]])), m = k => Math.max(...Q.map(q => Math.abs(q[k]))) * 2; return new Sheet(x, p, rect, PLAT[p].cx, 0, Math.min((rect[2] - 20) / m(0), (rect[3] - 16) / m(1))); }; // all at one scale and level, so that the line between them is straight
 const hereMark = (x, u, v, t) => { x.fillStyle = '#ffd05a'; x.strokeStyle = MAPC.ink; x.lineWidth = 5; x.beginPath(); x.moveTo(u - 17, v - 19); x.lineTo(u, v - 48); x.lineTo(u + 17, v - 19); x.closePath(); x.fill(); x.stroke(); x.beginPath(); x.arc(u, v, 17, 0, 7); x.fill(); x.stroke(); font(x, 700, 28); const w = x.measureText(t).width + 26; x.fillStyle = MAPC.ink; x.beginPath(); x.roundRect(u - w / 2, v + 27, w, 42, 8); x.fill(); x.fillStyle = '#ffd05a'; x.textAlign = 'center'; x.fillText(t, u, v + 57); x.textAlign = 'left'; };
@@ -115,7 +114,7 @@ function mapKey(c) { if (!game.map) return false; if (c === 'ArrowLeft') turnPag
 const mapTap = u => { turnPage(u < .3 ? -1 : u > .7 ? 1 : booklet.page ? 'up' : 'here'); return true; };
 const TURNS = () => TOUCH ? 'Tap the edges to turn pages' : '← → turn pages    0 overview';
 function drawMap() {
-  const p = platAt(P.x), away = enRoute(P.x), f0 = away ? 0 : floorAt(p, P.y); if (!booklet.own) { booklet.page = Math.max(0, pageHere()); booklet.floor = away ? 0 : f0; }
+  const p = platAt(P.x), away = enRoute(P.x), low = !away && p !== GIANT.p && Math.abs(P.y - (deckH(P.x, P.z) ?? 1e9)) < 2.4, f0 = away || low ? 0 : floorAt(p, P.y); if (!booklet.own) { booklet.page = Math.max(0, pageHere()); booklet.floor = away ? 0 : f0; }
   const d = pages()[booklet.page], X = 1130, key = [booklet.page, booklet.floor, booklet.pin?.id].join('|'), n = pages().length;
   disp.map.draw([key, P.x * 2 | 0, P.z * 2 | 0, P.y | 0, P.yaw * 12 | 0].join(), x => {
     if (booklet.key !== key) { booklet.key = key; const c = booklet.base ??= Object.assign(document.createElement('canvas'), { width: 1600, height: 860 }), y = c.getContext('2d'); y.setTransform(1, 0, 0, 1, 0, 0); y.textAlign = 'left'; y.textBaseline = 'alphabetic'; y.fillStyle = MAPC.page; y.fillRect(0, 0, 1600, 860);
@@ -127,6 +126,6 @@ function drawMap() {
       for (const v of d?.pile ? [] : booklet.view) { const mark = (b, fn) => { if (b && b.p === v.p && v.inside(b.x, b.z, 10)) { const [a, c2] = v.at(b.x, b.z); fn(a, c2); } }, k = d ? 1 : .7; if (HOME) mark(HOME.b, (a, b) => { y.save(); y.translate(a + 30 * k, b - 30 * k); y.scale(k, k); y.fillStyle = '#ffd05a'; y.strokeStyle = INK; y.lineWidth = 4; y.beginPath(); for (const [i, j] of [[-20, 0], [0, -20], [20, 0], [13, 0], [13, 17], [-13, 17], [-13, 0]]) y.lineTo(i, j); y.closePath(); y.stroke(); y.fill(); y.restore(); }); mark(booklet.pin, (a, b) => { y.save(); y.translate(a - 26 * k, b - 8 * k); y.scale(k, k); y.fillStyle = CORAL; y.strokeStyle = '#fff'; y.lineWidth = 5; y.beginPath(); y.moveTo(0, 0); y.bezierCurveTo(-34, -40, -24, -72, 0, -72); y.bezierCurveTo(24, -72, 34, -40, 0, 0); y.stroke(); y.fill(); y.fillStyle = '#fff'; y.beginPath(); y.arc(0, -46, 9, 0, 7); y.fill(); y.restore(); }); } }
     x.drawImage(booklet.base, 0, 0); let at2 = null, v2 = null; for (const v of booklet.view) if (v.p === p && !away && v.inside(P.x, P.z, 4)) { at2 = v.at(P.x, P.z); v2 = v; } if (!d && away) { const i = Math.max(1, LINE.findIndex(q => PLAT[q].cx > P.x)), [v, w] = [booklet.view[i - 1], booklet.view[i]], x0 = PLAT[v.p].cx + 105, x1 = PLAT[w.p].cx - 105, a = v.at(x0, 0), b = w.at(x1, 0); at2 = [lerp(a[0], b[0], clamp((P.x - x0) / (x1 - x0), 0, 1)), P.z * v.s + a[1]]; }
     // on the picture of another floor the arrow is only a shadow, and says which floor it belongs to
-    if (at2) { const f = Math.round(P.y / FH), off = d && v2.f !== undefined && v2.f !== f, ghost = off && f0 !== v2.f; x.save(); x.translate(...at2); x.globalAlpha = ghost ? .5 : 1; x.save(); x.rotate(-P.yaw); x.scale(d ? 1.35 : 1, d ? 1.35 : 1); x.fillStyle = '#ffd05a'; x.strokeStyle = INK; x.lineWidth = 4; x.beginPath(); x.moveTo(0, -21); x.lineTo(14, 15); x.lineTo(0, 7); x.lineTo(-14, 15); x.closePath(); x.fill(); x.stroke(); x.restore(); if (off) { const t = f ? 'floor ' + f : 'ground'; font(x, 700, 26); const w = x.measureText(t).width + 22; x.globalAlpha = 1; x.fillStyle = INK; x.beginPath(); x.roundRect(-w / 2, 34, w, 38, 8); x.fill(); x.fillStyle = '#ffd05a'; x.textAlign = 'center'; x.fillText(t, 0, 61); } x.restore(); if (v2?.cut) { x.save(); v2.cut(x, P.x, P.y); x.restore(); } }
+    if (at2) { const f = Math.round(P.y / FH), off = d && v2.f !== undefined && v2.f !== (low ? 0 : f), ghost = off && f0 !== v2.f; x.save(); x.translate(...at2); x.globalAlpha = ghost ? .5 : 1; x.save(); x.rotate(-P.yaw); x.scale(d ? 1.35 : 1, d ? 1.35 : 1); x.fillStyle = '#ffd05a'; x.strokeStyle = INK; x.lineWidth = 4; x.beginPath(); x.moveTo(0, -21); x.lineTo(14, 15); x.lineTo(0, 7); x.lineTo(-14, 15); x.closePath(); x.fill(); x.stroke(); x.restore(); if (off) { const t = f && !low ? 'floor ' + f : 'ground'; font(x, 700, 26); const w = x.measureText(t).width + 22; x.globalAlpha = 1; x.fillStyle = INK; x.beginPath(); x.roundRect(-w / 2, 34, w, 38, 8); x.fill(); x.fillStyle = '#ffd05a'; x.textAlign = 'center'; x.fillText(t, 0, 61); } x.restore(); if (v2?.cut) { x.save(); v2.cut(x, P.x, P.y); x.restore(); } }
   });
 }

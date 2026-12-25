@@ -14,5 +14,11 @@ export default async (page, ok) => {
         for (const q of N) { const [X, Y] = v.at(q.x, q.z).map(Math.round), i = (Y * 1130 + X) * 4; n++; if (Math.min(at2[i], at2[i + 1], at2[i + 2]) < 170 && !crag().wells.some((w) => Math.abs((w[3] + w[5]) / 2 * M - q.x) < 6 && Math.abs((w[4] + w[6]) / 2 * M - q.z) < 6)) bad++; }
         return [f, n, bad];
     }));
+    const doors = await page.evaluate(() => PS.map((p) => {
+        const s = 4, W = 880, c = Object.assign(document.createElement("canvas"), { width: W, height: W }), x = c.getContext("2d"), cx = PLAT[p].cx; let n = 0, bad = 0;
+        for (const f of floorsOf(p)) for (const b of B) { const g = shown(b, f); if (b.p !== p || !openAt(b, g) || !openings(b, g).length) continue; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#fff"; x.fillRect(0, 0, W, W); x.setTransform(s, 0, 0, s, W / 2 - cx * s, W / 2); paintTower(x, b, f); for (const d of openings(b, g)) { const o = d.join && b.grp?.find((q) => q.name === d.to); if (d.to === "Terrace" || o && !openAt(o, g)) continue; const [X, Z] = toW(b.F, d.x - Math.sin(d.a) * .3, d.z - Math.cos(d.a) * .3), q = x.getImageData(Math.round((X - cx) * s + W / 2), Math.round(Z * s + W / 2), 1, 1).data; n++; if (Math.min(q[0], q[1], q[2]) < 200) bad++; } }
+        return [PLAT[p].name, n, bad];
+    }));
+    ok("every door to an open floor is a gap in its wall", doors.every(([, n, bad]) => n > 50 && !bad), doors.map(([p, n, bad]) => `${p}: ${bad} of ${n} shut`).join(", "));
     ok("every way people walk in Warren is a lane on its plan", lanes.every(([, n, bad]) => n > 20 && !bad), lanes.map(([f, n, bad]) => `${f}: ${bad} of ${n} missing`).join(", "));
 };
