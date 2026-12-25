@@ -226,6 +226,8 @@ struct HostKeepStorageArgs
 
 struct HostKeptArgs
 
+struct HostLeftArgs
+
 struct HostLetGoDroppedArgs
   1 file
 
@@ -640,6 +642,7 @@ interface host
   100 screen_input
   101 watch_screen
   102 performance_report
+  103 left
 
 interface input
   1 deliver

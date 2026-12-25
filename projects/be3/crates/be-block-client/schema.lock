@@ -228,6 +228,7 @@ struct Moving
   1 block
   2 parent
   3 from
+  4 unplaced
 
 struct Notification
   1 organization

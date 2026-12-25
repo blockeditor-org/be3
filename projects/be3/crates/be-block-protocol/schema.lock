@@ -84,6 +84,7 @@ struct BlockSummary
   16 size
   17 tree_size
   18 owner_only
+  19 unplaced
 
 struct BoundAgent
   1 block
