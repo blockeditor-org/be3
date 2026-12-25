@@ -8,7 +8,8 @@ for (const d of [...UNDER, ...SITES]) if (d.p === p) for (const h of d.hoists ||
 }
 const seen = new Uint8Array(N.length), Q = [N.findIndex(n => n.k === 'platform')]; seen[Q[0]] = 1;
 while (Q.length) { const i = Q.pop(), a = N[i], go = j => { if (!seen[j]) { seen[j] = 1; if (!N[j].leaf) Q.push(j); } }; for (const e of a.e) { const b = N[e.to]; if (Math.abs(a.y - b.y) < .3 || a.k === 'core' || b.k === 'core') go(e.to); } lifts[i].forEach(go); }
-const cut = N.filter((n, i) => N.on[i] && !seen[i]), by = new Map(); for (const n of cut) { const k = `${n.k} at ${Math.round(n.y)} m`, q = by.get(k) || [0, n]; q[0]++; by.set(k, q); }
+const scaffold = new Set(REFITS.flatMap(s => s.p === p ? Object.values(s.net) : [])); // stairs only, and nobody but those who work on it goes there
+const cut = N.filter((n, i) => N.on[i] && !seen[i] && !scaffold.has(n)), by = new Map(); for (const n of cut) { const k = `${n.k} at ${Math.round(n.y)} m`, q = by.get(k) || [0, n]; q[0]++; by.set(k, q); }
 ok(`${PLAT[p].name}: every place can be reached without a step`, N.length > 100 && !cut.length, `${N.length - cut.length} of ${N.length}; ${[...by].map(([k, [m, n]]) => `${m} x ${k} near ${n.x.toFixed(0)},${n.z.toFixed(0)}`).join('; ')}`);
 // slopes: decks by their own grid, bridges along their middle
 LEVELS[p].forEach((f, l) => { if (!RISE.at[p][l]) return; let steep = 0, where = '', cells = 0, lo = 9, hi = 0; const see = (x, z, u, w, d) => { const h = riseOf(p, x, z, l), s = Math.abs(riseOf(p, u, w, l) - h) / d; cells++; lo = Math.min(lo, h); hi = Math.max(hi, h); if (s > steep) { steep = s; where = `${x.toFixed(1)},${z.toFixed(1)}`; } };

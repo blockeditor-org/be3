@@ -1,7 +1,7 @@
 // What goes on around the player: floors furnished as they come near, trains, doors, people, parcels.
 let trains = [], drones, doorMesh, carMesh, dropMesh;
 /** Clock and trains; T lets time run faster. */
-function stepTime(dt) { game.time += dt; lapse = started && keys.KeyT && !bench ? Math.min(P.train || lift.riding ? 8 : 60, Math.max(4, lapse * (1 + dt * 1.2))) : 1; clk = mod(clk + dt * lapse); stepTrains(dt); }
+function stepTime(dt) { game.time += dt; lapse = started && keys.KeyT && !bench ? Math.min(P.train || lift.riding ? 8 : 60, Math.max(4, lapse * (1 + dt * 1.2))) : 1; { const c = clk + dt * lapse; clk = mod(c); if (clk < c - 1) day9++; } stepTrains(dt); }
 function stepPlayer(dt) { player(dt); stepLift(dt); stepBelow(dt); if (lift.riding && !P.sit) camera.position.y = P.y + 1.62; }
 function stepAround(dt) { stream(); doorsAndPeople(dt); if (started) atLocker(); else drawBelow(); }
 /** Things that never move: their matrices are settled once. */
@@ -65,7 +65,7 @@ function extras() {
   G = new Mesher(600); const lr = R = newRoom(-1.14, 0, -1.4, 1.14, 2.5, 1.34, 0xfff2dc, 1); box(-1.1, -.08, -1.38, 1.1, .05, 1.3, 0x8a5a38, 3); box(-1.17, 2.5, -1.39, 1.17, 2.6, 1.37, 0xf4efe4); box(-.8, 2.47, -.8, .8, 2.5, .8, 0xfff2dc, 6); box(-1.1, 0, 1.3, 1.1, 2.5, 1.355, 0xc79a68, 3); box(-1.16, 0, -1.38, -1.1, 2.5, 1.36, 0xc79a68, 3); box(1.1, 0, -1.38, 1.16, 2.5, 1.36, 0xc79a68, 3); box(-1.11, .7, -1.14, -1.074, 2.14, .3, 0x3a4048, 11); for (const s of [1]) box(s * 1.06 - .02, .95, -1, s * 1.06 + .02, 1, 1.2, 0xe0b04c, 11);  carMesh = new THREE.Mesh(G.geo(), MAT.rigid); carMesh.frustumCulled = carMesh.visible = false; scene.add(carMesh);
   G = new Mesher(600); R = 0; bx(0, 0, 0, .56, 1.1, .46, 0xe8553a, 0); bx(0, 1.1, 0, .6, .05, .5, 0xf4efe4, 0); for (const s of [-1, 1]) { box(-.22, .5, s * .24 - .012, .22, .95, s * .24 + .012, 0xf4efe4, 0); box(-.12, .84, s * .255 - .008, .12, .88, s * .255 + .008, 0x23282e, 11); } cyl(0, 1.15, 0, .07, .07, .1, 0xffb35a, 6, 12); blob(0, 1.27, 0, .075, 0xffb35a, 6); dropMesh = new THREE.Mesh(G.geo(), MAT.main); scene.add(dropMesh);
   G = new Mesher(900); bx(0, -.2, 0, 1.6, .5, .9, 0xf4efe4, 0); bx(0, .3, 0, .9, .25, .6, 0xe8553a, 0); bx(0, -.7, 0, .8, .5, .7, 0xc79a68, 1); for (const a of [-1, 1]) for (const b of [-1, 1]) { cyl(a * .95, .1, b * .7, .42, .42, .1, 0x3a4a52, 11, 12); } bx(.8, 0, .2, .06, .12, .12, 0xffffff, 6); bx(-.8, 0, 0, .06, .12, .4, 0xff5a3a, 6); drones = new THREE.InstancedMesh(G.geo(), MAT.main, 26); drones.frustumCulled = false; scene.add(drones);
-  extrasBelow();
+  extrasBelow(); makeWorks();
   G = new Mesher(900); cageCar(0); game.carShape = [carMesh.geometry, G.geo()]; game.glassCars = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(game.carShape[1], MAT.main); m.visible = false; scene.add(m); return m; });
   game.cars = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const m = new THREE.Mesh(carMesh.geometry, MAT.main); m.visible = false; scene.add(m); return m; });
 }

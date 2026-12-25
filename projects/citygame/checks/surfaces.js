@@ -24,11 +24,11 @@ class Soup {
         const nx = this.nx = Math.ceil((x1 - x0) / size), ny = this.ny = Math.ceil((y1 - y0) / size), nz = this.nz = Math.ceil((z1 - z0) / size), start = this.start = new Uint32Array(nx * ny * nz + 1);
         this.cells((c) => start[c + 1]++); for (let i = 1; i < start.length; i++) start[i] += start[i - 1]; const fill = start.slice(), L = this.list = new Uint32Array(start[start.length - 1]); this.cells((c, i) => { L[fill[c]++] = i; });
     }
-    cells(fn) {
-        const { V, N, size: s, nx, ny, nz } = this, [x0, y0, z0] = this.box;
+    cells(fn) { // cells lap over each other, or a rug just above the border of one would not find the floor just below it
+        const LAP = .016, { V, N, size: s, nx, ny, nz } = this, [x0, y0, z0] = this.box;
         for (let i = 0; i < this.n; i++) {
-            const k = i * 9, f = (j, o, m) => [Math.max(0, Math.floor((Math.min(V[k + j], V[k + j + 3], V[k + j + 6]) - o - 1e-3) / s)), Math.min(m - 1, Math.floor((Math.max(V[k + j], V[k + j + 3], V[k + j + 6]) - o + 1e-3) / s))], [a, b] = f(0, x0, nx), [c, d] = f(1, y0, ny), [e, g] = f(2, z0, nz), one = a === b && c === d && e === g;
-            const X = N[i * 3], Y = N[i * 3 + 1], Z = N[i * 3 + 2], h = (Math.abs(X) + Math.abs(Y) + Math.abs(Z)) * s / 2 + .01;
+            const k = i * 9, f = (j, o, m) => [Math.max(0, Math.floor((Math.min(V[k + j], V[k + j + 3], V[k + j + 6]) - o - LAP) / s)), Math.min(m - 1, Math.floor((Math.max(V[k + j], V[k + j + 3], V[k + j + 6]) - o + LAP) / s))], [a, b] = f(0, x0, nx), [c, d] = f(1, y0, ny), [e, g] = f(2, z0, nz), one = a === b && c === d && e === g;
+            const X = N[i * 3], Y = N[i * 3 + 1], Z = N[i * 3 + 2], h = (Math.abs(X) + Math.abs(Y) + Math.abs(Z)) * s / 2 + .01 + LAP * 2;
             for (let x = a; x <= b; x++) for (let y = c; y <= d; y++) for (let z = e; z <= g; z++) if (one || Math.abs((x0 + (x + .5) * s - V[k]) * X + (y0 + (y + .5) * s - V[k + 1]) * Y + (z0 + (z + .5) * s - V[k + 2]) * Z) <= h) fn((x * ny + y) * nz + z, i);
         }
     }

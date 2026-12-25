@@ -15,13 +15,13 @@
 //
 // A place that spreads out under the ground (`dug`) takes only what stands of it above as its `ground`; the maps show its rooms.
 // It names its middle, `mid`, and is built in `parts` {at: [x, z], build(), deep}, each with the rooms nearest to it; a deep one is drawn only from near by.
-const SITES = [], SITE_PLANS = [];
+const SITES = [], SITE_PLANS = [], LATE_PLANS = []; // the late ones look for room once decks and bridges stand
 const sitePoly = (F, x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(q => toW(F, ...q));
 /** Free distance to the ground such a place has taken. */
 const siteD = (p, x, z) => { let d = 1e9; for (const s of SITES) if (s.p === p) for (const g of [s.ground, ...s.keep || []]) d = Math.min(d, sdPoly(g, x, z)); return d; };
 /** Does such a place stand within e metres at this height? */
 const siteOver = (p, x, z, y, e = 0) => SITES.some(s => s.p === p && y > s.y0 && y < s.y1 && sdPoly(s.ground, x, z) < e);
-function planSites() { for (const plan of SITE_PLANS) plan(); for (const s of SITES) { s.mid ??= [s.F.x, s.F.z]; s.reach = Math.max(60, ...(s.air || []).flatMap(a => [[a[1], a[2]], [a[3], a[4]]].map(q => { const [x, z] = toW(s.F, ...q); return Math.abs(x - s.mid[0]) + Math.abs(z - s.mid[1]); }))); } }
+function planSites(plans = SITE_PLANS) { for (const plan of plans) plan(); for (const s of SITES) { s.mid ??= [s.F.x, s.F.z]; s.reach = Math.max(60, ...(s.air || []).flatMap(a => [[a[1], a[2]], [a[3], a[4]]].map(q => { const [x, z] = toW(s.F, ...q); return Math.abs(x - s.mid[0]) + Math.abs(z - s.mid[1]); }))); } }
 /** Is this place, or one of its lifts, within r metres? */
 const siteNear = (s, x, z, r) => Math.hypot(x - s.mid[0], z - s.mid[1]) < r || (s.hoists || []).some(h => { const [u, v] = toW(s.F, h.u, h.z); return Math.hypot(x - u, z - v) < r; });
 /** Each stands in the numbers of the nearest tower like a small house, so this comes after the houses. */

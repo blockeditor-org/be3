@@ -1,6 +1,7 @@
 [
     {"name": "people", "file": "life/people.js"},
     {"name": "sites", "file": "life/sites.js"},
+    {"name": "works", "file": "life/works.js"},
     {"name": "passages", "file": "life/passages.js"},
     {"name": "looks", "file": "life/looks.js"},
     {"name": "homes", "file": "life/homes.js"},
@@ -37,7 +38,9 @@
     {"name": "stairs-12", "file": "player/stairs.js", "args": ["part=12"]},
     {"name": "stairs-13", "file": "player/stairs.js", "args": ["part=13"]},
     {"name": "stairs-14", "file": "player/stairs.js", "args": ["part=14"]},
-    {"name": "rooms", "file": "player/rooms.js"},
+    {"name": "rooms-0", "file": "player/rooms.js", "args": ["part=0"]},
+    {"name": "rooms-1", "file": "player/rooms.js", "args": ["part=1"]},
+    {"name": "rooms-2", "file": "player/rooms.js", "args": ["part=2"]},
     {"name": "doors-0", "file": "player/doors.js", "args": ["part=0"]},
     {"name": "doors-1", "file": "player/doors.js", "args": ["part=1"]},
     {"name": "doors-2", "file": "player/doors.js", "args": ["part=2"]},
