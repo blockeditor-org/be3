@@ -33,7 +33,7 @@ run(STUBS, "stubs");
 const stubs = new Set(names());
 for (const name of Object.values(LAYERS).flat()) run(readFileSync(name.startsWith("tables/") ? `${tables}/${name.slice(7)}.js` : `${game}/${name}.js`, "utf8"), name);
 run("camera = null", "stubs");
-const roots = names().filter((n) => !stubs.has(n));
+const roots = names().filter((n) => !stubs.has(n)).sort(); // V8 lists them in no order to rely on
 const fresh = packWorld.before(roots, run);
 const meshes = [];
 globalThis.addMesh = (g, material = "main", loose = false) => { const m = new THREE.Mesh(g); m.userData = { material, loose }; meshes.push(m); return m; };

@@ -9,3 +9,4 @@ for (const g of GRIDS) g.air = null;
 for (const p of PS) NET[p].tab = []; // worked out again where somebody goes another way than usual
 chunkM.reset();
 for (const k of ["p", "n", "c", "r", "i"]) chunkM[k].fill(0);
+game.liftMs = 0; // how long that took this time
