@@ -56,14 +56,13 @@ impl CanvasState {
 
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
         self.entities
-            .embedding()
-            .get_untracked()
+            .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
-            .filter_map(|id| self.entities.get_untracked(id))
             .find_map(|entity| {
                 (entity.shape == CanvasShape::Editor
                     && !entity.hidden
+                    && self.embeds(entity.id)
                     && !self.shows_preview(entity.id)
                     && direct_editor_layout(&entity)
                         .is_some_and(|layout| layout.content.contains(world)))

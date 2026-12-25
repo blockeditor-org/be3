@@ -59,7 +59,7 @@ pub(crate) struct Entities {
     slots: Stored<Slots>,
     ids: Memo<Vec<Uuid>>,
     frames: Signal<Vec<CanvasEntity>>,
-    embedding: Signal<Vec<Uuid>>,
+    embedding: Signal<Vec<Embedding>>,
     extent: Signal<Option<WorldRect>>,
     /// An entity of this canvas's own, not written yet: a new text box until its first
     /// keystroke. It is listed, drawn and hit like a written one, last, and peers never see it.
@@ -71,9 +71,18 @@ pub(crate) struct Entities {
     crossed: Signal<u64>,
 }
 
+/// An entity that shows a block.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Embedding {
+    pub(crate) id: Uuid,
+    /// The longer of its sides, in the world's units.
+    pub(crate) side: f32,
+}
+
 struct Listed {
     frame: bool,
-    embeds: bool,
+    /// The longer of its sides, if it shows a block.
+    embeds: Option<f32>,
     /// What it draws (`drawn_bounds`).
     drawn: WorldRect,
     targets: Vec<Uuid>,
@@ -189,13 +198,13 @@ struct Catalog {
     embedders: HashSet<Uuid>,
     groups: HashMap<Uuid, HashSet<Uuid>>,
     frames: Vec<CanvasEntity>,
-    embedding: Vec<Uuid>,
+    embedding: Vec<Embedding>,
     visited: usize,
 }
 
 struct Catalogued {
     frames: Vec<CanvasEntity>,
-    embedding: Vec<Uuid>,
+    embedding: Vec<Embedding>,
     extent: Option<WorldRect>,
     /// Whether an entity came into the window or left it, or some changed their order.
     crossed: bool,
@@ -351,7 +360,8 @@ impl Catalog {
             entity.follow(|target| outline(content, target));
             let listed = Listed {
                 frame: entity.is_frame(),
-                embeds: entity.block.is_some() && entity.shape.embeds_block(),
+                embeds: (entity.block.is_some() && entity.shape.embeds_block())
+                    .then(|| entity.transform.size.x.max(entity.transform.size.y)),
                 drawn: drawn_bounds(&entity),
                 targets: entity
                     .bindings
@@ -367,7 +377,7 @@ impl Catalog {
             if listed.frame {
                 self.framing.insert(*id);
             }
-            if listed.embeds {
+            if listed.embeds.is_some() {
                 self.embedders.insert(*id);
             }
             self.edges.add(listed.drawn);
@@ -385,7 +395,13 @@ impl Catalog {
                 .into_iter()
                 .filter_map(|id| entity_in(content, id))
                 .collect();
-            self.embedding = in_order(content, self.embedders.iter().copied());
+            self.embedding = in_order(content, self.embedders.iter().copied())
+                .into_iter()
+                .filter_map(|id| {
+                    let side = self.listed.get(&id)?.embeds?;
+                    Some(Embedding { id, side })
+                })
+                .collect();
         }
         Catalogued {
             frames: self.frames.clone(),
@@ -615,7 +631,7 @@ impl Entities {
     }
 
     /// The entities that show a block.
-    pub(crate) fn embedding(&self) -> ReadSignal<Vec<Uuid>> {
+    pub(crate) fn embedding(&self) -> ReadSignal<Vec<Embedding>> {
         self.embedding.read_only()
     }
 

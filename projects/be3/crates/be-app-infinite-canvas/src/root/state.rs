@@ -1019,6 +1019,11 @@ impl CanvasState {
         }
     }
 
+    /// Whether the stage shows the block of `entity` by its app.
+    pub(crate) fn embeds(&self, entity: Uuid) -> bool {
+        self.cells.value().children.borrow().contains_key(&entity)
+    }
+
     fn peek_child(&self, entity: Uuid) -> ChildState {
         self.cells
             .value()

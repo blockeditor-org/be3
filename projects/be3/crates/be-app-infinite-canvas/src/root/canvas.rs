@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
+use super::entities::Embedding;
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
@@ -69,11 +70,25 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             .collect::<Vec<_>>()
     });
     let near = state.entities.shown(pinned, viewed, state.previewing());
-    let embedding = create_memo(move || {
-        let near: HashSet<Uuid> = near.get().into_iter().collect();
-        state.entities.embedding().with(|ids| {
-            let shown = ids.iter().copied().filter(|id| near.contains(id));
-            shown.collect::<Vec<_>>()
+    let near_ids = create_memo(move || near.get().into_iter().collect::<HashSet<Uuid>>());
+    let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
+        let Some(scale) = camera.get().map(|camera| camera.scale) else {
+            return Vec::new();
+        };
+        let held: HashSet<Uuid> = previous.into_iter().flatten().copied().collect();
+        let focused = state.focused_editor.get();
+        let large = |entity: &Embedding| {
+            let least = match held.contains(&entity.id) {
+                true => LEAST_EMBEDDED * 0.75,
+                false => LEAST_EMBEDDED,
+            };
+            entity.side * scale >= least || focused == Some(entity.id)
+        };
+        let near = near_ids.get();
+        state.entities.embedding().with(|embedding| {
+            let shown = embedding.iter().filter(|entity| near.contains(&entity.id));
+            let shown = shown.filter(|entity| large(entity));
+            shown.map(|entity| entity.id).collect::<Vec<_>>()
         })
     });
     let inset = create_memo(move || {
@@ -172,6 +187,10 @@ fn window_around(view: WorldRect, held: Option<WorldRect>) -> WorldRect {
 
 /// How many times the view's width or height is shown at most, once zoomed in.
 const MOST_SHOWN: f32 = 4.0;
+
+/// The size on screen from which a block is shown by its app, and not as its card alone, which
+/// says as much of one that small. One shown already is kept a little below it.
+const LEAST_EMBEDDED: f32 = 24.0;
 
 const REVEAL_STEP: f32 = 0.35;
 
