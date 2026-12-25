@@ -2,7 +2,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use crate::damage::WindowRegions;
+use crate::damage::{WindowRegions, with_edge};
 use crate::display::{Display, Group, Part, bounds_of};
 use crate::document::Document;
 use crate::fade::Fade;
@@ -597,7 +597,7 @@ impl PaintCache {
             if previous.offset == scroll.offset && previous.scale == scroll.scale {
                 continue;
             }
-            let viewport = absolute(scroll.viewport, now);
+            let viewport = now.to_screen(scroll.viewport.intersect(now.space_clip));
             match still && previous.viewport == scroll.viewport && previous.scale == scroll.scale {
                 true => self.moves.push(Move {
                     window: self.window,
@@ -1148,7 +1148,8 @@ pub fn covers(shape: &Shape, area: Rect) -> bool {
 }
 
 fn absolute(rect: Rect, state: PainterState) -> Rect {
-    state.to_screen(rect.intersect(state.space_clip))
+    let placed = state.to_screen(rect.intersect(state.space_clip));
+    with_edge(placed, state.scale)
 }
 
 fn contains(roots: &[(NodeId, Rect)], id: NodeId) -> bool {

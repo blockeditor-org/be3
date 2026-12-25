@@ -186,7 +186,8 @@ struct Session {
     owners: Vec<NodeId>,
     listeners: Vec<NodeId>,
     claimed: bool,
-    focus: Option<NodeId>,
+    /// What the press gives the focus to: `None` leaves it where it is.
+    focus: Option<Option<NodeId>>,
     pressed_focus: Option<NodeId>,
     modifiers: Modifiers,
     clicks: u32,
@@ -771,8 +772,13 @@ fn reached(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> (Vec<No
 }
 
 /// What a press at `pos` on `reached`, innermost first, gives the focus to. Inside a node with
-/// `press_focus` off it stays where it is, unless the press is on something typed into.
-fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) -> Option<NodeId> {
+/// `press_focus` off it stays where it is (`None`), unless the press is on something typed into.
+fn focus_target(
+    doc: &Document,
+    rects: &Rects,
+    reached: &[NodeId],
+    pos: Pos2,
+) -> Option<Option<NodeId>> {
     let typed_into = |id: &NodeId| {
         over(rects, *id, pos)
             && interactive(doc, *id).is_some_and(|node| node.press_focus && node.takes_text())
@@ -782,7 +788,7 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
         .take_while(|id| !typed_into(id))
         .any(|id| interactive(doc, *id).is_some_and(|node| !node.press_focus))
     {
-        return doc.input().focused();
+        return None;
     }
     let target = reached.iter().copied().find(|id| {
         interactive(doc, *id).is_some_and(|node| node.focus.is_some()) && over(rects, *id, pos)
@@ -792,8 +798,8 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
         .and_then(|node| node.focus.as_ref())
         .is_some_and(|focus| focus.yields_tab_stop && !focus.tab_stop);
     match yields {
-        true => doc.input().focused(),
-        false => target,
+        true => None,
+        false => Some(target),
     }
 }
 
@@ -832,7 +838,7 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
         .collect();
     let target = focus_target(doc, frame.rects, &reached, pos);
     session.focus = match captured {
-        true => target.or_else(|| doc.input().focused()),
+        true => target.filter(Option::is_some),
         false => target,
     };
     let focused = doc.input().focused();
@@ -844,8 +850,10 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
     if session.kind.settles {
         session.long_press = Some(frame.now + LONG_PRESS_DELAY);
         frame.ctx.request_repaint_after(LONG_PRESS_DELAY);
-    } else if doc.input().focused() == focused {
-        doc.press_focus(session.focus);
+    } else if doc.input().focused() == focused
+        && let Some(target) = session.focus
+    {
+        doc.press_focus(target);
     }
 }
 
@@ -1174,9 +1182,10 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 // The focus stays where it moved since the press began, which presses what it
                 // landed on if that is where it is: a view handed the keyboard by a tap focuses
                 // its field before the finger lifts.
-                && (focused == session.pressed_focus || focused == session.focus)
+                && (focused == session.pressed_focus || Some(focused) == session.focus)
+                && let Some(target) = session.focus
             {
-                doc.press_focus(session.focus);
+                doc.press_focus(target);
             }
             if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged

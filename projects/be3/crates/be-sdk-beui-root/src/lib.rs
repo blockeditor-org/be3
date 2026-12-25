@@ -50,7 +50,7 @@ use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
-use be_sdk_root::{Delivery, OwnSurface, OwnTree};
+use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree};
 use be_wasm_root_api::host::guest as host;
 use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
@@ -614,10 +614,13 @@ impl BeuiSurface {
         (self.wake)();
     }
 
-    /// Which surface this is: a surface made in place of another, under the same id, is
-    /// another serial, and another tree.
-    pub fn serial(&self) -> u64 {
-        self.serial
+    /// What the root tells of it each frame it shows it in (`Embedding::own_surfaces`).
+    pub fn told(&self) -> OwnShown {
+        OwnShown {
+            surface: self.id,
+            serial: self.serial,
+            handles_back: self.requests().handles_back,
+        }
     }
 
     /// The surface's id, which its layers name as `Surface::Root`.

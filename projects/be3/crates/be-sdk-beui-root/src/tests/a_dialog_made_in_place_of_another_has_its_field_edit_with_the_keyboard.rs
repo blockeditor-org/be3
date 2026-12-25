@@ -32,7 +32,7 @@ fn a_dialog_made_in_place_of_another_has_its_field_edit_with_the_keyboard() {
     let root = BeuiRoot::new(&fonts, false, Duration::ZERO, Duration::ZERO).expect("a root");
     let mut embedding = Embedding::new(LayerId(0));
     let mut edits = |dialog: &mut BeuiSurface| {
-        let told = embedding.own_surfaces(vec![(dialog.id(), dialog.serial())]);
+        let told = embedding.own_surfaces(vec![dialog.told()]);
         dialog.input(&told);
         let mut layer = dialog.layer(LAYER, Pos2::ZERO);
         layer.input.captures = true;

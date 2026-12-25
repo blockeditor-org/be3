@@ -31,6 +31,7 @@ pub(crate) mod raster;
 pub(crate) mod selection_bar;
 pub(crate) mod sidebar;
 pub(crate) mod sketch;
+pub(crate) mod stand_in;
 pub(crate) mod state;
 pub(crate) mod style;
 pub(crate) mod text;

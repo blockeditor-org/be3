@@ -71,6 +71,7 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
         },
     );
     fixture.settle();
+    assert!(fixture.says("1 by name, 2 in content"));
     for (theme, painting) in [
         (ThemeKind::Light, "what_enter_opens_in_light"),
         (ThemeKind::EPaper, "what_enter_opens_on_e_paper"),

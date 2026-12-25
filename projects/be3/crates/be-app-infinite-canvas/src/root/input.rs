@@ -9,6 +9,7 @@ use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
+use super::entities::{LEAST_EMBEDDED, embedded_side};
 use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool};
 
 impl CanvasState {
@@ -55,15 +56,17 @@ impl CanvasState {
     }
 
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
+        let scale = self.scale();
         self.entities
-            .embedding_untracked()
+            .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
-            .filter_map(|id| self.entities.get_untracked(id))
             .find_map(|entity| {
                 (entity.shape == CanvasShape::Editor
                     && !entity.hidden
+                    && self.embeds(entity.id)
                     && !self.shows_preview(entity.id)
+                    && embedded_side(&entity) * scale >= LEAST_EMBEDDED
                     && direct_editor_layout(&entity)
                         .is_some_and(|layout| layout.content.contains(world)))
                 .then_some(entity.id)

@@ -119,6 +119,8 @@ enum Message {
         at: Instant,
     },
     Scroll(Vec2),
+    /// What is held as the touch, pen or scroll after it happens.
+    Held(Modifiers),
     Key {
         key: Option<Key>,
         pressed: bool,
@@ -157,6 +159,19 @@ static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
 /// Logs a call into Java that failed, which scripts/android-emulator fails on.
 pub fn java_failed(error: &JniError) {
     eprintln!("beui: a call into Java failed: {error}");
+}
+
+/// Calls accesskit's adapter in a frame of Java references of its own. The adapter makes one to the
+/// view each time and leaves it to its thread's return to Java, which the program's never does: the
+/// view, and its activity, would be held for ever.
+fn in_frame(vm: &JavaVM, call: impl FnOnce()) {
+    let called = vm.attach_current_thread(|_| -> Result<(), JniError> {
+        call();
+        Ok(())
+    });
+    if let Err(error) = called {
+        java_failed(&error);
+    }
 }
 
 /// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
@@ -237,6 +252,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         safe_area: SafeArea::default(),
         next_update: None,
         redraw: false,
+        held: Modifiers::NONE,
         error: None,
     };
     runner.run(&receiver);
@@ -256,6 +272,9 @@ struct Runner {
     safe_area: SafeArea,
     next_update: Option<Instant>,
     redraw: bool,
+    /// The modifiers the app last heard, which its runner lets go of as the window loses the
+    /// keyboard or the app goes to the background.
+    held: Modifiers,
     error: Option<String>,
 }
 
@@ -343,7 +362,10 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
-        if let Some(accessibility) = &mut self.accessibility {
+        let Some(accessibility) = &mut self.accessibility else {
+            return;
+        };
+        in_frame(&self.vm, || {
             accessibility.update_if_active(|| {
                 let update = tree();
                 // accesskit panics on a duplicate child without saying whose: name both parents.
@@ -354,7 +376,7 @@ impl PlatformHandle for AndroidPlatform {
                 );
                 update
             });
-        }
+        });
     }
 }
 
@@ -682,6 +704,15 @@ impl Runner {
         });
     }
 
+    /// Tells the app what is held, if that is not what it last heard: a moving finger's samples
+    /// join only where nothing comes between them.
+    fn hold(&mut self, modifiers: Modifiers) {
+        if modifiers != self.held {
+            self.held = modifiers;
+            self.push(Input::Modifiers(modifiers));
+        }
+    }
+
     fn fail(&mut self, error: impl ToString) {
         self.error = Some(error.to_string());
         self.exit();
@@ -691,7 +722,9 @@ impl Runner {
         match message {
             Message::View(view) => {
                 let platform = &mut self.platform;
-                platform.accessibility = None;
+                if let Some(accessibility) = platform.accessibility.take() {
+                    in_frame(&platform.vm, || drop(accessibility));
+                }
                 platform.view = Some(view);
                 platform.attach_accessibility();
                 platform.ime_serial = 0;
@@ -741,11 +774,17 @@ impl Runner {
             }
             Message::Focus(focused) => {
                 self.push(Input::Focus(focused));
+                if !focused {
+                    self.held = Modifiers::NONE;
+                }
                 if focused {
                     self.app.lifecycle(Lifecycle::Focused);
                 }
             }
             Message::Lifecycle(change) => {
+                if change == Lifecycle::Background {
+                    self.held = Modifiers::NONE;
+                }
                 self.app.lifecycle(change);
                 self.redraw = true;
             }
@@ -788,6 +827,8 @@ impl Runner {
                     at,
                 );
             }
+            // A soft keyboard may send Shift with a key and nothing once it lets go of it.
+            Message::Held(modifiers) => self.hold(modifiers),
             Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
             Message::Key {
                 key,
@@ -797,7 +838,7 @@ impl Runner {
                 modifiers,
                 text,
             } => {
-                self.push(Input::Modifiers(modifiers));
+                self.hold(modifiers);
                 self.push(Input::Key(Keystroke {
                     key,
                     pressed,
@@ -1259,6 +1300,16 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
         motion: reduce_motion.then_some(Motion::Instant),
         canvas_touch: None,
     }));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeHeld<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    meta: jint,
+) {
+    send(Message::Held(modifiers(meta)));
 }
 
 // unsafe(ffi)

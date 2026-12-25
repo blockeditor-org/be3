@@ -13,13 +13,16 @@ const BOARD: &str = "TreeItem \"Board\"";
 const MIDDLE: &str = "#infinite-canvas.entity.00000000-0000-0000-0000-000000000001";
 const TILE: &str = "#game.tile.4.6";
 
-pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
+/// Measures each board on a server of its own, where the account that signs in is new.
+pub fn measure(latency: &str) -> Result<(), String> {
     let counts = match setting("HOST_BENCH_THINGS", 0)? {
         0 => COUNTS.to_vec(),
         only => vec![only],
     };
     for count in counts {
-        measure_one(settings, server, count)?;
+        crate::run(latency, |settings, server| {
+            measure_one(settings, server, count)
+        })?;
     }
     Ok(())
 }

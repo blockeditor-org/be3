@@ -436,7 +436,7 @@ pub fn Sheet(
             tracked
                 .borrow_mut()
                 .take()
-                .map_or(0.0, |tracked| tracked.get().y)
+                .map_or(0.0, |tracked| tracked.at(now()).y)
         })
     };
     on_back(open, move |gesture: BackGesture| match gesture {

@@ -247,8 +247,9 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
             (0, 0) => format!("Nothing matches \u{201c}{}\u{201d}", query.get().trim()),
             (0, 1) => "1 match in content".to_owned(),
             (0, in_content) => format!("{in_content} matches in content"),
-            (1, _) => "1 match".to_owned(),
-            (hits, _) => format!("{hits} matches"),
+            (1, 0) => "1 match".to_owned(),
+            (hits, 0) => format!("{hits} matches"),
+            (hits, in_content) => format!("{hits} by name, {in_content} in content"),
         }
     });
     let adding = Adding {

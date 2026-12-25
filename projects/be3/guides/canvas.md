@@ -15,10 +15,14 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     edit the editor makes.
   - `root/entities.rs`: `Entities`, one set of memos per entity, handed out by
     `watch(id)` and dropped when nothing watches it, plus a grid of 256-unit
-    world cells for hit testing and the canvas's extent. It also holds the
-    draft (below), listed last.
-  - `root/canvas.rs` the stage, one node per entity; `root/input.rs` pointer
-    and keys; `root/overlay.rs` handles, guides and peers.
+    world cells for hit testing, for the entities the stage shows (`shown`)
+    and for the canvas's extent. Read an entity once with `get_untracked`,
+    `near_untracked` or `among_untracked`, which make no memos, and never
+    every entity in a gesture. It also holds the draft (below), listed last.
+  - `root/canvas.rs` the stage: a node for each entity near the view or
+    edited, built over several frames when there are many, and
+    `root/stand_in.rs` what is drawn for those not built, too small or too
+    many to be (`Entities::shown`); `root/input.rs` pointer and keys; `root/overlay.rs` handles, guides and peers.
   - `root/sketch.rs` and `rough.rs` what an entity draws; `freehand.rs`
     strokes; `root/text.rs` text and labels; `root/export.rs` copy and export;
     `root/raster.rs` and `raster.rs` the Raster tools.
@@ -237,7 +241,9 @@ samples bilinearly.
   blurred, since beui-paint-raster draws a mesh's texture bilinearly.
 - Tests that a pan, zoom, drag or pen move repaints no other entity
   (`panning_and_zooming_paints_no_entity_again`,
-  `dragging_one_entity_wakes_only_that_entity`) guard the per-entity memos.
+  `dragging_one_entity_wakes_only_that_entity`) guard the per-entity memos, and
+  `opening_and_selecting_build_nothing_for_what_is_out_of_view` that there are
+  none for what is out of view.
 - be-host's canvas tests (dock bars, menus, a canvas inside a canvas) are in
   `projects/be3/crates/be-host-tests`.
 - `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench` times open, pan,

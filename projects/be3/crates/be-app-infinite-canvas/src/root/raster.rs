@@ -18,7 +18,7 @@ use be_type_infinite_canvas::{
 };
 use uuid::Uuid;
 
-use crate::geometry::entity_bounds;
+use crate::geometry::{WorldRect, entity_bounds};
 use crate::raster::{
     ActiveDrawing, Brush, BrushShape, MAX_BRUSH_SIZE, PixelTool, format_hex_color, parse_hex_color,
     rasterize_drawing, stamp,
@@ -219,7 +219,7 @@ impl CanvasState {
 
     pub(crate) fn raster_at(&self, world: CanvasPoint, editable: bool) -> Option<CanvasEntity> {
         self.entities
-            .all_untracked()
+            .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
             .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
@@ -712,7 +712,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
     let layer = create_memo(move || state.selected_raster());
     let size = create_memo(move || {
         let layer = layer.get()?;
-        state.entities.raster(layer.id).with(|raster| {
+        state.entities.watch(layer.id).raster().with(|raster| {
             raster
                 .as_ref()
                 .map(|raster| (raster.width(), raster.height()))
@@ -786,7 +786,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     let height_value = create_memo(move || f64::from(height.get()));
     let held = create_memo(move || match dialog.get() {
         RasterDialog::Resize(id) | RasterDialog::Clear(id) => {
-            state.entities.raster(id).with(|raster| {
+            state.entities.watch(id).raster().with(|raster| {
                 raster
                     .as_ref()
                     .map(|raster| (raster.width(), raster.height()))

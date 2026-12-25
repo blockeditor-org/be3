@@ -112,9 +112,19 @@ use be_sdk_api::{
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
 
+/// One of the root's own surfaces, as the root shows it (`Embedding::own_surfaces`).
+pub struct OwnShown {
+    /// Its id, which its layers name as `Surface::Root`.
+    pub surface: u32,
+    /// Which surface this is: one made in place of another under its id is another serial.
+    pub serial: u64,
+    /// Whether what it shows goes back on the system's back.
+    pub handles_back: bool,
+}
+
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
 /// name (`Surface::Root`), its serial, which a surface made in place of another under the same
-/// id changes (`BeuiSurface::serial`), and what each frame since last heard changed of its tree.
+/// id changes (`OwnShown::serial`), and what each frame since last heard changed of its tree.
 pub struct OwnTree {
     pub surface: u32,
     pub serial: u64,
@@ -132,8 +142,8 @@ pub struct Embedding {
     /// The press that promotes a child, replayed in it (`handoff`).
     handoff: handoff::Handoff,
     windows: Windows,
-    /// The root's own surfaces as it last said, by id and serial (`own_surfaces`).
-    own_surfaces: Vec<(u32, u64)>,
+    /// The root's own surfaces as it last said (`own_surfaces`).
+    own_surfaces: Vec<OwnShown>,
     /// The windows showing parts of the one space the root lays out as its host's own window's
     /// (`show_in`).
     desktop: desktop::Desktop,
@@ -798,8 +808,14 @@ impl Embedding {
     }
 
     /// Whether something in `window` goes back on the system's back now: a layer
-    /// (`takes_back`), or the presenting, which it ends.
+    /// (`takes_back`), or the presenting, which it ends. A surface of the root's own over
+    /// everything answers for itself: the accounts someone signs in at have nowhere to go back to,
+    /// so back leaves the program.
     pub fn handles_back(&self, window: Option<u64>) -> bool {
+        if let Some(over) = self.windows.own_capturing(window) {
+            let mut own = self.own_surfaces.iter();
+            return own.any(|own| own.handles_back && over.surface == Surface::Root(own.surface));
+        }
         self.takes_back(window).is_some() || self.apps.iter().any(Embedded::is_presenting)
     }
 
@@ -1607,19 +1623,22 @@ impl Embedding {
         self.forward(told).own
     }
 
-    /// Takes in the root's own surfaces, `own`, each by its id and serial (`BeuiSurface::serial`),
-    /// before what the root drew with them (`drew`). One made in place of another under its id,
-    /// such as a dialog a question replaced, heard nothing of its layer's input: it is told of the
-    /// keyboard if the layer has it, which is answered.
-    pub fn own_surfaces(&mut self, own: Vec<(u32, u64)>) -> Vec<Delivery> {
-        let before = std::mem::replace(&mut self.own_surfaces, own.clone());
+    /// Takes in the root's own surfaces, `own`, before what the root drew with them (`drew`). One
+    /// made in place of another under its id, such as a dialog a question replaced, heard nothing of
+    /// its layer's input: it is told of the keyboard if the layer has it, which is answered.
+    pub fn own_surfaces(&mut self, own: Vec<OwnShown>) -> Vec<Delivery> {
+        let before = std::mem::take(&mut self.own_surfaces);
         let mut told = Vec::new();
-        for (surface, serial) in own {
+        for OwnShown {
+            surface, serial, ..
+        } in &own
+        {
             let mut before = before.iter();
-            if before.any(|(id, before)| *id == surface && *before != serial) {
-                told.extend(self.windows.remade(surface));
+            if before.any(|before| before.surface == *surface && before.serial != *serial) {
+                told.extend(self.windows.remade(*surface));
             }
         }
+        self.own_surfaces = own;
         self.forward(told).own
     }
 

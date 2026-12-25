@@ -379,6 +379,9 @@ struct State {
     /// Where each screen takes a press while modifiers are held, ahead of the children it
     /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
     claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
+    /// Where a press on each screen leaves the keyboard with the app's screen that has it, in its
+    /// points (`frame-report.keeps-focus`).
+    keeps_focus: HashMap<ScreenId, Vec<Rect>>,
     /// The view each screen's editor was handed when it last laid the screen out, in its points
     /// (`frame-report.laid-view`).
     laid_views: HashMap<ScreenId, (Rect, f32)>,
@@ -614,6 +617,7 @@ impl Embedded {
             floats: HashMap::default(),
             overlays: HashMap::default(),
             claims: HashMap::default(),
+            keeps_focus: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
@@ -2567,22 +2571,21 @@ impl State {
         let pixels = raster(placement);
         let points = 1.0 / pixels;
         let size = (placement.width, placement.height);
+        let scaled = |rect: &Rect| {
+            Rect::from_min_max(
+                pos2(rect.min.x * pixels, rect.min.y * pixels),
+                pos2(rect.max.x * pixels, rect.max.y * pixels),
+            )
+        };
         let claims = self
             .claims
             .get(&screen)
             .into_iter()
             .flatten()
-            .map(|claim| {
-                let rect = claim.rect;
-                (
-                    claim.modifiers,
-                    Rect::from_min_max(
-                        pos2(rect.min.x * pixels, rect.min.y * pixels),
-                        pos2(rect.max.x * pixels, rect.max.y * pixels),
-                    ),
-                )
-            })
+            .map(|claim| (claim.modifiers, scaled(&claim.rect)))
             .collect();
+        let keeps_focus = self.keeps_focus.get(&screen).into_iter().flatten();
+        let keeps_focus = keeps_focus.map(scaled).collect();
         Some(Layer {
             id: screen_layer(instance, screen),
             surface: Surface::Screen {
@@ -2598,6 +2601,7 @@ impl State {
             shown: true,
             input: LayerInput {
                 claims,
+                keeps_focus,
                 ..LayerInput::default()
             },
         })
@@ -2980,6 +2984,7 @@ impl State {
                 self.floats.retain(|screen, _| laid_out(screen));
                 self.overlays.retain(|screen, _| laid_out(screen));
                 self.claims.retain(|screen, _| laid_out(screen));
+                self.keeps_focus.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
@@ -3073,6 +3078,8 @@ impl State {
                             .copied()
                             .collect(),
                     );
+                    self.keeps_focus
+                        .insert(report.screen, report.keeps_focus.clone());
                     self.claims.insert(
                         report.screen,
                         report

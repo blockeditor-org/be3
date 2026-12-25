@@ -294,18 +294,24 @@ impl Intake {
                     window,
                     input,
                     at,
-                } => enqueue(
-                    &mut queue,
-                    Queued {
+                } => {
+                    let queued = |input| Queued {
                         entry: Entry::Input {
                             units,
                             window,
                             input,
                         },
                         time: at,
-                    },
-                    self.every_sample.contains(&window),
-                ),
+                    };
+                    let every_sample = self.every_sample.contains(&window);
+                    // A key held as its window loses the keyboard is let go of where nobody here
+                    // hears it, so whoever takes the input hears that nothing is held.
+                    if input == Input::Focus(false) {
+                        let none = queued(Input::Modifiers(Modifiers::NONE));
+                        enqueue(&mut queue, none, every_sample);
+                    }
+                    enqueue(&mut queue, queued(input), every_sample);
+                }
             }
         }
         for Queued { entry, time } in queue {
@@ -383,7 +389,6 @@ impl Intake {
         let drain = &drain;
         match input {
             Input::Modifiers(_)
-            | Input::Focus(false)
             | Input::PointerMoved(_)
             | Input::PointerRested(_)
             | Input::PointerButton { .. }
@@ -482,11 +487,7 @@ impl Intake {
                 }
                 events.push(Event::PointersCancelled);
             }
-            Input::Focus(false) => {
-                self.set_modifiers(Modifiers::NONE, events);
-                events.push(Event::Focus(false));
-            }
-            Input::Focus(true) => events.push(Event::Focus(true)),
+            Input::Focus(focused) => events.push(Event::Focus(focused)),
             Input::PointerUnlocked => events.push(Event::PointerUnlocked),
             Input::InterceptedKey {
                 key,

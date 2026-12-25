@@ -85,7 +85,7 @@ impl HitTest for Rects {
             .is_some_and(|(modifiers, area)| held.holds(modifiers) && area.contains(at))
     }
 
-    fn takes_focus(&self, target: u32, _at: Pos2) -> bool {
+    fn takes_focus(&self, target: u32, _at: Pos2, _focused: Option<u32>) -> bool {
         self.get(target).is_some_and(|surface| surface.focus)
     }
 

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -17,12 +18,14 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
+use super::entities::{Embedding, LEAST_EMBEDDED, Piece, embedded_side, stepped};
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
 use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
+use super::stand_in::StandIns;
 use super::state::{CanvasState, Gesture, Tool};
 use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
@@ -52,8 +55,60 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let stage = placed.get().translate(-shown.get().min.to_vec2());
         super::state::camera_view(view.get(), world.get(), stage, state.framed())
     });
-    let ids = state.entities.ids();
-    let embedding = create_memo(move || state.entities.embedding());
+    let viewed = create_memo(move || {
+        let camera = camera.get().filter(|_| seen.get().is_positive())?;
+        Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
+    });
+    let scale = create_memo(move || camera.get().map_or(1.0, |camera| camera.scale));
+    // None at full size and closer.
+    let least = create_memo(move || match scale.get() {
+        scale if scale >= 1.0 => 0.0,
+        scale => stepped(LEAST_BUILT, scale),
+    });
+    create_effect(move || {
+        let (view, least) = (viewed.get(), least.get());
+        state.entities.show(view, least);
+    });
+    let pinned = create_memo(move || {
+        [state.editing_text.get(), state.focused_editor.get()]
+            .into_iter()
+            .flatten()
+            .chain(state.strokes().get())
+            .collect::<Vec<_>>()
+    });
+    let pieces = state
+        .entities
+        .shown(pinned, viewed, least, state.previewing());
+    let near_ids = create_memo(move || {
+        pieces.with(|pieces| {
+            let built = pieces.iter().filter_map(|piece| match piece {
+                Piece::Built(id) => Some(*id),
+                Piece::StandIns(..) => None,
+            });
+            built.collect::<HashSet<Uuid>>()
+        })
+    });
+    let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
+        let scale = scale.get();
+        let held: HashSet<Uuid> = previous.into_iter().flatten().copied().collect();
+        let focused = state.focused_editor.get();
+        let large = |entity: &Embedding| {
+            let least = match held.contains(&entity.id) {
+                true => LEAST_EMBEDDED * HELD,
+                false => LEAST_EMBEDDED,
+            };
+            entity.side * scale >= least || focused == Some(entity.id)
+        };
+        near_ids.with(|near| {
+            state.entities.embedding().with(|embedding| {
+                let near = embedding.iter().filter(|entity| near.contains(&entity.id));
+                let few = near.clone().count() <= FEW_EMBEDDED;
+                let shown =
+                    near.filter(|entity| large(entity) || (few && held.contains(&entity.id)));
+                shown.map(|entity| entity.id).collect::<Vec<_>>()
+            })
+        })
+    });
     let inset = create_memo(move || {
         let (placed, shown) = (placed.get(), shown.get());
         Padding::custom(Sides::new(
@@ -66,22 +121,21 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let previewing = state.previewing();
     let (grid, tiles) = grid_of(state, camera, seen);
     let frames = create_memo(move || {
-        state
-            .entities
-            .frames()
-            .iter()
-            .filter(|frame| !frame.hidden)
-            .map(|frame| entity_bounds(frame).rect())
-            .collect::<Vec<_>>()
+        state.entities.frames().with(|frames| {
+            let shown = frames.iter().filter(|frame| !frame.hidden);
+            shown
+                .map(|frame| entity_bounds(frame).rect())
+                .collect::<Vec<_>>()
+        })
     });
     let frame_ids = create_memo(move || {
-        state
-            .entities
-            .frames()
-            .iter()
-            .filter(|frame| !frame.hidden)
-            .map(|frame| frame.id)
-            .collect::<Vec<_>>()
+        let window = state.entities.window().get();
+        state.entities.frames().with(|frames| {
+            let shown = frames.iter().filter(|frame| {
+                !frame.hidden && window.is_some_and(|window| window.touches(drawn_bounds(frame)))
+            });
+            shown.map(|frame| frame.id).collect::<Vec<_>>()
+        })
     });
     let outside_frames =
         create_memo(
@@ -109,11 +163,14 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                         <ForEach value={tiles}>|tile: GridTile|
                             <GridTileItem tile look={grid} frames />
                         </ForEach>
-                        <ForEach value={ids}>|id: Uuid|
-                            <EntityShape state id />
+                        <ForEach
+                            value={pieces}
+                            key={|piece: &Piece| piece.key()}
+                        >|piece: ReadSignal<Piece>|
+                            <PieceItem state piece />
                         </ForEach>
                         <ForEach value={embedding}>|id: Uuid|
-                            <EntityEmbed state id />
+                            <EntityEmbed state id scale />
                         </ForEach>
                         {(!previewing).then(|| view! {
                             <CanvasHint state={state} camera={camera} stage={seen} />
@@ -134,6 +191,17 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     });
     built
 }
+
+/// Of how many blocks in view those shown by their apps already stay so however small: an app let go
+/// of starts again when it is zoomed in on.
+const FEW_EMBEDDED: usize = 32;
+
+/// How much smaller than it begins at a block shown by its app stays so among more than those:
+/// starting an app is what costs, so a zoom wavering there does not let go of it and start it again.
+const HELD: f32 = 0.75;
+
+/// The size on screen under which an entity is drawn as its stand-in.
+const LEAST_BUILT: f32 = 8.0;
 
 const REVEAL_STEP: f32 = 0.35;
 
@@ -326,7 +394,7 @@ fn CanvasOverlay(
     });
     create_effect(move || {
         let selection = state.selection.get();
-        let selected = state.entities.among(&selection);
+        let selected = state.selected_entities();
         let Some(scale) = scale.get() else {
             return bounds.set(None);
         };
@@ -502,6 +570,24 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
 }
 
 #[component]
+fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>) -> CanvasItem {
+    match piece.get_untracked() {
+        Piece::Built(id) => view! {
+            <EntityShape state id />
+        },
+        Piece::StandIns(..) => {
+            let of = create_memo(move || match piece.get() {
+                Piece::StandIns(_, run) => run,
+                Piece::Built(_) => Vec::new(),
+            });
+            view! {
+                <StandIns state of />
+            }
+        }
+    }
+}
+
+#[component]
 fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let entity = entity_of(state, id);
     let editing = create_memo(move || state.editing_text.get() == Some(id));
@@ -635,7 +721,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
 }
 
 #[component]
-fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
+fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
     let entity = entity_of(state, id);
     let bounds = create_memo(move || entity.get().map(content_bounds).unwrap_or(Rect::ZERO));
     let target = create_memo(move || {
@@ -651,11 +737,18 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             .get()
             .map_or(1.0, |entity| entity.style.opacity.clamp(0.0, 1.0))
     });
+    let large = create_memo(move || {
+        let side = entity.with(|entity| entity.as_ref().map_or(0.0, embedded_side));
+        side * scale.get() >= LEAST_EMBEDDED
+    });
     let mode = create_memo(move || match entity.get() {
         Some(entity) => match entity.shape {
             CanvasShape::Editor => match state.focused_editor.get() == Some(id) {
                 true => ChildMode::Active,
-                false => match (state.shows_preview(id), state.works_in_place(id)) {
+                false => match (
+                    state.shows_preview(id),
+                    state.works_in_place(id) && large.get(),
+                ) {
                     (true, _) => ChildMode::Preview,
                     (false, true) => ChildMode::InPlace,
                     (false, false) => ChildMode::Passive,
@@ -671,6 +764,7 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             .and_then(|entity| state.assigned_intrinsic(&entity))
     });
     let punch = create_memo(move || state.child_state(id).available);
+    on_cleanup(move || state.forget_child(id));
     let editor = state.editor();
     let linked = create_memo(move || entity.get().as_ref().and_then(reference_of).is_some());
     let shown = create_memo(move || match linked.get() {
@@ -723,16 +817,11 @@ fn path_grips(path: &CanvasEntity, scale: f32) -> PathGrips {
 
 fn entered_group_bounds(state: CanvasState) -> Option<WorldRect> {
     let group = state.entered_group.get()?;
-    let members = state
-        .entities
-        .all_untracked()
-        .into_iter()
-        .filter(|entity| entity.group_id == Some(group))
-        .map(|entity| entity.id)
-        .collect();
+    state.entities.track_edits();
+    let members = state.entities.grouped_untracked(group);
     state
         .entities
-        .among(&members)
+        .among_untracked(&members)
         .iter()
         .map(entity_bounds)
         .reduce(WorldRect::union)

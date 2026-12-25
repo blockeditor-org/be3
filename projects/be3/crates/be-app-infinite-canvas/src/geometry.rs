@@ -33,6 +33,28 @@ impl WorldRect {
         }
     }
 
+    pub(crate) fn of(rect: Rect) -> Self {
+        Self::from_points(
+            CanvasPoint::new(rect.min.x, rect.min.y),
+            CanvasPoint::new(rect.max.x, rect.max.y),
+        )
+    }
+
+    /// The smallest one that holds all of `points`.
+    pub(crate) fn around(points: impl IntoIterator<Item = CanvasPoint>) -> Option<Self> {
+        points
+            .into_iter()
+            .map(|point| Self::from_points(point, point))
+            .reduce(Self::union)
+    }
+
+    pub(crate) fn touches(self, other: Self) -> bool {
+        self.min.x <= other.max.x
+            && self.max.x >= other.min.x
+            && self.min.y <= other.max.y
+            && self.max.y >= other.min.y
+    }
+
     pub(crate) fn center(self) -> CanvasPoint {
         CanvasPoint::new(
             (self.min.x + self.max.x) * 0.5,
@@ -70,6 +92,16 @@ impl WorldRect {
             && point.x <= self.max.x
             && point.y >= self.min.y
             && point.y <= self.max.y
+    }
+
+    /// With `share` of its size more on each side.
+    pub(crate) fn grown(self, share: f32) -> Self {
+        let size = self.size();
+        let by = CanvasPoint::new(size.x * share, size.y * share);
+        Self {
+            min: CanvasPoint::new(self.min.x - by.x, self.min.y - by.y),
+            max: CanvasPoint::new(self.max.x + by.x, self.max.y + by.y),
+        }
     }
 
     pub(crate) fn rect(self) -> Rect {

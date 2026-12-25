@@ -682,7 +682,7 @@ impl Board {
                     point,
                     velocity: match placing.pointer {
                         PointerId::Keyboard => beui_view::types::Vec2::ZERO,
-                        _ => placing.velocity.get(),
+                        _ => placing.velocity.at(now()),
                     },
                     released,
                     placed: &placed,

@@ -40,6 +40,7 @@ fn close(one: Pos2, other: Pos2) -> bool {
 mod a_layer_that_captures_presses_hands_those_outside_it_to_its_placer;
 mod a_layers_placers_lead_out_from_it_and_stop_at_one_met_twice;
 mod a_point_lands_on_the_topmost_layer_that_takes_it_there;
+mod a_press_on_an_apps_tool_bar_leaves_the_keyboard_with_that_app_alone;
 mod a_transform_and_its_inverse_take_a_point_there_and_back;
 mod no_pointer_lands_on_a_layer_a_child_of_it_fills;
 mod the_clip_rounds_only_the_surfaces_own_corners;

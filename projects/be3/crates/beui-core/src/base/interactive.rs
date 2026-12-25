@@ -670,13 +670,25 @@ impl Document {
         }
     }
 
-    /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off.
+    /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off,
+    /// but for what is typed into inside them, which takes it (`interact::pointer::focus_target`).
     pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
         self.focus_keepers
             .iter()
             .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
-            .filter_map(|id| self.rects.visible(id))
-            .filter(Rect::is_positive)
+            .filter_map(|id| Some((*id, self.rects.visible(id)?)))
+            .flat_map(|(id, rect)| {
+                let typed_into: Vec<Rect> = self
+                    .focusables_beneath(id)
+                    .into_iter()
+                    .filter(|id| {
+                        crate::interact::hit::interactive(self, *id)
+                            .is_some_and(|node| node.press_focus && node.takes_text())
+                    })
+                    .filter_map(|id| self.rects.visible(&id))
+                    .collect();
+                rect.subtract(&typed_into)
+            })
             .collect()
     }
 

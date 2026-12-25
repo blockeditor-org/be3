@@ -87,11 +87,9 @@ fn a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state() {
         editors.until("the late editor hears all of it", |_| {
             late.borrow().len() >= batch
         });
-        assert!(
-            late.take()
-                .iter()
-                .all(|event| matches!(event, ChannelEvent::Said(_)))
-        );
+        for event in late.take() {
+            assert!(matches!(event, ChannelEvent::Said(_)), "{event:?}");
+        }
         said += batch;
     }
 
