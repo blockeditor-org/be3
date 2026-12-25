@@ -97,6 +97,14 @@ impl Frame {
             false => self.wait(),
         }
     }
+
+    /// Whether the next frame is an animation's, on a display that refreshes every `refresh`: it
+    /// begins as the display next refreshes, and a wake or input meanwhile waits for it, as what
+    /// an app answers the last with is for that one too. Input to an app at rest, or waiting on a
+    /// timer, is taken in at once.
+    pub fn holds_wakes(&self, presenting: bool, refresh: Duration) -> bool {
+        !self.unpaced && self.next(presenting).is_some_and(|wait| wait <= refresh)
+    }
 }
 
 /// What an assistive technology asks of the app's accessibility tree.
@@ -206,3 +214,6 @@ pub trait App {
     /// Exits, and says whether the app stopped cleanly.
     fn outcome(&mut self) -> Result<(), String>;
 }
+
+#[cfg(test)]
+mod tests;

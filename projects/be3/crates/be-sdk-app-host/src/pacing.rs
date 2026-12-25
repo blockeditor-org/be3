@@ -74,6 +74,12 @@ pub enum Ask {
     Draw,
 }
 
+/// The first time past `frame`, which what is stepped in each frame wants its next for: the host
+/// draws that at its display's next refresh.
+pub fn just_after(frame: Duration) -> Duration {
+    frame + Duration::from_nanos(1)
+}
+
 impl Pacing {
     fn due(&self, now: Duration, pass: u64) -> bool {
         (self.needed || (self.animated != pass && self.asked_by(now, pass)))
@@ -123,14 +129,14 @@ impl Pacing {
         self.animating
     }
 
-    /// When an app that animates wants its next frame, as `ask` asks it (`asked_by`): at once
-    /// once the clock has moved past the frame it drew, else a display refresh after that frame.
+    /// When an app that animates wants its next frame, as `ask` asks it (`asked_by`): once the
+    /// clock has moved past the frame it drew, however little, as the display paces its frames.
     /// With a driven host's clock stopped, the clock never moves past it, so an animation waits
     /// for the clock rather than asking for frames at the same time again and again.
     pub fn animation_frame(&self, now: Duration) -> Option<Duration> {
         self.animating.then(|| match now > self.drawn_at {
             true => now,
-            false => self.drawn_at + UNKNOWN_REFRESH,
+            false => just_after(self.drawn_at),
         })
     }
 

@@ -206,7 +206,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `host.deadline`, held until the frame's deadline passes and answered at once
   outside a frame or after it) and waits on a bell
   that the root's instances, compiles and own wakes ring, giving up on a root
-  still busy `with_patience` (`STEP_TIMEOUT`) past the deadline.
+  that keeps waking itself (`STEPS` steps) or waits for its patience (`STEP_TIMEOUT`) past the
+  deadline, and drawing late the frame of one whose steps are only slow.
   `Root::input` starts the root's `input.deliver` op with the window's input,
   in the window's physical pixels with their scale to the root's point, which the
   root reads them in (`Root::input` in be-sdk-root), each with the frame clock's time it was sampled at when the platform said
@@ -824,7 +825,8 @@ poll that applies them, in the same host frame. Since that painting waits, the
 children that only move in the same layout, and the views' sizes (a fit
 child's), wait with it rather than change a frame early. A stop or restart
 drops a frame held this way. Holding it never lets the app draw into the
-texture on screen: each surface has two textures; the app presents only to
+texture on screen: a surface that is drawn has two textures (it lets one go
+once it is still, and makes it again to be drawn); the app presents only to
 answer a `Draw` (`be_sdk::runtime`); the host sends no `Draw` while one is
 unanswered, and at most one a pass, after that pass's poll; so the next `Draw`
 goes out after the poll that shows the held frame.
@@ -851,9 +853,9 @@ root waits for it, as one that stopped does.
 
 A view its app has not reported a frame of yet is backed by a color rather than what lies
 behind it: be-sdk-root's `Embedded::backdrop` answers the view's last reported backdrop, or
-before it reported, the one the app last reported for a view it does not anchor, and be-root
-fills its own surface, under everything, with the backdrop of the view its session shows
-(`settle_backdrop`).
+before it reported, the one the app last reported for a view it does not anchor, and be-root's
+bottom layer, which has no surface, is filled with the backdrop of the view its session shows
+(`Layer::fill`, guest/session.rs's `backdrop`).
 
 An app's layout that leaves out a view its host still holds (a dock tab, or a dock bar hidden
 with its tab) lets that view's surface go, and the host keeps the view's last frame

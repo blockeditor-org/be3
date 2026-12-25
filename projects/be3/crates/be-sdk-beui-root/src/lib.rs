@@ -348,6 +348,8 @@ struct Drawn {
     /// The size of all of the document, in its pixels.
     size: Cell<(u32, u32)>,
     parts: RefCell<Vec<DrawnPart>>,
+    /// Whether nothing shows it, so it draws nothing (`BeuiSurface::show`).
+    hidden: Cell<bool>,
     /// Why the last frame could not be drawn on one of the surfaces, if it could not.
     failed: RefCell<Option<String>>,
 }
@@ -362,7 +364,7 @@ struct DrawnPart {
     /// or resized, or could not be drawn.
     stale: bool,
     /// What each frame drawn damaged, the newest first (None for all of it), and the scale and
-    /// background they were drawn at: a texture `age` presents old is drawn again where the
+    /// background they were drawn at (none while it shows nothing): a texture `age` presents old is drawn again where the
     /// frames since damaged it, as be-sdk's driver draws an app's screens.
     history: std::collections::VecDeque<Option<Region>>,
     look: Option<(f32, Color32)>,
@@ -514,6 +516,7 @@ impl BeuiSurface {
         let drawn = Rc::new(Drawn {
             size: Cell::new(canvas.size),
             parts: RefCell::new(parts),
+            hidden: Cell::new(false),
             failed: RefCell::default(),
         });
         let context = Context::new(SkrifaFonts::new(root.0.fonts.clone()));
@@ -689,6 +692,24 @@ impl BeuiSurface {
         self.canvas = canvas;
         self.describe_parts();
         self.due = Some(Duration::ZERO);
+    }
+
+    /// Whether the root shows it from now on, as it does until this says otherwise: while it does
+    /// not, the document runs on and draws nothing, and its surfaces hold no texture. Answers
+    /// whether it is shown again, its next frame being due at once: until that is run, the
+    /// surfaces show nothing.
+    pub fn show(&mut self, shown: bool) -> bool {
+        if self.drawn.hidden.replace(!shown) != shown {
+            return false;
+        }
+        for part in &mut *self.drawn.parts.borrow_mut() {
+            part.clear();
+            part.stale = shown;
+        }
+        if shown {
+            self.due = Some(Duration::ZERO);
+        }
+        shown
     }
 
     /// Keeps the document clear of `area` at each side, in points, of the window it fills
@@ -1017,6 +1038,14 @@ fn repaint(
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl DrawnPart {
+    /// Lets go of what it drew, and of what it draws with: it is drawn whole next.
+    fn clear(&mut self) {
+        self.surface.clear();
+        self.renderer = None;
+        self.look = None;
+        self.history.clear();
+    }
+
     /// Whether it draws all of its part whatever changed, over `background`.
     fn fresh(&self, background: Color32) -> bool {
         self.stale || self.look != Some((self.shows.raster, background))
@@ -1051,12 +1080,20 @@ impl DrawnPart {
         let Some(unmoved) = self.changed(output, background) else {
             return Ok(());
         };
-        let fresh = self.fresh(background);
         let CanvasPart {
             area,
             raster: scale,
             ..
         } = self.shows;
+        // One that shows nothing, as the surface of a menu that is closed, holds no texture.
+        let mut layers = output.layers.iter();
+        if background == Color32::TRANSPARENT
+            && !layers.any(|layer| layer.bounds().intersects(area))
+        {
+            self.clear();
+            return Ok(());
+        }
+        let fresh = self.fresh(background);
         let Gpu {
             device,
             queue,
@@ -1129,6 +1166,9 @@ impl Renderer for OwnRenderer {
     }
 
     fn prepare(&mut self, output: &WindowOutput, _scale: f32, background: Color32) -> bool {
+        if self.drawn.hidden.get() {
+            return false;
+        }
         let mut parts = self.drawn.parts.borrow_mut();
         if !output.changed && !parts.iter().any(|part| part.stale) {
             return false;

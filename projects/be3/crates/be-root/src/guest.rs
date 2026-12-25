@@ -38,7 +38,7 @@ use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
     ICON_USER_MINUS,
 };
-use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
+use beui::native::painting::{Painting, ScreenPaintings};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::text::Phrase;
@@ -53,9 +53,9 @@ use crate::{
     DOCK_SURFACE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON,
     MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE,
     PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE,
-    REMOVE_MEMBER_TITLE, ROOT_LAYER, ROOT_SURFACE, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE,
-    SIGN_IN_TITLE, SLOW_SAVE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER,
-    TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
+    REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE,
+    SLOW_SAVE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE,
+    UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod arguments;
@@ -123,14 +123,9 @@ struct Root {
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
     /// What its surfaces drawn with beui share, made on its first frame.
     beui: Rc<RefCell<Option<BeuiRoot>>>,
-    /// Its own surface under everything, which beui fills with the backdrop of the view its
-    /// session shows (`settle_backdrop`), made on its first frame.
-    own: Rc<RefCell<Option<BeuiSurface>>>,
-    /// The theme's background in its last frame: what its windows show under everything, and its
-    /// own surface while its session shows no view with a backdrop.
+    /// The theme's background in its last frame: what its windows show under everything, while its
+    /// session shows no view with a backdrop.
     theme_background: Rc<Cell<beui::color::Color32>>,
-    /// The color its own surface is filled with, which `settle_backdrop` sets.
-    backdrop: Rc<Cell<Option<Signal<beui::color::Color32>>>>,
     /// Its host's notices as toasts, which beui draws, made on its first frame.
     toasts: Rc<RefCell<Option<BeuiSurface>>>,
     /// Its menu, which beui draws, made on its first frame: what opens the block stack's
@@ -139,6 +134,8 @@ struct Root {
     /// The core's view and the saving each menu drawn shows, its own and each menu panel's,
     /// which the host's answers set (`menus_show`).
     menu_shows: MenuShows,
+    /// Whether its last frame showed its menu (`shows_menu`).
+    menu_shown: Rc<Cell<bool>>,
     /// Whether its host's changes are saved, as its host said last, which a menu drawn next
     /// shows first.
     saving_now: Rc<RefCell<SavingState>>,
@@ -540,12 +537,11 @@ impl Root {
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
-            own: Rc::default(),
             theme_background: Rc::default(),
-            backdrop: Rc::default(),
             toasts: Rc::default(),
             menu: Rc::default(),
             menu_shows: Rc::default(),
+            menu_shown: Rc::default(),
             saving_now: Rc::new(RefCell::new(SavingState {
                 generation: 0,
                 unsaved: false,
@@ -642,7 +638,7 @@ impl Root {
         if self.window.replace(window) == window {
             return;
         }
-        let surfaces = [&self.own, &self.toasts, &self.menu, &self.session_notice];
+        let surfaces = [&self.toasts, &self.menu, &self.session_notice];
         for surface in surfaces {
             if let Some(surface) = &mut *surface.borrow_mut() {
                 window.fill(surface);
@@ -692,9 +688,8 @@ impl Root {
         });
     }
 
-    /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
-    /// own, filled with the theme's background, and its toasts, which beui draws in the host's
-    /// fonts.
+    /// Hands beui the host's clocks for the frame, and makes its surfaces the first time, which
+    /// beui draws in the host's fonts.
     async fn own(&self, time: Duration, wall_clock: Duration) -> Result<(), String> {
         if let Some(beui) = &*self.beui.borrow() {
             beui.set_clock(time, wall_clock);
@@ -711,26 +706,6 @@ impl Root {
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
         // A host that cannot answer has no share sheet: no document offers Share.
         beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
-        let waker = self.waker.clone();
-        let background = self.theme_background.get();
-        let backdrop = Rc::clone(&self.backdrop);
-        let mut own = BeuiSurface::new(
-            &beui,
-            ROOT_SURFACE,
-            window.whole(),
-            window.pixels_per_point,
-            move || waker.wake(),
-            move || {
-                let color = create_signal(background);
-                backdrop.set(Some(color));
-                view! {
-                    <Root clear_color=ColorRole::None>
-                        <Backdrop color={color} />
-                    </Root>
-                }
-            },
-        )?;
-        window.fill(&mut own);
         let waker = self.waker.clone();
         let shown = Rc::clone(&self.shown);
         let saved = Rc::clone(&self.saving);
@@ -820,7 +795,6 @@ impl Root {
         *self.session_notice.borrow_mut() = Some(notice);
         // F2 opens the dialog, wherever the focus is.
         self.embedding.borrow_mut().intercept(chords(false));
-        *self.own.borrow_mut() = Some(own);
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
@@ -1748,7 +1722,7 @@ impl Root {
         }
     }
 
-    /// Hands its beui documents what landed on their surfaces. What landed on its own layer, the
+    /// Hands its beui documents what landed on their surfaces. What landed on its backdrop's layer, the
     /// compositor, closes its dialog with the next frame: Escape, which it intercepts until the
     /// dialog it opened is drawn. A press beside the dialog is the dialog's
     /// own, on beui's scrim.
@@ -2375,17 +2349,6 @@ impl Presented {
     }
 }
 
-/// Fills the root's own surface with `color`, under everything it shows: drawn, not cleared to,
-/// as be-host's `Backdrop` is, so the room the session's view grew into before its app drew it
-/// there shows the view's backdrop rather than the surface's clear color.
-#[component]
-fn Backdrop(color: Signal<beui::color::Color32>) -> NodeId {
-    let fill = create_memo(move || ColorRole::Custom(beui::color::Color::literal(color.get())));
-    view! {
-        <Frame takes_insets={InsetSides::ALL} fill={fill} />
-    }
-}
-
 /// The chords the root takes ahead of whatever has the keyboard, while the session is not
 /// locked: its palette's, F6 and Shift+F6, which move the keyboard between the apps' views,
 /// Super+L while the host can lock the session (`lock_chord`, added where the frame intercepts), and
@@ -2634,12 +2597,33 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
 }
 
 impl Root {
-    /// The layers of a frame of its, back to front: `own`, its own surface, those of the session,
+    /// Whether `menu` shows: while an organization's blocks are open and the session's editor,
+    /// which opens the menu from a button of its own (the files' Account and settings, the
+    /// desktop's Apps panel), is not running, or while it is open.
+    fn shows_menu(&self, menu: &BeuiSurface) -> bool {
+        waits_for(&self.core.borrow()).is_none()
+            && (self.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
+    }
+
+    /// Runs its menu's frame, drawn while it shows.
+    fn menu_frame(&self) {
+        let Some(menu) = &mut *self.menu.borrow_mut() else {
+            return;
+        };
+        menu.frame();
+        let shows = self.shows_menu(menu);
+        self.menu_shown.set(shows);
+        if menu.show(shows) {
+            menu.frame();
+        }
+    }
+
+    /// The layers of a frame of its, back to front: the backdrops, those of the session,
     /// `session`, and what it draws over them.
-    fn layers(&self, own: Layer, session: Vec<Layer>) -> LayerList {
-        // Its own surface under everything, then the session's editor filling the window with
+    fn layers(&self, session: Vec<Layer>) -> LayerList {
+        // The backdrops under everything, then the session's editor filling the window with
         // the children it places, and its notice over it while it loads or after it stopped.
-        let mut layers = vec![own];
+        let mut layers = vec![self.backdrop()];
         layers.extend(self.display_backdrops());
         layers.extend(session);
         layers.extend(self.session_notice_layer());
@@ -2654,13 +2638,9 @@ impl Root {
             };
             layers.push(layer);
         }
-        // Its menu while an organization's blocks are open and the session's editor, which
-        // opens the menu from a button of its own (the files' Account and settings, the
-        // desktop's Apps panel), is not running, or while it is open: over the rest, hit
-        // only where its button and what it opens show.
+        // Its menu over the rest, hit only where its button and what it opens show.
         if let Some(menu) = &*self.menu.borrow()
-            && waits_for(&self.core.borrow()).is_none()
-            && (self.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
+            && self.menu_shown.get()
         {
             let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
             layer.input = LayerInput {
@@ -2790,16 +2770,6 @@ impl frames::exports::Guest for Root {
             root.settle_apps();
             let draws = root.asked_draws().await;
             root.settle_session(time, draws);
-            root.settle_backdrop();
-            let own = root
-                .own
-                .borrow_mut()
-                .as_mut()
-                .map(|own| {
-                    own.frame();
-                    own.layer(ROOT_LAYER, pos2(0.0, 0.0))
-                })
-                .expect("the root made its own surface");
             if let Some(panel) = root.panel_asked.take() {
                 root.show_panel(panel);
             }
@@ -2816,9 +2786,7 @@ impl frames::exports::Guest for Root {
             if let Some(toasts) = &mut *root.toasts.borrow_mut() {
                 toasts.frame();
             }
-            if let Some(menu) = &mut *root.menu.borrow_mut() {
-                menu.frame();
-            }
+            root.menu_frame();
             if let Some(notice) = &mut *root.session_notice.borrow_mut() {
                 notice.frame();
             }
@@ -2852,7 +2820,7 @@ impl frames::exports::Guest for Root {
                     .await;
                 root.tab_on();
                 root.keys_on();
-                let list = root.layers(own.clone(), session);
+                let list = root.layers(session);
                 let drawn_layers: Vec<LayerId> = list
                     .windows
                     .iter()
@@ -2949,7 +2917,7 @@ impl frames::exports::Guest for Root {
             };
             let requests = embedding.requests(None, own);
             // Its documents want a frame at once (one heard input or was woken) or later.
-            let documents = [&root.own, &root.toasts, &root.menu, &root.session_notice]
+            let documents = [&root.toasts, &root.menu, &root.session_notice]
                 .into_iter()
                 .filter_map(|surface| surface.borrow().as_ref().and_then(BeuiSurface::next));
             let dialog = root
@@ -2967,6 +2935,12 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|accounts| accounts.surface.next());
+            // The session's app came or went as the frame was drawn, so its menu shows or goes.
+            let menu = {
+                let menu = root.menu.borrow();
+                let shows = menu.as_ref().map(|menu| root.shows_menu(menu));
+                shows.is_some_and(|shows| shows != root.menu_shown.get())
+            };
             // The apps it runs that held no editor for a while stop, and it
             // wakes for the next.
             let idle = be_sdk_root::stop_idle_apps(&mut embedding);
@@ -2983,6 +2957,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.close_wait_next())
                 .chain(lock)
                 .chain(accounts)
+                .chain(menu.then_some(Duration::ZERO))
                 .min();
             // The input method is where the focused surface edits: an app's screen, or the
             // field of its dialog.
@@ -3222,27 +3197,9 @@ impl status::exports::Guest for Root {
 }
 
 impl paintings::exports::Guest for Root {
-    /// Its own surface's painting, all its backdrop (`settle_backdrop`), and what beui painted of
-    /// each surface it shows now: its toasts while one shows, its dialog and scrim, its
+    /// What beui painted of each surface it shows now: its toasts while one shows, its dialog and scrim, its
     /// onboarding, the host panels it draws and its lock screen.
     fn paintings(&self) -> LocalFuture<Vec<u8>> {
-        let own = self.own.borrow().as_ref().map(|own| {
-            let ((width, height), raster) = own.size();
-            let backdrop = self
-                .backdrop
-                .get()
-                .map_or(self.theme_background.get(), |color| color.get_untracked());
-            let painting = Painting {
-                frame: PaintFrame {
-                    size: [width, height],
-                    pixels_per_point: raster,
-                    background: backdrop.to_array(),
-                    primitives: Vec::new(),
-                },
-                textures: Default::default(),
-            };
-            (u64::from(own.id()), painting)
-        });
         let painted = |surface: &BeuiSurface| surface.paintings().into_iter().next();
         // Its toasts only while one shows, as its layer list shows them.
         let toasts = self
@@ -3290,9 +3247,8 @@ impl paintings::exports::Guest for Root {
         let session = self.session_screens();
         let pictures = self.session_pictures();
         let panels = self.panels_painted();
-        let mut screens: Vec<_> = own
+        let mut screens: Vec<_> = dock
             .into_iter()
-            .chain(dock)
             .chain(panels)
             .chain(notice)
             .chain(menu)

@@ -74,11 +74,12 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         let started = Instant::now();
         let (next, held) = match app.frame(&mut window, SafeArea::default()) {
             Some(frame) => {
-                let next = frame.next(app.present());
+                let presenting = app.present();
+                let next = frame.next(presenting);
                 let after = next.map(|wait| paced(wait, frame.unpaced));
                 (
                     after.and_then(|after| started.checked_add(after)),
-                    holds_wakes(next, frame.unpaced),
+                    frame.holds_wakes(presenting, FRAME_INTERVAL),
                 )
             }
             None if app.exited() => break,
@@ -108,16 +109,10 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     Ok(app.outcome()?)
 }
 
-/// How long after a frame began the next does, which it asked for in `wait`.
+/// How long after a frame began the next does, which it asked for in `wait`: a refresh at least.
 fn paced(wait: Duration, unpaced: bool) -> Duration {
-    match wait.is_zero() && !unpaced {
-        true => FRAME_INTERVAL,
-        false => wait,
+    match unpaced {
+        true => wait,
+        false => wait.max(FRAME_INTERVAL),
     }
-}
-
-/// Whether a wake before the next frame, due in `next`, waits for it: an animation's is the
-/// display's next, and what an app answers the last with is for that one too.
-pub(crate) fn holds_wakes(next: Option<Duration>, unpaced: bool) -> bool {
-    !unpaced && next.is_some_and(|wait| wait <= FRAME_INTERVAL)
 }

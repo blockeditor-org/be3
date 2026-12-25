@@ -3,7 +3,7 @@ use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_stack_api::SessionSettings;
 
 use super::*;
-use crate::{PALETTE_LAYER, ROOT_SURFACE, TOAST_LAYER};
+use crate::{PALETTE_LAYER, ROOT_LAYER, TOAST_LAYER};
 
 /// On a new device with nobody signed in there is no stack to read the settings from and none
 /// kept: the session turns its displays off and locks as the settings' defaults say. A theme no
@@ -13,7 +13,12 @@ fn a_root_reaching_no_settings_goes_by_the_defaults() {
     let mut root = embedding();
     let base = Instant::now();
     let mut time = 1;
-    let before = painting_of(&mut root, &mut time, ROOT_SURFACE);
+    let backdrop = |done: &FrameDone| layer_of(done, ROOT_LAYER).and_then(|layer| layer.fill);
+    let before = backdrop(&step(&mut root, time));
+    assert!(
+        before.is_some(),
+        "the theme's background shows under everything"
+    );
     let opened = chord(
         Key::P,
         Modifiers {
@@ -27,7 +32,7 @@ fn a_root_reaching_no_settings_goes_by_the_defaults() {
     let typed = [ImeEvent::Enabled, ImeEvent::CommitText("Theme".to_owned())];
     let typed = typed.map(|event| Input::Ime(event).into()).to_vec();
     hand(&mut root, &mut time, typed);
-    let _ = until(
+    let after = until(
         &mut root,
         &mut time,
         chord(Key::Enter, Modifiers::NONE),
@@ -35,7 +40,7 @@ fn a_root_reaching_no_settings_goes_by_the_defaults() {
         |done| layer_of(done, TOAST_LAYER).is_some(),
     );
     assert_eq!(
-        painting_of(&mut root, &mut time, ROOT_SURFACE),
+        backdrop(&after),
         before,
         "the theme before it is drawn again"
     );

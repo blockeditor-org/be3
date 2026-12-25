@@ -12,3 +12,4 @@ mod the_mic_mute_keysym_is_the_mic_mute_key;
     not(any(target_os = "android", target_os = "macos", target_os = "ios"))
 ))]
 mod the_window_contract_holds_under_x11;
+mod what_animates_and_shows_nothing_runs_once_a_refresh;

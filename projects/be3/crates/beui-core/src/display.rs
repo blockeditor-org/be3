@@ -36,6 +36,11 @@ pub enum Group {
 }
 
 impl Group {
+    /// Whether what it holds is drawn as a whole and then shown through: in a layer of its own.
+    fn translucent(&self) -> bool {
+        matches!(self, Self::Mask { opacity, .. } if (0.0..1.0).contains(opacity) && *opacity > 0.0)
+    }
+
     /// Where what paints in `rect` inside the group paints outside it.
     pub fn place(&self, rect: Rect) -> Rect {
         let scaled = |scale: f32| with_edge(rect.scaled(scale), scale);
@@ -119,6 +124,8 @@ pub struct Display {
     pub parts: Box<[Part]>,
     pub bounds: Rect,
     pub count: usize,
+    /// Whether it or a display below it holds a translucent group.
+    pub translucent: bool,
 }
 
 pub enum Part {
@@ -154,6 +161,14 @@ fn count_of(parts: &[Part]) -> usize {
         .sum()
 }
 
+fn translucent(parts: &[Part]) -> bool {
+    parts.iter().any(|part| match part {
+        Part::Shapes { .. } => false,
+        Part::Child(_, _, display) => display.translucent,
+        Part::Group(group, parts) => group.translucent() || translucent(parts),
+    })
+}
+
 static KEYS: AtomicU64 = AtomicU64::new(1);
 
 impl Display {
@@ -165,6 +180,7 @@ impl Display {
             shapes: shapes.into(),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
+            translucent: translucent(&parts),
             parts: parts.into_boxed_slice(),
         }
     }
@@ -178,6 +194,7 @@ impl Display {
             shapes: Rc::clone(&self.shapes),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
+            translucent: translucent(&parts),
             parts,
         })
     }
@@ -197,6 +214,7 @@ impl Display {
             shapes,
             bounds: bounds_of(&parts),
             count: self.count,
+            translucent: translucent(&parts),
             parts,
         }
     }
@@ -460,6 +478,17 @@ pub enum Layer {
 }
 
 impl Layer {
+    /// Whether a translucent group shows anywhere in it, damaged or not.
+    pub fn translucent(&self) -> bool {
+        match self {
+            Self::Shape(_) => false,
+            Self::Display(_, display) => display.translucent,
+            Self::Group(group, layers) => {
+                group.translucent() || layers.iter().any(Self::translucent)
+            }
+        }
+    }
+
     pub fn bounds(&self) -> Rect {
         match self {
             Self::Shape(shape) => crate::damage::bounds(shape),
