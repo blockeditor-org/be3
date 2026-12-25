@@ -11,16 +11,22 @@ fn a_tooltip_the_pointer_left_before_it_was_due_never_shows_however_late_the_fra
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-            <Tooltip
-                label="Says more"
-                face={move |handle: TooltipHandle| {
-                    shown.update(|shown| *shown += 1);
-                    view! { <Text>{handle.label}</Text> }
-                }}
-            >
-                <Button @node_ref=&hinted><Text>"hinted"</Text></Button>
-            </Tooltip>
-                <ListItem grow=1.0><Frame /></ListItem>
+                <Tooltip
+                    label="Says more"
+                    face={move |handle: TooltipHandle| {
+                        shown.update(|shown| *shown += 1);
+                        view! {
+                            <Text>{handle.label}</Text>
+                        }
+                    }}
+                >
+                    <Button @node_ref=&hinted>
+                        <Text>"hinted"</Text>
+                    </Button>
+                </Tooltip>
+                <ListItem grow=1.0>
+                    <Frame />
+                </ListItem>
             </List>
         }
     });
