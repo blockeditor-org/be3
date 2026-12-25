@@ -3903,19 +3903,24 @@ impl CanvasState {
             let unchanged = (entity.transform.size.x - desired.x).abs() < 0.01
                 && (entity.transform.size.y - desired.y).abs() < 0.01
                 && entity.transform.rotation == 0.0;
+            let first = self.waits_for_size(entity.id);
             let updated = (!unchanged).then(|| {
                 let bounds = entity_bounds(&entity);
                 let mut updated = entity.clone();
                 updated.transform.size = desired;
                 updated.transform.rotation = 0.0;
-                updated.transform.center = CanvasPoint::new(
-                    bounds.min.x + desired.x * 0.5,
-                    bounds.min.y + desired.y * 0.5,
-                );
+                // About its centre at first, as `fit_to_child` has it, and then from its corner.
+                updated.transform.center = match first {
+                    true => CanvasPoint::new(bounds.center().x, bounds.center().y),
+                    false => CanvasPoint::new(
+                        bounds.min.x + desired.x * 0.5,
+                        bounds.min.y + desired.y * 0.5,
+                    ),
+                };
                 updated
             });
             // A card just added takes its first size in the add's step, whatever its resize.
-            if self.waits_for_size(entity.id) {
+            if first {
                 self.write_first_size(entity.id, updated);
                 continue;
             }

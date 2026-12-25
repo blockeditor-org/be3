@@ -1,9 +1,7 @@
 use super::*;
 
 /// Drags the file at `path` over the window from outside it and drops it on the canvas: one card
-/// more shows the image. The canvas adds a card of its default size centred where the file was
-/// dropped, which then takes the image's size from its top left corner, so the corner it answers
-/// lies up and left of the drop, by at most half that default size.
+/// more shows the image, about where it was dropped, which its middle answers.
 fn drop_on_canvas(host: &mut HostTest, path: &str) -> (f32, f32) {
     let before: Vec<String> = cards(host).into_iter().map(|(id, _)| id).collect();
     let canvas = host.place("#infinite-canvas.canvas");
@@ -16,16 +14,15 @@ fn drop_on_canvas(host: &mut HostTest, path: &str) -> (f32, f32) {
         .filter(|(id, _)| !before.contains(id))
         .map(|(_, place)| place)
         .collect();
-    let [[left, top, ..]] = added[..] else {
+    let [place] = added[..] else {
         panic!("the dropped image lands on the canvas as a card of its own: {added:?}");
     };
-    let (right, down) = (x - left, y - top);
+    let landed = middle(place);
     assert!(
-        right > 0.0 && right <= 150.0 && down > 0.0 && down <= 150.0,
-        "the card starts up and left of where the image was dropped, {x:.0},{y:.0}: at \
-         {left},{top}"
+        (landed.0 - x).abs() <= 1.0 && (landed.1 - y).abs() <= 1.0,
+        "the card is about where the image was dropped, {x:.0},{y:.0}: at {place:?}"
     );
-    (left, top)
+    landed
 }
 
 #[test]
