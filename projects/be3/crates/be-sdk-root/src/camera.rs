@@ -775,6 +775,13 @@ impl Cameras {
             .copied()
     }
 
+    /// The person did something: what an editor asks of its camera from now on is glided to.
+    pub(crate) fn used(&mut self) {
+        for camera in &mut self.cameras {
+            camera.used = true;
+        }
+    }
+
     /// Takes the gestures over a camera's content out of `routed`, the deliveries the main
     /// window's input `raw` made, and moves the camera: the editor never hears them, as under
     /// be-host, where they are the host's. `layer` answers each layer as the window was drawn
@@ -802,14 +809,9 @@ impl Cameras {
             Input::Focus(false) | Input::PointersCancelled => self.let_go(true),
             _ => {}
         }
-        let used = match raw {
-            Input::PointerButton { pressed, .. } => *pressed,
-            Input::Key(stroke) => stroke.pressed,
-            Input::Touch { phase, .. } => *phase == TouchPhase::Start,
-            _ => false,
-        };
-        for camera in &mut self.cameras {
-            camera.used |= used;
+        let key = matches!(raw, Input::Key(stroke) if stroke.pressed);
+        if key || crate::presses(raw).is_some() {
+            self.used();
         }
         let mut out = Vec::with_capacity(routed.len());
         let mut moved = false;

@@ -1871,6 +1871,7 @@ impl Embedding {
         request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
+        self.cameras.used();
         let window = self.space(window);
         let focuses = matches!(
             request.action,
