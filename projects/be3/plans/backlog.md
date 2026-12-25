@@ -154,3 +154,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   what relies on the order: a type that refuses the child, and a move within one folder. Done when:
   a move killed after any of its steps leaves the block in at least one of the folders, after a
   restart and on another device.
+
+## 83. Deleted blocks go along in files and version snapshots
+
+- **An export and a version snapshot take a block's children whether or not its content lists
+  them, so its deleted ones too.** `be_block_type_host::transfer::collect` asks the server for the
+  children, and `scan` (projects/be3/crates/be-host-stack/src/version.rs) walks `Graph::subtree`.
+  Imported or checked out, such a child is made after its parent's head, so it is not placed yet
+  (`be_block_graph::Unplaced`) until the parent's next head and shows nowhere, not in Recently
+  Deleted either. Done when: neither takes a deleted child, a block restored from a version that
+  still had it comes back, and a block deleted since a snapshot shows as removed in it.

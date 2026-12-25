@@ -343,6 +343,9 @@ pub struct Graph {
     /// outrun: a listing or an event made before the commit reached the server says the head
     /// it had, and the replica says nothing more until the head changes again.
     reported: imbl::OrdMap<Uuid, CommitId>,
+    /// Children a transfer here is putting in their parent (`placing`), held until the parent's
+    /// content lists them. `Node::unplaced` does not do for them: a transfer says so before it
+    /// changes the parent, and a head of the parent from before the transfer ends that mark.
     placing: std::collections::HashSet<Uuid>,
     /// Children, each after its parent, that the parent listed and lists no more, though its head
     /// is still the one from before they were its children: deleted, not waiting to be placed.
@@ -718,6 +721,12 @@ impl Deletions<'_> {
     }
 }
 
+/// Whether `child` was put in `parent` since the head `parent` has, which so says nothing of it.
+fn waits_for(parent: &Node, child: &Node) -> bool {
+    child.parent == Some(BlockParent::Block(parent.id))
+        && child.unplaced == Some(Unplaced { over: parent.head })
+}
+
 impl Graph {
     /// The blocks the server lists as offered to this account to own (`Query::OwnerOffers`),
     /// read as the connection comes up, when its roots may have changed and after this host
@@ -734,6 +743,13 @@ impl Graph {
 
     fn moved(&mut self) {
         self.revision += 1;
+        // Told only for as long as the head and the parent it was let go of at stay.
+        let nodes = &self.nodes;
+        self.let_go.retain(|(parent, child)| {
+            let (parent, child) = (nodes.get(parent), nodes.get(child));
+            let mut both = parent.zip(child).into_iter();
+            both.any(|(parent, child)| waits_for(parent, child))
+        });
         self.to_read_changed = true;
         crate::changes::graph();
     }
@@ -1752,10 +1768,7 @@ impl Graph {
             .flatten()
             .filter(|child| !now.contains(child))
             .filter_map(|child| self.nodes.get(child))
-            .filter(|child| {
-                child.parent == Some(BlockParent::Block(parent))
-                    && child.unplaced == Some(Unplaced { over: node.head })
-            })
+            .filter(|child| waits_for(node, child))
             .map(|child| (parent, child.id));
         let gone: Vec<(Uuid, Uuid)> = gone.collect();
         if gone.is_empty() && self.let_go.is_empty() {
