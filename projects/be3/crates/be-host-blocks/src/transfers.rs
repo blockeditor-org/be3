@@ -2,8 +2,8 @@
 //! reorder, copy in place, restore; projects/be3/guides/blocks/host.md, "Children, duplication and
 //! holding"), which be-host and
 //! the block stack's instance run alike: each change goes through the container's type, which
-//! answers whether it made it (`be_host_stack::ChildChanged`), a block put back where a type
-//! refused it, and the person told why. What the host that runs them reaches of its blocks is
+//! answers whether it made it (`be_host_stack::ChildChanged`), a block left where it was when a
+//! type refuses it, and the person told why. What the host that runs them reaches of its blocks is
 //! a `TransferHost`'s.
 
 use be_block_graph::BlockParent;
@@ -278,16 +278,13 @@ impl Transfers {
         });
         let transfers = self.transfers.iter().map(|transfer| {
             let stage = match transfer.stage {
-                TransferStage::DeleteSource => "to delete from its source",
-                TransferStage::DeletingSource(_) => "deleting from its source",
-                TransferStage::AddDestination => "to add to its destination",
-                TransferStage::AddingDestination(_) => "adding to its destination",
+                TransferStage::Add => "to add to its destination",
+                TransferStage::Adding(_) => "adding to its destination",
+                TransferStage::Added => "added to its destination",
+                TransferStage::Take => "to take out of its source",
+                TransferStage::Taking(_) => "taking out of its source",
             };
-            let what = match transfer.putting_back {
-                true => "a transfer putting a block back",
-                false => "a transfer",
-            };
-            format!("{what} {stage} {:?}", transfer.destination)
+            format!("a transfer {stage} {:?}", transfer.destination)
         });
         let reorders = self.reorders.iter().map(|reorder| {
             match reorder.answer {
@@ -318,8 +315,9 @@ impl Transfers {
             .transfers
             .iter()
             .filter_map(|transfer| match &transfer.stage {
-                TransferStage::DeletingSource(answer)
-                | TransferStage::AddingDestination(answer) => Some(answer.clone()),
+                TransferStage::Adding(answer) | TransferStage::Taking(answer) => {
+                    Some(answer.clone())
+                }
                 _ => None,
             });
         let reorders = self
@@ -383,13 +381,11 @@ impl Transfers {
             source: None,
             destination: Some(parent),
             parent_after: (!linked).then_some(BlockParent::Block(parent)),
-            stage: TransferStage::AddDestination,
-            putting_back: false,
+            stage: TransferStage::Add,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
             name: name_of(child, "that block"),
-            was_after: None,
         });
     }
 
@@ -402,13 +398,17 @@ impl Transfers {
         destination: Uuid,
         is_reference: bool,
     ) {
+        // Where it is already: taken out after it is added, it would be gone.
+        if source == SidebarDragSource::Block(destination) {
+            return;
+        }
         if refused_offline(destination)
             || matches!(source, SidebarDragSource::Block(source) if refused_offline(source))
         {
             return;
         }
-        // A move that is not of a reference gives the block a parent, and one out of the root,
-        // the orphaned or Unfiled detaches it on the way.
+        // A move that is not of a reference gives the block a parent, and one out of the root
+        // detaches it at least.
         let reparents = !is_reference || !matches!(source, SidebarDragSource::Block(_));
         if matches!(source, SidebarDragSource::Block(source) if refused_editing(source, child, false))
             || refused_editing(destination, child, true)
@@ -446,16 +446,11 @@ impl Transfers {
             source: Some(source),
             destination: Some(destination),
             parent_after: (!is_reference).then_some(BlockParent::Block(destination)),
-            stage: TransferStage::DeleteSource,
-            putting_back: false,
+            stage: TransferStage::Add,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
             name: name_of(child, "that block"),
-            was_after: match source {
-                SidebarDragSource::Block(source) => sibling_before(source, child),
-                _ => None,
-            },
         });
     }
 
@@ -624,13 +619,11 @@ impl Transfers {
             source: Some(source),
             destination: None,
             parent_after: None,
-            stage: TransferStage::DeleteSource,
-            putting_back: false,
+            stage: TransferStage::Add,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
             name: name_of(child, "that block"),
-            was_after: None,
         });
     }
 
@@ -662,172 +655,131 @@ impl Transfers {
                     continue;
                 }
             }
-            // The transfer lives only in memory: leaving the source before the destination can
-            // take the block would lose it from both on a restart.
-            if matches!(transfer.stage, TransferStage::DeleteSource)
-                && transfer.destination.is_some_and(|destination| {
-                    !is_unfiled(destination) && be_host_stack::out_of_reach(destination)
-                })
-            {
-                self.transfers.push(transfer);
-                continue;
-            }
-            // The account's access may have changed since it was queued: checked again before
-            // the source and the destination are changed.
-            if matches!(transfer.stage, TransferStage::DeleteSource)
-                && let Some(SidebarDragSource::Block(source)) = transfer.source
-                && !may_edit(source)
-            {
-                self.refused_transfer(transfer, false);
-                continue;
-            }
-            if matches!(transfer.stage, TransferStage::DeleteSource) {
-                transfer.stage = match transfer.source {
-                    None | Some(SidebarDragSource::Orphaned) => TransferStage::AddDestination,
-                    Some(SidebarDragSource::Unfiled) if transfer.destination.is_some() => {
-                        TransferStage::AddDestination
-                    }
-                    Some(SidebarDragSource::Root | SidebarDragSource::Unfiled) => {
-                        be_host_stack::set_parent(transfer.child, BlockParent::Detached);
-                        TransferStage::AddDestination
-                    }
-                    Some(SidebarDragSource::Block(source)) => {
-                        let deleting = change_child(
+            if matches!(transfer.stage, TransferStage::Add) {
+                // Begun once both of its ends are at hand, so it seldom stops halfway.
+                let away = |block| !is_unfiled(block) && be_host_stack::out_of_reach(block);
+                if transfer.containers().any(away) {
+                    self.transfers.push(transfer);
+                    continue;
+                }
+                // The account's access may have changed since it was queued: checked again
+                // before the destination and the source are changed.
+                if let Some(refusing) = transfer.containers().find(|block| !may_edit(*block)) {
+                    self.refused_transfer(transfer, refusing);
+                    continue;
+                }
+                transfer.stage = match transfer.adds_to() {
+                    None => TransferStage::Added,
+                    Some(destination) => {
+                        let adding = change_child(
                             host,
-                            source,
-                            be_block_content::ChildChange::Delete(transfer.child),
+                            destination,
+                            be_block_content::ChildChange::Add(transfer.child),
                         );
-                        let Some(answer) = deleting else {
-                            // The source's type is not known yet: it waits, but not for ever.
-                            if stalled(&mut transfer.stalled_since, now) {
-                                self.refused_transfer(transfer, false);
-                            } else {
-                                self.transfers.push(transfer);
+                        match adding {
+                            Some(answer) => TransferStage::Adding(answer),
+                            // The destination's type is not known yet: it waits, but not for
+                            // ever.
+                            None if stalled(&mut transfer.stalled_since, now) => {
+                                self.refused_transfer(transfer, destination);
+                                continue;
                             }
-                            continue;
-                        };
-                        transfer.stalled_since = None;
-                        TransferStage::DeletingSource(answer)
+                            None => {
+                                self.transfers.push(transfer);
+                                continue;
+                            }
+                        }
                     }
                 };
+                transfer.stalled_since = None;
             }
-            if let TransferStage::DeletingSource(answer) = &transfer.stage {
+            if let (TransferStage::Adding(answer), Some(destination)) =
+                (&transfer.stage, transfer.destination)
+            {
                 match answer.answer() {
                     None => {
                         self.transfers.push(transfer);
                         continue;
                     }
                     Some(false) => {
-                        self.refused_transfer(transfer, false);
+                        self.refused_transfer(transfer, destination);
                         continue;
                     }
-                    Some(true) => transfer.stage = TransferStage::AddDestination,
+                    Some(true) => transfer.stage = TransferStage::Added,
                 }
             }
-            if matches!(transfer.stage, TransferStage::AddDestination)
-                && let Some(destination) = transfer.destination
-                && !may_edit(destination)
-            {
-                self.refused_transfer(transfer, true);
-                continue;
+            if matches!(transfer.stage, TransferStage::Added) {
+                match (transfer.parent_after, transfer.source) {
+                    (Some(parent), _) => be_host_stack::set_parent(transfer.child, parent),
+                    (None, Some(SidebarDragSource::Root)) => {
+                        be_host_stack::set_parent(transfer.child, BlockParent::Detached);
+                    }
+                    (None, Some(SidebarDragSource::Unfiled)) if transfer.destination.is_none() => {
+                        be_host_stack::set_parent(transfer.child, BlockParent::Detached);
+                    }
+                    (None, _) => {}
+                }
+                if transfer.parent_after.is_none() {
+                    be_host_stack::placing(transfer.child, false);
+                }
+                transfer.stage = TransferStage::Take;
             }
-            if matches!(transfer.stage, TransferStage::AddDestination)
-                && let Some(destination) = transfer.destination
-                && !is_unfiled(destination)
-            {
-                let adding = change_child(
+            let Some(SidebarDragSource::Block(source)) = transfer.source else {
+                continue;
+            };
+            if matches!(transfer.stage, TransferStage::Take) {
+                let taking = change_child(
                     host,
-                    destination,
-                    be_block_content::ChildChange::Add(transfer.child),
+                    source,
+                    be_block_content::ChildChange::Delete(transfer.child),
                 );
-                let Some(answer) = adding else {
-                    // The destination's type is not known yet: it waits, but not for ever, and
-                    // the block goes back where it was.
+                let Some(answer) = taking else {
+                    // The source's type is not known yet: it waits, but not for ever.
                     if stalled(&mut transfer.stalled_since, now) {
-                        self.refused_transfer(transfer, true);
+                        self.refused_transfer(transfer, source);
                     } else {
                         self.transfers.push(transfer);
                     }
                     continue;
                 };
-                transfer.stalled_since = None;
-                transfer.stage = TransferStage::AddingDestination(answer);
+                transfer.stage = TransferStage::Taking(answer);
             }
-            if let TransferStage::AddingDestination(answer) = &transfer.stage {
+            if let TransferStage::Taking(answer) = &transfer.stage {
                 match answer.answer() {
-                    None => {
-                        self.transfers.push(transfer);
-                        continue;
-                    }
-                    Some(false) => {
-                        self.refused_transfer(transfer, true);
-                        continue;
-                    }
+                    None => self.transfers.push(transfer),
+                    Some(false) => self.refused_transfer(transfer, source),
                     Some(true) => {}
                 }
-            }
-
-            // A block put back goes where it sat, when its source keeps an order and still
-            // holds the sibling it followed: adding put it last.
-            if transfer.putting_back
-                && let (Some(after), Some(source)) = (transfer.was_after, transfer.destination)
-                && keeps_order(host, source)
-                && after.is_none_or(|sibling| {
-                    be_host_stack::node(source)
-                        .is_some_and(|node| node.contents().contains(&sibling))
-                })
-            {
-                self.queue_reorder(host, transfer.child, source, after);
-            }
-            if let Some(parent) = transfer.parent_after {
-                be_host_stack::set_parent(transfer.child, parent);
-            }
-            if !matches!(transfer.parent_after, Some(BlockParent::Block(_))) {
-                be_host_stack::placing(transfer.child, false);
             }
         }
     }
 
-    /// A container's type refused a transfer's change: out of its source (`into` false) or into
-    /// its destination. The block goes back where the file tree showed it, its source taking it
-    /// again when it already let it go, and the person is told why.
-    fn refused_transfer(&mut self, transfer: PendingTransfer, into: bool) {
+    /// `container` refused a transfer's change: its type did, or the account may not edit it. The
+    /// block stays where it was, taken out of the destination again if that already has it, and
+    /// the person is told why.
+    fn refused_transfer(&mut self, transfer: PendingTransfer, container: Uuid) {
         be_host_stack::placing(transfer.child, false);
-        if into {
-            match transfer.source {
-                Some(SidebarDragSource::Block(source)) => {
-                    self.transfers.push(PendingTransfer {
-                        child: transfer.child,
-                        source: None,
-                        destination: Some(source),
-                        parent_after: None,
-                        stage: TransferStage::AddDestination,
-                        putting_back: true,
-                        unchecked_child: false,
-                        unlisted_since: None,
-                        stalled_since: None,
-                        name: transfer.name.clone(),
-                        was_after: transfer.was_after,
-                    });
-                }
-                Some(SidebarDragSource::Root) => {
-                    be_host_stack::set_parent(transfer.child, BlockParent::Root);
-                }
-                Some(SidebarDragSource::Unfiled | SidebarDragSource::Orphaned) | None => {}
-            }
-        }
-        if transfer.putting_back {
-            if let Some(source) = transfer.destination {
-                refuse_put_back(source, &transfer.name);
-            }
+        let into = transfer.source != Some(SidebarDragSource::Block(container));
+        refuse_transfer(container, &transfer.name, into);
+        if !matches!(
+            transfer.stage,
+            TransferStage::Take | TransferStage::Taking(_)
+        ) {
             return;
         }
-        let container = match (into, transfer.destination, transfer.source) {
-            (true, Some(destination), _) => destination,
-            (false, _, Some(SidebarDragSource::Block(source))) => source,
-            _ => return,
-        };
-        refuse_transfer(container, &transfer.name, into);
+        if transfer.parent_after.is_some() {
+            be_host_stack::set_parent(transfer.child, BlockParent::Block(container));
+        }
+        if let Some(destination) = transfer.adds_to() {
+            self.transfers.push(PendingTransfer {
+                source: Some(SidebarDragSource::Block(destination)),
+                destination: None,
+                parent_after: None,
+                stage: TransferStage::Take,
+                stalled_since: None,
+                ..transfer
+            });
+        }
     }
 
     /// Queues putting a copy of `source` in its place in `container` (Unlink). Only the
@@ -984,14 +936,6 @@ fn refuse_restore(block: Uuid) {
     be_host_base::notices::refuse(format!("{name} can't be restored: you can't edit it."));
 }
 
-/// Whether `block`'s type keeps an order of its children (its manifest's
-/// `children.reorder`).
-fn keeps_order(host: &impl TransferHost, block: Uuid) -> bool {
-    host.block_type_of(block)
-        .and_then(be_host_stack::apps::block_type)
-        .is_some_and(|block_type| block_type.children.reorder)
-}
-
 #[derive(Clone)]
 struct PendingTransfer {
     child: Uuid,
@@ -999,9 +943,6 @@ struct PendingTransfer {
     destination: Option<Uuid>,
     parent_after: Option<BlockParent>,
     stage: TransferStage,
-    /// Puts a block back in the source a refused move took it out of: refused again, it is not
-    /// reported twice.
-    putting_back: bool,
     /// Gives the block another parent, which the account must edit, before the graph listed it
     /// (`child_unchecked`): it waits for the graph, then is checked before anything else.
     unchecked_child: bool,
@@ -1012,9 +953,6 @@ struct PendingTransfer {
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
     name: String,
-    /// Where the block sat in a source block, after which sibling (none: first), as it was
-    /// queued: a block put back after a refusal goes back there when the source keeps an order.
-    was_after: Option<Option<Uuid>>,
 }
 
 #[derive(Clone)]
@@ -1028,14 +966,34 @@ struct PendingReorder {
     stalled_since: Option<std::time::Duration>,
 }
 
-/// A transfer takes a block out of its source, then puts it in its destination, each through
-/// the container's type, which answers whether it made the change.
+impl PendingTransfer {
+    /// The containers it changes: its destination, then its source.
+    fn containers(&self) -> impl Iterator<Item = Uuid> + use<> {
+        let source = match self.source {
+            Some(SidebarDragSource::Block(source)) => Some(source),
+            _ => None,
+        };
+        self.destination.into_iter().chain(source)
+    }
+
+    /// The destination, unless that is an Unfiled, which lists nothing.
+    fn adds_to(&self) -> Option<Uuid> {
+        self.destination
+            .filter(|destination| !is_unfiled(*destination))
+    }
+}
+
+/// A transfer puts a block in its destination, gives it its parent, then takes it out of its
+/// source, each container changed through its type, which answers whether it made the change. It
+/// lives in memory alone: stopped between any two, the block is in both containers, never in
+/// neither.
 #[derive(Clone)]
 enum TransferStage {
-    DeleteSource,
-    DeletingSource(ChildChanged),
-    AddDestination,
-    AddingDestination(ChildChanged),
+    Add,
+    Adding(ChildChanged),
+    Added,
+    Take,
+    Taking(ChildChanged),
 }
 
 #[derive(Clone)]
@@ -1137,20 +1095,6 @@ fn refuse_transfer(container: Uuid, child: &str, into: bool) {
         true => format!("{container} can't hold {child}, so it stays where it was."),
         false => format!("{container} can't let go of {child}, so it stays where it was."),
     });
-}
-
-/// The sibling `child` follows in `container`'s content (none: it is first), or none when the
-/// container does not hold it.
-fn sibling_before(container: Uuid, child: Uuid) -> Option<Option<Uuid>> {
-    let contents = be_host_stack::node(container)?.contents();
-    let at = contents.iter().position(|held| *held == child)?;
-    Some(at.checked_sub(1).map(|before| contents[before]))
-}
-
-/// A source that let a block go refused to take it back after its destination refused it.
-fn refuse_put_back(source: Uuid, child: &str) {
-    let source = name_of(source, "Its folder");
-    be_host_base::notices::refuse(format!("{source} couldn't take {child} back either."));
 }
 
 /// A container's type refused to put `child` somewhere else in its order.
