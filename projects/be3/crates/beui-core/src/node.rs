@@ -518,7 +518,6 @@ pub struct Rects {
     offsets: RefCell<NodeMap<[Option<Resolved>; SPACE_SLOTS]>>,
     clips: RefCell<NodeMap<[Option<ResolvedClip>; SPACE_SLOTS]>>,
     version: Cell<u64>,
-    placings: Cell<u64>,
     moves: Cell<u64>,
     chain: RefCell<Vec<(SpaceId, Vec2, f32)>>,
     clip_chain: RefCell<Vec<(SpaceId, Space)>>,
@@ -558,7 +557,6 @@ impl Rects {
     pub fn insert(&self, id: NodeId, placed: Placed) -> Option<Placed> {
         let previous = self.map.borrow_mut().insert(id, placed);
         if previous != Some(placed) {
-            self.placings.set(self.placings.get().wrapping_add(1));
             self.bump();
         }
         previous
@@ -572,7 +570,6 @@ impl Rects {
         self.clips.borrow_mut().remove(id);
         let removed = self.map.borrow_mut().remove(id);
         if removed.is_some() {
-            self.placings.set(self.placings.get().wrapping_add(1));
             self.bump();
         }
         removed
@@ -724,12 +721,6 @@ impl Rects {
 
     pub fn version(&self) -> u64 {
         self.version.get()
-    }
-
-    /// As `version`, but the same while only spaces move (a scroll, a pan): where each node is in
-    /// its own space.
-    pub(crate) fn placings(&self) -> u64 {
-        self.placings.get()
     }
 }
 

@@ -1259,16 +1259,17 @@ pub(crate) fn next_hold(doc: &Document) -> Option<Instant> {
     doc.pointers.sessions.iter().filter_map(held).min()
 }
 
-/// A finger that `event` moves far enough to drag is held no more, however long it was down: a frame
-/// hears only where it last moved, not when it set off.
-pub(crate) fn moves_off(doc: &mut Document, event: &PointerEvent) {
-    let moved = |session: &&mut Session| {
-        session.pointer == event.pointer && past_threshold(session, event.pos)
-    };
-    if event.phase == PointerPhase::Move
-        && let Some(session) = doc.pointers.sessions.iter_mut().find(moved)
-    {
-        session.long_press = None;
+/// A finger that the frame's events still to come move far enough to drag is held no more, however
+/// long it was down: a frame hears only where it last moved, not when it set off.
+pub(crate) fn moves_off(doc: &mut Document, to_come: &[PointerEvent]) {
+    for session in &mut doc.pointers.sessions {
+        let mut moves = to_come
+            .iter()
+            .filter(|event| event.pointer == session.pointer)
+            .take_while(|event| event.phase == PointerPhase::Move);
+        if session.long_press.is_some() && moves.any(|event| past_threshold(session, event.pos)) {
+            session.long_press = None;
+        }
     }
 }
 
