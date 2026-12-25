@@ -883,11 +883,15 @@ impl RootShell {
     /// set up, and draw once the window's setup connects them.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_before_window(&mut self) {
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the root to load");
         self.start_root();
         let prepared = self.root.as_mut().map(Root::prepare);
         if let Some(Err(why)) = prepared {
             self.stopped(&format!("it did not start: {why}"));
         }
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the window's surface and its GPU");
     }
 
     /// Has the root `app` show the root's windows, in the host's one window (`space`): before the
@@ -1794,12 +1798,8 @@ impl RootShell {
         {
             self.layers.clone_from(main);
         }
-        // Android keeps its splash screen up until the root's first frame shows something.
         #[cfg(target_os = "android")]
-        if !self.splash_gone && list.windows.iter().any(|window| !window.layers.is_empty()) {
-            self.splash_gone = true;
-            crate::android_activity::root_shown();
-        }
+        let shows = list.windows.iter().any(|window| !window.layers.is_empty());
         #[cfg(not(target_arch = "wasm32"))]
         self.surfaces.show(
             self.core.desktop,
@@ -1807,6 +1807,18 @@ impl RootShell {
             list,
             &mut self.document,
         );
+        // Android keeps its splash screen up until the root's first frame shows something.
+        #[cfg(target_os = "android")]
+        if !self.splash_gone {
+            self.splash_gone = shows;
+            if shows {
+                crate::android_activity::root_shown();
+            } else {
+                let (busy, behind) = self.busy_parts();
+                let why = [busy, behind].concat().join("; ");
+                crate::android_activity::waits_for(&format!("the root to show something: {why}"));
+            }
+        }
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
@@ -1970,6 +1982,8 @@ impl beui::native::Program for RootShell {
             }
             self.connect_root(setup);
         }
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the root's first frame");
         #[cfg(target_arch = "wasm32")]
         self.surfaces.load(
             self.app.clone(),

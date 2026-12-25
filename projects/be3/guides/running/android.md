@@ -8,7 +8,7 @@ Without KVM the emulator's system image never becomes usable, even booted withou
 acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
 Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
 `.github/workflows/ci.yml` starts each pull request's APK in the emulator, fails if the app
-stops, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
+stops or shows nothing, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
 artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
 ## APK identities
@@ -33,9 +33,10 @@ select the Android package or storage directory.
     ./scripts/android-emulator
 
 The first command builds the APK into `target/android/be-host.apk`. The second boots the
-emulator if it is not running, installs the APK if it changed, launches be-host, waits
-`--wait` seconds (20 by default) and prints its log and whether it is still running.
-It exits non-zero if be-host died. It writes `logcat.txt`, `app.log` and `screen.png` to
+emulator if it is not running, installs the APK if it changed, launches be-host, waits until
+its root shows (the log line `be-host: the root shows`) and prints its log. It exits non-zero if
+be-host died or showed nothing in two minutes: its last `be-host: waiting for ...` line then says
+what the start hangs on. It writes `logcat.txt`, `app.log` and `screen.png` to
 `/tmp/be3-android`. `--apk PATH` installs a different APK, which is how to compare a
 branch against main. The runner defaults to the dev package; for a CI or
 deployed APK also pass `--package com.be3.host.ci` or `--package com.be3.host`.
