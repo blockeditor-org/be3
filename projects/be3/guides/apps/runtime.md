@@ -840,9 +840,9 @@ root waits for it, as one that stopped does.
 
 A view its app has not reported a frame of yet is backed by a color rather than what lies
 behind it: be-sdk-root's `Embedded::backdrop` answers the view's last reported backdrop, or
-before it reported, the one the app last reported for a view it does not anchor, and be-root
-fills its own surface, under everything, with the backdrop of the view its session shows
-(`settle_backdrop`).
+before it reported, the one the app last reported for a view it does not anchor, and be-root's
+bottom layer, which has no surface, is filled with the backdrop of the view its session shows
+(`Layer::fill`, guest/session.rs's `backdrop`).
 
 An app's layout that leaves out a view its host still holds (a dock tab, or a dock bar hidden
 with its tab) lets that view's surface go, and the host keeps the view's last frame
