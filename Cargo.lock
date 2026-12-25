@@ -2723,6 +2723,7 @@ dependencies = [
  "be-wasm-sandbox-api",
  "be-wasm-schema",
  "be-wasm-stack-api",
+ "imagesize",
  "uuid",
 ]
 
@@ -2777,6 +2778,7 @@ dependencies = [
  "beui-devtools",
  "beui-host",
  "beui-paint-snapshot",
+ "imagesize",
  "uuid",
 ]
 

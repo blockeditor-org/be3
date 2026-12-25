@@ -25956,6 +25956,30 @@ third_party = {
                     "webp",
                 ],
             },
+            "wasi": {
+                "features": [
+                    "bmp",
+                    "gif",
+                    "ico",
+                    "jpeg",
+                    "png",
+                    "pnm",
+                    "tiff",
+                    "webp",
+                ],
+            },
+            "wasi-guest": {
+                "features": [
+                    "bmp",
+                    "gif",
+                    "ico",
+                    "jpeg",
+                    "png",
+                    "pnm",
+                    "tiff",
+                    "webp",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "aesprite",
