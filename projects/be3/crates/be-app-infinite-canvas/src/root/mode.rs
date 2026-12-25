@@ -2,19 +2,14 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::narrow_chrome;
-use be_type_infinite_canvas::CanvasProfile;
 
 use super::actions::CanvasActions;
-use super::state::CanvasState;
 
 pub(crate) const MODE: &str = "mode";
 
 #[component]
 pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
-    let narrow = narrow_chrome();
-    let shown = create_memo(move || open.get() && !narrow.get());
     let content = Render::new(move |()| {
         let actions = actions.clone();
         view! {
@@ -44,43 +39,10 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <KeepAlive>
-                <Show value={shown}>
+                <Show value={open}>
                     <Kept>{content.call(())}</Kept>
                 </Show>
             </KeepAlive>
         </List>
-    }
-}
-
-#[component]
-pub(crate) fn ModeMenu(state: CanvasState) -> NodeId {
-    let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
-    let profile = state.profile;
-    let glyphs = [
-        actions.prototyping.glyph(),
-        actions.vector.glyph(),
-        actions.raster_profile.glyph(),
-    ];
-    let glyph = create_memo(move || match profile.get() {
-        CanvasProfile::Prototyping => glyphs[0].get(),
-        CanvasProfile::Vector => glyphs[1].get(),
-        CanvasProfile::Raster => glyphs[2].get(),
-    });
-    let label = create_memo(move || format!("{} profile", profile.get().name()));
-    let nodes = vec![
-        MenuNode::labelled(&actions.prototyping, "Prototyping"),
-        MenuNode::labelled(&actions.vector, "Vector"),
-        MenuNode::labelled(&actions.raster_profile, "Raster"),
-    ];
-    view! {
-        <Button
-            icon_only=true
-            label={label}
-            glyph={glyph}
-            @test_id={"infinite-canvas.mode.menu"}
-            menu={view! {
-                <MenuNodes nodes test_prefix={"infinite-canvas.mode".to_owned()} />
-            }}
-        />
     }
 }
