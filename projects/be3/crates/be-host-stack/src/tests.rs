@@ -279,6 +279,8 @@ mod edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_r
 mod edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again;
 mod every_seal_of_the_order_made_on_the_journals_base_trims_it;
 mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
+mod going_to_the_background_is_done_once_the_device_holds_what_was_edited_whatever_the_server_does;
+mod going_to_the_background_is_done_only_once_what_can_be_sealed_is;
 mod many_blocks_are_indexed_in_few_writes;
 mod news_is_taken_by_number_and_an_update_carries_only_what_changed;
 mod news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported;
@@ -935,6 +937,14 @@ fn pass_a_quiet_interval() {
         )
         .expect("the server answers the connection's pings");
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
+/// Puts the stack in the background, and answers whether that is done.
+fn background() -> impl Fn() -> bool {
+    let kept = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done = Arc::clone(&kept);
+    backgrounded(move || done.store(true, std::sync::atomic::Ordering::SeqCst));
+    move || kept.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// A flush made while the server is silent (`wait_out`).

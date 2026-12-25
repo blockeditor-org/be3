@@ -157,6 +157,11 @@ impl Surfaces {
         Some((screens.commit(), ran))
     }
 
+    /// Has the editors take in what they were sent, painting nothing (`Panes::take_in`).
+    pub(crate) fn take_in(&mut self, screens: &mut Screens) {
+        self.panes.take_in(&self.layout, screens);
+    }
+
     pub(crate) fn paint(
         &mut self,
         screens: &mut Screens,

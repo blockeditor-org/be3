@@ -8,7 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     future::{Future, poll_fn},
-    pin::Pin,
+    pin::{Pin, pin},
     rc::{Rc, Weak},
     task::{Poll, Waker},
 };
@@ -1188,15 +1188,21 @@ pub fn relay_lifecycle() {
                 let told = told(change);
                 match change {
                     be_wasm_host_types::Lifecycle::Background => {
-                        let put_away = crate::children::put_away();
-                        let put_away = async move {
-                            put_away.await;
+                        let mut apps = None;
+                        let more = async move || {
+                            let more = apps.get_or_insert_with(crate::children::leave).more();
+                            let more = more.await;
                             if let Some(stack) = reach() {
                                 stack.taken_in().await;
                             }
+                            more
                         };
-                        let went = away.went(told, put_away, move || self::told(change));
-                        be_wasm_ops::guest::spawn(went);
+                        let went = away.went(told, more, move || self::told(change));
+                        be_wasm_ops::guest::spawn(async move {
+                            if went.await {
+                                let _ = host::left().await;
+                            }
+                        });
                     }
                     be_wasm_host_types::Lifecycle::Foreground => {
                         away.turn();
@@ -1222,24 +1228,43 @@ impl Away {
         self.0.get()
     }
 
-    /// Answers once the stack heard the app went to the background (`told`), so it saves what it
-    /// has at once however long an app takes, and once the apps' last edits reached it
-    /// (`put_away`) heard it again (`tell`), to save those too: not if the app came back
-    /// meanwhile, which the stack must not take for away.
-    fn went<T, P: Future<Output = ()>, F: FnOnce() -> Answer<T>>(
+    /// Has the stack hear that the app went to the background (`told`), so it saves what it has
+    /// at once however long an app takes, and again (`tell`) each time more of the apps' last
+    /// edits reached it (`more`, until that says no more come), to save those too: not once the
+    /// app came back meanwhile, which the stack must not take for away. The apps are asked at
+    /// once too, however long the stack takes. Answers once it is all done, and whether the app
+    /// is still away.
+    fn went<T, M: AsyncFnMut() -> bool, F: Fn() -> Answer<T>>(
         &self,
         told: Answer<T>,
-        put_away: P,
+        mut more: M,
         tell: F,
-    ) -> impl Future<Output = ()> + use<T, P, F> {
+    ) -> impl Future<Output = bool> + use<T, M, F> {
         let away = self.turn();
         let now = Rc::clone(&self.0);
         async move {
-            let _ = told.await;
-            put_away.await;
-            if now.get() == away {
-                let _ = tell().await;
-            }
+            let mut told = Some(told);
+            let mut apps = pin!(async {
+                while more().await && now.get() == away {
+                    let _ = tell().await;
+                }
+            });
+            let mut asked = false;
+            poll_fn(|context| {
+                if told
+                    .as_mut()
+                    .is_some_and(|told| told.as_mut().poll(context).is_ready())
+                {
+                    told = None;
+                }
+                asked = asked || apps.as_mut().poll(context).is_ready();
+                match asked && told.is_none() {
+                    true => Poll::Ready(()),
+                    false => Poll::Pending,
+                }
+            })
+            .await;
+            now.get() == away
         }
     }
 }

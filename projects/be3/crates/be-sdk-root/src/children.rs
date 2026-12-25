@@ -1063,11 +1063,12 @@ pub async fn closes_answered() -> bool {
 
 /// Answers once every app the root runs took in the input the root was handed until now, that of
 /// the frame it is handed next among it, as a host may be asked to close before it hands over the
-/// keys pressed just before, and sent what its editors held back (`put_away`).
+/// keys pressed just before, and sent what its editors held back (`leaving`).
 pub async fn input_taken() {
     crate::next_frame().await;
     apps_took_in().await;
-    put_away().await;
+    let mut apps = leaving();
+    while apps.more().await {}
 }
 
 async fn apps_took_in() {
@@ -1080,18 +1081,38 @@ async fn apps_took_in() {
     }
 }
 
-/// Has every app the root runs send now what its editors hold back to send later, and answers
-/// once each did.
-pub(crate) fn put_away() -> impl Future<Output = ()> {
-    let apps: Vec<_> = POOL.with_borrow(|pool| {
-        let apps = pool.apps.values().map(|pooled| pooled.app.put_away());
-        apps.collect()
-    });
-    async move {
-        for app in apps {
-            app.await;
-        }
+/// The apps the root waits for as it is left, which answer in any order.
+pub(crate) struct Leaving(Vec<Pin<Box<dyn Future<Output = ()>>>>);
+
+impl Leaving {
+    /// Answers once more of it came, one app holding up no other; `false` once all of it did.
+    pub(crate) async fn more(&mut self) -> bool {
+        let waits = &mut self.0;
+        let before = waits.len();
+        std::future::poll_fn(|context| {
+            waits.retain_mut(|wait| wait.as_mut().poll(context).is_pending());
+            match before > waits.len() || before == 0 {
+                true => Poll::Ready(before > 0),
+                false => Poll::Pending,
+            }
+        })
+        .await
     }
+}
+
+/// Has every app the root runs do what `leaving` asks, though the root draws no more frames.
+pub(crate) fn leave() -> Leaving {
+    crate::embedded::unseen();
+    leaving()
+}
+
+/// Has every app the root runs take in what it was sent and send now what its editors hold back to
+/// send later (`Embedded::put_away`).
+fn leaving() -> Leaving {
+    Leaving(POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| pooled.app.put_away());
+        apps.map(|app| Box::pin(app) as _).collect()
+    }))
 }
 
 /// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.

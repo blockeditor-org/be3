@@ -17,7 +17,7 @@ fn a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not() 
 
     // The worker takes no command while the device's storage is held.
     worker::hold_saves(true);
-    backgrounded();
+    backgrounded(|| {});
     assert!(
         could_end_now(),
         "a flush waiting its turn is no work the run could end midway"

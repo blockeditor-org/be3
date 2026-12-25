@@ -821,7 +821,7 @@ impl ApplicationHandler for Runner {
             }
             WindowEvent::Occluded(occluded) => {
                 self.app.lifecycle(match occluded {
-                    true => Lifecycle::Background,
+                    true => Lifecycle::Background { may_end: false },
                     false => Lifecycle::Foreground,
                 });
             }

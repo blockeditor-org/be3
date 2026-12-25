@@ -1630,7 +1630,9 @@ pub mod stack {
         /// notice already gone changes nothing.
         async fn dismiss_notice(id: u64);
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
-        /// tells its host, which its root relays. It answers at once.
+        /// tells its host, which its root relays. `Lifecycle::Background` it answers once the
+        /// device keeps what its open blocks held, as the app may be ended from then on, and
+        /// any other at once.
         async fn lifecycle(change: Lifecycle);
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a

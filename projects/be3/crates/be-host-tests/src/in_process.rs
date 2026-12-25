@@ -294,6 +294,10 @@ impl InProcess {
         self.done(Job::TypeAndClose(text.to_owned()))
     }
 
+    pub(crate) fn type_leave_and_end(&mut self, text: &str) -> Result<(), String> {
+        self.done(Job::TypeLeaveAndEnd(text.to_owned()))
+    }
+
     pub(crate) fn start_again(&mut self) -> Result<(), String> {
         self.done(Job::StartAgain(self.frames))
     }
@@ -421,6 +425,9 @@ enum Job {
     /// Types into it and asks it to close at once
     /// (`be_host::testing::InProcess::type_and_close`).
     TypeAndClose(String),
+    /// Types into it and puts it in the background at once
+    /// (`be_host::testing::InProcess::type_and_leave`), ends it there, and starts it again.
+    TypeLeaveAndEnd(String),
     /// Waits for it to exit on its own, and starts it again.
     StartAgain(usize),
     /// Opens with a share sheet from its next start on.
@@ -565,6 +572,14 @@ fn run(
             }),
             Job::TypeAndClose(text) => Answer::Done(match &mut host {
                 Some(host) => host.type_and_close(&text),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::TypeLeaveAndEnd(text) => Answer::Done(match host.take() {
+                Some(mut left) => {
+                    left.type_and_leave(&text);
+                    drop(left);
+                    opening.open().map(|opened| host = Some(opened))
+                }
                 None => Err("the host is not running".to_owned()),
             }),
             Job::StartAgain(frames) => Answer::Done(match host.take() {

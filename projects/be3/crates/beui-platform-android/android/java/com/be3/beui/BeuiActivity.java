@@ -98,13 +98,18 @@ public class BeuiActivity extends Activity {
     protected void onPause() {
         // What is under way is over, as it is for beui, whether Android says so or not.
         endBack();
-        BeuiView.nativeLifecycle(LIFECYCLE_BACKGROUND);
         super.onPause();
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onStop() {
+        BeuiView.nativeLifecycle(LIFECYCLE_BACKGROUND);
+        super.onStop();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
         BeuiView.nativeLifecycle(LIFECYCLE_FOREGROUND);
     }
 

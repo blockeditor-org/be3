@@ -94,6 +94,9 @@ impl Runtime {
             match delivery {
                 Delivery::Paintings(painted) => paintings.push(painted),
                 Delivery::PutAway(sent) => {
+                    if let Some(surfaces) = &mut self.surfaces {
+                        surfaces.take_in(&mut self.screens);
+                    }
                     self.screens.release();
                     put_away.push(sent);
                 }

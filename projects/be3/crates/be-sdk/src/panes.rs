@@ -25,7 +25,27 @@ pub(crate) struct Ran {
     pub(crate) loading: Vec<be_sdk_api::ScreenId>,
 }
 
+/// The most frames `Panes::take_in` runs: what is typed into a window a frame has yet to open
+/// takes two.
+const TAKE_IN_FRAMES: usize = 4;
+
 impl Panes {
+    /// Runs the frames that take in what the editors were sent, if anything is new to them, and
+    /// paints none, as nobody may see them. What changed is painted in the next frame asked for.
+    pub(crate) fn take_in(&mut self, layout: &ScreenLayout, screens: &mut Screens) {
+        if !screens.dirty() {
+            return;
+        }
+        for _ in 0..TAKE_IN_FRAMES {
+            let frames = screens.frame(&layout.screens);
+            let ran = frames.iter().map(|(placement, _)| placement.instance);
+            self.unpainted.extend(ran);
+            if !frames.iter().any(|(_, frame)| frame.input_waiting) {
+                return;
+            }
+        }
+    }
+
     pub(crate) fn run(
         &mut self,
         layout: &ScreenLayout,

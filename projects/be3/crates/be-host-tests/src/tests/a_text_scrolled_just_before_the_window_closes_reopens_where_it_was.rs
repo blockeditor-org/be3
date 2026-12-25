@@ -1,7 +1,7 @@
 use super::*;
 
 /// The first line shown at the top of the text.
-fn top_line(host: &mut HostTest) -> usize {
+pub(super) fn top_line(host: &mut HostTest) -> usize {
     let (_, top, _, _) = host.place("#text.surface");
     let tree = host.tree();
     let shown = |line: &str| -> Option<(f32, usize)> {

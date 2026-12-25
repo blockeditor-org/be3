@@ -346,6 +346,9 @@ struct Core<G> {
     lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
     lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>>>,
+    /// Whether the root said it kept what was made in the app before it last went to the
+    /// background (`host.left`).
+    left: bool,
     /// What the host's platform asked for its pushes that the root has not taken yet
     /// (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
@@ -628,6 +631,7 @@ impl<G: Inline> Core<G> {
             push_device_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
+            left: false,
             push_asks: Vec::new(),
             next_push: 0,
             push_asks_watcher: None,
@@ -1366,9 +1370,14 @@ impl<G: Inline> Core<G> {
     fn prepare(&mut self) -> Result<(), String> {
         self.guest.step()?;
         self.received()?;
+        self.settle(None)
+    }
+
+    /// Steps the root, outside a frame, until it waits on what has not come, or `until`.
+    fn settle(&mut self, until: Option<Instant>) -> Result<(), String> {
         loop {
             self.serve();
-            if !self.step()? {
+            if until.is_some_and(|until| Instant::now() >= until) || !self.step()? {
                 return Ok(());
             }
         }
@@ -1989,6 +1998,10 @@ impl<G: Inline> Core<G> {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),
             },
+            host::embed::Call::Left { reply } => {
+                self.left = true;
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::OpenedLinks { reply } => match self.opened_links.is_empty() {
                 true => self.links_watcher = Some(reply),
                 false => reply.send(

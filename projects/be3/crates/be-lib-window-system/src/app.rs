@@ -22,7 +22,11 @@ pub struct SafeArea {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lifecycle {
-    Background,
+    /// Nobody sees the app. If it `may_end`, as on Android, the system may end it from now on with
+    /// no further word, once the program's `lifecycle` returned.
+    Background {
+        may_end: bool,
+    },
     Foreground,
     Focused,
     NetworkChanged,
@@ -33,7 +37,7 @@ impl Lifecycle {
     /// what is held is let go of, which may happen while it hears nothing.
     pub fn lets_go(self) -> Vec<Input> {
         match self {
-            Self::Background => vec![
+            Self::Background { .. } => vec![
                 Input::Modifiers(Modifiers::NONE),
                 Input::PointersCancelled,
                 Input::Back(BackGesture::Cancelled),

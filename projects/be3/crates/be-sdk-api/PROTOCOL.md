@@ -1159,6 +1159,11 @@ keyboard. A frame that has not yet taken in all the input it was sent sets
 instead, for up to four frames in a row, so an app that always sets it cannot
 hold an answer for ever. An app that never sets it is answered by every frame.
 
+`put-away` tells an app that its host goes to the background, where it asks for
+no frame, or closes. The app takes in what it was sent, as a `draw` would but
+painting nothing, sends what its editors hold back to send later, and answers
+once it sent it all.
+
 The host decides when an app draws. An app paints only when the host asks
 it for a frame, and never on its own: when a call changes what it shows, or
 something inside it wakes it, it says a frame is needed and waits to be asked.

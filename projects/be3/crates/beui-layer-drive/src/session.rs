@@ -1680,7 +1680,7 @@ impl Session {
             "network" | "background" | "foreground" => {
                 let change = match command {
                     "network" => Lifecycle::NetworkChanged,
-                    "background" => Lifecycle::Background,
+                    "background" => Lifecycle::Background { may_end: true },
                     _ => Lifecycle::Foreground,
                 };
                 let lets_go = self.gestures[tap].lifecycle(change);

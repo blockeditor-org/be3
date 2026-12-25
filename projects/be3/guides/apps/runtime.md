@@ -896,6 +896,16 @@ A child that has taken its parent's frame does not wait on the parent to learn
 where the camera put it: the host moves it with the camera itself and asks
 both editors in the same frame (projects/be3/guides/pan_and_zoom.md).
 
+### Unseen apps
+
+Where the system may end an app in the background with no further word (Android:
+`Lifecycle::Background { may_end: true }`), that is the last moment to keep what a person made, and
+no frame comes after it: be-host steps the root and its apps until the root says that the device
+holds it all (`host.left`), for a second at most (`Root::leave`). So whatever an app, the root or the stack holds back for a while (view
+state, sent every few seconds) must be sent on `Background` by a call the root says that after
+(`app.put_away`, `stack::relay_lifecycle`). The stack answers once the device holds what it was given
+(`Command::Keep`); uploads go on by themselves.
+
 ### Events for the host
 
 What an instance asks of its host one way (to leave its frame, move its view, open a

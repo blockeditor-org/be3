@@ -2246,10 +2246,8 @@ pub fn seal_owed() {
 pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
     use be_wasm_host_types::Lifecycle;
     let slot = match change {
-        Lifecycle::Background => {
-            backgrounded();
-            0
-        }
+        // The stack's instance answers it once that is done.
+        Lifecycle::Background => return backgrounded(|| {}),
         Lifecycle::Foreground => {
             retry_now();
             1
@@ -2288,9 +2286,14 @@ static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 4] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
-/// `seal_owed`): edits made before the app is really suspended are sealed with it too.
-pub fn backgrounded() {
+/// `seal_owed`): edits made before the app is really suspended are sealed with it too. `kept` runs
+/// once what could be sealed is, and the device holds what was edited before, whatever is still on
+/// its way to the server (`Command::Keep`), and is dropped if nothing says so.
+pub fn backgrounded(kept: impl FnOnce() + Send + 'static) {
+    LIFECYCLE_HEARD[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // The flush seals as it is carried out, which `Keep`, behind it, is answered after.
     send(Command::Flush(replies::expect(|_: u64| {})));
+    send(Command::Keep(replies::expect(|()| kept())));
 }
 
 /// How long a test waits for a stack that makes no progress before failing: a wait that never

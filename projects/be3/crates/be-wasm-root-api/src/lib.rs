@@ -640,6 +640,10 @@ pub mod host {
         /// hurried frame), once there is some, a change the same as the one before it told once.
         #[standing]
         async fn lifecycle() -> Vec<Lifecycle>;
+        /// Tells the host that the device holds all that was made in the app before it went to the
+        /// background (`Lifecycle::Background`), where it still is: a host whose platform may end
+        /// it there waits for that, for a while. It answers at once.
+        async fn left();
         /// What the host's platform asked of the root for this device's pushes since this was last
         /// answered (the web page's subscription, Android's distributor, a push received), oldest
         /// first, once there are some: the root answers each (`answer-push`).

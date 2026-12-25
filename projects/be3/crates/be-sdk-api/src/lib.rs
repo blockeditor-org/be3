@@ -3761,8 +3761,9 @@ pub mod app {
         /// one, says only what its editors say of themselves. So is one asked of
         /// an app given no screen, whose editors still say that.
         async fn draw(now_micros: u64, wall_micros: u64) -> PresentCommit;
-        /// Has the app send now what its editors hold back to send later of where they stand: its
-        /// host goes to the background or closes. It answers once it sent it.
+        /// Has the app take in what it was sent, as a `draw` would but painting nothing, and send
+        /// now what its editors hold back to send later of where they stand: its host goes to the
+        /// background, where it asks for no frame, or closes. It answers once it sent it all.
         async fn put_away();
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();

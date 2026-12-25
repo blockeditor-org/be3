@@ -1191,10 +1191,19 @@ impl stack::Guest for Stack {
 
     fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
         match change {
+            // Answered once the device holds what was edited.
+            Lifecycle::Background => {
+                let (done, kept) = oneshot::channel();
+                crate::backgrounded(move || {
+                    let _ = done.send(());
+                });
+                return Box::pin(async {
+                    let _ = kept.await;
+                });
+            }
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
-            Lifecycle::Background
-            | Lifecycle::Foreground
+            Lifecycle::Foreground
             | Lifecycle::Rest { .. }
             | Lifecycle::PushDevice(_)
             | Lifecycle::Preferences { .. }

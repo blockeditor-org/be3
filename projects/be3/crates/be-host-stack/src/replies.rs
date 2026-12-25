@@ -45,6 +45,11 @@ impl Refusal for bool {
     }
 }
 
+/// The device keeps all of nothing.
+impl Refusal for () {
+    fn refused() -> Self {}
+}
+
 /// A flush with no stack: nothing is unsaved.
 impl Refusal for u64 {
     fn refused() -> Self {

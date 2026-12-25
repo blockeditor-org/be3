@@ -1,6 +1,6 @@
 use super::*;
 
-fn request(time: u64) -> FrameRequest {
+pub(super) fn request(time: u64) -> FrameRequest {
     FrameRequest {
         time,
         wall_clock: 0,

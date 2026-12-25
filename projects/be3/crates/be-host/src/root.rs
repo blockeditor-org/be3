@@ -209,6 +209,11 @@ pub(crate) const SHOWN: &str = "root";
 /// and the stores take what the files and the session wrote for that.
 const ROOT_PASSES: usize = 8;
 
+/// How long the root and its apps have to save what they hold as the app goes where the system may
+/// end it (`RootShell::leave`).
+#[cfg(not(target_arch = "wasm32"))]
+const LEAVING: Duration = Duration::from_secs(1);
+
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
 /// the frame's `deadline`, at `now` plus the longest pass so far without its wait on apps
@@ -898,6 +903,19 @@ impl RootShell {
     fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) {
         if let Some(root) = self.root.as_mut() {
             let _ = root.tell_lifecycle(change);
+        }
+    }
+
+    /// The app went to the background, where the system may end it with no other frame: the root and
+    /// its apps saved what they hold as this returns, or `LEAVING` passed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn leave(&mut self) {
+        // What came since the last frame.
+        if let Some(origin) = self.time_origin {
+            self.deliver_input(origin);
+        }
+        if let Some(Err(why)) = self.root.as_mut().map(|root| root.leave(LEAVING)) {
+            self.stopped(&why);
         }
     }
 
@@ -2419,7 +2437,12 @@ impl beui::native::Program for RootShell {
         use be_wasm_host_types::Lifecycle;
         #[cfg(not(target_arch = "wasm32"))]
         match change {
-            be_lib_window_system::app::Lifecycle::Background => be_wasm_host::rest_cache(true),
+            be_lib_window_system::app::Lifecycle::Background { may_end } => {
+                be_wasm_host::rest_cache(true);
+                if may_end {
+                    return self.leave();
+                }
+            }
             be_lib_window_system::app::Lifecycle::Foreground
             | be_lib_window_system::app::Lifecycle::Focused => be_wasm_host::rest_cache(false),
             be_lib_window_system::app::Lifecycle::NetworkChanged => {}
@@ -2429,7 +2452,7 @@ impl beui::native::Program for RootShell {
             self.shows = false;
         }
         self.tell_lifecycle(match change {
-            be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,
+            be_lib_window_system::app::Lifecycle::Background { .. } => Lifecycle::Background,
             be_lib_window_system::app::Lifecycle::Foreground
             | be_lib_window_system::app::Lifecycle::Focused
             | be_lib_window_system::app::Lifecycle::NetworkChanged => Lifecycle::Foreground,

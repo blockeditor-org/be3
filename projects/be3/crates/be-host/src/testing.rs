@@ -97,6 +97,29 @@ impl InProcess {
         }
     }
 
+    /// Types `text` key by key and puts it in the background with no frame between, nor any after,
+    /// as Android leaves an app, whose window loses the keyboard first: the system may end it from
+    /// then on.
+    pub fn type_and_leave(&mut self, text: &str) {
+        use beui::native::Program as _;
+        let shell = self.stepped.program_mut();
+        for letter in text.chars() {
+            for pressed in [true, false] {
+                let key = beui::Input::Key(beui::Keystroke {
+                    key: None,
+                    pressed,
+                    repeat: false,
+                    evdev: None,
+                    text: pressed.then(|| letter.to_string()),
+                });
+                shell.input(beui::WindowId::MAIN, &key, 1.0, None);
+            }
+        }
+        // The keyboard goes with the first of what follows.
+        shell.input(beui::WindowId::MAIN, &beui::Input::Focus(false), 1.0, None);
+        shell.lifecycle(be_lib_window_system::app::Lifecycle::Background { may_end: true });
+    }
+
     /// Locks the session with it, as logind does: its next frame shows the lock.
     pub fn lock(&mut self) {
         self.start_screen_lock();

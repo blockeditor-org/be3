@@ -646,6 +646,33 @@ impl Root {
         waited
     }
 
+    /// Tells the root that the app went to the background, where the system may end it with no
+    /// further word, and no window draws the frames that step the root otherwise: steps it and its
+    /// instances until it says that the device holds what was made in the app (`host.left`), or
+    /// for `limit`.
+    pub fn leave(&mut self, limit: Duration) -> Result<(), String> {
+        self.core.left = false;
+        self.tell_lifecycle(be_wasm_host_types::Lifecycle::Background);
+        let until = Instant::now() + limit;
+        loop {
+            let rung = be_wasm_guest_host::bell::rung();
+            self.core.settle(Some(until))?;
+            if self.core.left || Instant::now() >= until {
+                return Ok(());
+            }
+            let goes_on = match &self.pacer {
+                Some(pacer) => pacer.step_round()?,
+                None => {
+                    let deadline = be_wasm_guest_host::Deadline::at(until);
+                    be_wasm_guest_host::bell::wait(rung, deadline)
+                }
+            };
+            if !goes_on {
+                return Ok(());
+            }
+        }
+    }
+
     /// Hands the root a link the host was opened at (`host.opened-links`).
     pub fn open_link(&mut self, link: be_wasm_root_api::host::Password) {
         if self.core.open_link(link) {

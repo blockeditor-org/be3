@@ -177,6 +177,13 @@ impl Host {
         }
     }
 
+    fn type_leave_and_end(&mut self, text: &str) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a desktop is never ended in the background".to_owned()),
+            Self::InProcess(host) => host.type_leave_and_end(text),
+        }
+    }
+
     fn start_again(&mut self) -> Result<(), String> {
         match self {
             Self::Process(_) => Err("a desktop starts again by `restart` alone".to_owned()),
@@ -396,6 +403,19 @@ impl HostTest {
         if let Err(error) = host.type_and_close(text) {
             self.fail(&error);
         }
+    }
+
+    /// Types `text`, if any, puts the host in the background with no frame after, and ends it
+    /// there with no word, as a phone's system does. Then starts it again on the data it kept: a host run in
+    /// process only.
+    pub fn type_leave_and_end(&mut self, text: &str) {
+        self.steps.push("# left and ended at once".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        if let Err(error) = host.type_leave_and_end(text) {
+            self.fail(&error);
+        }
+        self.wait(FILES);
+        self.run(&["clock", "stop"]);
     }
 
     /// Waits for the host to exit on its own, while its clock stands, and starts it again on the

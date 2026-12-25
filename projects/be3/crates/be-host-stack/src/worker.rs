@@ -256,6 +256,10 @@ pub(super) enum Command {
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
     /// answer: commands sent since do not count.
     Flush(Reply<u64>),
+    /// Answered once the device holds every edit the open blocks were given before it, in a
+    /// journal or its kept edits, so they survive the app being ended. It waits for nothing the
+    /// server does, nor for commands that do.
+    Keep(Reply<()>),
     /// Seals what the open blocks owe now, waiting for nothing after (`seal_owed`): unlike
     /// `Flush`, nothing stays to seal what is edited later.
     SealOwed,
@@ -509,6 +513,7 @@ impl Command {
 
             Command::Replace { .. } => "replace",
             Command::Flush(..) => "flush",
+            Command::Keep(..) => "keep",
             Command::SealOwed => "seal owed",
             Command::History { .. } => "history",
             #[cfg(test)]
@@ -651,7 +656,7 @@ impl Command {
     pub(super) fn changes_nothing(&self) -> bool {
         matches!(
             self,
-            Command::HoldClock(_) | Command::Flush(_) | Command::SealOwed
+            Command::HoldClock(_) | Command::Flush(_) | Command::Keep(_) | Command::SealOwed
         )
     }
 
@@ -738,6 +743,7 @@ impl Command {
             | Command::Import(_)
             | Command::FileOfContent { .. }
             | Command::Flush(_)
+            | Command::Keep(_)
             | Command::SealOwed
             | Command::ApprovePairing { .. }
             | Command::DismissPairing(_)
@@ -1786,6 +1792,7 @@ impl Session<'_> {
             }
         }
         let mut flushes = Vec::new();
+        let mut keeps: Vec<Reply<()>> = Vec::new();
         // Commands that seal the open blocks first (a version snapshot, the bookmark a restore
         // keeps), held until the server ordered what they were sent after, which a seal then
         // holds.
@@ -1952,6 +1959,10 @@ impl Session<'_> {
                             }
                             Command::Import(blocks) => {
                                 self.uploads.add(blocks);
+                                ran.done(false);
+                            }
+                            Command::Keep(done) => {
+                                keeps.push(done);
                                 ran.done(false);
                             }
                             command
@@ -2123,6 +2134,12 @@ impl Session<'_> {
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
+            // The pump wrote what it could of what they were given.
+            if !keeps.is_empty() && self.replicas.counts().2.is_empty() {
+                for done in keeps.drain(..) {
+                    done.send(());
+                }
+            }
             #[cfg(test)]
             {
                 let not_yet = self.replicas.not_yet_blocks();
@@ -5322,7 +5339,7 @@ async fn apply(
             crate::changes::wake();
             false
         }
-        Command::Import(_) => false,
+        Command::Import(_) | Command::Keep(_) => false,
         Command::Flush(done) => {
             seal_now(peer, shared, replicas, tasks).await;
             flushes.push(done);

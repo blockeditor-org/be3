@@ -1067,21 +1067,28 @@ impl Embedded {
             || (state.failure.is_none() && !state.idle && state.pasting > 0)
     }
 
-    /// Has it send now what its editors hold back to send later of where they stand, and answers
-    /// once it sent it: at once where it runs no editor yet or no more.
+    /// Has it take in what it was sent, a key pressed among it, and send now what its editors hold
+    /// back to send later of where they stand, with no frame of the root's: answers once it did,
+    /// at once where it runs no editor yet or no more. A paste asked for one of its screens lands
+    /// only in a frame, so it waits for none, unlike `took_in`.
     pub(crate) fn put_away(&self) -> impl Future<Output = ()> + use<> {
-        let mut state = self.state.borrow_mut();
-        if state.failure.is_none() && !state.idle && state.run.session.running() {
-            let send = state.run.queue([AppCall::PutAway]);
-            state.wire.send(send);
-            state.flush();
-            state.put_away.0 += 1;
-        }
-        let asked = state.put_away.0;
         let state = Rc::clone(&self.state);
+        // Which of the times it was asked this is, once it took the input that waits behind what
+        // it was sent before.
+        let mut asked = None;
         std::future::poll_fn(move |context| {
             let mut state = state.borrow_mut();
-            if state.put_away.1 >= asked || !state.puts_away() {
+            if state.failure.is_some() || state.idle || !state.run.session.running() {
+                return Poll::Ready(());
+            }
+            if asked.is_none() && !state.wire.holds_input() {
+                let send = state.run.queue([AppCall::PutAway]);
+                state.wire.send(send);
+                state.flush();
+                state.put_away.0 += 1;
+                asked = Some(state.put_away.0);
+            }
+            if asked.is_some_and(|asked| state.put_away.1 >= asked) {
                 return Poll::Ready(());
             }
             state.waiting.push(context.waker().clone());
@@ -4152,6 +4159,17 @@ pub fn take_in_deferred() {
             state.take_in(Vec::new(), false);
         }
     }
+}
+
+/// The root's host draws no more frames for now, as nobody sees the app: what waits for the next
+/// one is taken in now, and what comes from here on as it comes, until a frame says otherwise
+/// (`set_drive`).
+pub(crate) fn unseen() {
+    DRIVE.with_borrow_mut(|(_, presents_late, clock_stopped)| {
+        *presents_late = false;
+        *clock_stopped = false;
+    });
+    take_in_deferred();
 }
 
 fn presents_late() -> bool {
