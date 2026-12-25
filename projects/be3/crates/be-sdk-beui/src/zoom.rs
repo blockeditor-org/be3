@@ -88,6 +88,9 @@ pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
     zoom
 }
 
+/// The widest zoom the bar shows, up to 3200%: 4 is the font's widest digit.
+const WIDEST: &str = "2444%";
+
 /// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit
 /// where the editor has one. Empty for an editor that is not pan-and-zoom.
 #[component]
@@ -117,6 +120,7 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                         />
                         <Button
                             label={readout}
+                            widest={WIDEST.to_owned()}
                             on_click={move || {
                                 reset.run();
                             }}

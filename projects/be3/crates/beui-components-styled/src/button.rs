@@ -205,6 +205,9 @@ pub fn Button(
     /// Mutes the label, for a button standing in for something not there yet.
     #[prop(default = false)]
     placeholder: Prop<bool>,
+    /// The widest label it shows, for one that changes as it is looked at: it keeps that width,
+    /// so nothing beside it moves.
+    widest: Option<Prop<String>>,
     action: Option<Action>,
     menu: Children<MenuItem>,
     #[prop(default = String::from("More options"))] menu_label: Prop<String>,
@@ -270,7 +273,18 @@ pub fn Button(
             >|handle: ButtonHandle| {
                 match split {
                     true => view! {
-                        <MainFace handle role place pressed busy wide image placeholder leading />
+                        <MainFace
+                            handle
+                            role
+                            place
+                            pressed
+                            busy
+                            wide
+                            image
+                            placeholder
+                            widest
+                            leading
+                        />
                     },
                     false => view! {
                         <ButtonFace
@@ -282,6 +296,7 @@ pub fn Button(
                             busy={busy}
                             wide={wide}
                             placeholder
+                            widest
                             leading
                         />
                     },
@@ -360,6 +375,7 @@ pub fn ButtonFace(
     #[prop(default = false)] busy: Prop<bool>,
     #[prop(default = false)] wide: Prop<bool>,
     #[prop(default = false)] placeholder: Prop<bool>,
+    widest: Option<Prop<String>>,
     leading: Option<Child>,
 ) -> NodeId {
     let ButtonHandle {
@@ -416,6 +432,7 @@ pub fn ButtonFace(
                         busy
                         justify={justify}
                         placeholder
+                        widest
                         leading
                     />
                 </Frame>
@@ -435,6 +452,7 @@ fn ButtonContent(
     busy: Prop<bool>,
     #[prop(default = Justify::Start)] justify: Prop<Justify>,
     placeholder: Prop<bool>,
+    widest: Option<Prop<String>>,
     leading: Option<Child>,
 ) -> NodeId {
     let ButtonHandle {
@@ -453,6 +471,7 @@ fn ButtonContent(
     let trailing_glyph = create_memo(move || trailing_glyph.get());
     let pictured = create_memo(move || image.with(Option::is_some));
     let has_leading = leading.is_some();
+    let widest = widest.map(|widest| create_memo(move || widest.get()));
     let text = create_memo(move || text.get());
     let picture = create_memo(move || Size::Custom(text.get().icon_px()));
     view! {
@@ -473,14 +492,7 @@ fn ButtonContent(
             </Show>
             <Show value={move || !icon_only.get()}>
                 <ListItem shrink=1.0>
-                    <Text
-                        size={text}
-                        color={label_color}
-                        align=TextAlign::Center
-                        overflow=Overflow::Ellipsis
-                    >
-                        {label}
-                    </Text>
+                    <ButtonLabel size={text} color={label_color} label={label} widest />
                 </ListItem>
             </Show>
             <Show value={move || trailing_glyph.with(Option::is_some)}>
@@ -488,6 +500,32 @@ fn ButtonContent(
                     <Icon glyph={trailing_glyph} />
                 </Text>
             </Show>
+        </List>
+    }
+}
+
+/// A button's label, in a column as wide as `widest` where one is given.
+#[component]
+fn ButtonLabel(
+    size: Memo<TextSize>,
+    color: Memo<TextColor>,
+    label: Memo<String>,
+    widest: Option<Memo<String>>,
+) -> NodeId {
+    let shown = view! {
+        <Text size={size} color={color} align=TextAlign::Center overflow=Overflow::Ellipsis>
+            {label}
+        </Text>
+    };
+    let Some(widest) = widest else {
+        return shown;
+    };
+    view! {
+        <List spacing=Space::None>
+            <Frame height={Size::Custom(0.0)} opacity=0.0 accessibility_hidden=true>
+                <Text size={size}>{widest}</Text>
+            </Frame>
+            {shown}
         </List>
     }
 }

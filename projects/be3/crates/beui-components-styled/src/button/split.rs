@@ -59,6 +59,7 @@ pub(super) fn MainFace(
     wide: Memo<bool>,
     image: Prop<Option<Image>>,
     placeholder: Prop<bool>,
+    widest: Option<Prop<String>>,
     leading: Option<Child>,
 ) -> NodeId {
     let justify = create_memo(move || match wide.get() {
@@ -80,6 +81,7 @@ pub(super) fn MainFace(
                     busy={busy}
                     justify={justify}
                     placeholder
+                    widest
                     leading
                 />
             </HalfFace>

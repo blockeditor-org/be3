@@ -108,6 +108,11 @@ impl FrameNode {
             })
     }
 
+    /// Whether it draws nothing, itself or what it holds.
+    pub(crate) fn shows_nothing(&self) -> bool {
+        self.opacity <= 0.0 || self.collapsed
+    }
+
     fn faded(&self) -> bool {
         self.opacity < 1.0 || self.fade_edges != Sides::ZERO
     }
@@ -393,7 +398,7 @@ impl Element for FrameNode {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
-        if self.opacity <= 0.0 || self.collapsed {
+        if self.shows_nothing() {
             return;
         }
         let grid = doc.pixel_grid();
@@ -670,6 +675,13 @@ impl Document {
         if self.arena.get_as::<FrameNode>(frame).opacity != opacity {
             self.arena.paint_mut_as::<FrameNode>(frame).opacity = opacity;
         }
+    }
+
+    /// Whether `node` is a frame kept out of the accessibility tree with what it holds.
+    pub fn hides_from_accessibility(&self, node: NodeId) -> bool {
+        let node = self.arena.get(node).as_any();
+        let frame = node.downcast_ref::<FrameNode>();
+        frame.is_some_and(|frame| frame.accessibility_hidden)
     }
 
     pub fn set_frame_accessibility_hidden(&mut self, frame: NodeOf<FrameNode>, hidden: bool) {
