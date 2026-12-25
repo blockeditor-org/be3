@@ -2355,6 +2355,13 @@ impl beui::native::Program for RootShell {
     /// The root hears it.
     fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         use be_wasm_host_types::Lifecycle;
+        #[cfg(not(target_arch = "wasm32"))]
+        match change {
+            be_lib_window_system::app::Lifecycle::Background => be_wasm_host::rest_cache(true),
+            be_lib_window_system::app::Lifecycle::Foreground
+            | be_lib_window_system::app::Lifecycle::Focused => be_wasm_host::rest_cache(false),
+            be_lib_window_system::app::Lifecycle::NetworkChanged => {}
+        }
         self.tell_lifecycle(match change {
             be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,
             be_lib_window_system::app::Lifecycle::Foreground

@@ -3,7 +3,7 @@
 //!
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
-//! (every `PERSIST_EVERY`, and on `persist`), and found under the V8 version, a hash of the
+//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8 version, a hash of the
 //! process's flags and the module's SHA-256. A missing, stale or corrupt entry costs nothing but
 //! the compile it would have saved: `read` refuses one that is not whole or not the module's (V8
 //! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
@@ -35,9 +35,18 @@ struct Cache {
     /// Held across a compile through the cache, so two threads compiling the same bytes share one
     /// module rather than each deserializing its own.
     compiling: Mutex<()>,
-    /// Writes asked of the cache's thread, and writes it finished.
-    asked: Mutex<(u64, u64)>,
+    asked: Mutex<Asked>,
     changed: Condvar,
+}
+
+/// What is asked of the cache's thread.
+#[derive(Default)]
+struct Asked {
+    /// Writes asked of it, and writes it finished.
+    writes: u64,
+    done: u64,
+    /// Whether it writes only when asked (`rest_cache`).
+    resting: bool,
 }
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -52,7 +61,7 @@ pub fn cache_code_in(directory: PathBuf) {
         directory,
         modules: Mutex::new(Vec::new()),
         compiling: Mutex::new(()),
-        asked: Mutex::new((0, 0)),
+        asked: Mutex::default(),
         changed: Condvar::new(),
     });
 }
@@ -69,17 +78,25 @@ fn start_writing(cache: &'static Cache) {
             .spawn(move || {
                 let mut done = 0;
                 loop {
-                    let asked = {
-                        let asked = lock(&cache.asked);
-                        let (asked, _) = cache
-                            .changed
-                            .wait_timeout_while(asked, PERSIST_EVERY, |(asked, _)| *asked == done)
+                    let mut asked = lock(&cache.asked);
+                    while asked.writes == done {
+                        if asked.resting {
+                            asked = (cache.changed.wait(asked))
+                                .unwrap_or_else(|held| held.into_inner());
+                            continue;
+                        }
+                        let (held, waited) = (cache.changed.wait_timeout(asked, PERSIST_EVERY))
                             .unwrap_or_else(|held| held.into_inner());
-                        asked.0
-                    };
+                        asked = held;
+                        if waited.timed_out() {
+                            break;
+                        }
+                    }
+                    let writes = asked.writes;
+                    drop(asked);
                     write_all(cache);
-                    done = asked;
-                    lock(&cache.asked).1 = done;
+                    done = writes;
+                    lock(&cache.asked).done = done;
                     cache.changed.notify_all();
                 }
             })
@@ -99,12 +116,27 @@ pub fn persist() {
         return;
     };
     let mut asked = lock(&cache.asked);
-    asked.0 += 1;
-    let wanted = asked.0;
+    asked.writes += 1;
+    let wanted = asked.writes;
     cache.changed.notify_all();
     let _ = cache
         .changed
-        .wait_timeout_while(asked, PERSIST_AT_EXIT, |(_, done)| *done < wanted);
+        .wait_timeout_while(asked, PERSIST_AT_EXIT, |asked| asked.done < wanted);
+}
+
+/// Whether the host rests, in the background: the cache is written once more as it begins to, as
+/// the process may be ended there, and not again before it is back, when little runs and nothing
+/// should wake the device.
+pub fn rest_cache(resting: bool) {
+    let Some(cache) = CACHE.get() else {
+        return;
+    };
+    let mut asked = lock(&cache.asked);
+    if asked.resting != resting {
+        asked.resting = resting;
+        asked.writes += u64::from(resting);
+        cache.changed.notify_all();
+    }
 }
 
 fn write_all(cache: &Cache) {
