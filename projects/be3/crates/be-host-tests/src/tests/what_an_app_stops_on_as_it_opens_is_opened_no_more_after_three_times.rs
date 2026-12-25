@@ -6,6 +6,7 @@ use super::*;
 #[test]
 fn what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times() {
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     add_to_my_files(&mut host, "Counter");
     // Below zero, which the example's app stops on as it opens it.
     host.click("#counter.decrement");

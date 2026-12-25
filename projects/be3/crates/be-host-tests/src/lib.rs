@@ -65,6 +65,8 @@ pub struct HostTest {
     /// Whether it runs the desktop (`--desktop`).
     desktop: bool,
     editors: Option<String>,
+    /// Whether apps may stop in it (`expect_stops`).
+    expects_stops: bool,
     device: Option<Device>,
     /// The programs it started in the desktop's compositor (`open_test_window`), stopped as it
     /// ends.
@@ -318,6 +320,7 @@ impl HostTest {
     /// [`HostTest::offline`] starts offline.
     pub fn restart(&mut self) {
         self.run(&["settle"]);
+        self.check_stopped();
         self.steps.push("restart".to_owned());
         let restarted = self
             .host
@@ -547,6 +550,7 @@ impl HostTest {
             desktop,
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
+            expects_stops: false,
             device,
         };
         test.wait(ready);
@@ -583,23 +587,21 @@ impl HostTest {
     }
 
     /// Fails at once, naming the app, when one has stopped (it panicked, trapped or stopped
-    /// responding, projects/be3/guides/apps/runtime.md, When an app stops), rather than when a wait for what
-    /// it would have shown runs out: its place says so (`NAME stopped`, `NAME stopped 3 times
-    /// showing this: REASON`), or a toast where none does (`NAME stopped: REASON`). One opened
-    /// again says so only in the test's output.
+    /// responding, projects/be3/guides/apps/runtime.md, When an app stops), unless the test
+    /// expects it ([`HostTest::expect_stops`]): in a slow wait, rather than when it runs out, and as
+    /// the host closes or restarts, since the root opens again what stopped and a test would pass.
     fn check_stopped(&mut self) {
-        let tree = self.tree();
-        let Some(toast) = tree.lines().find_map(|line| {
-            line.split('"').skip(1).step_by(2).find(|said| {
-                said.contains(" stopped: ")
-                    || said.contains(" times showing this: ")
-                    || said.ends_with(" stopped")
-            })
-        }) else {
+        if self.expects_stops {
+            return;
+        }
+        let Ok(Reply::Text(running)) = self.driven().request(&["running"]) else {
+            return;
+        };
+        let Some(stopped) = running.lines().find(|line| line.contains(" stopped: ")) else {
             return;
         };
         self.fail(&format!(
-            "an app stopped while this test waited: {toast}. \"The app stopped responding\" is a step that ran past STEP_TIMEOUT, which a crowded build server can cause."
+            "an app stopped: {stopped}. \"The app stopped responding\" is a step that ran past STEP_TIMEOUT, which a crowded build server can cause."
         ));
     }
 
@@ -945,11 +947,17 @@ impl HostTest {
         }
     }
 
+    /// Says that this test has an app stop, which fails any other (`check_stopped`).
+    pub fn expect_stops(&mut self) {
+        self.expects_stops = true;
+    }
+
     /// Closes the host once it has settled, so nothing is left unsaved for it to ask about, and
     /// fails unless it exits cleanly. Its programs' windows still open close first, as its
     /// session ends, and the programs with them.
     pub fn close(mut self) {
         self.run(&["settle"]);
+        self.check_stopped();
         self.steps.push("close".to_owned());
         let host = self.host.take().expect("the host is still open");
         if let Err(error) = host.close() {

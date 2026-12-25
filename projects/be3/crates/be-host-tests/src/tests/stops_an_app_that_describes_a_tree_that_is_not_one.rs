@@ -32,6 +32,7 @@ fn stops_an_app_that_describes_a_tree_that_is_not_one() {
     // (be-sdk-app-host's `Graft::update`), its place names the problem, and the files' app beside
     // it goes on describing itself, each triangle made after another stopped listed in it.
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     for (index, (key, why)) in BROKEN.iter().enumerate() {
         let name = format!("Triangle {}", index + 1);
         open_triangle(&mut host, &name);

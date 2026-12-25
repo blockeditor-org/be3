@@ -3591,6 +3591,8 @@ impl State {
             apps_changed();
             if !self.ended {
                 eprintln!("be-root: {} stopped: {failure}", self.app);
+                let why = failure.lines().next().unwrap_or_default();
+                crate::stack::note_stop(format!("{} stopped: {why}", self.app));
             }
             let opening = |editor: EditorInstanceId| {
                 let mut screens = self.asked.iter().filter(|asked| asked.instance == editor);
