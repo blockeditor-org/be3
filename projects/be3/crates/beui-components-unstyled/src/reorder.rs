@@ -42,7 +42,8 @@ pub struct ReorderEntryHandle {
     pub lifted: Memo<bool>,
     pub raised: Memo<bool>,
     pub draggable: Memo<bool>,
-    /// Whether the row is drawn off its place: held under a carry, or gliding home.
+    /// Whether the row is on its way somewhere: held under a carry, gliding home, or moved by a
+    /// gap among the rows that is open or closing.
     pub gliding: Memo<bool>,
 }
 
@@ -749,6 +750,7 @@ where
             {shown}
         </PartingEntry>
     };
-    create_effect(move || glides.set(api.get().gliding()));
+    let gap = parting.gap;
+    create_effect(move || glides.set(gap.with(Option::is_some) || api.get().gliding()));
     entry
 }
