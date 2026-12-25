@@ -49,7 +49,7 @@ fn the_desktop_keeps_each_programs_window_to_bring_back() {
     let kept = fixture.tab_of(1);
     fixture.show_windows(&[foot(1)]);
     assert_eq!(
-        kept_keys(&fixture),
+        kept_keys(&mut fixture),
         vec![kept],
         "a window that closes is no longer kept"
     );

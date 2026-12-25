@@ -96,7 +96,10 @@ fn each_window_from_last_time_has_a_chip_that_shows_opens_or_dismisses_it() {
             && resumed.placeholder_rect(kept_list).is_none(),
         "its menu's Dismiss forgets the window"
     );
-    assert_eq!(kept_keys(&resumed), vec![kept_terminal, resumed.tab_of(9)]);
+    assert_eq!(
+        kept_keys(&mut resumed),
+        vec![kept_terminal, resumed.tab_of(9)]
+    );
 
     let mut fronted = Fixture::resumed(saved);
     fronted.test.click(format!("desktop.windows.{kept_foot}"));

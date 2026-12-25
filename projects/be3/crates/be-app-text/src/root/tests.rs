@@ -233,9 +233,9 @@ fn opened(block: Uuid, view: Uuid, text: &str, saved: EditorViewContent) -> Beui
     editor.run();
     editor
 }
-fn line_numbers(editor: &BeuiTest<TextRoot>, view: Uuid) -> Option<bool> {
+fn line_numbers(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> Option<bool> {
     editor
-        .content::<EditorViewContent>(Some(view))
+        .kept_view(Some(view))
         .root()
         .view_state::<LineNumbers>()
         .and_then(Result::ok)

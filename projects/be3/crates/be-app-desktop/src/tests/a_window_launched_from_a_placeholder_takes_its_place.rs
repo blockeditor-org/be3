@@ -61,5 +61,5 @@ fn a_window_launched_from_a_placeholder_takes_its_place() {
         resumed.placeholder_rect(newer).is_none(),
         "closing it closes it for good"
     );
-    assert_eq!(kept_keys(&resumed), vec![older]);
+    assert_eq!(kept_keys(&mut resumed), vec![older]);
 }

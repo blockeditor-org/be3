@@ -343,7 +343,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
-  (`be_sdk_root::input_taken`) and the stack it reaches to take in what they sent it
+  and to send what they hold back (`be_sdk_root::input_taken`), and for the stack it reaches to take in what they sent it
   (`Stack::taken_in`), and closes the host (`host-command.close`) once `saving` says all is
   saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
   host all the same, as its menu's Close does, or says the person stays

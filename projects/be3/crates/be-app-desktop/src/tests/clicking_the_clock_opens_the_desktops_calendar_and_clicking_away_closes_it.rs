@@ -1,4 +1,3 @@
-use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::beui::Key;
 use be_type_database::database_view::DatabaseView;
 
@@ -35,7 +34,7 @@ fn clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it() 
     );
     let remembered = fixture
         .test
-        .content::<EditorViewContent>(None)
+        .kept_view(None)
         .root()
         .view_state::<KeptCalendar>()
         .and_then(Result::ok)

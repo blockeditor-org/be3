@@ -4,7 +4,7 @@ use super::*;
 fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
     let (mut fixture, opened) = profiled(None);
     show(&mut fixture, opened, None);
-    let view = profile(&fixture)
+    let view = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .expect("saved")
         .references()[0];
@@ -21,7 +21,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         "a closed tab's view stays in the session, holding what its editor kept there, such as \
          where a text was scrolled to"
     );
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("saved");
@@ -29,7 +29,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         layout.references().is_empty(),
         "no tab's view is referenced"
     );
-    let closed = profile(&fixture)
+    let closed = profile(&mut fixture)
         .stored(ClosedViews::ID)
         .cloned()
         .expect("the closed views are saved");
@@ -40,7 +40,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
     );
 
     show(&mut fixture, opened, None);
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("saved");
@@ -49,7 +49,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         vec![view],
         "opening the block again, as from the files list after going back, uses that view"
     );
-    let closed = profile(&fixture)
+    let closed = profile(&mut fixture)
         .stored(ClosedViews::ID)
         .cloned()
         .expect("saved");

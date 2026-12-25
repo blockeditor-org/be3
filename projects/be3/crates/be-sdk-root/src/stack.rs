@@ -1173,15 +1173,66 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
 /// once, at start.
 pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
+        let away = Away::default();
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
-                if change == be_wasm_host_types::Lifecycle::Background {
-                    crate::children::put_away();
+                let told = told(change);
+                match change {
+                    be_wasm_host_types::Lifecycle::Background => {
+                        let put_away = crate::children::put_away();
+                        let put_away = async move {
+                            put_away.await;
+                            if let Some(stack) = reach() {
+                                stack.taken_in().await;
+                            }
+                        };
+                        let went = away.went(told, put_away, move || self::told(change));
+                        be_wasm_ops::guest::spawn(went);
+                    }
+                    be_wasm_host_types::Lifecycle::Foreground => {
+                        away.turn();
+                        let _ = told.await;
+                    }
+                    _ => {
+                        let _ = told.await;
+                    }
                 }
-                let _ = told(change).await;
             }
         }
     });
+}
+
+/// Which time the app is away, counted as it goes to the background and as it comes back.
+#[derive(Default)]
+struct Away(Rc<Cell<u64>>);
+
+impl Away {
+    /// It went to the background or came back.
+    fn turn(&self) -> u64 {
+        self.0.set(self.0.get() + 1);
+        self.0.get()
+    }
+
+    /// Answers once the stack heard the app went to the background (`told`), so it saves what it
+    /// has at once however long an app takes, and once the apps' last edits reached it
+    /// (`put_away`) heard it again (`tell`), to save those too: not if the app came back
+    /// meanwhile, which the stack must not take for away.
+    fn went<T, P: Future<Output = ()>, F: FnOnce() -> Answer<T>>(
+        &self,
+        told: Answer<T>,
+        put_away: P,
+        tell: F,
+    ) -> impl Future<Output = ()> + use<T, P, F> {
+        let away = self.turn();
+        let now = Rc::clone(&self.0);
+        async move {
+            let _ = told.await;
+            put_away.await;
+            if now.get() == away {
+                let _ = tell().await;
+            }
+        }
+    }
 }
 
 /// Tells the stack `change`.

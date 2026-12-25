@@ -1060,8 +1060,7 @@ pub async fn closes_answered() -> bool {
 pub async fn input_taken() {
     crate::next_frame().await;
     apps_took_in().await;
-    put_away();
-    apps_took_in().await;
+    put_away().await;
 }
 
 async fn apps_took_in() {
@@ -1074,13 +1073,18 @@ async fn apps_took_in() {
     }
 }
 
-/// Has every app the root runs send now what its editors hold back to send later.
-pub(crate) fn put_away() {
-    POOL.with_borrow(|pool| {
-        for pooled in pool.apps.values() {
-            pooled.app.put_away();
-        }
+/// Has every app the root runs send now what its editors hold back to send later, and answers
+/// once each did.
+pub(crate) fn put_away() -> impl Future<Output = ()> {
+    let apps: Vec<_> = POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| pooled.app.put_away());
+        apps.collect()
     });
+    async move {
+        for app in apps {
+            app.await;
+        }
+    }
 }
 
 /// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.

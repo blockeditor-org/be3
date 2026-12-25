@@ -102,9 +102,7 @@ impl AppCall {
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a call added to the protocol says here whether it comes with one.
         match self {
-            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } | Self::PutAway => {
-                true
-            }
+            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } => true,
             Self::Preferences(_)
             | Self::UtcOffset(_)
             | Self::Fonts(_)
@@ -114,6 +112,7 @@ impl AppCall {
             | Self::BlockTypes(_)
             | Self::DebugTemplates(_)
             | Self::Surface(..)
+            | Self::PutAway
             | Self::Paintings => false,
         }
     }
@@ -127,6 +126,8 @@ pub enum Heard {
     MissingCharacters(Vec<char>),
     LaidOut(Box<LayoutCommit>),
     Presented(be_sdk_api::PresentCommit),
+    /// It sent what its editors held back to send later.
+    PutAway,
     ShutDown,
     Unanswered(String),
     /// What an editor told the shell.

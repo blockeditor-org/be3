@@ -243,7 +243,8 @@ cut short by `retry_now`, which the host calls as the app comes back to the
 foreground, takes the focus or finds the network changed; a root that reaches
 the stack through its instance relays these, with going to the background and a
 hurried frame, as `be3:stack`'s `lifecycle`, from its host's `lifecycle`,
-be-sdk-root's `stack::relay_lifecycle`), reconnects, reloads the graph and rejoins every open
+be-sdk-root's `stack::relay_lifecycle`, which tells it of the background again once what the apps
+held back reached it), reconnects, reloads the graph and rejoins every open
 block. Meanwhile it keeps serving from the same `Peer` (the loop's `Line`:
 `Up` or `Down`), and every open replica is handed a made-up session whose lease
 it holds (`Replicas::disconnected`), in which this device numbers what it

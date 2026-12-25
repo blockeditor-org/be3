@@ -488,8 +488,8 @@ fn unreadable_layout() -> ViewState {
     }
 }
 
-fn profile(fixture: &Fixture) -> EditorView {
-    fixture.test.content::<EditorViewContent>(None).root()
+fn profile(fixture: &mut Fixture) -> EditorView {
+    fixture.test.kept_view(None).root()
 }
 
 fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {

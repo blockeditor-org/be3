@@ -11,7 +11,7 @@ fn line_numbers_are_hidden_until_chosen_and_kept_in_the_view() {
 
     editor.pick_menu("text.line-numbers");
     editor.run();
-    assert_eq!(line_numbers(&editor, view), Some(true));
+    assert_eq!(line_numbers(&mut editor, view), Some(true));
     assert_eq!(
         super::text(&editor),
         text,
@@ -20,9 +20,9 @@ fn line_numbers_are_hidden_until_chosen_and_kept_in_the_view() {
     // Lines 10 to 12 have two digits, but the gutter is as wide as it was for one.
     editor.snapshot("line_numbers_are_shown_in_a_gutter_of_a_fixed_width");
 
-    let kept = editor.content::<EditorViewContent>(Some(view));
+    let kept = editor.kept_view(Some(view));
     let mut reopened = opened(block, view, &text, kept);
     reopened.pick_menu("text.line-numbers");
     reopened.run();
-    assert_eq!(line_numbers(&reopened, view), Some(false));
+    assert_eq!(line_numbers(&mut reopened, view), Some(false));
 }

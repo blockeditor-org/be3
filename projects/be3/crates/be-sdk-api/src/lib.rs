@@ -3752,7 +3752,7 @@ pub mod app {
         /// an app given no screen, whose editors still say that.
         async fn draw(now_micros: u64, wall_micros: u64) -> PresentCommit;
         /// Has the app send now what its editors hold back to send later of where they stand: its
-        /// host goes to the background or closes. The host follows it with a `draw`, if it draws.
+        /// host goes to the background or closes. It answers once it sent it.
         async fn put_away();
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();

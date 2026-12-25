@@ -1890,18 +1890,11 @@ struct RootWindow {
 
 impl RootShell {
     /// Whether what the root runs has changes not saved yet, as it last said
-    /// (`InStep::unsaved`): what a close asks the root about, and what the page answers a tab's
-    /// close with, which cannot wait on the root.
+    /// (`InStep::unsaved`), which the page answers a tab's close with, as that cannot wait on the
+    /// root.
+    #[cfg(target_arch = "wasm32")]
     fn unsaved_here(&self) -> bool {
         self.in_step.as_ref().is_some_and(|said| said.unsaved)
-    }
-
-    /// Whether what a person just did may not have reached what the root runs yet, so nothing says
-    /// it is unsaved: input the root's next frame takes, or what the root or its apps have left to
-    /// do or wait for, a paste's read among it.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn in_flight(&mut self) -> bool {
-        !self.window_input().is_empty() || !beui::native::Program::busy(self).is_empty()
     }
 }
 
@@ -2351,21 +2344,18 @@ impl beui::native::Program for RootShell {
         None
     }
 
-    /// While what the root runs has changes not saved yet (`unsaved_here`), or something a person
-    /// did may still be on its way to make some (`in_flight`), the root asks the
-    /// person about them, and closes the host once they answer (`host.close-asked`,
-    /// `host-command.close`). Else the platform decides (`Platform::close_requested`), as with no
-    /// root running. The page, whose tab's close must answer at once, answers by what is unsaved
-    /// alone.
+    /// The root has its apps send what they hold back, asks the person about what is not saved
+    /// yet, if anything, and closes the host (`host.close-asked`, `host-command.close`). With none
+    /// running, or once the session ends whatever is asked, the platform decides
+    /// (`Platform::close_requested`). The page, whose tab's close must answer at once, asks the
+    /// root only while changes are not saved yet (`unsaved_here`).
     fn close_requested(&mut self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        let asks = self.unsaved_here() || self.in_flight();
+        let asks = !self.core.leaving();
         #[cfg(target_arch = "wasm32")]
-        let asks = self.unsaved_here();
-        let asks = asks && !self.core.leaving();
+        let asks = asks && self.unsaved_here();
         match &mut self.root {
             Some(root) if asks => {
-                eprintln!("be-host: closing asks the root, which counts what is unsaved");
+                eprintln!("be-host: closing asks the root");
                 root.ask_close();
                 be_host_base::host::request_repaint();
                 false

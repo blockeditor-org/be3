@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn a_reopened_workspace_with_no_file_open_says_so() {
-    let (fixture, _) = profiled_sized(Some(WIDE), None);
+    let (mut fixture, _) = profiled_sized(Some(WIDE), None);
     assert!(fixture.says("No file open"));
 
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("the layout is saved in the profile");

@@ -35,15 +35,13 @@ fn a_desktop_started_again_adopts_the_windows_the_host_kept() {
     first.show_windows(&kept(false));
     first.settle();
     let opened = placed(&first, 2).expect("the desktop shows the window");
-    let tab = first
-        .test
-        .point_of(&format!("dock.tab.{}.close", first.tab_of(2)))
-        - Vec2::new(60.0, 0.0);
+    let key = first.tab_of(2);
+    let tab = first.test.point_of(&format!("dock.tab.{key}.close")) - Vec2::new(60.0, 0.0);
     first.test.drag(tab, tab + Vec2::new(120.0, 80.0));
     first.settle();
     let moved = placed(&first, 2).expect("the window is still shown");
     assert_ne!(moved.min, opened.min, "dragging its tab moves the window");
-    let saved: EditorViewContent = first.test.content(None);
+    let saved = first.test.kept_view(None);
 
     let mut second = Fixture::holding(saved);
     second.show_windows(&kept(true));
