@@ -144,6 +144,8 @@ pub struct Document {
     pub(crate) canvas_moves_from: u64,
     next_paint: Option<Instant>,
     now: Instant,
+    /// When the input being dispatched happened (`input_time`).
+    pub(crate) input_at: Option<Instant>,
     reactive_scope: ::beui_reactive::Scope,
     zone: u64,
     extensions: HashMap<std::any::TypeId, Box<dyn Any>>,
@@ -320,6 +322,7 @@ impl Document {
             canvas_moves_from: 0,
             next_paint: None,
             now: crate::timer::frame_clock(),
+            input_at: None,
             reactive_scope: ::beui_reactive::Scope::new(),
             zone,
             extensions: HashMap::default(),
