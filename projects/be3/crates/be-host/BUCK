@@ -264,7 +264,7 @@ bench_host = "-".join(["bench-host"] + selected_apps)
 
 # The apps whose blocks the benchmarks open (projects/be3/crates/be-host-bench), the only ones they
 # need built: `be3.apps` selects among them as for :dev.
-bench_apps = selected_apps or ["chat", "database", "deterministic-game", "image", "infinite-canvas", "text"]
+bench_apps = selected_apps or ["chat", "database", "desktop", "deterministic-game", "image", "infinite-canvas", "text"]
 
 [
     program(

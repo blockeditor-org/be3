@@ -119,8 +119,6 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.within(LONG, &["wait", shows])?;
     }
     host.within(LONG, &["settle"])?;
-    // It says it could not open the browser to sign in with, over the panes.
-    host.run(&["click", "Button \"Dismiss\""])?;
     host.unlock(CANVAS)?;
     // As for a person: what a drag saves of the layout is sealed once it has been still a while.
     host.run(&["hurry", "off"])?;
