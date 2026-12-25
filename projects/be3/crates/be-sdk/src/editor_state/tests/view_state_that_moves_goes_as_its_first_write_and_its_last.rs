@@ -43,4 +43,10 @@ fn view_state_that_moves_goes_as_its_first_write_and_its_last() {
     assert_eq!(fixture.sent(), 0);
     fixture.frame(REFRESH, None);
     assert_eq!((fixture.sent(), fixture.heard()), (1, Some(101)));
+
+    // A stopped clock says nothing of when a movement ends; frames do.
+    fixture.frame(Duration::ZERO, Some(102));
+    assert_eq!(fixture.sent(), 0);
+    fixture.frame(Duration::ZERO, None);
+    assert_eq!((fixture.sent(), fixture.heard()), (1, Some(102)));
 }

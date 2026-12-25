@@ -3,12 +3,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 thread_local! {
     static FRAME: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
     static UTC_OFFSET: Cell<i32> = const { Cell::new(0) };
     static WALL_CLOCK: Cell<Option<Duration>> = const { Cell::new(None) };
 }
 
 pub(crate) fn set_frame_time(now: Duration, wall: Duration) {
     WALL_CLOCK.with(|held| held.set(Some(wall)));
+    FRAMES.with(|frames| frames.set(frames.get() + 1));
     FRAME.with(|frame| {
         let epoch = frame.get().map_or_else(
             || {
@@ -28,6 +30,11 @@ pub(crate) fn step(by: Duration) {
 pub(crate) fn restart() {
     FRAME.with(|frame| frame.set(None));
     WALL_CLOCK.with(|held| held.set(None));
+}
+
+/// Which frame this is, or the last was: a stopped clock gives several the same time.
+pub(crate) fn frame() -> u64 {
+    FRAMES.with(Cell::get)
 }
 
 pub(crate) fn frame_now() -> Duration {

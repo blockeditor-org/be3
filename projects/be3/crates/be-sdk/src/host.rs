@@ -700,8 +700,8 @@ pub struct EditorHost {
     /// whether they are for a frame to tell of (`receive_from_replica`).
     answers: Rc<RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>>,
     /// Sends the view state held while what it says moves (`EditorCore::set_view_state`), last
-    /// written in the frame at this time.
-    held_view_state: Rc<RefCell<Option<(std::time::Duration, Rc<dyn Fn()>)>>>,
+    /// written in this frame.
+    held_view_state: Rc<RefCell<Option<(u64, Rc<dyn Fn()>)>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1703,7 +1703,7 @@ impl EditorHost {
     }
 
     pub(crate) fn hold_view_state(&self, release: Rc<dyn Fn()>) {
-        *self.held_view_state.borrow_mut() = Some((crate::clock::frame_now(), release));
+        *self.held_view_state.borrow_mut() = Some((crate::clock::frame(), release));
         self.waker.wake();
     }
 
@@ -1716,8 +1716,8 @@ impl EditorHost {
 
     /// Sends the view state held once a frame has written none.
     pub(crate) fn settle_view_state(&self) {
-        let now = crate::clock::frame_now();
-        let held = |held: &(std::time::Duration, _)| held.0 != now;
+        let frame = crate::clock::frame();
+        let held = |held: &(u64, _)| held.0 != frame;
         if self.held_view_state.borrow().as_ref().is_some_and(held) {
             self.release_view_state();
         }
