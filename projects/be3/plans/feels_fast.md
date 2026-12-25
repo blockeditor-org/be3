@@ -45,9 +45,8 @@ longest step and frame, the frames drawn, the CPU it took, and the wakeups in a 
    near to far, draw, add, move many, play a game in it while the rest stands still. What is out of view
    costs nothing, so each action costs the same at 100, 10,000 and 100,000 things.
 
-Dragging a tab about and docking it has not been measured yet: a drag's frames draw the dock and what is
-dragged, no app lays out or draws until something it shows changed its size, and a drop is whole in one
-frame.
+A drag's frames draw the dock and what is dragged, no app lays out or draws until something it shows
+changed its size, and a drop is whole in one frame.
 
 ## Measured
 
@@ -92,7 +91,10 @@ target.
 | Open the palette: shown | 33 / 20 |
 | Type in it | 3 / 4 |
 | Open the New menu: shown | **92** / **126** (step **67** / **66**) |
-| Drag the splitter: settled | 126 / 117 (step **45** / 7) |
+| Drag the splitter: settled | 126 / 117 (step **45**, the stack sealing the layout at once as the benchmark hurries it, / 7) |
+| Carry a tab over a large text and a canvas, 90 moves: a move's frame | 3 median, **9–18** longest (as it is lifted) |
+| Drop it: longest frame | **18–24**, a text laid out at its new width (step 10–12); one that misses the frame shows at its old width until the next |
+| Move the splitter between two texts: a move's frame | **15** median, **19** longest: both are laid out and the layout is saved each move |
 | Filter the files, in a folder that holds the large one | **55** / **26** (step **52** / **24**) |
 | Type to find a row in that tree: step | **72** |
 | Move a window: longest frame | 5 |
