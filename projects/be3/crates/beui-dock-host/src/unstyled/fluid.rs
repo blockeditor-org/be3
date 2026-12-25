@@ -456,7 +456,11 @@ impl State {
                 .is_some_and(|measured| measured.rect.contains(pos))
         };
         let on_dock = pos - self.rect.get_untracked().min.to_vec2();
-        let on_display = || untrack(|| self.grounds()).iter().any(|ground| ground.contains(on_dock));
+        let on_display = || {
+            untrack(|| self.grounds())
+                .iter()
+                .any(|ground| ground.contains(on_dock))
+        };
         let open = !stacked.is_empty()
             && (rect.contains(pos) || on_display() || stacked.iter().any(|node| over(*node)));
         open.then_some((window, pos))
