@@ -224,8 +224,8 @@ pub struct Children {
     /// That ask while it stands again, which ends once the keyboard is anywhere: what took it
     /// meanwhile (a press, another ask) keeps it.
     restood: Option<Ask>,
-    /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
-    /// placer, view and id: an ask naming one waits until they do, and so does a view handing
+    /// The bodies of joined docks' tabs its editors place that the docks neither show nor are
+    /// about to (`TabAsk::stands`), by placer, view and id: an ask naming one waits until they do, and so does a view handing
     /// the keyboard on.
     unresolved_bodies: Vec<(EditorInstanceId, ViewId, ChildId)>,
     /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
@@ -1915,10 +1915,9 @@ impl Children {
                     // under be-host: it hears nothing of it.
                     let (editor, view) = (placements.instance, placements.view);
                     let shows = settling.docks.resolve(editor, path).is_some();
-                    if !shows {
+                    if !shows && !settling.docks.shows_soon(editor, view) {
                         self.unresolved_bodies.push((editor, view, child));
-                    }
-                    if shows || settling.docks.shows_soon(editor, view) {
+                    } else {
                         self.bodies.push(TabAsk {
                             editor,
                             view,
@@ -3066,9 +3065,8 @@ impl Children {
             None if !self.is_docked(layer)
                 && self.placing.contains(&(editor, view))
                 && !self
-                    .unresolved_bodies
-                    .iter()
-                    .any(|(placer, shows, _)| (*placer, *shows) == (editor, view)) =>
+                    .waiting_bodies()
+                    .any(|(placer, shows, _)| (placer, shows) == (editor, view)) =>
             {
                 HandOn::Ends
             }
@@ -3087,9 +3085,15 @@ impl Children {
 
     /// Whether `body`, which `editor` places, is one the docks do not show yet.
     fn unresolved(&self, editor: EditorInstanceId, body: ChildId) -> bool {
-        self.unresolved_bodies
-            .iter()
-            .any(|(placer, _, child)| (*placer, *child) == (editor, body))
+        self.waiting_bodies()
+            .any(|(placer, _, child)| (placer, child) == (editor, body))
+    }
+
+    /// The bodies the docks do not show yet: those of `unresolved_bodies`, and those about to.
+    fn waiting_bodies(&self) -> impl Iterator<Item = (EditorInstanceId, ViewId, ChildId)> {
+        let soon = self.bodies.iter().filter(|body| body.stands);
+        let soon = soon.map(|body| (body.editor, body.view, body.body));
+        self.unresolved_bodies.iter().copied().chain(soon)
     }
 
     /// Whether what `layer`, one of these children's editors' views, shows is a child that fills

@@ -39,6 +39,7 @@ fn draw(embedding: &mut Embedding, handles_back: bool, locked: bool) {
         surface: Surface::Root(2),
         chords: Vec::new(),
         handles_back,
+        carries: false,
     }));
 }
 
