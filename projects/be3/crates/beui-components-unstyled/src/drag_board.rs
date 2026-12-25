@@ -350,6 +350,10 @@ impl Driver for Board {
         Board::cancel(self)
     }
 
+    fn forget(&self) {
+        self.placing.borrow_mut().clear();
+    }
+
     fn stop_edge(&self) {
         Board::stop_edge(self);
     }
