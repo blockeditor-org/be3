@@ -3,6 +3,7 @@ pub mod canonical;
 mod looks;
 mod pictures;
 mod queries;
+mod resting;
 mod settling;
 mod tables;
 mod webgpu;
@@ -112,7 +113,10 @@ pub struct Gpu {
 type Outcome<T> = Result<T, String>;
 
 struct Surface {
-    textures: Vec<(wgpu::Texture, u64)>,
+    /// One, or two the app draws in turn: the one `drawn` names rests between frames (`resting`),
+    /// and is none here once it is laid there or before a canvas's second frame.
+    textures: Vec<Option<(wgpu::Texture, u64)>>,
+    resting: resting::Resting,
     /// The size the app gave the canvas (`resize`), within its textures' (`Gpu::growing`).
     canvas: (u32, u32),
     /// The formats its textures may also be viewed as.
@@ -150,6 +154,17 @@ impl Ages {
         }
     }
 
+    /// Whether what was presented last was drawn at the canvas's size.
+    fn last_holds(&self) -> bool {
+        let last = (self.drawn + 1) % self.presented.len();
+        self.frames > 0 && self.presented[last] == Some(self.frames)
+    }
+
+    /// The texture to draw next holds what the last present showed.
+    fn copied(&mut self) {
+        self.presented[self.drawn] = Some(self.frames);
+    }
+
     pub(crate) fn present(&mut self) {
         self.frames += 1;
         self.presented[self.drawn] = Some(self.frames);
@@ -157,13 +172,48 @@ impl Ages {
     }
 }
 
+impl Drop for Surface {
+    fn drop(&mut self) {
+        // What looks after resting textures holds it for a while yet.
+        drop(self.resting.take());
+    }
+}
+
 impl Surface {
     /// The texture last presented, as it is shown.
     fn shown(&self) -> &(wgpu::Texture, u64) {
         let last = (self.drawn + 1) % self.textures.len();
-        self.shown
-            .get(last)
-            .map_or(&self.textures[last], |shown| &shown.texture)
+        match (self.shown.get(last), &self.textures[last]) {
+            (Some(shown), _) => &shown.texture,
+            (None, Some(texture)) => texture,
+            // Not presented yet: it has the one it is to draw first.
+            (None, None) => self.held(),
+        }
+    }
+
+    /// Takes back the texture that rests, if it still does. Whether it has all it draws into.
+    fn wake(&mut self) -> bool {
+        let missing = self.textures.iter_mut().find(|texture| texture.is_none());
+        missing.is_none_or(|missing| {
+            *missing = self.resting.take();
+            missing.is_some()
+        })
+    }
+
+    /// How many presents ago the texture its next frame is drawn into was presented, one made
+    /// for it holding what the last present showed (`Gpu::make_missing`).
+    fn age(&self) -> u32 {
+        let missing = self.textures.iter().any(Option::is_none);
+        match missing && !self.resting.rests() {
+            true => u32::from(self.ages.last_holds()),
+            false => self.ages.age(),
+        }
+    }
+
+    /// A texture it holds, all of which are alike.
+    fn held(&self) -> &(wgpu::Texture, u64) {
+        let mut held = self.textures.iter().flatten();
+        held.next().expect("a canvas holds what it shows")
     }
 }
 
@@ -280,7 +330,7 @@ impl Gpu {
 
     pub fn attach_surface(&mut self, surface: u32, texture: wgpu::Texture) {
         let canvas = (texture.width(), texture.height());
-        self.insert_surface(surface, vec![texture], Vec::new(), canvas);
+        self.insert_surface(surface, vec![Some(texture)], Vec::new(), canvas);
     }
 
     /// Delivers every completion at the app's next poll, waiting for what has not finished by
@@ -309,19 +359,60 @@ impl Gpu {
         self
     }
 
+    /// Makes the texture `surface` has yet to draw its next frame into, if it has none, copying
+    /// into it what the surface shows, so the app draws there only what its next frame changes.
+    fn make_missing(&mut self, surface: u32) {
+        let Some(target) = self.surfaces.get_mut(&surface) else {
+            return;
+        };
+        let Some(missing) = target.textures.iter().position(Option::is_none) else {
+            return;
+        };
+        let shown = target.held().0.clone();
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("app canvas"),
+            size: shown.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: shown.format(),
+            usage: shown.usage(),
+            view_formats: &target.view_formats,
+        });
+        // A canvas whose size changed since shows nothing its next frame starts from.
+        if missing == target.drawn && target.ages.last_holds() {
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("canvas texture"),
+                });
+            encoder.copy_texture_to_texture(
+                shown.as_image_copy(),
+                texture.as_image_copy(),
+                shown.size(),
+            );
+            self.queue.submit([encoder.finish()]);
+            target.ages.copied();
+        }
+        target.textures[missing] = Some((texture, self.next_generation));
+        self.next_generation += 1;
+        self.textures_made += 1;
+    }
+
     fn insert_surface(
         &mut self,
         surface: u32,
-        textures: Vec<wgpu::Texture>,
+        textures: Vec<Option<wgpu::Texture>>,
         view_formats: Vec<wgpu::TextureFormat>,
         canvas: (u32, u32),
     ) {
-        let textures: Vec<(wgpu::Texture, u64)> = textures
+        let textures: Vec<Option<(wgpu::Texture, u64)>> = textures
             .into_iter()
             .map(|texture| {
+                let texture = texture?;
                 let generation = self.next_generation;
                 self.next_generation += 1;
-                (texture, generation)
+                Some((texture, generation))
             })
             .collect();
         let ages = Ages::new(textures.len());
@@ -329,6 +420,7 @@ impl Gpu {
             surface,
             Surface {
                 textures,
+                resting: resting::Resting::default(),
                 canvas,
                 view_formats,
                 look: looks::Look::default(),
@@ -343,6 +435,10 @@ impl Gpu {
     /// Shows `surface` as `look` asks: as it is, or drawn at each present into textures of
     /// its own, made here when its look or its textures changed.
     fn look(&mut self, surface: u32, look: looks::Look) {
+        // What shows a canvas drawn as its look asks goes with its textures, which it keeps both of.
+        if !look.plain() && !self.surfaces.get_mut(&surface).is_some_and(Surface::wake) {
+            self.make_missing(surface);
+        }
         let Some(target) = self.surfaces.get_mut(&surface) else {
             return;
         };
@@ -358,6 +454,7 @@ impl Gpu {
             false => target
                 .textures
                 .iter()
+                .flatten()
                 .map(|(canvas, _)| {
                     let generation = *next_generation;
                     *next_generation += 1;

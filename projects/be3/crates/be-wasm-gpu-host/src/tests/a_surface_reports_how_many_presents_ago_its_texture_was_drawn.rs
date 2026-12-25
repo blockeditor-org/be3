@@ -15,8 +15,8 @@ fn a_surface_reports_how_many_presents_ago_its_texture_was_drawn() {
     }
     assert_eq!(
         ages,
-        vec![0, 0, 2, 2, 0, 0, 2],
-        "a texture holds nothing until it is presented, then what it held two presents ago, and a new size starts over"
+        vec![0, 1, 2, 2, 0, 1, 2],
+        "the first texture holds nothing, the second is made holding the first frame, then each what it held two presents ago, and a new size starts over"
     );
     assert!(gpu.take_logged().is_empty());
 }
