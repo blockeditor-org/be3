@@ -93,7 +93,11 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let held: HashSet<Uuid> = previous.into_iter().flatten().copied().collect();
         let focused = state.focused_editor.get();
         let large = |entity: &Embedding| {
-            entity.side * scale >= LEAST_EMBEDDED || focused == Some(entity.id)
+            let least = match held.contains(&entity.id) {
+                true => LEAST_EMBEDDED * HELD,
+                false => LEAST_EMBEDDED,
+            };
+            entity.side * scale >= least || focused == Some(entity.id)
         };
         near_ids.with(|near| {
             state.entities.embedding().with(|embedding| {
@@ -191,6 +195,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
 /// Of how many blocks in view those shown by their apps already stay so however small: an app let go
 /// of starts again when it is zoomed in on.
 const FEW_EMBEDDED: usize = 32;
+
+/// How much smaller than it begins at a block shown by its app stays so among more than those:
+/// starting an app is what costs, so a zoom wavering there does not let go of it and start it again.
+const HELD: f32 = 0.75;
 
 /// The size on screen under which an entity is drawn as its stand-in.
 const LEAST_BUILT: f32 = 8.0;

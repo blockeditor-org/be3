@@ -16,6 +16,9 @@ the same frame. Everything else reads the document through the grid.
 - What a pan or a zoom brings into view is built 30 shapes a frame, its stand-ins drawn until then.
 
 - Small handwriting is still handwriting, so nothing is left as a stand-in at full size and closer.
+- A block's app goes with its shape as it leaves the window around the view, a game or a video a
+  person started too. That is to change (projects/be3/plans/feels_fast.md, step 4): one a person used
+  is to stay, unseen and asked for no frames.
 - One count holds for every board. With size alone as the rule, a board of a hundred things let go of
   its small shapes and previews as it was zoomed out, and started them again, the game's app too, as
   it was zoomed back in.
