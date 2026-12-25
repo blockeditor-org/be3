@@ -44,7 +44,7 @@ program(
     linked = roots,
     manifests = ["//{}:manifest".format(package) for package in app_packages()],
     modules = ["//{}:module".format(package) for package in app_packages()],
-    visibility = ["//projects/be3/crates/be-tool-bench:", "//projects/be3/crates/be-tool-local:"],
+    visibility = ["//projects/be3/crates/be-tool-local:"],
 )
 
 # The apps alone: every editor's manifest and module, and the roots, for CI to
@@ -258,25 +258,37 @@ app_names = [package.removeprefix("projects/be3/crates/be-app-") for package in 
     if name not in app_names
 ]
 
-dev_apps = [
-    package
-    for package in app_packages()
-    if not selected_apps or package.removeprefix("projects/be3/crates/be-app-") in ["workspace", "file-tree"] + selected_apps
-]
-
 dev_host = "-".join(["dev-host"] + selected_apps)
 
-program(
-    name = dev_host,
-    app_types = ["//{}:types".format(package) for package in dev_apps],
-    binary = ":bin",
-    data = ["//{}:data".format(package) for package in dev_apps],
-    executable_name = "be-host",
-    files = ["//projects/be3/buck/program:build-info.json"],
-    index = True,
-    linked = roots,
-    manifests = ["//{}:manifest".format(package) for package in dev_apps],
-    modules = ["//{}:module".format(package) for package in dev_apps],
+bench_host = "-".join(["bench-host"] + selected_apps)
+
+# The apps whose blocks the benchmarks open (projects/be3/crates/be-host-bench), the only ones they
+# need built: `be3.apps` selects among them as for :dev.
+bench_apps = selected_apps or ["chat", "database", "deterministic-game", "image", "infinite-canvas", "text"]
+
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in packages],
+        binary = ":bin",
+        data = ["//{}:data".format(package) for package in packages],
+        executable_name = "be-host",
+        files = ["//projects/be3/buck/program:build-info.json"],
+        index = True,
+        linked = roots,
+        manifests = ["//{}:manifest".format(package) for package in packages],
+        modules = ["//{}:module".format(package) for package in packages],
+    )
+    for name, packages in {
+        name: [package for package in app_packages() if not apps or package.removeprefix("projects/be3/crates/be-app-") in ["workspace", "file-tree"] + apps]
+        for name, apps in {dev_host: selected_apps, bench_host: bench_apps}.items()
+    }.items()
+]
+
+alias(
+    name = "bench",
+    actual = ":" + bench_host,
+    visibility = ["//projects/be3/crates/be-tool-bench:"],
 )
 
 headless(
