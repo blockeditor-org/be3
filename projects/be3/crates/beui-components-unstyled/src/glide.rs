@@ -120,6 +120,11 @@ impl GlideApi {
         }
     }
 
+    /// Whether the child is drawn off where layout put the glide; tracked.
+    pub fn gliding(self) -> bool {
+        self.shown.get() != Vec2::ZERO
+    }
+
     /// How far the child is drawn from where layout put the glide.
     pub fn displacement(self) -> Vec2 {
         self.state
