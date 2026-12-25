@@ -191,7 +191,7 @@ fn bar_bounds() -> Memo<Option<Rect>> {
         if placement.is_window() {
             return None;
         }
-        let surface = measure(bar.surface().try_get()?).get()?.rect;
+        let surface = window_rect(bar.surface().try_get()?)?;
         let mut beside = Rect::from_center_size(surface.center(), Vec2::splat(ANYWHERE));
         match placement.edge() {
             DockEdge::Top => beside.min.y = surface.bottom(),
@@ -370,7 +370,7 @@ pub(crate) fn StatusBar(
         let measured = measure(bar);
         create_effect(move || {
             if let Some(measured) = measured.get() {
-                shell.status.set(measured.rect.size());
+                shell.status.set(measured.size());
             }
         });
     }

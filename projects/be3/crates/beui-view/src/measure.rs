@@ -4,11 +4,10 @@ use crate::reactive::{NodeId, ReadSignal};
 use crate::types::{FontId, Pos2, Rect, TextLayout, Vec2};
 use beui_tree::reactive::Get;
 
-pub use beui_types::layout::Measured;
 pub use beui_types::text::LineBox;
 
-/// A `Text`'s last layout, in window coordinates: a snapshot natively, live DOM
-/// queries on HTML. Offsets are UTF-8 bytes of the text's content on every core:
+/// A `Text`'s last layout. What it answers is in window coordinates, where the text is when it is
+/// asked. Offsets are UTF-8 bytes of the text's content on every core:
 /// a string or `Span` holds its bytes, a `glyphs` entry counts as the bytes it
 /// covers, an `Icon`, `Gap` or `Break` holds none, an inline `TextItem` stands for
 /// its `text` (U+FFFC when it has none) and one given `at` holds none
@@ -17,6 +16,11 @@ pub use beui_types::text::LineBox;
 pub struct TextGeometry(crate::core::measure::TextGeometry);
 
 impl TextGeometry {
+    /// How large the text is, in its own units.
+    pub fn size(&self) -> Vec2 {
+        self.0.size()
+    }
+
     pub fn bounds(&self) -> Rect {
         self.0.bounds()
     }
@@ -44,20 +48,36 @@ impl TextGeometry {
     }
 }
 
-/// Where `node` was laid out. `None` until it is first laid out and again once it
+/// Where `node` was laid out, in its own units, in the nearest thing around it that moves what it
+/// holds: a scroll's content, a `Canvas`'s camera, a `Frame` given a `translate`, or else the
+/// window. So scrolling, panning or gliding it changes nothing here; where it is on screen is
+/// `window_rect`. `None` until it is first laid out and again once it
 /// is unplaced. The first call answers where it is now, on every core; a change after
 /// comes on the HTML core (or under `delay_measurement`) a frame after its cause, so
 /// callers must handle a late answer. One signal per node, made on the first call and
 /// dropped with the node, so calling it again is cheap. On HTML the first call reads the DOM,
 /// which lays the page out at once: don't make it for each node of a loop that builds the tree.
-pub fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
+pub fn measure(node: NodeId) -> ReadSignal<Option<Rect>> {
     Active::measure(node)
 }
 
-/// How far the scrolls around `node` scrolled it when it was last laid out: added to where
-/// it was measured, it gives a place a scroll does not move.
-pub fn scrolled_by(node: NodeId) -> Vec2 {
-    Active::scrolled_by(node)
+/// Where `node` is now in its window (the coordinates of `PointerPress::pos`), through every
+/// scroll and scale around it, `None` while it is not laid out. An event handler reads it when it
+/// needs it. Read in a memo or an effect it runs that again whenever the node moves, each frame of
+/// a scroll too: for what must stay beside the node on screen while it is open, never for each row
+/// of a list. As `measure`, a move may be told a frame late.
+pub fn window_rect(node: NodeId) -> Option<Rect> {
+    Active::window_rect(node)
+}
+
+/// How much larger `node` is shown than its own units: 1 where nothing zooms it. Read as
+/// `window_rect` is.
+pub fn window_scale(node: NodeId) -> f32 {
+    let own = measure(node).get().map_or(0.0, |own| own.width());
+    match window_rect(node) {
+        Some(shown) if own > 0.0 => shown.width() / own,
+        _ => 1.0,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -70,7 +90,8 @@ impl Get<Option<TextGeometry>> for TextGeometrySignal {
     }
 }
 
-/// As `measure`, for a `Text`'s geometry; stays `None` for any other node.
+/// As `measure`, for how a `Text` is laid out: it changes with each layout that changes the text,
+/// not as the text moves. Stays `None` for any other node.
 pub fn measure_text(node: NodeId) -> TextGeometrySignal {
     TextGeometrySignal(crate::core::measure::measure_text(node))
 }

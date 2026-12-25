@@ -39,6 +39,7 @@ mod arena;
 mod frame;
 mod insets;
 mod layout_loop;
+mod measure;
 mod paint_check;
 
 pub use layout_loop::{delay_measurement, fail_unsettled_layout};
@@ -150,8 +151,7 @@ pub struct Document {
     zone: u64,
     extensions: HashMap<std::any::TypeId, Box<dyn Any>>,
     node_refs: HashMap<NodeId, Vec<Weak<Cell<Option<NodeId>>>>>,
-    measured: NodeMap<::beui_reactive::OwnedSignal<Option<beui_types::Measured>>>,
-    measured_text: NodeMap<::beui_reactive::OwnedSignal<Option<crate::base::text::TextGeometry>>>,
+    measures: measure::Measures,
     measure_pending: bool,
     components: crate::component_records::NodeComponents,
     pub accessibility_id: u32,
@@ -185,6 +185,7 @@ pub struct WorkCounters {
     replayed_nodes: Cell<usize>,
     described_nodes: Cell<usize>,
     walked_nodes: Cell<usize>,
+    told_nodes: Cell<usize>,
     /// `beui_reactive::computations_run` as the last frame was gathered.
     computed_before: Cell<u64>,
 }
@@ -201,6 +202,11 @@ impl WorkCounters {
         self.replayed_nodes.set(0);
         self.described_nodes.set(0);
         self.walked_nodes.set(0);
+        self.told_nodes.set(0);
+    }
+
+    fn note_told(&self, nodes: usize) {
+        self.told_nodes.set(self.told_nodes.get() + nodes);
     }
 
     pub(crate) fn note_described(&self, nodes: usize, walked: usize) {
@@ -222,6 +228,7 @@ impl WorkCounters {
             replayed_nodes: self.replayed_nodes.get(),
             described_nodes: self.described_nodes.get(),
             walked_nodes: self.walked_nodes.get(),
+            told_nodes: self.told_nodes.get(),
             computed: (computed - before) as usize,
         }
     }
@@ -327,8 +334,7 @@ impl Document {
             zone,
             extensions: HashMap::default(),
             node_refs: HashMap::default(),
-            measured: NodeMap::default(),
-            measured_text: NodeMap::default(),
+            measures: measure::Measures::default(),
             measure_pending: false,
             components: crate::component_records::NodeComponents::default(),
             accessibility_id: accessibility::next_document_id(),
@@ -1286,6 +1292,7 @@ impl Document {
         let children = self.placements.drop(id);
         if out.remove(&id).is_some() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
+            self.tell_unplaced(id);
         }
         dropped.push(id);
         for child in children {
@@ -1355,97 +1362,6 @@ impl Document {
         self.reached_pass.insert(id, self.layout_pass);
     }
 
-    pub fn watch_measure(
-        &mut self,
-        id: NodeId,
-    ) -> ::beui_reactive::ReadSignal<Option<beui_types::Measured>> {
-        if let Some(watched) = self.measured.get(&id) {
-            return watched.read_only();
-        }
-        // The first ask is answered at once, as the HTML core answers it: only what changes
-        // after comes a frame late under `delay_measurement`.
-        let initial = self.measure_now(id);
-        let watched = ::beui_reactive::OwnedSignal::new(initial);
-        let read = watched.read_only();
-        self.measured.insert(id, watched);
-        read
-    }
-
-    pub fn watch_measure_text(
-        &mut self,
-        id: NodeId,
-    ) -> ::beui_reactive::ReadSignal<Option<crate::base::text::TextGeometry>> {
-        if let Some(watched) = self.measured_text.get(&id) {
-            return watched.read_only();
-        }
-        // The first ask is answered at once, as the HTML core answers it: only what changes
-        // after comes a frame late under `delay_measurement`.
-        let initial = self.measure_text_now(id);
-        let watched = ::beui_reactive::OwnedSignal::new(initial);
-        let read = watched.read_only();
-        self.measured_text.insert(id, watched);
-        read
-    }
-
-    fn measure_now(&self, id: NodeId) -> Option<beui_types::Measured> {
-        let placed = self.rects.placed(&id)?;
-        Some(beui_types::Measured {
-            rect: self.rects.transform(placed.space).rect(placed.rect),
-            size: placed.rect.size(),
-        })
-    }
-
-    fn measure_text_now(&self, id: NodeId) -> Option<crate::base::text::TextGeometry> {
-        let text = self.arena.kind_of::<crate::base::text::TextNode>(id)?;
-        self.text_geometry(text)
-    }
-
-    fn publish_measurements(&mut self) -> bool {
-        type Boxes = Vec<(
-            ::beui_reactive::Signal<Option<beui_types::Measured>>,
-            Option<beui_types::Measured>,
-        )>;
-        let moved: Boxes = self
-            .measured
-            .iter()
-            .map(|(id, watched)| (self.measure_now(id), watched))
-            .filter(|(rect, watched)| watched.get_untracked() != *rect)
-            .map(|(rect, watched)| (watched.handle(), rect))
-            .collect();
-        type Texts = Vec<(
-            ::beui_reactive::Signal<Option<crate::base::text::TextGeometry>>,
-            Option<crate::base::text::TextGeometry>,
-        )>;
-        let texts: Texts = self
-            .measured_text
-            .iter()
-            .map(|(id, watched)| (self.measure_text_now(id), watched))
-            .filter(|(geometry, watched)| watched.with_untracked(|held| held != geometry))
-            .map(|(geometry, watched)| (watched.handle(), geometry))
-            .collect();
-        if moved.is_empty() && texts.is_empty() {
-            return false;
-        }
-        crate::current::enter(self, || {
-            for (write, rect) in moved {
-                write.set(rect);
-            }
-            for (write, geometry) in texts {
-                write.set(geometry);
-            }
-        });
-        true
-    }
-
-    fn measurements_differ(&self) -> bool {
-        self.measured
-            .iter()
-            .any(|(id, watched)| watched.get_untracked() != self.measure_now(id))
-            || self.measured_text.iter().any(|(id, watched)| {
-                watched.with_untracked(|held| *held != self.measure_text_now(id))
-            })
-    }
-
     pub(crate) fn reuse_placement(
         &mut self,
         id: NodeId,
@@ -1482,6 +1398,7 @@ impl Document {
         if moved {
             self.repaint_painter_of(id);
         }
+        self.tell_placed(id, moved);
         true
     }
 
@@ -1506,6 +1423,7 @@ impl Document {
         };
         let previous = out.insert(id, placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
+        self.tell_placed(id, previous != Some(placed));
         self.arena.clear_unplaced(id);
         if self.arena.get(id).paints_from_layout() {
             self.arena.note_relaid(id);
@@ -1657,6 +1575,7 @@ impl Document {
         let kept = state.clip.intersect(clip);
         if out.set_scaled_space(space, state.space, translation, zoom.scale, kept) {
             self.accessibility_tree.get_mut().move_space(space);
+            self.tell_carried(host);
         }
         entered
     }

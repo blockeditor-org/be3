@@ -1,0 +1,13 @@
+# A node's measure is its size and place in what moves it: scrolling a row or
+# zooming the canvas under an item tells it nothing, and its place in the window
+# follows each move.
+clock stop
+wait 'Row 200x20 at 12,66, heard 1'
+wait 'Item 20x20 at 20,10, heard 1'
+wait 'Row moved 0,0'
+wheel '#own_place.row' 1
+wait 'Row moved 0,-40'
+wait 'Row 200x20 at 12,66, heard 1'
+click '#own_place.zoom'
+wait 'Item moved 70,15'
+wait 'Item 20x20 at 20,10, heard 1'

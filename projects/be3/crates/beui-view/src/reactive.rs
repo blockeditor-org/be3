@@ -19,7 +19,8 @@ pub use crate::components::list::ListItem;
 pub use crate::file_picker::{FileFilter, FilePick, FilePicker, create_file_picker, pick_file};
 pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
-    LineBox, Measured, TextGeometry, TextGeometrySignal, lay_out_text, measure, measure_text,
+    LineBox, TextGeometry, TextGeometrySignal, lay_out_text, measure, measure_text, window_rect,
+    window_scale,
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};

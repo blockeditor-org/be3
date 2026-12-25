@@ -50,14 +50,7 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
-    let canvas = harness.rect(state.canvas().get());
-    let layout = state.layout().get_untracked();
-    let caret = |byte: usize| {
-        layout
-            .caret_rect(byte)
-            .expect("the byte was laid out")
-            .translate(canvas.min.to_vec2())
-    };
+    let caret = |harness: &mut Harness, byte: usize| text_caret(harness, state, byte);
 
     let placed = harness.rect(block.get());
     assert_eq!(
@@ -66,18 +59,19 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
         "a block widget gets the size it asked for"
     );
     assert!(
-        placed.min.y >= caret(13).max.y && placed.max.y <= caret(19).min.y,
+        placed.min.y >= caret(&mut harness, 13).max.y
+            && placed.max.y <= caret(&mut harness, 19).min.y,
         "the block sits between its line {:?} and the next {:?}: {placed:?}",
-        caret(13),
-        caret(19)
+        caret(&mut harness, 13),
+        caret(&mut harness, 19)
     );
     assert!(
-        caret(7).min.x > caret(4).min.x,
+        caret(&mut harness, 7).min.x > caret(&mut harness, 4).min.x,
         "an inline widget takes room in its line"
     );
     assert_eq!(
-        caret(8).min.y,
-        caret(4).min.y,
+        caret(&mut harness, 8).min.y,
+        caret(&mut harness, 4).min.y,
         "the text after it stays on the line"
     );
 
@@ -89,8 +83,9 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
     harness.frame(Vec::new());
     let shown = harness.rect(popup.get());
     assert!(
-        shown.min.y >= caret(4).max.y - 4.0 && (shown.min.x - caret(4).min.x).abs() < 1.0,
+        shown.min.y >= caret(&mut harness, 4).max.y - 4.0
+            && (shown.min.x - caret(&mut harness, 4).min.x).abs() < 1.0,
         "a selected inline widget shows its popup below itself: {shown:?} under {:?}",
-        caret(4)
+        caret(&mut harness, 4)
     );
 }

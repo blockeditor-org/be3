@@ -11,7 +11,6 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
-use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -151,64 +150,31 @@ impl RowEntry {
         self.model.get_untracked()
     }
 
-    fn rect(&self, held: &Held) -> Option<Rect> {
-        held.rect_of(self.row.try_get()?)
+    fn rect(&self) -> Option<Rect> {
+        shown_rect(&self.row)
     }
 
-    fn text(&self, held: &Held) -> Option<TextGeometry> {
-        held.text_of(self.geometry.get()?)
+    fn text(&self) -> Option<TextGeometry> {
+        measure_text(self.geometry.get()?).get_untracked()
     }
 
-    fn text_rect(&self, held: &Held) -> Option<Rect> {
-        held.rect_of(self.geometry.get()?)
+    fn text_rect(&self) -> Option<Rect> {
+        let text = self.geometry.get()?;
+        untrack(|| window_rect(text))
     }
+}
+
+/// Where `node` is in the window now.
+fn shown_rect(node: &NodeRef) -> Option<Rect> {
+    let node = node.try_get()?;
+    untrack(|| window_rect(node))
 }
 
 struct Held {
     rows: RefCell<BTreeMap<usize, RowEntry>>,
-    measured: RefCell<HashMap<NodeId, ReadSignal<Option<Measured>>>>,
-    texts: RefCell<HashMap<NodeId, TextGeometrySignal>>,
-    rows_measured: Trigger,
     registered: Cell<u64>,
     reveal_attempts: Cell<u8>,
     row_cache: RefCell<lines::RowCache>,
-}
-
-impl Held {
-    fn rect_of(&self, node: NodeId) -> Option<Rect> {
-        let held = self.measured.borrow().get(&node).copied();
-        let measured = held.unwrap_or_else(|| {
-            let measured = measure(node);
-            self.measured.borrow_mut().insert(node, measured);
-            measured
-        });
-        Some(measured.get_untracked()?.rect)
-    }
-
-    fn text_of(&self, node: NodeId) -> Option<TextGeometry> {
-        let held = self.texts.borrow().get(&node).copied();
-        let measured = held.unwrap_or_else(|| {
-            let measured = measure_text(node);
-            self.texts.borrow_mut().insert(node, measured);
-            measured
-        });
-        measured.get_untracked()
-    }
-
-    fn track(&self, node: NodeId) {
-        self.measured.borrow_mut().insert(node, measure(node));
-    }
-
-    fn track_text(&self, node: NodeId) {
-        self.track(node);
-        self.texts.borrow_mut().insert(node, measure_text(node));
-        self.rows_measured.notify();
-    }
-
-    fn forget(&self, node: NodeId) {
-        self.measured.borrow_mut().remove(&node);
-        self.texts.borrow_mut().remove(&node);
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -321,11 +287,11 @@ impl Surface {
     }
 
     fn canvas_rect(&self) -> Option<Rect> {
-        self.held.value().rect_of(self.state.canvas().try_get()?)
+        shown_rect(&self.state.canvas())
     }
 
     fn node_rect(&self, node: &NodeRef) -> Option<Rect> {
-        self.held.value().rect_of(node.try_get()?)
+        shown_rect(node)
     }
 
     fn row_estimate(&self) -> f32 {
@@ -360,19 +326,16 @@ impl Surface {
     fn caret_rect_at(&self, byte: usize) -> Option<Rect> {
         let entry = self.entry(self.line_of(byte))?;
         let display = entry.row().to_display(byte);
-        entry
-            .text(&self.held.value())?
-            .caret_rect(display, self.caret_width())
+        entry.text()?.caret_rect(display, self.caret_width())
     }
 
     /// The row a caret at `index` steps to, from the rows its own line wraps into and
     /// the built rows of the visible lines around it. `None` when one of them is
     /// not laid out.
     fn row_step(&self, index: usize, direction: UDDirection, x: f32) -> Option<RowStep> {
-        let held = self.held.value();
         let line = self.line_of(index);
         let entry = self.entry(line)?;
-        let text = entry.text(&held)?;
+        let text = entry.text()?;
         let rows = text.lines();
         let display = entry.row().to_display(index);
         let current = rows
@@ -395,7 +358,7 @@ impl Surface {
                     return Some(RowStep::Edge);
                 };
                 let entry = self.entry(visible[next])?;
-                let text = entry.text(&held)?;
+                let text = entry.text()?;
                 let rows = text.lines();
                 let target = match direction {
                     UDDirection::Up => rows.len().checked_sub(1)?,
@@ -420,7 +383,7 @@ impl Surface {
         let line = self.line_of(byte);
         let list = self.list.try_get()?;
         let canvas = self.canvas_rect()?;
-        let rect = self.held.value().rect_of(list)?;
+        let rect = untrack(|| window_rect(list))?;
         let offset = list.row_offset(&line)?;
         Some((rect.min.y - canvas.min.y) / self.scale() + offset)
     }
@@ -430,7 +393,7 @@ impl Surface {
         let rows = held.rows.borrow();
         let placed: Vec<(Rect, &RowEntry)> = rows
             .values()
-            .filter_map(|entry| Some((entry.rect(&held)?, entry)))
+            .filter_map(|entry| Some((entry.rect()?, entry)))
             .collect();
         placed
             .iter()
@@ -443,8 +406,7 @@ impl Surface {
         if !self.single_line {
             return pos;
         }
-        let (Some(canvas), Some(laid)) = (self.canvas_rect(), entry.text_rect(&self.held.value()))
-        else {
+        let (Some(canvas), Some(laid)) = (self.canvas_rect(), entry.text_rect()) else {
             return pos;
         };
         let wanted = canvas.min.x
@@ -456,7 +418,7 @@ impl Surface {
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values()
-            .filter_map(|entry| entry.rect(&held))
+            .filter_map(|entry| entry.rect())
             .map(|rect| rect.max.y)
             .reduce(f32::max)
             .is_some_and(|bottom| pos.y > bottom)
@@ -464,14 +426,14 @@ impl Surface {
 
     fn hit(&self, pos: Pos2) -> Option<usize> {
         let entry = self.row_at(pos)?;
-        let text = entry.text(&self.held.value())?;
+        let text = entry.text()?;
         let display = text.index_at(self.shifted(&entry, pos))?;
         Some(entry.row().to_source(display))
     }
 
     fn inline_at(&self, pos: Pos2) -> Option<(RowEntry, usize, InlineItem)> {
         let entry = self.row_at(pos)?;
-        let text = entry.text(&self.held.value())?;
+        let text = entry.text()?;
         let flow = text.inline_at(self.shifted(&entry, pos))?;
         let row = entry.row();
         let index = row.flow_item(flow)?;
@@ -558,7 +520,7 @@ impl Surface {
         let exact = self
             .entry(self.line_of(anchor.line_start))
             .and_then(|entry| {
-                let rect = entry.rect(&self.held.value())?;
+                let rect = entry.rect()?;
                 let canvas = self.canvas_rect()?;
                 Some((rect.min.y - canvas.min.y) / self.scale())
             });
@@ -591,7 +553,7 @@ impl Surface {
         let starts = self.starts.get_untracked();
         let list = self.list.try_get()?;
         let canvas = self.canvas_rect()?;
-        let top = (self.held.value().rect_of(list)?.min.y - canvas.min.y) / self.scale();
+        let top = (untrack(|| window_rect(list))?.min.y - canvas.min.y) / self.scale();
         let line_y = |line: &usize| list.row_offset(line).map(|row| top + row);
         let below = visible.partition_point(|line| line_y(line).is_some_and(|y| y <= offset));
         let line = *visible.get(below.saturating_sub(1))?;
@@ -705,9 +667,9 @@ impl Surface {
 
     fn caret_x(&self, byte: usize) -> Option<f32> {
         let entry = self.entry(self.line_of(byte))?;
-        let text = entry.text(&self.held.value())?;
+        let text = entry.text()?;
         let caret = text.caret_rect(entry.row().to_display(byte), self.caret_width())?;
-        Some((caret.min.x - entry.text_rect(&self.held.value())?.min.x) / text.scale())
+        Some((caret.min.x - entry.text_rect()?.min.x) / text.scale())
     }
 
     fn reveal_across(&self) {
@@ -1335,7 +1297,7 @@ struct Field {
     described: Memo<Node>,
     frame: Stored<RefCell<Option<Render<NodeId, NodeId>>>>,
     inner: NodeRef,
-    field_placed: Signal<Option<ReadSignal<Rect>>>,
+    size: Signal<Vec2>,
     cursor: Memo<CursorIcon>,
     hover_cursor: Signal<CursorIcon>,
     autoscroll: ReadSignal<bool>,
@@ -1436,22 +1398,12 @@ pub fn TextArea(
     let gutter_face = gutter;
     let focus_request = focused;
     let completes = emoji_menu.is_some();
-    let area_held = create_signal(None::<Measured>);
-    let area = create_memo(move || area_held.get().map_or(Rect::ZERO, |held| held.rect));
+    let size = create_signal(Vec2::ZERO);
     let held = store(Held {
         rows: RefCell::new(BTreeMap::new()),
-        measured: RefCell::default(),
-        texts: RefCell::default(),
-        rows_measured: create_trigger(),
         registered: Cell::new(0),
         reveal_attempts: Cell::new(0),
         row_cache: RefCell::default(),
-    });
-    let size = create_memo(move || area_held.get().map_or(Vec2::ZERO, |held| held.size));
-    let field_placed = create_signal(None::<ReadSignal<Rect>>);
-    let placed = create_memo(move || match single_line {
-        true => field_placed.get().map_or(Rect::ZERO, |placed| placed.get()),
-        false => area.get(),
     });
     let scale = pixels_per_point();
     let fonts = use_font_changes();
@@ -1479,11 +1431,7 @@ pub fn TextArea(
     let remote_cursors = create_memo(move || remote_cursors.get());
     let drop_caret = create_memo(move || drop_caret.get());
     let text_extent = create_signal(Vec2::ZERO);
-    let view_size = create_memo(move || match single_line {
-        true => placed.get().size(),
-        false => size.get(),
-    });
-    let view_width = create_memo(move || view_size.get().x);
+    let view_width = create_memo(move || size.get().x);
 
     let role = match single_line {
         true => Role::TextInput,
@@ -1653,7 +1601,7 @@ pub fn TextArea(
         offset,
         shift,
         view_width,
-        view_height: create_memo(move || view_size.get().y),
+        view_height: create_memo(move || size.get().y),
         focused,
         keyboard: use_document_keyboard(),
         autoscroll,
@@ -1796,7 +1744,7 @@ pub fn TextArea(
         described,
         frame: store(RefCell::new(frame)),
         inner,
-        field_placed,
+        size,
         cx,
         cursor,
         hover_cursor,
@@ -1850,12 +1798,9 @@ pub fn TextArea(
             </List>
         </Frame>
     };
-    let area_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = area_measured.get() {
-            area_held.set(Some(measured));
-        }
-    });
+    if !single_line {
+        report_size(built, size);
+    }
     built
 }
 
@@ -1881,7 +1826,7 @@ fn Editing(field: Field) -> NodeId {
         described,
         frame,
         inner,
-        field_placed,
+        size,
         cursor,
         hover_cursor: pointer_cursor,
         autoscroll,
@@ -1972,7 +1917,7 @@ fn Editing(field: Field) -> NodeId {
                     },
                     true => {
                         let field = view! {
-                            <FieldFrame @node_ref=&inner report={field_placed}>
+                            <FieldFrame @node_ref=&inner size>
                                 <SingleLine cx={cx} />
                             </FieldFrame>
                         };
@@ -1987,35 +1932,23 @@ fn Editing(field: Field) -> NodeId {
     }
 }
 
-fn area_hit(tree: &impl Inspect, cx: &Context, pos: Pos2) -> Option<usize> {
-    let held = cx.held.value();
-    let rows = held.rows.borrow();
-    let placed: Vec<(Rect, &RowEntry)> = rows
-        .values()
-        .filter_map(|entry| Some((tree.node_rect(entry.row.try_get()?)?, entry)))
-        .collect();
-    let (_, entry) = placed
-        .iter()
-        .find(|(rect, _)| pos.y < rect.max.y)
-        .or(placed.last())?;
-    let display = entry.text(&held)?.index_at(pos)?;
-    Some(entry.row().to_source(display))
-}
-
 #[component]
-fn FieldFrame(report: Signal<Option<ReadSignal<Rect>>>, children: Child) -> NodeId {
-    let placed = create_signal(Rect::ZERO);
-    report.set_unconditionally(Some(placed.read_only()));
+fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
     let built = view! {
         <Frame>{children}</Frame>
     };
-    let placed_measured = measure(built);
+    report_size(built, size);
+    built
+}
+
+/// Keeps `size` at the size `node` was last laid out at.
+fn report_size(node: NodeId, size: Signal<Vec2>) {
+    let measured = measure(node);
     create_effect(move || {
-        if let Some(measured) = placed_measured.get() {
-            placed.set(measured.rect);
+        if let Some(measured) = measured.get() {
+            size.set(measured.size());
         }
     });
-    built
 }
 
 /// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
@@ -2036,9 +1969,8 @@ impl TextAreaApi {
         self.0.shown.get_untracked()
     }
 
-    pub fn index_at(&self, tree: &impl Inspect, pos: Pos2) -> usize {
-        let cx = self.0.cx;
-        area_hit(tree, &cx, pos).unwrap_or(0)
+    pub fn index_at(&self, pos: Pos2) -> usize {
+        self.0.cx.hit(pos).unwrap_or(0)
     }
 
     pub fn remote_cursors(&self) -> Vec<RemoteTextCursor> {
@@ -2049,26 +1981,14 @@ impl TextAreaApi {
         self.0.cx.state
     }
 
-    pub fn handles(&self, tree: &impl Inspect) -> Vec<Pos2> {
+    /// Where the handles in view are, each at the middle of what a finger takes.
+    pub fn handles(&self) -> Vec<Pos2> {
         let cx = self.0.cx;
-        let held = cx.held.value();
-        let rows = held.rows.borrow();
-        cx.handles()
+        cx.shown_handles()
             .into_iter()
             .filter_map(|(handle, byte)| {
-                let line = line_of(&cx.starts.get_untracked(), byte);
-                let entry = rows.get(&line)?;
-                let caret = entry
-                    .text(&held)?
-                    .caret_rect(entry.row().to_display(byte), cx.caret_width())?;
-                let viewport = cx.viewport.try_get().and_then(|node| tree.node_rect(node));
-                let shown = viewport.is_none_or(|viewport| match cx.single_line {
-                    true => (viewport.min.x - HANDLE_SLACK..=viewport.max.x + HANDLE_SLACK)
-                        .contains(&caret.min.x),
-                    false => caret.max.y > viewport.min.y && caret.min.y < viewport.max.y,
-                });
-                let center = handle_center(caret, handle, cx.scale());
-                shown.then_some(Pos2::new(center.x, center.y))
+                let center = handle_center(cx.caret_rect_at(byte)?, handle, cx.scale());
+                Some(Pos2::new(center.x, center.y))
             })
             .collect()
     }

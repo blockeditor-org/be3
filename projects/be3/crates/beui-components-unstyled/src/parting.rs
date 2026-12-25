@@ -78,8 +78,8 @@ fn along(direction: Direction, pos: Pos2) -> f32 {
 }
 
 fn resting(glide: GlideApi, inner: NodeId) -> Option<Rect> {
-    let rect = measure(inner).get_untracked()?.rect;
-    Some(rect.translate(-glide.displacement()))
+    let displaced = glide.displacement() * untrack(|| window_scale(inner));
+    Some(untrack(|| window_rect(inner))?.translate(-displaced))
 }
 
 impl<K> Parting<K>
@@ -190,7 +190,7 @@ where
     /// it is, and how much of the gap is open before it and after it.
     pub(crate) fn laid(&self) -> Vec<(usize, Rect, f32, f32)> {
         let length = |node: NodeId| {
-            let rect = measure(node).get_untracked()?.rect;
+            let rect = untrack(|| window_rect(node))?;
             Some(self.direction.get_untracked().main(rect.size()))
         };
         let before = self
@@ -249,11 +249,7 @@ where
         let mut spans: Vec<(f32, f32)> = self
             .shown_glides()
             .iter()
-            .filter_map(|(_, outer, ..)| {
-                measure(*outer)
-                    .get_untracked()
-                    .map(|measured| measured.rect)
-            })
+            .filter_map(|(_, outer, ..)| untrack(|| window_rect(*outer)))
             .map(|rect| (along(direction, rect.min), along(direction, rect.max)))
             .collect();
         spans.sort_by(|left, right| left.0.total_cmp(&right.0));
@@ -485,7 +481,7 @@ where
         },
     });
     let inner = view! {
-        <Glide on={arm} within={Some(api)}>{children}</Glide>
+        <Glide on={arm}>{children}</Glide>
     };
     let row = view! {
         <Frame

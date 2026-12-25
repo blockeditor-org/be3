@@ -28,12 +28,7 @@ fn a_click_below_a_rich_text_areas_last_line_opens_a_plain_line_under_a_code_blo
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
-    let last = state
-        .layout()
-        .get_untracked()
-        .caret_rect(TEXT.len())
-        .expect("the last line was laid out")
-        .translate(harness.rect(state.canvas().get()).min.to_vec2());
+    let last = text_caret(&mut harness, state, TEXT.len());
 
     harness.click(pos2(last.min.x - 40.0, last.max.y + 60.0));
     assert_eq!(

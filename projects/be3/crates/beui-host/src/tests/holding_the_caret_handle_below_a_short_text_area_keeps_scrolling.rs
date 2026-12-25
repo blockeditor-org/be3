@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::Frame;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::{TextAreaApi, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -39,10 +39,7 @@ fn holding_the_caret_handle_below_a_short_text_area_keeps_scrolling() {
     harness.touch(TouchPhase::End, start);
     harness.frame(Vec::new());
 
-    let handles = harness
-        .document()
-        .api::<TextAreaApi>(surface)
-        .handles(harness.document());
+    let handles = text_handles(&mut harness, surface);
     let [handle] = handles[..] else {
         panic!("a caret placed by touch shows one handle, not {handles:?}");
     };

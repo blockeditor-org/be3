@@ -34,10 +34,11 @@ fn a_selection_handle_takes_a_tap_before_the_button_it_covers() {
     }
     harness.frame(Vec::new());
 
-    let handles = harness
+    let area = harness
         .document()
         .api::<unstyled::TextInputApi>(input)
-        .handles(harness.document());
+        .area();
+    let handles = text_handles(&mut harness, area);
     let [_, end] = handles[..] else {
         panic!("a touch selection shows two handles, not {handles:?}");
     };
