@@ -134,6 +134,11 @@ enum Message {
     Back(BackGesture),
     InitialTreeRequested,
     Action(ActionRequest),
+    /// The display refreshes, as `Runner::ask_refresh` asked to hear, at its time now.
+    Refresh {
+        at: Instant,
+        interval: Option<Duration>,
+    },
     Wake,
 }
 
@@ -237,6 +242,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         safe_area: SafeArea::default(),
         next_update: None,
         redraw: false,
+        refreshes: Refreshes::default(),
         error: None,
     };
     runner.run(&receiver);
@@ -256,7 +262,20 @@ struct Runner {
     safe_area: SafeArea,
     next_update: Option<Instant>,
     redraw: bool,
+    refreshes: Refreshes,
     error: Option<String>,
+}
+
+/// A frame runs at once while none ran since the display last refreshed, and otherwise as it next
+/// does, whatever asks for it: an animation, a finger's moves, an app's answer. Two in one refresh
+/// would take the next one's.
+#[derive(Default)]
+struct Refreshes {
+    /// The next refresh was asked for and has yet to come.
+    asked: bool,
+    /// The next frame waits for it.
+    awaited: bool,
+    interval: Option<Duration>,
 }
 
 struct AndroidPlatform {
@@ -607,19 +626,14 @@ impl AndroidPlatform {
 impl Runner {
     fn run(&mut self, receiver: &Receiver<Message>) {
         while !self.app.exited() {
-            let due = self.redraw
-                || self.app.has_events()
-                || self
-                    .next_update
-                    .is_some_and(|deadline| deadline <= Instant::now());
-            let message = if due {
+            let message = if !self.refreshes.awaited && self.due() {
                 match receiver.try_recv() {
                     Ok(message) => Some(message),
                     Err(TryRecvError::Empty) => None,
                     Err(TryRecvError::Disconnected) => break,
                 }
             } else {
-                match self.next_update {
+                match self.next_update.filter(|_| !self.refreshes.awaited) {
                     Some(deadline) => {
                         match receiver
                             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
@@ -722,6 +736,7 @@ impl Runner {
                 self.app.suspended();
                 self.platform.surface = None;
                 self.window = None;
+                self.refreshes.awaited = false;
                 let _ = detached.send(());
                 self.platform.drawn();
             }
@@ -820,6 +835,20 @@ impl Runner {
                     .accessibility(AccessibilityRequest::Action(request));
                 self.redraw = true;
             }
+            Message::Refresh { at, interval } => {
+                self.refreshes.asked = false;
+                if let Some(interval) = interval
+                    && self.refreshes.interval.replace(interval) != Some(interval)
+                {
+                    self.app.windows()[0].reports.refreshes_every(interval);
+                }
+                self.refreshes.awaited = false;
+                if self.due() {
+                    self.app.windows()[0].reports.refreshed(at);
+                    // Before its frame, so one that takes longer than a refresh still hears the next.
+                    self.ask_refresh();
+                }
+            }
             Message::Wake => self.redraw = true,
         }
     }
@@ -852,6 +881,36 @@ impl Runner {
                 false => {}
             }
         }
+        self.refreshes.awaited = self.window.is_some() && self.platform.view.is_some();
+        if self.refreshes.awaited {
+            self.ask_refresh();
+        }
+    }
+
+    /// Whether something wants a frame now.
+    fn due(&self) -> bool {
+        self.redraw
+            || self.app.has_events()
+            || self
+                .next_update
+                .is_some_and(|deadline| deadline <= Instant::now())
+    }
+
+    /// Asks to hear as the display next refreshes (`Message::Refresh`).
+    fn ask_refresh(&mut self) {
+        let Some(view) = self
+            .platform
+            .view
+            .as_ref()
+            .filter(|_| !self.refreshes.asked)
+        else {
+            return;
+        };
+        self.refreshes.asked = true;
+        self.platform.tell_java(|env| {
+            env.call_method(view.as_obj(), jni_str!("askRefresh"), jni_sig!("()V"), &[])?;
+            Ok(())
+        });
     }
 
     fn update(&mut self) -> bool {
@@ -1150,6 +1209,22 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFocus<'local>(
     focused: jboolean,
 ) {
     send(Message::Focus(focused));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeRefresh<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    nanoseconds_ago: jlong,
+    rate: jfloat,
+) {
+    let ago = Duration::from_nanos(u64::try_from(nanoseconds_ago).unwrap_or(0));
+    let now = Instant::now();
+    send(Message::Refresh {
+        at: now.checked_sub(ago).unwrap_or(now),
+        interval: (rate > 0.0).then(|| Duration::from_secs_f32(1.0 / rate)),
+    });
 }
 
 // unsafe(ffi)

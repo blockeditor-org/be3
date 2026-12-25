@@ -128,4 +128,3 @@ impl App for OnTheSecondDisplay {
 }
 
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;
-mod only_an_animations_wakes_wait_for_the_next_refresh;

@@ -8,8 +8,12 @@ import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Choreographer;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -42,6 +46,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private static final int PEN_GONE = 3;
     private static final int PEN_TIP = 0;
     private static final int PEN_BARREL = 1;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static int penButton = PEN_TIP;
 
     private final InputMethodManager input;
@@ -65,6 +70,14 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         setFocusable(true);
         setFocusableInTouchMode(true);
         if (Build.VERSION.SDK_INT >= 30) setWindowInsetsAnimationCallback(new ImeAnimation(this));
+    }
+
+    /** Tells beui as the display next refreshes, which may be asked on any thread. */
+    void askRefresh() {
+        MAIN.post(() -> Choreographer.getInstance().postFrameCallback(at -> {
+            Display display = getDisplay();
+            nativeRefresh(System.nanoTime() - at, display == null ? 0 : display.getRefreshRate());
+        }));
     }
 
     @Override
@@ -516,6 +529,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private static native void nativeSurfaceDestroyed();
 
     private static native boolean nativeRedrawNeeded(Runnable drawingFinished);
+
+    private static native void nativeRefresh(long nanosecondsAgo, float rate);
 
     private static native void nativeInsets(int left, int top, int right, int bottom);
 
