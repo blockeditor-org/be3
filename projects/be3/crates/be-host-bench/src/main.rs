@@ -18,6 +18,7 @@ mod measured;
 mod phone;
 mod power;
 mod server;
+mod tiering;
 
 const SIZE: &str = "1100x720";
 const LATENCY: &str = "30";
@@ -64,6 +65,7 @@ fn main() -> ExitCode {
         [board] if board == "board" => board::measure(LATENCY),
         [board, latency] if board == "board" => board::measure(latency),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
+        [tiering] if tiering == "tiering" => run(LATENCY, tiering::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
     match ran {
