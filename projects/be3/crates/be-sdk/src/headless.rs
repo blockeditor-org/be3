@@ -130,7 +130,12 @@ impl HeadlessApp {
             .map(|placement| (*placement, 0))
             .collect();
         let screens = &mut self.screens;
-        let frames = self.executor.enter(|| screens.frame(&shown));
+        let frames = self.executor.enter(|| {
+            let frames = screens.frame(&shown);
+            // As if put away after each frame, so its host reads what is kept without waiting.
+            screens.release();
+            frames
+        });
         self.drawn = true;
         frames
             .into_iter()

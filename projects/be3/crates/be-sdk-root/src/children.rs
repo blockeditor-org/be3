@@ -1056,9 +1056,15 @@ pub async fn closes_answered() -> bool {
 
 /// Answers once every app the root runs took in the input the root was handed until now, that of
 /// the frame it is handed next among it, as a host may be asked to close before it hands over the
-/// keys pressed just before.
+/// keys pressed just before, and sent what its editors held back (`put_away`).
 pub async fn input_taken() {
     crate::next_frame().await;
+    apps_took_in().await;
+    put_away();
+    apps_took_in().await;
+}
+
+async fn apps_took_in() {
     let apps: Vec<_> = POOL.with_borrow(|pool| {
         let apps = pool.apps.values().map(|pooled| pooled.app.took_in());
         apps.collect()
@@ -1066,6 +1072,15 @@ pub async fn input_taken() {
     for app in apps {
         app.await;
     }
+}
+
+/// Has every app the root runs send now what its editors hold back to send later.
+pub(crate) fn put_away() {
+    POOL.with_borrow(|pool| {
+        for pooled in pool.apps.values() {
+            pooled.app.put_away();
+        }
+    });
 }
 
 /// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.

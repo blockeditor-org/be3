@@ -310,6 +310,9 @@ impl EditorSession {
     /// last heard.
     pub(crate) fn set_shown(&mut self, shown: EditorShown) {
         let held = std::mem::replace(&mut self.shown, shown);
+        if shown.hidden {
+            self.release();
+        }
         if let Some(frame) = shown
             .view_frame
             .filter(|_| held.view_frame != shown.view_frame)
@@ -325,7 +328,6 @@ impl EditorSession {
     }
 
     /// Whether nothing shows it (`editor-shown.hidden`).
-    #[cfg(target_arch = "wasm32")]
     pub(crate) fn hidden(&self) -> bool {
         self.shown.hidden
     }
@@ -623,8 +625,14 @@ impl EditorSession {
         said
     }
 
+    /// Has the next `outbound` send what it holds back (`EditorCore::set_view_state`).
+    pub(crate) fn release(&self) {
+        self.host.release_view_state();
+    }
+
     /// Sends all it has left to say, as it closes.
     pub(crate) fn close(&mut self) {
+        self.release();
         self.link.close();
         self.outbound();
     }
@@ -635,6 +643,7 @@ impl EditorSession {
         // arrived here instead.
         if self.hosting || self.artifact.is_some() {
             self.editor.pass();
+            self.host.release_view_state();
         }
         self.link.exchange(instance, &self.host);
         crate::asked::asking(Some(instance), || {
@@ -941,6 +950,15 @@ impl EditorSession {
             self.host.set_placed_content(context.spec.content);
         }
         context
+    }
+
+    /// Has the next `outbound` send the view state it holds back if that is due, and says how long
+    /// it is until then if not (`EditorCore::set_view_state`).
+    pub(crate) fn settle_view_state(&self) -> Option<std::time::Duration> {
+        if self.hidden() {
+            self.release();
+        }
+        self.host.settle_view_state()
     }
 
     pub fn finish(&mut self, view: ViewId, mut frame: Frame) -> Frame {

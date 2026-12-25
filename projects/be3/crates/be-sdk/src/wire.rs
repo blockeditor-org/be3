@@ -135,7 +135,7 @@ impl Shared {
         self.push(Delivery::Call(Box::new(call), false));
     }
 
-    /// An action on the screens (`run-action`, `node-action`), which comes with a frame.
+    /// An action on the screens (`run-action`, `node-action`, `put-away`), which comes with a frame.
     fn act(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
         self.push(Delivery::Call(Box::new(call), true));
     }
@@ -308,6 +308,11 @@ impl Guest for Exports {
                 });
             }
         }
+        Box::pin(std::future::ready(()))
+    }
+
+    fn put_away(&self) -> LocalFuture<()> {
+        self.0.act(crate::screens::Screens::release);
         Box::pin(std::future::ready(()))
     }
 

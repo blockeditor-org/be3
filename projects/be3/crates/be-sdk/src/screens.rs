@@ -211,6 +211,22 @@ impl Screens {
         framed
     }
 
+    /// Has the next `outbound` send the view state its editors hold that is due, and says how long it
+    /// is until the next is (`EditorCore::set_view_state`).
+    pub(crate) fn settle_view_state(&mut self) -> Option<std::time::Duration> {
+        let mut next: Option<std::time::Duration> = None;
+        for (instance, session) in &self.sessions {
+            if !session.host().holds_view_state() {
+                continue;
+            }
+            match session.settle_view_state() {
+                Some(left) => next = Some(next.map_or(left, |next| next.min(left))),
+                None => drop(self.reporting.insert(*instance)),
+            }
+        }
+        next
+    }
+
     fn refit(&mut self, screen: ScreenId, fitted: Option<be_lib_geometry::Vec2>) -> bool {
         let Some(request) = self
             .requests
@@ -795,6 +811,14 @@ impl Screens {
             session.set_block_types(Rc::clone(&self.block_types));
         }
         self.touch_everything();
+    }
+
+    /// Has the next `outbound` send all its editors hold back.
+    pub(crate) fn release(&mut self) {
+        for session in self.sessions.values() {
+            session.release();
+        }
+        self.reporting_everything = true;
     }
 
     /// Sends what its editors asked and told since the last call. Whether one says something
