@@ -50,6 +50,10 @@ pub struct Copying {
     copy: u64,
 }
 
+/// How many frames in a row write no view state once what moved it is still: a finger may report
+/// itself less often than a fast display draws.
+const STILL_FRAMES: u32 = 4;
+
 impl Copying {
     /// Puts `items` on the clipboard, representations of the same content, richest first,
     /// unless something else was copied since.
@@ -696,6 +700,12 @@ pub struct EditorHost {
     followed: Rc<RefCell<HashMap<Option<Uuid>, usize>>>,
     asked: Rc<RefCell<HashSet<Option<Uuid>>>>,
     content_operations: Rc<RefCell<Vec<ContentOperation>>>,
+    /// Has the projection of each block followed take in the answers to its own edits, and say
+    /// whether they are for a frame to tell of (`receive_from_replica`).
+    answers: Rc<RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>>,
+    /// Sends the view state held while what it says moves (`EditorCore::set_view_state`), last
+    /// written this many frames ago.
+    held_view_state: Rc<RefCell<Option<(u32, Rc<dyn Fn()>)>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1548,7 +1558,28 @@ impl EditorHost {
         self.update_content(Some(block), ToEditor::Operations(operations));
     }
 
-    pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) {
+    /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's
+    /// answers to the editor's own edits are not, unless it took one otherwise than it was
+    /// made: the editor shows them already.
+    pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
+        if let ToEditor::Operations(operations) = &message
+            && operations.iter().all(|operation| operation.mine)
+            && !self.content_updates.borrow().contains_key(&block)
+            && self.followed.borrow().get(&block) == Some(&1)
+        {
+            let adopt = self.answers.borrow().get(&block).cloned();
+            if let Some(adopt) = adopt {
+                self.content_updates
+                    .borrow_mut()
+                    .insert(block, vec![message]);
+                let tells = adopt();
+                if tells {
+                    // Pumped as an update is, by whatever it left for a frame.
+                    self.update_content(block, ToEditor::Operations(Vec::new()));
+                }
+                return tells;
+            }
+        }
         match message {
             ToEditor::Presence { peers, .. } => self.set_peers(
                 block,
@@ -1592,6 +1623,7 @@ impl EditorHost {
                 }
             }
         }
+        true
     }
 
     fn update_content(&self, block: Option<Uuid>, update: ToEditor) {
@@ -1621,6 +1653,10 @@ impl EditorHost {
         self.request_content_resend(block);
     }
 
+    pub(crate) fn take_answers(&self, block: Option<Uuid>, adopt: Rc<dyn Fn() -> bool>) {
+        self.answers.borrow_mut().insert(block, adopt);
+    }
+
     pub(crate) fn unfollow(&self, block: Option<Uuid>) {
         let mut followed = self.followed.borrow_mut();
         let Some(count) = followed.get_mut(&block) else {
@@ -1629,6 +1665,7 @@ impl EditorHost {
         *count -= 1;
         if *count == 0 {
             followed.remove(&block);
+            self.answers.borrow_mut().remove(&block);
             self.content_updates.borrow_mut().remove(&block);
         }
     }
@@ -1667,6 +1704,36 @@ impl EditorHost {
                 self.waker.wake();
             }
         }
+    }
+
+    pub(crate) fn hold_view_state(&self, release: Rc<dyn Fn()>) {
+        *self.held_view_state.borrow_mut() = Some((0, release));
+        if self.shown_view().is_none() {
+            self.waker.wake();
+        }
+    }
+
+    pub(crate) fn release_view_state(&self) {
+        let release = self.held_view_state.borrow_mut().take();
+        if let Some((_, release)) = release {
+            release();
+        }
+    }
+
+    /// Counts a frame drawn while view state is held, and sends it once `STILL_FRAMES` in a row wrote
+    /// none. Whether it is held still.
+    pub(crate) fn settle_view_state(&self) -> bool {
+        let still = match self.held_view_state.borrow_mut().as_mut() {
+            Some((frames, _)) => {
+                *frames += 1;
+                *frames > STILL_FRAMES
+            }
+            None => return false,
+        };
+        if still {
+            self.release_view_state();
+        }
+        !still
     }
 
     pub fn operate_content(&self, operation: Vec<u8>) {

@@ -57,9 +57,9 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
         untrack(|| self.get())
     }
 
-    /// Keeps `value` (none removes it) at once, unless it is what is kept already. Write on
-    /// every change: a burst of writes is folded into one where it is stored, so nothing here
-    /// is ever debounced.
+    /// Keeps `value` (none removes it), unless it is what is kept already: `get` reads it from
+    /// here on. Write on every change: what moves on every frame is folded as it is sent
+    /// (`EditorCore::set_view_state`), so no caller debounces it.
     pub fn set(&self, value: Option<K>) {
         self.editor.state().core.set_view_state(value.as_ref());
     }

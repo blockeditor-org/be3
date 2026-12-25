@@ -398,7 +398,8 @@ pub enum Projected<Op> {
     Rebuilt,
 }
 
-/// An edit the editor sent that the replica has not answered yet.
+/// An edit the editor sent, or holds (`EditorMirror::operate_held`), that the replica has not
+/// answered yet.
 struct Sent<Op> {
     operation: Op,
     /// The gesture it was made in.
@@ -413,6 +414,8 @@ pub struct EditorMirror<C: LiveEdit> {
     confirmed: Option<Settling<C>>,
     visible: C,
     pending: VecDeque<Sent<C::Op>>,
+    /// The last of `pending` is held and not sent yet (`operate_held`).
+    holding: bool,
     acknowledged: u64,
     resyncing: bool,
     touched: Vec<Touched>,
@@ -475,6 +478,7 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             confirmed: None,
             visible: C::default(),
             pending: VecDeque::new(),
+            holding: false,
             acknowledged: 0,
             resyncing: false,
             touched: Vec::new(),
@@ -812,6 +816,39 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
             gesture,
             voided: false,
         });
+        Some(message)
+    }
+
+    /// Applies `operation`, made outside any gesture, as `operate` does, but holds it, folded
+    /// with the one held before it (`LiveEdit::absorb_operation`), until `release`. Returns the
+    /// message that sends the one held before it when the two do not fold.
+    pub fn operate_held(&mut self, operation: C::Op) -> Option<FromEditor> {
+        self.confirmed.as_ref()?;
+        self.visible.apply_touching(&operation, &mut self.touched);
+        self.revision += 1;
+        let operation = match self.pending.back_mut().filter(|_| self.holding) {
+            Some(held) => C::absorb_operation(&mut held.operation, operation)?,
+            None => operation,
+        };
+        let sent = self.release();
+        self.pending.push_back(Sent {
+            operation,
+            gesture: None,
+            voided: false,
+        });
+        self.holding = true;
+        sent
+    }
+
+    /// Returns the message that sends the edit held (`operate_held`), if one is. It goes before
+    /// anything else the editor sends of the content.
+    pub fn release(&mut self) -> Option<FromEditor> {
+        let held = self.pending.back().filter(|_| self.holding)?;
+        let message = FromEditor::Operate {
+            gesture: None,
+            operation: C::encode_operation(&held.operation),
+        };
+        self.holding = false;
         Some(message)
     }
 
