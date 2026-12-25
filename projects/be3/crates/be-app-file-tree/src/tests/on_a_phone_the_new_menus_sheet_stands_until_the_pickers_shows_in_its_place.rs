@@ -26,9 +26,8 @@ fn on_a_phone_the_new_menus_sheet_stands_until_the_pickers_shows_in_its_place() 
     let [picker] = &picker[..] else {
         panic!("it opens the picker: {picker:?}");
     };
-    let ChildContent::Picker { stands, .. } = picker.content else {
-        panic!("it opens the picker: {picker:?}");
-    };
+    assert!(matches!(picker.content, ChildContent::Picker { .. }));
+    let stands = picker.stands;
     let picker = picker.child;
     assert_eq!(
         handle(&fixture),
@@ -41,7 +40,14 @@ fn on_a_phone_the_new_menus_sheet_stands_until_the_pickers_shows_in_its_place() 
         bottom - sheet.top()
     );
 
+    // The picker's app runs, and has yet to hear the name of the place it adds to.
     fixture.test.report_child(picker, |_| {});
+    fixture.settle();
+    assert_eq!(handle(&fixture), Some(sheet), "nor before its own shows");
+
+    fixture.test.report_child(picker, |status| {
+        status.state.intrinsic = Some(be_sdk_beui::beui::vec2(390.0, 300.0));
+    });
     fixture.settle();
     assert_eq!(
         handle(&fixture),

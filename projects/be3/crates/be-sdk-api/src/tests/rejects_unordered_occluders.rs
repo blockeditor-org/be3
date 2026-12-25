@@ -28,6 +28,7 @@ fn placements(occluders: Vec<Occluder>) -> LayoutCommit {
             docks: None,
             anchor: None,
             fullscreen: false,
+            stands: 0,
             keyboard_ask: 0,
         }],
         occluders,

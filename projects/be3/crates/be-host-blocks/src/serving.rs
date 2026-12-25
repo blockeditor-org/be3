@@ -70,7 +70,7 @@ pub enum InstanceRole {
     /// The dialog of an artifact's settings: its exporter, the artifact and its source.
     ArtifactSettings(Uuid, EditorBlock, Uuid),
     Picker(Uuid),
-    Rename(Uuid, Uuid, bool),
+    Rename(Uuid, Uuid, Option<u32>),
     /// The Export dialog of a block (`ask_export` says what it runs), in the app of the
     /// block's editor.
     Export(Uuid, EditorBlock),

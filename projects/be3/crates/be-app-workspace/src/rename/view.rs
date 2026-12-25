@@ -155,6 +155,9 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     let body = view! {
         <RenameBody editor block look name known refused accept dismiss />
     };
+    if sheet {
+        editor.set_intrinsic_size(Some(beui::vec2(0.0, SHEET_HEIGHT.px())));
+    }
     match sheet {
         true => view! {
             <ModalSheet open=true detent=Detent::Fit on_close={move || dismiss.call(())}>

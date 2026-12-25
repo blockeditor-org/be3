@@ -33,6 +33,7 @@ fn child_placements_round_trip() {
                     Vec2::new(90.0, 28.0),
                 )),
                 fullscreen: true,
+                stands: 0,
                 keyboard_ask: 0,
             },
             ChildPlacement {
@@ -59,6 +60,7 @@ fn child_placements_round_trip() {
                 docks: None,
                 anchor: None,
                 fullscreen: false,
+                stands: 0,
                 keyboard_ask: 0,
             },
             ChildPlacement {
@@ -85,6 +87,7 @@ fn child_placements_round_trip() {
                 docks: None,
                 anchor: None,
                 fullscreen: false,
+                stands: 0,
                 keyboard_ask: 0,
             },
         ],

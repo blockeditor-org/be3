@@ -35,7 +35,6 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
         placement.content = ChildContent::Picker {
             filter: be_sdk_api::BlockFilter::default(),
             parent: be_sdk_api::BlockLocation::Root,
-            stands: 0,
         };
         Child::placed(
             EditorInstanceId(1),
@@ -48,7 +47,7 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
         .expect("a picker runs in an editor")
     };
     let sheet_of = |child: &Child| match &child.shown {
-        Shown::Dialog(dialog) => dialog.sheet,
+        Shown::Dialog(dialog) => dialog.sheet.is_some(),
         Shown::Block(_) => panic!("a picker is a dialog"),
     };
     assert!(

@@ -17,7 +17,7 @@ pub enum Dialog {
     /// A picker, picking blocks as it says.
     Picker(OpenPicker),
     /// A rename form of a block, as a sheet or not.
-    Rename(Uuid, bool),
+    Rename(Uuid, Option<u32>),
     /// A block's Export dialog, running the request.
     Export(EditorBlock, ExportRequest),
     /// An artifact's settings: the artifact, its source, and the exporter and settings that make
@@ -76,20 +76,16 @@ pub fn exporting(
 pub fn dialog_editor(
     manifests: &[Arc<AppManifest>],
     content: ChildContent,
-    sheet: bool,
+    sheet: Option<u32>,
 ) -> Result<(Arc<AppManifest>, Uuid, Dialog), String> {
     match content {
-        ChildContent::Picker {
-            filter,
-            parent,
-            stands,
-        } => {
+        ChildContent::Picker { filter, parent } => {
             let (app, editor) =
                 accepting(manifests, ShellRequest::Pick).ok_or("no app picks blocks")?;
             let picker = OpenPicker {
                 filter,
                 parent,
-                sheet: sheet.then_some(stands),
+                sheet,
             };
             Ok((app, editor, Dialog::Picker(picker)))
         }

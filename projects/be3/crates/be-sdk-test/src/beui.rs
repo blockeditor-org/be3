@@ -467,7 +467,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }
             Kind::Rename(block) => OpeningKind::Rename(be_sdk_api::OpenRename {
                 block_id: block.into_bytes(),
-                sheet: false,
+                sheet: None,
             }),
             Kind::Artifact | Kind::Settings => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
