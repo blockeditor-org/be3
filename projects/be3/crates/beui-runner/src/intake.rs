@@ -270,6 +270,12 @@ impl Intake {
                     entry: Entry::FileDrag { window, drag },
                     time: None,
                 }),
+                Incoming::Window(WindowReport::Focused { window, focused }) => {
+                    queue.push(Queued {
+                        entry: Entry::Focused { window, focused },
+                        time: None,
+                    });
+                }
                 Incoming::Window(report) => self.reports.push(report),
                 Incoming::Controller(_) => {}
                 Incoming::Layer { layer, input, at } => {
@@ -326,6 +332,9 @@ impl Intake {
                         FileDrag::Cancelled => Event::FileHoverCancelled,
                         FileDrag::Dropped(file) => Event::FileDropped(file),
                     });
+                }
+                Entry::Focused { window, focused } => {
+                    events.push(Event::WindowFocused(window, focused));
                 }
                 Entry::Input {
                     units,
@@ -604,20 +613,25 @@ enum Entry {
         window: WindowId,
         drag: FileDrag,
     },
+    /// A window given the keyboard or left by it, which the keys around it are typed by.
+    Focused {
+        window: WindowId,
+        focused: bool,
+    },
 }
 
 impl beui_types::input::Queued for Queued {
     fn input(&self) -> Option<&Input> {
         match &self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag { .. } => None,
+            Entry::FileDrag { .. } | Entry::Focused { .. } => None,
         }
     }
 
     fn input_mut(&mut self) -> Option<&mut Input> {
         match &mut self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag { .. } => None,
+            Entry::FileDrag { .. } | Entry::Focused { .. } => None,
         }
     }
 
@@ -678,6 +692,7 @@ fn input_ends(input: &Input) -> bool {
 pub(crate) fn event_ends_something(event: &Event) -> bool {
     match event {
         Event::Focus(_)
+        | Event::WindowFocused(..)
         | Event::Modifiers(_)
         | Event::Text(_)
         | Event::Paste(_)

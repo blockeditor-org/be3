@@ -513,6 +513,11 @@ impl Document {
             self.layers_changed();
             self.arena.invalidate();
         }
+        self.hear_window_reports(ctx);
+    }
+
+    /// Takes in what the platform reported of the windows since the last call.
+    pub(crate) fn hear_window_reports(&mut self, ctx: &Context) {
         let keyboard = ctx.keyboard(|state| state.own_window());
         let reports = ctx.take_window_reports(|window| {
             Some(window) != keyboard || self.window_node(window).is_some()

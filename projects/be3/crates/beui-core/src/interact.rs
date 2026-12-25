@@ -54,6 +54,12 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         let tap = taps.contains(&index);
         let at = times[index];
         hold_until(document, &frame, at);
+        if let Event::WindowFocused(window, focused) = event {
+            ctx.windows_heard_focus(*window, *focused);
+            document.hear_window_reports(ctx);
+            keep.push(true);
+            continue;
+        }
         let kept = match run_in(document, |doc| {
             doc.input_at = Some(at);
             doc.validate_focus();
