@@ -963,10 +963,10 @@ pub struct Shared {
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
     pub(crate) not_yet: HashSet<Uuid>,
-    /// The closed blocks holding unsealed edits that are yet to be sealed (`Session::unsealed`,
-    /// `left_unsealed`): what a test waits for.
+    /// How many blocks an earlier run left unsealed edits in are yet to be opened, and how many
+    /// to be sealed (`Session::unsealed`, `sealing`): what a test waits for.
     #[cfg(test)]
-    pub(crate) left_unsealed: usize,
+    pub(crate) left_by_earlier_run: (usize, usize),
     /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
     /// as the last pass left them: what a test waits for before it takes the connection away.
     #[cfg(test)]
@@ -1449,7 +1449,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             drained_at: Duration::ZERO,
             versions_due: None,
             unsealed: Vec::new(),
-            left_unsealed: Vec::new(),
+            sealing: Vec::new(),
             version_failures: 0,
             rejoin: false,
             in_arrive: false,
@@ -1739,9 +1739,9 @@ struct Session<'a> {
     /// `version_failures` refreshes in a row that failed.
     versions_due: Option<Duration>,
     /// Blocks an earlier run left unsealed edits in, still to be opened (`open_unsealed`).
-    unsealed: Vec<BlockSummary>,
-    /// Those opened, until they are sealed (`close_sealed`).
-    left_unsealed: Vec<Uuid>,
+    unsealed: Vec<Unsealed>,
+    /// Those opened, or that did not open yet, until they are sealed (`close_sealed`).
+    sealing: Vec<Unsealed>,
     version_failures: u32,
     rejoin: bool,
     /// While `arrive` runs, which says the device arrived itself once it has asked for
@@ -1753,13 +1753,17 @@ impl Session<'_> {
     async fn run(&mut self, open: Option<Opened>) {
         let (peer, shared) = (self.peer, self.shared);
         self.uploads.connect(peer);
-        self.unsealed = peer.unsealed_here();
+        let unsealed = peer.unsealed_here().into_iter().map(|block| Unsealed {
+            block: block.id,
+            content_type: block.content_type,
+        });
+        self.unsealed = unsealed.collect();
         #[cfg(test)]
         self.count_unsealed();
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.graph
-                .left_unsealed(self.unsealed.iter().map(|block| block.id));
+                .left_unsealed(self.unsealed.iter().map(|unsealed| unsealed.block));
             let my_files = be_block::my_files(peer.organization(), peer.account());
             let unfiled = be_block::unfiled(peer.organization(), peer.account());
             held.graph.want(
@@ -2103,7 +2107,7 @@ impl Session<'_> {
             }
             self.replicas.follow_due((peer, shared));
             for block in self.replicas.take_openings_due() {
-                if let Some(content_type) = self.wanted.content_type(block) {
+                if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
                         peer,
                         shared,
@@ -2329,41 +2333,55 @@ impl Session<'_> {
         self.shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .left_unsealed = self.unsealed.len() + self.left_unsealed.len();
+            .left_by_earlier_run = (self.unsealed.len(), self.sealing.len());
     }
 
     /// Opens one of the blocks an earlier run left edits in that no commit holds, as one that was
     /// killed does: until something opens them, no other device gets what was made, and a folder
     /// lacks its new block. One a pass, so what a person does meanwhile goes first. Each is
     /// sealed, by the device holding its session's lease, and closes (`close_sealed`); one that
-    /// does not open is left for the next start.
+    /// does not open is tried again as the connection comes back, and at the next start.
     async fn open_unsealed(&mut self) {
-        let Some(BlockSummary {
-            id, content_type, ..
-        }) = self.unsealed.pop()
-        else {
+        let Some(unsealed) = self.unsealed.pop() else {
             return;
         };
+        let Unsealed {
+            block,
+            content_type,
+        } = unsealed;
+        // One opened meanwhile seals itself, as it closes too.
+        if self.replicas.is_open(block) || self.replicas.is_opening(block) {
+            return;
+        }
         open_wanted(
             self.peer,
             self.shared,
             &self.wanted,
             self.replicas,
-            id,
+            block,
             content_type,
             true,
         )
         .await;
-        if self.replicas.is_open(id) || self.replicas.is_opening(id) {
-            self.left_unsealed.push(id);
-        }
+        self.sealing.push(unsealed);
+    }
+
+    /// The type of `block` while something here has it open: what wants it, or its edits that
+    /// are to be sealed.
+    fn opens_as(&self, block: Uuid) -> Option<Uuid> {
+        self.wanted.content_type(block).or_else(|| {
+            let mut sealing = self.sealing.iter();
+            let sealing = sealing.find(|sealing| sealing.block == block)?;
+            Some(sealing.content_type)
+        })
     }
 
     fn close_sealed(&mut self) {
-        for block in std::mem::take(&mut self.left_unsealed) {
+        for unsealed in std::mem::take(&mut self.sealing) {
+            let block = unsealed.block;
             if self.peer.is_unsealed_here(block) {
                 self.replicas.seal_owed(block);
-                self.left_unsealed.push(block);
+                self.sealing.push(unsealed);
             } else if !self.wanted.wanted(block) {
                 self.replicas.close(block);
             }
@@ -2482,17 +2500,16 @@ impl Session<'_> {
     /// Keys arrived: the replicas found locked open again, and so does a block still wanted that
     /// a lock kept from opening.
     async fn unlock(&mut self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
-        let wanted = self.wanted.blocks();
         self.replicas.read_set_aside(peer, shared);
         for block in self.replicas.unlock((peer, shared)).await {
-            if let Some(content_type) = wanted.get(&block) {
+            if let Some(content_type) = self.opens_as(block) {
                 open_wanted(
                     peer,
                     shared,
                     &self.wanted,
                     self.replicas,
                     block,
-                    *content_type,
+                    content_type,
                     false,
                 )
                 .await;
@@ -2584,6 +2601,11 @@ impl Session<'_> {
             )
             .await;
         }
+        // Those that have not opened, or whose join failed as the connection went.
+        let (replicas, sealing) = (&*self.replicas, &mut self.sealing);
+        self.unsealed.extend(sealing.extract_if(.., |unsealed| {
+            !replicas.is_open(unsealed.block) && !replicas.is_opening(unsealed.block)
+        }));
         self.replicas.pump((peer, shared)).await;
         self.replicas.follow_logs((peer, shared));
         // Redactions pushed while this device was away are told again, so search and open
@@ -3153,6 +3175,12 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     changed
 }
 
+/// A block an earlier run left edits in that no commit holds.
+struct Unsealed {
+    block: Uuid,
+    content_type: Uuid,
+}
+
 #[derive(Default)]
 pub(super) struct Wanted {
     pub(super) open: HashMap<Uuid, Uuid>,
@@ -3188,6 +3216,11 @@ impl Wanted {
     }
 }
 
+/// Whether every block fails to open for now, as one whose join fails with nothing of it here.
+#[cfg(test)]
+pub(crate) static OPENS_NOTHING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// Opens `block`'s replica for what wants it, attaching its editors once it opens. `beside`, one
 /// that joins its session opens beside the worker's commands (`Replicas::open_beside`), so a join
 /// that never comes holds up no command behind it: for an editor's attach, which waits on the
@@ -3206,6 +3239,10 @@ async fn open_wanted(
     let tested = cfg!(test) || crate::testing::in_process().is_some();
     #[cfg(target_arch = "wasm32")]
     let tested = cfg!(test);
+    #[cfg(test)]
+    if OPENS_NOTHING.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let reader = tested || wanted.readers.contains(&block);
     let opened = match beside {
         true => {

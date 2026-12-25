@@ -534,7 +534,8 @@ the connection a stopping stack closed.
   pass of its loop, after whatever else there is to do, seals it and closes it
   (`close_sealed`), offline too. Until such a block's replica reports what it
   references, no child of it reads as deleted (`Graph::left_unsealed`). One
-  that does not open keeps its edits and is tried again at the next start.
+  that does not open keeps its edits and is tried again as its key arrives, as the
+  connection comes back and at the next start.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.
