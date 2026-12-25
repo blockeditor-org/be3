@@ -11,7 +11,9 @@ const putScreen = (k, x, y, z, w, h, o) => TRYING || SCREENS.push({ ...o, k, x: 
 const rng = s => { const f = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; f.get = () => s; f.set = v => { s = v; }; return f; };
 const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1], HPI = Math.PI / 2;
 /** A frame is a placed, rotated local space: world = (x,z) + R(a)*local. Buildings and bridges each have one. */
-const mkFrame = (x, z, a) => ({ x, z, a, c: Math.cos(a), s: Math.sin(a) }), F_WORLD = mkFrame(0, 0, 0);
+/** Browsers do not agree on the last digits of a sine, and rooms are furnished by rules that a last digit can tip. */
+const cos9 = a => Math.round(Math.cos(a) * 1e9) / 1e9, sin9 = a => Math.round(Math.sin(a) * 1e9) / 1e9, tan9 = a => Math.round(Math.tan(a) * 1e9) / 1e9, pow9 = (a, k) => Math.round(Math.pow(a, k) * 1e9) / 1e9;
+const mkFrame = (x, z, a) => ({ x, z, a, c: cos9(a), s: sin9(a) }), F_WORLD = mkFrame(0, 0, 0);
 const toW = (F, x, z) => [F.x + x * F.c + z * F.s, F.z - x * F.s + z * F.c], toL = (F, x, z) => { const u = x - F.x, v = z - F.z; return [u * F.c - v * F.s, u * F.s + v * F.c]; };
 /** Everything that is built knows what it is called: named(...) wraps a builder, piece(...) names a few lines. The outermost name counts as the object; the mesher notes where each one begins, which is what pointing at things and the overlap checks go by. */
 let TAG = '', TAGN = 0, TAGK = 0, TAGC = 0;
@@ -42,7 +44,7 @@ const DRY = { dry: 1, nv: 0, ni: 0, i: new Uint32Array(1), room() { }, v() { ret
 let G = null, C = null, S = null, R = 0, CH = null, T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }, FR = F_WORLD;
 const wx = (x, z) => T.x + x * T.c + z * T.s, wz = (x, z) => T.z - x * T.s + z * T.c;
 /** Nested transform; r is in quarter turns and may be fractional. */
-function at(x, y, z, r, fn) { const o = T; let q = o.r + r; const w = Math.round(q); if (Math.abs(q - w) < 1e-6) q = w & 3; T = { r: q, c: q === w || Number.isInteger(q) ? COS[q & 3] : Math.cos(q * HPI), s: Number.isInteger(q) ? SIN[q & 3] : Math.sin(q * HPI), x: wx(x, z), y: o.y + y, z: wz(x, z) }; fn(); T = o; }
+function at(x, y, z, r, fn) { const o = T; let q = o.r + r; const w = Math.round(q); if (Math.abs(q - w) < 1e-6) q = w & 3; T = { r: q, c: q === w || Number.isInteger(q) ? COS[q & 3] : cos9(q * HPI), s: Number.isInteger(q) ? SIN[q & 3] : sin9(q * HPI), x: wx(x, z), y: o.y + y, z: wz(x, z) }; fn(); T = o; }
 // corner bits: x | y<<1 | z<<2
 const FACES = [[5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2], [0, 1, 5, 4], [4, 5, 7, 6], [1, 0, 2, 3]];
 const FN = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -132,13 +134,14 @@ function lightAt(id, x, y, z) {
 const newRoomBox = (x0, y0, z0, x1, y1, z1) => { const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); };
 // ---- signs
 const atlas = document.createElement('canvas'); atlas.width = 3072; atlas.height = 8192; /* signs beyond this stay blank: the menu check looks */ const actx = atlas.getContext('2d'), signs = {}; let ax = 0, ay = 0;
+/** Paints one sign into its place in the atlas. */
+function drawSign([x, y, w, , txt, bg, fg, pad]) { x--; y--; w += 2; actx.font = '600 44px Jost,Futura,sans-serif'; actx.fillStyle = bg; actx.fillRect(x, y, w, 64); actx.fillStyle = fg; actx.textBaseline = 'middle'; actx.textAlign = 'left'; textAt(actx, txt, x + 32 * pad, y + 34, fg); }
 function sign(txt, x, y, z, h, o = {}) {
   if (G && G.dry && !TRYING) return [1, 1];
   const { bg = '#0d5456', fg = '#fff', em = 1, vert = 0, pad = .5 } = o, k = txt + bg + fg;
   if (!signs[k]) {
-    actx.font = '600 44px Jost,Futura,sans-serif'; const w = Math.ceil(textW(actx, txt) + 64 * pad); if (ax + w > atlas.width) { ax = 0; ay += 66; }
-    actx.fillStyle = bg; actx.fillRect(ax, ay, w, 64); actx.fillStyle = fg; actx.textBaseline = 'middle'; actx.textAlign = 'left'; textAt(actx, txt, ax + 32 * pad, ay + 34, fg);
-    signs[k] = [ax + 1, ay + 1, w - 2, 62]; ax += w + 2;
+    const w = Math.ceil(signTextW(txt) + 64 * pad); if (ax + w > atlas.width) { ax = 0; ay += 66; }
+    drawSign(signs[k] = [ax + 1, ay + 1, w - 2, 62, txt, bg, fg, pad]); ax += w + 2;
   }
   const [u, v, w, H] = signs[k], asp = w / H, sw = vert ? h : h * asp, sh = vert ? h * asp : h; noteBox(x - sw / 2, y - sh / 2, z - .006, x + sw / 2, y + sh / 2, z + .002); if (TRYING) return [sw, sh]; const U0 = u / atlas.width, U1 = (u + w) / atlas.width, V0 = 1 - (v + H) / atlas.height, V1 = 1 - v / atlas.height;
   const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [wx(x + a * sw / 2, z), T.y + y + b * sh / 2, wz(x + a * sw / 2, z)]);

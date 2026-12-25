@@ -17,7 +17,7 @@ function sideOf(b, f, r) {
   const s = r ? -1 : 1, A = pts(b, f, -.3).map(p => [s * p[0], s * p[1]]);
   if (!b.poly) { const S = side(ext(b, f), r), n = Math.round((S.x1 - S.x0) / M); return { A, lo: S.x0, hi: S.x1, deep: () => S.h - .3, cuts: Array.from({ length: n + 1 }, (_, i) => S.x0 + i * M) }; }
   const deep = x => { let z = -99; for (let i = 0; i < A.length; i++) { const p = A[i], q = A[(i + 1) % A.length]; if (p[0] > x !== q[0] > x) z = Math.max(z, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])); } return z; }, cuts = [];
-  for (const w of walls(b, f)) { const c = Math.cos(w.a), n = Math.sin(w.a), h = w.h - .3, k = h / w.h; for (let i = 0; i < w.n; i++) { const u = (w.x0 + (w.x1 - w.x0) * i / w.n) * (i ? 1 : k), x = s * (u * c + h * n), z = s * (h * c - u * n); if (z > Z9 + 1) cuts.push(x); } }
+  for (const w of walls(b, f)) { const c = cos9(w.a), n = sin9(w.a), h = w.h - .3, k = h / w.h; for (let i = 0; i < w.n; i++) { const u = (w.x0 + (w.x1 - w.x0) * i / w.n) * (i ? 1 : k), x = s * (u * c + h * n), z = s * (h * c - u * n); if (z > Z9 + 1) cuts.push(x); } }
   const ok = x => deep(x) > Z9 + 2.5 && sdPoly(A, x, Z9) < 0; let lo = 0, hi = 0; while (ok(hi + .05)) hi += .05; while (ok(lo - .05)) lo -= .05; return { A, lo, hi, deep, cuts: cuts.sort((p, q) => p - q) };
 }
 /** The part of an outline between two walls and beyond a third. */
@@ -38,7 +38,7 @@ function planned(b, f) {
     const s = r ? -1 : 1, S9 = sideOf(b, f, r), { A, lo, hi, deep, cuts } = S9, pub = [], outs = [], BR = r ? 0 : backEnd(S9), thin = !r && noWing(S9); let hole = null; // hole: a public door behind the lift
     const under = x => cuts.reduce((m, c) => c <= x + .15 && c > m ? c : m, lo), over = x => cuts.reduce((m, c) => c >= x - .15 && c < m ? c : m, hi);
     for (const d of D) {
-      const X = s * d.x, Z = s * d.z, u = Math.abs(Math.cos(d.a)), v = Math.abs(Math.sin(d.a)), ahead = u > .5; if (Z < 0 || Z + .95 * v < 1.12) continue;
+      const X = s * d.x, Z = s * d.z, u = Math.abs(cos9(d.a)), v = Math.abs(sin9(d.a)), ahead = u > .5; if (Z < 0 || Z + .95 * v < 1.12) continue;
       if (d.to === 'Terrace' && ahead) { outs.push(X); continue; } if (!r && ahead && X > -CW - .3 && X < CR + .3) { hole = X; continue; }
       const p = ahead ? [under(X - .95 * u), over(X + .95 * u)] : X > 0 ? [under(X - 1.75), hi] : [lo, over(X + 1.75)]; if (p[1] - p[0] < 1.7) X > 0 ? p[0] = under(p[1] - 1.7) : p[1] = over(p[0] + 1.7); pub.push(p);
     }

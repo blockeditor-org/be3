@@ -19,7 +19,7 @@ def _city_tables_impl(ctx: AnalysisContext) -> list[Provider]:
     ctx.actions.run(
         cmd_args(
             _node(ctx),
-            cmd_args(ctx.attrs._make, hidden = ctx.attrs._day),
+            cmd_args(ctx.attrs._make, hidden = [ctx.attrs._day, ctx.attrs._layers]),
             cmd_args(game, format = "--game={}"),
             _three(ctx, "three.cjs"),
             cmd_args(ctx.attrs._world, format = "--world={}"),
@@ -34,6 +34,7 @@ _city_tables = rule(
     | {
         "srcs": attrs.list(attrs.source()),
         "_day": attrs.source(),
+        "_layers": attrs.source(),
         "_make": attrs.source(),
         "_world": attrs.source(),
     },
@@ -41,7 +42,35 @@ _city_tables = rule(
 )
 
 def city_tables(name, srcs):
-    _city_tables(name = name, _day = "tools/days/day.js", _make = "tools/tables.mjs", _world = "checks/world.mjs", srcs = srcs)
+    _city_tables(name = name, _day = "tools/days/day.js", _layers = "checks/layers.mjs", _make = "tools/tables.mjs", _world = "checks/world.mjs", srcs = srcs)
+
+# The city as it stands, built once here so that the page only reads it (projects/citygame/tools/bake.mjs), as sub-targets by file name.
+def _city_stored_impl(ctx: AnalysisContext) -> list[Provider]:
+    out = ctx.actions.declare_output("stored", dir = True)
+    game = ctx.attrs.game[DefaultInfo].default_outputs[0]
+    ctx.actions.run(
+        cmd_args(
+            _node(ctx),
+            "--max-old-space-size=9000",
+            "--stack-size=8000",
+            cmd_args(ctx.actions.copied_dir("bake", {source.short_path: source for source in ctx.attrs.tools}), format = "{}/tools/bake.mjs"),
+            cmd_args(game, format = "--game={}"),
+            cmd_args(game, format = "--tables={}/tables"),
+            _three(ctx, "three.cjs"),
+            cmd_args(out.as_output(), format = "--out={}"),
+        ),
+        category = "city_stored",
+    )
+    return [DefaultInfo(default_output = out, sub_targets = {name: [DefaultInfo(default_output = out.project(name))] for name in ["shapes.bin", "world.bin", "world.js"]})]
+
+city_stored = rule(
+    attrs = _NODE
+    | {
+        "game": attrs.dep(),
+        "tools": attrs.list(attrs.source()),
+    },
+    impl = _city_stored_impl,
+)
 
 # A check of the city (projects/citygame/AGENTS.md), run on a worker with the layers its directory names: checks/page/ in
 # Chromium with checks/page.mjs, the others in Node alone with checks/world.mjs. What it runs is laid out as the checkout
@@ -82,10 +111,10 @@ def city_check(name, check, args = []):
         game = ":game" if layer == "page" else ":" + layer,
         layer = layer,
         runner = {
-            "city": ["checks/surfaces.js", "checks/world.mjs"],
-            "days": ["checks/surfaces.js", "checks/world.mjs"],
+            "city": ["checks/surfaces.js", "checks/layers.mjs", "checks/world.mjs"],
+            "days": ["checks/surfaces.js", "checks/layers.mjs", "checks/world.mjs"],
             "page": ["checks/page.mjs"],
-            "player": ["checks/walking.js", "checks/world.mjs"],
-        }.get(layer, ["checks/world.mjs"]),
+            "player": ["checks/walking.js", "checks/layers.mjs", "checks/world.mjs"],
+        }.get(layer, ["checks/layers.mjs", "checks/world.mjs"]),
     )
     be_test(name = name, env = BROWSER_ENV if layer == "page" else {}, harness = ":" + name + "-harness")

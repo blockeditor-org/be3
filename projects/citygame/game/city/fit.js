@@ -64,7 +64,8 @@ class Fit {
 const turnedAt = (x, z, r, u, v) => [x + u * COS[r] + v * SIN[r], z - u * SIN[r] + v * COS[r]];
 const turned = (x, z, r, u0, v0, u1, v1) => { const a = turnedAt(x, z, r, u0, v0), b = turnedAt(x, z, r, u1, v1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
 /** Math.hypot takes ten times as long. */
-const long9 = (x, z) => Math.sqrt(x * x + z * z);
+/** How far, to a hundredth of a millimetre: of two places equally good the first is taken, whatever the last digits say. */
+const long9 = (x, z) => Math.round(Math.sqrt(x * x + z * z) * 1e5) / 1e5;
 /** The first of these rectangles that another one lies in. */
 const meets9 = (a, L) => { for (const b of L) if (a[0] < b[2] - .01 && a[2] > b[0] + .01 && a[1] < b[3] - .01 && a[3] > b[1] + .01) return b; return null; };
 /** make() for a piece whose middle lies `back` before its back edge. */

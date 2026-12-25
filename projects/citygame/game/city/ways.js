@@ -27,6 +27,8 @@ function symbol(x, n, cx, cy, r, c = '#fff') { x.save(); x.translate(cx, cy); x.
 function arrowSym(x, k, cx, cy, r, c) { x.save(); x.translate(cx, cy); x.scale(r, r); x.rotate(-k * .7854); x.fillStyle = x.strokeStyle = c; x.lineCap = x.lineJoin = 'round'; x.lineWidth = .26; x.beginPath(); x.moveTo(0, .8); x.lineTo(0, -.7); x.moveTo(-.56, -.2); x.lineTo(0, -.78); x.lineTo(.56, -.2); x.stroke(); x.restore(); }
 /** Text in which some characters are symbols; used for the sign atlas. */
 const isSym = ch => ch >= '\ue000' && ch < '\ue030', textW = (x, t, s = 44) => { let w = 0; for (const q of t.split(/([\ue000-\ue02f])/)) w += isSym(q) ? s : q ? x.measureText(q).width : 0; return w; };
+/** The same without a canvas, for the signs that are part of the city. */
+const signTextW = t => { let w = 0; for (const c of t) w += isSym(c) ? 44 : letterW(c); return w; };
 function textAt(x, t, X, y, c, s = 44) { for (const q of t.split(/([\ue000-\ue02f])/)) { if (!q) continue; if (isSym(q)) { const k = q.charCodeAt(0) - 0xe000; k < 32 ? symbol(x, SYMS[k], X + s / 2, y - 2, s * .44, c) : arrowSym(x, k - 32, X + s / 2, y - 2, s * .42, c); X += s; } else { x.fillText(q, X, y); X += x.measureText(q).width; } } }
 
 // ---------- districts and numbers

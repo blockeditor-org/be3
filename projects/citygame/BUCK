@@ -1,7 +1,7 @@
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 load("@root//third-party:dependencies.bzl", "dependency_archive")
 load(":checks.json", CHECKS = "value")
-load(":defs.bzl", "city_check", "city_tables")
+load(":defs.bzl", "city_check", "city_stored", "city_tables")
 
 dependency_archive(
     name = "three",
@@ -39,12 +39,26 @@ city_tables(
     ]
 ]
 
+# Building the city takes a phone more than a minute, so the page gets it built.
+city_stored(
+    name = "stored",
+    game = ":player",
+    tools = [
+        "checks/layers.mjs",
+        "tools/bake.mjs",
+        "tools/graph.mjs",
+        "tools/settle.js",
+        "tools/shapes.mjs",
+    ],
+)
+
 # The game as it is served.
 filegroup(
     name = "game",
     srcs = {"index.html": "game/page/index.html"}
     | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])}
-    | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]},
+    | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]}
+    | {"tables/" + name: ":stored[" + name + "]" for name in ["shapes.bin", "world.bin", "world.js"]},
 )
 
 # One test a check, so that they run side by side and each is cached on its own.

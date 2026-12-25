@@ -48,9 +48,11 @@ const join = (p, n, max) => { const r = reach(p, n.x, n.y, n.z, max); for (const
 /** From a to b on an escalator: those who go its way take it. `past` is the way on from its top. */
 function ride1(q, a, b, past = []) { const w = (z, y) => { const [X, Z] = toW(q.F, 0, z); return [X, y, Z]; }, lo = q.y0, hi = lo + q.rise, P9 = [w(q.len + .5, lo), w(q.len, lo), w(0, hi), w(-.5, hi), ...past], n = (o) => [o.x, o.y, o.z], e = a.e.find(e => e.to === b.i); e.pts = [n(a), ...(q.up > 0 ? P9 : P9.reverse()), n(b)]; }
 const T_DOORS = [-19.5, -11.7, -3.9, 3.9, 11.7, 19.5];
+/** The nodes within r of a place, from the squares they were sorted into. */
+const nearIn = cell => (x, z, r) => { const o = []; for (let i = Math.floor((x - r) / 6); i <= Math.floor((x + r) / 6); i++) for (let k = Math.floor((z - r) / 6); k <= Math.floor((z + r) / 6); k++) for (const n of cell.get(i * 4096 + k) || []) if (Math.hypot(n.x - x, n.z - z) < r) o.push(n); return o; };
 function buildNet(p) {
   const N = NET[p] = [], cell = new Map(), key = (x, z) => Math.floor(x / 6) * 4096 + Math.floor(z / 6); const put = n => { const k = key(n.x, n.z); cell.has(k) ? cell.get(k).push(n) : cell.set(k, [n]); };
-  N.near = (x, z, r) => { const o = []; for (let i = Math.floor((x - r) / 6); i <= Math.floor((x + r) / 6); i++) for (let k = Math.floor((z - r) / 6); k <= Math.floor((z + r) / 6); k++) for (const n of cell.get(i * 4096 + k) || []) if (Math.hypot(n.x - x, n.z - z) < r) o.push(n); return o; };
+  N.cell = cell; N.near = nearIn(cell);
   for (const a of NAV[p]) { a.gn = mkNode(N, a.x, a.y, a.z, 'lane'); put(a.gn); }
   for (const a of NAV[p]) for (const b of a.e) if (b.gn && a.gn.i < b.gn.i) { let pts; if (a.y !== b.y) { const [u, d] = a.y > b.y ? [a, b] : [b, a], q = t => [lerp(u.x, d.x, t), lerp(u.z, d.z, t)], A = q(1.4 / 8.8), Z = q(8.4 / 8.8); pts = [[u.x, u.y, u.z], [A[0], u.y, A[1]], [Z[0], d.y, Z[1]], [d.x, d.y, d.z]]; if (u === b) pts.reverse(); } link(a.gn, b.gn, { pts }); const E = a.y !== b.y && beltsOf(p).stairs.get(a.s || b.s); if (E) { const [u, d] = a.y > b.y ? [a, b] : [b, a]; for (const q of E) ride1(q, q.up > 0 ? d.gn : u.gn, q.up > 0 ? u.gn : d.gn); } }
   // stair towers between levels
