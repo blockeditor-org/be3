@@ -141,7 +141,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
     displays(settings)
 }
 
-/// A window, and a tab out of it, dragged from one of the desktop's displays to the other.
+/// A tab, and the window it was in, dragged from one of the desktop's displays to the other.
 fn displays(settings: &Settings) -> Result<(), String> {
     let displays = format!("{SIZE},{SIZE}");
     let environment = vec![("BEUI_HEADLESS_DISPLAYS".to_owned(), displays)];
@@ -177,20 +177,16 @@ fn displays(settings: &Settings) -> Result<(), String> {
         .split_whitespace()
         .rfind(|id| id.starts_with("#dock.window.grip"))
         .ok_or_else(|| format!("the session's window has no grip in {ids}"))?;
+    let grip = middle(host.place(grip)?);
     let up = ["up", "in", second];
     host.unlock("Tab \"Canvas\"")?;
     let tab = middle(host.place("Tab \"Text\"")?);
     let out = [tab, (tab.0, tab.1 + 60.0), (1500.0, 500.0)];
+    host.run(&["keydown", "Alt"])?;
     host.drags_between("tab-across", Pointer::Mouse, &out, &up, Some(&onto))?;
+    host.run(&["keyup", "Alt"])?;
     host.look("tab-across")?;
-    let grip = middle(host.place(grip)?);
-    host.drags_between(
-        "window-across",
-        Pointer::Mouse,
-        &[grip, (1500.0, 200.0)],
-        &up,
-        Some(&onto),
-    )?;
+    host.drags_between("window-across", Pointer::Mouse, &[grip, (1500.0, 200.0)], &up, Some(&onto))?;
     host.look("window-across")?;
     host.close()
 }
@@ -289,13 +285,7 @@ impl Host {
             let words = match onto {
                 Some(onto) if point.0 >= onto.from => {
                     let there = (point.0 - onto.from, point.1);
-                    quick(
-                        pointer
-                            .does(does, there)
-                            .into_iter()
-                            .chain(onto.within())
-                            .collect(),
-                    )
+                    quick(pointer.does(does, there).into_iter().chain(onto.within()).collect())
                 }
                 _ => quick(pointer.does(does, point)),
             };
@@ -307,9 +297,7 @@ impl Host {
             moves.push(frames);
         }
         let ended = Instant::now();
-        let words: Vec<&str> = std::iter::once("--no-settle")
-            .chain(ends.iter().copied())
-            .collect();
+        let words: Vec<&str> = std::iter::once("--no-settle").chain(ends.iter().copied()).collect();
         self.run(&words)?;
         self.within(LONG, &["settle"])?;
         let whole = ended.elapsed();
@@ -331,10 +319,7 @@ impl Host {
         time("cpu", cpu.as_secs_f64() * 1000.0);
         let hundredths = |count: u64| count * 100 / moves.len() as u64;
         let all = |of: &str| moves.iter().map(|frames| frames.of(of).0).sum::<u64>();
-        be_tool_bench::count(
-            &format!("{name}.move.frames-x100"),
-            hundredths(all("window")),
-        );
+        be_tool_bench::count(&format!("{name}.move.frames-x100"), hundredths(all("window")));
         be_tool_bench::count(
             &format!("{name}.move.passes-x100"),
             hundredths(all("root passes")),
@@ -387,13 +372,7 @@ impl Host {
 
         // Across the canvas and the text it is now beside, and nowhere.
         let small = from(self, SMALL)?;
-        let across = [
-            small,
-            out(small),
-            (400.0, 500.0),
-            (950.0, 300.0),
-            (600.0, 600.0),
-        ];
+        let across = [small, out(small), (400.0, 500.0), (950.0, 300.0), (600.0, 600.0)];
         self.drags("escape", pointer, &across, &["key", "Escape"])?;
         self.look("escape-held")?;
         self.run(lifts)?;
@@ -402,21 +381,11 @@ impl Host {
         // Between the two.
         let y = 400.0;
         let x = middle(self.place("#dock.splitter")?).0;
-        self.drags(
-            "splitter",
-            pointer,
-            &[(x, y), (x - 150.0, y), (x + 50.0, y), (x, y)],
-            lifts,
-        )?;
+        self.drags("splitter", pointer, &[(x, y), (x - 150.0, y), (x + 50.0, y), (x, y)], lifts)?;
         self.look("splitter")?;
 
         let (text, small) = (from(self, TEXT)?, from(self, SMALL)?);
-        self.drags(
-            "home",
-            pointer,
-            &[text, out(text), (600.0, 300.0), small],
-            lifts,
-        )?;
+        self.drags("home", pointer, &[text, out(text), (600.0, 300.0), small], lifts)?;
         self.look("home")?;
 
         // Alt floats what a mouse drops, wherever it is.
@@ -441,12 +410,7 @@ impl Host {
         self.drags("window-moved", pointer, &around, lifts)?;
         self.look("window-moved")?;
         let (text, small) = (from(self, TEXT)?, from(self, SMALL)?);
-        self.drags(
-            "window-home",
-            pointer,
-            &[text, out(text), (600.0, 300.0), small],
-            lifts,
-        )?;
+        self.drags("window-home", pointer, &[text, out(text), (600.0, 300.0), small], lifts)?;
         self.look("window-home")
     }
 
