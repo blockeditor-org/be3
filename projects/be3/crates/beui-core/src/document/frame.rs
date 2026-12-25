@@ -207,7 +207,9 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        if self.arena.take_everything() {
+        let glazed = ctx.windows().hosts_glass();
+        let reglazed = self.painted_glass.replace(glazed) != Some(glazed);
+        if self.arena.take_everything() || reglazed {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
         }

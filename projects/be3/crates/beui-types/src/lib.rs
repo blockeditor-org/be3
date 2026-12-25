@@ -5,6 +5,7 @@ pub mod drag;
 pub mod drive;
 pub mod finger;
 pub mod forward;
+pub mod glass;
 pub mod image;
 pub mod input;
 pub mod insets;
@@ -43,6 +44,7 @@ pub use color::{
 pub use drag::DragPoint;
 pub use finger::{FingerClaim, FingerMoves, Settled, settle_finger, settle_on};
 pub use forward::{Aim, Catch, Forwarded, ForwardedInput, Heard, Over, Replay, Replayed};
+pub use glass::{Glass, GlassLook, GlassPane, GlassStain};
 pub use image::{CursorImage, Image, ImageFit, ImageId, Thumbhash};
 pub use input::{
     AutoscrollGesture, BackEdge, BackGesture, CursorIcon, DRAG_THRESHOLD, DragGesture, ImeEvent,

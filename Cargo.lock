@@ -1578,6 +1578,7 @@ dependencies = [
  "be-host-win32-capture",
  "be-lib-build-id",
  "be-lib-dmabuf",
+ "be-lib-glass",
  "be-lib-layers",
  "be-lib-net",
  "be-lib-stable-hash",
@@ -2188,6 +2189,17 @@ dependencies = [
 [[package]]
 name = "be-lib-git"
 version = "0.1.0"
+
+[[package]]
+name = "be-lib-glass"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "bytemuck",
+ "pollster",
+ "wgpu",
+]
 
 [[package]]
 name = "be-lib-graphemes"

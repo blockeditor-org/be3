@@ -72,6 +72,7 @@ use crate::camera::{CameraSpec, PlacedPanner};
 use be_lib_geometry::{Pos2, Rect, pos2};
 use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_ui_types::glass::GlassPane;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
@@ -3612,6 +3613,7 @@ impl Children {
                     corner_radius: 0.0,
                     opacity: 1.0,
                     fill: Some(backdrop.or(stack.layer.fill)?),
+                    glass: Vec::new(),
                     shown: true,
                     input: LayerInput {
                         hit: Area::Nowhere,
@@ -3800,6 +3802,7 @@ impl Children {
                 corner_radius: 0.0,
                 opacity: stack.layer.opacity * placement.opacity.clamp(0.0, 1.0),
                 fill: None,
+                glass: Vec::new(),
                 shown: true,
                 input: LayerInput {
                     hit: match active {
@@ -3904,6 +3907,15 @@ impl Stack {
             below: Vec::new(),
             over: Vec::new(),
             holes: Vec::new(),
+        }
+    }
+
+    /// Lays the placer on the slabs of `glass`, bottom first, each over as many of its children as
+    /// it says. Goes before any child is placed: of what is as far up, the first is lowest.
+    fn lie_on(&mut self, glass: Vec<(usize, Vec<GlassPane>)>) {
+        for (slab, (under, panes)) in glass.into_iter().enumerate() {
+            let slab = Layer::glass(&self.layer, slab, panes);
+            self.below.push((under, vec![slab]));
         }
     }
 

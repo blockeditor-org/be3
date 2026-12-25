@@ -37,6 +37,7 @@ fn layer(id: u64, surface: Surface, size: f32, at: Pos2, clip: Rect, fill: [u8; 
         corner_radius: 0.0,
         opacity: 1.0,
         fill: Some(fill),
+        glass: Vec::new(),
         shown: true,
         input: Default::default(),
     }

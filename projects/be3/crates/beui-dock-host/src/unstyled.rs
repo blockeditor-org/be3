@@ -56,7 +56,7 @@ use beui_view::types::window::{
 use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
+use beui_view::types::{Align, Align2, Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::{WindowHandle, opens_windows, provide_window, use_window, window_origin};
 
 pub(crate) use bars::BarCovers;
@@ -113,6 +113,8 @@ pub struct DockTabHandle {
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
+    /// Whether its pane is the focused one.
+    pub pane_focused: Memo<bool>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
     pub focused: ReadSignal<bool>,
@@ -161,15 +163,24 @@ pub struct DockPreviewHandle {
 }
 
 pub struct DockChromeHandle {
-    pub floating: bool,
-    pub barred: bool,
+    /// Whether it is a floating window's own, around all its panes.
+    pub window: bool,
     pub focused: Memo<bool>,
     pub see_through: Memo<bool>,
     pub content: NodeId,
 }
 
+/// What a pane lays its shown tab's body on, below or beside its tabs.
+pub struct DockPlateHandle {
+    pub see_through: Memo<bool>,
+    /// Which of its floating window's corners it fills, from the top left clockwise.
+    pub corners: Memo<[bool; 4]>,
+    pub body: NodeId,
+}
+
 pub struct DockBarHandle {
-    pub floating: bool,
+    /// Whether it is a floating window's title bar.
+    pub window: bool,
     pub vertical: bool,
     pub icons_only: Memo<bool>,
     pub focused: Memo<bool>,
@@ -323,6 +334,7 @@ struct State {
     fullscreen: RenderFn<NodeId, NodeId>,
     away: RenderFn<DockAwayHandle, NodeId>,
     chrome: RenderFn<DockChromeHandle, NodeId>,
+    plate: RenderFn<DockPlateHandle, NodeId>,
     bar: RenderFn<DockBarHandle, NodeId>,
     splitter: RenderFn<DockSplitterHandle, NodeId>,
     strip: RenderFn<DockStripHandle, NodeId>,
@@ -1074,6 +1086,47 @@ impl State {
         create_memo(move || shown.get())
     }
 
+    /// Whether what is behind the dock shows through `leaf`, of a floating window or not.
+    fn see_through(&self, leaf: Option<LeafId>, floating: bool) -> Memo<bool> {
+        let state = self.state;
+        let through = beui_dock::dock_shows_through();
+        create_memo(move || {
+            (!floating && through.get())
+                || leaf.is_some_and(|leaf| state.with(|state| state.shows_see_through(leaf)))
+        })
+    }
+
+    /// Which corners of its floating window the body of `leaf` fills, from the top left clockwise:
+    /// none where it is in no floating window, and those the window's title bar leaves it.
+    fn window_corners(&self, leaf: LeafId) -> Memo<[bool; 4]> {
+        let state = self.state;
+        let floats = self.floats(leaf);
+        create_memo(move || {
+            if !floats {
+                return [false; 4];
+            }
+            state.with(|state| {
+                // Larger than any pane is, so that one of a fixed size leaves the rest room.
+                const SIDE: f32 = 100_000.0;
+                let whole = Rect::from_min_size(Pos2::ZERO, vec2(SIDE, SIDE));
+                let layout = state
+                    .surface_of(leaf)
+                    .map(|surface| layout_tree(state, Tree::Surface(surface), whole, 0.0));
+                let leaves = layout.map(|layout| layout.leaves).unwrap_or_default();
+                let Some((_, at)) = leaves.iter().find(|(held, _)| *held == leaf) else {
+                    return [false; 4];
+                };
+                let beside = state.is_vertical(leaf);
+                let left = at.min.x <= 0.0 && !beside;
+                let (right, bottom) = (at.max.x >= SIDE, at.max.y >= SIDE);
+                // Only a single pane's tabs are the window's own title bar, which down its side
+                // leaves it the top right corner.
+                let top = beside && leaves.len() == 1;
+                [false, top && right, bottom && right, bottom && left]
+            })
+        })
+    }
+
     /// Whether the tabs of `leaf` are a floating window's own.
     fn floats(&self, leaf: LeafId) -> bool {
         self.state.with_untracked(|state| {
@@ -1659,6 +1712,7 @@ pub(crate) struct DockConfig {
     pub(crate) fullscreen: Option<RenderFn<NodeId, NodeId>>,
     pub(crate) away: Option<RenderFn<DockAwayHandle, NodeId>>,
     pub(crate) chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
+    pub(crate) plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     pub(crate) bar: Option<RenderFn<DockBarHandle, NodeId>>,
     pub(crate) splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
     pub(crate) strip: Option<RenderFn<DockStripHandle, NodeId>>,
@@ -1727,6 +1781,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         fullscreen,
         away,
         chrome,
+        plate,
         bar,
         splitter,
         strip,
@@ -1911,6 +1966,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             })
         }),
         chrome: chrome.unwrap_or_else(|| RenderFn::new(|handle: DockChromeHandle| handle.content)),
+        plate: plate.unwrap_or_else(|| RenderFn::new(|handle: DockPlateHandle| handle.body)),
         bar: bar.unwrap_or_else(|| {
             RenderFn::new(|handle| {
                 view! {
@@ -2503,6 +2559,8 @@ fn PlainBar(handle: DockBarHandle) -> NodeId {
 
 struct ChromeParts {
     floating: bool,
+    /// Whether it is a floating window's own.
+    window: bool,
     vertical: bool,
     focused: Memo<bool>,
     sidebar_width: Memo<f32>,
@@ -2517,6 +2575,7 @@ struct ChromeParts {
 fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let ChromeParts {
         floating,
+        window,
         vertical,
         focused,
         sidebar_width,
@@ -2526,7 +2585,6 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         leaf,
         body,
     } = parts;
-    let barred = bar.is_some();
     let bar = bar.map(|handle| {
         let face = dock.bar.call(handle);
         let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
@@ -2548,28 +2606,34 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         true => Direction::Horizontal,
         false => Direction::Vertical,
     };
+    let split = sidebar_splitter.is_some();
+    // The splitter is held from past either side of the seam it is.
+    let beside = move || Sides::ZERO.left(sidebar_width.get() - dock.reach);
     let content = view! {
-        <List direction spacing=0.0>
-            <Show value={bar_shown}>
-                <ListItem length={sidebar_length(vertical, sidebar_width)}>
-                    <Portal node={bar} />
-                </ListItem>
-            </Show>
+        <Layers>
+            <List direction spacing=0.0>
+                <Show value={bar_shown}>
+                    <ListItem length={sidebar_length(vertical, sidebar_width)}>
+                        <Portal node={bar} />
+                    </ListItem>
+                </Show>
+                {split.then(|| view! {
+                    <ListItem length={dock.thickness}>
+                        <Frame />
+                    </ListItem>
+                })}
+                <ListItem grow=1.0>{body}</ListItem>
+            </List>
             {sidebar_splitter.map(|splitter| view! {
-                <ListItem length={dock.thickness + 2.0 * dock.reach}>{splitter}</ListItem>
+                <Frame padding={beside} align={Align2::new(Align::Start, Align::Stretch)}>
+                    <Frame width={dock.thickness + 2.0 * dock.reach}>{splitter}</Frame>
+                </Frame>
             })}
-            <ListItem grow=1.0>{body}</ListItem>
-        </List>
+        </Layers>
     };
-    let state = dock.state;
-    let through = beui_dock::dock_shows_through();
-    let see_through = create_memo(move || {
-        (!floating && through.get())
-            || leaf.is_some_and(|leaf| state.with(|state| state.shows_see_through(leaf)))
-    });
+    let see_through = dock.see_through(leaf, floating);
     dock.chrome.call(DockChromeHandle {
-        floating,
-        barred,
+        window,
         focused,
         see_through,
         content,
@@ -2797,7 +2861,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                 <Dynamic value={shape}>|(vertical, bare): (bool, bool)| {
                     let dock = dock;
                     let bar = (!hoisted && !bare).then(|| DockBarHandle {
-                        floating,
+                        window: false,
                         vertical,
                         icons_only,
                         focused,
@@ -2822,6 +2886,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                     });
                     let parts = ChromeParts {
                         floating,
+                        window: false,
                         vertical,
                         focused,
                         sidebar_width,
@@ -2944,9 +3009,12 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 #[component]
 fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
+    let see_through = dock.see_through(Some(leaf), dock.floats(leaf));
+    let corners = dock.window_corners(leaf);
     let shown = create_memo(move || state.with(|state| state.active_tab(leaf)));
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
+        <DockPlate dock see_through corners>
         <List spacing=0.0>
             <Show
                 value={occupied}
@@ -2961,7 +3029,23 @@ fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
                 </ListItem>
             </Show>
         </List>
+        </DockPlate>
     }
+}
+
+/// `children` on the plate a pane's content lies on.
+#[component]
+fn DockPlate(
+    dock: State,
+    see_through: Memo<bool>,
+    corners: Memo<[bool; 4]>,
+    children: NodeId,
+) -> NodeId {
+    dock.plate.call(DockPlateHandle {
+        see_through,
+        corners,
+        body: children,
+    })
 }
 
 /// What an empty pane shows, told which pane it is (`use_dock_pane`).
@@ -3301,6 +3385,10 @@ fn DockTabView(
     };
     let standing = create_memo(move || dock.standing_tab(entry));
     let floating = dock.floats(leaf);
+    let pane_focused = create_memo(move || {
+        dock.state
+            .with(|state| state.focused_bar() == Some(leaf))
+    });
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
         Entry::Tab(_) => None,
@@ -3324,6 +3412,7 @@ fn DockTabView(
         tabs,
         has_next,
         selected,
+        pane_focused,
         hovered,
         active,
         focused,
@@ -4118,6 +4207,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                         };
                                                         let parts = ChromeParts {
                                                             floating: true,
+                                                            window: true,
                                                             vertical,
                                                             focused,
                                                             sidebar_width,
@@ -4128,7 +4218,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                                 />
                                                             }),
                                                             bar: Some(DockBarHandle {
-                                                                floating: true,
+                                                                window: true,
                                                                 vertical,
                                                                 icons_only,
                                                                 focused,

@@ -8,6 +8,7 @@ use crate::types::Align2;
 use crate::types::Color;
 use crate::types::Corners;
 use crate::types::Extent;
+use crate::types::Glass;
 use crate::types::InsetSides;
 use crate::types::Outline;
 use crate::types::Sides;
@@ -33,6 +34,11 @@ use crate::types::Vec2;
 /// pictures, not controls. Rotation never swaps width and height: for a quarter turn, turn
 /// a square box.
 ///
+/// `glass` is what the frame is in a window whose host draws glass: a piece of it, drawn under the
+/// window and showing what is behind, in place of the fill and outline, which it has elsewhere. One
+/// marked `behind` has its fill and outline only elsewhere: it holds pieces of glass, and is what
+/// shows between them where there is none. Neither changes the layout.
+///
 /// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
 /// out over those it is offered, to the edge they were cut from, on the sides it names, and
 /// `on_insets` hears by how much, before anything is painted by it: a signal its own content's
@@ -45,6 +51,8 @@ pub fn Frame(
     #[prop(default = Sides::ZERO)] padding: Prop<Sides>,
     #[prop(default = Align2::STRETCH)] align: Prop<Align2>,
     #[prop(default = Color::TRANSPARENT)] fill: Prop<Color>,
+    #[prop(default = None)] glass: Prop<Option<Glass>>,
+    #[prop(default = false)] behind: Prop<bool>,
     #[prop(default = Corners::ZERO)] radius: Prop<Corners>,
     #[prop(default = None)] outline: Prop<Option<Outline>>,
     #[prop(default = Vec2::ZERO)] translate: Prop<Vec2>,
@@ -61,6 +69,7 @@ pub fn Frame(
     // By what it is given, not by how it looks now, so nothing within moves as it is filled under
     // the pointer.
     let surface = given(&fill, Color::TRANSPARENT)
+        || given(&glass, None)
         || given(&radius, Corners::ZERO)
         || given(&outline, None)
         || given(&fade_edges, Sides::ZERO);
@@ -71,6 +80,8 @@ pub fn Frame(
         padding,
         align,
         fill,
+        glass,
+        behind,
         radius,
         outline,
         translate,
@@ -100,6 +111,8 @@ pub(crate) struct FrameProps {
     pub(crate) padding: Prop<Sides>,
     pub(crate) align: Prop<Align2>,
     pub(crate) fill: Prop<Color>,
+    pub(crate) glass: Prop<Option<Glass>>,
+    pub(crate) behind: Prop<bool>,
     pub(crate) radius: Prop<Corners>,
     pub(crate) outline: Prop<Option<Outline>>,
     pub(crate) translate: Prop<Vec2>,

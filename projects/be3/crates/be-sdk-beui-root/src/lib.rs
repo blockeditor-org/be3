@@ -35,6 +35,7 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     rc::Rc,
     sync::{
         Arc,
@@ -45,7 +46,8 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
-use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
+use be_lib_ui_types::glass::GlassPane;
+use be_lib_ui_types::{ClipItem, Fonts, GlassUse, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -154,6 +156,21 @@ impl BeuiRoot {
     /// to draw (`SurfaceSpec::render`) only when it does, since they have a device only then.
     pub fn draws(&self) -> bool {
         self.0.gpu.is_some()
+    }
+
+    /// Whether the host's GPU is to draw glass as the person's setting `used` has it: it needs
+    /// storage buffers for it, and draws it slowly in software.
+    pub fn draws_glass(&self, used: GlassUse) -> bool {
+        let Some(Gpu { device, .. }) = &self.0.gpu else {
+            return false;
+        };
+        let can = device.limits().max_storage_buffers_per_shader_stage >= 2;
+        let quick = || device.adapter_info().device_type != wgpu::DeviceType::Cpu;
+        can && match used {
+            GlassUse::Automatic => quick(),
+            GlassUse::On => true,
+            GlassUse::Off => false,
+        }
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -894,6 +911,42 @@ impl BeuiSurface {
         let keeps = areas.keeps_focus.iter();
         layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
         layer
+    }
+
+    /// Has the root draw the document's glass (`Document::glass_panes`) in its host's window, or
+    /// no more.
+    pub fn host_glass(&mut self, hosts: bool) {
+        let windows = self.runner.context().windows();
+        if windows.hosts_glass() != hosts {
+            windows.set_hosts_glass(hosts);
+            self.due = Some(Duration::ZERO);
+        }
+    }
+
+    /// The glass of the document's last frame in the surface's pixels: a slab for each of its
+    /// layers that has any, bottom first, with how many of the nodes `placed` it lies over. Those
+    /// in the same layer lie on it.
+    pub fn slabs(
+        &mut self,
+        placed: impl IntoIterator<Item = beui_core::NodeId>,
+    ) -> Vec<(usize, Vec<GlassPane>)> {
+        let raster = self.canvas.raster;
+        self.read(|document| {
+            let layer = |node| document.paint_order(node).first().copied().unwrap_or(0);
+            let placed: Vec<usize> = placed.into_iter().map(layer).collect();
+            let mut slabs = BTreeMap::<usize, Vec<GlassPane>>::new();
+            for (node, pane) in document.glass_panes(WindowId::MAIN) {
+                slabs
+                    .entry(layer(node))
+                    .or_default()
+                    .push(pane.scaled(raster));
+            }
+            let slabs = slabs.into_iter().map(|(at, panes)| {
+                let below = placed.iter().filter(|placed| **placed < at).count();
+                (below, panes)
+            });
+            slabs.collect()
+        })
     }
 
     /// What the document painted in its last frame on each surface it is drawn on, by its id, in

@@ -719,11 +719,12 @@ pub mod types {
 pub mod clipboard;
 pub mod devices;
 pub mod files;
+pub mod glass;
 pub mod input;
 pub mod window;
 
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
+    CanvasTouch, GlassUse, DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
     DisplayMode, DisplayUse, InputDevice, Motion, PointerSetting, PointerSettings, PointerSpeed,
     PreferenceLayer, Preferences, Rotation, ThemeKind,
 };

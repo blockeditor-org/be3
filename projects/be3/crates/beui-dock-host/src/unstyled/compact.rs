@@ -249,7 +249,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
         shown.is_some() && state.with(|state| state.focused_tab()) == shown
     });
     let bar = DockBarHandle {
-        floating: false,
+        window: false,
         vertical,
         icons_only: create_memo(move || vertical),
         focused,
@@ -269,12 +269,19 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             <Frame />
         },
         false => view! {
-            <DockShownBody dock leaf={None} shown />
+            <DockPlate
+                dock
+                see_through={create_memo(|| false)}
+                corners={create_memo(|| [false; 4])}
+            >
+                <DockShownBody dock leaf={None} shown />
+            </DockPlate>
         },
     };
     let narrow = dock.icon_sidebar_width;
     let parts = ChromeParts {
         floating: false,
+        window: false,
         vertical,
         focused,
         sidebar_width: create_memo(move || narrow),
@@ -314,6 +321,7 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         tabs: create_memo(move || vec![tab]),
         has_next: create_memo(|| false),
         selected,
+        pane_focused: create_memo(move || state.with(|state| state.focused_bar() == Some(leaf))),
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: focused.read_only(),

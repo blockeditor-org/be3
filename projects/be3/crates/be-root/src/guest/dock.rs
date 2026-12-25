@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
+use be_lib_ui_types::glass::GlassPane;
 use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
@@ -55,6 +56,9 @@ pub(super) struct RootDock {
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
     asks: Option<(u64, EditorInstanceId, Vec<be_sdk_api::ScreenRequest>)>,
+    /// The slabs of glass its last frame lies on, in its surface's pixels, each with how many of
+    /// its bodies lie under it.
+    glass: Vec<(usize, Vec<GlassPane>)>,
 }
 
 #[derive(Default)]
@@ -383,6 +387,24 @@ impl RootDock {
         self.surface.layer(DOCK_LAYER, self.at)
     }
 
+    /// The slabs of glass `layer`'s surface lies on, each with how many of its bodies lie under
+    /// it.
+    pub(super) fn glass(&self) -> Vec<(usize, Vec<GlassPane>)> {
+        self.glass.clone()
+    }
+
+    fn keep_glass(&mut self) {
+        let bodies = self.held.bodies.borrow();
+        // Those `bodies` places, which the slabs lie among.
+        let placed = self.surface.read(|document| {
+            let shown = bodies.iter().filter(|body| body.slot.placement().is_some());
+            let nodes = shown.filter_map(|body| body.slot.node());
+            let placed = nodes.filter(|node| document.node_rect(*node).is_some());
+            placed.collect::<Vec<_>>()
+        });
+        self.glass = self.surface.slabs(placed);
+    }
+
     /// When it wants its next frame.
     pub(super) fn next(&self) -> Option<Duration> {
         self.surface.next()
@@ -445,6 +467,17 @@ impl Root {
         }
     }
 
+    /// Whether the root has its host draw its frames as glass: where the host can and the person's
+    /// setting has it, in a theme that has glass.
+    fn draws_glass(&self) -> bool {
+        let beui = self.beui.borrow();
+        self.host_draws_glass.get()
+            && beui.as_ref().is_some_and(|beui| {
+                beui.preferences().theme != ThemeKind::EPaper
+                    && beui.draws_glass(be_sdk_root::settings::glass())
+            })
+    }
+
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
     fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
         let whole = span(shown);
@@ -501,6 +534,7 @@ impl Root {
             trapped: false,
             pieces: Vec::new(),
             asks: None,
+            glass: Vec::new(),
         })
     }
 
@@ -520,7 +554,12 @@ impl Root {
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
         // Whatever moves its bodies has it run a frame.
         let still = !dock.surface.wants_frame();
+        dock.surface.host_glass(self.draws_glass());
+        let still = still && !dock.surface.wants_frame();
         dock.surface.frame();
+        if !still {
+            dock.keep_glass();
+        }
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
                 children.pick_docked(&hosted.app, tab.tab, id);

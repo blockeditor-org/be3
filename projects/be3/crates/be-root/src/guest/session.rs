@@ -548,6 +548,7 @@ impl Root {
                     corner_radius: 0.0,
                     opacity: 1.0,
                     fill: Some(self.backdrop_of(shown.display).to_array()),
+                    glass: Vec::new(),
                     shown: true,
                     input: LayerInput {
                         hit: Area::Nowhere,
@@ -635,7 +636,7 @@ impl Root {
                     layer.input.hit = Area::Nowhere;
                 }
             }
-            children.docked_layers(dock.layer(), &mut layers, &mut escaping);
+            children.docked_layers(dock.layer(), dock.glass(), &mut layers, &mut escaping);
         }
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.

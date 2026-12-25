@@ -8,7 +8,7 @@ use be_block_content::Root;
 use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DisplayMode, DisplayUse, Motion, PreferenceLayer, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, DisplayUse, GlassUse, Motion, PreferenceLayer, Rotation, ThemeKind,
 };
 use be_lib_ui_preferences::{
     DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
@@ -102,6 +102,7 @@ pub struct DisplaySettings {
     pub screen_off: Option<ScreenOff>,
     pub lock_after: Option<LockAfter>,
     pub motion: Option<Motion>,
+    pub glass: Option<GlassUse>,
     pub canvas_touch: Option<CanvasTouch>,
     pub keyboard_percent: Option<u32>,
     pub docks: Map<String, Vec<u8>>,
@@ -295,6 +296,15 @@ impl DisplaySettings {
             .with_default(Some(Motion::default()))
     }
 
+    pub fn glass(&self) -> GlassUse {
+        self.glass.unwrap_or_default()
+    }
+
+    pub fn glass_setting() -> Setting<Self, GlassUse> {
+        Setting::field("glass", "Glass", Self::GLASS, |settings| settings.glass)
+            .with_default(Some(GlassUse::default()))
+    }
+
     pub fn canvas_touch_setting() -> Setting<Self, CanvasTouch> {
         Setting::field(
             "canvas-touch",
@@ -430,6 +440,7 @@ impl Layered for DisplaySettings {
             screen_off: self.screen_off.or(lower.screen_off),
             lock_after: self.lock_after.or(lower.lock_after),
             motion: self.motion.or(lower.motion),
+            glass: self.glass.or(lower.glass),
             canvas_touch: self.canvas_touch.or(lower.canvas_touch),
             keyboard_percent: self.keyboard_percent.or(lower.keyboard_percent),
             docks: union(&self.docks, &lower.docks),

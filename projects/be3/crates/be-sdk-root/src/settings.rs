@@ -12,7 +12,7 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_lib_ui_types::{PreferenceLayer, Preferences, ThemeKind};
+use be_lib_ui_types::{GlassUse, PreferenceLayer, Preferences, ThemeKind};
 use be_sdk_api::HostPreferenceSources;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
@@ -124,6 +124,11 @@ pub fn preferences(sources: &[u8]) -> Preferences {
         .over(chosen())
         .over(sources.system)
         .resolve()
+}
+
+/// Whether the person has window frames, bars and menus drawn as glass.
+pub fn glass() -> GlassUse {
+    SESSION.with_borrow(|held| held.settings.glass)
 }
 
 /// The preferences the person chose.

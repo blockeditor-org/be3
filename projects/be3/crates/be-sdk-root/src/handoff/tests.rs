@@ -25,6 +25,7 @@ fn child(origin: Pos2, size: (u32, u32)) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        glass: Vec::new(),
         shown: true,
         input: LayerInput::default(),
     }

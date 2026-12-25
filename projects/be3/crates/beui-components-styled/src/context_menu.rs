@@ -9,11 +9,12 @@ use beui_view::types::icons::Glyph;
 use crate::border::Separator;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
+use crate::material::{Material, Pane};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
-use crate::tokens::{Length, Padding, Size, Space};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
@@ -632,7 +633,12 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem min={Size::Menu.px()} max=MENU_MAX_WIDTH shrink=1.0>
-                <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Md>
+                <Pane
+                    material=Material::Panel
+                    border={Border::DEFAULT}
+                    radius=Radius::Md
+                    corners=CornerSet::ALL
+                >
                     <List spacing=Space::None>
                         <ListItem shrink=1.0>
                             <Scroll fit=true on_change={on_scroll}>
@@ -640,7 +646,7 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
                             </Scroll>
                         </ListItem>
                     </List>
-                </Frame>
+                </Pane>
             </ListItem>
         </List>
     }

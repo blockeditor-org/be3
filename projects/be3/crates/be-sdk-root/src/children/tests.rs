@@ -16,6 +16,7 @@ mod a_child_taking_the_frame_is_hit_but_where_its_placers_world_shows;
 mod a_child_that_opens_fails_or_is_refused_takes_no_frame;
 mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
+mod a_dock_lies_on_its_glass_among_its_bodies;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
 mod a_frame_drawn_again_asks_its_apps_in_the_rounds_it_has_left;
@@ -200,6 +201,7 @@ fn panel(shown: bool) -> (PanelPlace, ChildPlacement, Option<Layer>) {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        glass: Vec::new(),
         shown: true,
         input: be_lib_layers::LayerInput::default(),
     };

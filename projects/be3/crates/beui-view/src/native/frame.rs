@@ -33,6 +33,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         padding,
         align,
         fill,
+        glass,
+        behind,
         radius,
         outline,
         translate,
@@ -83,6 +85,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     create_binding(move || {
         let style = FrameStyle {
             fill: fill.get(),
+            glass: glass.get(),
+            behind: behind.get(),
             radius: radius.get(),
             outline: outline.get(),
         };

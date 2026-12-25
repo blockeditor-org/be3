@@ -12,11 +12,18 @@ use beui_types::PixelGrid;
 use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
+use beui_types::{Glass, GlassPane, WindowId};
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FrameStyle {
     pub fill: Color,
+    /// What it is as glass, which its host draws in place of its fill and outline where the
+    /// window has one that does (`WindowsHandle::hosts_glass`).
+    pub glass: Option<Glass>,
+    /// Whether its fill and outline are only for a window whose host draws no glass: what shows
+    /// between the pieces of glass within it.
+    pub behind: bool,
     pub radius: Corners,
     pub outline: Option<Outline>,
 }
@@ -25,6 +32,8 @@ impl Default for FrameStyle {
     fn default() -> Self {
         Self {
             fill: Color::TRANSPARENT,
+            glass: None,
+            behind: false,
             radius: Corners::all(0.0),
             outline: None,
         }
@@ -113,6 +122,17 @@ impl FrameNode {
     }
 
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
+        let glazed = painter.ctx().windows().hosts_glass();
+        if glazed && (self.style.glass.is_some() || self.style.behind) {
+            // The glass shows through its window from under it, whatever the window drew there.
+            if self.style.glass.is_some() {
+                painter.punch(rect, self.style.radius.least());
+            }
+            if let Some(child) = self.child {
+                crate::paint::paint(doc, painter, rects, child);
+            }
+            return;
+        }
         if !self.style.fill.is_clear() {
             painter.rect_filled(
                 rect,
@@ -130,6 +150,45 @@ impl FrameNode {
                 outline.width,
                 doc.preferences().resolve_color(outline.color),
             );
+        }
+    }
+
+    /// The piece `glass` is, the frame being at `rect` in its window and `shown` of it seen.
+    fn pane(&self, doc: &Document, glass: Glass, rect: Rect, shown: Rect) -> GlassPane {
+        let grid = doc.pixel_grid();
+        let whole = self.box_rect(grid, rect).translate(self.moved(grid));
+        let shown = whole.intersect(shown);
+        // A side cut off reaches no further, and its corners are square.
+        let [left, top, right, bottom] = [
+            shown.min.x <= whole.min.x,
+            shown.min.y <= whole.min.y,
+            shown.max.x >= whole.max.x,
+            shown.max.y >= whole.max.y,
+        ];
+        let reach = |whole: bool, reach: f32| if whole { reach } else { 0.0 };
+        let radius = self.style.radius;
+        let mut look = glass.look;
+        if let Some(plate) = &mut look.plate {
+            let fill = doc.preferences().resolve_color(self.style.fill);
+            let [red, green, blue, _] = fill.to_array();
+            *plate = [red, green, blue];
+        }
+        GlassPane {
+            rect: Rect::from_min_max(
+                shown.min - vec2(reach(left, glass.reach.left), reach(top, glass.reach.top)),
+                shown.max
+                    + vec2(
+                        reach(right, glass.reach.right),
+                        reach(bottom, glass.reach.bottom),
+                    ),
+            ),
+            radii: [
+                reach(left && top, radius.top_left),
+                reach(right && top, radius.top_right),
+                reach(right && bottom, radius.bottom_right),
+                reach(left && bottom, radius.bottom_left),
+            ],
+            look,
         }
     }
 
@@ -638,8 +697,28 @@ impl Document {
         }
     }
 
+    /// The pieces of glass in `window`, by their frames, in its points: what its host draws under
+    /// it. In no order.
+    pub fn glass_panes(&self, window: WindowId) -> Vec<(NodeId, GlassPane)> {
+        let panes = self.glass.iter().filter_map(|frame| {
+            let node = self.arena.kind_of::<FrameNode>(*frame)?;
+            let shown = self.rects.visible(frame)?;
+            if self.window_of(*frame) != window || !shown.is_positive() {
+                return None;
+            }
+            let frame = self.arena.get_as::<FrameNode>(node);
+            let glass = frame.style.glass.filter(|_| !frame.collapsed)?;
+            Some((node.id(), frame.pane(self, glass, self.node_rect(node)?, shown)))
+        });
+        panes.collect()
+    }
+
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
         if self.arena.get_as::<FrameNode>(frame).style != style {
+            match style.glass {
+                Some(_) => self.glass.insert(frame.id()),
+                None => self.glass.remove(&frame.id()),
+            };
             self.arena.paint_mut_as::<FrameNode>(frame).style = style;
         }
     }

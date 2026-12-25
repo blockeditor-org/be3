@@ -568,6 +568,18 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_hosts_scrims(hosts)
     }
 
+    /// Whether the host draws the program's glass (`Document::glass_panes`) under its windows.
+    pub fn hosts_glass(&self) -> bool {
+        self.context.inner.windows.hosts_glass.get()
+    }
+
+    /// Says whether the host draws the program's glass, which paints as plain fills otherwise.
+    pub fn set_hosts_glass(&self, hosts: bool) {
+        if self.context.inner.windows.hosts_glass.replace(hosts) != hosts {
+            self.context.request_repaint();
+        }
+    }
+
     /// The layer space a host gave `window`, if any; views read their document's,
     /// `Document::layer_space`.
     pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
