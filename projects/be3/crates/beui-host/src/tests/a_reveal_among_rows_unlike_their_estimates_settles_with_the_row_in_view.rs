@@ -22,16 +22,20 @@ fn a_reveal_among_rows_unlike_their_estimates_settles_with_the_row_in_view() {
             move || {
                 view! {
                     <PlainScroll @node_ref=&scroll>
-                        <VirtualList @node_ref=&list value={indices(ROWS)} item_size=20.0>
-                            |index: ReadSignal<usize>| {
-                                let tall = create_memo(move || height(index.get()));
-                                view! {
-                                    <Interactive focusable=true>
-                                        <Frame height={tall}><Frame /></Frame>
-                                    </Interactive>
-                                }
+                        <VirtualList
+                            @node_ref=&list
+                            value={indices(ROWS)}
+                            item_size=20.0
+                        >|index: ReadSignal<usize>| {
+                            let tall = create_memo(move || height(index.get()));
+                            view! {
+                                <Interactive focusable=true>
+                                    <Frame height={tall}>
+                                        <Frame />
+                                    </Frame>
+                                </Interactive>
                             }
-                        </VirtualList>
+                        }</VirtualList>
                     </PlainScroll>
                 }
             }

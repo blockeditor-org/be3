@@ -38,8 +38,12 @@ fn shown(way: Way, lands: Option<usize>) -> Vec<f32> {
     let watched = NodeRef::new();
     let document = build_node(move || {
         let row = move |row: usize| match row == 116 {
-            true => view! { <Frame @node_ref=&watched height=ROW /> },
-            false => view! { <Frame height=ROW /> },
+            true => view! {
+                <Frame @node_ref=&watched height=ROW />
+            },
+            false => view! {
+                <Frame height=ROW />
+            },
         };
         view! {
             <PlainScroll offset=360.0>

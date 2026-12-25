@@ -773,11 +773,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                 });
                 return view! {
                     <ListItem rows_missing=true>
-                        <EarlierMessages
-                            chat={chat}
-                            id={format!("chat.gap.{start}")}
-                            missing
-                        />
+                        <EarlierMessages chat={chat} id={format!("chat.gap.{start}")} missing />
                     </ListItem>
                 };
             }

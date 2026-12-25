@@ -1428,7 +1428,10 @@ fn RowsMissingFixture() -> NodeId {
                 <ForEach
                     value={within}
                     view={move |_: u32| view! {
-                        <Frame height=30.0 fill={if row.is_multiple_of(2) { BLUE } else { GREEN }} />
+                        <Frame
+                            height=30.0
+                            fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                        />
                     }}
                 />
             </List>
@@ -1453,7 +1456,11 @@ fn RowsMissingFixture() -> NodeId {
                 </Offset>
             </Frame>
             <Text color={INK}>{report}</Text>
-            <Button id="missing.read" label="Read" on_click={move || read.update(|read| *read += 3)} />
+            <Button
+                id="missing.read"
+                label="Read"
+                on_click={move || read.update(|read| *read += 3)}
+            />
             <Button id="missing.both" label="Both" on_click={move || offset.set(60.0)} />
             <Button id="missing.above" label="Above" on_click={move || offset.set(45.0)} />
             <Button
@@ -1511,11 +1518,7 @@ fn FilteredFixture() -> NodeId {
                 </Offset>
             </Frame>
             <Text color={INK}>{report}</Text>
-            <Button
-                id="filtered.all"
-                label="All"
-                on_click={move || show((0..60).collect(), 30)}
-            />
+            <Button id="filtered.all" label="All" on_click={move || show((0..60).collect(), 30)} />
             <Button
                 id="filtered.few"
                 label="Few"

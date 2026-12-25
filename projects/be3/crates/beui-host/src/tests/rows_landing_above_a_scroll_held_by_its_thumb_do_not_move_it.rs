@@ -12,8 +12,12 @@ fn rows_landing_above_a_scroll_held_by_its_thumb_do_not_move_it() {
     let (scroll, watched) = (NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         let row = move |row: usize| match row == 150 {
-            true => view! { <Frame @node_ref=&watched height=ROW /> },
-            false => view! { <Frame height=ROW /> },
+            true => view! {
+                <Frame @node_ref=&watched height=ROW />
+            },
+            false => view! {
+                <Frame height=ROW />
+            },
         };
         view! {
             <List spacing=0.0>
