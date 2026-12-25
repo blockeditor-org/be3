@@ -620,30 +620,46 @@ pub async fn store_file(
         None => Err("the host cannot read it".to_owned()),
     };
     let _ = host::let_go_dropped(file.id).await;
-    stored.map(|(size, stored)| be_sdk_api::clipboard::StoredFile {
-        name: file.name.clone(),
-        size,
-        stored,
-    })
+    stored.map(
+        |(size, (picture, stored))| be_sdk_api::clipboard::StoredFile {
+            name: file.name.clone(),
+            size,
+            picture,
+            stored,
+        },
+    )
 }
 
+/// How many pixels wide and high the picture is that `starts` a file, if one does.
+fn picture_size(starts: &[u8]) -> Option<(u32, u32)> {
+    let size = imagesize::blob_size(starts).ok()?;
+    let (width, height) = (size.width.try_into().ok()?, size.height.try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
+}
+
+/// The size of the picture it is, if it is one, and its part.
 async fn stream_file(
     block: [u8; 16],
     writer: u64,
     file: u64,
     size: u64,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Option<(u32, u32)>, Vec<u8>), String> {
     let mut offset = 0;
+    let mut picture = None;
     loop {
         let chunk = host::read_dropped(file, offset, STORED_CHUNK)
             .await
             .map_err(|error| error.to_string())??;
+        if offset == 0 {
+            picture = picture_size(&chunk);
+        }
         offset += chunk.len() as u64;
         let last = chunk.len() < STORED_CHUNK as usize || offset >= size;
         let written =
             reached(|stack| stack.store_dropped(block.into(), writer, chunk, last)).await??;
         if last {
-            return written.ok_or_else(|| "the stack answered no part".to_owned());
+            let part = written.ok_or_else(|| "the stack answered no part".to_owned())?;
+            return Ok((picture, part));
         }
     }
 }

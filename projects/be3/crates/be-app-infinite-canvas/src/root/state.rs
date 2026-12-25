@@ -4,8 +4,11 @@ use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
+use image::ImageDecoder as _;
+use image::codecs::png::PngDecoder;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Cursor;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
 use be_sdk_beui::StoredFile;
@@ -2770,6 +2773,7 @@ impl CanvasState {
                         (
                             pasted.block,
                             CanvasPoint::new(center.x + offset, center.y + offset),
+                            None,
                         )
                     })
                     .collect(),
@@ -3158,21 +3162,28 @@ impl CanvasState {
     }
 
     pub(crate) fn add_direct_editor(&self, block_id: Uuid, center: CanvasPoint) {
-        self.add_direct_editors(vec![(block_id, center)]);
+        self.add_direct_editors(vec![(block_id, center, None)]);
     }
 
     /// Adds a card for each block, about its point, in one undo step with their first fits
-    /// (`Adding`), and selects them.
-    pub(crate) fn add_direct_editors(&self, blocks: Vec<(Uuid, CanvasPoint)>) {
+    /// (`Adding`), and selects them. One of a picture whose size is known has that size at once.
+    fn add_direct_editors(&self, blocks: Vec<(Uuid, CanvasPoint, Option<(u32, u32)>)>) {
         if blocks.is_empty() {
             return;
         }
-        let size = new_card_size();
+        let sized = |picture: Option<(u32, u32)>| {
+            picture.map_or_else(new_card_size, |(width, height)| {
+                direct_editor_entity_size(Vec2::new(width as f32, height as f32), 1.0)
+            })
+        };
         let entities: Vec<CanvasEntity> = blocks
             .into_iter()
-            .map(|(block_id, center)| CanvasEntity {
+            .map(|(block_id, center, picture)| CanvasEntity {
                 block: Some(block_id),
-                ..CanvasEntity::new(CanvasShape::Editor, CanvasTransform::new(center, size, 0.0))
+                ..CanvasEntity::new(
+                    CanvasShape::Editor,
+                    CanvasTransform::new(center, sized(picture), 0.0),
+                )
             })
             .collect();
         let ids: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
@@ -3213,16 +3224,13 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn add_imported_image(&self, image: ImageContent, center: CanvasPoint) {
-        self.add_imported_images(vec![(image, center)]);
-    }
-
-    pub(crate) fn add_imported_images(&self, images: Vec<(ImageContent, CanvasPoint)>) {
-        let blocks = images
-            .into_iter()
-            .map(|(image, center)| (self.editor.create_child(&image), center))
-            .collect();
-        self.add_direct_editors(blocks);
+    fn add_imported_image(
+        &self,
+        image: &ImageContent,
+        size: Option<(u32, u32)>,
+        center: CanvasPoint,
+    ) {
+        self.add_direct_editors(vec![(self.editor.create_child(image), center, size)]);
     }
 
     pub(crate) fn toggle_selected_block_mode(&self) {
@@ -3593,15 +3601,16 @@ impl CanvasState {
     }
 
     fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
-        match pick.map(|file| file.map(imported_image)) {
-            Ok(Some(image)) => {
+        match pick {
+            Ok(Some(file)) => {
                 let center = self
                     .cells
                     .value()
                     .pending_image_center
                     .take()
                     .unwrap_or_else(|| self.viewport_center());
-                self.add_imported_image(image, center);
+                let size = file.picture;
+                self.add_imported_image(&imported_image(file), size, center);
                 self.put_down_tool();
             }
             Err(error) => {
@@ -3653,7 +3662,10 @@ impl CanvasState {
         let created = files.iter().enumerate();
         self.add_direct_editors(
             created
-                .map(|(index, file)| (self.editor.create_child_of_file(file), cascaded(index)))
+                .map(|(index, file)| {
+                    let block = self.editor.create_child_of_file(file);
+                    (block, cascaded(index), file.picture)
+                })
                 .collect(),
         );
         let here = BlockParent::Block(self.block_id());
@@ -3683,7 +3695,7 @@ impl CanvasState {
         let placed = blocks.iter().enumerate();
         self.add_direct_editors(
             placed
-                .map(|(index, block)| (block.id, cascaded(index)))
+                .map(|(index, block)| (block.id, cascaded(index), None))
                 .collect(),
         );
     }
@@ -3697,10 +3709,9 @@ impl CanvasState {
         }
         if pasted.format == formats::PNG {
             let center = self.paste_center();
-            self.add_imported_image(
-                ImageFile::from_file("Pasted Image.png", pasted.data),
-                center,
-            );
+            let size = PngDecoder::new(Cursor::new(&pasted.data)).map(|image| image.dimensions());
+            let image = ImageFile::from_file("Pasted Image.png", pasted.data);
+            self.add_imported_image(&image, size.ok(), center);
         }
     }
 
