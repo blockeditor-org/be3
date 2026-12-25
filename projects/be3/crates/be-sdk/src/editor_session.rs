@@ -905,9 +905,7 @@ impl EditorSession {
         crate::clock::step(FRAME_STEP);
         let begun: Vec<ShownView> = views.iter().map(|view| self.begin(*view)).collect();
         let module = self.module.clone();
-        let mut frames = module
-            .with_handler(|handler| handler.frame(&begun))
-            .unwrap_or_default();
+        let mut frames = module.frame(|handler| handler.frame(&begun));
         frames.resize_with(begun.len(), Frame::default);
         begun
             .iter()

@@ -1092,7 +1092,8 @@ impl Regions for ModuleRunner {
         if self.runner.context().windows().window_hosting() != hosting {
             self.runner.context().windows().set_window_hosting(hosting);
         }
-        self.show(regions, ratio);
+        let context = self.runner.context().clone();
+        context.prepare(|| self.show(regions, ratio));
         self.runner
             .set_occluded(regions.iter().all(|region| region.hidden));
         if let Some(now) = be_sdk::frame_time() {
