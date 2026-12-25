@@ -1,12 +1,12 @@
 use be_lib_stable_hash::HashMap;
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
 
 use be_sdk_api::EditorInstanceId;
 
-use crate::{EditorHost, ViewHandler, Waker};
+use crate::{EditorHost, Frame, ViewHandler, Waker};
 
 #[derive(Default)]
 pub(crate) struct ModuleState {
@@ -14,6 +14,7 @@ pub(crate) struct ModuleState {
     locals: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
     hosts: RefCell<HashMap<EditorInstanceId, EditorHost>>,
     wakers: Arc<Mutex<HashMap<EditorInstanceId, Waker>>>,
+    framing: Cell<bool>,
 }
 
 #[derive(Clone, Default)]
@@ -42,6 +43,22 @@ impl Module {
     pub fn with_handler<R>(&self, act: impl FnOnce(&mut dyn ViewHandler) -> R) -> Option<R> {
         let mut handler = self.0.handler.borrow_mut();
         Some(act(handler.as_deref_mut()?))
+    }
+
+    /// Has the app draw the frames `draw` asks its handler for.
+    pub(crate) fn frame(
+        &self,
+        draw: impl FnOnce(&mut dyn ViewHandler) -> Vec<Frame>,
+    ) -> Vec<Frame> {
+        self.0.framing.set(true);
+        let frames = self.with_handler(draw);
+        self.0.framing.set(false);
+        frames.unwrap_or_default()
+    }
+
+    /// Whether the app is drawing its frame (`frame`).
+    pub(crate) fn framing(&self) -> bool {
+        self.0.framing.get()
     }
 
     pub fn take_handler(&self) -> Option<Box<dyn ViewHandler>> {

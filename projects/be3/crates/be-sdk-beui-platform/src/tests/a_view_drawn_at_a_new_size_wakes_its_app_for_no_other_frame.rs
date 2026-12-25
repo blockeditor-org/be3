@@ -1,0 +1,32 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+
+#[test]
+fn a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame() {
+    let _root = RootScope::new();
+    let host = EditorHost::default();
+    let woken = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&woken);
+    host.waker().install(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut surface = launched(
+        &host,
+        Windowed::new(|_| {
+            let viewport = use_viewport_size();
+            create_effect(move || {
+                viewport.get();
+            });
+            view! {
+                <styled::Frame />
+            }
+        }),
+    );
+    one(&mut surface, &whole(40.0, 30.0));
+    one(&mut surface, &whole(40.0, 30.0));
+    let before = woken.load(Ordering::SeqCst);
+    one(&mut surface, &whole(60.0, 30.0));
+    assert_eq!(woken.load(Ordering::SeqCst), before, "the frame drew it");
+}
