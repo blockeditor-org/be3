@@ -42,4 +42,4 @@ function finishBench() {
   L.push('', 'Flat out, not waiting for the screen:'); for (const [n, ms] of flat) L.push(`  ${pad(f(ms), 6)} ms = ${pad(f(1000 / ms, 0), 4)} fps  ${n}`);
   game.report = L.join('\n'); stopBench(); $('#bench').hidden = false; $('#bench p').textContent = 'Done. Copy this and send it over.'; $('#bench pre').textContent = game.report; $('#bench pre').hidden = $('#bcopy').hidden = false; $('#bcopy').textContent = 'Copy report';
 }
-async function copyReport() { const pre = $('#bench pre'); try { await navigator.clipboard.writeText(game.report); } catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); if (!document.execCommand('copy')) { $('#bcopy').textContent = 'Selected: press Ctrl+C'; return; } } $('#bcopy').textContent = 'Copied'; }
+async function copyReport() { const ok = await copyText(game.report); if (!ok) getSelection().selectAllChildren($('#bench pre')); $('#bcopy').textContent = ok ? 'Copied' : 'Selected: press Ctrl+C'; }

@@ -1,5 +1,5 @@
 // I: point at anything and see what it is; a click copies it as text for a bug report.
-const insp = { on: false, hit: null, t: 0, lines: null, scene: null, note: '' }, BUILD = 'r33';
+const insp = { on: false, hit: null, t: 0, lines: null, scene: null, note: '' }, BUILD = 'r34';
 /** Boxes round every 96 triangles of a mesh, made the first time a ray comes near it. */
 function blocksOf(g) {
   const u = g.userData; if (u.bl) return u.bl; const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3, K = 288, A = u.bl = new Float32Array(Math.ceil(n / K) * 6);
@@ -68,10 +68,9 @@ function stepInspect(dt) {
 }
 const riding9 = () => lift.riding;
 function drawInspectLines() { if (insp.on && insp.lines?.visible) { const q = insp.hit?.hitAt; insp.lines.position.y = q && !riding9() ? riseAt(q.x, q.y, q.z) - game.eyeUp : 0; renderer.setRenderTarget(null); renderer.render(insp.scene, camera); } }
-/** Copies what the dot is on. Where the page may not use the clipboard, a hidden field does it, and failing that the text is shown to be copied by hand. */
+/** Copies what the dot is on. If that fails, the text is shown to be copied by hand. */
 async function copyInspect() {
-  const h = insp.hit; if (!h) return; const t = inspectText(h); let ok = false; $('#itext').hidden = true; try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { }
-  if (!ok) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (e) { } a.remove(); $('#v').focus(); }
+  const h = insp.hit; if (!h) return; const t = inspectText(h); $('#itext').hidden = true; const ok = await copyText(t);
   if (!ok) { unlock(); const e = $('#itext'); e.textContent = t; e.hidden = false; getSelection().selectAllChildren(e); } insp.note = ok ? 'Copied' : 'Press Ctrl+C to copy'; insp.till = performance.now() + (ok ? 1600 : 20000); if (ok) sound.tone(880, .12, .08); drawInspect();
 }
 function inspectKey(k) { if (k !== 'KeyI') return false; toggleInspect(); return true; }
