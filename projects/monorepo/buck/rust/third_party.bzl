@@ -5,6 +5,38 @@ load("@root//projects/monorepo/buck/platforms:profile.bzl", "OPT_LEVELS", "RUST_
 load("@root//third-party:dependencies.bzl", "mirrored")
 load(":defs.bzl", "proc_macro_visibility")
 
+# A build script, run so that its output depends on its inputs alone, not on the machine: neither
+# clang nor rustc writes the checkout's path into what it compiles (CCC_OVERRIDE_OPTIONS adds the
+# flag to every run of clang, and "#" keeps it quiet about that; scripts that probe rustc pass it
+# CARGO_ENCODED_RUSTFLAGS, whose separator is \037), git finds no repository, and pkg-config is
+# only the one a fixup names.
+def _sealed_impl(ctx: AnalysisContext) -> list[Provider]:
+    wrapper = ctx.actions.declare_output(ctx.label.name)
+    script = ctx.attrs.script[RunInfo]
+    ctx.actions.write(
+        wrapper,
+        [
+            "#!/bin/sh",
+            'root="${OUT_DIR%%/buck-out/*}/"',
+            'export CCC_OVERRIDE_OPTIONS="# +-ffile-prefix-map=$root="',
+            """separator=$(printf '\\037')""",
+            'export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$separator}--remap-path-prefix=$root="',
+            "export GIT_DIR=/dev/null",
+            'export PKG_CONFIG="${PKG_CONFIG:-/bin/false}"',
+            cmd_args(script, format = 'exec "$(dirname "$0")/{}"', relative_to = (wrapper, 1)),
+        ],
+        is_executable = True,
+    )
+    return [
+        DefaultInfo(default_output = wrapper, other_outputs = [script]),
+        RunInfo(args = cmd_args(wrapper, hidden = script)),
+    ]
+
+_sealed = rule(
+    attrs = {"script": attrs.dep(providers = [RunInfo])},
+    impl = _sealed_impl,
+)
+
 # The rules for every third-party crate a workspace crate depends on, from
 # third-party/rust/crates.bzl, which ./scripts/buckify generates from cargo's
 # own plans: its download, <name>-<version>.crate (one for every crate in
@@ -160,10 +192,17 @@ def _crate(key, crate, fixup):
         mapped_srcs = overlay,
         named_deps = build_script.get("named_deps", {}),
         platform = _platforms(crate, fixup, script = True),
-        rustc_flags = SYMBOL_FLAGS,
+        # A script runs in the crate's directory, and one with this in an env! would hold the path
+        # of wherever it was compiled.
+        rustc_flags = SYMBOL_FLAGS + ["--env-set=CARGO_MANIFEST_DIR=."],
         srcs = [":" + unpacked],
         visibility = [],
         **RUST_LOCAL,
+    )
+    _sealed(
+        name = key + "-build-script",
+        script = ":{}-build-script-build".format(key),
+        visibility = [],
     )
     run_env = {name: value for name, value in env.items() if name != "CARGO_MANIFEST_DIR"}
     if "links" in crate:
@@ -172,7 +211,7 @@ def _crate(key, crate, fixup):
     run_env.update(fixup.get("build_script_env", {}))
     buildscript_run(
         name = key + "-build-script-run",
-        buildscript_rule = ":{}-build-script-build".format(key),
+        buildscript_rule = ":{}-build-script".format(key),
         env = run_env,
         manifest_dir = ":" + unpacked,
         package_name = crate["name"],
