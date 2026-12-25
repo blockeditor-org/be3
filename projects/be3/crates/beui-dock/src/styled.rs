@@ -96,6 +96,8 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
     let moved = StoredCell::new(false);
     let menu = control.menu();
     let open = create_signal(false);
+    // A bar that empties in the hand takes its grip away, which then never hears the release.
+    on_cleanup(move || control.end_move(true));
     // A local bar lifts onto the drag board, so the dock's bands and the keys reach it; a
     // hosted one, or one the dock moves another way, goes on as `on_drag`.
     let drag = Func::new(move |press: PointerPress| {

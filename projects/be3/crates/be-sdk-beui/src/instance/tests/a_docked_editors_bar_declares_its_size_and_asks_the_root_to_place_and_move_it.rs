@@ -204,6 +204,9 @@ fn a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it
     control.end_move(false);
     control.begin_move(press(beui::pos2(4.0, 6.0)));
     control.end_move(true);
+    // One that empties as it is carried puts itself down, its grip gone with the rest.
+    control.begin_move(press(beui::pos2(4.0, 6.0)));
+    empty.set(true);
     show_docked(&mut session, &shown, true);
     let moved = |at: (f32, f32), stage| {
         DockRequest::MoveBar(DockBarMove {
@@ -229,6 +232,8 @@ fn a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it
             moved((4.0, 6.0), DockDragStage::Move),
             moved((30.0, 60.0), DockDragStage::Move),
             moved((30.0, 60.0), DockDragStage::Drop),
+            moved((4.0, 6.0), DockDragStage::Move),
+            moved((4.0, 6.0), DockDragStage::Cancel),
             moved((4.0, 6.0), DockDragStage::Move),
             moved((4.0, 6.0), DockDragStage::Cancel),
         ]
