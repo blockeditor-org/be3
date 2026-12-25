@@ -285,11 +285,13 @@ const behind = c => { if (!c.lag) return 0; const v = c.lag - mod(clk - c.lagT) 
 const segNow = c => { const S = c.segs, g = c.now = behind(c), T2 = S[0].t0 + mod(clk - g - S[0].t0); let i = c.i; if (T2 < S[i].t0) i = 0; while (i < S.length - 1 && T2 >= S[i].t1) i++; c.i = i; c.T = T2; return S[i]; };
 /** Which lit room is this point in? The smallest one that holds it. */
 function roomAt(pl, x, y, z) { if (pl.h) return pl.h.rooms[Math.max(0, Math.min(pl.h.n - 1, Math.floor((y - pl.h.y) / pl.h.fh + .1)))] || 0; if (!pl.ch) return 0; const [u, w] = toL(pl.b.F, x, z); let best = 0, bv = 1e9; for (const id of pl.ch.rooms) { const o = id * 12, D = roomData; if (!id || u < D[o] || w < D[o + 2] || u > D[o + 4] || w > D[o + 6]) continue; const v = (D[o + 4] - D[o]) * (D[o + 6] - D[o + 2]); if (v < bv) { bv = v; best = id; } } return best; }
+/** Somebody could not be moved or drawn. In the game they are left out for this frame, and it goes into the problem report; everybody else, the lifts and the doors go on. */
+function mishap(e) { if (typeof failed !== 'function') throw e; failed('one of the people', e); }
 function crowdStep(dt, who0, cx, cy, cz) {
   let me = null, hold = 0; crowdNow.held.length = 0; looks9 = 0; const who = (x, y, z, yaw, ph, amp, room, col = 0) => { who0(me, hold, x, y, z, yaw, ph, amp, room, col); };
   const N = crowdNow, tm = game.time, tick = ++N.tick; [N.last, N.seen] = [N.seen, N.last || []]; N.seen.length = 0; N.walkers.clear(); N.paths = 0; TRAIN.occ ??= trains.map(() => ({})); const far2 = 115 * 115, walk = (c, x, y, z, yaw, s, v, room, pl, on = null, far3 = .3) => { { const m = mover(c, hold, x, y, z, yaw, v, room, on, far3); m.rem = POS[6]; const q = !on && !pl && beltAt(x, y, z); if (q) { m.belt = q.v * Math.cos(yaw - q.F.a) * -q.up; m.max = .1; } } if (pl) { const w = N.walkers.get(pl); w ? w.push(x, z, y) : N.walkers.set(pl, [x, z, y]); } };
   nMove = 0; STILL.length = 0; const jump = lapse > 1 || game.eager || !N.at || Math.hypot(N.at[0] - cx, N.at[1] - cy, N.at[2] - cz) > 6 || P.sit !== N.sit; N.sit = P.sit; N.at = [cx, cy, cz]; const rest = clamp(.2 / dt | 0, 2, 40), nap = c => { c.nap = tick + rest + (c.id & 7); };
-  for (const c of PEOPLE) {
+  for (const c of PEOPLE) try {
     if (c.nap > tick && !jump) continue; c.nap = 0; const q = segNow(c), t = c.T - (q.lead ? trailing(c, q, c.T, dt) : 0); c.seen = 0; me = c; hold = q.hold;
     if (q.a) { // on the way
       const L = legs(c, q); let l = L[L.length - 1], late0 = 0; for (const e of L) { if (e.k === 'lwait' && c.aboard !== e.r) c.miss = c.miss === e.r || c.now > 1 && e.t0 + c.now > e.t1 + lateBy(e.s1) ? e.r : null; // too late for this one: they take the next, unseen
@@ -305,8 +307,8 @@ function crowdStep(dt, who0, cx, cy, cz) {
     }
     const s = q.s, pl = s.pl; s.occ = tick; s.by = c; const off = () => { nap(c); s.occ = c.nap; }; let room = s.room; if (pl.out || pl.roof) { if ((s.x - cx) ** 2 + (s.z - cz) ** 2 > far2) { off(); continue; } room = pl.roof ? 0 : s.room; } else { if (!placeOn(pl)) { off(); continue; } if (pl.ch) room = pl.ch.spots[s.i]?.room || 0; if (pl.occ && q.act !== 'asleep') pl.occ[s.u] = pl.occ['r' + room] = tick; }
     stayPose(c, q, s, t, tm, room, who); N.seen.push(c, s.x, s.y, s.z); if (s.pose !== 2) STILL.push(s.x, s.pose === 1 ? s.y - .1 : s.y, s.z, c);
-  }
-  steer(dt, (m, x, y, z, yaw, ph, amp) => { me = m.c; hold = m.hold; who(x, y, z, yaw, ph, amp, m.room); N.seen.push(m.c, x, y, z); });
+  } catch (e) { mishap(e); nap(c); }
+  steer(dt, (m, x, y, z, yaw, ph, amp) => { try { me = m.c; hold = m.hold; who(x, y, z, yaw, ph, amp, m.room); N.seen.push(m.c, x, y, z); } catch (e) { mishap(e); } });
 }
 const placeOn = pl => pl.b ? pl.roof ? Math.hypot(pl.b.x - camera.position.x, pl.b.z - camera.position.z) < 110 : pl.ch && pl.ch.mesh.visible : pl.h ? pl.h.mesh.visible : true;
 /** How somebody holds themselves while they are at a place. */

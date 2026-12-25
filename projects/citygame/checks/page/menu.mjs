@@ -98,6 +98,7 @@ ok('bench stops',await p.evaluate(()=>!bench&&!paused&&document.querySelector('#
 o=await p.evaluate(()=>{window.was9=[talkStep,game.drawn,game.time,TROUBLE.errors.size];talkStep=()=>{throw new Error('broken on purpose')};return was9[3]});
 ok('nothing has failed so far',o===0,await p.evaluate(()=>[...TROUBLE.errors.values()].map(q=>q.step+': '+q.stack)));
 await W(600);
+await p.waitForFunction(()=>game.drawn-was9[1]>1,null,{timeout:20000}).catch(()=>{});
 o=await p.evaluate(()=>[game.drawn-was9[1],game.time-was9[2],!document.querySelector('#oops').hidden]);
 ok('goes on drawing when a step fails, and says so',o[0]>1&&o[1]>0&&o[2],o);
 await p.evaluate(()=>pause());
@@ -108,4 +109,14 @@ ok('the report names the step and is on the clipboard',/- talking, \d+ times/.te
 ok('the report leaves the game paused',o.paused&&o.oops);
 ok('all lines of the report could be filled in',!/failed: /.test(o.t),o.t.split('\n').filter(l=>/failed: /.test(l)));
 await p.evaluate(()=>{talkStep=was9[0]});
+// a graphics card that falls behind gets no further pictures until it has caught up, while the game goes on; one that never answers gets them anyway
+await p.evaluate(()=>{if(paused)resume(false);const g=renderer.getContext();window.sync9=g.getSyncParameter.bind(g);g.getSyncParameter=()=>g.UNSIGNALED;window.pace9=[TROUBLE.drawn,game.time,PACE.left]});
+await W(3000);
+o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],game.time-pace9[1],PACE.left-pace9[2],paceText(performance.now())]);
+ok('no more pictures for a card that is behind, and the game goes on',o[0]<=6&&o[1]>0&&o[2]>0,o);
+await p.waitForFunction(()=>PACE.given>0,null,{timeout:30000});
+await p.evaluate(()=>{renderer.getContext().getSyncParameter=sync9;pace9=[TROUBLE.drawn]});
+await W(3000);
+o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],PACE.given]);
+ok('it draws again',o[0]>0&&o[1]===1,o);
 };
