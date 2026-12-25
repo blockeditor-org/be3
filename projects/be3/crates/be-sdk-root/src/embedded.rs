@@ -420,6 +420,10 @@ struct State {
     under_mouse: Option<ScreenId>,
     /// Why the app stopped, once it did: it is asked for nothing again.
     failure: Option<String>,
+    /// Whether a person ended it (`Embedded::end`).
+    ended: bool,
+    /// The editors that may be what it stopped on (`Embedded::may_have_stopped`).
+    suspects: Vec<EditorInstanceId>,
     /// The frames waiting for the app to say hello or present.
     waiting: Vec<Waker>,
     /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
@@ -625,6 +629,8 @@ impl Embedded {
             pointer: Pos2::ZERO,
             under_mouse: None,
             failure: None,
+            ended: false,
+            suspects: Vec::new(),
             pasting: 0,
             waiting: Vec::new(),
             retold: false,
@@ -1452,8 +1458,24 @@ impl Embedded {
         self.name().unwrap_or_else(|| self.app())
     }
 
-    /// Stops the app, for `why`, as be-host's Running Apps panel kills or crashes one of its
-    /// own: it is let go of at once, and stopped for `why` from then on (`failure`).
+    /// Whether the app may have stopped on its editor `editor` (`suspects`).
+    pub(crate) fn may_have_stopped(&self, editor: EditorInstanceId) -> bool {
+        self.state.borrow().suspects.contains(&editor)
+    }
+
+    /// Whether a person ended the app: what it showed stays closed until they open it again.
+    pub fn ended(&self) -> bool {
+        self.state.borrow().ended
+    }
+
+    /// Ends the app, as a person asked in Running Apps.
+    pub fn end(&self) {
+        self.state.borrow_mut().ended = true;
+        self.stop("It was ended from Running Apps.".to_owned());
+    }
+
+    /// Stops the app, for `why`, as Running Apps crashes one: it is let go of at once, and stopped
+    /// for `why` from then on (`failure`).
     pub fn stop(&self, why: String) {
         stop(&self.state, why);
     }
@@ -3567,6 +3589,15 @@ impl State {
     fn fail(&mut self, failure: String) {
         if self.failure.is_none() {
             apps_changed();
+            if !self.ended {
+                eprintln!("be-root: {} stopped: {failure}", self.app);
+            }
+            let opening = |editor: EditorInstanceId| {
+                let mut screens = self.asked.iter().filter(|asked| asked.instance == editor);
+                let yet = !self.editors.contains_key(&editor);
+                screens.any(|asked| yet || self.loading.contains(&asked.screen))
+            };
+            self.suspects = suspects(self.kinds.keys().copied(), opening);
         }
         self.failure.get_or_insert(failure);
         self.run.take_opening();
@@ -3739,6 +3770,20 @@ fn tell_types() {
     });
     for state in apps {
         state.borrow_mut().tell_types();
+    }
+}
+
+/// Which of the `open` editors of an app that stopped it may have stopped on: those `opening`,
+/// asked for a view and yet to show what they hold, else any, as the app draws all it shows in one
+/// frame and what trapped there names no editor.
+fn suspects(
+    open: impl Iterator<Item = EditorInstanceId>,
+    opening: impl Fn(EditorInstanceId) -> bool,
+) -> Vec<EditorInstanceId> {
+    let (yet, shown): (Vec<_>, Vec<_>) = open.partition(|editor| opening(*editor));
+    match yet.is_empty() {
+        true => shown,
+        false => yet,
     }
 }
 

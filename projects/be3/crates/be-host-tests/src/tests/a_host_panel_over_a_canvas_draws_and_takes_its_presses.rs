@@ -16,8 +16,8 @@ fn a_host_panel_over_a_canvas_draws_and_takes_its_presses() {
     // Without the lines under each app, which number the instances and surfaces.
     host.crop("88,88,556,108");
     host.snapshot("a_host_panel_over_a_canvas_draws_and_takes_its_presses");
-    host.click("#debug.apps.crash.be3.file-tree");
-    host.wait("It was crashed from be-host's Running Apps panel.");
+    host.click("#debug.apps.kill.be3.file-tree");
+    host.wait("Files was ended");
     // Its close button is the workspace's, over the canvas's body.
     host.click("#dock.panel.Apps.close");
     host.gone("#dock.panel.Apps.close");

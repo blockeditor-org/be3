@@ -26,6 +26,7 @@ fn a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again() {
     }
     host.wait(CLOSED);
     host.gone(CRASH);
+    assert!(!host.tree().contains("Alert "), "and no toast says it too");
     host.click("#dock.panel.Apps.close");
     host.run(&["settle"]);
     host.crop("#workspace.block");

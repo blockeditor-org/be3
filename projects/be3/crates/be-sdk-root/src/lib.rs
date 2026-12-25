@@ -87,7 +87,7 @@ pub use children::{
     child_screen, closes_answered, closing_app, display_screen, embed_pooled, frame_rounds,
     framing_screen, input_taken, let_go_of_apps, main_screen, preview_screen, preview_screen_of,
     release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
-    stop_idle_apps, waits_for_apps, warm_app,
+    stop_idle_apps, stops::take_unsaid, waits_for_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
@@ -120,41 +120,11 @@ pub struct OwnTree {
     pub updates: Vec<be_sdk_api::accesskit::TreeUpdate>,
 }
 
-/// An app that stopped once it started, as a root says so (`Embedding::take_stopped`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct StoppedApp {
-    /// Its handle (`Embedded::instance`).
-    pub instance: u64,
-    /// Its name in words, else its id.
-    pub name: String,
-    /// Why it stopped.
-    pub why: String,
-    /// Whether an editor of it the root closed had yet to answer that, so its last changes may be
-    /// lost.
-    pub lost_a_close: bool,
-}
-
-impl StoppedApp {
-    /// `app`, if it stopped once it started.
-    pub fn of(app: &Embedded) -> Option<Self> {
-        let why = app.failure().filter(|_| app.started())?;
-        Some(Self {
-            instance: app.instance(),
-            name: app.in_words(),
-            why,
-            lost_a_close: app.closes_any(),
-        })
-    }
-}
-
 /// The apps a root embeds and the routing of its windows' input to them.
 pub struct Embedding {
     apps: Vec<Embedded>,
-    /// Apps it let go of that had stopped (`remove`), for the root to say so once
-    /// (`take_stopped`), though it no longer runs them.
-    stopped: Vec<StoppedApp>,
-    /// The names of the apps that did not finish closing an editor in time, for the root to say so
-    /// once (`take_given_up`).
+    /// The names of the apps that did not finish closing an editor, for the root to say so once
+    /// (`take_given_up`).
     given_up: Vec<String>,
     /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
     cameras: camera::Cameras,
@@ -422,7 +392,6 @@ impl Embedding {
     pub fn new(compositor: LayerId) -> Self {
         Self {
             apps: Vec::new(),
-            stopped: Vec::new(),
             given_up: Vec::new(),
             cameras: camera::Cameras::default(),
             handoff: handoff::Handoff::default(),
@@ -592,13 +561,13 @@ impl Embedding {
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
         let before = self.apps.len();
-        let stopped = &mut self.stopped;
+        let given_up = &mut self.given_up;
         self.apps.retain(|app| {
             let kept = app.instance() != instance;
             if !kept {
                 app.let_go();
-                if let Some(app) = StoppedApp::of(app) {
-                    stopped.push(app);
+                if app.failure().is_some() && !app.ended() && app.closes_any() {
+                    given_up.push(app.in_words());
                 }
             }
             kept
@@ -608,21 +577,14 @@ impl Embedding {
         }
     }
 
-    /// The apps it let go of since this was last asked that had stopped: one that stopped on
-    /// its own is let go of as the children showing it close, perhaps before the root heard
-    /// it stop, which it still says.
-    pub fn take_stopped(&mut self) -> Vec<StoppedApp> {
-        std::mem::take(&mut self.stopped)
-    }
-
     /// The root gave up on `app` finishing closing an editor (`Embedded::give_up_closes`).
     fn gave_up_on(&mut self, app: &Embedded) {
         self.given_up.push(app.in_words());
         embedded::apps_changed();
     }
 
-    /// The names of the apps that did not finish closing an editor in time since this was last
-    /// asked, whose last changes may be lost.
+    /// The names of the apps that did not finish closing an editor, in time or before they
+    /// stopped, since this was last asked: their last changes may be lost.
     pub fn take_given_up(&mut self) -> Vec<String> {
         std::mem::take(&mut self.given_up)
     }

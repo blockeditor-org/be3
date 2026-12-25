@@ -402,9 +402,8 @@ impl Root {
 
     /// Once what its Running Apps panels list changed (`apps_changed`, which be-sdk-root's
     /// `when_apps_change` sets as an app starts or stops, or the screens one shows change): says
-    /// in a toast that an app the session's editor's children run stopped, unless it was killed,
-    /// as the session's own app says (`settle_session`), and shows every Running Apps panel what
-    /// it lists now.
+    /// what of that no place does (`tell_stopped`), and shows every Running Apps panel what it lists
+    /// now.
     pub(super) fn settle_apps(&self) {
         if !self.apps_changed.take() {
             return;
@@ -420,50 +419,19 @@ impl Root {
         }
     }
 
-    /// Says in a toast that an app the session's editor's children run stopped, unless it was
-    /// killed, and that its last changes may be lost if an editor had yet to finish closing.
+    /// Says in a toast what the person sees nowhere else of the apps the session runs: that one's
+    /// last changes may be lost, as it had yet to finish closing an editor, and what is opened no
+    /// more (`be_sdk_root::take_unsaid`).
     fn tell_stopped(&self) {
-        let session_app = self.session_app();
-        // Those it let go of once they stopped too, which the children showing them may have
-        // closed before this heard them stop.
-        let mut stopped: Vec<be_sdk_root::StoppedApp> = self
-            .embedding
-            .borrow()
-            .apps()
-            .iter()
-            .filter_map(be_sdk_root::StoppedApp::of)
-            .collect();
-        stopped.extend(self.embedding.borrow_mut().take_stopped());
         for name in self.embedding.borrow_mut().take_given_up() {
             self.toast_failure(
                 &format!("{name} did not finish closing"),
                 "Its last changes may be lost.",
             );
         }
-        self.stops_told
-            .borrow_mut()
-            .retain(|told| stopped.iter().any(|app| app.instance == *told));
-        for app in &stopped {
-            let instance = app.instance;
-            if Some(instance) == session_app || self.stops_told.borrow().contains(&instance) {
-                continue;
-            }
-            self.stops_told.borrow_mut().push(instance);
-            let killed = {
-                let mut killed = self.killed.borrow_mut();
-                let was = killed.contains(&instance);
-                killed.retain(|killed| *killed != instance);
-                was
-            };
-            if !killed {
-                match app.lost_a_close {
-                    true => self.toast_failure(
-                        &format!("{} stopped, so its last changes may be lost", app.name),
-                        &app.why,
-                    ),
-                    false => self.toast_stopped(&app.name, &app.why),
-                }
-            }
+        for why in be_sdk_root::take_unsaid() {
+            let (what, why) = why.split_once(": ").unwrap_or((&why, ""));
+            self.toast_failure(what, why);
         }
     }
 

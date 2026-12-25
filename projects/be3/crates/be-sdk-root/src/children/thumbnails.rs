@@ -344,7 +344,7 @@ async fn live(
     wake: &std::rc::Rc<dyn Fn()>,
 ) {
     let opened = open_with(app, shown, true, with).await;
-    super::opened_editor(editor, opened, wake);
+    super::opened_editor(editor, opened, true, wake);
 }
 
 /// Opens `child`'s editor to draw its preview live beside its block, in place of a picture kept,
@@ -414,7 +414,7 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
             {
                 kept_as(&editor, None);
             }
-            super::opened_editor(&weak, opened, &wake);
+            super::opened_editor(&weak, opened, true, &wake);
         });
     }
 }

@@ -10,13 +10,18 @@ const BROKEN: [(&str, &str); 4] = [
 ];
 
 /// Presses `key` on the triangle, which describes its screen in an update that is not a tree,
-/// and waits for the host to stop it for it: a toast says why, and the triangle opens again.
+/// which stops it, until it is opened no more: its place says why.
 fn break_triangle(host: &mut HostTest, key: &str, why: &str) {
     let why = format!("it described its screen in an accessibility tree that is not one: {why}");
-    host.key(key);
-    host.wait(&format!("Alert \"Triangle stopped: {why}\""));
-    host.wait("Image \"Triangle\"");
-    host.run(&["settle"]);
+    for _ in 0..3 {
+        host.click("Image \"Triangle\"");
+        host.key(key);
+        host.run(&["settle"]);
+    }
+    host.wait(&format!(
+        "Label value=\"Triangle stopped 3 times showing this: {why}\""
+    ));
+    assert!(!host.tree().contains("Alert "), "and no toast says it too");
 }
 
 #[test]
@@ -24,7 +29,7 @@ fn stops_an_app_that_describes_a_tree_that_is_not_one() {
     // An app's update to its accessibility tree that AccessKit would reject (a child listed
     // twice, a text run without its text, a cycle, a focus outside the tree) stops that app, as a
     // panic would, rather than the host: the root refuses it where it grafts the app's tree
-    // (be-sdk-app-host's `Graft::update`), its toast names the problem, and the files' app beside
+    // (be-sdk-app-host's `Graft::update`), its place names the problem, and the files' app beside
     // it goes on describing itself, each triangle made after another stopped listed in it.
     let mut host = HostTest::start(Options::default());
     for (index, (key, why)) in BROKEN.iter().enumerate() {

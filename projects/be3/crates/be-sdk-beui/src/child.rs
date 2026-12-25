@@ -10,7 +10,7 @@ use be_sdk_api::{ChildLayer, ChildMode, ChildPreview, DialogFrame, TopBar, shell
 use be_sdk_beui_dock::{MenuMirror, RunAction, keyboard_asks};
 use uuid::Uuid;
 
-use crate::{ChildState, ChildTarget, Editor, SubregionContent, watch_block_label};
+use crate::{ChildState, ChildTarget, Editor, FailedChild, SubregionContent, watch_block_label};
 use beui::native::draw_gpu;
 use beui::{Align, Align2};
 
@@ -298,6 +298,11 @@ fn SubregionView(
         untrack(|| editor.hold_frame_child_menu(key, taken));
     });
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
+    // `content` says so of its child itself.
+    let unsaid = content.is_none();
+    let closed = create_memo(move || {
+        unsaid && mode.get() != ChildMode::Preview && state.with(|state| state.reopens)
+    });
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
         <PreviewPicture
@@ -308,6 +313,8 @@ fn SubregionView(
             turn={turn}
             fade={fade}
             labelled={labelled}
+            closed
+            state
         />
     };
     let inner = match content.map(|content| content.call(handle)) {
@@ -372,6 +379,8 @@ fn PreviewPicture(
     turn: Memo<f32>,
     fade: Memo<f32>,
     labelled: Prop<bool>,
+    closed: Memo<bool>,
+    state: ReadSignal<ChildState>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
@@ -389,6 +398,11 @@ fn PreviewPicture(
             <Drawing draw={move || draw_gpu(drawing.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <PreviewLabel editor={editor} target={target} />
+            </Show>
+            <Show value={closed}>
+                <Frame fill=ColorRole::Surface>
+                    <FailedChild editor state />
+                </Frame>
             </Show>
         </Layers>
     }
