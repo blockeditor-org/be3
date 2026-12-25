@@ -23,7 +23,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #fade{position:fixed;inset:0;background:#06070b;opacity:0;pointer-events:none;transition:opacity .35s}
 #pads,.touch #keys{display:none}#thumbs{display:none;margin:18px 0 0;font-size:15px;max-width:40ch}.touch #thumbs{display:block}
 .touch.on #pads{display:block}#pads button{position:fixed;right:18px;width:62px;height:62px;border-radius:50%;background:#0d5456cc;font-size:15px}
-#pj{bottom:34px}#pm{bottom:110px}#pq{bottom:186px}#pads #pp{bottom:auto;top:52px;width:auto;height:44px;padding:0 16px;border-radius:3px}
+#pj{bottom:34px}#pm{bottom:110px}#pq{bottom:186px}#pg{bottom:262px}#pads #pp{bottom:auto;top:52px;width:auto;height:44px;padding:0 16px;border-radius:3px}
 #hud{position:fixed;left:14px;max-width:min(300px,calc(100vw - 28px));bottom:12px;margin:0;list-style:none;font-size:13px;line-height:1.5;color:#fff;text-shadow:0 0 3px #000c,0 1px 2px #000c;pointer-events:none;background:#06070b80;padding:6px 10px;border-radius:3px}#hud[hidden]{display:none}
 #fps{position:fixed;right:14px;top:12px;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;padding:2px 8px;border-radius:3px;background:#06070b80;pointer-events:none}#fps:empty{display:none}
 #bench{position:fixed;left:50%;top:12px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:10px;background:#06070be6;padding:14px 18px;border-radius:3px;z-index:3}#bench[hidden]{display:none}#bench p{margin:0}#bench pre{margin:0;overflow:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:text}#bench div{display:flex;gap:10px}#bench button{background:var(--teal);font-weight:600;font-size:15px;padding:8px 18px;min-height:40px;border-radius:3px}#bcopy{background:var(--coral)!important}#bcopy[hidden]{display:none}
@@ -37,12 +37,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style></head><body>
 <canvas id="v" tabindex="0" aria-label="First-person view of the city"></canvas>
 <div id="sr" role="status"></div>
-<ul id="hud" hidden aria-label="Controls"><li class="press"><b id="klb">Click or E</b> <span id="kl">press the floor you want</span></li><li class="kb"><b>WASD</b> walk</li><li class="kb"><b>Shift</b> run</li><li class="kb"><b>Space</b> jump, hold to fly<i><u id="fuel"></u></i></li><li class="kb"><b id="kb">Back into a seat</b> <span id="ks">sit</span></li><li class="kb" id="kf" hidden><b>F</b> eat</li><li class="kb"><b>Q</b> <span id="kq">parcel</span></li><li class="kb"><b>M</b> <span id="km">map</span></li><li class="kb mp"><b>← →</b> turn pages</li><li class="kb mp"><b>↑</b> overview <b>↓</b> where you are</li><li class="kb mp"><b>1–9</b> pin a tower</li><li class="kb"><b>E</b> talk to somebody</li><li class="kb"><b>T</b> hold to speed up time</li><li class="kb"><b>I</b> <span id="ki">identify an object</span></li><li class="kb"><b>Esc</b> pause, settings</li><li class="th">Left thumb walks, right thumb looks. Walk backwards into a seat to sit.</li></ul>
+<ul id="hud" hidden aria-label="Controls"><li class="press"><b id="klb">Click or E</b> <span id="kl">press the floor you want</span></li><li class="kb"><b>WASD</b> walk</li><li class="kb"><b>Shift</b> run</li><li class="kb"><b>Space</b> jump, hold to fly<i><u id="fuel"></u></i></li><li class="kb"><b id="kb">Back into a seat</b> <span id="ks">sit</span></li><li class="kb" id="kf" hidden><b>F</b> eat</li><li class="kb"><b>Q</b> <span id="kq">parcel</span></li><li class="kb"><b>M</b> <span id="km">map</span></li><li class="kb mp"><b>← →</b> turn pages</li><li class="kb mp"><b>↑</b> overview <b>↓</b> where you are</li><li class="kb mp"><b>1–9</b> pin a tower <b>H</b> <span id="kh">pin home</span></li><li class="kb"><b>R</b> <span id="kr">show the way</span></li><li class="kb"><b>E</b> talk to somebody</li><li class="kb"><b>T</b> hold to speed up time</li><li class="kb"><b>I</b> <span id="ki">identify an object</span></li><li class="kb"><b>Esc</b> pause, settings</li><li class="th">Left thumb walks, right thumb looks. Walk backwards into a seat to sit.</li></ul>
 <div id="fps" aria-hidden="true"></div>
 <div id="grab" hidden>Click to look around</div>
 <div id="dot"></div><div id="insp" role="status"><p id="iname"></p><p id="iwhere"></p><p id="inote"></p><pre id="itext" hidden tabindex="0"></pre></div>
 <div id="bench" hidden role="dialog" aria-label="Performance test"><p></p><pre hidden tabindex="0"></pre><div><button id="bcopy" hidden>Copy report</button><button id="bstop">Close</button></div></div>
-<div id="pads"><button id="pp">Menu</button><button id="pq">Parcel</button><button id="pm">Map</button><button id="pj">Jump</button><div id="stick"><i></i></div></div>
+<div id="pads"><button id="pp">Menu</button><button id="pg">Guide</button><button id="pq">Parcel</button><button id="pm">Map</button><button id="pj">Jump</button><div id="stick"><i></i></div></div>
 <div id="title"><div><h1>Lantern<br>and Mast</h1><p>Three platforms in high orbit and one train line. The one in the middle is a single building. Everybody who lives here has a bed, a job and somewhere to be. What they eat grows here, and every scrap goes back to the plants. Every tower is open. Wander, or carry the post.</p></div>
 <div><button id="go" disabled>Building the city</button> <button id="sopen" class="set" hidden>Settings</button><div id="bar"><i></i></div>
 <ul id="keys"><li><b>WASD</b> walk</li><li><b>Mouse</b> look</li><li><b>Shift</b> run</li><li><b>Space</b> jump, hold for jump pack</li><li><b>Click or E</b> press a button, open a locked door, take and give things, talk to people</li><li><b>F</b> eat what you hold</li><li><b>Back into a seat</b> to sit</li><li><b>Q</b> parcel</li><li><b>M</b> map</li><li><b>T</b> hold to speed up time</li><li><b>I</b> identify an object</li><li><b>Esc</b> pause, settings</li></ul><p id="thumbs">Left thumb walks, right thumb looks. Tap a lift button to press it, or a person to talk. Walk backwards into a seat to sit.</p></div></div>
@@ -116,6 +116,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="player/player.js"></script>
 <script src="player/bodies.js"></script>
 <script src="player/live.js"></script>
+<script src="player/route.js"></script>
 <script src="player/spacewalk.js"></script>
 <script src="player/carry.js"></script>
 <script src="player/fixtures.js"></script>
@@ -125,6 +126,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="page/maps.js"></script>
 <script src="page/levels.js"></script>
 <script src="page/floors.js"></script>
+<script src="page/guide.js"></script>
 <script src="page/under-page.js"></script>
 <script src="page/light.js"></script>
 <script src="page/yonder.js"></script>
