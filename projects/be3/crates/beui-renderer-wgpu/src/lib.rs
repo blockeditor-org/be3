@@ -65,7 +65,10 @@ fn or_unknown(value: &str) -> String {
     }
 }
 
+/// How wide an atlas is, and how tall it grows before it is full.
 const ATLAS_SIZE: u32 = 2048;
+/// How tall an atlas starts: 2 MB, where a full one is 16.
+const ATLAS_START: u32 = 256;
 const GLYPH_PADDING: u32 = 1;
 
 /// The formats a texture beui draws on must also be viewed as: Vello writes sRGB-encoded values
@@ -118,6 +121,7 @@ impl Views {
 /// Glyphs uploaded as Vello samples them: premultiplied RGBA8, a coverage glyph white with its
 /// coverage in every channel.
 pub(crate) struct Atlas {
+    label: &'static str,
     texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
     entries: HashMap<GlyphId, [u32; 4]>,
@@ -128,23 +132,11 @@ pub(crate) struct Atlas {
 }
 
 impl Atlas {
-    pub(crate) fn new(device: &wgpu::Device, label: &str) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: ATLAS_SIZE,
-                height: ATLAS_SIZE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+    pub(crate) fn new(device: &wgpu::Device, label: &'static str) -> Self {
+        let texture = Self::texture(device, label, ATLAS_START);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
+            label,
             texture,
             view,
             entries: HashMap::default(),
@@ -155,9 +147,47 @@ impl Atlas {
         }
     }
 
+    fn texture(device: &wgpu::Device, label: &str, height: u32) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    /// Makes it tall enough for `bottom` rows, twice as tall at a time. Its glyphs stay where they
+    /// lie, copied, and a renderer prepared before draws with the texture it was prepared against.
+    fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bottom: u32) {
+        let held = self.texture.size();
+        let height = bottom.next_power_of_two().min(ATLAS_SIZE);
+        let texture = Self::texture(device, self.label, height);
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_texture_to_texture(
+            self.texture.as_image_copy(),
+            texture.as_image_copy(),
+            held,
+        );
+        queue.submit([encoder.finish()]);
+        self.view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.texture = texture;
+    }
+
     /// Where the glyph lies, in texels (left, top, width, height), uploading it if it is new.
     pub(crate) fn insert(
         &mut self,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
         id: GlyphId,
         image: &GlyphImage,
@@ -186,6 +216,9 @@ impl Atlas {
         if self.row_y + height > ATLAS_SIZE {
             self.full = true;
             return None;
+        }
+        if self.row_y + height > self.texture.height() {
+            self.grow(device, queue, self.row_y + height);
         }
 
         let x = self.cursor_x;

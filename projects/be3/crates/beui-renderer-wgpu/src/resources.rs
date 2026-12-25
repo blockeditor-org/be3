@@ -165,12 +165,12 @@ impl Shared {
         image: &GlyphImage,
     ) -> Option<[u32; 4]> {
         if !image.color {
-            return self.atlas.insert(queue, id, image);
+            return self.atlas.insert(&self.device, queue, id, image);
         }
         let device = &self.device;
         self.colors
             .get_or_insert_with(|| Atlas::new(device, "beui colour glyph atlas"))
-            .insert(queue, id, image)
+            .insert(device, queue, id, image)
     }
 
     pub(crate) fn upload(&mut self, queue: &wgpu::Queue, image: &Image) {
