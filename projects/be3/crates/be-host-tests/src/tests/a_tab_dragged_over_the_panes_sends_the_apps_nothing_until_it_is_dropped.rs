@@ -87,6 +87,13 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
 fn steps(host: &mut HostTest) -> u64 {
     let frames = host.run(&["frames"]);
     let apps = frames.lines().filter_map(|line| line.strip_prefix("be3."));
-    let count = |app: &str| app.split_once(": ")?.1.split(' ').next()?.parse::<u64>().ok();
+    let count = |app: &str| {
+        app.split_once(": ")?
+            .1
+            .split(' ')
+            .next()?
+            .parse::<u64>()
+            .ok()
+    };
     apps.filter_map(count).sum()
 }

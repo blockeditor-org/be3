@@ -1886,7 +1886,11 @@ impl Children {
                 if let ChildContent::DockTab(path) = &placement.content {
                     // A body the docks do not show is not one of the placer's children yet, as
                     // under be-host: it hears nothing of it.
-                    if let Some((_, tab)) = settling.docks.resolve(placements.instance, placements.view, path) {
+                    if let Some((_, tab)) =
+                        settling
+                            .docks
+                            .resolve(placements.instance, placements.view, path)
+                    {
                         self.bodies.push(TabAsk {
                             editor: placements.instance,
                             view: placements.view,
