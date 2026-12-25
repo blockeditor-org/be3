@@ -11,7 +11,7 @@ use be_lib_window_system::window::WindowSize;
 use crate::Simulation;
 
 /// The display it paces frames to, as a 60 Hz screen would.
-const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
+pub(crate) const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
 
 /// A platform with no screen: one window of `window`'s size and scale, drawn offscreen
 /// (`Surface::Offscreen`), that grows to `screen` in fullscreen. With `displays`, which it hands
@@ -72,10 +72,13 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     app.resumed(&mut window)?;
     loop {
         let started = Instant::now();
+        let mut animating = false;
         let next = match app.frame(&mut window, SafeArea::default()) {
             Some(frame) => {
                 let presenting = app.present();
-                match frame.next(presenting) {
+                let next = frame.next(presenting);
+                animating = !frame.unpaced && next.is_some_and(|wait| wait <= FRAME_INTERVAL);
+                match next {
                     Some(Duration::ZERO) if frame.unpaced => Some(started),
                     Some(Duration::ZERO) => Some(started + FRAME_INTERVAL),
                     Some(wait) => started.checked_add(wait),
@@ -91,6 +94,11 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             true => Some(started),
             false => next,
         };
+        // An animation's next frame is the display's next: a wake before it, as an app answering
+        // the last makes, is for that one too.
+        if animating && let Some(at) = next {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+        }
         let woken = match next {
             Some(at) => match receiver.recv_timeout(at.saturating_duration_since(Instant::now())) {
                 Ok(()) | Err(RecvTimeoutError::Timeout) => true,
