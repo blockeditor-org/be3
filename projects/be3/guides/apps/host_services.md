@@ -278,7 +278,9 @@ for one to be dragged in. The SDK places a picker child
 (`projects/be3/crates/be-sdk-beui/src/popover.rs`, `ChildPopover`); the host runs it in the
 editor that accepts `pick` (`be-app-workspace/src/picker.rs`). After a touch
 or on a phone the view sits on the bottom edge and the picker draws itself as
-a sheet. The view takes the keyboard as it opens, so typing reaches the
+a sheet. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
+shuts out what it covers, until the picker reports a size, which it does as its own sheet shows; the
+picker is told how high it stands (`ChildPlacement::stands`) and goes on from there. The view takes the keyboard as it opens, so typing reaches the
 picker at once. `picked` gets the block, or nothing when cancelled; a pick
 that failed is reported to the host (Reporting a failure) and `picked` hears
 nothing of it either. A new pick replaces the one before.

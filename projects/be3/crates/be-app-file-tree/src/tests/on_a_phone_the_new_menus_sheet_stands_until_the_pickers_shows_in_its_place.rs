@@ -44,6 +44,8 @@ fn on_a_phone_the_new_menus_sheet_stands_until_the_pickers_shows_in_its_place() 
     fixture.test.report_child(picker, |_| {});
     fixture.settle();
     assert_eq!(handle(&fixture), Some(sheet), "nor before its own shows");
+    // Nor does a tap on what the sheet covers land there, which would open the menu again.
+    tap(&mut fixture, "file-tree.new");
 
     fixture.test.report_child(picker, |status| {
         status.state.intrinsic = Some(be_sdk_beui::beui::vec2(390.0, 300.0));

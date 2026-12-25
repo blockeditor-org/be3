@@ -258,6 +258,9 @@ pub fn Sheet(
     /// Filled with its panel.
     #[prop(default = NodeRef::new())]
     panel: NodeRef,
+    /// Told that it stands, closed, for another document's sheet to take its place (`stand_sheet`).
+    #[prop(default = create_signal(false))]
+    stands: Signal<bool>,
     on_presence: Callback<f32>,
     on_gone: Callback<()>,
     on_close: Callback<()>,
@@ -352,6 +355,7 @@ pub fn Sheet(
     });
     let stand = Callback::new(move |()| {
         aim.set(None);
+        stands.set(true);
         if laid_out()
             && let Some(api) = api()
         {
@@ -362,6 +366,7 @@ pub fn Sheet(
         let turned_back = leaving.get_untracked() && laid_out();
         gone.set(false);
         leaving.set(false);
+        stands.set(false);
         kept.set(0.0);
         match take_offer() {
             // The offer is its own, made as it set out: it rises back from where it is.
@@ -778,7 +783,11 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
             gone.set(false);
         }
     });
+    let whole = NodeRef::new();
+    let stands = create_signal(false);
     if let Some(presence) = use_overlay_presence() {
+        // Standing for the sheet that takes its place, it still shuts out all that it covers.
+        presence.linger_while(create_memo(move || stands.get() && !gone.get()), whole);
         presence.linger_while(create_memo(move || !gone.get()), panel);
     }
     let scroll = ComponentRef::<ScrollApi>::new();
@@ -795,7 +804,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
             },
         ));
     let built = view! {
-        <List spacing=0.0>
+        <List @node_ref=&whole spacing=0.0>
             <ListItem grow=1.0 min={move || extent.get() * (1.0 - highest)}>
                 <Interactive
                     @test_id={"sheet.outside"}
@@ -816,6 +825,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
                     on_gone={move || gone.set(true)}
                     grip={room.grip}
                     panel
+                    stands
                     on_close={on_close}
                 >|sheet: ScrollHandle| {
                     face.call(sheet)
