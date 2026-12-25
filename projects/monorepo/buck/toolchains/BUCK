@@ -87,6 +87,11 @@ cxx_tools_info_toolchain(
                 "--sysroot=$(location root//projects/monorepo/buck/tools:android-ndk)/sysroot",
                 "-resource-dir=$(location root//projects/monorepo/buck/tools:android-ndk)/clang",
                 "-fuse-ld=lld",
+                # rustc links with -nodefaultlibs, and its own compiler_builtins has no
+                # __clear_cache, which V8 calls.
+                "$(location root//projects/monorepo/buck/tools:android-ndk)/clang/lib/linux/libclang_rt.builtins-aarch64-android.a",
+                # A symbol nothing has fails the link rather than the app's start.
+                "-Wl,-z,defs",
             ],
         ),
         (

@@ -202,7 +202,7 @@ program(
         label = label,
         library = ":be-host",
         manifest = "android/AndroidManifest.xml",
-        min_sdk = 24,
+        min_sdk = 28,
         package = "com.be3.host",
         resources = "android/res",
         signing = signing,

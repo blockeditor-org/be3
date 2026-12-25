@@ -65,7 +65,7 @@ for that machine.
 | `linux_arm64` | `third-party/sysroot:arm64` | lld |
 | `macos_arm64`, `macos_x86_64` | MacOSX15.5 SDK | `ld64.lld` |
 | `windows_arm64`, `windows_x86_64` | MSVC runtime and Windows SDK via xwin | `lld-link` |
-| `android_arm64` | NDK r29, API 24 | lld |
+| `android_arm64` | NDK r29, API 28 | lld |
 | `wasi` | the WASI sysroot | rust-lld (be-host on the web) |
 | `wasi_guest` | the WASI sysroot | projects/be3/crates/be-wasm-link (apps, root guests and their libraries); rust-lld (games, type modules, the remapper, be-wasm-root-testing: pure guests) |
 | `wasm32_bindgen` | nothing | rust-lld (the gpu shim, through wasm-bindgen) |

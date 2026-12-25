@@ -28,8 +28,8 @@ _PKG_CONFIG = {
 # cc-rs adds a --target without an API level unless it sees one in the flags,
 # and the NDK's headers then declare nothing newer than the oldest Android.
 _ANDROID_API = {
-    "CFLAGS_aarch64_linux_android": "--target=aarch64-linux-android26",
-    "CXXFLAGS_aarch64_linux_android": "--target=aarch64-linux-android26",
+    "CFLAGS_aarch64_linux_android": "--target=aarch64-linux-android28",
+    "CXXFLAGS_aarch64_linux_android": "--target=aarch64-linux-android28",
 }
 
 FIXUPS = {
