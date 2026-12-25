@@ -7,7 +7,7 @@ use be_sdk_api::{
 };
 
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;
-mod a_descendants_restore_waiting_for_a_group_the_child_stops_declaring_is_dropped_and_counted;
+mod a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed;
 mod a_docked_editor_builds_a_tab_body_only_where_the_host_shows_it_and_keeps_it;
 mod a_docked_editor_declares_its_dock_and_draws_no_tab_body_in_its_frame;
 mod a_docked_editor_follows_the_roots_focus_and_closes_what_it_closes;
@@ -19,7 +19,8 @@ mod a_docked_editors_popover_is_an_anchored_view_of_its_tab;
 mod a_focused_beui_child_gets_the_whole_frame_not_just_its_embedded_rect;
 mod a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view;
 mod a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows;
-mod a_restore_still_queued_when_the_root_lets_its_child_go_is_counted_taken;
+mod a_root_arranges_a_childs_bars_once_it_holds_them;
+mod a_root_changes_the_tree_of_the_dock_the_user_changed;
 mod a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab;
 mod a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks;
 mod a_root_focuses_the_joined_empty_pane_the_host_focuses;
@@ -28,7 +29,6 @@ mod a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog;
 mod a_root_hosts_a_childs_dock_again_after_the_child_withdraws_and_redeclares_it;
 mod a_root_places_bars_of_one_kind_together_and_others_apart;
 mod a_root_shows_the_joined_tab_whose_body_the_host_focuses;
-mod a_root_takes_a_descendants_restore_once_it_hosts_its_group_and_counts_it;
 mod a_tab_shown_again_on_a_display_of_its_own_scale_is_laid_out_at_it;
 mod a_visible_editor_shows_its_user_as_active;
 mod a_window_opened_in_a_docked_tab_body_opens_over_that_tab;
@@ -36,7 +36,6 @@ mod an_alert_in_a_view_that_opens_windows_dims_the_whole_view;
 mod an_editor_not_docked_draws_its_dock_itself_and_declares_nothing;
 mod an_open_beui_overlay_is_reported_over_the_child_it_covers;
 mod each_frame_of_a_session_moves_its_clock_on_by_one_step;
-mod nested_restores;
 mod the_frame_and_the_preview_of_one_block_both_load_its_content;
 
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
@@ -157,43 +156,10 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
 }
 
 fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_api::DockUpdate {
-    use be_sdk_api::{
-        DockHosted, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath, DockTree, DockUpdate,
-    };
-    let mut items = vec![DockItem {
-        depth: 0,
-        kind: DockItemKind::Pane(DockPane {
-            key: "tabs".to_owned(),
-            active: focused
-                .and_then(|focused| tabs.iter().position(|tab| *tab == focused))
-                .map(|index| index as u32),
-            vertical: false,
-            icons_only: false,
-            sidebar: 180.0,
-            keep: false,
-            area: None,
-            empty: None,
-            bare: false,
-            hide_empty_bar: false,
-        }),
-    }];
-    items.extend(tabs.iter().map(|tab| DockItem {
-        depth: 1,
-        kind: DockItemKind::Tab(DockTabPath::own(*tab)),
-    }));
+    use be_sdk_api::DockTabPath;
     let own = |tabs: &[u64]| tabs.iter().copied().map(DockTabPath::own).collect();
-    DockUpdate::Hosted(Some(DockHosted {
-        layout: DockLayout {
-            tree: DockTree {
-                items,
-                focus: focused.map(DockTabPath::own),
-            },
-            bars: Vec::new(),
-            outside: Vec::new(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-        },
+    be_sdk_api::DockUpdate::Hosted(Some(be_sdk_api::DockHosted {
+        arranged: be_sdk_api::DockArranged::default(),
         tabs: own(tabs),
         focused: focused.map(DockTabPath::own),
         shown: None,
@@ -201,12 +167,152 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
         fullscreen: None,
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
-        restored: 0,
         areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
         called: None,
     }))
+}
+
+/// An update that has the dock show tab 1, its stage, and `bar` at `placement`.
+fn hosted_stage(
+    bar: u64,
+    owner: Option<u64>,
+    placement: be_sdk_api::DockBarPlacement,
+) -> be_sdk_api::DockUpdate {
+    let mut hosted = hosted_tabs(&[1], &[1], Some(1));
+    if let be_sdk_api::DockUpdate::Hosted(Some(hosted)) = &mut hosted {
+        hosted.arranged.bars.push(be_sdk_api::DockPlacedBar {
+            bar: be_sdk_api::DockTabPath::own(bar),
+            owner: owner.map(be_sdk_api::DockTabPath::own),
+            placement,
+            hidden: false,
+            pane: None,
+            home: None,
+            display: None,
+        });
+    }
+    hosted
+}
+
+fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
+    be_sdk_api::DockTab {
+        tab: be_sdk_api::DockTabPath::own(tab),
+        node: own_node(&tab.to_string()),
+        within: None,
+        key: tab.to_string(),
+        title: title.to_owned(),
+        glyph: String::new(),
+        closable: false,
+        back_closes: true,
+        unread: 0,
+        group: None,
+        notice: None,
+        picture: None,
+        may_fullscreen: false,
+        may_hide: false,
+        view: Default::default(),
+    }
+}
+
+fn dock_of(tabs: Vec<be_sdk_api::DockTab>) -> be_sdk_api::DockDeclaration {
+    be_sdk_api::DockDeclaration {
+        focus: None,
+        root: None,
+        groups: Vec::new(),
+        tabs,
+        dialogs: Vec::new(),
+        bars: Vec::new(),
+    }
+}
+
+fn own_node(name: &str) -> be_sdk_api::DockNodeId {
+    be_sdk_api::DockNodeId::Own(name.to_owned())
+}
+
+fn dock_node(
+    id: &str,
+    parent: Option<&str>,
+    place: be_sdk_api::DockNodePlace,
+    kind: be_sdk_api::DockNodeKind,
+) -> be_sdk_api::DockTreeNode {
+    be_sdk_api::DockTreeNode {
+        id: own_node(id),
+        parent: parent.map(|id| be_sdk_api::DockParent {
+            up: 0,
+            id: own_node(id),
+        }),
+        place,
+        kind,
+    }
+}
+
+fn dock_stack() -> be_sdk_api::DockStack {
+    be_sdk_api::DockStack {
+        active: None,
+        vertical: false,
+        icons_only: false,
+        sidebar: 180.0,
+        keep: false,
+        area: None,
+        empty: None,
+        bare: false,
+        hide_empty_bar: false,
+    }
+}
+
+/// A layout tree of one pane, `stack`, that holds `tabs`.
+fn pane_tree(stack: be_sdk_api::DockStack, tabs: &[u64]) -> Vec<be_sdk_api::DockTreeNode> {
+    use be_sdk_api::{DockNodeKind, DockNodePlace, DockTabHold};
+    let pane = dock_node(
+        "pane",
+        None,
+        DockNodePlace::Body,
+        DockNodeKind::Stack(stack),
+    );
+    let tabs = tabs.iter().zip(0..).map(|(tab, at)| {
+        let kind = DockNodeKind::Tab(DockTabHold::Locked);
+        dock_node(&tab.to_string(), Some("pane"), DockNodePlace::At(at), kind)
+    });
+    std::iter::once(pane).chain(tabs).collect()
+}
+
+/// What the host says of the layout tree numbered `tree`, `nodes`, of a dock joined in `child`'s
+/// in place of the tab `tab` of the one `owner` leads to but its last step, or `child`'s own.
+fn joined_tree(
+    child: be_sdk_api::ChildId,
+    tree: u64,
+    owner: &[be_sdk_api::ChildId],
+    tab: u64,
+    nodes: Vec<be_sdk_api::DockTreeNode>,
+) -> [be_sdk_api::DockUpdate; 2] {
+    let edit = be_sdk_api::OwnedTree::default().change(nodes, Vec::new());
+    let edit = edit.expect("it is a tree").expect("it holds something");
+    [
+        be_sdk_api::DockUpdate::Joined(be_sdk_api::DockJoined {
+            child,
+            tree,
+            owner: owner.to_vec(),
+            tab,
+            block: DOCKED_CHILD.into_bytes(),
+        }),
+        be_sdk_api::DockUpdate::ChildEdit(be_sdk_api::DockJoinedEdit { child, tree, edit }),
+    ]
+}
+
+/// What the host says of `child`'s dock as it declares it, laid out as `nodes`.
+fn child_dock(
+    child: be_sdk_api::ChildId,
+    declaration: be_sdk_api::DockDeclaration,
+    nodes: Vec<be_sdk_api::DockTreeNode>,
+) -> Vec<be_sdk_api::DockUpdate> {
+    let declared = be_sdk_api::DockUpdate::Child(be_sdk_api::DockDeclaredChild {
+        child,
+        declaration: Some(declaration),
+    });
+    std::iter::once(declared)
+        .chain(joined_tree(child, 1, &[], 0, nodes))
+        .collect()
 }
 
 thread_local! {
@@ -440,19 +546,12 @@ const WIDE: &[(View, u64)] = &[(View::MAIN, 4)];
 /// A root whose tab 1 holds a child that joins `joined_dock` to the root's dock, with the focus
 /// then given to tab 2 in the other pane.
 fn joined_then_away() -> (EditorSession, beui::dock::DockingLayout<u64>) {
-    use be_sdk_api::{DockDeclaredChild, DockUpdate};
     DOCK_TABS.with(|tabs| tabs.borrow_mut().clear());
     let mut session = session::<TwoPaneRoot>(Uuid::new_v4());
     show_docked(&mut session, WIDE, false);
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
-    session
-        .host()
-        .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-            child,
-            declaration: Some(joined_dock()),
-            epoch: 1,
-        })]);
+    session.host().receive_dock_updates(joined_dock(child));
     show_docked(&mut session, WIDE, false);
     show_docked(&mut session, WIDE, false);
     dock_messages(&mut session);
@@ -483,63 +582,39 @@ fn joined_body(session: &EditorSession, tab: u64) -> be_sdk_api::ChildId {
 
 /// A joined dock as a session's: a files pane holding tab 5 beside an editors pane with no tabs,
 /// whose empty view is 9, both locked as the workspace's are.
-fn joined_dock() -> be_sdk_api::DockDeclaration {
+fn joined_dock(child: be_sdk_api::ChildId) -> Vec<be_sdk_api::DockUpdate> {
     use be_sdk_api::{
-        DockDeclaration, DockDirection, DockItem, DockItemKind, DockPane, DockSplit, DockSplitSize,
-        DockTab, DockTabPath, DockTree,
+        DockArea, DockDirection, DockLength, DockNodeKind, DockNodePlace, DockSide, DockStack,
+        DockTabHold,
     };
-    let pane = |key: &str, empty: Option<DockTabPath>| DockItem {
-        depth: 1,
-        kind: DockItemKind::Pane(DockPane {
-            key: key.to_owned(),
-            active: None,
-            vertical: false,
-            icons_only: false,
-            sidebar: 180.0,
+    let pane = |key: &str, empty: Option<u64>, second: bool| {
+        let stack = DockStack {
             keep: true,
-            area: Some(key.to_owned()),
+            area: Some(DockArea {
+                key: key.to_owned(),
+                locked: true,
+            }),
             empty,
-            bare: false,
-            hide_empty_bar: false,
-        }),
+            ..dock_stack()
+        };
+        let side = DockSide {
+            second,
+            length: DockLength::Share(0.5),
+        };
+        let place = DockNodePlace::Side(side);
+        dock_node(key, Some("main"), place, DockNodeKind::Stack(stack))
     };
-    DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Split(DockSplit {
-                        key: "main".to_owned(),
-                        direction: DockDirection::Horizontal,
-                        size: DockSplitSize::Fraction(0.5),
-                    }),
-                },
-                pane("files", None),
-                DockItem {
-                    depth: 2,
-                    kind: DockItemKind::Tab(DockTabPath::own(5)),
-                },
-                pane("editors", Some(DockTabPath::own(9))),
-            ],
-            focus: None,
-        },
-        root: None,
-        tabs: vec![DockTab {
-            tab: DockTabPath::own(5),
-            key: "5".to_owned(),
-            title: "Files".to_owned(),
-            glyph: String::new(),
-            closable: false,
-            back_closes: true,
-            unread: 0,
-            group: None,
-            notice: None,
-            picture: None,
-            may_fullscreen: false,
-            may_hide: false,
-            view: Default::default(),
-        }],
-        dialogs: Vec::new(),
-        bars: Vec::new(),
-    }
+    let split = DockNodeKind::Split(DockDirection::Horizontal);
+    let nodes = vec![
+        dock_node("main", None, DockNodePlace::Body, split),
+        pane("files", None, false),
+        dock_node(
+            "5",
+            Some("files"),
+            DockNodePlace::At(0),
+            DockNodeKind::Tab(DockTabHold::Locked),
+        ),
+        pane("editors", Some(9), true),
+    ];
+    child_dock(child, dock_of(vec![dock_tab(5, "Files")]), nodes)
 }

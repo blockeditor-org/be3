@@ -61,7 +61,6 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
             ROOT,
             DockUpdate::ChildRequest(DockChildRequest {
                 child: OUTER_CHILD,
-                owner: vec![INNER_CHILD],
                 request: moved(path(&[INNER_CHILD], 9)),
             })
         )]

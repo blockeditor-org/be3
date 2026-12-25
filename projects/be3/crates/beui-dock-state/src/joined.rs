@@ -394,9 +394,7 @@ impl DockState {
                 })
             })
             .collect();
-        let host = self
-            .group(group)
-            .and_then(|held| joined_host(&held.key));
+        let host = self.group(group).and_then(|held| joined_host(&held.key));
         out.bars = self
             .bars
             .iter()
@@ -516,9 +514,7 @@ impl DockState {
             }
         }
         self.put_outside(group, from, map);
-        let host = self
-            .group(group)
-            .and_then(|held| joined_host(&held.key));
+        let host = self.group(group).and_then(|held| joined_host(&held.key));
         for bar in &from.bars {
             let owner = match bar.owner {
                 Some(owner) => (map.tab)(owner),

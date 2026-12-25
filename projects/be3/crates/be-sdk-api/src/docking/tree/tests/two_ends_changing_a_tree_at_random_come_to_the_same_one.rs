@@ -4,7 +4,10 @@ struct Random(u64);
 
 impl Random {
     fn below(&mut self, end: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
         ((self.0 >> 33) as usize) % end
     }
 }
@@ -30,7 +33,7 @@ fn drag(ends: &mut Ends, random: &mut Random, made: &mut u64) {
         0 => {
             *made += 1;
             let id = DockNodeId::Made(*made);
-            put.push(node(id.clone(), None, window(*made as f32), stack()));
+            put.extend(floating(&id, *made as f32));
             id
         }
         _ => {
@@ -44,7 +47,13 @@ fn drag(ends: &mut Ends, random: &mut Random, made: &mut u64) {
         ..tab
     });
     ends.drag(put, Vec::new());
-    // A window left empty goes.
+    // A stack left empty goes, and then the window it was in.
+    for _ in 0..2 {
+        drop_empty(ends);
+    }
+}
+
+fn drop_empty(ends: &mut Ends) {
     let holds: HashSet<DockNodeId> = (ends.holder.nodes())
         .filter_map(|held| own_parent(held).cloned())
         .collect();

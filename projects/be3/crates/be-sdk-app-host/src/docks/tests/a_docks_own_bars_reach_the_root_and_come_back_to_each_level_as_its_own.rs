@@ -48,7 +48,7 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
     );
 
     let mut hosted = hosted_by_root();
-    hosted.layout.bars = vec![
+    hosted.arranged.bars = vec![
         DockPlacedBar {
             bar: path(&[], 7),
             owner: None,
@@ -76,7 +76,7 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
     ];
     host(&mut docks, DockHold::Hosted(hosted));
     assert_eq!(
-        self::hosted(&mut docks, "outer", OUTER).layout.bars,
+        self::hosted(&mut docks, "outer", OUTER).arranged.bars,
         [DockPlacedBar {
             bar: path(&[], 7),
             owner: None,
@@ -91,7 +91,7 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
         }]
     );
     assert_eq!(
-        self::hosted(&mut docks, "inner", INNER).layout.bars,
+        self::hosted(&mut docks, "inner", INNER).arranged.bars,
         [DockPlacedBar {
             bar: path(&[], 9),
             owner: None,
