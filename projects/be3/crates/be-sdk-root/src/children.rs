@@ -887,8 +887,8 @@ pub fn set_memory_pressure(pressed: bool) {
 }
 
 /// The app running the staged app `app`, for what is shown `apart` alone if that is given, spawned
-/// with `module` if none does, holding one more editor. One that stopped stays until the editors it held let go of it: an editor opened in
-/// it meanwhile fails too.
+/// with `module` if none does, holding one more editor. One that stopped stays until the editors it
+/// held let go of it: an editor opened in it meanwhile fails too.
 pub(crate) fn reserve_app(
     app: String,
     module: String,
@@ -2059,13 +2059,15 @@ impl Children {
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
             let failed = match &*editor.showing.borrow() {
                 Showing::Shown { hosted, .. } => {
-                    hosted.app.failure().map(|why| (hosted.name.clone(), why))
+                    let app = &hosted.app;
+                    let failure = app.failure();
+                    failure.map(|why| (app.instance(), hosted.name.clone(), why))
                 }
                 Showing::Opening | Showing::Label | Showing::Failed(_) => None,
             };
-            if let Some((name, why)) = failed {
+            if let Some((instance, name, why)) = failed {
                 close(&editor, settling.embedding, Some(&mut *settling.docks));
-                stops::stopped(thing(&child.shown), &name, &why, settling.now);
+                stops::stopped(thing(&child.shown), instance, &name, &why, settling.now);
                 // One only its dock's tabs place is placed itself again, its dock gone.
                 match child.placed {
                     true => spawn(child, placer_app, settling.spawning, settling.now),
@@ -2357,20 +2359,33 @@ impl Children {
         }
     }
 
-    /// Opens the child `child` of `placer` again, any number of levels deep, which apps stopped
-    /// on too often (`stops`): let go of here, it is placed anew in the next settle.
+    /// Opens what the child `child` of `placer` shows again, wherever it is placed: apps stopped
+    /// on it too often (`stops`). Let go of here, each is placed anew in the next settle.
     fn reopen_child(&mut self, placer: EditorInstanceId, child: ChildId) {
-        self.shown.retain(|shown| {
-            let asked = (shown.placer, shown.child) == (placer, child)
-                && stops::given_up(&thing(&shown.shown)).is_some();
-            if asked {
-                stops::try_again(&thing(&shown.shown));
-            }
-            !asked
-        });
+        let Some(asked) = self.thing_of(placer, child) else {
+            return;
+        };
+        if stops::given_up(&asked).is_some() {
+            stops::try_again(&asked);
+            self.place_anew(&asked);
+        }
+    }
+
+    /// What the child `child` of `placer` shows, any number of levels deep.
+    fn thing_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<stops::Thing> {
+        self.shown.iter().find_map(
+            |shown| match (shown.placer, shown.child) == (placer, child) {
+                true => Some(thing(&shown.shown)),
+                false => shown.editor.nested.borrow().thing_of(placer, child),
+            },
+        )
+    }
+
+    fn place_anew(&mut self, asked: &stops::Thing) {
+        self.shown
+            .retain(|shown| thing(&shown.shown) != *asked || shown.hosted().is_some());
         for shown in &self.shown {
-            let mut nested = shown.editor.nested.borrow_mut();
-            nested.reopen_child(placer, child);
+            shown.editor.nested.borrow_mut().place_anew(asked);
         }
     }
 
@@ -4617,7 +4632,8 @@ async fn open_with(
             let why = format!("{} could not start: {why}", editor.name);
             return Err(Unopened::Failed(why));
         };
-        if let Some(why) = stops::stopped(thing(&shown), &editor.name, &stopped, crate::now()) {
+        let (instance, now) = (app.instance(), crate::now());
+        if let Some(why) = stops::stopped(thing(&shown), instance, &editor.name, &stopped, now) {
             return Err(Unopened::Failed(why));
         }
     }
