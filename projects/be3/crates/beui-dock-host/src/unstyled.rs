@@ -3651,9 +3651,11 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
     );
     {
         let dropped = Rc::clone(&dropped);
+        let moves = dock.counts_moving();
         create_effect_on_change(
             move || drag_board().carries(&carried),
             move |held: &bool, _| {
+                moves(*held);
                 if *held {
                     return;
                 }

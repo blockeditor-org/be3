@@ -279,9 +279,9 @@ impl DockHostLayout {
         self.state.with(DockState::focused_tab)
     }
 
-    /// Whether what shows in it is on its way somewhere: the person carries a tab, a pane or a
-    /// floating window, whose place the state has once it is let go, or the panes have yet to
-    /// spring to where the layout puts them.
+    /// Whether what shows in it is on its way somewhere: the person carries a tab, a pane, a
+    /// splitter or a floating window, or the panes have yet to spring to where the layout puts
+    /// them.
     pub fn carries(&self) -> bool {
         self.dragged_window.with(Option::is_some) || self.moving.get() > 0
     }
