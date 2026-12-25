@@ -230,9 +230,10 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   without waiting for the server's organization list (`resume_organization` in
   projects/be3/crates/be-host/src/main.rs), falling back to the list if it is gone.
 - V8 compiles each module as it
-  loads (Liftoff, then TurboFan on hot code), with no code cache on disk; a library is compiled
-  once per process and shared by every app that links it. Tests run on Liftoff alone
-  (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
+  loads (Liftoff, a function as it is first called, then TurboFan on hot code). What TurboFan made
+  is kept on the device (`be_wasm_host::cache_code_in`) and spares the next start its compiles. A
+  library is compiled once per process and shared by every app that links it. Tests run on
+  Liftoff alone (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
 - be-host starts the root before it opens its window and steps it once (`RootShell::start_before_window`,
   `Root::prepare`, which the in-process test host takes too): the root's `begin` spawns the
