@@ -1961,6 +1961,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     dock.bring_forward_when_shown();
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
+    dock.put_down_when_gone();
     let area = NodeRef::new();
     tab_actions(dock, tab_keys, area);
     let held = create_memo(move || {

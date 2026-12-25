@@ -623,8 +623,9 @@ impl DockBarControl {
         ));
     }
 
-    /// Drops a bar a hosted control is carrying; a local control ignores it.
-    pub fn end_move(&self) {
+    /// Drops a bar a hosted control is carrying, or puts it back where it was if the drag was
+    /// `cancelled`; a local control ignores it.
+    pub fn end_move(&self, cancelled: bool) {
         let Backed::Hosted { request, last, .. } = self.backing() else {
             return;
         };
@@ -636,7 +637,10 @@ impl DockBarControl {
             self.bar,
             DockBarMove {
                 at,
-                stage: DockDragStage::Drop,
+                stage: match cancelled {
+                    true => DockDragStage::Cancel,
+                    false => DockDragStage::Drop,
+                },
             },
         ));
     }

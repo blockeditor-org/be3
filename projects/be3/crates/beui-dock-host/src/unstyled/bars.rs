@@ -406,6 +406,18 @@ impl State {
         Driver::release(&*drag_board(), PointerId::Relayed, cancelled, &order_of);
     }
 
+    /// Puts down a bar an app's grip carries once the dock has the bar no more: an app that
+    /// stopped never says how its carry ends.
+    pub(super) fn put_down_when_gone(&self) {
+        let dock = *self;
+        create_effect(move || {
+            let held = dock.relayed.get().map(|(bar, _)| bar);
+            if held.is_some_and(|bar| !dock.state.with(|state| state.bars().contains(&bar))) {
+                untrack(|| dock.relay_end(true));
+            }
+        });
+    }
+
     fn bar_home_rect(&self, bar: TabId) -> Option<Rect> {
         let rect = self.bar_panel_rect(bar)?;
         let placement = self

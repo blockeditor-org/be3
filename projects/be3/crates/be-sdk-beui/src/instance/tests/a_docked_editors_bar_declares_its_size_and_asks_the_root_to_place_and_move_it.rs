@@ -179,11 +179,31 @@ fn a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it
         assert_eq!(declared.bars[0].open, open);
     }
 
+    let empty = BAR_EMPTY
+        .with(std::cell::Cell::get)
+        .expect("the bar's body is built");
+    for (emptied, size) in [(true, (0.0, 0.0)), (false, (24.0, 120.0))] {
+        empty.set(emptied);
+        show_docked(&mut session, &shown, true);
+        let declared = dock_messages(&mut session)
+            .into_iter()
+            .filter_map(|message| match message {
+                DockMessage::Declare(declare) => declare.declaration,
+                _ => None,
+            })
+            .next_back()
+            .expect("the editor says how large its bar is as that changes");
+        let declared = declared.bars[0].size;
+        assert_eq!((declared.x, declared.y), size, "emptied: {emptied}");
+    }
+
     control.place(Placement::Beside(Edge::Bottom, Align::Center));
     control.pop_out();
     control.begin_move(press(beui::pos2(4.0, 6.0)));
     control.begin_move(press(beui::pos2(30.0, 60.0)));
-    control.end_move();
+    control.end_move(false);
+    control.begin_move(press(beui::pos2(4.0, 6.0)));
+    control.end_move(true);
     show_docked(&mut session, &shown, true);
     let moved = |at: (f32, f32), stage| {
         DockRequest::MoveBar(DockBarMove {
@@ -209,6 +229,8 @@ fn a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it
             moved((4.0, 6.0), DockDragStage::Move),
             moved((30.0, 60.0), DockDragStage::Move),
             moved((30.0, 60.0), DockDragStage::Drop),
+            moved((4.0, 6.0), DockDragStage::Move),
+            moved((4.0, 6.0), DockDragStage::Cancel),
         ]
     );
 }
