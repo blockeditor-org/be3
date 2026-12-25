@@ -42,6 +42,8 @@ pub struct ReorderEntryHandle {
     pub lifted: Memo<bool>,
     pub raised: Memo<bool>,
     pub draggable: Memo<bool>,
+    /// Whether the row is drawn off its place: held under a carry, or gliding home.
+    pub gliding: Memo<bool>,
 }
 
 enum Arrival<K> {
@@ -634,12 +636,14 @@ where
             from.set(Some(at));
         }
     });
+    let api = ComponentRef::<GlideApi>::new();
+    let glides = create_signal(false);
     let face = face.call(ReorderEntryHandle {
         lifted,
         raised,
         draggable,
+        gliding: create_memo(move || glides.get()),
     });
-    let api = ComponentRef::<GlideApi>::new();
     // While on a place here the row is held where the carry draws it; let go, it springs
     // to its slot.
     let holding = Cell::new(false);
@@ -740,9 +744,11 @@ where
             <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
         </Interactive>
     };
-    view! {
+    let entry = view! {
         <PartingEntry @node_ref={&row} parting item={key} api from={from} raised={raised}>
             {shown}
         </PartingEntry>
-    }
+    };
+    create_effect(move || glides.set(api.get().gliding()));
+    entry
 }
