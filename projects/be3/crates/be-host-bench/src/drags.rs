@@ -166,7 +166,7 @@ fn displays(settings: &Settings) -> Result<(), String> {
         host.click("MenuItem \"New in My files…\"")?;
         host.click("#picker.more")?;
         host.run(&["type", block])?;
-        host.click(&format!("Button \"{block}\""))?;
+        host.click(&format!("ListBoxOption \"{block}\""))?;
         host.wait(&format!("TextInput \"Name\" value=\"{block}\" focused"))?;
         host.run(&["key", "Enter"])?;
         host.within(LONG, &["wait", &format!("Tab \"{block}\"")])?;
