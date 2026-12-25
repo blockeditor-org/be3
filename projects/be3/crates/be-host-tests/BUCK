@@ -316,6 +316,8 @@ APPS = {
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
     "a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running": ["example-triangle"],
     "an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again": ["checklist", "infinite-canvas"],
+    "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
+    "a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for": ["infinite-canvas"],
 }
 
 # The host tests that stay costly however they are written, which run under

@@ -2406,8 +2406,9 @@ impl Children {
         let Some(asked) = self.thing_of(placer, child) else {
             return;
         };
-        if stops::given_up(&asked).is_some() {
-            stops::try_again(&asked, crate::now());
+        let now = crate::now();
+        if stops::given_up(&asked, now).is_some() {
+            stops::try_again(&asked, now);
             self.place_anew(&asked);
         }
     }
@@ -4540,7 +4541,7 @@ fn app_key(instance: u64) -> String {
 /// app that edits its block, spawned if none does yet (`reserve_app`): it shows once the host
 /// opened it and its app runs. What apps stopped on too often is not opened (`stops`).
 fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
-    if let Some(why) = stops::given_up(&thing(&child.shown)) {
+    if let Some(why) = stops::given_up(&thing(&child.shown), now) {
         return child.editor.show_closed(why, child.previewed());
     }
     *child.editor.showing.borrow_mut() = Showing::Opening;
@@ -4705,12 +4706,21 @@ fn closed_by(
     preview: bool,
     now: Duration,
 ) -> Option<Rc<str>> {
-    if app.ended() {
-        return Some(stops::ended(thing(shown), name, now));
-    }
-    let why = stops::stopped(thing(shown), app.instance(), name, why, now)?;
-    if preview || matches!(shown, Shown::Dialog(_)) {
-        stops::tell(&why);
+    let thing = thing(shown);
+    let dialog = matches!(shown, Shown::Dialog(_));
+    let why = match app.ended() {
+        true => stops::ended(thing.clone(), name, now),
+        false => {
+            let why = stops::stopped(thing.clone(), app.instance(), name, why, now)?;
+            if preview || dialog {
+                stops::tell(&why);
+            }
+            why
+        }
+    };
+    // It closes, and shows again only as the person asks for it.
+    if dialog {
+        stops::try_again(&thing, now);
     }
     Some(why)
 }
