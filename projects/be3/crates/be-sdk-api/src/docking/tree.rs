@@ -11,7 +11,10 @@ use std::collections::{BTreeMap, VecDeque};
 
 use be_lib_stable_hash::{HashMap, HashSet};
 
-use crate::{DockEdit, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockTreeNode};
+use crate::{
+    DecodeError, DockEdit, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent,
+    DockTreeNode, DockWindowOpening, MAX_DOCK_NESTING, collection, string,
+};
 
 /// Why an edit was not carried out. No part of it was.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,16 +60,14 @@ fn own_parent(node: &DockTreeNode) -> Option<&DockNodeId> {
 
 /// Whether `place` is one that `parent`, a node of the kind, has for `child`.
 fn fits(child: &DockNodeKind, place: &DockNodePlace, parent: Option<&DockNodeKind>) -> bool {
-    let container = matches!(child, DockNodeKind::Stack(_) | DockNodeKind::Split(_));
+    use DockNodeKind::{Split, Stack, Tab, View, Window};
     match (place, parent) {
-        (DockNodePlace::Body, Some(DockNodeKind::Tab(_))) => {
-            container || matches!(child, DockNodeKind::View(_))
+        (DockNodePlace::Body, Some(Tab(_))) => matches!(child, View(_) | Stack(_) | Split(_)),
+        (DockNodePlace::Body, None | Some(Window)) | (DockNodePlace::Side(_), Some(Split(_))) => {
+            matches!(child, Stack(_) | Split(_))
         }
-        (DockNodePlace::Body | DockNodePlace::Free(_), None) => container,
-        (DockNodePlace::Side(_), Some(DockNodeKind::Split(_))) => container,
-        (DockNodePlace::At(_), Some(DockNodeKind::Stack(_))) => {
-            matches!(child, DockNodeKind::Tab(_))
-        }
+        (DockNodePlace::Free(_), None) => matches!(child, Window),
+        (DockNodePlace::At(_), Some(Stack(_))) => matches!(child, Tab(_)),
         _ => false,
     }
 }
@@ -83,6 +84,24 @@ fn alone(node: &DockTreeNode) -> Option<(Option<DockParent>, bool)> {
 impl Tree {
     fn nodes(&self) -> impl Iterator<Item = &DockTreeNode> {
         self.nodes.values().map(|held| &held.node)
+    }
+
+    /// The body of the tab `node` is in, going by the first of what is in it.
+    fn first_view(&self, node: &DockTreeNode) -> Option<u64> {
+        if let DockNodeKind::View(view) = node.kind {
+            return Some(view);
+        }
+        let rank = |place: &DockNodePlace| match place {
+            DockNodePlace::At(at) => *at,
+            DockNodePlace::Side(side) => u32::from(side.second),
+            DockNodePlace::Body | DockNodePlace::Free(_) => 0,
+        };
+        let mut held: Vec<&DockTreeNode> = self
+            .nodes()
+            .filter(|child| own_parent(child) == Some(&node.id))
+            .collect();
+        held.sort_by_key(|child| rank(&child.place));
+        held.into_iter().find_map(|child| self.first_view(child))
     }
 
     /// The holder's edit after which `edit`, an owner's, no longer stands, if there is one.
@@ -263,8 +282,68 @@ impl Tree {
 }
 
 impl DockEdit {
+    pub fn validate(&self) -> Result<(), DecodeError> {
+        collection(self.put.len())?;
+        collection(self.gone.len())?;
+        self.gone.iter().try_for_each(DockNodeId::validate)?;
+        self.put.iter().try_for_each(DockTreeNode::validate)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.put.is_empty() && self.gone.is_empty()
+    }
+}
+
+impl DockNodeId {
+    pub(super) fn validate(&self) -> Result<(), DecodeError> {
+        match self {
+            Self::Own(name) => string(name),
+            Self::Made(_) => Ok(()),
+        }
+    }
+}
+
+impl DockTreeNode {
+    pub fn validate(&self) -> Result<(), DecodeError> {
+        self.id.validate()?;
+        if let Some(parent) = &self.parent {
+            parent.id.validate()?;
+            if parent.up as usize > MAX_DOCK_NESTING {
+                return Err(DecodeError::LimitExceeded("dock nesting"));
+            }
+        }
+        let length = |points: f32| points.is_finite() && points >= 0.0;
+        let fine = match &self.place {
+            DockNodePlace::Body | DockNodePlace::At(_) => true,
+            DockNodePlace::Side(side) => match side.length {
+                DockLength::Share(given) | DockLength::Points(given) => length(given),
+            },
+            DockNodePlace::Free(free) => {
+                free.placed.as_deref().map_or(Ok(()), string)?;
+                match free.opens {
+                    DockWindowOpening::At(rect) => {
+                        let sides = [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
+                        sides.iter().all(|side| side.is_finite())
+                    }
+                    DockWindowOpening::Sized(size) | DockWindowOpening::Filling(size) => {
+                        length(size.x) && length(size.y)
+                    }
+                }
+            }
+        };
+        let fine = fine
+            && match &self.kind {
+                DockNodeKind::Stack(stack) => {
+                    stack.active.as_ref().map_or(Ok(()), DockNodeId::validate)?;
+                    stack
+                        .area
+                        .as_ref()
+                        .map_or(Ok(()), |area| string(&area.key))?;
+                    length(stack.sidebar)
+                }
+                _ => true,
+            };
+        fine.then_some(()).ok_or(DecodeError::MalformedPayload)
     }
 }
 
@@ -279,6 +358,20 @@ impl HeldTree {
 
     pub fn node(&self, id: &DockNodeId) -> Option<&DockTreeNode> {
         Some(&self.0.nodes.get(id)?.node)
+    }
+
+    /// The view of the first tab in what fills the dock.
+    pub fn first_view(&self) -> Option<u64> {
+        let fills =
+            |node: &&DockTreeNode| node.parent.is_none() && node.place == DockNodePlace::Body;
+        self.0.first_view(self.0.nodes().find(fills)?)
+    }
+
+    /// Whether `view` is what a stack shows while it holds no tab.
+    pub fn is_of_empty(&self, view: u64) -> bool {
+        self.nodes().any(
+            |node| matches!(&node.kind, DockNodeKind::Stack(stack) if stack.empty == Some(view)),
+        )
     }
 
     /// Takes the next edit the owner sent, whole or not at all.

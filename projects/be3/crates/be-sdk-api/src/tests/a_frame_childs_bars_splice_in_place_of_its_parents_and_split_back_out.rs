@@ -64,32 +64,21 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
         "spliced as bars only, every bar of the dock goes and the child's keep their owners"
     );
 
+    let placed = |bar, owner| DockPlacedBar {
+        bar,
+        owner: Some(owner),
+        placement: DockBarPlacement::Beside(DockBarEdge {
+            edge: DockEdge::Right,
+            align: DockAlign::Center,
+        }),
+        hidden: false,
+        pane: None,
+        home: None,
+        display: None,
+    };
     let hosted = DockHosted {
-        layout: DockLayout {
-            tree: spliced.tree.clone(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: tools.clone(),
-                owner: Some(DockTabPath::own(2)),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Right,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: Vec::new(),
-        },
-        tabs: spliced.tabs.iter().map(|tab| tab.tab.clone()).collect(),
         focused: Some(DockTabPath::own(2)),
-        shown: None,
         visible: vec![DockTabPath::own(2)],
-        fullscreen: None,
-        mode: crate::DockMode::Tiled,
         covers: vec![
             DockCover {
                 tab: DockTabPath::own(2),
@@ -100,30 +89,15 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
                 rect: Rect::from_min_max(Pos2::new(5.0, 5.0), Pos2::new(8.0, 8.0)),
             },
         ],
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
+        ..hosted(&spliced, vec![placed(tools.clone(), DockTabPath::own(2))])
     };
     let part = hosted.frame_child(child, Some(2), &|bar| {
         inner.bar(bar).map(|bar| bar.owner.clone())
     });
-    assert_eq!(hosted.own(&[]).unwrap().layout.bars, []);
+    assert_eq!(hosted.own(&[]).arranged.bars, []);
     assert_eq!(
-        part.layout.bars,
-        [DockPlacedBar {
-            bar: DockTabPath::own(7),
-            owner: Some(DockTabPath::own(4)),
-            placement: DockBarPlacement::Beside(DockBarEdge {
-                edge: DockEdge::Right,
-                align: DockAlign::Center,
-            }),
-            hidden: false,
-            pane: None,
-            home: None,
-            display: None,
-        }]
+        part.arranged.bars,
+        [placed(DockTabPath::own(7), DockTabPath::own(4))]
     );
     assert_eq!(
         part.covers,

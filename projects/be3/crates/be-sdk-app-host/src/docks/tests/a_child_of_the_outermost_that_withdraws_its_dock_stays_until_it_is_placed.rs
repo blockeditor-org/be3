@@ -4,7 +4,7 @@ use super::*;
 fn a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed() {
     let mut docks = nested();
     docks.set_outermost(ROOT);
-    let own = declaration("shell", &[(100, "files")]);
+    let own = declaration(&[(100, "files")]);
     docks.heard("shell", vec![declare(ROOT, Some(own))]);
     docks.placed(ROOT, &[], None);
     assert!(
@@ -29,7 +29,7 @@ fn a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed() {
             visible: vec![path(&[], 100)],
             ..hosted_by_root()
         }),
-        seen: 0,
+        tree: 0,
     })]);
     host(&mut docks, DockHold::Released);
     assert!(

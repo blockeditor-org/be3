@@ -25,7 +25,10 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         "a dock declares a bar of its own with no owner"
     );
     let mut spliced = declaration();
-    assert_eq!(spliced.splice(3, child, &prefix, &inner), Ok(true));
+    assert_eq!(
+        spliced.splice(3, child, &prefix, &inner, Some(DockTabPath::own(4))),
+        true
+    );
     assert_eq!(spliced.validate(), Ok(()));
     let bar = DockTabPath::own(6).through(child);
     let side = DockTabPath::own(4).through(child);
@@ -35,46 +38,27 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         "the root gives it to the first tab of the group that joined"
     );
 
-    let hosted = DockHosted {
-        layout: DockLayout {
-            tree: spliced.tree.clone(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar,
-                owner: Some(side),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Top,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: Vec::new(),
-        },
-        tabs: spliced.tabs.iter().map(|tab| tab.tab.clone()).collect(),
-        focused: None,
-        shown: None,
-        visible: Vec::new(),
-        fullscreen: None,
-        mode: crate::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    };
+    let hosted = hosted(
+        &spliced,
+        vec![DockPlacedBar {
+            bar,
+            owner: Some(side),
+            placement: DockBarPlacement::Beside(DockBarEdge {
+                edge: DockEdge::Top,
+                align: DockAlign::Center,
+            }),
+            hidden: false,
+            pane: None,
+            home: None,
+            display: None,
+        }],
+    );
     let mut part = hosted
-        .child(child, &prefix)
-        .unwrap()
+        .child(child)
         .expect("the child's part of what the root hosts");
     part.own_dock_bars(&inner);
     assert_eq!(
-        part.layout.bars,
+        part.arranged.bars,
         [DockPlacedBar {
             bar: DockTabPath::own(6),
             owner: None,

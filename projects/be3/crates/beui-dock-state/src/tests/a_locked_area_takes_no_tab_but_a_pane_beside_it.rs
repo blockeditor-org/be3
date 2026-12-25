@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
+fn a_locked_area_takes_no_tab_but_a_pane_beside_it() {
     let mut state = DockState::default();
     state.reconcile(&spec(split(
         "shell",
@@ -20,13 +20,6 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
             index: usize::MAX
         }
     ));
-    assert!(!state.admits(
-        Entry::Tab(TabId::new(10)),
-        DockDrop::Split {
-            leaf: catalog,
-            side: Side::Below,
-        }
-    ));
     assert!(!state.admits_leaf(
         pages,
         DockDrop::Tab {
@@ -36,7 +29,6 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
     ));
 
     let lock = DockLock::Area("catalog".to_owned());
-    state.set_locked(lock.clone(), false);
     state.drop_tab(
         TabId::new(10),
         DockDrop::Split {
@@ -49,8 +41,11 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
     assert_eq!(
         state.area_of(split_off),
         None,
-        "a pane split off an area for a tab from outside is not part of it"
+        "a pane split off a locked area for a tab from outside is not part of it"
     );
+    assert_eq!(state.area_of(catalog), Some("catalog"));
+
+    state.set_locked(lock.clone(), false);
 
     state.drop_tab(
         TabId::new(11),
