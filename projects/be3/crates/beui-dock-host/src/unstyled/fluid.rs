@@ -893,10 +893,7 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
             let grows = within.map_or(Vec2::ZERO, |within| within.grows());
             let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
                 true => size,
-                false => Vec2::new(
-                    (size.x + grows.x).round(),
-                    (size.y + grows.y).round(),
-                ),
+                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
             });
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
