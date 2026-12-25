@@ -17,48 +17,13 @@ fn a_window_placed_on_the_second_display_opens_there_at_its_size() {
         epaper: false,
     };
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let seen_in = seen.clone();
-    let app = Scripted {
+    let app = OnTheSecondDisplay {
         windows: vec![AppWindow::new(
             WindowId::MAIN,
             WindowPlacement::AtPointer,
             first.size,
         )],
-        resumed: |setup: &Setup| {
-            let displays = setup.get::<Displays>().expect("it has displays");
-            let second = &displays.displays()[1];
-            Some(AppWindow::new(
-                WindowId::from_raw(7),
-                displays.placement(&second.id),
-                second.size,
-            ))
-        },
-        // Until the second window has its size.
-        frame: move |windows: &[AppWindow], platform: &mut dyn PlatformHandle| {
-            for window in windows {
-                let size = window.reports.take_size();
-                let scale = window.reports.take_scale();
-                let origin = window.reports.take_origin();
-                if size.is_some() || scale.is_some() || origin.is_some() {
-                    let surface = match platform.surface(window.id) {
-                        Some(Surface::Offscreen { width, height }) => Some((width, height)),
-                        _ => None,
-                    };
-                    seen_in.borrow_mut().push(Seen {
-                        window: window.id,
-                        size,
-                        scale,
-                        origin,
-                        surface,
-                    });
-                }
-            }
-            let opened = seen_in
-                .borrow()
-                .iter()
-                .any(|seen| seen.window != WindowId::MAIN);
-            (!opened).then(|| next_in(Duration::MAX))
-        },
+        seen: seen.clone(),
         exited: false,
     };
     let mut running = Box::new(dummy).run(Box::new(app));

@@ -60,14 +60,16 @@ at 60 Hz at most (be-lib-window-dummy), so an answer that takes a second frame t
 on a screen.
 
 `left_alone` (`measured.rs`) reports a minute in which nobody does anything: how often the host's
-threads woke (`alone.wakeups`, their voluntary context switches, by thread on stderr), the frames
+threads woke (`alone.wakeups`, their voluntary context switches, by thread on stderr, of those still there at the end), the frames
 and the CPU time. Judge a change to timers, retries or animations by it.
 
-`app-notes-on-a-phone` (`host-bench phone [LATENCY]`) reports the same at a phone's size and by
+`app-notes-on-a-phone` (`host-bench phone`) reports the same at a phone's size and by
 touch: starting, scrolling and opening notes, typing with the space the keyboard leaves, going
 back, searching, put away and brought back, and with the server gone (`Server::reachable`). A
 scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `twice` and
-`left_alone`, with its name in `main.rs` and an entry in the suite.
+`left_alone`, with its name in `main.rs` and an entry in the suite. It stands for the work a phone
+does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
+opened alone for a minute, and goes through no session of a person.
 
 ### beui
 

@@ -32,7 +32,7 @@ pub fn large_and_small(items: usize, author: &Author) -> Vec<u8> {
     let folder = file.add::<FolderContent>(None, FOLDER, None);
     for (size, [bytes, shapes, rows, messages, children]) in [
         ("Small", [1_000, 100, 20, 20, 10]),
-        ("Large", [1_000_000, 10_000, 10_000, 10_000, items]),
+        ("Large", [1_000_000, 10_000, 10_000, 1_000, items]),
     ] {
         let named = |kind: &str| format!("{size} {kind}");
         file.add(

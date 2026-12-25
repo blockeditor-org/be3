@@ -31,7 +31,6 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.driven().shut()?;
         host.starts(&format!("start, {time}"), &short)?;
     }
-    host.left_alone("the list")?;
     host.twice(
         "scroll the list",
         &UP,
@@ -53,7 +52,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     )?;
     host.run(&["resize", TYPING])?;
     host.twice("type a letter", &["type", "q"], None, &[])?;
-    host.gesture("type a page", &["type", &LINE.repeat(LINES)], None)?;
+    host.types("type a page", &LINE.repeat(LINES))?;
     host.left_alone("a note, typing in it")?;
     host.run(&["resize", SIZE])?;
     host.twice(
@@ -69,9 +68,11 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.gesture("search for a note", &["type", "note 37"], Some(&[&row(37)]))?;
     host.run(&["key", "ctrl+a", "Delete"])?;
     host.run(&["resize", SIZE])?;
+    host.run(&["blur"])?;
     host.run(&["background"])?;
     host.left_alone("put away")?;
     host.gesture("bring it back", &["foreground"], None)?;
+    host.run(&["focus"])?;
 
     server.reachable(false)?;
     host.within(LONG, &["offline"])?;
@@ -97,11 +98,23 @@ fn row(note: usize) -> String {
 }
 
 impl Host {
+    /// Types `text` as the gesture `name`, a word at a time as a phone's keyboard hands them over.
+    fn types(&mut self, name: &str, text: &str) -> Result<(), String> {
+        let before = self.begins()?;
+        let started = Instant::now();
+        for word in text.split_inclusive(' ') {
+            self.run(&["type", word])?;
+        }
+        self.measured(name, started, None, before)
+    }
+
     /// Starts it again on what it kept as the gesture `name`, done once it shows `shows`.
     fn starts(&mut self, name: &str, shows: &str) -> Result<(), String> {
         let started = Instant::now();
         self.driven().start_again()?;
         self.within(LONG, &["wait", shows])?;
-        self.measured(name, started, Some(started.elapsed()), Default::default())
+        let shown = started.elapsed();
+        self.run(&["--no-settle", "hurry", "off"])?;
+        self.measured(name, started, Some(shown), Default::default())
     }
 }
