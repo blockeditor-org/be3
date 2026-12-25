@@ -35,7 +35,7 @@ struct State {
     /// The speed the gesture let a leaving page go at, which the page coming
     /// in starts at.
     thrown: f32,
-    /// The gesture's progress on the frame clock, for the speed it is let go at.
+    /// The gesture's progress, for the speed it is let go at.
     tracked: Option<Velocity>,
 }
 
@@ -70,11 +70,10 @@ impl Slide {
         self.cover.set(1.0 - position.clamp(0.0, 1.0));
     }
 
-    /// Follows the gesture's progress on the frame clock, so a release knows
-    /// how fast the page was moving.
+    /// Follows the gesture's progress, so a release knows how fast the page was moving.
     fn track(&self, position: f32) {
         let point = pos2(position * self.width(), 0.0);
-        let at = now();
+        let at = input_time();
         let mut state = self.state.borrow_mut();
         match state.tracked.as_mut() {
             Some(tracked) => tracked.sample(at, point),
@@ -89,7 +88,7 @@ impl Slide {
             .borrow_mut()
             .tracked
             .take()
-            .map_or(0.0, |tracked| tracked.at(now()).x)
+            .map_or(0.0, |tracked| tracked.at(input_time()).x)
     }
 
     fn start(&self, phase: Phase, velocity: f32) {
@@ -254,8 +253,7 @@ impl Slide {
 /// Held, the page follows the finger; let go, it carries on off the edge at
 /// the speed it was let go at, before `on_back` runs, and the next page comes in
 /// at that speed; a cancelled gesture brings it back; a back with no gesture
-/// carries it off from rest. Each moves as `provide_settle` says. The gesture's
-/// speed is read from its progress on the frame clock.
+/// carries it off from rest. Each moves as `provide_settle` says.
 /// `behind` builds the page back goes to under the moving one for the
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
 /// `on_back` swaps in what was already showing; the moving page needs an opaque
