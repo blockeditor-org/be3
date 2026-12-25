@@ -17,7 +17,7 @@ use be_sdk_api::HostPreferenceSources;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
-use crate::stack::{Heard, follow, reached};
+use crate::stack::{Heard, follow, reached, told};
 
 thread_local! {
     static SESSION: RefCell<Session> = RefCell::default();
@@ -28,6 +28,8 @@ thread_local! {
 struct Session {
     /// What it goes by, as the host keeps it: without `displays`, which the host keeps itself.
     settings: SessionSettings,
+    /// The platform's and the inspector's, as the host last handed them (`preferences`).
+    sources: HostPreferenceSources,
     /// The tasks waiting for `settings` to change (`when_idle`).
     waiting: Vec<Waker>,
 }
@@ -99,13 +101,24 @@ pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
 }
 
 /// The person's preferences as the root draws in: those they chose over the platform's, under
-/// what the host's inspector sets, which `sources` holds as `be3:root`'s frame request does.
+/// what the host's inspector sets, which `sources` holds as `be3:root`'s frame request does. The
+/// stack is told those as they change, for the Settings app to show.
 pub fn preferences(sources: &[u8]) -> Preferences {
     let sources = match sources.is_empty() {
         true => HostPreferenceSources::default(),
         false => be_wasm_ops::decode(sources)
             .expect("the host hands the root be-sdk-api's preference sources, encoded"),
     };
+    let before = SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.sources, sources));
+    if before != sources {
+        let telling = told(be_wasm_host_types::Lifecycle::Preferences {
+            system: sources.system,
+            developer: sources.developer,
+        });
+        be_wasm_ops::guest::spawn(async move {
+            let _ = telling.await;
+        });
+    }
     sources
         .developer
         .over(chosen())

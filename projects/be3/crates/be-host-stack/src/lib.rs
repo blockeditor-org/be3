@@ -2265,6 +2265,12 @@ pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
         // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
         // which hear it from the root's host.
         Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
+        // Published to the editors that watch them (`PreferenceSourcesWatch`).
+        Lifecycle::Preferences { system, developer } => {
+            return be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
+                &be_sdk_api::HostPreferenceSources { system, developer },
+            );
+        }
         Lifecycle::SavesHeld(held) => return worker::hold_saves(held),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);

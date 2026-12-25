@@ -16,7 +16,7 @@ use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::is_own_settings;
 use be_sdk_beui::{
     BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LoadingPane,
-    PushDevice, PushDeviceWatch,
+    PreferenceSourcesWatch, PushDevice, PushDeviceWatch,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -71,11 +71,13 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let shown = page_shown(editor, settings);
     let push_device = editor.watch::<PushDeviceWatch>();
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
+    let sources = editor.watch::<PreferenceSourcesWatch>();
     let kept_offline = kept_offline(editor);
     let summary =
         move |link: Link| match link {
             Link::Display if own.get() => Some(display.with(|display| {
-                format!("{} · {}%", display.theme().name(), display.scale_percent())
+                let theme = display.theme.unwrap_or_else(|| sources.get().system.resolve().theme);
+                format!("{} · {}%", theme.name(), display.scale_percent())
             })),
             Link::Offline => Some(kept_offline.get()),
             _ => None,

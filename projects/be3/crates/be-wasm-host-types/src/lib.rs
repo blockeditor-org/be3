@@ -3,7 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
-use be_lib_ui_types::{DisplayConfig, WindowEdge, WindowRequests};
+use be_lib_ui_types::{DisplayConfig, PreferenceLayer, WindowEdge, WindowRequests};
 use be_wasm_schema::Schema;
 
 /// Something a host, or an instance the root runs, tells the person of its own: that something
@@ -61,6 +61,12 @@ pub enum Lifecycle {
     /// Whether this device shows the account's notifications, as its platform says
     /// (Settings' push switch shows it): until told, it cannot.
     PushDevice(PushDeviceState),
+    /// What the platform prefers of how it is drawn, and what the host's inspector sets over what
+    /// the person chose (Settings shows what the platform's come to). Until told, neither does.
+    Preferences {
+        system: PreferenceLayer,
+        developer: PreferenceLayer,
+    },
     /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`, a
     /// test's fault): while it is, what the person changes waits unsaved until it is released.
     SavesHeld(bool),

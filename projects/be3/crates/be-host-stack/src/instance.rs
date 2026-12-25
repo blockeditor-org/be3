@@ -1197,6 +1197,7 @@ impl stack::Guest for Stack {
             | Lifecycle::Foreground
             | Lifecycle::Rest { .. }
             | Lifecycle::PushDevice(_)
+            | Lifecycle::Preferences { .. }
             | Lifecycle::SavesHeld(_) => {}
         }
         crate::lifecycle(change);

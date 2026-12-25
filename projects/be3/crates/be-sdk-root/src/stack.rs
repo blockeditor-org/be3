@@ -546,7 +546,7 @@ thread_local! {
 #[derive(Debug, Default)]
 struct Told {
     hurried: bool,
-    /// The last `Lifecycle::Rest`, `Lifecycle::PushDevice` and `Lifecycle::SavesHeld` told.
+    /// The last of each `Lifecycle` told that says how the device is.
     device: Vec<be_wasm_host_types::Lifecycle>,
 }
 
@@ -556,7 +556,10 @@ impl Told {
         match change {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
-            Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
+            Lifecycle::Rest { .. }
+            | Lifecycle::PushDevice(_)
+            | Lifecycle::Preferences { .. }
+            | Lifecycle::SavesHeld(_) => {
                 self.device
                     .retain(|told| std::mem::discriminant(told) != std::mem::discriminant(&change));
                 self.device.push(change);
@@ -1171,14 +1174,19 @@ pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
-                // A stack reached later hears a hurried stretch already under way, and what the host
-                // last told of the device.
-                TOLD.with_borrow_mut(|told| told.hear(change));
-                // An instance gone hears nothing more; the next one reached hears what comes.
-                let _ = reached(|stack| stack.lifecycle(change)).await;
+                let _ = told(change).await;
             }
         }
     });
+}
+
+/// Tells the stack `change`.
+pub(crate) fn told(change: be_wasm_host_types::Lifecycle) -> Answer<()> {
+    // A stack reached later hears a hurried stretch already under way, and what the host
+    // last told of the device.
+    TOLD.with_borrow_mut(|told| told.hear(change));
+    // An instance gone hears nothing more; the next one reached hears what comes.
+    reached(|stack| stack.lifecycle(change))
 }
 
 /// Answers `be3:root`'s `status.in-step`, which every root built on be-sdk-root exports: how the

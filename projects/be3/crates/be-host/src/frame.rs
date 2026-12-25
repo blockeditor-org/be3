@@ -50,9 +50,6 @@ pub(crate) fn begin(context: &beui::native::Context) {
         held: context.drive().held(),
         ..Frame::default()
     };
-    be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(&preference_sources(
-        context,
-    ));
     frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
     frame.opens_windows = context.windows().opens_windows();
