@@ -5,6 +5,9 @@ use super::*;
 use crate::HostContent;
 
 mod view_state_that_moves_goes_as_its_first_write_and_its_last;
+mod view_state_written_with_an_edit_goes_once_it_is_answered;
+
+const REFRESH: Duration = Duration::from_micros(8_333);
 
 #[derive(Debug, PartialEq, Schema)]
 #[schema(unfrozen)]

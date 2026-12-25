@@ -417,10 +417,12 @@ impl EditorCore {
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
     /// It is what is kept from here on, and is sent at once, unless it moves: one of its kind was
     /// written in the last few frames and sent within `HELD_FOR`. Then it waits, those written meanwhile
-    /// folded into it, for a few frames that write none, or for the editor to hide or close. So what
-    /// moves on every frame, as a scroll does, is sent as its first, its last and one each `HELD_FOR`
-    /// between, and what a key moves at once: each edit is written to the device, sent to
-    /// the server and answered, which costs far more than a frame of a scroll.
+    /// folded into it, for a few frames that write none, or for the editor to hide or close. What is
+    /// written while an edit of the content waits for its answer, as the caret and the scroll that
+    /// follow a word typed, waits for that answer at most. So what moves on every frame, as a scroll
+    /// does, is sent as its first, its last and one each `HELD_FOR` between, and what a key moves
+    /// once with it: each edit is written to the device, sent to the server and answered, which costs
+    /// far more than a frame of a scroll.
     pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
@@ -441,12 +443,12 @@ impl EditorCore {
                 });
                 let sent = moves.map_or(now, |last| last.sent);
                 written.insert(K::ID, Written { frame, sent });
-                match moves {
-                    Some(_) => {
+                match moves.is_some() || self.0.host.unanswered() {
+                    true => {
                         let release = move || view.release();
                         self.0.host.hold_view_state(Rc::new(release));
                     }
-                    None => view.release(),
+                    false => view.release(),
                 }
             }
             Ok(Ok(None)) | Err(_) => {}

@@ -706,6 +706,8 @@ pub struct EditorHost {
     /// Sends the view state held while what it says moves (`EditorCore::set_view_state`), last
     /// written this many frames ago.
     held_view_state: Rc<RefCell<Option<(u32, Rc<dyn Fn()>)>>>,
+    /// It sent an edit of what its views show that no replica answered yet.
+    unanswered: Rc<Cell<bool>>,
     /// How many frames its views were drawn in.
     drawn: Rc<Cell<u32>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
@@ -1564,6 +1566,16 @@ impl EditorHost {
     /// answers to the editor's own edits are not, unless it took one otherwise than it was
     /// made: the editor shows them already.
     pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
+        let answers = matches!(&message, ToEditor::Operations(operations)
+            if operations.iter().any(|operation| operation.mine));
+        let tells = self.take_from_replica(block, message);
+        if answers && !self.is_view_block(block) && self.unanswered.replace(false) {
+            self.release_view_state();
+        }
+        tells
+    }
+
+    fn take_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
         if let ToEditor::Operations(operations) = &message
             && operations.iter().all(|operation| operation.mine)
             && !self.content_updates.borrow().contains_key(&block)
@@ -1678,7 +1690,19 @@ impl EditorHost {
         }
     }
 
+    fn is_view_block(&self, block: Option<Uuid>) -> bool {
+        block.is_some() && block == self.view_block()
+    }
+
+    /// Whether an edit of what its views show still waits for its answer.
+    pub(crate) fn unanswered(&self) -> bool {
+        self.unanswered.get()
+    }
+
     pub(crate) fn send_to_replica(&self, block: Option<Uuid>, message: FromEditor) {
+        if matches!(message, FromEditor::Operate { .. }) && !self.is_view_block(block) {
+            self.unanswered.set(true);
+        }
         match message {
             FromEditor::Resend => self.request_content_resend(block),
             FromEditor::ShowPresence { kind, value } => self.show_presence(block, kind, value),

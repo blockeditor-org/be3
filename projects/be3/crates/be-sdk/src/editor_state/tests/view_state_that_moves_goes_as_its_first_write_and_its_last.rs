@@ -1,7 +1,5 @@
 use super::*;
 
-const REFRESH: Duration = Duration::from_micros(8_333);
-
 /// Each edit of a view block is written to the device and sent to the server, so a scroll that
 /// says where it is on every frame would cost far more than drawing it.
 #[test]
