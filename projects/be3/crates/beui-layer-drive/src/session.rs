@@ -1311,6 +1311,10 @@ impl Session {
                         }
                     }))
                 }
+                // It closed its window by itself in this frame.
+                Phase::Closing { .. } if output.close_requested => {
+                    Some(Reply::Text(CLOSED.to_owned()))
+                }
                 Phase::Closing { before } if quiet || (immediate && before.is_some()) => {
                     Some(Reply::Text(match (before.as_deref(), limit) {
                         (None, _) | (Some(_), Some(0)) => String::new(),
