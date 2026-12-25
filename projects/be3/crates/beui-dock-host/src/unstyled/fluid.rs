@@ -12,7 +12,7 @@ use be_lib_stable_hash::HashMap;
 use beui_components_unstyled::drag_board;
 use beui_components_unstyled::{DragPoint, PartingGap};
 use beui_view::drag::{Candidate, DragSpec, closest, custom};
-use beui_view::measure::measure;
+use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
@@ -20,6 +20,7 @@ use beui_view::types::{CanvasArrangement, Direction, Modifiers, Pos2, Rect, Vec2
 
 use beui_dock_state::*;
 
+use super::shown_rect;
 use super::{
     DockDragged, DockPreviewHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE, State, arranged, leaf_key,
     middle_target, split_key,
@@ -82,11 +83,7 @@ impl State {
                 None if surface == state.main() => (tiles, true),
                 None => continue,
             };
-            let Some(origin) = node
-                .try_get()
-                .and_then(|node| measure(node).get_untracked())
-                .map(|measured| measured.rect.min)
-            else {
+            let Some(origin) = shown_rect(&node).map(|rect| rect.min) else {
                 continue;
             };
             let mut candidates = Vec::new();
@@ -100,10 +97,7 @@ impl State {
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
             // included, as the pane's own tab bar is the bar's.
-            let whole = window
-                .and_then(|window| window.try_get())
-                .and_then(|window| measure(window).get_untracked())
-                .map(|measured| measured.rect);
+            let whole = window.and_then(|window| shown_rect(&window));
             self.zones_in(&mut zones, Tree::Surface(surface), split, whole);
             if candidates.is_empty() {
                 continue;
@@ -358,9 +352,8 @@ impl State {
             .into_iter()
             .find_map(|stacked| {
                 let (_, surface) = surfaces.iter().find(|(node, _)| *node == stacked)?;
-                measure(stacked)
-                    .get_untracked()
-                    .is_some_and(|measured| measured.rect.contains(pos))
+                untrack(|| window_rect(stacked))
+                    .is_some_and(|rect| rect.contains(pos))
                     .then_some(*surface)
             })
     }
@@ -385,18 +378,15 @@ impl State {
     /// those.
     fn open_at(&self, node: NodeRef, local: Pos2) -> Option<(WindowId, Pos2)> {
         let node = node.try_get()?;
-        let rect = measure(node).get_untracked()?.rect;
+        let rect = untrack(|| window_rect(node))?;
         let pos = rect.min + local.to_vec2();
         let window = window_of(node);
         // `ours` may hold nodes of host-opened windows too: `stacked_at` keeps only those
         // in `window`.
         let stacked = stacked_at(&self.ours(node), window, pos);
         // A floating window may reach past the tiles: a point over it counts too.
-        let over = |node: NodeId| {
-            measure(node)
-                .get_untracked()
-                .is_some_and(|measured| measured.rect.contains(pos))
-        };
+        let over =
+            |node: NodeId| untrack(|| window_rect(node)).is_some_and(|rect| rect.contains(pos));
         let open =
             !stacked.is_empty() && (rect.contains(pos) || stacked.iter().any(|node| over(*node)));
         open.then_some((window, pos))
@@ -777,7 +767,7 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
                 .then(|| canvas.try_get())
                 .flatten()
                 .and_then(|canvas| measure(canvas).get_untracked())
-                .map(|measured| measured.rect.size());
+                .map(|measured| measured.size());
             held.set(size);
         },
     );
@@ -798,12 +788,12 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
 
 /// The carried tab or pane over one of `surface`'s places, drawn the size of where it
 /// would rest and held under the pointer, and once dropped there, gliding into that rest.
-/// `origin` is where the surface's canvas is, in its window's points.
+/// `canvas` is the surface's own.
 #[component]
 pub(super) fn DockGhost(
     dock: State,
     surface: SurfaceId,
-    origin: Memo<Pos2>,
+    canvas: NodeRef,
 ) -> DynamicSegment<CanvasItem> {
     let board = drag_board();
     let carried = create_memo(move || {
@@ -882,9 +872,12 @@ pub(super) fn DockGhost(
         Some((landing.dragged, glide.get().apply(landing.to), None))
     });
     let rect = create_memo(move || {
-        shown
-            .with(|shown| shown.as_ref().map(|(_, item, _)| *item))
-            .map_or(Rect::ZERO, |item| item.translate(-origin.get().to_vec2()))
+        let item = shown.with(|shown| shown.as_ref().map(|(_, item, _)| *item));
+        item.zip(canvas.try_get())
+            .and_then(|(item, canvas)| Some((item, window_rect(canvas)?.min)))
+            .map_or(Rect::ZERO, |(item, origin)| {
+                item.translate(-origin.to_vec2())
+            })
     });
     let dragged =
         create_memo(move || shown.with(|shown| shown.as_ref().map(|(dragged, ..)| *dragged)));

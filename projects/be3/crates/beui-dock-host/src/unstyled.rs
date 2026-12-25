@@ -851,8 +851,7 @@ impl State {
     }
 
     fn pane_rect(&self, tree: Tree) -> Option<Rect> {
-        let node = self.panes.value().borrow().get(&tree)?.try_get()?;
-        Some(measure(node).get_untracked()?.rect)
+        shown_rect(self.panes.value().borrow().get(&tree)?)
     }
 
     fn raise_window(&self, window: NodeRef) {
@@ -906,7 +905,7 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get);
         match window {
-            Some(window) => Some(measure(window).get_untracked()?.rect),
+            Some(window) => untrack(|| window_rect(window)),
             None => self.pane_rect(Tree::Surface(surface)),
         }
     }
@@ -925,7 +924,7 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get)
             .unwrap_or(pane);
-        let mut bar = HitRegion::rect(tracked_rect(window)?).without(tracked_rect(pane)?);
+        let mut bar = HitRegion::rect(window_rect(window)?).without(window_rect(pane)?);
         for leaf in self.state.with(|state| state.leaves(surface)) {
             let tabs = self
                 .bars
@@ -934,7 +933,7 @@ impl State {
                 .get(&leaf)
                 .and_then(|bar| bar.tabs.try_get());
             for tab in tabs.map(|tabs| tabs.children()).unwrap_or_default() {
-                if let Some(rect) = tracked_rect(drawn_child(tab).unwrap_or(tab)) {
+                if let Some(rect) = window_rect(drawn_child(tab).unwrap_or(tab)) {
                     bar = bar.without(rect);
                 }
             }
@@ -956,13 +955,7 @@ impl State {
         // rect, which then shows nothing.
         node.children()
             .into_iter()
-            .filter_map(|tab| {
-                Some(
-                    measure(drawn_child(tab).unwrap_or(tab))
-                        .get_untracked()?
-                        .rect,
-                )
-            })
+            .filter_map(|tab| untrack(|| window_rect(drawn_child(tab).unwrap_or(tab))))
             .collect()
     }
 
@@ -981,8 +974,7 @@ impl State {
     }
 
     fn bar_rect(&self, leaf: LeafId) -> Option<Rect> {
-        let node = self.bars.value().borrow().get(&leaf)?.strip.try_get()?;
-        Some(measure(node).get_untracked()?.rect)
+        shown_rect(&self.bars.value().borrow().get(&leaf)?.strip)
     }
 
     fn toggle_vertical(&self, leaf: LeafId) {
@@ -2047,14 +2039,13 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     let outer_measured = measure(built);
     create_effect(move || {
         if let Some(measured) = outer_measured.get() {
-            outer.set(measured.rect);
+            outer.set(measured);
         }
     });
     if let Some(body) = dock.dock_body.try_get() {
-        let body_measured = measure(body);
         create_effect(move || {
-            if let Some(measured) = body_measured.get() {
-                dock_rect_held.set(measured.rect);
+            if let Some(shown) = window_rect(body) {
+                dock_rect_held.set(shown);
             }
         });
     }
@@ -2620,7 +2611,6 @@ fn DockTreeCanvas(
             }
         });
     });
-    let placement_held = create_signal(None::<Measured>);
     let thickness = dock.thickness;
     let reach = dock.reach;
     let state = dock.state;
@@ -2675,11 +2665,6 @@ fn DockTreeCanvas(
         Tree::Surface(surface) => Some(surface),
         Tree::Group(_) => None,
     };
-    let pane_origin = create_memo(move || {
-        placement_held
-            .get()
-            .map_or(Pos2::ZERO, |held| held.rect.min)
-    });
     let built = view! {
         <Canvas @node_ref=&canvas arrangement>
             <ForEach value={leaves}>|leaf: LeafId| {
@@ -2700,16 +2685,10 @@ fn DockTreeCanvas(
                 }
             }</ForEach>
             {marked_surface.map(|surface| view! {
-                <fluid::DockGhost dock={dock} surface origin={pane_origin} />
+                <fluid::DockGhost dock={dock} surface canvas />
             })}
         </Canvas>
     };
-    let placement_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = placement_measured.get() {
-            placement_held.set(Some(measured));
-        }
-    });
     built
 }
 
@@ -3252,7 +3231,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             // its first layout, whose reveal would also scroll a page the dock sits in. A reveal
             // leaves a tab already in view alone.
             let length = create_memo(move || {
-                laid.with(|laid| laid.map(|laid| direction.main(laid.size)))
+                laid.with(|laid| laid.map(|laid| direction.main(laid.size())))
             });
             let was = StoredCell::new(None);
             create_effect(move || {
@@ -3966,7 +3945,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let window_bar = create_signal(Area::Nowhere);
             create_effect(move || {
                 let bar = catcher.try_get().and_then(|catcher| {
-                    let origin = tracked_rect(catcher)?.min.to_vec2();
+                    let origin = window_rect(catcher)?.min.to_vec2();
                     Some(dock.window_bar(surface)?.translate(-origin))
                 });
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
@@ -4221,16 +4200,14 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
 }
 
 fn grip_reach(frame: &NodeRef, grip: &NodeRef) -> f32 {
-    let (Some(frame), Some(grip)) = (frame.try_get(), grip.try_get()) else {
-        return 0.0;
-    };
-    let reach = || {
-        Some(
-            measure(grip).get_untracked()?.rect.bottom()
-                - measure(frame).get_untracked()?.rect.top(),
-        )
-    };
+    let reach = || Some(shown_rect(grip)?.bottom() - shown_rect(frame)?.top());
     reach().unwrap_or(0.0)
+}
+
+/// Where `node` is in the window now.
+fn shown_rect(node: &NodeRef) -> Option<Rect> {
+    let node = node.try_get()?;
+    untrack(|| window_rect(node))
 }
 
 #[derive(Clone, Copy)]
@@ -4251,10 +4228,6 @@ impl DockApi {
         let focus = self.0.dialog_focus;
         focus.is_alive().then(|| focus.get()).flatten()
     }
-}
-
-fn tracked_rect(node: NodeId) -> Option<Rect> {
-    Some(measure(node).get()?.rect)
 }
 
 /// The claims of a floating window or dialog of one of `tabs`: every press while the next is

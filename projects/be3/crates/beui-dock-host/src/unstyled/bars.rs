@@ -36,6 +36,7 @@ use beui_dock::{
 };
 
 use super::reveal::DockEdgeBand;
+use super::shown_rect;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
     FLOAT_INSET, Held, State, TabId, holding_area,
@@ -467,7 +468,7 @@ impl State {
 
     fn bar_panel_rect(&self, bar: TabId) -> Option<Rect> {
         let panel = *self.bar_panels.value().borrow().get(&bar)?;
-        Some(measure(panel).get_untracked()?.rect)
+        untrack(|| window_rect(panel))
     }
 
     /// Where `bar` shows, with its body and pane rects.
@@ -499,12 +500,8 @@ impl State {
         let (_, body, pane) = bodies
             .iter()
             .find(|(shown, ..)| shown.get_untracked() == Some(tab))?;
-        let body = measure(body.try_get()?).get_untracked()?.rect;
-        let pane = pane
-            .try_get()
-            .and_then(|pane| measure(pane).get_untracked())
-            .map_or(body, |pane| pane.rect);
-        Some((body, pane))
+        let body = shown_rect(body)?;
+        Some((body, shown_rect(pane).unwrap_or(body)))
     }
 
     /// Where a carried `bar` may land, each with its body and pane rects: any display for the
@@ -570,11 +567,7 @@ impl State {
         else {
             return floating();
         };
-        let Some(origin) = tiles
-            .try_get()
-            .and_then(|node| measure(node).get_untracked())
-            .map(|measured| measured.rect.min)
-        else {
+        let Some(origin) = shown_rect(&tiles).map(|tiles| tiles.min) else {
             return floating();
         };
         let own = self.bar_pane(bar).map(|(on, ..)| on);
@@ -619,7 +612,7 @@ impl State {
         }
         let dock = *self;
         let float = custom(tiles, move |local: Pos2, _| {
-            let tiles = measure(tiles.try_get()?).get_untracked()?.rect;
+            let tiles = shown_rect(&tiles)?;
             Some(dock.float_at(bar, tiles.min + local.to_vec2()))
         });
         // A band's reach is where it is open, so the bands hold the bar wherever one is;
@@ -1292,12 +1285,12 @@ fn DockBarLine(
             let (Some(area), Some(own)) = (area.get(), covered.get()) else {
                 return;
             };
-            let length = along(own.rect.size());
+            let length = along(own.size());
             if length <= 0.0 {
                 padding.set(Sides::all(margin));
                 return;
             }
-            let room = along(area.rect.size()) - margin * 2.0;
+            let room = along(area.size()) - margin * 2.0;
             // Never more than there is, or the room kept for the others would widen the pane.
             let start = start.min(room);
             let end = end.min(room - start);
@@ -1324,7 +1317,7 @@ fn DockBarLine(
         }),
         // The two ends share the edge: each leaves the other the room it takes, up to half of it.
         DockAlign::Start | DockAlign::End => create_effect(move || {
-            let length = covered.get().map_or(0.0, |own| along(own.rect.size()));
+            let length = covered.get().map_or(0.0, |own| along(own.size()));
             let extent = match length > 0.0 {
                 true => length + margin,
                 false => 0.0,
@@ -1333,7 +1326,7 @@ fn DockBarLine(
             if ends.with_untracked(|ends| ends[side] != extent) {
                 ends.update(|ends| ends[side] = extent);
             }
-            let room = area.get().map_or(0.0, |area| along(area.rect.size()));
+            let room = area.get().map_or(0.0, |area| along(area.size()));
             let left = ends.get()[1 - side].min((room - margin * 2.0).max(0.0) / 2.0);
             let mut sides = Sides::all(margin);
             match (edge.direction(), align) {
@@ -1394,7 +1387,7 @@ fn DockBarFloat(
         create_memo(move || {
             covered
                 .get()
-                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.rect.size())])
+                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.size())])
                 .unwrap_or_default()
         }),
     );
@@ -1415,7 +1408,7 @@ fn DockBarFloat(
             .get()
             .filter(|_| !bars.with(Vec::is_empty))
             .zip(area.get().zip(covered.get()))
-            .map(|(tab, (area, covered))| (tab, covered.rect.translate(-area.rect.min.to_vec2())))
+            .map(|(tab, (area, covered))| (tab, covered.translate(-area.min.to_vec2())))
             .filter(|(_, rect)| rect.is_positive());
         untrack(|| {
             if cover.map(|(tab, _)| tab) != held_tab.get() {
@@ -1476,7 +1469,7 @@ fn DockBarOverlay(
         create_memo(move || {
             covered
                 .get()
-                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.rect.size())])
+                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.size())])
                 .unwrap_or_default()
         }),
     );
@@ -1485,7 +1478,7 @@ fn DockBarOverlay(
         Direction::Horizontal => size.x,
         Direction::Vertical => size.y,
     };
-    let size = create_memo(move || covered.get().map_or(Vec2::ZERO, |own| own.rect.size()));
+    let size = create_memo(move || covered.get().map_or(Vec2::ZERO, |own| own.size()));
     if align != DockAlign::Center {
         create_effect(move || {
             let length = along(size.get());
@@ -1738,7 +1731,7 @@ fn SharedBar(
     create_effect(move || {
         if let Some(measured) = measured.get() {
             sizes.update(|sizes| {
-                sizes.insert(bar, measured.size);
+                sizes.insert(bar, measured.size());
             });
         }
     });

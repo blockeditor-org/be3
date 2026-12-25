@@ -129,10 +129,10 @@ pub fn MenuPopup(
         let MenuAnchor::Point(node, at) = anchor.get() else {
             return None;
         };
-        let shown = measure(node.try_get()?);
+        let node = node.try_get()?;
         // Followed only until the node is laid out.
-        let shown = shown.get_untracked().or_else(|| shown.get())?;
-        Some(shown.rect.min + at * shown.scale())
+        let shown = untrack(|| window_rect(node)).or_else(|| window_rect(node))?;
+        Some(shown.min + at * untrack(|| window_scale(node)))
     });
     let anchor = create_memo(move || match anchor.get() {
         MenuAnchor::Window => OverlayAnchor::Point(Pos2::ZERO),

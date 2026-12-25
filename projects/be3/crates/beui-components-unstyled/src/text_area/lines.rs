@@ -9,8 +9,8 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
 use beui_view::types::Placement;
+use beui_view::types::Vec2;
 use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
-use beui_view::types::{Rect, Vec2};
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -24,7 +24,7 @@ use super::rows::{
     Inline, InlineItem, Lettering, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
     TextTone, build_row, line_range, row_key, table_columns,
 };
-use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
+use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry, report_size};
 use beui_view::types::{Align2, Extent};
 
 #[component]
@@ -93,11 +93,8 @@ pub(super) fn Lines(cx: Context) -> NodeId {
             </List>
         </Frame>
     };
-    cx.held.with(|held| {
-        held.track(canvas.get());
-        held.track(list.get());
-    });
-    let rows = last_rect(list.get());
+    let rows = create_signal(Vec2::ZERO);
+    report_size(list.get(), rows);
     // The width is the rows' own extents, not where they are on screen: a text area moved or
     // panned while it is measured reports the same width, so a host fitting its box to it
     // settles in one pass.
@@ -107,10 +104,9 @@ pub(super) fn Lines(cx: Context) -> NodeId {
             .extents
             .with(|extents| extents.values().copied().reduce(f32::max))?;
         let below = bottom.get().unwrap_or(0.0);
-        let scale = tracked_scale(cx.held);
         Some(Vec2::new(
             right + padding.right,
-            padding.top + rows.get().height() / scale + below,
+            padding.top + rows.get().y + below,
         ))
     });
     create_effect(move || {
@@ -121,49 +117,12 @@ pub(super) fn Lines(cx: Context) -> NodeId {
     lines
 }
 
-/// Where a row's text was laid out: its bounds on screen, and its width in its own units.
-#[derive(Clone, Copy, PartialEq)]
-struct Laid {
-    bounds: Rect,
-    width: f32,
-}
-
-impl Laid {
-    const NONE: Self = Self {
-        bounds: Rect::ZERO,
-        width: 0.0,
-    };
-}
-
-fn last_rect(node: NodeId) -> ReadSignal<Rect> {
-    let measured = measure(node);
-    let held = create_signal(Rect::ZERO);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            held.set(measured.rect);
-        }
-    });
-    held.read_only()
-}
-
-pub(super) fn tracked_scale(held: Stored<Held>) -> f32 {
-    held.with(|held| {
-        held.rows_measured.track();
-        let texts: Vec<TextGeometrySignal> = held.texts.borrow().values().copied().collect();
-        texts
-            .into_iter()
-            .find_map(|text| text.get())
-            .map_or(1.0, |text| text.scale())
-    })
-    .max(f32::EPSILON)
-}
-
 pub(super) fn scale_of(held: &Stored<Held>) -> f32 {
     held.with(|held| {
         held.rows
             .borrow()
             .values()
-            .find_map(|entry| entry.text(held))
+            .find_map(|entry| entry.text())
             .map_or(1.0, |text| text.scale())
     })
     .max(f32::EPSILON)
@@ -173,11 +132,10 @@ pub(super) fn scale_of(held: &Stored<Held>) -> f32 {
 pub(super) fn SingleLine(cx: Context) -> NodeId {
     let canvas = cx.state.canvas();
     let model = row_model(cx, || 0);
-    let bounds = create_signal(Rect::ZERO);
+    let laid = create_signal(Vec2::ZERO);
     let geometry = GeometryCell::default();
     let text = create_memo(move || {
-        let scale = tracked_scale(cx.held);
-        let laid = bounds.get().size() / scale;
+        let laid = laid.get();
         let (pixels_per_point, _) = cx.metrics.get();
         let body = lay_out_text(
             "",
@@ -219,11 +177,10 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
                 width={move || text.get().x + cx.geometry.get().caret_width}
                 height={text_height}
             >
-                <AreaText cx={cx} model={model} geometry bounds />
+                <AreaText cx={cx} model={model} geometry laid />
             </CanvasItem>
         </Canvas>
     };
-    cx.held.with(|held| held.track(built));
     built
 }
 
@@ -262,10 +219,9 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         }
     });
     let width = create_signal(0.0_f32);
-    let bounds = move |laid: Laid| width.set(laid.width);
     let lines = view! {
         <List spacing=0.0>
-            <RowText cx model text wrap=true on_bounds=bounds />
+            <RowText cx model text wrap=true on_laid={move |laid: Vec2| width.set(laid.x)} />
             <Dynamic
                 value={move || block.get().filter(|_| renders).map(|(index, _)| index)}
                 fallback=()
@@ -323,16 +279,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             </List>
         </Frame>
     };
-    track_row(&cx, built);
     built
-}
-
-pub(super) fn track_row(cx: &Context, row: NodeId) {
-    let held = cx.held;
-    held.with(|held| held.track(row));
-    on_cleanup(move || {
-        held.try_with(|held| held.forget(row));
-    });
 }
 
 #[component]
@@ -340,7 +287,7 @@ fn AreaText(
     cx: Context,
     model: Memo<Rc<Row>>,
     geometry: GeometryCell,
-    bounds: Signal<Rect>,
+    laid: Signal<Vec2>,
 ) -> NodeId {
     let row = NodeRef::new();
     register_row(
@@ -359,11 +306,10 @@ fn AreaText(
                 model
                 text={geometry}
                 wrap=false
-                on_bounds={move |laid: Laid| bounds.set(laid.bounds)}
+                on_laid={move |size: Vec2| laid.set(size)}
             />
         </Frame>
     };
-    track_row(&cx, built);
     built
 }
 
@@ -617,7 +563,7 @@ fn RowText(
     model: Memo<Rc<Row>>,
     text: GeometryCell,
     wrap: bool,
-    on_bounds: Callback<Laid>,
+    on_laid: Callback<Vec2>,
 ) -> NodeId {
     let cursors = row_cursors(cx, model);
     let shown = cx.text.call(TextRowHandle {
@@ -658,25 +604,13 @@ fn RowText(
         }),
     });
     text.set(Some(shown));
-    let held = cx.held;
-    held.with(|held| held.track_text(shown));
-    on_cleanup(move || {
-        held.try_with(|held| held.forget(shown));
-    });
     let measured = measure_text(shown);
-    let bounds = create_signal(Laid::NONE);
-    create_effect(move || {
-        if let Some(geometry) = measured.get() {
-            let laid = geometry.bounds();
-            bounds.set(Laid {
-                bounds: laid,
-                width: laid.width() / geometry.scale().max(f32::EPSILON),
-            });
-        }
+    let size = create_memo(move || {
+        measured.with(|text| text.as_ref().map_or(Vec2::ZERO, |text| text.size()))
     });
     create_effect(move || {
-        let laid = bounds.get();
-        untrack(|| on_bounds.call(laid));
+        let size = size.get();
+        untrack(|| on_laid.call(size));
     });
     shown
 }
@@ -1061,7 +995,6 @@ fn gutter_handle(cx: Context, model: Memo<Rc<Row>>, fold: NodeRef) -> TextGutter
                 .find(|section| section.line_start == start)
                 .map(|section| section.collapsed || section.revealed)
         }),
-        cx,
         fold,
     }
 }

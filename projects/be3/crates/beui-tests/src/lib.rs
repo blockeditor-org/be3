@@ -57,8 +57,7 @@ const GREEN: Color32 = Color32::from_rgb(60, 170, 110);
 const AMBER: Color32 = Color32::from_rgb(235, 170, 50);
 
 fn measured_rect(node: NodeId) -> Memo<Option<Rect>> {
-    let measured = measure(node);
-    create_memo(move || measured.get().map(|measured| measured.rect))
+    create_memo(move || window_rect(node))
 }
 
 fn size(rect: Option<Rect>) -> String {

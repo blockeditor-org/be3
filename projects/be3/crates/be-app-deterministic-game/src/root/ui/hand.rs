@@ -72,10 +72,9 @@ pub(crate) fn HandBar(
             </Show>
         </Layers>
     };
-    let measured = measure(built);
     create_effect(move || {
-        if let Some(measured) = measured.get() {
-            bar.set(measured.rect);
+        if let Some(shown) = window_rect(built) {
+            bar.set(shown);
         }
     });
     built
@@ -96,7 +95,7 @@ fn HandItem(
             Some((index, hand.len(), hand[index].clone()))
         })
     });
-    // The hand's rects are in the frame's points, as the bar was measured; the canvas places
+    // The hand's rects are in the frame's points, as the bar is; the canvas places
     // them from the bar's corner.
     let rect = create_memo(move || {
         let bar = bar.get();

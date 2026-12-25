@@ -614,6 +614,11 @@ impl Rects {
         self.space(id).map(|space| (space.translation, space.scale))
     }
 
+    /// The space `id` sits in.
+    pub fn space_above(&self, id: SpaceId) -> Option<SpaceId> {
+        self.space(id)?.parent
+    }
+
     fn space(&self, id: SpaceId) -> Option<Space> {
         self.spaces
             .borrow()

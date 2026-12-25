@@ -48,7 +48,7 @@ impl PopupHandle {
                 OverlayAnchor::Node(node) => node.try_get(),
                 _ => None,
             };
-            let width = node.and_then(|node| Some(measure(node).get()?.size.x));
+            let width = node.and_then(|node| Some(measure(node).get()?.width()));
             width.map_or(least, |width| width.max(least))
         })
     }

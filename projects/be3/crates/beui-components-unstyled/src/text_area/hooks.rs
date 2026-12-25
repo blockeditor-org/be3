@@ -12,7 +12,6 @@ use beui_view::types::{
 
 use super::Context;
 use super::geometry::DocumentGeometry;
-use super::lines::track_row;
 use super::rows::{Lettering, Row, RowTable, quote_in_text, quoted_nesting_em};
 use super::state::TextAreaState;
 
@@ -115,7 +114,6 @@ pub struct TextGutterHandle {
     pub height: Memo<f32>,
     /// Whether the section this line starts is folded, `None` where none starts.
     pub folded: Memo<Option<bool>>,
-    pub(super) cx: Context,
     pub(super) fold: NodeRef,
 }
 
@@ -126,7 +124,6 @@ pub fn TextFold(gutter: TextGutterHandle, children: Child) -> NodeId {
     let built = view! {
         <Frame @node_ref=&fold>{children}</Frame>
     };
-    track_row(&gutter.cx, built);
     built
 }
 

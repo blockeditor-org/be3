@@ -50,6 +50,7 @@ pub fn canvas(canvas: NodeId, view_node: NodeId, on_reveal: Callback<Vec2>) -> R
         held.insert(canvas, Rc::downgrade(&state));
         held.insert(view_node, Rc::downgrade(&state));
     });
+    crate::measure::set_moves(view_node);
     state.apply();
     let pass = Rc::clone(&state);
     crate::frame::on_layout(Rc::new(move || pass.lay_out()));
