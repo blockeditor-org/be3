@@ -97,8 +97,8 @@ fn middle((x, y, width, height): (f32, f32, f32, f32)) -> Point {
     (x + width / 2.0, y + height / 2.0)
 }
 
-pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
-    let mut host = Host::start(settings)?;
+pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
+    let mut host = Host::start(settings, SIZE)?;
     let author = host.signs_in(server)?;
     let file = settings.out.join("documents.block");
     std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
@@ -135,7 +135,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
 fn displays(settings: &Settings) -> Result<(), String> {
     let displays = format!("{SIZE},{SIZE}");
     let environment = vec![("BEUI_HEADLESS_DISPLAYS".to_owned(), displays)];
-    let mut host = Host::start_on(settings, &["--dev-workspace", "--desktop"], environment)?;
+    let mut host = Host::start_on(settings, SIZE, &["--dev-workspace", "--desktop"], environment)?;
     let windows = host.run(&["windows"])?;
     let second = windows
         .lines()
@@ -253,7 +253,7 @@ impl Host {
         let name = format!("{}.{name}", pointer.name());
         self.within(LONG, &["settle"])?;
         self.run(&["frames"])?;
-        let cpu = self.cpu()?;
+        let before = self.power()?.cpu;
         let quick = |words: Vec<String>| -> Vec<String> {
             std::iter::once("--no-settle".to_owned())
                 .chain(words)
@@ -292,7 +292,7 @@ impl Host {
         self.within(LONG, &["settle"])?;
         let whole = ended.elapsed();
         let drop = Frames::read(&self.run(&["frames"])?);
-        let cpu = self.cpu()?.saturating_sub(cpu);
+        let cpu = self.power()?.cpu.saturating_sub(before);
 
         let time = |metric: &str, milliseconds: f64| {
             be_tool_bench::time(
