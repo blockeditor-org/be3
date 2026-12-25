@@ -37,12 +37,12 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     })
     .once();
     view! {
-        <List spacing=Space::None>
+        <Layers>
             <KeepAlive>
                 <Show value={open}>
                     <Kept>{content.call(())}</Kept>
                 </Show>
             </KeepAlive>
-        </List>
+        </Layers>
     }
 }
