@@ -49,12 +49,13 @@ fn the_mode_dock_switches_the_profile() {
     );
 
     let mut phone = phone(&[]);
+    let mode = phone.rect_of("infinite-canvas.mode");
+    let zoom = phone.rect_of("editor.zoom_bar");
     assert!(
-        !phone.shown("infinite-canvas.mode"),
-        "a phone has no room for it beside the zoom pill"
+        mode.right() < zoom.left(),
+        "a phone has room for both, at {mode:?} and {zoom:?}"
     );
-    phone.click("infinite-canvas.mode.menu");
-    phone.click("infinite-canvas.mode.canvas.profile.raster");
+    phone.click("infinite-canvas.mode.raster");
     assert_eq!(profile(&phone), CanvasProfile::Raster);
     assert!(phone.shown("infinite-canvas.dock.tool.pencil"));
 }

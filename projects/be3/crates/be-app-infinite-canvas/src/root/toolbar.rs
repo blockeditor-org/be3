@@ -7,7 +7,6 @@ use be_sdk_beui::beui::styled::*;
 use be_type_infinite_canvas::CanvasProfile;
 
 use super::actions::CanvasActions;
-use super::mode::ModeMenu;
 use super::selection_bar::SelectionTools;
 use super::state::{CanvasState, Tool};
 use crate::raster::PixelTool;
@@ -76,7 +75,6 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
             .filter(|index| TOOLS_SHOWN[*index].0.belongs_to(profile))
             .collect::<Vec<usize>>()
     });
-    let narrow = be_sdk_beui::narrow_chrome();
     let block_button = NodeRef::new();
     let add_block = move || state.open_block_picker_at(block_button);
     create_effect(move || {
@@ -91,9 +89,6 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
                 <Frame @test_id={"infinite-canvas.dock.grip"}>
                     <DockBarGrip />
                 </Frame>
-                <Show value={narrow}>
-                    <ModeMenu state />
-                </Show>
                 <ToggleButton
                     icon_only=true
                     action={actions.tool_lock.clone()}
