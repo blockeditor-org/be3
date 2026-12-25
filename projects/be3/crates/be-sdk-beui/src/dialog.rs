@@ -76,13 +76,12 @@ pub(crate) fn AppDialog(
             escape
         },
     );
-    let body = content.call();
     on_back(true, move |gesture| {
         if gesture == BackGesture::Invoked {
             dismiss.call(());
         }
     });
-    body
+    content.call()
 }
 
 #[component]

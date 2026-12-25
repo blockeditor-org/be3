@@ -26,6 +26,8 @@ enum Phase {
 struct State {
     phase: Phase,
     position: f32,
+    /// Where the page was as the gesture took it: at rest, or on its way back there.
+    taken: f32,
     direction: f32,
     /// The page's motion towards where it is going, its speed in points a second
     /// toward leaving: the gesture's as it is let go, then its spring's.
@@ -126,21 +128,27 @@ impl Slide {
         }
         match gesture {
             BackGesture::Started { edge } => {
-                {
+                let taken = {
                     let mut state = self.state.borrow_mut();
-                    state.direction = match edge {
-                        BackEdge::Right => -1.0,
-                        BackEdge::Left | BackEdge::None => 1.0,
-                    };
+                    if phase != Phase::Returning {
+                        state.position = 0.0;
+                        state.direction = match edge {
+                            BackEdge::Right => -1.0,
+                            BackEdge::Left | BackEdge::None => 1.0,
+                        };
+                    }
+                    state.taken = state.position;
                     state.tracked = None;
-                }
+                    state.taken
+                };
                 self.start(Phase::Dragging, 0.0);
-                self.place(0.0);
-                self.track(0.0);
+                self.place(taken);
+                self.track(taken);
             }
             BackGesture::Progressed(progress) => {
                 if phase == Phase::Dragging {
-                    let position = progress * BACK_DRAG_SHARE;
+                    let taken = self.state.borrow().taken;
+                    let position = taken + progress * (BACK_DRAG_SHARE - taken);
                     self.place(position);
                     self.track(position);
                 }
@@ -269,6 +277,7 @@ pub fn BackSlide(
         state: RefCell::new(State {
             phase: Phase::Still,
             position: 0.0,
+            taken: 0.0,
             direction: 1.0,
             motion: SpringMotion::default(),
             thrown: 0.0,

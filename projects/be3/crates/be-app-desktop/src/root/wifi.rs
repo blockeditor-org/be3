@@ -9,7 +9,6 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus};
 
-use super::status::BackButton;
 use beui::{Align, Direction};
 
 const LIST_HEIGHT: f32 = 360.0;
@@ -144,7 +143,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
     view! {
         <List spacing=SPACING @test_id={"desktop.wifi.panel"}>
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <BackButton on_click={on_back} />
+                <BackButton label="Back" @test_id={"desktop.quick.back"} on_click={on_back} />
                 <ListItem grow=1.0>
                     <Text style=TextStyle::HEADING>"Wi-Fi"</Text>
                 </ListItem>

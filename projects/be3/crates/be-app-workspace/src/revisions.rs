@@ -445,6 +445,11 @@ pub(crate) fn RevisionPreviewBar(
             .map(|selected| format!("Revision from {} · Read only", revision_time(selected.time)))
             .unwrap_or_default()
     });
+    let current = Callback::new(move |()| history.current());
+    steps_back(
+        create_memo(move || visible.get() && !history.busy.get()),
+        current,
+    );
     view! {
         <List spacing=Space::None>
             <Show value={visible}>
@@ -456,7 +461,7 @@ pub(crate) fn RevisionPreviewBar(
                                 label="Back to current"
                                 disabled={history.busy}
                                 @test_id={"workspace.revision.current"}
-                                on_click={move || history.current()}
+                                on_click={current}
                             />
                             <Show
                                 value={move || {
