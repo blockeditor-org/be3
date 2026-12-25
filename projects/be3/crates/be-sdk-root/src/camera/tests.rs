@@ -22,6 +22,7 @@ mod space_and_a_press_over_a_child_pans_the_camera;
 mod two_fingers_hold_the_zoom_they_began_at_while_they_pan;
 mod two_fingers_on_the_content_pinch_the_camera;
 mod two_other_fingers_hold_the_zoom_anew;
+mod what_a_pen_presses_first_is_glided_to;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
 mod what_an_opening_editor_asks_for_is_there_at_once;
 
