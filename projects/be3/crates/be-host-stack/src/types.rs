@@ -72,11 +72,19 @@ pub(super) async fn sources() -> Vec<Source> {
             _ => source,
         },
     ));
+    if WITHOUT_COUNTER.load(std::sync::atomic::Ordering::SeqCst) {
+        sources.retain(|source| source.name != "be3.counter");
+    }
     sources
 }
 
 #[cfg(test)]
 pub static CRASH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The stack starts as on a device the counter's app is not installed on.
+#[cfg(test)]
+pub static WITHOUT_COUNTER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 struct Crashing(be_type_example_counter::BlockTypes);

@@ -139,3 +139,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   is sealed again when restored (`Peer::reseal`), and so an answer the replica gives with its
   content instead of giving the edits up (be-sdk-type-guest's `Outcome::Refused`). Done when: the
   words are listed among the unsent edits, and Restore sends them once the account may edit again.
+
+## 82. A move a kill stops halfway
+
+- **A block being moved as the app is killed can be left in neither folder.** Transfers live in
+  memory (projects/be3/crates/be-host-blocks/src/transfers.rs) and take the block out of its old
+  folder first, then add it to the new one, then change its parent, so it reads as deleted. Turned
+  round (add, change the parent, take out), a kill leaves it in both folders at worst. Check first
+  what relies on the order: a type that refuses the child, and a move within one folder. Done when:
+  a move killed after any of its steps leaves the block in at least one of the folders, after a
+  restart and on another device.

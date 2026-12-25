@@ -342,6 +342,10 @@ pub struct Graph {
     /// it had, and the replica says nothing more until the head changes again.
     reported: imbl::OrdMap<Uuid, CommitId>,
     placing: std::collections::HashSet<Uuid>,
+    /// Blocks holding edits this device made that no commit holds, left by a run that was
+    /// killed, until a replica reports what they reference with those edits (`refer`): what
+    /// their head says is not what they hold now, so no child is taken for deleted by it.
+    unsealed: std::collections::HashSet<Uuid>,
     /// The last children whose parent's references took them in (`placed`), with that parent,
     /// so a child that drops out of them again while it still names the parent is noticed
     /// (`dropped`): a block that then reads as deleted.
@@ -383,6 +387,7 @@ pub(crate) struct GraphDelta {
     unreadable: Option<<imbl::OrdMap<Uuid, CommitId> as Diff>::Delta>,
     reported: Option<<imbl::OrdMap<Uuid, CommitId> as Diff>::Delta>,
     placing: Option<std::collections::HashSet<Uuid>>,
+    unsealed: Option<std::collections::HashSet<Uuid>>,
     organization_settings: Option<Option<Uuid>>,
     owner_offers: Option<<imbl::OrdSet<Uuid> as Diff>::Delta>,
 }
@@ -422,6 +427,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
+            unsealed,
             placed_recently: _,
             dropped: _,
             unlisted_held: _,
@@ -442,6 +448,7 @@ impl Diff for Graph {
             unreadable: Diff::diff(&old.unreadable, unreadable),
             reported: Diff::diff(&old.reported, reported),
             placing: changed(&old.placing, placing),
+            unsealed: changed(&old.unsealed, unsealed),
             organization_settings: changed(&old.organization_settings, organization_settings),
             owner_offers: Diff::diff(&old.owner_offers, owner_offers),
         };
@@ -459,6 +466,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
+            unsealed,
             organization_settings,
             owner_offers,
         } = &delta;
@@ -475,6 +483,7 @@ impl Diff for Graph {
             || unreadable.is_some()
             || reported.is_some()
             || placing.is_some()
+            || unsealed.is_some()
             || organization_settings.is_some()
             || owner_offers.is_some();
         changed.then_some(delta)
@@ -495,6 +504,7 @@ impl Diff for Graph {
             unreadable,
             reported,
             placing,
+            unsealed,
             organization_settings,
             owner_offers,
         } = delta;
@@ -537,6 +547,9 @@ impl Diff for Graph {
         if let Some(placing) = placing {
             self.placing = placing;
         }
+        if let Some(unsealed) = unsealed {
+            self.unsealed = unsealed;
+        }
         if let Some(organization_settings) = organization_settings {
             self.organization_settings = organization_settings;
         }
@@ -575,6 +588,7 @@ impl PartialEq for Graph {
             unreadable,
             reported,
             placing,
+            unsealed,
             placed_recently: _,
             dropped: _,
             unlisted_held: _,
@@ -594,6 +608,7 @@ impl PartialEq for Graph {
             && *unreadable == other.unreadable
             && *reported == other.reported
             && *placing == other.placing
+            && *unsealed == other.unsealed
             && *organization_settings == other.organization_settings
             && *owner_offers == other.owner_offers
     }
@@ -678,7 +693,7 @@ impl Deletions<'_> {
                 // From an earlier head, what the server says holds too: a child another device
                 // added since is not taken for deleted until the new head is read.
                 Some(parent) if parent.access.can_view() => match &parent.references {
-                    _ if parent.unfiled() => true,
+                    _ if parent.unfiled() || graph.unsealed.contains(&parent.id) => true,
                     Some(references) => {
                         let set = self.sets.entry(parent.id).or_insert_with(|| {
                             #[cfg(test)]
@@ -1688,6 +1703,12 @@ impl Graph {
             && !references
                 .iter()
                 .any(|reference| self.placing.contains(reference))
+            && !self.unsealed.contains(&block)
+    }
+
+    /// Marks the blocks holding edits this device made that no commit holds (`unsealed`).
+    pub fn left_unsealed(&mut self, blocks: impl IntoIterator<Item = Uuid>) {
+        self.unsealed.extend(blocks);
     }
 
     pub fn refer(&mut self, block: Uuid, references: Vec<Uuid>) {
@@ -1713,6 +1734,9 @@ impl Graph {
         }
         self.placed(block, &references);
         self.referenced.insert(block, references);
+        if self.unsealed.remove(&block) {
+            self.moved();
+        }
     }
 
     fn placed(&mut self, parent: Uuid, references: &[Uuid]) {

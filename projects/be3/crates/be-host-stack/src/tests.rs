@@ -22,6 +22,7 @@ mod a_block_file_brings_a_tree_back_as_a_copy;
 mod a_block_is_indexed_by_the_name_its_commit_carries;
 mod a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again;
 mod a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs;
+mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_a_later_start;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
@@ -219,6 +220,7 @@ mod an_account_unlocks_with_its_recovery_phrase;
 mod an_admit_a_recheck_ran_beside_is_checked_again;
 mod an_agents_bundle_holds_a_token_only_without_a_proxy;
 mod an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator;
+mod an_edit_a_kill_left_unsealed_is_sent_though_nothing_opens_its_block;
 mod an_edit_an_undo_and_an_edit_kept_across_a_crash_all_land;
 mod an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_not_answer;
 mod an_edit_in_a_block_opened_offline_is_lacking_until_it_is_published;
@@ -264,6 +266,8 @@ mod an_unknown_content_type_has_no_content_in_the_new_stack;
 mod an_unread_count_that_failed_offline_is_tried_again_on_reconnecting;
 mod backing_off_waits_longer_after_each_failure_up_to_a_ceiling;
 mod blocks_made_in_a_folder_offline_are_in_it_after_restarts;
+mod blocks_made_offline_just_before_a_kill_are_in_their_folder;
+mod blocks_made_online_just_before_a_kill_are_in_their_folder;
 mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
 mod blocks_renamed_moved_and_deleted_in_folders_offline_stay_so_after_restarts;
 mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
@@ -2698,25 +2702,25 @@ impl OfflineTree {
         self.check_elsewhere();
     }
 
+    /// Waits until every folder lists what it should, during which nothing in one reads as
+    /// deleted.
     fn check(&self, when: &str) {
         crate::wait_until(&format!("listed the folders {when}"), |shared| {
-            let ready = |(folder, _): &(Uuid, _)| shared.graph.ready(Query::References(*folder));
-            self.folders.iter().all(ready).then_some(())
-        });
-        with_shared(|shared| {
             let mut deletions = shared.graph.deletions();
+            let mut listed = true;
             for (folder, holds) in &self.folders {
-                let listed: Vec<Uuid> = shared
-                    .graph
-                    .query(Query::References(*folder))
-                    .iter()
-                    .map(|node| node.id)
-                    .collect();
-                assert_eq!(&listed, holds, "what {folder} lists {when}");
                 for block in holds {
                     assert_eq!(deletions.root(*block), None, "{block} is deleted {when}");
                 }
+                let query = Query::References(*folder);
+                let found = shared.graph.query(query);
+                listed &=
+                    shared.graph.ready(query) && found.iter().map(|node| &node.id).eq(holds.iter());
             }
+            listed.then_some(())
+        });
+        with_shared(|shared| {
+            let mut deletions = shared.graph.deletions();
             for (note, name, _) in &self.notes {
                 let node = shared.graph.get(*note).expect("the note is known");
                 assert_eq!(node.metadata.name().as_ref(), Some(name), "{when}");
@@ -2738,8 +2742,7 @@ impl OfflineTree {
             });
             assert_eq!(&listed.unwrap_or_default(), holds, "on another device");
         }
-        for (note, name, text) in &self.notes {
-            assert_eq!(&other.read(*note), text, "{name} on another device");
+        for (note, name, _) in &self.notes {
             let summary = other.runtime.block_on(peer.summary(*note));
             let summary = summary.expect("the server has the note");
             let named = peer.metadata(&summary).expect("its name opens").name();
@@ -2747,10 +2750,28 @@ impl OfflineTree {
             let held = self.folders.iter().any(|(_, holds)| holds.contains(note));
             assert_eq!(summary.held, held, "{name} is held by its folder there");
         }
+        for (note, name, text) in &self.notes {
+            assert_eq!(&other.read(*note), text, "{name} on another device");
+        }
     }
 }
 
 fn quit() {
     flush();
     stop();
+}
+
+/// Ends as a kill does, once what was typed and made is written down but nothing waits for a
+/// seal.
+fn kill() {
+    wait_until("wrote down every edit", |shared| shared.undurable == 0);
+    crash();
+    platform::wait_for_stopped();
+}
+
+/// Waits until what a killed run left unsealed is sealed and sent.
+fn sent_what_was_left() {
+    wait_until("sealed what was left and sent it", |shared| {
+        shared.connected && shared.left_unsealed == 0 && shared.waiting == 0 && !shared.draining
+    });
 }
