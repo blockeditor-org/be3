@@ -28,7 +28,7 @@ async function voxelise(glass) {
     for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, d = I[t + 2] * 3, ax = P[a], ay = P[a + 1], az = P[a + 2], ux = P[b] - ax, uy = P[b + 1] - ay, uz = P[b + 2] - az, vx = P[d] - ax, vy = P[d + 1] - ay, vz = P[d + 2] - az, cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, ar = Math.sqrt(cx * cx + cy * cy + cz * cz) / 2; if (ar < 1e-4) continue;
       const n = Math.min(4000, Math.ceil(ar * 2.4)), w = ar / n, k = I[t] * 4, mt = isGlass ? K[k + 3] : K[k + 3] & 31, r = LIN[K[k]], gr = LIN[K[k + 1]], bl = LIN[K[k + 2]], em = isGlass ? (mt > 89 ? .55 : .06) : mt === 14 ? 3 : mt === 6 || mt === 9 ? 1.5 : 0, op = isGlass ? 0 : mt === 7 ? w * .5 : w;
       for (let i = 0; i < n; i++) { s += .61803398875; let u = s % 1, v = (s * 1.32471795724 + i * .7548776662) % 1; if (n === 1) u = v = .333; else if (u + v > 1) { u = 1 - u; v = 1 - v; } const x = ax + ux * u + vx * v, y = ay + uy * u + vy * v, z = az + uz * u + vz * v, q = cell(tx + x * cs + z * sn, y, tz - x * sn + z * cs); if (q < 0) continue; if (op) { A[q] += op; Q[0][q] += r * op; Q[1][q] += gr * op; Q[2][q] += bl * op; } if (em) { const o = ecell(q), f = em * w; E[0][o] += r * f; E[1][o] += gr * f; E[2][o] += bl * f; } } } };
-  let n = 0; for (const m of shellGroup.children) { paint(m, 0); if (++n % 60 === 0) await tick(); } for (const m of glass) paint(m, 1); await tick();
+  let n = 0; for (const m of glass.solid) { paint(m, 0); if (++n % 60 === 0) await tick(); } for (const m of glass) paint(m, 1); await tick();
   // floors and cores of the towers are built as you approach, so stand in for them here
   for (const b of B) for (let f = b.lo; f <= b.hi; f++) { const P = footAt(b, Math.min(f, b.hi - 1)), R = b.rad + 1; for (let x = -R; x <= R; x += c) for (let z = -R; z <= R; z += c) { const X = b.x + x, Z = b.z + z; if (!inPoly(P, X, Z)) continue; const put = (y, w, k) => { const q = cell(X, y, Z); if (q >= 0) { A[q] += w; Q[0][q] += .62 * w * k; Q[1][q] += .55 * w * k; Q[2][q] += .46 * w * k; } }; put(f * FH - .1, 1.6, 1); if (f < b.hi && Math.hypot(x, z) < 3.4) for (let y = .6; y < 4; y += c) put(f * FH + y, 1, 1); } }
   const O = new Uint8Array(N * 4), F = new Uint8Array(EN * 4), cap = c * c * .8; for (let i = 0; i < N; i++) if (A[i] > .01) { const o = Math.min(1, A[i] / cap), k = o / A[i] * 255; O[i * 4] = Q[0][i] * k; O[i * 4 + 1] = Q[1][i] * k; O[i * 4 + 2] = Q[2][i] * k; O[i * 4 + 3] = o * 255; }
@@ -38,7 +38,7 @@ async function voxelise(glass) {
 }
 const VW = 832 * PLAT.length, VH = 1456;
 async function bakeLight(bar) {
-  gatherLamps(); clusterLamps(); const t0 = performance.now(); await voxelise(scene.children.filter(m => m.material === MAT.glassFar)); game.voxT = performance.now() - t0;
+  gatherLamps(); clusterLamps(); const t0 = performance.now(); await voxelise(Object.assign(FIXED.filter(m => m.material === MAT.glassFar), { solid: FIXED.filter(m => m.shell) })); game.voxT = performance.now() - t0;
   let passes = window.GI_PASSES ?? (TOUCH ? 5 : 10); const mk = () => { const r = new THREE.WebGLMultipleRenderTargets(VW, VH, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); r.scissorTest = true; return r; }; let a = mk(), b = mk();
   const bind = r => ['uVA', 'uWA', 'uVB', 'uWB'].forEach((k, i) => U[k].value = r.texture[i]);
   for (const r of [a, b]) { r.scissor.set(0, 0, VW, VH); renderer.setRenderTarget(r); renderer.setClearColor(0, 0); renderer.clear(); }

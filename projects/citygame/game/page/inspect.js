@@ -5,7 +5,7 @@ function blocksOf(g) {
   const u = g.userData; if (u.bl) return u.bl; const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3, K = 288, A = u.bl = new Float32Array(Math.ceil(n / K) * 6);
   for (let b = 0, o = 0; b < n; b += K, o += 6) { A[o] = A[o + 1] = A[o + 2] = 1e9; A[o + 3] = A[o + 4] = A[o + 5] = -1e9; for (let i = b; i < Math.min(n, b + K); i++) { const v = (I ? I[i] : i) * 3; for (let k = 0; k < 3; k++) { const q = P[v + k]; if (q < A[o + k]) A[o + k] = q; if (q > A[o + k + 3]) A[o + k + 3] = q; } } } return A;
 }
-const solidMeshes = fn => scene.traverseVisible(m => { const u = m.isMesh && !m.isInstancedMesh && m.geometry.userData; if (u && (u.marks || u.names) && m.material !== MAT.glass && m.material !== MAT.glassFar) fn(m, m.geometry); });
+const solidMeshes = fn => eachMesh(m => { const u = !m.isInstancedMesh && m.geometry.userData; if (u && (u.marks || u.names) && m.material !== MAT.glass && m.material !== MAT.glassFar) fn(m, m.geometry); });
 /** Nearest front face along a ray, over everything built. */
 function castRay(o, d, max = 300) {
   let best = null, bt = max; const inv = new THREE.Matrix4(), a = new THREE.Vector3(), e = new THREE.Vector3(), c = new THREE.Vector3();

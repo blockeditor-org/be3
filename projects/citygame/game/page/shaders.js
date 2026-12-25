@@ -63,7 +63,18 @@ vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
     L+=I*max(nl*.9+.1,0.);if(gl>.03&&nl>0.){float s=mix(12.,220.,gl);sp+=I*pow(max(dot(n,normalize(d+V)),0.),s)*(s+8.)*.04*gl*nl;}}}
   return L;}
 `;
-const VS = GLSL_COMMON + GLSL_RISE + `
+/** Which way and where a thing stands: its own matrix, or in a batch (page/batch.js) the frame that its vertices name. */
+const GLSL_STAND = `
+#ifdef BATCH
+uniform highp sampler2D uFrames;
+#define STAND mat4 stand;{vec4 q=texelFetch(uFrames,ivec2(int(room/8192.),0),0);stand=mat4(q.x,0,-q.y,0,0,1,0,0,q.y,0,q.x,0,q.z,0,q.w,1);}
+#define ROOM mod(room,8192.)
+#else
+#define STAND mat4 stand=modelMatrix;
+#define ROOM room
+#endif
+`;
+const VS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `
 in vec3 anrm; in vec4 acol;
 #ifndef NPC
 in float room;
@@ -81,7 +92,7 @@ out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR; out float vH;
 void main(){
   vec3 p=position,n=anrm,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
 #ifndef NPC
-  rm=room;
+  rm=ROOM;
 #else
   int bone=int(part.x+.5),bit=int(part.y+.5),slot=int(part.z+.5),code=int(part.w+.5); vec4 M7=lk(7),M8=lk(8); int heads=int(M7.a); float ly=iA.z,h=lk(0).a; bool bed=ly>.5&&bone!=5;
   if(bit>0&&((((bit>24?int(M8.a):heads)>>((bit-1)%24))&1)==0||bed||ly>.5&&(bit>24||bit>15&&bit!=22)||bit==47&&iR.x+iR.z>1. /* a cane, only in a hand that hangs down */)){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -111,7 +122,7 @@ void main(){
 #else
   vP=w.xyz; vL=n;
 #endif
-  w=modelMatrix*w; vV=transpose(mat3(modelMatrix))*(uEye-w.xyz); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=c; vR=int(rm+.5);
+  STAND w=stand*w; vV=transpose(mat3(stand))*(uEye-w.xyz); vW=w.xyz; vN=normalize(mat3(stand)*n); vC=c; vR=int(rm+.5);
 #if defined(NPC)
   float cr=riseHere(iP.xyz,platOf(iP.x),0).y; float up2=risen(iP.xyz+vec3(0,cr>.5?0.:.5,0),cr).y; vH=0.;
 #elif defined(USE_INSTANCING)
@@ -241,8 +252,12 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
-const GVS = GLSL_COMMON + GLSL_RISE + `in vec3 anrm; in vec4 acol; out vec3 vW,vN,vP,vL; out vec4 vC;
-void main(){vP=position;vL=anrm;vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;
+const GVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec3 anrm; in vec4 acol;
+#ifdef BATCH
+in float room;
+#endif
+out vec3 vW,vN,vP,vL; out vec4 vC;
+void main(){STAND vP=position;vL=anrm;vW=(stand*vec4(position,1.)).xyz;vN=mat3(stand)*anrm;vC=acol;
 #ifdef RIGID
   float up2=uCar;
 #else
@@ -272,7 +287,7 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
   float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
 #endif
 }`;
-const SVS = GLSL_COMMON + GLSL_RISE + `in vec2 auv; in float em,room; out vec2 vU; out float vE; out vec3 vW; flat out int vR; void main(){vU=auv;vR=int(room+.5);vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;
+const SVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec2 auv; in float em,room; out vec2 vU; out float vE; out vec3 vW; flat out int vR; void main(){STAND vU=auv;vR=int(ROOM+.5);vE=em;vec4 w=stand*vec4(position,1.);vW=w.xyz;
 #ifdef RIGID
 w.y+=uCar*uUp;
 #else
