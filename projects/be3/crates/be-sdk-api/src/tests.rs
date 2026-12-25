@@ -130,10 +130,10 @@ fn view_screen(
     }
 }
 
-mod a_childs_bar_and_bare_pane_splice_in_and_split_back_out_with_where_its_tabs_went;
+mod a_childs_bar_splices_in_and_splits_back_out;
 mod a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out;
 mod a_description_keeps_every_kind_of_node_property;
-mod a_dock_declaration_round_trips_and_nests;
+mod a_dock_declaration_round_trips_and_names_only_its_own_tabs;
 mod a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out;
 mod a_frame_says_which_host_state_it_was_laid_out_against;
 mod a_host_transform_maps_region_points_to_host_coordinates;
@@ -144,7 +144,6 @@ mod a_layout_gives_each_shown_screen_its_own_surface;
 mod a_paste_over_the_text_limit_arrives_in_pieces;
 mod a_screen_readers_action_round_trips;
 mod a_show_request_already_waiting_moves_to_the_end;
-mod a_spliced_childs_group_names_the_tab_it_took;
 mod a_tray_menu_nested_too_deeply_is_refused_while_nesting;
 mod a_tree_sent_lets_go_of_what_is_cut_off_without_looking_at_the_rest;
 mod a_view_says_its_actions_and_the_menu_that_names_some;
@@ -190,34 +189,11 @@ where
     round_trips(&value);
 }
 
-fn pane(depth: u32, key: &str, locked: bool) -> DockItem {
-    DockItem {
-        depth,
-        kind: DockItemKind::Pane(DockPane {
-            key: key.into(),
-            active: Some(0),
-            vertical: false,
-            icons_only: false,
-            sidebar: 180.0,
-            keep: false,
-            area: locked.then(|| key.into()),
-            empty: None,
-            bare: false,
-            hide_empty_bar: false,
-        }),
-    }
-}
-
-fn tab(depth: u32, path: DockTabPath) -> DockItem {
-    DockItem {
-        depth,
-        kind: DockItemKind::Tab(path),
-    }
-}
-
 fn declared(path: DockTabPath, key: &str) -> DockTab {
     DockTab {
         tab: path,
+        node: DockNodeId::Own(format!("tab:{key}")),
+        within: None,
         key: key.into(),
         title: key.into(),
         glyph: String::new(),
@@ -235,25 +211,9 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
 
 fn declaration() -> DockDeclaration {
     DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Split(DockSplit {
-                        key: "main".into(),
-                        direction: DockDirection::Horizontal,
-                        size: DockSplitSize::First(260.0),
-                    }),
-                },
-                pane(1, "files", true),
-                tab(2, DockTabPath::own(1)),
-                pane(1, "editors", false),
-                tab(2, DockTabPath::own(2)),
-                tab(2, DockTabPath::own(3)),
-            ],
-            focus: Some(DockTabPath::own(2)),
-        },
+        focus: Some(DockTabPath::own(2)),
         root: None,
+        groups: Vec::new(),
         tabs: vec![
             declared(DockTabPath::own(1), "files"),
             declared(DockTabPath::own(2), "editor"),
@@ -266,13 +226,32 @@ fn declaration() -> DockDeclaration {
 
 fn child_declaration() -> DockDeclaration {
     DockDeclaration {
-        tree: DockTree {
-            items: vec![pane(0, "side", true), tab(1, DockTabPath::own(4))],
-            focus: None,
-        },
+        focus: None,
         root: None,
+        groups: Vec::new(),
         tabs: vec![declared(DockTabPath::own(4), "side-tab")],
         dialogs: Vec::new(),
         bars: Vec::new(),
+    }
+}
+
+/// What is said of a dock that holds `declaration`'s tabs, with its bars at `bars`.
+fn hosted(declaration: &DockDeclaration, bars: Vec<DockPlacedBar>) -> DockHosted {
+    DockHosted {
+        arranged: DockArranged {
+            bars,
+            ..DockArranged::default()
+        },
+        tabs: declaration.tabs.iter().map(|tab| tab.tab.clone()).collect(),
+        focused: None,
+        shown: None,
+        visible: Vec::new(),
+        fullscreen: None,
+        mode: crate::DockMode::Tiled,
+        covers: Vec::new(),
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
     }
 }

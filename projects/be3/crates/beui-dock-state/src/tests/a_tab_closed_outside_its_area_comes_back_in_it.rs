@@ -21,4 +21,17 @@ fn a_tab_closed_outside_its_area_comes_back_in_it() {
     state.reconcile(&open);
 
     assert_eq!(leaf_of(&state, 2), files);
+
+    // Locked in the meantime, its area still takes it back.
+    state.drop_tab(
+        TabId::new(2),
+        DockDrop::Window {
+            pos: Pos2::new(40.0, 40.0),
+        },
+    );
+    state.set_locked(DockLock::Area("files".to_owned()), true);
+    state.reconcile(&sidebar_and_editors(&[1], &[10]));
+    state.reconcile(&open);
+
+    assert_eq!(leaf_of(&state, 2), files);
 }

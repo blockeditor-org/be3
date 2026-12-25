@@ -85,6 +85,7 @@ struct Structure {
     spec: DockSpec,
     hosts: Vec<(TabId, DockSpecNode, Option<TabId>)>,
     bar_kinds: Vec<(TabId, String)>,
+    arranged: Option<(u64, DockState)>,
 }
 
 impl Structure {
@@ -101,6 +102,7 @@ impl Structure {
                 .iter()
                 .map(|bar| (bar.tab, bar.kind.clone()))
                 .collect(),
+            arranged: declaration.arranged.clone(),
         }
     }
 }
@@ -121,6 +123,8 @@ struct HostInner {
     bars_link: RefCell<Option<Rc<dyn DockHostLink>>>,
     bars_hosted: Signal<Option<DockHosted>>,
     structure: RefCell<Option<Structure>>,
+    /// The count of the layout last taken with a declaration.
+    arranged: Cell<u64>,
     hosts: Signal<Vec<TabId>>,
 }
 
@@ -194,6 +198,7 @@ impl DockHostLayout {
             bars_link: RefCell::default(),
             bars_hosted: create_signal(None),
             structure: RefCell::default(),
+            arranged: Cell::new(0),
             hosts: create_signal(Vec::new()),
         };
         Self {
@@ -403,21 +408,15 @@ impl DockHostLayout {
     fn reconcile(&self, structure: &Structure) {
         let current = self.state.get_untracked();
         let mut next = current.clone();
-        let live: HashSet<TabId> = structure.hosts.iter().map(|(host, _, _)| *host).collect();
-        while let Some((group, host)) = next
-            .joined_groups()
-            .into_iter()
-            .find(|(_, host)| !live.contains(host))
-        {
-            next.unhost_group(group, host);
-        }
-        for (host, root, focus) in &structure.hosts {
-            let key = joined_key(*host);
-            if next.find_group(&key).is_none() && next.contains(*host) {
-                next.host_group(*host, &key, root, *focus);
-            }
-        }
+        next.host_docks(&structure.hosts);
         next.reconcile(&structure.spec);
+        let arranged = structure.arranged.as_ref();
+        let arranged = arranged.filter(|(count, _)| *count != self.inner().arranged.get());
+        if let Some((count, layout)) = arranged {
+            self.inner().arranged.set(*count);
+            next = layout.clone().following(&next);
+            next.reconcile(&structure.spec);
+        }
         let windows = structure.spec.windows.iter();
         let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());
         let opening: Vec<_> = added
