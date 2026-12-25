@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+use std::time::Duration;
 
 use be_sdk_beui::ContentProjection;
 use be_sdk_beui::be_block_content::be_block_model::Place;
@@ -20,8 +22,6 @@ use be_type_infinite_canvas::CanvasContent;
 pub(crate) struct EntitySignals {
     held: Memo<Option<CanvasEntity>>,
     stored: Memo<Option<CanvasEntity>>,
-    frame: Memo<bool>,
-    embeds: Memo<bool>,
     raster: Memo<Option<CanvasRaster>>,
 }
 
@@ -35,6 +35,8 @@ impl EntitySignals {
     }
 }
 
+/// The signals of one entity, kept while something watches it: a canvas of many thousands makes
+/// them for those it shows alone, and reads the rest from its content.
 struct Slot {
     signals: EntitySignals,
     watchers: usize,
@@ -47,20 +49,26 @@ struct Slots {
     slots: RefCell<HashMap<Uuid, Slot>>,
     released: RefCell<HashSet<Uuid>>,
     catalog: RefCell<Catalog>,
+    /// Sets of entities read as they change (`Entities::among`), each with a count of the edits
+    /// that touched one of its entities.
+    followed: RefCell<Vec<(Signal<HashSet<Uuid>>, Signal<u64>)>>,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Entities {
     slots: Stored<Slots>,
     ids: Memo<Vec<Uuid>>,
-    order: Memo<HashMap<Uuid, usize>>,
-    frames: Signal<Vec<Uuid>>,
+    frames: Signal<Vec<CanvasEntity>>,
     embedding: Signal<Vec<Uuid>>,
     extent: Signal<Option<WorldRect>>,
     /// An entity of this canvas's own, not written yet: a new text box until its first
     /// keystroke. It is listed, drawn and hit like a written one, last, and peers never see it.
     draft: Signal<Option<CanvasEntity>>,
     drafted: Memo<Option<Uuid>>,
+    /// The part of the world whose entities are shown.
+    window: Signal<Option<WorldRect>>,
+    /// Counts the changes to which entities are in the window, or to their order.
+    crossed: Signal<u64>,
 }
 
 struct Listed {
@@ -69,6 +77,7 @@ struct Listed {
     /// What it draws (`drawn_bounds`).
     drawn: WorldRect,
     targets: Vec<Uuid>,
+    group: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -124,9 +133,8 @@ impl Edges {
 
 const CELL: f32 = 256.0;
 
-fn touches(a: WorldRect, b: WorldRect) -> bool {
-    a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y
-}
+/// How many entities a frame builds at most.
+const AT_ONCE: usize = 100;
 
 #[derive(Default)]
 struct Cells(HashMap<(i32, i32), HashSet<Uuid>>);
@@ -157,11 +165,17 @@ impl Cells {
     }
 
     fn near(&self, rect: WorldRect) -> HashSet<Uuid> {
-        Self::covering(rect)
-            .filter_map(|at| self.0.get(&at))
-            .flatten()
-            .copied()
-            .collect()
+        let across = (rect.max.x - rect.min.x) / CELL + 1.0;
+        let down = (rect.max.y - rect.min.y) / CELL + 1.0;
+        // Far out there are more cells to look in than hold anything.
+        match across * down > self.0.len() as f32 {
+            true => self.0.values().flatten().copied().collect(),
+            false => Self::covering(rect)
+                .filter_map(|at| self.0.get(&at))
+                .flatten()
+                .copied()
+                .collect(),
+        }
     }
 }
 
@@ -173,22 +187,46 @@ struct Catalog {
     edges: Edges,
     framing: HashSet<Uuid>,
     embedders: HashSet<Uuid>,
-    frames: Vec<Uuid>,
+    groups: HashMap<Uuid, HashSet<Uuid>>,
+    frames: Vec<CanvasEntity>,
     embedding: Vec<Uuid>,
     visited: usize,
 }
 
 struct Catalogued {
-    removed: Vec<Uuid>,
-    frames: Vec<Uuid>,
+    frames: Vec<CanvasEntity>,
     embedding: Vec<Uuid>,
     extent: Option<WorldRect>,
+    /// Whether an entity came into the window or left it, or some changed their order.
+    crossed: bool,
+    changed: HashSet<Uuid>,
+    reordered: bool,
 }
 
 const LIST: Place = Place {
     object: ObjectId::ROOT,
     field: Canvas::ENTITIES.index(),
 };
+
+/// The entity `id` as the content holds it, its ends where they were left (`CanvasEntity::follow`).
+fn entity_in(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
+    let object = ObjectId::from_uuid(id);
+    content.read::<Entity>(object)?.view(object)
+}
+
+fn index_in(content: &CanvasContent, id: Uuid) -> Option<usize> {
+    content.index_of(ObjectId::ROOT, Canvas::ENTITIES, ObjectId::from_uuid(id))
+}
+
+/// `ids` in the order the canvas lists them, without those it does not.
+fn in_order(content: &CanvasContent, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
+    let mut listed: Vec<(usize, Uuid)> = ids
+        .into_iter()
+        .filter_map(|id| Some((index_in(content, id)?, id)))
+        .collect();
+    listed.sort_unstable();
+    listed.into_iter().map(|(_, id)| id).collect()
+}
 
 fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
     let object = ObjectId::from_uuid(id);
@@ -215,7 +253,7 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
             content.field(object, Entity::START_BINDING),
             content.field(object, Entity::END_BINDING),
         ],
-        block: None,
+        block: content.field(object, Entity::BLOCK).map(|block| block.0),
         scale: 1.0,
         pressures: Vec::new(),
         text: match shape {
@@ -234,14 +272,20 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
             ..Default::default()
         },
         hidden: false,
-        group_id: None,
+        group_id: content.field(object, Entity::GROUP_ID),
         locked: false,
         components: Vec::new(),
     })
 }
 
 impl Catalog {
-    fn refresh(&mut self, content: &CanvasContent, touched: &[Touched]) -> Catalogued {
+    /// Follows what changed in the content, whose `window` is shown.
+    fn refresh(
+        &mut self,
+        content: &CanvasContent,
+        touched: &[Touched],
+        window: Option<WorldRect>,
+    ) -> Catalogued {
         let everything = touched.contains(&Touched::Everything);
         let mut changed: HashSet<Uuid> = match everything {
             true => content
@@ -265,8 +309,15 @@ impl Catalog {
             .copied()
             .collect();
         changed.extend(followers);
-        let mut kinds_changed = everything;
-        let mut removed = Vec::new();
+        let reordered = touched.contains(&Touched::Field(ObjectId::ROOT, LIST.field));
+        let reordered = everything || reordered;
+        let mut kinds_changed = reordered;
+        let mut crossed = reordered;
+        let shown = |listed: Option<&Listed>| {
+            listed
+                .zip(window)
+                .is_some_and(|(listed, window)| window.touches(listed.drawn))
+        };
         for id in &changed {
             let was = self.listed.remove(id);
             self.framing.remove(id);
@@ -282,19 +333,25 @@ impl Catalog {
                         }
                     }
                 }
+                if let Some(group) = was.group
+                    && let Some(members) = self.groups.get_mut(&group)
+                {
+                    members.remove(id);
+                    if members.is_empty() {
+                        self.groups.remove(&group);
+                    }
+                }
             }
             let Some(mut entity) = outline(content, *id) else {
                 kinds_changed |= was.is_some();
-                if was.is_some() {
-                    removed.push(*id);
-                }
+                crossed |= shown(was.as_ref());
                 continue;
             };
             self.visited += 1;
             entity.follow(|target| outline(content, target));
             let listed = Listed {
                 frame: entity.is_frame(),
-                embeds: entity.shape.embeds_block(),
+                embeds: entity.block.is_some() && entity.shape.embeds_block(),
                 drawn: drawn_bounds(&entity),
                 targets: entity
                     .bindings
@@ -302,9 +359,11 @@ impl Catalog {
                     .flatten()
                     .map(|binding| binding.entity)
                     .collect(),
+                group: entity.group_id,
             };
-            kinds_changed |=
-                was.is_none_or(|was| (was.frame, was.embeds) != (listed.frame, listed.embeds));
+            crossed |= shown(was.as_ref()) != shown(Some(&listed));
+            kinds_changed |= listed.frame
+                || was.is_none_or(|was| (was.frame, was.embeds) != (listed.frame, listed.embeds));
             if listed.frame {
                 self.framing.insert(*id);
             }
@@ -313,36 +372,28 @@ impl Catalog {
             }
             self.edges.add(listed.drawn);
             self.cells.add(*id, listed.drawn);
+            if let Some(group) = listed.group {
+                self.groups.entry(group).or_default().insert(*id);
+            }
             for target in &listed.targets {
                 self.bound_by.entry(*target).or_default().insert(*id);
             }
             self.listed.insert(*id, listed);
         }
-        let reordered = touched.contains(&Touched::Field(ObjectId::ROOT, LIST.field));
-        if kinds_changed || reordered {
-            let order = |ids: &HashSet<Uuid>| {
-                let mut ids: Vec<(usize, Uuid)> = ids
-                    .iter()
-                    .filter_map(|id| {
-                        let index = content.index_of(
-                            ObjectId::ROOT,
-                            Canvas::ENTITIES,
-                            ObjectId::from_uuid(*id),
-                        )?;
-                        Some((index, *id))
-                    })
-                    .collect();
-                ids.sort_unstable();
-                ids.into_iter().map(|(_, id)| id).collect::<Vec<_>>()
-            };
-            self.frames = order(&self.framing);
-            self.embedding = order(&self.embedders);
+        if kinds_changed {
+            self.frames = in_order(content, self.framing.iter().copied())
+                .into_iter()
+                .filter_map(|id| entity_in(content, id))
+                .collect();
+            self.embedding = in_order(content, self.embedders.iter().copied());
         }
         Catalogued {
-            removed,
             frames: self.frames.clone(),
             embedding: self.embedding.clone(),
             extent: self.edges.extent(),
+            crossed,
+            changed,
+            reordered,
         }
     }
 }
@@ -361,37 +412,41 @@ impl Entities {
             }
             ids
         });
-        let order = create_memo(move || {
-            ids.with(|ids| {
-                ids.iter()
-                    .enumerate()
-                    .map(|(index, id)| (*id, index))
-                    .collect::<HashMap<_, _>>()
-            })
-        });
         let slots = store(Slots {
             content,
             owner: owner_scope().expect("the canvas entities are made in a scope"),
             slots: RefCell::new(HashMap::new()),
             released: RefCell::new(HashSet::new()),
             catalog: RefCell::new(Catalog::default()),
+            followed: RefCell::new(Vec::new()),
         });
         let entities = Self {
             slots,
             ids,
-            order,
             frames: create_signal(Vec::new()),
             embedding: create_signal(Vec::new()),
             extent: create_signal(None),
             draft,
             drafted,
+            window: create_signal(None),
+            crossed: create_signal(0),
         };
         content.on_touched(Touched::Subtree(ObjectId::ROOT), move |content, touched| {
             let Some(slots) = entities.slots.try_value() else {
                 return;
             };
-            let catalogued = slots.catalog.borrow_mut().refresh(content, touched);
-            slots.released.borrow_mut().extend(catalogued.removed);
+            let window = entities.window.get_untracked();
+            let catalogued = slots.catalog.borrow_mut().refresh(content, touched, window);
+            if catalogued.crossed {
+                entities.crossed.update(|crossed| *crossed += 1);
+            }
+            for (ids, edits) in &*slots.followed.borrow() {
+                if catalogued.reordered
+                    || ids.with_untracked(|ids| !ids.is_disjoint(&catalogued.changed))
+                {
+                    edits.update(|edits| *edits += 1);
+                }
+            }
             if entities
                 .frames
                 .with_untracked(|held| *held != catalogued.frames)
@@ -406,7 +461,14 @@ impl Entities {
             }
             entities.extent.set(catalogued.extent);
         });
-        create_effect_on(move || ids.track(), move |_, _| entities.sweep());
+        create_effect_on(
+            move || {
+                content.track();
+                draft.track();
+                entities.window.track();
+            },
+            move |_, _| entities.sweep(),
+        );
         entities
     }
 
@@ -426,11 +488,6 @@ impl Entities {
 
     /// Holds `entity` as the canvas's draft, or drops the draft.
     pub(crate) fn set_draft(&self, entity: Option<CanvasEntity>) {
-        if let Some(was) = self.drafted_untracked()
-            && entity.as_ref().is_none_or(|entity| entity.id != was)
-        {
-            self.slots.value().released.borrow_mut().insert(was);
-        }
         self.draft.set(entity);
     }
 
@@ -463,89 +520,226 @@ impl Entities {
     }
 
     pub(crate) fn get(&self, id: Uuid) -> Option<CanvasEntity> {
-        self.ids.track();
-        self.signals(id).stored.get()
+        self.watch(id).stored.get()
     }
 
-    pub(crate) fn raster(&self, id: Uuid) -> Memo<Option<CanvasRaster>> {
-        self.ids.track();
-        self.signals(id).raster
-    }
-
+    /// The entity `id` as it is now, read from the content.
     pub(crate) fn get_untracked(&self, id: Uuid) -> Option<CanvasEntity> {
-        untrack(|| self.get(id))
+        let mut entity = self.held_untracked(id)?;
+        if entity.bindings.iter().any(Option::is_some) {
+            entity.follow(|target| self.held_untracked(target));
+        }
+        Some(entity)
+    }
+
+    fn held_untracked(&self, id: Uuid) -> Option<CanvasEntity> {
+        self.read(|content| entity_in(content, id))
+            .or_else(|| self.draft_untracked().filter(|draft| draft.id == id))
+    }
+
+    fn read<T>(&self, read: impl FnOnce(&CanvasContent) -> T) -> T {
+        self.slots.value().content.live().visible(read)
     }
 
     pub(crate) fn all(&self) -> Vec<CanvasEntity> {
-        self.ids.with(|ids| {
+        self.track_edits();
+        self.draft.track();
+        self.ids.track();
+        self.all_untracked()
+    }
+
+    /// Every entity, read from the content: what a person asks for once, not what a gesture does
+    /// at each of its moves.
+    pub(crate) fn all_untracked(&self) -> Vec<CanvasEntity> {
+        self.ids.with_untracked(|ids| {
             ids.iter()
-                .filter_map(|id| self.signals(*id).stored.get())
+                .filter_map(|id| self.get_untracked(*id))
                 .collect()
         })
     }
 
-    pub(crate) fn all_untracked(&self) -> Vec<CanvasEntity> {
-        untrack(|| self.all())
+    /// `ids` in the order the canvas draws them, the draft last, without those it does not hold.
+    fn listed_untracked(&self, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
+        let drafted = self.drafted_untracked();
+        let mut holds_draft = false;
+        let written = ids.into_iter().filter(|id| {
+            let draft = Some(*id) == drafted;
+            holds_draft |= draft;
+            !draft
+        });
+        let mut listed = self.read(|content| in_order(content, written));
+        if holds_draft {
+            listed.extend(drafted);
+        }
+        listed
     }
 
-    pub(crate) fn among(&self, selection: &HashSet<Uuid>) -> Vec<CanvasEntity> {
-        let mut listed: Vec<(usize, Uuid)> = self.order.with(|order| {
-            selection
-                .iter()
-                .filter_map(|id| Some((*order.get(id)?, *id)))
-                .collect()
-        });
-        listed.sort_unstable();
-        listed
+    pub(crate) fn among_untracked(&self, ids: &HashSet<Uuid>) -> Vec<CanvasEntity> {
+        self.listed_untracked(ids.iter().copied())
             .into_iter()
-            .filter_map(|(_, id)| self.signals(id).stored.get())
+            .filter_map(|id| self.get_untracked(id))
             .collect()
     }
 
-    pub(crate) fn embedding(&self) -> Vec<Uuid> {
-        self.embedding.with(|ids| {
-            ids.iter()
-                .copied()
-                .filter(|id| self.signals(*id).embeds.get())
-                .collect()
+    /// The entities of `ids` as they change, in the order the canvas draws them: read again only
+    /// for an edit of one of them, or of the order.
+    pub(crate) fn among(&self, ids: Signal<HashSet<Uuid>>) -> Memo<Rc<Vec<CanvasEntity>>> {
+        let entities = *self;
+        let edits = create_signal(0);
+        self.slots.value().followed.borrow_mut().push((ids, edits));
+        create_memo(move || {
+            edits.track();
+            entities.draft.track();
+            Rc::new(ids.with(|ids| entities.among_untracked(ids)))
         })
+    }
+
+    /// Where the canvas lists `id`, the draft last.
+    pub(crate) fn index_untracked(&self, id: Uuid) -> Option<usize> {
+        match self.drafted_untracked() == Some(id) {
+            true => self.ids.with_untracked(Vec::len).checked_sub(1),
+            false => self.read(|content| index_in(content, id)),
+        }
+    }
+
+    /// The group `id` is in.
+    pub(crate) fn group_untracked(&self, id: Uuid) -> Option<Uuid> {
+        self.slots.value().catalog.borrow().listed.get(&id)?.group
+    }
+
+    /// The entities in `group`.
+    pub(crate) fn grouped_untracked(&self, group: Uuid) -> HashSet<Uuid> {
+        let slots = self.slots.value();
+        let catalog = slots.catalog.borrow();
+        catalog.groups.get(&group).cloned().unwrap_or_default()
+    }
+
+    /// The entities that show a block.
+    pub(crate) fn embedding(&self) -> ReadSignal<Vec<Uuid>> {
+        self.embedding.read_only()
     }
 
     pub(crate) fn first_frame(&self) -> Option<CanvasEntity> {
-        let first = self.frames.with(|frames| frames.first().copied())?;
-        self.signals(first).stored.get()
+        self.frames.with(|frames| frames.first().cloned())
     }
 
-    pub(crate) fn frames(&self) -> Vec<CanvasEntity> {
-        self.frames.with(|ids| {
-            ids.iter()
-                .map(|id| self.signals(*id))
-                .filter(|signals| signals.frame.get())
-                .filter_map(|signals| signals.stored.get())
-                .collect()
-        })
+    pub(crate) fn frames(&self) -> ReadSignal<Vec<CanvasEntity>> {
+        self.frames.read_only()
     }
 
-    pub(crate) fn embedding_untracked(&self) -> Vec<Uuid> {
-        self.embedding.get_untracked()
+    /// Shows the entities in `window` (`shown`).
+    pub(crate) fn show(&self, window: Option<WorldRect>) {
+        self.window.set(window);
     }
 
-    pub(crate) fn near_untracked(&self, rect: WorldRect) -> Vec<Uuid> {
-        let mut near = self.slots.value().catalog.borrow().cells.near(rect);
+    /// The part of the world whose entities are shown.
+    pub(crate) fn window(&self) -> ReadSignal<Option<WorldRect>> {
+        self.window.read_only()
+    }
+
+    /// The entities to show: those in the window, and `pinned`.
+    fn wanted(&self, pinned: Memo<Vec<Uuid>>) -> HashSet<Uuid> {
+        // The draft, and that the content arrived.
+        self.ids.track();
+        self.crossed.track();
+        let mut wanted = match self.window.get() {
+            Some(window) => self.touching(window),
+            None => HashSet::new(),
+        };
+        wanted.extend(pinned.get());
+        wanted
+    }
+
+    /// The entities to build, in the order they are drawn: those `wanted`, `AT_ONCE` more in each
+    /// frame, `view`'s first, and those wanted no more let go of as slowly. What a zoom brings
+    /// into view may be the whole canvas, which would hold a frame up. A preview, which is drawn
+    /// once, builds them all at once.
+    pub(crate) fn shown(
+        &self,
+        pinned: Memo<Vec<Uuid>>,
+        view: Memo<Option<WorldRect>>,
+        preview: bool,
+    ) -> ReadSignal<Vec<Uuid>> {
+        let entities = *self;
+        let shown = create_signal(Vec::new());
+        let built = store(RefCell::new(HashSet::<Uuid>::new()));
+        let wanted = store(RefCell::new(HashSet::<Uuid>::new()));
+        // Whether there is more to do in the next frame.
+        let build = move || {
+            let (built, wanted) = (built.value(), wanted.value());
+            let (mut built, wanted) = (built.borrow_mut(), wanted.borrow());
+            let mut left = match preview {
+                true => usize::MAX,
+                false => AT_ONCE,
+            };
+            let missing: HashSet<Uuid> = wanted.difference(&built).copied().collect();
+            let mut more = missing.len() > left;
+            if more {
+                let seen = view.get_untracked().map(|view| entities.touching(view));
+                let seen = seen.unwrap_or_default();
+                let (first, later): (Vec<Uuid>, Vec<Uuid>) = entities
+                    .listed_untracked(missing)
+                    .into_iter()
+                    .partition(|id| seen.contains(id));
+                built.extend(first.into_iter().chain(later).take(left));
+                left = 0;
+            } else {
+                left -= missing.len();
+                built.extend(missing);
+            }
+            let stale: Vec<Uuid> = built.difference(&wanted).copied().collect();
+            more |= stale.len() > left;
+            for id in stale.iter().take(left) {
+                built.remove(id);
+            }
+            shown.set(entities.listed_untracked(built.iter().copied()));
+            more
+        };
+        let next = create_timer(move || build().then_some(Duration::ZERO));
+        create_effect(move || {
+            let now = entities.wanted(pinned);
+            untrack(|| {
+                let changed = built.with(|built| built.borrow().symmetric_difference(&now).count());
+                wanted.with(|wanted| wanted.replace(now));
+                match preview || changed <= AT_ONCE {
+                    true => {
+                        next.stop();
+                        build();
+                    }
+                    // The timer's turn comes in this frame, which would build twice as many.
+                    false => next.start(Duration::ZERO),
+                }
+            });
+        });
+        shown.read_only()
+    }
+
+    fn touching(&self, rect: WorldRect) -> HashSet<Uuid> {
+        let slots = self.slots.value();
+        let catalog = slots.catalog.borrow();
+        let mut touching = catalog.cells.near(rect);
+        touching.retain(|id| {
+            catalog
+                .listed
+                .get(id)
+                .is_some_and(|listed| rect.touches(listed.drawn))
+        });
         self.draft.with_untracked(|draft| {
             if let Some(draft) = draft
-                && touches(drawn_bounds(draft), rect)
+                && rect.touches(drawn_bounds(draft))
             {
-                near.insert(draft.id);
+                touching.insert(draft.id);
             }
         });
-        let mut listed: Vec<(usize, Uuid)> = self.order.with_untracked(|order| {
-            near.into_iter()
-                .filter_map(|id| Some((*order.get(&id)?, id)))
-                .collect()
-        });
-        listed.sort_unstable();
-        listed.into_iter().map(|(_, id)| id).collect()
+        touching
+    }
+
+    /// The entities that draw in `rect`, in the order they are drawn.
+    pub(crate) fn near_untracked(&self, rect: WorldRect) -> Vec<CanvasEntity> {
+        self.listed_untracked(self.touching(rect))
+            .into_iter()
+            .filter_map(|id| self.get_untracked(id))
+            .collect()
     }
 
     /// Whether the canvas holds anything to show: a frame or another entity.
@@ -611,31 +805,16 @@ impl Entities {
                 let stored = create_memo(move || {
                     Some(entities.followed(held.get()?, |signals| signals.held))
                 });
-                let frame = create_memo(move || {
-                    held.with(|entity| entity.as_ref().is_some_and(CanvasEntity::is_frame))
-                });
-                let embeds = create_memo(move || {
-                    held.with(|entity| {
-                        entity.as_ref().is_some_and(|entity| {
-                            entity.block.is_some() && entity.shape.embeds_block()
-                        })
-                    })
-                });
                 let raster = create_memo(move || {
                     object_held.with(|entity| entity.as_ref().and_then(Entity::raster))
                 });
                 EntitySignals {
                     held,
                     stored,
-                    frame,
-                    embeds,
                     raster,
                 }
             })
         });
-        if !slots.catalog.borrow().listed.contains_key(&id) {
-            slots.released.borrow_mut().insert(id);
-        }
         slots.slots.borrow_mut().insert(
             id,
             Slot {
@@ -654,30 +833,26 @@ impl Entities {
         if let Some(slot) = slots.slots.borrow_mut().get_mut(&id) {
             slot.watchers = slot.watchers.saturating_sub(1);
         }
-        self.release(&slots, &[id]);
+        slots.released.borrow_mut().insert(id);
     }
 
+    /// Lets go of the signals nothing watches any more: not at once, as what stopped watching may
+    /// be a computation about to run again.
     fn sweep(&self) {
         let Some(slots) = self.slots.try_value() else {
             return;
         };
         let released: Vec<Uuid> = slots.released.borrow_mut().drain().collect();
-        self.release(&slots, &released);
-    }
-
-    fn release(&self, slots: &Slots, ids: &[Uuid]) {
-        let drafted = self.drafted_untracked();
-        let released: Vec<Slot> = {
-            let catalog = slots.catalog.borrow();
+        let idle: Vec<Slot> = {
             let mut map = slots.slots.borrow_mut();
-            let idle: Vec<Uuid> = ids
+            released
                 .iter()
-                .filter(|id| !catalog.listed.contains_key(id) && Some(**id) != drafted)
-                .filter(|id| map.get(id).is_some_and(|slot| slot.watchers == 0))
-                .copied()
-                .collect();
-            idle.iter().filter_map(|id| map.remove(id)).collect()
+                .filter_map(|id| match map.get(id)?.watchers {
+                    0 => map.remove(id),
+                    _ => None,
+                })
+                .collect()
         };
-        drop(released);
+        drop(idle);
     }
 }

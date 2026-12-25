@@ -6,6 +6,7 @@ use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
 use be_sdk_beui::StoredFile;
@@ -623,6 +624,8 @@ pub(crate) struct CanvasState {
     pub(crate) raster: RasterTools,
     styles: Signal<HashMap<CanvasProfile, CanvasStyle>>,
     pub(crate) selection: Signal<HashSet<Uuid>>,
+    /// The entities selected, in the order the canvas draws them.
+    selected: Memo<Rc<Vec<CanvasEntity>>>,
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
     pub(crate) focused_editor: Signal<Option<Uuid>>,
@@ -674,6 +677,7 @@ impl CanvasState {
                 SELECTIONS.with(|shown| shown.borrow_mut().retain(|(_, kept)| *kept != selection));
             });
         }
+        let selected = entities.among(selection);
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
         let focused_editor = create_signal(None);
@@ -814,6 +818,7 @@ impl CanvasState {
             raster: RasterTools::new(),
             styles,
             selection,
+            selected,
             entered_group,
             gesture,
             focused_editor,
@@ -1000,6 +1005,18 @@ impl CanvasState {
             .insert(entity, state);
         let held = self.cells.value().children.borrow().clone();
         self.child_states.set(held);
+    }
+
+    /// Drops what the block shown in `entity` last reported, shown no longer.
+    pub(crate) fn forget_child(&self, entity: Uuid) {
+        let Some(cells) = self.cells.try_value() else {
+            return;
+        };
+        if cells.children.borrow_mut().remove(&entity).is_some() {
+            self.child_states.update(|held| {
+                held.remove(&entity);
+            });
+        }
     }
 
     fn peek_child(&self, entity: Uuid) -> ChildState {
@@ -1913,15 +1930,15 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn selected_entities(&self) -> Vec<CanvasEntity> {
-        self.selection
-            .with(|selection| self.entities.among(selection))
+    pub(crate) fn selected_entities(&self) -> Rc<Vec<CanvasEntity>> {
+        self.selected.get()
     }
 
     pub(crate) fn selected_unlocked(&self) -> Vec<CanvasEntity> {
         self.selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| !entity.locked)
+            .cloned()
             .collect()
     }
 
@@ -1954,7 +1971,7 @@ impl CanvasState {
     fn binding_at(&self, point: CanvasPoint, path: Uuid) -> Option<CanvasBinding> {
         let radius = HIT_RADIUS / self.scale();
         self.entities
-            .all_untracked()
+            .near_untracked(WorldRect::from_points(point, point).expanded(radius))
             .into_iter()
             .rev()
             .filter(|entity| entity.id != path && !entity.hidden && entity.shape.bindable())
@@ -1976,26 +1993,23 @@ impl CanvasState {
         self.selected_entities().iter().any(|entity| !entity.locked)
     }
 
-    fn selection_ids(&self, entities: &[CanvasEntity], id: Uuid) -> HashSet<Uuid> {
+    /// What selecting `id` selects: its whole group, unless that one is entered.
+    fn selection_ids(&self, id: Uuid) -> HashSet<Uuid> {
         let entered = self.entered_group.get_untracked();
-        let group_id = entities
-            .iter()
-            .find(|entity| entity.id == id)
-            .and_then(|entity| entity.group_id)
-            .filter(|group| Some(*group) != entered);
-        entities
-            .iter()
-            .filter(|entity| match group_id {
-                Some(group_id) => entity.group_id == Some(group_id),
-                None => entity.id == id,
-            })
-            .map(|entity| entity.id)
-            .collect()
+        let group = self.entities.group_untracked(id);
+        match group.filter(|group| Some(*group) != entered) {
+            Some(group) => self.entities.grouped_untracked(group),
+            None => self
+                .entities
+                .index_untracked(id)
+                .map(|_| id)
+                .into_iter()
+                .collect(),
+        }
     }
 
     pub(crate) fn select(&self, id: Uuid, additive: bool) {
-        let entities = self.entities.all_untracked();
-        let ids = self.selection_ids(&entities, id);
+        let ids = self.selection_ids(id);
         let mut selection = self.selection.get_untracked();
         if additive {
             if ids.iter().all(|id| selection.contains(id)) {
@@ -2028,14 +2042,7 @@ impl CanvasState {
     }
 
     pub(crate) fn select_group(&self, group: Uuid) {
-        let members = self
-            .entities
-            .all_untracked()
-            .iter()
-            .filter(|entity| entity.group_id == Some(group))
-            .map(|entity| entity.id)
-            .collect();
-        self.selection.set(members);
+        self.selection.set(self.entities.grouped_untracked(group));
     }
 
     pub(crate) fn clear_selection(&self) {
@@ -2052,20 +2059,20 @@ impl CanvasState {
     }
 
     pub(crate) fn written_at(&self, point: CanvasPoint) -> Option<CanvasEntity> {
-        let hit = self.entity_at(point);
-        let entities = self.entities.all_untracked();
-        let writes = |entity: &&CanvasEntity| super::text::writes(entity);
-        match hit {
-            Some(id) => entities
-                .iter()
-                .find(|entity| entity.id == id)
-                .filter(writes),
-            None => entities.iter().rev().filter(writes).find(|entity| {
-                entity.shape != CanvasShape::Path
-                    && super::text::text_box(entity).contains(pos2(point.x, point.y))
-            }),
+        let writes = |entity: &CanvasEntity| super::text::writes(entity);
+        match self.entity_at(point) {
+            Some(id) => self.entities.get_untracked(id).filter(writes),
+            None => self
+                .entities
+                .near_untracked(WorldRect::from_points(point, point))
+                .into_iter()
+                .rev()
+                .filter(writes)
+                .find(|entity| {
+                    entity.shape != CanvasShape::Path
+                        && super::text::text_box(entity).contains(pos2(point.x, point.y))
+                }),
         }
-        .cloned()
     }
 
     pub(crate) fn write_at(&self, point: CanvasPoint) {
@@ -2091,21 +2098,23 @@ impl CanvasState {
     pub(crate) fn entity_at(&self, point: CanvasPoint) -> Option<Uuid> {
         let scale = self.scale();
         let radius = HIT_RADIUS / scale;
-        let entities = self.entities.all_untracked();
-        let (frames, drawn): (Vec<_>, Vec<_>) = entities
+        self.entities
+            .near_untracked(WorldRect::from_points(point, point).expanded(radius))
             .iter()
-            .filter(|entity| !entity.hidden)
-            .partition(|entity| entity.is_frame());
-        drawn
-            .into_iter()
             .rev()
+            .filter(|entity| !entity.hidden && !entity.is_frame())
             .find(|entity| hit_entity(entity, point, radius))
+            .map(|entity| entity.id)
             .or_else(|| {
-                frames.into_iter().rev().find(|entity| {
-                    frame_label_hit(entity, point, scale) || hit_entity(entity, point, radius)
+                self.entities.frames().with_untracked(|frames| {
+                    let hit = |entity: &&CanvasEntity| {
+                        !entity.hidden
+                            && (frame_label_hit(entity, point, scale)
+                                || hit_entity(entity, point, radius))
+                    };
+                    frames.iter().rev().find(hit).map(|entity| entity.id)
                 })
             })
-            .map(|entity| entity.id)
     }
 
     pub(crate) fn begin_erasing(&self, at: CanvasPoint) {
@@ -2169,7 +2178,6 @@ impl CanvasState {
             .entities
             .near_untracked(swept)
             .into_iter()
-            .filter_map(|id| self.entities.get_untracked(id))
             .filter(|entity| {
                 erasable(entity)
                     && samples
@@ -2177,20 +2185,12 @@ impl CanvasState {
                         .any(|point| hit_entity(entity, *point, radius))
             })
             .collect();
-        let entered = self.entered_group.get_untracked();
-        let grouped = hit
+        let crossed: HashSet<Uuid> = hit
             .iter()
-            .any(|entity| entity.group_id.is_some_and(|group| Some(group) != entered));
-        let crossed: HashSet<Uuid> = match grouped {
-            true => {
-                let entities = self.entities.all_untracked();
-                hit.iter()
-                    .flat_map(|entity| self.selection_ids(&entities, entity.id))
-                    .collect()
-            }
-            false => hit.iter().map(|entity| entity.id).collect(),
-        };
-        untrack(|| self.entities.among(&crossed))
+            .flat_map(|entity| self.selection_ids(entity.id))
+            .collect();
+        self.entities
+            .among_untracked(&crossed)
             .into_iter()
             .filter(erasable)
             .collect()
@@ -2228,7 +2228,7 @@ impl CanvasState {
         let selected = self.selected_entities();
         let rasters = self.rasters_of(&selected);
         let (duplicates, rasters) = duplicate_entities(
-            selected,
+            selected.to_vec(),
             CanvasPoint::new(IMPORT_CASCADE_OFFSET, IMPORT_CASCADE_OFFSET),
             &rasters,
         );
@@ -2268,12 +2268,7 @@ impl CanvasState {
     }
 
     pub(crate) fn set_hidden(&self, id: Uuid, hidden: bool) {
-        let Some(held) = self
-            .entities
-            .all_untracked()
-            .into_iter()
-            .find(|entity| entity.id == id)
-        else {
+        let Some(held) = self.entities.get_untracked(id) else {
             return;
         };
         let mut updated = held.clone();
@@ -2285,12 +2280,7 @@ impl CanvasState {
         if behind == Some(moved) {
             return;
         }
-        let mut order: Vec<Uuid> = self
-            .entities
-            .all_untracked()
-            .iter()
-            .map(|entity| entity.id)
-            .collect();
+        let mut order: Vec<Uuid> = self.entities.ids().get_untracked();
         let before = order.clone();
         order.retain(|id| *id != moved);
         let at = match behind {
@@ -2319,7 +2309,7 @@ impl CanvasState {
         if !self.selection_can_group() {
             return;
         }
-        let before = self.selected_entities();
+        let before = self.selected_entities().to_vec();
         let group_id = Uuid::new_v4();
         let after = before
             .iter()
@@ -2338,12 +2328,11 @@ impl CanvasState {
         if groups.is_empty() {
             return;
         }
-        let before = self
-            .entities
-            .all_untracked()
+        let members = groups
             .into_iter()
-            .filter(|entity| entity.group_id.is_some_and(|group| groups.contains(&group)))
-            .collect::<Vec<_>>();
+            .flat_map(|group| self.entities.grouped_untracked(group))
+            .collect();
+        let before = self.entities.among_untracked(&members);
         let after = before
             .iter()
             .cloned()
@@ -2358,8 +2347,9 @@ impl CanvasState {
     pub(crate) fn set_selection_locked(&self, locked: bool) {
         let before = self
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| entity.locked != locked)
+            .cloned()
             .collect::<Vec<_>>();
         let after = before
             .iter()
@@ -2453,27 +2443,19 @@ impl CanvasState {
             .filter(|entity| !entity.locked)
             .map(|entity| entity.id)
             .collect();
-        let entities = self.entities.ids().get();
-        if selected.is_empty() {
+        let places: Vec<usize> = selected
+            .iter()
+            .filter_map(|id| self.entities.index_untracked(*id))
+            .collect();
+        let (Some(first), Some(last)) = (places.iter().min(), places.iter().max()) else {
             return false;
-        }
+        };
+        // Whether something that isn't selected lies above the lowest of them, or below the highest.
         match movement {
             CanvasLayerMove::BringToFront | CanvasLayerMove::ForwardOne => {
-                entities.iter().enumerate().any(|(index, id)| {
-                    selected.contains(id)
-                        && entities[index + 1..]
-                            .iter()
-                            .any(|later| !selected.contains(later))
-                })
+                self.entities.ids().with(Vec::len) - first > places.len()
             }
-            CanvasLayerMove::BackOne | CanvasLayerMove::SendToBack => {
-                entities.iter().enumerate().any(|(index, id)| {
-                    selected.contains(id)
-                        && entities[..index]
-                            .iter()
-                            .any(|earlier| !selected.contains(earlier))
-                })
-            }
+            CanvasLayerMove::BackOne | CanvasLayerMove::SendToBack => last + 1 > places.len(),
         }
     }
 
@@ -2495,23 +2477,18 @@ impl CanvasState {
         }
         match command {
             CanvasCommand::SelectAll => {
-                let all = self
-                    .entities
-                    .all_untracked()
-                    .iter()
-                    .map(|entity| entity.id)
-                    .collect();
-                self.selection.set(all);
+                let all = self.entities.ids().get_untracked();
+                self.selection.set(all.into_iter().collect());
                 self.put_down_tool();
             }
             CanvasCommand::InvertSelection => {
                 let selection = self.selection.get_untracked();
                 let inverted = self
                     .entities
-                    .all_untracked()
-                    .iter()
-                    .filter(|entity| !selection.contains(&entity.id))
-                    .map(|entity| entity.id)
+                    .ids()
+                    .get_untracked()
+                    .into_iter()
+                    .filter(|id| !selection.contains(id))
                     .collect();
                 self.selection.set(inverted);
                 self.put_down_tool();
@@ -2617,8 +2594,9 @@ impl CanvasState {
         let drafted = self.entities.drafted_untracked();
         let entities: Vec<CanvasEntity> = self
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| Some(entity.id) != drafted)
+            .cloned()
             .collect();
         if entities.is_empty() {
             return false;
@@ -2887,7 +2865,7 @@ impl CanvasState {
     }
 
     fn attach_picked_component(&self, selected: &HashSet<Uuid>, reference: Uuid) {
-        let before = self.entities_among(selected);
+        let before = self.entities.among_untracked(selected);
         let mut after = before.clone();
         attach_component(&mut after, selected, reference);
         self.record_update(before, after);
@@ -2922,7 +2900,7 @@ impl CanvasState {
         field_id: Uuid,
         reference: Uuid,
     ) {
-        let before = self.entities_among(selected);
+        let before = self.entities.among_untracked(selected);
         let mut after = before.clone();
         set_component_value(
             &mut after,
@@ -2934,10 +2912,6 @@ impl CanvasState {
         self.record_update(before, after);
     }
 
-    fn entities_among(&self, selected: &HashSet<Uuid>) -> Vec<CanvasEntity> {
-        untrack(|| self.entities.among(selected))
-    }
-
     pub(crate) fn update_selected(
         &self,
         compatible: impl Fn(&CanvasEntity) -> bool,
@@ -2946,8 +2920,9 @@ impl CanvasState {
         self.remember_style(&mut update);
         let before = self
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| compatible(entity))
+            .cloned()
             .collect::<Vec<_>>();
         let after = before
             .iter()
@@ -2966,8 +2941,9 @@ impl CanvasState {
     ) {
         let before = self
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| entity.shape == CanvasShape::Text)
+            .cloned()
             .collect::<Vec<_>>();
         let after = before
             .iter()
@@ -3090,7 +3066,7 @@ impl CanvasState {
         edit: impl FnOnce(&mut Vec<CanvasEntity>, &HashSet<Uuid>),
     ) {
         let selection = self.selection.get_untracked();
-        let before = self.selected_entities();
+        let before = self.selected_entities().to_vec();
         let mut after = before.clone();
         edit(&mut after, &selection);
         self.record_update(before, after);
@@ -3323,9 +3299,10 @@ impl CanvasState {
                     false => HashSet::new(),
                 };
                 if distance(start, current) >= HIT_RADIUS / self.scale() {
-                    let entities = self.entities.all_untracked();
                     let box_rect = gesture_rect(start, current, from_center);
-                    let hits = entities
+                    let hits = self
+                        .entities
+                        .near_untracked(box_rect)
                         .iter()
                         .filter(|entity| {
                             !entity.hidden && box_rect.contains_rect(entity_bounds(entity))
@@ -3333,7 +3310,7 @@ impl CanvasState {
                         .map(|entity| entity.id)
                         .collect::<Vec<_>>();
                     for id in hits {
-                        selection.extend(self.selection_ids(&entities, id));
+                        selection.extend(self.selection_ids(id));
                     }
                 }
                 self.selection.set(selection);
@@ -3343,14 +3320,15 @@ impl CanvasState {
                     true => self.selection.get_untracked(),
                     false => HashSet::new(),
                 };
-                let entities = self.entities.all_untracked();
-                let hits = entities
+                let hits = WorldRect::around(points.iter().copied())
+                    .map(|lassoed| self.entities.near_untracked(lassoed))
+                    .unwrap_or_default()
                     .iter()
                     .filter(|entity| !entity.hidden && lasso_encloses(&points, entity))
                     .map(|entity| entity.id)
                     .collect::<Vec<_>>();
                 for id in hits {
-                    selection.extend(self.selection_ids(&entities, id));
+                    selection.extend(self.selection_ids(id));
                 }
                 self.selection.set(selection);
             }
@@ -3442,12 +3420,7 @@ impl CanvasState {
                 if bounds.size().x < MIN_SIZE || bounds.size().y < MIN_SIZE {
                     return None;
                 }
-                let count = self
-                    .entities
-                    .all_untracked()
-                    .iter()
-                    .filter(|entity| entity.is_frame())
-                    .count();
+                let count = self.entities.frames().with_untracked(Vec::len);
                 let mut frame = CanvasEntity::new(
                     CanvasShape::Frame,
                     CanvasTransform::new(bounds.center(), bounds.size(), 0.0),
@@ -3796,12 +3769,12 @@ impl CanvasState {
         else {
             return;
         };
-        let entities = self.entities.all_untracked();
         let target = cursor.pointer.or_else(|| {
-            entities
+            cursor
+                .selection
                 .iter()
-                .filter(|entity| cursor.selection.contains(&entity.id))
-                .map(entity_bounds)
+                .filter_map(|id| self.entities.get_untracked(*id))
+                .map(|entity| entity_bounds(&entity))
                 .reduce(WorldRect::union)
                 .map(|bounds| bounds.center())
         });

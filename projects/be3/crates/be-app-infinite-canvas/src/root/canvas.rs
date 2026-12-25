@@ -3,8 +3,9 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
-use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
+use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasPoint, CanvasShape};
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -52,8 +53,29 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let stage = placed.get().translate(-shown.get().min.to_vec2());
         super::state::camera_view(view.get(), world.get(), stage, state.framed())
     });
-    let ids = state.entities.ids();
-    let embedding = create_memo(move || state.entities.embedding());
+    let viewed = create_memo(move || {
+        let camera = camera.get().filter(|_| seen.get().is_positive())?;
+        Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
+    });
+    create_effect(move || {
+        let held = state.entities.window().get_untracked();
+        let window = viewed.get().map(|view| window_around(view, held));
+        state.entities.show(window);
+    });
+    let pinned = create_memo(move || {
+        [state.editing_text.get(), state.focused_editor.get()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+    });
+    let near = state.entities.shown(pinned, viewed, state.previewing());
+    let embedding = create_memo(move || {
+        let near: HashSet<Uuid> = near.get().into_iter().collect();
+        state.entities.embedding().with(|ids| {
+            let shown = ids.iter().copied().filter(|id| near.contains(id));
+            shown.collect::<Vec<_>>()
+        })
+    });
     let inset = create_memo(move || {
         let (placed, shown) = (placed.get(), shown.get());
         Padding::custom(Sides::new(
@@ -66,22 +88,21 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let previewing = state.previewing();
     let (grid, tiles) = grid_of(state, camera, seen);
     let frames = create_memo(move || {
-        state
-            .entities
-            .frames()
-            .iter()
-            .filter(|frame| !frame.hidden)
-            .map(|frame| entity_bounds(frame).rect())
-            .collect::<Vec<_>>()
+        state.entities.frames().with(|frames| {
+            let shown = frames.iter().filter(|frame| !frame.hidden);
+            shown
+                .map(|frame| entity_bounds(frame).rect())
+                .collect::<Vec<_>>()
+        })
     });
     let frame_ids = create_memo(move || {
-        state
-            .entities
-            .frames()
-            .iter()
-            .filter(|frame| !frame.hidden)
-            .map(|frame| frame.id)
-            .collect::<Vec<_>>()
+        let window = state.entities.window().get();
+        state.entities.frames().with(|frames| {
+            let shown = frames.iter().filter(|frame| {
+                !frame.hidden && window.is_some_and(|window| window.touches(drawn_bounds(frame)))
+            });
+            shown.map(|frame| frame.id).collect::<Vec<_>>()
+        })
     });
     let outside_frames =
         create_memo(
@@ -109,7 +130,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                         <ForEach value={tiles}>|tile: GridTile|
                             <GridTileItem tile look={grid} frames />
                         </ForEach>
-                        <ForEach value={ids}>|id: Uuid|
+                        <ForEach value={near}>|id: Uuid|
                             <EntityShape state id />
                         </ForEach>
                         <ForEach value={embedding}>|id: Uuid|
@@ -134,6 +155,23 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     });
     built
 }
+
+/// The part of the world whose entities are shown for `view`: more than the view, so that a pan
+/// finds the next ones there, and `held`, what was shown before, for as long as it does for that.
+fn window_around(view: WorldRect, held: Option<WorldRect>) -> WorldRect {
+    let size = view.size();
+    held.filter(|held| {
+        let shown = held.size();
+        held.contains_rect(view) && shown.x <= size.x * MOST_SHOWN && shown.y <= size.y * MOST_SHOWN
+    })
+    .unwrap_or_else(|| WorldRect {
+        min: CanvasPoint::new(view.min.x - size.x / 2.0, view.min.y - size.y / 2.0),
+        max: CanvasPoint::new(view.max.x + size.x / 2.0, view.max.y + size.y / 2.0),
+    })
+}
+
+/// How many times the view's width or height is shown at most, once zoomed in.
+const MOST_SHOWN: f32 = 4.0;
 
 const REVEAL_STEP: f32 = 0.35;
 
@@ -326,7 +364,7 @@ fn CanvasOverlay(
     });
     create_effect(move || {
         let selection = state.selection.get();
-        let selected = state.entities.among(&selection);
+        let selected = state.selected_entities();
         let Some(scale) = scale.get() else {
             return bounds.set(None);
         };
@@ -671,6 +709,7 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             .and_then(|entity| state.assigned_intrinsic(&entity))
     });
     let punch = create_memo(move || state.child_state(id).available);
+    on_cleanup(move || state.forget_child(id));
     let editor = state.editor();
     let linked = create_memo(move || entity.get().as_ref().and_then(reference_of).is_some());
     let shown = create_memo(move || match linked.get() {
@@ -723,16 +762,11 @@ fn path_grips(path: &CanvasEntity, scale: f32) -> PathGrips {
 
 fn entered_group_bounds(state: CanvasState) -> Option<WorldRect> {
     let group = state.entered_group.get()?;
-    let members = state
-        .entities
-        .all_untracked()
-        .into_iter()
-        .filter(|entity| entity.group_id == Some(group))
-        .map(|entity| entity.id)
-        .collect();
+    state.entities.track_edits();
+    let members = state.entities.grouped_untracked(group);
     state
         .entities
-        .among(&members)
+        .among_untracked(&members)
         .iter()
         .map(entity_bounds)
         .reduce(WorldRect::union)
