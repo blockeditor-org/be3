@@ -5,6 +5,7 @@ use super::*;
 #[test]
 fn a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops() {
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     add_to_my_files(&mut host, "Checklist");
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");

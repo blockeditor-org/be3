@@ -5,6 +5,7 @@ use super::*;
 #[test]
 fn a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running() {
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     open_triangle(&mut host, "Kept");
     open_triangle(&mut host, "Stopping");
     host.run(&["settle"]);

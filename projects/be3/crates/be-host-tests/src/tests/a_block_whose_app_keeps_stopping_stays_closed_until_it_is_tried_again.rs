@@ -16,6 +16,7 @@ fn crash(host: &mut HostTest) {
 #[test]
 fn a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again() {
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);

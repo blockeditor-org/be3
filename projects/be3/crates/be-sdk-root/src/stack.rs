@@ -1217,6 +1217,8 @@ struct InStepRelay {
     /// How many closes the apps have yet to answer (`UnansweredClose`): what their editors have
     /// left to say is not saved.
     closes: usize,
+    /// The apps that stopped, and why (`note_stop`).
+    stopped: Vec<String>,
     /// What waits on it to change.
     wakers: Vec<Waker>,
 }
@@ -1244,6 +1246,18 @@ fn count_closes(count: impl FnOnce(usize) -> usize) {
         // Before the stack said anything, the host is told nothing yet.
         if relay.value.is_some() {
             relay.publish();
+        }
+    });
+}
+
+/// Has drive's `running` say, as `stopped`, that an app stopped, each once.
+pub(crate) fn note_stop(stopped: String) {
+    change_in_step(|relay| {
+        if !relay.stopped.contains(&stopped) {
+            relay.stopped.push(stopped);
+            if relay.value.is_some() {
+                relay.publish();
+            }
         }
     });
 }
@@ -1285,13 +1299,14 @@ fn publish_in_step(said: InStep) {
 }
 
 impl InStepRelay {
-    /// Makes its value of what the stack said and the closes unanswered, counting a change in the
-    /// root's generations.
+    /// Makes its value of what the stack said, the closes unanswered and the apps that stopped,
+    /// counting a change in the root's generations.
     fn publish(&mut self) {
         let generation = self.value.as_ref().map_or(0, |value| value.generation);
         let said = InStep {
             generation,
             unsaved: self.said.unsaved || self.closes > 0,
+            running: [&self.said.running[..], &self.stopped].concat(),
             ..self.said.clone()
         };
         if self.value.as_ref() != Some(&said) {

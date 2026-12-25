@@ -105,7 +105,7 @@ pub struct InStep {
     /// finish closing an editor: a close asks the person first, which a host that must answer at once (a
     /// browser tab's) answers from this.
     pub unsaved: bool,
-    /// Each thing it runs, as drive's `running` lists it.
+    /// Each thing it runs, and each that stopped, as drive's `running` lists it.
     pub running: Vec<String>,
 }
 

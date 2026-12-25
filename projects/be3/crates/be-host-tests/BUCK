@@ -209,6 +209,7 @@ APPS = {
     "moves_the_keyboard_between_views_with_f6": ["infinite-canvas", "text"],
     "moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app": [],
     "my_files_offers_no_delete": [],
+    "names_an_app_that_stopped_though_it_opened_again": [],
     "names_an_app_that_stopped_while_a_wait_ran": [],
     "names_what_it_shows_to_drive": [],
     "on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace": ["example-beui-gallery"],
