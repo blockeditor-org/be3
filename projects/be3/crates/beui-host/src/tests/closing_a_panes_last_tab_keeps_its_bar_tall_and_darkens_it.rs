@@ -4,7 +4,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it_without_a_border() {
+fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it() {
     let document = build_node(move || {
         let layout = dock::DockingLayout::<u64>::new();
         let open = create_signal(true);
@@ -30,13 +30,10 @@ fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it_without_a_border()
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     let tabbed = harness.frame(Vec::new());
     let top = harness.rect(harness.find("content.1")).min.y;
+    let empty = WIDE_VIEWPORT.x / 2.0;
     assert!(
-        fills_above(&tabbed, top, Theme::DARK.surface) > 0,
-        "a bar with tabs is the surface color"
-    );
-    assert!(
-        fills_above(&tabbed, top, Theme::DARK.border) > 0,
-        "a bar with tabs has a border under it"
+        widest_above(&tabbed, top, Theme::DARK.surface) > empty,
+        "the rest of a bar with tabs is the surface color"
     );
 
     let close = harness.center(harness.find("dock.tab.1.close"));
@@ -46,39 +43,30 @@ fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it_without_a_border()
 
     let body = harness.rect(harness.find("nothing_open"));
     assert_eq!(body.min.y, top, "the bar keeps its height with no tabs");
-    assert_eq!(
-        fills_above(&vacant, top, Theme::DARK.surface),
-        0,
-        "a bar with no tabs is not the surface color"
-    );
-    assert_eq!(
-        fills_above(&vacant, top, Theme::DARK.border),
-        0,
-        "a bar with no tabs has no border under it"
+    assert!(
+        widest_above(&vacant, top, Theme::DARK.surface) < empty
+            && widest_above(&vacant, top, Theme::DARK.background) > empty,
+        "the rest of a bar with no tabs is dark"
     );
 }
 
-fn fills_above(
+/// How wide the widest `fill` painted above `top` is.
+fn widest_above(
     output: &crate::native::FrameOutput,
     top: f32,
     fill: crate::color::Color32,
-) -> usize {
+) -> f32 {
     output
         .main()
         .shapes()
         .iter()
-        .filter(|shape| {
-            matches!(
-                shape,
-                crate::painter::Shape::Rect {
-                    rect,
-                    stroke_width,
-                    color,
-                    ..
-                } if *stroke_width == 0.0
-                    && *color == fill
-                    && rect.max.y <= top
-            )
+        .filter_map(|shape| match shape {
+            crate::painter::Shape::Rect { rect, color, .. }
+                if *color == fill && rect.max.y <= top =>
+            {
+                Some(rect.width())
+            }
+            _ => None,
         })
-        .count()
+        .fold(0.0, f32::max)
 }

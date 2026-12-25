@@ -527,6 +527,7 @@ impl Root {
         Self {
             background: Rc::default(),
             draws: Rc::default(),
+            host_draws_glass: Rc::default(),
             hosts: Rc::default(),
             hosting_said: Rc::default(),
             ending: Rc::default(),

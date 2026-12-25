@@ -258,7 +258,6 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
         },
         tabs: Some(strip),
         title: create_memo(String::new),
-        vacant: create_memo(move || tabs.with(Vec::is_empty)),
         closable: create_memo(|| false),
         menu: create_memo(Vec::new),
         close: Callback::new(|()| {}),
@@ -272,7 +271,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             <DockPlate
                 dock
                 see_through={create_memo(|| false)}
-                corners={create_memo(|| [false; 4])}
+                shape={create_memo(|| DockPlateShape::WHOLE)}
             >
                 <DockShownBody dock leaf={None} shown />
             </DockPlate>

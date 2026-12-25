@@ -170,11 +170,39 @@ pub struct DockChromeHandle {
     pub content: NodeId,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct DockSides {
+    pub left: bool,
+    pub top: bool,
+    pub right: bool,
+    pub bottom: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DockPlateShape {
+    /// Which of its floating window's corners it fills, from the top left clockwise.
+    pub corners: [bool; 4],
+    /// The sides it has no edge on, being at the edge of the dock itself.
+    pub open: DockSides,
+}
+
+impl DockPlateShape {
+    /// A phone's: the page has all of the screen's width.
+    const WHOLE: Self = Self {
+        corners: [false; 4],
+        open: DockSides {
+            left: true,
+            top: true,
+            right: true,
+            bottom: true,
+        },
+    };
+}
+
 /// What a pane lays its shown tab's body on, below or beside its tabs.
 pub struct DockPlateHandle {
     pub see_through: Memo<bool>,
-    /// Which of its floating window's corners it fills, from the top left clockwise.
-    pub corners: Memo<[bool; 4]>,
+    pub shape: Memo<DockPlateShape>,
     pub body: NodeId,
 }
 
@@ -187,7 +215,6 @@ pub struct DockBarHandle {
     pub grip: NodeId,
     pub tabs: Option<NodeId>,
     pub title: Memo<String>,
-    pub vacant: Memo<bool>,
     pub closable: Memo<bool>,
     pub menu: Memo<Vec<MenuNode>>,
     pub close: Callback<()>,
@@ -1096,33 +1123,30 @@ impl State {
         })
     }
 
-    /// Which corners of its floating window the body of `leaf` fills, from the top left clockwise:
-    /// none where it is in no floating window, and those the window's title bar leaves it.
-    fn window_corners(&self, leaf: LeafId) -> Memo<[bool; 4]> {
-        let state = self.state;
-        let floats = self.floats(leaf);
+    fn plate_shape(&self, leaf: LeafId) -> Memo<DockPlateShape> {
+        let (state, mode) = (self.state, self.mode);
         create_memo(move || {
-            if !floats {
-                return [false; 4];
+            if mode.get() != DockMode::Tiled {
+                return DockPlateShape::WHOLE;
             }
             state.with(|state| {
-                // Larger than any pane is, so that one of a fixed size leaves the rest room.
-                const SIDE: f32 = 100_000.0;
-                let whole = Rect::from_min_size(Pos2::ZERO, vec2(SIDE, SIDE));
-                let layout = state
-                    .surface_of(leaf)
-                    .map(|surface| layout_tree(state, Tree::Surface(surface), whole, 0.0));
-                let leaves = layout.map(|layout| layout.leaves).unwrap_or_default();
-                let Some((_, at)) = leaves.iter().find(|(held, _)| *held == leaf) else {
-                    return [false; 4];
-                };
-                let beside = state.is_vertical(leaf);
-                let left = at.min.x <= 0.0 && !beside;
-                let (right, bottom) = (at.max.x >= SIDE, at.max.y >= SIDE);
-                // Only a single pane's tabs are the window's own title bar, which down its side
-                // leaves it the top right corner.
-                let top = beside && leaves.len() == 1;
-                [false, top && right, bottom && right, bottom && left]
+                let at = body_edges(state, leaf);
+                let surface = state.surface_of(leaf);
+                match surface.is_some_and(|surface| state.window_rect(surface).is_some()) {
+                    true => DockPlateShape {
+                        corners: [
+                            at.top && at.left,
+                            at.top && at.right,
+                            at.bottom && at.right,
+                            at.bottom && at.left,
+                        ],
+                        open: DockSides::default(),
+                    },
+                    false => DockPlateShape {
+                        corners: [false; 4],
+                        open: at,
+                    },
+                }
             })
         })
     }
@@ -1667,6 +1691,42 @@ impl Grip {
             max.y = (max.y + delta.y).max(min.y + MIN_WINDOW_SIZE.y);
         }
         Rect::from_min_max(min, max)
+    }
+}
+
+/// The edges of its surface that the body of `leaf` lies along: those its pane does, but where the
+/// pane's own bar is between, and in a group those of the pane showing the group.
+fn body_edges(state: &DockState, leaf: LeafId) -> DockSides {
+    // Larger than any pane is, so that one of a fixed size leaves the rest room.
+    const SIDE: f32 = 100_000.0;
+    let Some(tree) = state.tree_of(leaf) else {
+        return DockSides::default();
+    };
+    let around = match tree {
+        Tree::Surface(_) => Some(DockSides {
+            left: true,
+            top: true,
+            right: true,
+            bottom: true,
+        }),
+        Tree::Group(group) => state.holder(group).map(|(leaf, _)| body_edges(state, leaf)),
+    };
+    let whole = Rect::from_min_size(Pos2::ZERO, vec2(SIDE, SIDE));
+    let leaves = layout_tree(state, tree, whole, 0.0).leaves;
+    let at = leaves.iter().find(|(held, _)| *held == leaf);
+    let (Some(around), Some((_, at))) = (around, at) else {
+        return DockSides::default();
+    };
+    // A floating window of several panes has its title bar over all of them.
+    let titled = matches!(tree, Tree::Surface(surface) if state.window_rect(surface).is_some())
+        && leaves.len() > 1;
+    let beside = state.is_vertical(leaf);
+    let bare = state.is_bare(leaf);
+    DockSides {
+        left: around.left && at.min.x <= 0.0 && (bare || !beside),
+        top: around.top && at.min.y <= 0.0 && (bare || beside) && !titled,
+        right: around.right && at.max.x >= SIDE,
+        bottom: around.bottom && at.max.y >= SIDE,
     }
 }
 
@@ -2878,7 +2938,6 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                             <DockTabBar dock={dock} leaf vertical />
                         }),
                         title: create_memo(String::new),
-                        vacant,
                         closable,
                         menu,
                         close,
@@ -3010,11 +3069,11 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
     let see_through = dock.see_through(Some(leaf), dock.floats(leaf));
-    let corners = dock.window_corners(leaf);
+    let shape = dock.plate_shape(leaf);
     let shown = create_memo(move || state.with(|state| state.active_tab(leaf)));
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
-        <DockPlate dock see_through corners>
+        <DockPlate dock see_through shape>
         <List spacing=0.0>
             <Show
                 value={occupied}
@@ -3038,12 +3097,12 @@ fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
 fn DockPlate(
     dock: State,
     see_through: Memo<bool>,
-    corners: Memo<[bool; 4]>,
+    shape: Memo<DockPlateShape>,
     children: NodeId,
 ) -> NodeId {
     dock.plate.call(DockPlateHandle {
         see_through,
-        corners,
+        shape,
         body: children,
     })
 }
@@ -3989,7 +4048,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 .collect::<Vec<_>>()
         })
     });
-    let vacant = create_memo(move || contents.with(Vec::is_empty));
     let close = Callback::new(move |()| {
         for leaf in dock.state.get_untracked().leaves(surface) {
             dock.close_leaf(leaf);
@@ -4225,7 +4283,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                                 grip,
                                                                 tabs,
                                                                 title,
-                                                                vacant,
                                                                 closable,
                                                                 menu,
                                                                 close,

@@ -66,9 +66,12 @@ const ROW: Size = Size::Custom(28.0);
 const GAP: Space = Space::Custom(0.5);
 /// How far inside its plate content lies, clear of the plate's rounded edges: whole at every scale.
 const PLATE_EDGE: f32 = 2.0;
+/// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
+const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Custom(9.0);
+const WINDOW_CORNER: Size = Size::Custom(9.0);
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
 const ACCENT_LINE: Size = Size::Custom(2.0);
 const TAB_HEIGHT: Size = Size::Toolbar;
@@ -168,7 +171,7 @@ pub fn DockHost(
                 <DockDialogSheetFace handle />
             }}
             curves=CURVES
-            window_border=0.0
+            window_border=PLATE_EDGE
             plate={move |handle: DockPlateHandle| view! {
                 <DockPlateFace handle />
             }}
@@ -580,22 +583,31 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
 fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
     let DockPlateHandle {
         see_through,
-        corners,
+        shape,
         body,
     } = handle;
     let corners = create_memo(move || {
-        let [top_left, top_right, bottom_right, bottom_left] = corners.get();
+        let [top_left, top_right, bottom_right, bottom_left] = shape.get().corners;
         CornerSet::new(top_left, top_right, bottom_right, bottom_left)
     });
+    let inset = move |open: bool| match open || see_through.get() {
+        true => Space::None,
+        false => Space::Custom(PLATE_EDGE),
+    };
+    let past = |open: bool| if open { PLATE_REACH } else { 0.0 };
     view! {
         <Pane
             material=Material::Plate
             there={move || !see_through.get()}
             radius=WINDOW_RADIUS
             corners
-            padding={move || match see_through.get() {
-                true => Padding::ZERO,
-                false => Padding::all(Space::Custom(PLATE_EDGE)),
+            padding={move || {
+                let open = shape.get().open;
+                Padding::new(inset(open.left), inset(open.top), inset(open.right), inset(open.bottom))
+            }}
+            reach={move || {
+                let open = shape.get().open;
+                Sides::new(past(open.left), past(open.top), past(open.right), past(open.bottom))
             }}
         >
             {body}
@@ -776,6 +788,10 @@ fn DockTitleBar(
     test_prefix: String,
 ) -> NodeId {
     let named = title.clone();
+    let corners = match window {
+        true => CornerSet::new(false, true, false, false),
+        false => CornerSet::NONE,
+    };
     let rest = tabs.unwrap_or_else(|| view! {
         <Pane material=Material::Clear padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
@@ -800,9 +816,11 @@ fn DockTitleBar(
                         <DockClose
                             closable
                             window
+                            corners
                             close={close}
                             test_prefix={test_prefix.clone()}
                         />
+                        <DockCorner shown={move || window && !closable.get()} corners />
                     </List>
                 }
             }</Container>
@@ -828,6 +846,10 @@ fn DockSideBar(
     let named = title.clone();
     let column_named = title.clone();
     let wide = create_memo(move || !icons_only.get());
+    let corners = match window {
+        true => CornerSet::new(false, false, false, true),
+        false => CornerSet::NONE,
+    };
     let rest = tabs.unwrap_or_else(|| view! {
         <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
             <Text overflow=Overflow::Ellipsis>{title}</Text>
@@ -851,7 +873,7 @@ fn DockSideBar(
                                     room=ToolbarRoom::Narrow
                                     test_prefix={test_prefix.clone()}
                                 />
-                                <DockClose closable window close={close} test_prefix />
+                                <DockClose closable window corners=CornerSet::NONE close={close} test_prefix />
                             </List>
                         }
                     }</Show>
@@ -868,10 +890,14 @@ fn DockSideBar(
                             direction=Direction::Vertical
                             test_prefix={test_prefix.clone()}
                         />
-                        <DockClose closable window=false close={close} test_prefix />
+                        <DockClose closable window corners close={close} test_prefix />
                     </List>
                 }
             }</Show>
+            <DockCorner
+                shown={move || window && !(icons_only.get() && closable.get())}
+                corners
+            />
         </List>
     }
 }
@@ -932,7 +958,10 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 </Scroll>
             </ListItem>
             <ListItem grow=1.0>
-                <Pane material=Material::Clear />
+                <Pane material={move || match menu.with(Vec::is_empty) {
+                    true => Material::Faint,
+                    false => Material::Clear,
+                }} />
             </ListItem>
             <Show value={clipped}>
                 <AllTabs menu id={all_tabs.clone()} />
@@ -1004,17 +1033,16 @@ fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callb
 #[component]
 fn DockClose(
     closable: Memo<bool>,
-    /// Whether it closes a floating window, being the end of its title bar.
+    /// Whether it closes a floating window.
     window: bool,
+    /// The corners it has of a floating window, being the end of its bar.
+    corners: CornerSet,
     close: Callback<()>,
     test_prefix: String,
 ) -> DynamicSegment<ListItem> {
-    let (material, corners) = match window {
-        true => (
-            Material::Danger,
-            CornerSet::new(false, true, false, false),
-        ),
-        false => (Material::Chrome, CornerSet::NONE),
+    let material = match window {
+        true => Material::Danger,
+        false => Material::Chrome,
     };
     let named = format!("{test_prefix}.close");
     view! {
@@ -1037,6 +1065,22 @@ fn DockClose(
             </Pane>
             }
         }</Show>
+    }
+}
+
+/// The end of a floating window's bar with no close button: the window's rounded corner.
+#[component]
+fn DockCorner(shown: Prop<bool>, corners: CornerSet) -> DynamicSegment<ListItem> {
+    view! {
+        <Show value={shown}>
+            <Pane
+                material=Material::Clear
+                width=WINDOW_CORNER
+                height=WINDOW_CORNER
+                radius=WINDOW_RADIUS
+                corners
+            />
+        </Show>
     }
 }
 

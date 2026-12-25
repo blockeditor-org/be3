@@ -136,7 +136,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
 #[test]
 fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
     let pane = |left, right, plate| GlassPane {
-        rect: Rect::from_min_max(pos2(left, 100.0), pos2(right, 200.0)),
+        rect: Rect::from_min_max(pos2(left, 0.0), pos2(right, 300.0)),
         radii: [4.0; 4],
         look: GlassLook {
             plate,
