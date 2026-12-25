@@ -24,6 +24,11 @@ enum Lifecycle
   5 Rest
   6 PushDevice
   7 SavesHeld
+  8 Preferences
+
+struct Lifecycle#Preferences
+  1 system
+  2 developer
 
 struct Lifecycle#Rest
   1 away
