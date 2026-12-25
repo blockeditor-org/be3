@@ -6,8 +6,8 @@ use std::sync::atomic::Ordering;
 fn a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_a_later_start() {
     let harness = Harness::start();
     harness.connect();
-    // The blocks open in the order of their ids: the counter first.
-    let (counter, note) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    // The blocks open from the last of their ids: the counter first.
+    let (note, counter) = (Uuid::from_u128(1), Uuid::from_u128(2));
     open(counter, CounterContent::CONTENT_TYPE);
     open(note, be_type_text::TextContent::CONTENT_TYPE);
     wait_until("opened both", |shared| {
