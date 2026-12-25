@@ -614,6 +614,16 @@ impl Editor {
         }
     }
 
+    /// The size of the largest view of its dock's that shows, of those that are no bar.
+    fn largest_tab(&self, docks: &Docks, editor: EditorInstanceId) -> Option<ViewportMetrics> {
+        let asks = self.tab_asks.borrow();
+        let shown = asks.iter().filter(|ask| !ask.stands);
+        let shown = shown.filter(|ask| !docks.is_bar(editor, ask.tab));
+        let area = |ask: &&TabAsk| ask.placement.rect.width() * ask.placement.rect.height();
+        let largest = shown.max_by(|one, other| area(one).total_cmp(&area(other)))?;
+        Some(child_screen(&largest.placement, editor, largest.raster, 1.0).metrics)
+    }
+
     /// Asks its app for the screens its place asked for in the settle just made, once it is
     /// open (`Embedded::show_editor`): its main view, or its preview view while placed as a
     /// preview, and the views of its dock the joined docks place, with how it is shown.
@@ -677,8 +687,15 @@ impl Editor {
                 Some(main)
             }
             // A docked child no place shows stays open, its main view with it: what it says of
-            // its dock is in there.
-            None if docked => self.main.borrow().clone(),
+            // its dock is in there. Its size is that of the largest view its dock shows, which
+            // is what a person sees of it: an app chooses its tool bars by it.
+            None if docked => {
+                let mut main = self.main.borrow().clone();
+                if let Some((main, size)) = main.as_mut().zip(self.largest_tab(docks, editor)) {
+                    main.metrics = size;
+                }
+                main
+            }
             None => None,
         };
         let preview = preview_place.filter(|_| self.draws_preview()).map(|ask| {
