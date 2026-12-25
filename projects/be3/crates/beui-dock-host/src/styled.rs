@@ -15,10 +15,10 @@ pub use crate::unstyled::{
     HiddenBand,
 };
 use crate::unstyled::{
-    DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves, DockPlateHandle,
-    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle,
+    DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
+    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPlateHandle,
+    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
+    DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -327,11 +327,13 @@ fn TabPiece(
     noticed: Memo<bool>,
     children: NodeId,
 ) -> NodeId {
-    let material = create_memo(move || match (dragged.get() || noticed.get(), selected.get()) {
-        (true, _) => Material::Active,
-        (false, true) => Material::Plate,
-        (false, false) => Material::Chrome,
-    });
+    let material = create_memo(
+        move || match (dragged.get() || noticed.get(), selected.get()) {
+            (true, _) => Material::Active,
+            (false, true) => Material::Plate,
+            (false, false) => Material::Chrome,
+        },
+    );
     let shown = create_memo(move || material.get() == Material::Plate);
     let corners = create_memo(move || match (shown.get(), vertical) {
         (false, _) => CornerSet::NONE,
@@ -418,37 +420,28 @@ fn DockIconTab(
     });
     view! {
         <Tooltip label={title}>
-            <TabPiece
-                vertical
-                selected
-                pane_focused
-                hovered
-                active
-                focused
-                dragged
-                noticed
-            >
-              <Frame width={Length::AtLeast(TAB_HEIGHT)} height=ROW align=Align::Center>
-                <List align=Align::Center spacing=Space::None>
-                    <Show
-                        value={move || !grouped && picture.with(Option::is_some)}
-                        fallback={move || view! {
-                            <Show
-                                value={move || glyph.with(Option::is_some)}
-                                fallback={move || view! {
-                                    <Text color={label} align=TextAlign::Center>{initial}</Text>
-                                }}
-                            >
-                                <Text color={label} align=TextAlign::Center>
-                                    <Icon glyph={glyph} />
-                                </Text>
-                            </Show>
-                        }}
-                    >
-                        <TabPicture picture={picture} />
-                    </Show>
-                </List>
-              </Frame>
+            <TabPiece vertical selected pane_focused hovered active focused dragged noticed>
+                <Frame width={Length::AtLeast(TAB_HEIGHT)} height=ROW align=Align::Center>
+                    <List align=Align::Center spacing=Space::None>
+                        <Show
+                            value={move || !grouped && picture.with(Option::is_some)}
+                            fallback={move || view! {
+                                <Show
+                                    value={move || glyph.with(Option::is_some)}
+                                    fallback={move || view! {
+                                        <Text color={label} align=TextAlign::Center>{initial}</Text>
+                                    }}
+                                >
+                                    <Text color={label} align=TextAlign::Center>
+                                        <Icon glyph={glyph} />
+                                    </Text>
+                                </Show>
+                            }}
+                        >
+                            <TabPicture picture={picture} />
+                        </Show>
+                    </List>
+                </Frame>
             </TabPiece>
         </Tooltip>
     }
@@ -490,60 +483,51 @@ fn DockTabChrome(
         false => label.get(),
     });
     view! {
-        <TabPiece
-            vertical
-            selected
-            pane_focused
-            hovered
-            active
-            focused
-            dragged
-            noticed
-        >
-          <Frame height=ROW padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
-                {grouped.then(|| view! {
-                    <Text color={sign} align=TextAlign::Center>
-                        <Icon glyph=ICON_APP_WINDOW />
-                    </Text>
-                })}
-                <Show
-                    value={move || !grouped && !shows_picture.get() && icon.with(Option::is_some)}
-                >
-                    <Text color={sign} align=TextAlign::Center>
-                        <Icon glyph={icon} />
-                    </Text>
-                </Show>
-                <Show value={shows_picture}>
-                    <TabPicture picture={picture} />
-                </Show>
-                <ListItem grow=title_grow shrink=title_shrink>
-                    <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
-                </ListItem>
-                <Show value={move || unread.get() > 0}>
-                    <Tooltip label={move || format!("{} unread", unread.get())}>
-                        <CountBadge count={unread} />
-                    </Tooltip>
-                </Show>
-                <Show value={waiting}>
-                    <Frame
-                        @test_id={waiting_test_id.clone()}
-                        width=WAITING_DOT
-                        height=WAITING_DOT
-                        radius=Radius::Full
-                        fill=ColorRole::Accent
-                    />
-                </Show>
-                <Show value={closable}>
-                    <CloseButton
-                        named={close_test_id.clone()}
-                        label="Close tab"
-                        place=Place::Row
-                        on_click={close}
-                    />
-                </Show>
-            </List>
-          </Frame>
+        <TabPiece vertical selected pane_focused hovered active focused dragged noticed>
+            <Frame height=ROW padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
+                    {grouped.then(|| view! {
+                        <Text color={sign} align=TextAlign::Center>
+                            <Icon glyph=ICON_APP_WINDOW />
+                        </Text>
+                    })}
+                    <Show
+                        value={move || !grouped && !shows_picture.get() && icon.with(Option::is_some)}
+                    >
+                        <Text color={sign} align=TextAlign::Center>
+                            <Icon glyph={icon} />
+                        </Text>
+                    </Show>
+                    <Show value={shows_picture}>
+                        <TabPicture picture={picture} />
+                    </Show>
+                    <ListItem grow=title_grow shrink=title_shrink>
+                        <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                    </ListItem>
+                    <Show value={move || unread.get() > 0}>
+                        <Tooltip label={move || format!("{} unread", unread.get())}>
+                            <CountBadge count={unread} />
+                        </Tooltip>
+                    </Show>
+                    <Show value={waiting}>
+                        <Frame
+                            @test_id={waiting_test_id.clone()}
+                            width=WAITING_DOT
+                            height=WAITING_DOT
+                            radius=Radius::Full
+                            fill=ColorRole::Accent
+                        />
+                    </Show>
+                    <Show value={closable}>
+                        <CloseButton
+                            named={close_test_id.clone()}
+                            label="Close tab"
+                            place=Place::Row
+                            on_click={close}
+                        />
+                    </Show>
+                </List>
+            </Frame>
         </TabPiece>
     }
 }
@@ -794,14 +778,16 @@ fn DockTitleBar(
         true => CornerSet::new(false, true, false, false),
         false => CornerSet::NONE,
     };
-    let rest = tabs.unwrap_or_else(|| view! {
-        <Pane material=Material::Clear padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Text overflow=Overflow::Ellipsis>{title}</Text>
-                </ListItem>
-            </List>
-        </Pane>
+    let rest = tabs.unwrap_or_else(|| {
+        view! {
+            <Pane material=Material::Clear padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <Text overflow=Overflow::Ellipsis>{title}</Text>
+                    </ListItem>
+                </List>
+            </Pane>
+        }
     });
     view! {
         <Frame height=ROW>
@@ -814,7 +800,12 @@ fn DockTitleBar(
                     <List direction=Direction::Horizontal spacing=GAP>
                         {grip}
                         <ListItem grow=1.0>{rest}</ListItem>
-                        <DockTools menu tab={named.clone()} room test_prefix={test_prefix.clone()} />
+                        <DockTools
+                            menu
+                            tab={named.clone()}
+                            room
+                            test_prefix={test_prefix.clone()}
+                        />
                         <DockClose
                             closable
                             window
@@ -852,10 +843,12 @@ fn DockSideBar(
         true => CornerSet::new(false, false, false, true),
         false => CornerSet::NONE,
     };
-    let rest = tabs.unwrap_or_else(|| view! {
-        <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
-            <Text overflow=Overflow::Ellipsis>{title}</Text>
-        </Pane>
+    let rest = tabs.unwrap_or_else(|| {
+        view! {
+            <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
+                <Text overflow=Overflow::Ellipsis>{title}</Text>
+            </Pane>
+        }
     });
     view! {
         <List spacing=GAP>
@@ -875,7 +868,13 @@ fn DockSideBar(
                                     room=ToolbarRoom::Narrow
                                     test_prefix={test_prefix.clone()}
                                 />
-                                <DockClose closable window corners=CornerSet::NONE close={close} test_prefix />
+                                <DockClose
+                                    closable
+                                    window
+                                    corners=CornerSet::NONE
+                                    close={close}
+                                    test_prefix
+                                />
                             </List>
                         }
                     }</Show>
@@ -896,10 +895,7 @@ fn DockSideBar(
                     </List>
                 }
             }</Show>
-            <DockCorner
-                shown={move || window && !(icons_only.get() && closable.get())}
-                corners
-            />
+            <DockCorner shown={move || window && !(icons_only.get() && closable.get())} corners />
         </List>
     }
 }
@@ -919,13 +915,11 @@ fn DockTools(
             let (tab, test_prefix) = (tab.clone(), test_prefix.clone());
             view! {
                 <Pane material=Material::Chrome align=Align2::CENTER>
-                    <AtPlace place=Place::Row>|| {
-                        view! {
-                            <List spacing=Space::None>
-                                <DockMenu menu tab room direction test_prefix />
-                            </List>
-                        }
-                    }</AtPlace>
+                    <AtPlace place=Place::Row>||
+                        <List spacing=Space::None>
+                            <DockMenu menu tab room direction test_prefix />
+                        </List>
+                    </AtPlace>
                 </Pane>
             }
         }</Show>
@@ -946,7 +940,6 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
     let all_tabs = format!("{test_prefix}.all-tabs");
     view! {
         <List direction spacing=GAP>
-            // With no tabs it would still be as wide as its scrollbar.
             <ListItem shrink=1.0 length={move || menu.with(Vec::is_empty).then_some(0.0)}>
                 <Scroll
                     direction
@@ -961,10 +954,12 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 </Scroll>
             </ListItem>
             <ListItem grow=1.0>
-                <Pane material={move || match menu.with(Vec::is_empty) {
-                    true => Material::Faint,
-                    false => Material::Clear,
-                }} />
+                <Pane
+                    material={move || match menu.with(Vec::is_empty) {
+                        true => Material::Faint,
+                        false => Material::Clear,
+                    }}
+                />
             </ListItem>
             <Show value={clipped}>
                 <AllTabs menu id={all_tabs.clone()} />
@@ -1052,20 +1047,15 @@ fn DockClose(
         <Show value={closable}>|| {
             let named = named.clone();
             view! {
-            <Pane
-                material
-                width={Length::AtLeast(CLOSE_WIDTH)}
-                align=Align2::CENTER
-                radius=WINDOW_RADIUS
-                corners
-            >
-                <CloseButton
-                    named
-                    label="Close pane"
-                    place=Place::Row
-                    on_click={close}
-                />
-            </Pane>
+                <Pane
+                    material
+                    width={Length::AtLeast(CLOSE_WIDTH)}
+                    align=Align2::CENTER
+                    radius=WINDOW_RADIUS
+                    corners
+                >
+                    <CloseButton named label="Close pane" place=Place::Row on_click={close} />
+                </Pane>
             }
         }</Show>
     }

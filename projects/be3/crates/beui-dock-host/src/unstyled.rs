@@ -53,10 +53,10 @@ use beui_view::types::Placement;
 use beui_view::types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport,
 };
+use beui_view::types::{Align, Align2, Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use beui_view::types::{Align, Align2, Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::{WindowHandle, opens_windows, provide_window, use_window, window_origin};
 
 pub(crate) use bars::BarCovers;
@@ -3083,20 +3083,20 @@ fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
         <DockPlate dock see_through shape>
-        <List spacing=0.0>
-            <Show
-                value={occupied}
-                fallback={move || view! {
+            <List spacing=0.0>
+                <Show
+                    value={occupied}
+                    fallback={move || view! {
+                        <ListItem grow=1.0>
+                            <EmptyPane dock leaf />
+                        </ListItem>
+                    }}
+                >
                     <ListItem grow=1.0>
-                        <EmptyPane dock leaf />
+                        <DockShownBody dock leaf={Some(leaf)} shown />
                     </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <DockShownBody dock leaf={Some(leaf)} shown />
-                </ListItem>
-            </Show>
-        </List>
+                </Show>
+            </List>
         </DockPlate>
     }
 }
@@ -3453,10 +3453,8 @@ fn DockTabView(
     };
     let standing = create_memo(move || dock.standing_tab(entry));
     let floating = dock.floats(leaf);
-    let pane_focused = create_memo(move || {
-        dock.state
-            .with(|state| state.focused_bar() == Some(leaf))
-    });
+    let pane_focused =
+        create_memo(move || dock.state.with(|state| state.focused_bar() == Some(leaf)));
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
         Entry::Tab(_) => None,

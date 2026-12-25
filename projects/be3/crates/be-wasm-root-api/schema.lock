@@ -45,6 +45,7 @@ struct Device
   3 desktop
   4 retired utc_offset
   5 origin
+  6 draws_glass
 
 enum DeviceClass
   1 Desktop

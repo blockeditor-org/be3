@@ -51,11 +51,7 @@ fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it() {
 }
 
 /// How wide the widest `fill` painted above `top` is.
-fn widest_above(
-    output: &crate::native::FrameOutput,
-    top: f32,
-    fill: crate::color::Color32,
-) -> f32 {
+fn widest_above(output: &crate::native::FrameOutput, top: f32, fill: crate::color::Color32) -> f32 {
     output
         .main()
         .shapes()

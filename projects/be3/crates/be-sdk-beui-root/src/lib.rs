@@ -68,8 +68,8 @@ use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
 use beui_types::{
-    ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2, WindowId,
-    vec2,
+    ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2,
+    WindowId, vec2,
 };
 
 /// What the surfaces of one root drawn with beui share.

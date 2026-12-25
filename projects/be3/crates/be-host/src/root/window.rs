@@ -614,10 +614,12 @@ impl Surfaces {
         self.main.show(main, &self.paintings, height, document);
         for opened in self.opened.get_untracked() {
             let layers = shown.remove(&opened.id).unwrap_or_default();
-            opened
-                .composited
-                .borrow_mut()
-                .show(layers, &self.paintings, opened.size.get_untracked().y, document);
+            opened.composited.borrow_mut().show(
+                layers,
+                &self.paintings,
+                opened.size.get_untracked().y,
+                document,
+            );
         }
     }
 }
@@ -1321,7 +1323,13 @@ impl Glazed {
                 let Step::Quad(bound, quad) = step else {
                     return None;
                 };
-                Some((bound, Quad { clip: *area, ..*quad }))
+                Some((
+                    bound,
+                    Quad {
+                        clip: *area,
+                        ..*quad
+                    },
+                ))
             });
             if self.runs.len() == slab {
                 self.runs.push(Quads::default());
@@ -1591,10 +1599,7 @@ impl Draw for ShownLayers {
                 srgb_encoded: true,
                 ..Quad::default()
             };
-            steps = vec![Step::Quad(
-                pipelines.bind(glazed.picture.texture()),
-                whole,
-            )];
+            steps = vec![Step::Quad(pipelines.bind(glazed.picture.texture()), whole)];
         } else {
             *glazed = None;
         }

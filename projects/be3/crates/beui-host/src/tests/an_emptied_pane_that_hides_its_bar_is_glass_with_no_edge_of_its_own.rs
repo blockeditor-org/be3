@@ -10,7 +10,13 @@ fn an_emptied_pane_that_hides_its_bar_is_glass_with_no_edge_of_its_own() {
         view! {
             <dock_host::styled::DockHost>
                 <dock::Docking layout>
-                    <DockPane id="desk" hide_empty_bar=true empty={move || view! { <Frame /> }}></DockPane>
+                    <DockPane
+                        id="desk"
+                        hide_empty_bar=true
+                        empty={move || view! {
+                            <Frame />
+                        }}
+                    ></DockPane>
                 </dock::Docking>
             </dock_host::styled::DockHost>
         }

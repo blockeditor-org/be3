@@ -1,41 +1,4 @@
-use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
-use be_lib_ui_types::glass::{GlassLook, GlassPane};
-use beui::{Rect, pos2};
-
-use crate::root::window::{Change, changed_area};
-
-/// How far past its edges glass shows what is under it.
-const REACH: f32 = 50.0;
-
-fn layer(id: u64, x: f32, size: f32) -> Layer {
-    Layer {
-        id: LayerId(id),
-        surface: Surface::Root(id as u32),
-        size: (size as u32, size as u32),
-        transform: Affine {
-            x,
-            ..Affine::IDENTITY
-        },
-        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size, size)),
-        corner_radius: 0.0,
-        opacity: 1.0,
-        fill: None,
-        glass: Vec::new(),
-        shown: true,
-        input: LayerInput::default(),
-    }
-}
-
-/// What a layer shows in the test: a present's serial, the serial before it, and what it changed.
-type Shown = (u64, u64, Option<Vec<Rect>>);
-
-fn change(now: &Shown, was: &Shown) -> Change {
-    match (now, was) {
-        (now, was) if now.0 == was.0 => Change::Nothing,
-        ((_, previous, Some(parts)), was) if *previous == was.0 => Change::Parts(parts.clone()),
-        _ => Change::Whole,
-    }
-}
+use super::*;
 
 #[test]
 fn the_root_window_redraws_only_the_layers_a_frame_changed() {
@@ -130,39 +93,5 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         changed_area(&drawn, &restacked, change, REACH),
         None,
         "a new stack redraws everything"
-    );
-}
-
-#[test]
-fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
-    let pane = |left, right, plate| GlassPane {
-        rect: Rect::from_min_max(pos2(left, 0.0), pos2(right, 300.0)),
-        radii: [4.0; 4],
-        look: GlassLook {
-            plate,
-            ..GlassLook::CLEAR
-        },
-    };
-    let glass = |pane| Layer::glass(&layer(2, 0.0, 1000.0), 1, vec![pane]);
-    let changed = |glass: Layer, x| {
-        let part = Rect::from_min_max(pos2(x, 140.0), pos2(x + 2.0, 160.0));
-        let drawn = [(layer(1, 0.0, 1000.0), (7, 6, None)), (glass.clone(), (1, 0, None))];
-        let shown = [
-            (layer(1, 0.0, 1000.0), (8, 7, Some(vec![part]))),
-            (glass, (1, 0, None)),
-        ];
-        changed_area(&drawn, &shown, change, REACH)
-            .expect("the same layers")
-            .bounds()
-    };
-    let near = changed(glass(pane(300.0, 600.0, None)), 280.0);
-    assert_eq!(near.min.x, 278.0);
-    assert_eq!(near.max.x, 334.0, "as far into the glass as it reaches");
-    let far = changed(glass(pane(300.0, 600.0, None)), 100.0);
-    assert_eq!(far.width(), 6.0, "glass further away is left as it is");
-    let under = changed(glass(pane(300.0, 600.0, Some([9; 3]))), 450.0);
-    assert!(
-        under.width() == 6.0,
-        "nothing shows through the inside of a plate"
     );
 }

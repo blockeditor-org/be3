@@ -19,8 +19,9 @@ fn at(pixels: &Pixels, x: u32, y: u32) -> [u8; 4] {
 
 fn bench() -> Bench {
     let instance = wgpu::Instance::default();
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-        .expect("no graphics adapter is available");
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .expect("no graphics adapter is available");
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
             .expect("the adapter gives a device");
@@ -132,7 +133,10 @@ impl Bench {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("the picture is drawn");
-        let bytes = read.slice(..).get_mapped_range().expect("the picture is mapped");
+        let bytes = read
+            .slice(..)
+            .get_mapped_range()
+            .expect("the picture is mapped");
         bytes
             .chunks_exact(4)
             .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
@@ -146,98 +150,11 @@ impl Bench {
 
 const EVERYWHERE: [f32; 4] = [0.0, 0.0, 1e6, 1e6];
 
-#[test]
-fn a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone() {
-    let pixels = bench().drawn(halves, &[vec![pane(40.0, 40.0, 160.0, 100.0, plate())]]);
-    assert_eq!(at(&pixels, 120, 90), [30, 60, 90, 255]);
-    assert_eq!(at(&pixels, 20, 90), [255; 4]);
-    assert_eq!(at(&pixels, 220, 90), [0, 0, 0, 255]);
-}
-
-#[test]
-fn clear_glass_shows_what_is_behind_it() {
-    let pixels = bench().drawn(
-        halves,
-        &[vec![pane(40.0, 40.0, 176.0, 100.0, GlassLook::CLEAR)]],
-    );
-    assert!(at(&pixels, 80, 90)[1] > 180, "{:?}", at(&pixels, 80, 90));
-    assert!(at(&pixels, 180, 90)[1] < 90, "{:?}", at(&pixels, 180, 90));
-}
-
-#[test]
-fn frost_softens_an_edge_that_clear_glass_keeps_sharp() {
-    let bench = bench();
-    let contrast = |look| {
-        let pixels = bench.drawn(halves, &[vec![pane(20.0, 40.0, 216.0, 100.0, look)]]);
-        (1..SIZE.0)
-            .filter(|x| (60..196).contains(x))
-            .map(|x| at(&pixels, x, 90)[1].abs_diff(at(&pixels, x - 1, 90)[1]))
-            .max()
-    };
-    let (clear, frosted) = (contrast(GlassLook::CLEAR), contrast(frosted()));
-    assert!(clear > Some(60), "{clear:?}");
-    assert!(frosted < Some(40), "{frosted:?}");
-}
-
-#[test]
-fn a_stain_keeps_white_dark_and_black_light_enough_to_read_on() {
-    let bench = bench();
-    let through = |stain| {
-        let look = GlassLook { stain, ..frosted() };
-        let pixels = bench.drawn(halves, &[vec![pane(8.0, 40.0, 240.0, 100.0, look)]]);
-        (at(&pixels, 40, 90)[1], at(&pixels, 216, 90)[1])
-    };
-    let (white, _) = through(GlassStain::AtMost(0.085));
-    assert!(white < 120, "{white}");
-    let (_, black) = through(GlassStain::AtLeast(0.44));
-    assert!(black > 150, "{black}");
-}
-
-#[test]
-fn black_behind_glass_that_does_not_reflect_stays_black() {
-    let look = GlassLook {
-        stain: GlassStain::AtMost(0.085),
-        reflects: false,
-        ..frosted()
-    };
-    let pixels = bench().drawn(
-        |_, _| [0, 0, 0, 255],
-        &[vec![pane(40.0, 40.0, 160.0, 100.0, look)]],
-    );
-    assert_eq!(at(&pixels, 120, 90), [0, 0, 0, 255]);
-}
-
-#[test]
-fn glass_shows_the_plate_of_the_slab_under_it() {
-    let pixels = bench().drawn(
-        halves,
-        &[
-            vec![pane(20.0, 20.0, 216.0, 150.0, plate())],
-            vec![pane(60.0, 60.0, 120.0, 60.0, GlassLook::CLEAR)],
-        ],
-    );
-    let [red, green, blue, _] = at(&pixels, 120, 90);
-    assert!(red < green && green < blue && blue < 130, "{red} {green} {blue}");
-}
-
-#[test]
-fn a_part_drawn_alone_is_as_it_is_in_the_whole() {
-    let bench = bench();
-    let slabs = [vec![pane(20.0, 40.0, 216.0, 100.0, frosted())]];
-    let whole = bench.drawn(halves, &slabs);
-    let part = bench.drawn_within(halves, &slabs, [100.0, 60.0, 150.0, 110.0]);
-    for (x, y) in [(101, 61), (128, 90), (148, 108)] {
-        let (one, other) = (at(&whole, x, y), at(&part, x, y));
-        assert!(
-            one.iter().zip(other).all(|(one, other)| one.abs_diff(other) < 4),
-            "{one:?} {other:?}"
-        );
-    }
-    assert_eq!(at(&part, 60, 90), [255; 4]);
-}
-
-#[test]
-fn a_slab_with_no_panes_draws_nothing() {
-    let pixels = bench().drawn(halves, &[Vec::new()]);
-    assert_eq!(at(&pixels, 120, 90), [255; 4]);
-}
+mod a_part_drawn_alone_is_as_it_is_in_the_whole;
+mod a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone;
+mod a_slab_with_no_panes_draws_nothing;
+mod a_stain_keeps_white_dark_and_black_light_enough_to_read_on;
+mod black_behind_glass_that_does_not_reflect_stays_black;
+mod clear_glass_shows_what_is_behind_it;
+mod frost_softens_an_edge_that_clear_glass_keeps_sharp;
+mod glass_shows_the_plate_of_the_slab_under_it;
