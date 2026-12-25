@@ -162,6 +162,13 @@ pub fn now() -> Instant {
     core::now()
 }
 
+/// When the input being handled happened, as its platform says, which a gesture's speed is read
+/// by: several may come in one frame, and a slow frame says nothing of the finger. Outside an
+/// input it is `now`.
+pub fn input_time() -> Instant {
+    core::input_time()
+}
+
 pub fn wall_clock() -> Duration {
     core::wall_clock()
 }
