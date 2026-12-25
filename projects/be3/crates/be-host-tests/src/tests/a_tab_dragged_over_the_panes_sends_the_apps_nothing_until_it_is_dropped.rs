@@ -53,5 +53,23 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     let rested = host.place("#infinite-canvas.canvas");
     assert_eq!(rested.3, 680.0, "beside the text: {rested:?}");
     assert!(rested.2 < 500.0, "beside the text: {rested:?}");
+
+    // Put down where the panes had not parted for it, it alone glides.
+    host.run(&["down", "Tab \"Canvas\""]);
+    host.run(&["move", "400,500"]);
+    host.pause(1000);
+    host.run(&["move", "950,300"]);
+    host.pause(1000);
+    host.run(&["frames"]);
+    host.key("Escape");
+    host.pause(1000);
+    // The canvas hears that its tab is back, and where it comes to rest.
+    let frames = host.run(&["frames"]);
+    let steps = frames
+        .lines()
+        .filter_map(|line| line.strip_prefix("be3.")?.split_once(": ")?.1.split(' ').next())
+        .map(|steps| steps.parse::<u64>().unwrap())
+        .sum::<u64>();
+    assert!(steps <= 15, "nothing as it glides back: {frames}");
     host.close();
 }
