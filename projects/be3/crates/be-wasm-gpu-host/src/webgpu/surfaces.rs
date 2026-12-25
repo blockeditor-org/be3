@@ -67,7 +67,7 @@ impl Gpu {
         };
         let grows = self.grows && !settled && self.surfaces.contains_key(&surface);
         let matches = self.surfaces.get(&surface).is_some_and(|existing| {
-            let (texture, _) = &existing.textures[0];
+            let (texture, _) = existing.held();
             existing.textures.len() == 2
                 && existing.view_formats == view_formats
                 && fits((texture.width(), texture.height()), (width, height), grows)
@@ -111,7 +111,9 @@ impl Gpu {
             // `VIEW_FORMATS`) refuses the configuration: the canvas keeps no textures, rather
             // than invalid ones the compositor would trip over.
             let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-            let textures = vec![texture(), texture()];
+            // The second waits until the canvas is drawn again (`Gpu::make_missing`): one drawn
+            // once never needs it.
+            let textures = vec![Some(texture()), None];
             match crate::caught(scope.pop()) {
                 Some(error) => Err(Failure::validation(format!(
                     "the device cannot make a {format:?} canvas viewed as {view_formats:?}: {error}"
@@ -121,7 +123,7 @@ impl Gpu {
         });
         match made {
             Some(textures) => {
-                self.textures_made += textures.len() as u64;
+                self.textures_made += 1;
                 self.insert_surface(surface, textures, view_formats, (width, height));
                 self.look(surface, look);
             }
@@ -188,6 +190,19 @@ impl Gpu {
         self.detach_surface(surface);
     }
 
+    /// Gives `surface` the texture its next frame is drawn into, if it has none.
+    fn ready(&mut self, surface: u32, device: u32) {
+        let lacks = |target: &mut crate::Surface| {
+            target.textures[target.drawn].is_none() && !target.wake()
+        };
+        if self.surfaces.get_mut(&surface).is_some_and(lacks) {
+            self.wrapped(Some(device), |gpu| {
+                gpu.make_missing(surface);
+                Ok(())
+            });
+        }
+    }
+
     /// The texture of the frame in progress, as a fresh handle each time it is asked for: the
     /// same texture until `present`. An invalid texture when the context has none, or its
     /// device is lost.
@@ -214,6 +229,7 @@ impl Gpu {
         let texture = match current {
             Some(texture) => texture,
             None => {
+                self.ready(surface, device);
                 let Some(target) = self.surfaces.get(&surface) else {
                     self.raise(
                         Some(device),
@@ -221,7 +237,10 @@ impl Gpu {
                     );
                     return self.textures.skip();
                 };
-                let texture = target.textures[target.drawn].0.clone();
+                let texture = target.textures[target.drawn]
+                    .as_ref()
+                    .map(|(texture, _)| texture.clone())
+                    .expect("the texture was made");
                 if let Ok(state) = self.web.contexts.get_mut(context, "canvas context") {
                     state.current = Some(texture.clone());
                 }
@@ -266,16 +285,27 @@ impl Host for Gpu {
             return;
         };
         if let Ok(state) = self.web.contexts.get_mut(context.0, "canvas context") {
-            state.current = None;
+            let drawn = state.current.take().is_some();
+            // Presented without having been drawn: it shows the texture it would have drawn into.
+            if !drawn && let Some(configuration) = &state.configuration {
+                let device = configuration.device.0;
+                self.ready(surface, device);
+            }
         }
         let mut settles = false;
         if let Some(target) = self.surfaces.get_mut(&surface) {
             target.drawn = (target.drawn + 1) % target.textures.len();
             target.ages.present();
             target.steady = target.steady.saturating_add(1);
-            let texture = &target.textures[0].0;
+            let texture = &target.held().0;
             settles =
                 target.steady == SETTLED && (texture.width(), texture.height()) != target.canvas;
+            if target.shown.is_empty()
+                && target.textures.len() == 2
+                && let Some(texture) = target.textures[target.drawn].take()
+            {
+                target.resting.lay(texture, &self.device, !self.paced);
+            }
         }
         if let Some(target) = self.surfaces.get(&surface) {
             if !target.shown.is_empty() && !self.looking.contains(&surface) {
@@ -309,7 +339,7 @@ impl Host for Gpu {
     fn age(&mut self, context: web::GpuCanvasContext) -> u32 {
         self.context_surface(context.0)
             .and_then(|surface| self.surfaces.get(&surface))
-            .map_or(0, |target| target.ages.age())
+            .map_or(0, crate::Surface::age)
     }
 
     fn import_texture(&mut self, image: u64) -> Option<web::GpuTexture> {

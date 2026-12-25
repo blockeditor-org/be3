@@ -34,7 +34,11 @@ fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
         }
         let made = gpu.textures_made;
         match grows {
-            false => assert_eq!(made, 2 * SPRING.len() as u64, "two textures for every size"),
+            false => assert_eq!(
+                made,
+                SPRING.len() as u64,
+                "a texture for every size, drawn once each"
+            ),
             true => assert_eq!(
                 made, 2,
                 "the first textures, made its size, hold every smaller size it springs through"
@@ -47,8 +51,9 @@ fn a_canvas_springing_between_sizes_keeps_its_textures_when_the_gpu_grows() {
         }
         let texture = current(&mut gpu, context);
         assert_eq!((texture.width(), texture.height()), (419, 639));
+        // The last size's second, or both of the settled size's.
         let settled = match grows {
-            false => 0,
+            false => 1,
             true => 2,
         };
         assert_eq!(gpu.textures_made, made + settled);
