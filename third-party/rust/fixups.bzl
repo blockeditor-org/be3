@@ -53,6 +53,11 @@ FIXUPS = {
             "LIBCLANG_PATH": "$(location //projects/monorepo/buck/tools:llvm)/lib",
         },
     },
+    # jni-sys 0.4 takes a JNI function's boolean for a register that holds
+    # nothing else, which arm64's C ABI does not promise: under Android's arm64
+    # translation every call read as having thrown. The overlay reads the byte
+    # alone. Drop it once jni-sys's jboolean is a u8 again.
+    "jni-0.22.4": {"overlay": {"src/macros.rs": "overlays/jni/macros.rs"}},
     # wasm-bindgen 0.2.123 and later compile every binding away on WASI targets
     # (wasm-bindgen#5175), and the browser build is wasm32-wasip1-threads run
     # through wasm-bindgen, so its exports and imports vanished. These overlays
@@ -64,11 +69,6 @@ FIXUPS = {
             "src/futures/mod.rs": "overlays/js-sys/src/futures/mod.rs",
         },
     },
-    # jni-sys 0.4 takes a JNI function's boolean for a register that holds
-    # nothing else, which arm64's C ABI does not promise: under Android's arm64
-    # translation every call read as having thrown. The overlay reads the byte
-    # alone. Drop it once jni-sys's jboolean is a u8 again.
-    "jni-0.22.4": {"overlay": {"src/macros.rs": "overlays/jni/macros.rs"}},
     # The build script lists the WebGL extensions for the library to include,
     # by absolute path into the directory it ran in. That directory is the
     # build script's own action's and is gone by the time the library

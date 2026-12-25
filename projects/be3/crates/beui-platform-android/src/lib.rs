@@ -382,11 +382,11 @@ impl AndroidPlatform {
         }
         let redraws = std::mem::take(&mut self.redraws);
         self.tell_java(|env| {
-                for finished in &redraws {
-                    env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
-                }
-                Ok(())
-            });
+            for finished in &redraws {
+                env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
+            }
+            Ok(())
+        });
     }
 
     fn set_keyboard(&self, shown: bool) {
@@ -395,14 +395,14 @@ impl AndroidPlatform {
             return;
         };
         self.tell_java(|env| {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setKeyboard"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(shown)],
-                )?;
-                Ok(())
-            });
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setKeyboard"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(shown)],
+            )?;
+            Ok(())
+        });
     }
 
     fn set_ime_text(&self, text: Option<&ImeText>, serial: u64) {
@@ -411,33 +411,33 @@ impl AndroidPlatform {
         };
         let offset = |index: usize| jlong::try_from(index).unwrap_or(jlong::MAX);
         self.tell_java(|env| {
-                let (start, value, selection, composing) = match text {
-                    Some(text) => (
-                        offset(text.start),
-                        env.new_string(&text.text)?,
-                        (offset(text.selection.start), offset(text.selection.end)),
-                        text.composing
-                            .as_ref()
-                            .map_or((-1, -1), |range| (offset(range.start), offset(range.end))),
-                    ),
-                    None => (0, env.new_string("")?, (0, 0), (-1, -1)),
-                };
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setImeText"),
-                    jni_sig!("(JLjava/lang/String;JJJJJ)V"),
-                    &[
-                        JValue::Long(start),
-                        JValue::Object(&value),
-                        JValue::Long(selection.0),
-                        JValue::Long(selection.1),
-                        JValue::Long(composing.0),
-                        JValue::Long(composing.1),
-                        JValue::Long(jlong::try_from(serial).unwrap_or(jlong::MAX)),
-                    ],
-                )?;
-                Ok(())
-            });
+            let (start, value, selection, composing) = match text {
+                Some(text) => (
+                    offset(text.start),
+                    env.new_string(&text.text)?,
+                    (offset(text.selection.start), offset(text.selection.end)),
+                    text.composing
+                        .as_ref()
+                        .map_or((-1, -1), |range| (offset(range.start), offset(range.end))),
+                ),
+                None => (0, env.new_string("")?, (0, 0), (-1, -1)),
+            };
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setImeText"),
+                jni_sig!("(JLjava/lang/String;JJJJJ)V"),
+                &[
+                    JValue::Long(start),
+                    JValue::Object(&value),
+                    JValue::Long(selection.0),
+                    JValue::Long(selection.1),
+                    JValue::Long(composing.0),
+                    JValue::Long(composing.1),
+                    JValue::Long(jlong::try_from(serial).unwrap_or(jlong::MAX)),
+                ],
+            )?;
+            Ok(())
+        });
     }
 
     fn sync_bars(&mut self, bars: SystemBars) {
@@ -450,14 +450,14 @@ impl AndroidPlatform {
         };
         self.light_bars = Some(light);
         self.tell_java(|env| {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setLightBars"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(light)],
-                )?;
-                Ok(())
-            });
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setLightBars"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(light)],
+            )?;
+            Ok(())
+        });
     }
 
     fn set_back_handled(&self, handled: bool) {
@@ -465,14 +465,14 @@ impl AndroidPlatform {
             return;
         };
         self.tell_java(|env| {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setBackHandled"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(handled)],
-                )?;
-                Ok(())
-            });
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setBackHandled"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(handled)],
+            )?;
+            Ok(())
+        });
     }
 
     /// Sends the clip's plain text with an `ACTION_SEND` intent, through the system's chooser.
@@ -481,15 +481,15 @@ impl AndroidPlatform {
             return;
         };
         self.tell_java(|env| {
-                let text = env.new_string(&text)?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("share"),
-                    jni_sig!("(Ljava/lang/String;)V"),
-                    &[JValue::Object(&text)],
-                )?;
-                Ok(())
-            });
+            let text = env.new_string(&text)?;
+            env.call_method(
+                view.as_obj(),
+                jni_str!("share"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&text)],
+            )?;
+            Ok(())
+        });
     }
 
     fn finish_activity(&self) {
@@ -497,14 +497,14 @@ impl AndroidPlatform {
             return;
         };
         self.tell_java(|env| {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("finishActivity"),
-                    jni_sig!("()V"),
-                    &[],
-                )?;
-                Ok(())
-            });
+            env.call_method(
+                view.as_obj(),
+                jni_str!("finishActivity"),
+                jni_sig!("()V"),
+                &[],
+            )?;
+            Ok(())
+        });
     }
 
     fn pick_file(&self, request: FilePickRequest, answer: FilePickAnswer) {
