@@ -94,6 +94,16 @@ impl WorldRect {
             && point.y <= self.max.y
     }
 
+    /// With `share` of its size more on each side.
+    pub(crate) fn grown(self, share: f32) -> Self {
+        let size = self.size();
+        let by = CanvasPoint::new(size.x * share, size.y * share);
+        Self {
+            min: CanvasPoint::new(self.min.x - by.x, self.min.y - by.y),
+            max: CanvasPoint::new(self.max.x + by.x, self.max.y + by.y),
+        }
+    }
+
     pub(crate) fn rect(self) -> Rect {
         Rect::from_min_max(
             pos2(self.min.x, self.min.y),

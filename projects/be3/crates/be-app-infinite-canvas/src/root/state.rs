@@ -1840,6 +1840,11 @@ impl CanvasState {
         self.cells.value().context_position.set(at);
     }
 
+    /// The strokes being drawn, by this person and by the others.
+    pub(crate) fn strokes(&self) -> Memo<Vec<Uuid>> {
+        self.strokes
+    }
+
     pub(crate) fn being_drawn(&self, id: Uuid) -> bool {
         self.strokes.with(|strokes| strokes.contains(&id))
     }
@@ -2442,6 +2447,7 @@ impl CanvasState {
     }
 
     pub(crate) fn can_reorder(&self, movement: CanvasLayerMove) -> bool {
+        let count = self.entities.ids().with(Vec::len);
         let selected: HashSet<_> = self
             .selected_entities()
             .iter()
@@ -2458,7 +2464,7 @@ impl CanvasState {
         // Whether something that isn't selected lies above the lowest of them, or below the highest.
         match movement {
             CanvasLayerMove::BringToFront | CanvasLayerMove::ForwardOne => {
-                self.entities.ids().with(Vec::len) - first > places.len()
+                count - first > places.len()
             }
             CanvasLayerMove::BackOne | CanvasLayerMove::SendToBack => last + 1 > places.len(),
         }

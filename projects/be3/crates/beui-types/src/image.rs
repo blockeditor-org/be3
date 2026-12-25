@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use be_lib_geometry::Vec2;
 
+use crate::Color32;
+
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 const THUMBHASH_SIDE: u32 = 100;
@@ -39,6 +41,14 @@ pub struct Thumbhash {
 impl Thumbhash {
     pub fn size(&self) -> Vec2 {
         Vec2::new(self.width as f32, self.height as f32)
+    }
+
+    /// The colour the image is over all, known without decoding it.
+    pub fn average(&self) -> Option<Color32> {
+        let (red, green, blue, alpha) = thumbhash::thumb_hash_to_average_rgba(&self.hash).ok()?;
+        let [red, green, blue, alpha] =
+            [red, green, blue, alpha].map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8);
+        Some(Color32::from_rgba_unmultiplied(red, green, blue, alpha))
     }
 
     pub fn decode(&self) -> Option<Image> {

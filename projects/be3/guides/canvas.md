@@ -19,9 +19,10 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     and for the canvas's extent. Read an entity once with `get_untracked`,
     `near_untracked` or `among_untracked`, which make no memos, and never
     every entity in a gesture. It also holds the draft (below), listed last.
-  - `root/canvas.rs` the stage, a node for each entity near the view or
-    edited, built over several frames when there are many; `root/input.rs` pointer
-    and keys; `root/overlay.rs` handles, guides and peers.
+  - `root/canvas.rs` the stage: a node for each entity near the view or
+    edited, built over several frames when there are many, and
+    `root/stand_in.rs` what is drawn for those not built, too small or too
+    many to be (`Entities::shown`); `root/input.rs` pointer and keys; `root/overlay.rs` handles, guides and peers.
   - `root/sketch.rs` and `rough.rs` what an entity draws; `freehand.rs`
     strokes; `root/text.rs` text and labels; `root/export.rs` copy and export;
     `root/raster.rs` and `raster.rs` the Raster tools.

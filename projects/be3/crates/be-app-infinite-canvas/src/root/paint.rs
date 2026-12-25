@@ -16,7 +16,7 @@ use super::sketch::{Ink, Mark, Sketch, rough_reach};
 use super::text::path_label_reach;
 
 pub(crate) const SELECTION: Color32 = Color32::from_rgb(140, 200, 255);
-const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
+pub(crate) const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
 const ARROW_SPREAD: f32 = 0.45;
 
 pub(crate) fn with_opacity(color: Color32, opacity: f32) -> Color32 {
