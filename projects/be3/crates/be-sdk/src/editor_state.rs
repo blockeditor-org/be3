@@ -12,6 +12,7 @@ use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
 use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId};
 use uuid::Uuid;
 
+use crate::host::STILL_FRAMES;
 use crate::state::{Callbacks, Subscription};
 use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, LiveContent, Waker};
 
@@ -208,6 +209,14 @@ impl ShownEditor {
 /// part of to end: the most of one that is lost should the app be killed in it.
 const HELD_FOR: Duration = Duration::from_millis(500);
 
+/// The last view state of a kind: the frame it was written in, and when one was last sent, on the frame
+/// clock.
+#[derive(Clone, Copy)]
+struct Written {
+    frame: u32,
+    sent: Duration,
+}
+
 type Pump = Rc<dyn Fn()>;
 
 #[derive(Default)]
@@ -244,8 +253,7 @@ struct Inner {
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
-    /// When each kind of view state was last sent as it was written, on the frame clock.
-    sent: RefCell<HashMap<Uuid, Duration>>,
+    written: RefCell<HashMap<Uuid, Written>>,
 }
 
 impl EditorCore {
@@ -280,7 +288,7 @@ impl EditorCore {
             children: children::Children::default(),
             wakes: Rc::default(),
             next_wake: Cell::new(0),
-            sent: RefCell::default(),
+            written: RefCell::default(),
         }))
     }
 
@@ -407,10 +415,11 @@ impl EditorCore {
     }
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
-    /// It is what is kept from here on, and is sent at once, unless one of its kind was within
-    /// `HELD_FOR`: then it waits, those written meanwhile folded into it, for a few frames that write none,
-    /// or for the editor to hide or close. So what moves on every frame, as a scroll does, is sent as
-    /// its first, its last and one each `HELD_FOR` between: each edit is written to the device, sent to
+    /// It is what is kept from here on, and is sent at once, unless it moves: one of its kind was
+    /// written in the last few frames and sent within `HELD_FOR`. Then it waits, those written meanwhile
+    /// folded into it, for a few frames that write none, or for the editor to hide or close. So what
+    /// moves on every frame, as a scroll does, is sent as its first, its last and one each `HELD_FOR`
+    /// between, and what a key moves at once: each edit is written to the device, sent to
     /// the server and answered, which costs far more than a frame of a scroll.
     pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
         let Some(view) = self.view_content() else {
@@ -423,14 +432,22 @@ impl EditorCore {
             Ok(Ok(Some(edit))) => {
                 let now = crate::clock::frame_now();
                 view.operate_anyway(edit);
-                let mut sent = self.0.sent.borrow_mut();
-                let waits = |sent: &Duration| now.saturating_sub(*sent) <= HELD_FOR;
-                if sent.get(&K::ID).is_some_and(waits) {
-                    let release = move || view.release();
-                    return self.0.host.hold_view_state(Rc::new(release));
+                let frame = self.0.host.frames_drawn();
+                let mut written = self.0.written.borrow_mut();
+                let last = written.get(&K::ID).copied();
+                let moves = last.filter(|last| {
+                    frame.wrapping_sub(last.frame) <= STILL_FRAMES
+                        && now.saturating_sub(last.sent) <= HELD_FOR
+                });
+                let sent = moves.map_or(now, |last| last.sent);
+                written.insert(K::ID, Written { frame, sent });
+                match moves {
+                    Some(_) => {
+                        let release = move || view.release();
+                        self.0.host.hold_view_state(Rc::new(release));
+                    }
+                    None => view.release(),
                 }
-                sent.insert(K::ID, now);
-                view.release();
             }
             Ok(Ok(None)) | Err(_) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.

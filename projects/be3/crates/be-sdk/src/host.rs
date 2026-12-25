@@ -52,7 +52,7 @@ pub struct Copying {
 
 /// How many frames in a row write no view state once what moved it is still: a finger may report
 /// itself less often than a fast display draws.
-const STILL_FRAMES: u32 = 4;
+pub(crate) const STILL_FRAMES: u32 = 4;
 
 impl Copying {
     /// Puts `items` on the clipboard, representations of the same content, richest first,
@@ -706,6 +706,8 @@ pub struct EditorHost {
     /// Sends the view state held while what it says moves (`EditorCore::set_view_state`), last
     /// written this many frames ago.
     held_view_state: Rc<RefCell<Option<(u32, Rc<dyn Fn()>)>>>,
+    /// How many frames its views were drawn in.
+    drawn: Rc<Cell<u32>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1720,9 +1722,14 @@ impl EditorHost {
         }
     }
 
-    /// Counts a frame drawn while view state is held, and sends it once `STILL_FRAMES` in a row wrote
-    /// none. Whether it is held still.
+    pub(crate) fn frames_drawn(&self) -> u32 {
+        self.drawn.get()
+    }
+
+    /// Counts a frame drawn, and sends the view state held once `STILL_FRAMES` in a row wrote none.
+    /// Whether some is held still.
     pub(crate) fn settle_view_state(&self) -> bool {
+        self.drawn.set(self.drawn.get().wrapping_add(1));
         let still = match self.held_view_state.borrow_mut().as_mut() {
             Some((frames, _)) => {
                 *frames += 1;

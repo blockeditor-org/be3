@@ -245,9 +245,10 @@ exception is a cache of data from an outside service, whose unchanged
 readings are not written again until they age;
 projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md): the cost
 of a stream of writes is met in one place, `EditorCore::set_view_state`, not in callers. What is
-written reads back at once and is sent at once, unless one of its kind was in the last half second:
-then it waits for a few frames in a row that write none, or for the editor to hide or close. So of what moves,
-written one frame after another, the first and the last are sent and one each half second between. Sending each frame's of a scroll (sealing it, writing it
+written reads back at once and is sent at once, unless it moves: one of its kind was written in the
+last few frames, and sent in the last half second. Then it waits for a few frames in a row that write
+none, or for the editor to hide or close. So of a scroll the first and the last are sent and one each
+half second between, and a caret a person types with is sent with each key. Sending each frame's of a scroll (sealing it, writing it
 to the device, the server's answer, the frame that draws the answer) took four fifths of the scroll's
 CPU time. A burst of writes on its way is folded into one put too
 (`Document::absorb_operation` drops an unsent stamped put a later one to the

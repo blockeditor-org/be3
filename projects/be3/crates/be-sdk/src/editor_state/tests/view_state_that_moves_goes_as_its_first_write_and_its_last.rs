@@ -38,6 +38,13 @@ fn view_state_that_moves_goes_as_its_first_write_and_its_last() {
     fixture.rest();
     assert_eq!((fixture.sent(), fixture.heard()), (1, Some(119)));
 
+    // A person typing moves the caret a word at a time: that waits for no frames of its own.
+    for word in 120..130 {
+        fixture.frame(REFRESH, Some(word));
+        assert_eq!((fixture.sent(), fixture.heard()), (1, Some(word)));
+        fixture.rest();
+    }
+
     // One write on its own, as a click's, goes at once, and one soon after it a few frames later,
     // on a stopped clock too.
     fixture.frame(Duration::from_secs(1), Some(200));
