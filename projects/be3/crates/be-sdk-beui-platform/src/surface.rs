@@ -9,7 +9,7 @@ use beui_core::painter::Shape;
 use beui_runner::renderer::Renderer;
 use beui_types::Color32;
 use beui_types::geometry::Region;
-use beui_types::{Rect, Rotation, Vec2, vec2};
+use beui_types::{Rect, Rotation, Vec2, pos2, vec2};
 
 #[cfg(target_arch = "wasm32")]
 use be_lib_window_system::platform::Lost;
@@ -98,8 +98,8 @@ pub(crate) fn note(
 }
 
 /// What painting `damage` on a target of `size` pixels at `scale` does: the region it paints
-/// (everything when none) and the move it copies first. Nothing when neither reaches the target: a
-/// scroll whose exposed strip is past the view's edge still copies what stays in it.
+/// (everything when none) and the move it copies first. Nothing when neither reaches the target,
+/// which may be smaller than the view.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn planned(
     damage: Damage,
@@ -116,6 +116,14 @@ pub(crate) fn planned(
         Damage::Moved { region, from, by } => {
             let shift = Moved { from, by };
             let lands = beui_core::pixels::shift_on(size, Vec2::ZERO, None, shift, scale);
+            // What it brings in from past the target's edges is nowhere on the target to copy.
+            let mut region = region;
+            for past in [
+                pos2(from.left().max(frame.right()), from.top()),
+                pos2(from.left(), from.top().max(frame.bottom())),
+            ] {
+                region.add(Rect::from_min_max(past, from.max).translate(by));
+            }
             (region.clipped(frame), lands.map(|_| shift))
         }
     };
