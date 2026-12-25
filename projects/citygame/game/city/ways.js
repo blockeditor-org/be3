@@ -67,23 +67,19 @@ function levelNet(p, f) { const k = p * 64 + f + 20; if (LVL.has(k)) return LVL.
 /** Metres from a tower to every other along its level and what the way begins with, as if `skip` were shut. */
 function levelFrom(b, f, skip = null) { const N = levelNet(b.p, f), D = new Map([[b, [0, null]]]), Q = [b]; while (Q.length) { Q.sort((x, y) => D.get(x)[0] - D.get(y)[0]); const c = Q.shift(), [d, v] = D.get(c); for (const [o, l, via] of N.get(c) || []) { if (via === skip) continue; const e = d + l; if (!(D.get(o)?.[0] <= e)) { D.set(o, [e, v || via]); if (!Q.includes(o)) Q.push(o); } } } return D; }
 /** Everything best reached through the door of this name, nearest first. */
-const beyond = (b, f, to) => [...levelFrom(b, f)].filter(([o, q]) => q[1] === to && o !== b).sort((x, y) => x[1][0] - y[1][0]).map(q => q[0]);
-/** The boards over a door that leads out: where it goes, and what else lies that way. */
+/** The boards over a door that leads out: where it goes, and everything that is reached best that way. */
 function doorBoards(b, f, d) {
-  const T = B.find(o => o.p === b.p && o.name === d.to), L = f === b.g ? [] : beyond(b, f, d.to), rest = L.filter(o => o !== T); if (T) chip(adrS(T), 0, 0, 0, .3, distBg(T.dist)); else sign(d.to, 0, 0, 0, .3, { bg: '#e8553a' });
-  if (f === b.g && GUIDE[b.p]) { streetBoards(b, d); return; }
-  const near = rest.filter((o, i) => i < 7 || o.dist === b.dist); if (near.length) chipRow(chipsOf(near, null, true), 0, .3, 0, .17, 2.6);
+  const T = B.find(o => o.p === b.p && o.name === d.to); if (T) chip(adrS(T), 0, 0, 0, .3, distBg(T.dist)); else sign(d.to, 0, 0, 0, .3, { bg: '#e8553a' });
+  const L = beyondDoor(b, f, f, [d], T), rows = [[]]; let w = 0; for (const q of L) { const e = chipW(...[q[0], .17, q[1]]) + .03; if (w + e > 2.6) { rows.push([]); w = 0; } rows[rows.length - 1].push(q); w += e; } rows.forEach((r, i) => r.length && chipRow(r, 0, .3 + i * .2, 0, .17, 2.7));
 }
-/** Over a street door: the parts of town that are nearest through this one of the tower's doors. */
-function streetBoards(b, d) { const w = GUIDE[b.p][0], at2 = o => w.near(...toW(b.F, o.x + Math.sin(o.a) * 1.4, o.z + Math.cos(o.a) * 1.4)), O = openings(b, b.g).map(o => [o, at2(o)]).filter(q => q[1] >= 0), best = t => { const tb = w.tab.get(t); let r = null, m = 1e8; if (tb) for (const [o, i] of O) if (tb.d[i] < m) { m = tb.d[i]; r = o; } return r; }, me = o => o && o.x === d.x && o.z === d.z; const L = [...chipsOf(b.dist.T.filter(o => o !== b && me(best(o))), b.dist), ...DIST[b.p].filter(q => q !== b.dist && me(best(q))).map(q => [q.ch + ' ' + q.name, { bg: q.c }])]; if (me(best('Station'))) L.push(['Station', { bg: '#d2452b' }]); if (L.length > 3) { chipRow(L.slice(0, 3), 0, .3, 0, .17, 2.6); chipRow(L.slice(3), 0, .5, 0, .17, 2.6); } else if (L.length) chipRow(L, 0, .3, 0, .17, 2.6); }
 /** Which floors of a tower join a level, for the board in the lobby and the buttons in the lift. */
 const joinsOf = (b, f) => { const o = [], N = new Set(); for (const d of b.doors[f] || []) { if (d.join && !d.sky) continue; if (d.deck && !['Trains', 'Terrace', 'Street'].includes(d.to)) N.add(d.to); const T = B.find(q => q.p === b.p && q.name === d.to); if (T) o.push(T); } if (UPS.some(u => u.p === b.p && u.f === f && N.has(u.name) && GATES[b.p].some(g => g.used && g.f === f))) N.add('Station'); return { T: o, decks: [...N] }; };
-/** The ways out of a tower on one floor, for the board beside the lift: what each leads to, the towers beyond it, and where its
+/** The ways out of a tower on one floor, for the board beside the lift: what each leads to, and where its
  * doors are, in eighths of a turn to the left for somebody who stands in front of the lift and looks at the board. */
 function exitsOf(b, f) {
-  if (f === b.hi) return b.roofDeck ? [{ to: b.roofDeck.name, T: null, beyond: [], doors: [] }] : [];
-  const o = new Map(); for (const d of openings(b, f)) { if (d.join && !d.sky) continue; const T = B.find(q => q.p === b.p && q.name === d.to) || null; if (!o.has(d.to)) o.set(d.to, { to: d.to, T, beyond: f === b.g || d.to === 'Terrace' ? [] : beyond(b, f, d.to).filter(q => q !== T), doors: [] }); o.get(d.to).doors.push({ x: d.x, z: d.z, k: (Math.round(Math.atan2(d.x - LIFTX, d.z) / .7854) + 8) % 8 }); }
-  return [...o.values()].sort((u, v) => (u.to === 'Terrace') - (v.to === 'Terrace') || v.beyond.length - u.beyond.length);
+  if (f === b.hi) return b.roofDeck ? [{ to: b.roofDeck.name, T: null, doors: [] }] : [];
+  const o = new Map(); for (const d of openings(b, f)) { if (d.join && !d.sky) continue; const T = B.find(q => q.p === b.p && q.name === d.to) || null; if (!o.has(d.to)) o.set(d.to, { to: d.to, T, doors: [] }); o.get(d.to).doors.push({ x: d.x, z: d.z, k: (Math.round(Math.atan2(d.x - LIFTX, d.z) / .7854) + 8) % 8 }); }
+  return [...o.values()].sort((u, v) => (u.to === 'Terrace') - (v.to === 'Terrace'));
 }
 const LIFTX = .3;
 /** All floors of a tower from the top down: one row for every floor that leads outside, the others run together by what they are. */
@@ -97,37 +93,42 @@ const HANGS = [[0, 0]]; for (const r of [.4, .8, 1.3, 1.9]) for (let k = 0; k < 
 class Way {
   constructor(p, u, g) {
     this.p = p; this.u = u; this.g = g; const P = PLAT[p], N = this.N = u ? u.nav : NAV[p].filter(n => !n.up); this.id = new Map(N.map((n, i) => [n, i])); this.dist = N.map(n => distAt(p, n.x, n.z)); this.posts = []; this.slabs = []; this.tab = new Map(); const T = this.T = B.filter(b => b.p === p);
-    if (u) { for (const b of T) { const L = levelFrom(b, u.f, u.name), S2 = []; for (const [c, [d]] of L) for (const o of openings(c, u.f)) if (o.to === u.name) S2.push([toW(c.F, o.x + Math.sin(o.a) * 1.2, o.z + Math.cos(o.a) * 1.2), d]); this.add(b, S2); } this.add('Street', STEPS.filter(s => s.u === u).map(s => [toW(s.F, 0, -3.5), 0])); }
-    else { for (const b of T) this.add(b, b.dp.map(d => [d, 0])); }
     // where one walks straight into the station: through its hall on the ground, or through the gates of a walkway
-    this.halts = u ? GATES[p].filter(q => q.used && q.f === u.f).map(q => [[q.x + Math.sin(q.a) * 1.2, q.z + Math.cos(q.a) * 1.2], 0]) : through(p) ? [] : [-15, 15, 0].map(z => [[P.cx + P.s * (z ? 46 : 18.6), z], 0]); this.add('Station', this.halts);
-    for (const d of DIST[p]) this.add(d, d.T.flatMap(b => this.tab.get(b)?.src || []));
-    // where signs give the numbers of a district: inside it, and wherever a way between two of its places leads, or people would be sent back and forth across the border
-    this.know = new Map(DIST[p].map(d => { const K = new Uint8Array(N.length), at0 = new Set(d.T.flatMap(b => (this.tab.get(b)?.src || []).filter(q => !q[1]).map(q => this.near(...q[0])))); const Q = []; N.forEach((n, i) => { if (this.dist[i] === d || at0.has(i)) { K[i] = 1; Q.push(i); } }); while (Q.length) { const i = Q.pop(); for (const b of d.T) { const j = this.tab.get(b)?.nx[i] ?? -1; if (j >= 0 && !K[j]) { K[j] = 1; Q.push(j); } } } return [d, K]; }));
+    this.halts = u ? GATES[p].filter(q => q.used && q.f === u.f).map(q => [[q.x + Math.sin(q.a) * 1.2, q.z + Math.cos(q.a) * 1.2], 0]) : through(p) ? [] : [-15, 15, 0].map(z => [[P.cx + P.s * (z ? 46 : 18.6), z], 0]);
   }
   near(x, z, r = 5) { const N = this.N; let o = -1, m = r * r; for (let i = 0; i < N.length; i++) { const a = N[i].x - x, b = N[i].z - z, d = a * a + b * b; if (d < m) { m = d; o = i; } } return o; }
   add(t, S2) { const d = new Float64Array(this.N.length).fill(1e9), nx = new Int32Array(this.N.length).fill(-1), Q = [], src = S2; for (const [q, c] of S2) { const i = this.near(...q); if (i >= 0 && c < d[i]) { d[i] = c; Q.push([c, i]); } } if (!Q.length) return; while (Q.length) { let m = 0; for (let k = 1; k < Q.length; k++) if (Q[k][0] < Q[m][0]) m = k; const [c, i] = Q[m]; Q[m] = Q[Q.length - 1]; Q.pop(); if (c > d[i]) continue; const a = this.N[i]; for (const e of a.e) { const j = this.id.get(e); if (j === undefined) continue; const w = c + Math.hypot(a.x - e.x, a.z - e.z) * (t.dist && this.dist[j] !== t.dist ? 3 : 1) + (a.y !== e.y ? 6 : 0) + .4; /* numbers lead through their own district wherever that is possible */ if (w < d[j] - 1e-6) { d[j] = w; nx[j] = i; Q.push([w, j]); } } } this.tab.set(t, { d, nx, src }); }
-  /** What a sign says at a node for somebody going to t: the tower itself in its own district, else the district. */
-  aim(i, t) { return t.dist && !this.know.get(t.dist)[i] && this.tab.has(t.dist) ? t.dist : t; }
-  /** Where the way to t leaves this level, if it does: [point, metres still to go, floor to ride to, the way it goes on in, the point there]. */
-  exit(i, t) { const tb = this.tab.get(t); if (!tb || tb.d[i] > 1e8) return null; while (tb.nx[i] >= 0) i = tb.nx[i]; let r = null; tb.at ??= tb.src.map(q => this.near(...q[0])); for (const [k, q] of tb.src.entries()) if (tb.at[k] === i && (!r || q[1] < r[1])) r = q; return r; }
+  /** What a sign says at a node for somebody going to t: the tower itself where its number is given, else the district. */
+  aim(i, t) { return t.dist ? this.net.aim(this.from + i, t) : t; }
+  /** How the way to t leaves this level: the last node on it, and the step from there, if there is one. */
+  exit(i, t) { const tb = this.tab.get(t); if (!tb || tb.d[i] > 1e8) return null; while (tb.nx[i] >= 0) i = tb.nx[i]; return [i, tb.ex[i] || null]; }
   ahead(i, tb, l = 7) { let j = i, s = 0; while (s < l && tb.nx[j] >= 0) { const k = tb.nx[j]; s += Math.hypot(this.N[j].x - this.N[k].x, this.N[j].z - this.N[k].z); j = k; } return j; }
-  dir(i, t) { const tb = this.tab.get(t); if (!tb || tb.d[i] > 1e8) return null; let j = this.ahead(i, tb), n = this.N[i], m = this.N[j]; if (Math.hypot(m.x - n.x, m.z - n.z) < 1.5) { let b = null, bd = 9; for (const [q] of tb.src) { const d = Math.hypot(q[0] - n.x, q[1] - n.z); if (d < bd) { bd = d; b = q; } } if (!b || bd < .5) return null; return Math.atan2(b[0] - n.x, b[1] - n.z); } return Math.atan2(m.x - n.x, m.z - n.z); }
+  /** Which way to go: towards the point some metres on, or into the door or up the stairs if that is nearer. */
+  dir(i, t) {
+    const tb = this.tab.get(t); if (!tb || tb.d[i] > 1e8) return null; const n = this.N[i], j = this.ahead(i, tb), m = this.N[j]; let q = [m.x, m.z]; if (tb.nx[j] < 0) { if (tb.ex) { const k = tb.ex[j]; if (k && Math.hypot(m.x - n.x, m.z - n.z) < 5) q = k.aim; } else if (Math.hypot(q[0] - n.x, q[1] - n.z) < 1.5) { let bd = 9; for (const [c] of tb.src) { const d = Math.hypot(c[0] - n.x, c[1] - n.z); if (d < bd) { bd = d; q = c; } } } }
+    return Math.hypot(q[0] - n.x, q[1] - n.z) < .5 ? null : Math.atan2(q[0] - n.x, q[1] - n.z);
+  }
   sees(a, b) { const g = this.g, L = Math.hypot(a.x - b.x, a.z - b.z); if (Math.abs(a.y - b.y) > 4.1) return false; for (let t = .5; t < L; t += .5) { const c = g.at(lerp(a.x, b.x, t / L), lerp(a.z, b.z, t / L)); if (c < 0 || g.B[c] & TALL_) return false; } return true; }
   /** Walk by the signs alone. Calls turn(node) wherever the way leaves the straight line; returns the metres, or -1 when going in circles. */
-  walk(i, t, turn) { let s = 0, back = []; const seen = new Map(); turn && turn(i, 1); for (let k = 0; k < 400; k++) { const a = this.aim(i, t), tb = this.tab.get(a); if (!tb || tb.d[i] > 1e8) return -1; if (this.tab.get(t).nx[i] < 0) return s; const key = i; if (seen.has(key) && seen.get(key) === a) return -1; seen.set(key, a); let j = tb.nx[i]; if (j < 0) { if (a !== t && !this.know.get(a)[i]) return s; j = this.tab.get(t).nx[i]; if (j < 0) return s; }/* a deck may be left through a tower */ const n = this.N[i], m = this.N[j], l = Math.hypot(n.x - m.x, n.z - m.z); back.push([i, s]); s += l; let b = null; for (let q = back.length - 1; q >= 0; q--) if (s - l - back[q][1] >= 4.5) { b = this.N[back[q][0]]; break; } if (b && turn) { const e = this.N[this.ahead(i, tb, 5)]; if (Math.hypot(e.x - n.x, e.z - n.z) > 2 && angD(Math.atan2(n.x - b.x, n.z - b.z), Math.atan2(e.x - n.x, e.z - n.z)) > .85) turn(i, 0); } i = j; } return -1; }
-  starts() { const o = []; for (const [t, q] of this.tab) if (!DIST[this.p].includes(t)) for (const [x, c] of q.src) if (!c) { const i = this.near(...x); if (i >= 0) o.push([i, t]); } return o; }
+  walk(i, t, turn) { let s = 0, back = []; const seen = new Map(); turn && turn(i, 1); for (let k = 0; k < 400; k++) { const a = this.aim(i, t), tb = this.tab.get(a); if (!tb || tb.d[i] > 1e8) return -1; if (tb.nx[i] < 0) return s; const key = i; if (seen.has(key) && seen.get(key) === a) return -1; seen.set(key, a); const j = tb.nx[i], n = this.N[i], m = this.N[j], l = Math.hypot(n.x - m.x, n.z - m.z); back.push([i, s]); s += l; let b = null; for (let q = back.length - 1; q >= 0; q--) if (s - l - back[q][1] >= 4.5) { b = this.N[back[q][0]]; break; } if (b && turn) { const e = this.N[this.ahead(i, tb, 5)]; if (Math.hypot(e.x - n.x, e.z - n.z) > 2 && angD(Math.atan2(n.x - b.x, n.z - b.z), Math.atan2(e.x - n.x, e.z - n.z)) > .85) turn(i, 0); } i = j; } return -1; }
+  starts() { return this.ends9; }
   needs() { const q = this.need ??= this.count(); return { W: q.W.slice(), all: q.all }; }
   count() { const W = new Float64Array(this.N.length); let all = 0; const S2 = this.starts(); for (const [i, from] of S2) for (const t of [...this.T, 'Station']) if (t !== from && this.tab.has(t)) this.walk(i, t, (n, first) => { const w = first ? .5 : from === 'Station' || t === 'Station' ? 3 : 1; W[n] += w; all += w; }); return { W, all }; }
   /** Set up posts where they help most people first. */
   put(max, sep = 8, first = []) {
     for (const i of first) { const q = this.post(i); if (q) this.posts.push({ i, x: q[0], z: q[1], y: this.N[i].y }); } const { W, all } = this.needs(), N = this.N, dead = new Set(), hit = 7.5; for (const q of this.posts) for (let j = 0; j < N.length; j++) if (W[j] && Math.hypot(N[j].x - q.x, N[j].z - q.z) < hit + 1.5 && this.sees(N[j], q)) W[j] = 0; for (let k = 0; k < 160 && this.posts.length < max; k++) {
-      let b = -1, bg2 = all * .004; for (let i = 0; i < N.length; i++) { if (dead.has(i) || this.posts.some(q => Math.hypot(q.x - N[i].x, q.z - N[i].z) < sep)) continue; let v = 0; for (let j = 0; j < N.length; j++) if (W[j] && Math.abs(N[i].x - N[j].x) < hit) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < hit) v += W[j] * (1.15 - d / hit * .5); } if (v > bg2) { bg2 = v; b = i; } }
+      let b = -1, bg2 = all * .004; for (let i = 0; i < N.length; i++) { if (dead.has(i) || this.posts.some(q => { const d = Math.hypot(q.x - N[i].x, q.z - N[i].z); return d < sep && (d < 2.5 || this.sees(N[i], q)); })) continue; let v = 0; for (let j = 0; j < N.length; j++) if (W[j] && Math.abs(N[i].x - N[j].x) < hit) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < hit) v += W[j] * (1.15 - d / hit * .5); } if (v > bg2) { bg2 = v; b = i; } }
       if (b < 0) break; const at2 = this.post(b); if (!at2) { dead.add(b); continue; } const q = { i: b, x: at2[0], z: at2[1], y: N[b].y }; this.posts.push(q); for (let j = 0; j < N.length; j++) if (W[j] && Math.hypot(N[j].x - q.x, N[j].z - q.z) < hit + 1.5 && this.sees(N[j], q)) W[j] = 0;
     } }
   /** Every way that leads off from here, with what lies along it. */
-  ways(i) { const own = this.dist[i], o = [], add = (t, chip, tower) => { const a = this.dir(i, t); if (a === null) return; let q = o.find(q => angD(q.a, a) < .6); if (!q) o.push(q = { a, T: [], c: [] }); tower ? q.T.push(t) : q.c.push(chip); }; for (const d of DIST[this.p]) if (this.know.get(d)[i]) for (const b of d.T) add(b, null, 1); else add(d, [d.ch + ' ' + d.name, { bg: d.c }]); { const e = this.exit(i, 'Station'); add('Station', [e && e[2] !== undefined ? e[2] ? 'Station, floor ' + e[2] : 'Station, ground floor' : 'Station', { bg: '#d2452b' }]); } add('Street', ['Street', { bg: '#3a4a52' }]); lowSign(this, i, add); siteSigns(this, i, add); for (const d of DIST[this.p]) if (d !== own) { const Q = o.filter(q => q.T.some(b => b.dist === d)); if (Q.length === 1) { Q[0].T = Q[0].T.filter(b => b.dist !== d); Q[0].c.unshift([d.ch + ' ' + d.name, { bg: d.c }]); } } // all of it one way: the name will do
-    for (const q of o) q.chips = [...chipsOf(q.T, own, true), ...q.c]; return o.sort((a, b) => a.a - b.a); }
+  ways(i) {
+    const own = this.dist[i], o = [], at9 = (a, l) => { let q = o.find(q => angD(q.a, a) < .6); if (!q) o.push(q = { a, L: new Map(), c: [] }); if (l !== undefined && !q.L.has(l)) q.L.set(l, []); return q; }, W9 = this.net.wants(this.from + i); if (this.u) W9.push('Street');
+    // a lift within sight is named with the floor to press: what comes after it on the blade is up or down there
+    for (const t of W9) { const a = this.dir(i, t); if (a === null) continue; const k = this.net.lift(this.from + i, t), l = k && k.l < 30 ? flo(k.f, k.b) : ''; at9(a, l).L.get(l).push(t); }
+    const add = (t, chip) => { const a = this.dir(i, t); if (a !== null) at9(a).c.push(chip); }; lowSign(this, i, add); siteSigns(this, i, add);
+    for (const q of o) { q.chips = [...placeChips(this.p, q.L.get('') || [], W9, own), ...q.c]; for (const [l, L] of q.L) if (l) q.chips.push(['Lift to ' + l, { bg: '#23282e', pre: 1, own: 1 }], ...placeChips(this.p, L, W9, own).map(([t, c]) => [t, { ...c, pre: 0, on: 1 }])); }
+    return o.sort((a, b) => a.a - b.a);
+  }
   post(i) {
     const { p, g } = this, n = this.N[i], L = this.ways(i); if (!L.length) return null; const room = (p === GIANT.p ? rockTop(n.x, n.z, n.y) - n.y : headroom(p, n.x, n.z, n.y)) - BLADE.low - .1, H = bladesHigh(bladesOf(L, n, n.x, n.z, room)), top = BLADE.low + H, keep = (x, y, z) => { (game.posts ??= []).push([x, y, z]); return [x, z]; };
     // a lane is no wider than it has to be: there it hangs from the ceiling
@@ -140,15 +141,6 @@ class Way {
     return null;
   }
 }
-/** The station from every level: where the trains do not stop, the way leads on by the stairs, or by the lift of a tower that has
- * doors on both levels. Every step of it is nearer to the trains than the one before, whichever level it is on. */
-function toStation(W) {
-  const { p } = W[0], at2 = new Map(W.map(w => [w.u, w])), L = [], tie = (a, q, b, r, l, lift) => { L.push([a, q, b, r, l, lift && b.u ? b.u.f : lift ? 0 : undefined], [b, r, a, q, l, lift && a.u ? a.u.f : lift ? 0 : undefined]); };
-  for (const s of STEPS) if (s.p === p && at2.has(s.base || null) && at2.has(s.u)) tie(at2.get(s.base || null), toW(s.F, 0, -3.8), at2.get(s.u), toW(s.F, .4, -3.5), (s.y1 - s.y0) * 3);
-  for (const b of B) if (b.p === p) { const doors = W.map(w => [w, w.u ? openings(b, w.u.f).filter(o => o.to === w.u.name).map(o => toW(b.F, o.x + Math.sin(o.a) * 1.2, o.z + Math.cos(o.a) * 1.2)) : b.dp]); for (const [v, D] of doors) for (const [w, E] of doors) if ((v.u ? v.u.f : 0) < (w.u ? w.u.f : 0)) for (const q of D) for (const r of E) tie(v, q, w, r, 40 + Math.abs(w.u.f - (v.u ? v.u.f : 0)) * 2, true); }
-  const left = (w, q) => { const i = w.near(...q), t = w.tab.get('Station'); return i < 0 || !t ? 1e9 : t.d[i]; };
-  for (let k = 0; k < W.length + 1; k++) for (const w of W) w.add('Station', [...w.halts, ...L.filter(l => l[0] === w).map(([, q, v, r, l, f]) => [q, left(v, r) + l, f, v, r]).filter(q => q[1] < 1e8)]);
-}
 /** A board with a map on a wall for every district where no slab found room. */
 /** The city's books, up on a wall where people pass: two boards a platform. */
 function bookBoards(p, g) {
@@ -157,7 +149,7 @@ function bookBoards(p, g) {
 function moreMaps(p, g) { bookBoards(p, g); for (const d of DIST[p]) { const have = SCREENS.filter(s => ['map', 'slab'].includes(s.k) && platAt(s.x) === p && s.y < 11 && distAt(p, s.x, s.z) === d); if (have.length) continue; for (const near of [[d.x, d.z], ...d.T.map(b => b.dp[0]).filter(Boolean), [d.x, d.z]]) if (g.wall(['tower', 'bank', 'house'], 3.6, .5, 1, () => at(0, 0, -.08, 0, () => mapBoard(0, 0, 0)), { near, r: near[0] === d.x ? 40 : 16, ok: q => distAt(p, q.x, q.z) === d })) break; } }
 function signposts(p, g) {
   R = 0; G = DETAIL; for (const h of GRIDS) if (h.p === p) for (const n of h.u ? h.u.nav || [] : NAV[p].filter(n => !n.up)) for (const e of n.e) if (e.y === n.y) { const L = Math.hypot(e.x - n.x, e.z - n.z); for (let t = 0; t <= L; t += .4) h.disc(lerp(n.x, e.x, t / L || 0), lerp(n.z, e.z, t / L || 0), .4, LANE); }
-  const w = new Way(p, null, g), decks = GRIDS.filter(h => h.p === p && h.u && !h.u.under && h.u.nav.length > 5).map(h => new Way(p, h.u, h)); toStation([w, ...decks]); const own = p === GIANT.p; slabs(w, 2, DIST[p]); moreMaps(p, g); w.put(own ? 70 : 46, own ? 5 : 8, [10, -10].map(z => w.near(...stationXZ(p, 32, z), 6)).filter(i => i >= 0)); GUIDE[p] = [w]; for (const v of decks) { slabs(v, Math.ceil(v.u.area / 700), [null]); v.put(v.posts.length + Math.ceil(v.u.area / (own ? 50 : 190)), own ? 5 : 7); GUIDE[p].push(v); }
+  const w = new Way(p, null, g), decks = GRIDS.filter(h => h.p === p && h.u && !h.u.under && h.u.nav.length > 5).map(h => new Way(p, h.u, h)); SIGNNET[p] = new SignNet(p, [w, ...decks]); const own = p === GIANT.p; slabs(w, 2, DIST[p]); moreMaps(p, g); w.put(own ? 70 : 46, own ? 5 : 8, [10, -10].map(z => w.near(...stationXZ(p, 32, z), 6)).filter(i => i >= 0)); GUIDE[p] = [w]; for (const v of decks) { slabs(v, Math.ceil(v.u.area / 700), [null]); v.put(v.posts.length + Math.ceil(v.u.area / (own ? 40 : 190)), own ? 5 : 7); GUIDE[p].push(v); }
 }
 // ---------- numbers high on the towers, to be read from the end of the street
 /** A fin that stands out from a wall at the current frame: the district above, the number below. */

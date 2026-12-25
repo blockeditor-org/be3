@@ -3,7 +3,8 @@
 const BLADE = { h: .2, step: .235, low: 2.32 };
 /** The blades for the ways that lead off from node n, for a post at x, z: [heading, chips, width, level]. Two may share a level if they point apart, and under a low ceiling names for the same way share a blade. */
 function bladesOf(ways, n, x, z, room = 9) {
-  const lay = wide => { const o = []; for (const q of ways) { const a = Math.atan2(n.x + Math.sin(q.a) * 9 - x, n.z + Math.cos(q.a) * 9 - z); let b = null; for (const [t, c] of q.chips) { const w = chipW(t, BLADE.h * .84, c); if (b && b[2] + w + .05 < wide) { b[1].push([t, c, w]); b[2] += w + .05; continue; } let k = 0; while (o.some(b => b[3] === k && angD(b[0], a) < 1.3)) k++; o.push(b = [a, [[t, c, w]], w + .06, k]); } } return o; };
+  // a chip marked `on` belongs to the one marked `pre` before it, and never stands on a blade without that
+  const lay = wide => { const o = []; for (const q of ways) { const a = Math.atan2(n.x + Math.sin(q.a) * 9 - x, n.z + Math.cos(q.a) * 9 - z), fresh = () => { let k = 0; while (o.some(b => b[3] === k && angD(b[0], a) < 1.3)) k++; o.push(b = [a, [], .01, k]); }, put = (t, c, w) => { b[1].push([t, c, w]); b[2] += w + .05; }; let b = null, pre = null; for (const [t, c] of q.chips) { const w = chipW(t, BLADE.h * .84, c); if (c.pre) pre = [t, c, w]; if (!b || c.own || b[2] + w + .05 > (c.on ? Math.max(wide, 2) : wide)) { fresh(); if (c.on) put(...pre); } put(t, c, w); } } return o; };
   for (const wide of [0, 1.3, 1.9]) { const L = lay(wide); if (bladesHigh(L) <= room || wide === 1.9) return L; }
 }
 const bladesHigh = L => (Math.max(...L.map(b => b[3])) + 1) * BLADE.step;
