@@ -254,6 +254,39 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  # Starts the app android built in an emulator and fails if it stops. It runs on
+  # GitHub's machines because the emulator needs KVM, which neither the build server's
+  # actions nor an agent's container has. Its logs and a screenshot are the
+  # android-emulator artifact. It is no part of the gate.
+  run-android:
+    name: run the Android app
+    needs: [android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-to-sign
+          path: ${{ runner.temp }}/apk
+
+      - name: Run the app
+        run: |
+          sudo chmod 666 /dev/kvm
+          OUT_DIR="$RUNNER_TEMP/out" ./scripts/android-emulator \
+            --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci --wait 60
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-emulator
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
   # Signs what android built with CI's key, ANDROID_CI_KEYSTORE_BASE64, which
   # the build helper's APKs are signed with too, so each installs over the
   # other. The APK is only data here, and nothing from the pull request runs

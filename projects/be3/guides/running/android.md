@@ -5,10 +5,11 @@ The Android emulator needs KVM. Check before anything else:
     test -r /dev/kvm && test -w /dev/kvm && echo ok
 
 Without KVM the emulator's system image never becomes usable, even booted without
-acceleration, so if that does not print `ok`, installing the SDK or working around it is wasted
-time: only building the APK works, and the handoff message should say the change was not run on
-Android. Claude Code's cloud containers have no KVM: `/dev/kvm` does not exist and the CPU does
-not expose `vmx`/`svm` to the guest.
+acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
+Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
+`.github/workflows/ci.yml` starts each pull request's APK in the emulator, fails if the app
+stops, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
+artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
 ## APK identities
 
@@ -165,7 +166,7 @@ opens nothing.
 
 ## Signing the APK
 
-Both APKs require Android 7 (API 24), matching the native toolchain, target SDK 35, and are
+Both APKs require Android 9 (API 28), matching the native toolchain, target SDK 35, and are
 signed with APK Signature Scheme v2 alone (projects/be3/decisions/android_apks_signed_with_v2_only.md). Buck
 builds only aligned, unsigned templates without build metadata; `buck build --out` gives one of
 those, which cannot be installed. `buck run` adds `assets/build-info.json` and signs on this
