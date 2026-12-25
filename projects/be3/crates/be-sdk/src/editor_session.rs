@@ -310,6 +310,9 @@ impl EditorSession {
     /// last heard.
     pub(crate) fn set_shown(&mut self, shown: EditorShown) {
         let held = std::mem::replace(&mut self.shown, shown);
+        if shown.hidden {
+            self.release();
+        }
         if let Some(frame) = shown
             .view_frame
             .filter(|_| held.view_frame != shown.view_frame)
@@ -623,8 +626,14 @@ impl EditorSession {
         said
     }
 
+    /// Has the next `outbound` send what it holds back (`EditorCore::set_view_state`).
+    pub(crate) fn release(&self) {
+        self.host.release_view_state();
+    }
+
     /// Sends all it has left to say, as it closes.
     pub(crate) fn close(&mut self) {
+        self.release();
         self.link.close();
         self.outbound();
     }

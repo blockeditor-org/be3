@@ -300,8 +300,9 @@ impl Link {
         let shown = (self.own.map(|(own, _)| own) != Some(block)).then_some(block);
         spawn(async move {
             while let Some(frame) = frames.recv().await {
-                if let Some(message) = ToEditor::decode(&frame) {
-                    host.receive_from_replica(shown, message);
+                if let Some(message) = ToEditor::decode(&frame)
+                    && host.receive_from_replica(shown, message)
+                {
                     host.waker().wake();
                 }
             }

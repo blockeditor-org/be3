@@ -797,6 +797,15 @@ impl Screens {
         self.touch_everything();
     }
 
+    /// Has the next `outbound` send all its editors hold back.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn release(&mut self) {
+        for session in self.sessions.values() {
+            session.release();
+        }
+        self.reporting_everything = true;
+    }
+
     /// Sends what its editors asked and told since the last call. Whether one says something
     /// of itself or of a view that waits for the next layout commit (`EditorSession::report_states`),
     /// which the host is asked for a frame for.

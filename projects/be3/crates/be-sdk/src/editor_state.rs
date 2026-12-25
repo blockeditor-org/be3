@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
@@ -18,6 +19,8 @@ mod artifacts;
 mod children;
 mod creation;
 mod fitting;
+#[cfg(test)]
+mod tests;
 
 pub use artifacts::ArtifactsCore;
 pub use children::{ChildState, PlacedChild};
@@ -201,6 +204,33 @@ impl ShownEditor {
     }
 }
 
+/// Writes of one view state no further apart than this are of something moving: a few frames.
+const MOVES_WITHIN: Duration = Duration::from_millis(50);
+/// The most of a movement that is lost should the app be killed in it.
+const HELD_FOR: Duration = Duration::from_millis(500);
+
+/// When a kind of view state was last written, and last sent as it was, on the frame clock.
+#[derive(Default)]
+struct Kept {
+    written: Option<Duration>,
+    sent: Option<Duration>,
+}
+
+impl Kept {
+    /// Notes that it is written at `now`, and says whether that waits to be sent.
+    fn waits(&mut self, now: Duration) -> bool {
+        let since = |then: Option<Duration>, within| {
+            then.is_some_and(|then| now.saturating_sub(then) <= within)
+        };
+        let waits = since(self.written, MOVES_WITHIN) && since(self.sent, HELD_FOR);
+        self.written = Some(now);
+        if !waits {
+            self.sent = Some(now);
+        }
+        waits
+    }
+}
+
 type Pump = Rc<dyn Fn()>;
 
 #[derive(Default)]
@@ -237,6 +267,9 @@ struct Inner {
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
+    kept: RefCell<HashMap<Uuid, Kept>>,
+    /// Whether view state was held since the last frame began (`set_view_state`).
+    moved: Cell<bool>,
 }
 
 impl EditorCore {
@@ -271,6 +304,8 @@ impl EditorCore {
             children: children::Children::default(),
             wakes: Rc::default(),
             next_wake: Cell::new(0),
+            kept: RefCell::default(),
+            moved: Cell::new(false),
         }))
     }
 
@@ -397,6 +432,11 @@ impl EditorCore {
     }
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
+    /// It is what is kept from here on, and is sent at once, except that while it moves, written
+    /// one frame after another as a scroll does, only its first and its last are, and one each
+    /// `HELD_FOR` between: the others wait, folded into the next, which goes as a frame writes none,
+    /// or as the editor hides or closes. Each edit is written to the device, sent to the server and
+    /// answered, which costs far more than a frame of a scroll.
     pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
@@ -405,7 +445,19 @@ impl EditorCore {
         let now = now_milliseconds();
         let edit = view.read(|held| held.root().set_view_state(value, now, client));
         match edit {
-            Ok(Ok(Some(edit))) => view.operate_anyway(edit),
+            Ok(Ok(Some(edit))) => {
+                let written = crate::clock::frame_now();
+                let waits = {
+                    let mut kept = self.0.kept.borrow_mut();
+                    kept.entry(K::ID).or_default().waits(written)
+                };
+                view.operate_held(edit);
+                if !waits {
+                    return view.release();
+                }
+                self.0.moved.set(true);
+                self.0.host.hold_view_state(Rc::new(move || view.release()));
+            }
             Ok(Ok(None)) | Err(_) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.
             Ok(Err(error)) => debug_assert!(false, "a view state cannot be encoded: {error}"),
@@ -609,6 +661,11 @@ impl EditorCore {
 
     pub fn begin_frame(&self) {
         let inner = &self.0;
+        match inner.moved.replace(false) {
+            // Whether it still moves shows by the next.
+            true => inner.host.waker().wake(),
+            false => inner.host.release_view_state(),
+        }
         let ratio = self.ratio();
         let rescaled = inner.seen_ratio.replace(Some(ratio)) != Some(ratio);
         let pushed = inner.pushed.replace(false) | rescaled;

@@ -6,7 +6,7 @@ use std::{
 
 use be_block_content::be_block_model::{Document, FieldRef, List, Model};
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
-use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit};
+use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit, ToEditor};
 
 use crate::EditorHost;
 use crate::state::{Callbacks, Subscription, Unready};
@@ -93,7 +93,7 @@ impl<C: LiveEdit + 'static> LiveContent<C> {
 impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     pub(crate) fn new(host: EditorHost, block: Option<uuid::Uuid>) -> Self {
         host.follow(block);
-        Self(Rc::new(Projection {
+        let live = Self(Rc::new(Projection {
             host,
             block,
             mirror: RefCell::new(EditorMirror::default()),
@@ -109,7 +109,21 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
             due: RefCell::new(Vec::new()),
             reads: RefCell::new(HashMap::default()),
             refused: Cell::new(false),
-        }))
+        }));
+        let held = Rc::downgrade(&live.0);
+        live.0.host.take_answers(
+            block,
+            Rc::new(move || {
+                held.upgrade()
+                    .is_none_or(|held| Self(held).adopts_a_change())
+            }),
+        );
+        live
+    }
+
+    /// Takes in what arrived, and says whether any of it is for a frame to tell of.
+    fn adopts_a_change(&self) -> bool {
+        self.adopt() || self.unannounced()
     }
 
     pub fn content_type(&self) -> uuid::Uuid {
@@ -214,18 +228,14 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// Lets an edit the server refused go (`FromEditor::DismissLacking`): the editor sent it
     /// again, or the person gave it up.
     pub fn dismiss_lacking(&self, id: u64) {
-        self.0
-            .host
-            .send_to_replica(self.0.block, FromEditor::DismissLacking(id));
+        self.send(FromEditor::DismissLacking(id));
     }
 
     /// Asks the replica to follow what the server lacks (`FromEditor::FollowLacking`), and
     /// again with each snapshot, which a new replica sends.
     pub fn follow_lacking(&self) {
         if !self.0.lacking_followed.replace(true) {
-            self.0
-                .host
-                .send_to_replica(self.0.block, FromEditor::FollowLacking);
+            self.send(FromEditor::FollowLacking);
         }
     }
 
@@ -302,7 +312,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
                 }
             }),
         );
-        self.0.host.send_to_replica(self.0.block, message);
+        self.send(message);
         std::future::poll_fn(move |context| {
             let mut answer = answer.borrow_mut();
             match answer.0.take() {
@@ -321,7 +331,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// revision. What goes `along` with it is done once the server takes it.
     pub fn append(&self, bytes: Vec<u8>, along: be_block_content::Along) -> u64 {
         let (token, message) = self.0.mirror.borrow_mut().append(bytes, along);
-        self.0.host.send_to_replica(self.0.block, message);
+        self.send(message);
         token
     }
 
@@ -335,7 +345,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// `limit` for none, which join `log` as they arrive.
     pub fn read_log(&self, from: Option<u64>, limit: u32) {
         let (_, message) = self.0.mirror.borrow_mut().read_log(from, limit);
-        self.0.host.send_to_replica(self.0.block, message);
+        self.send(message);
     }
 
     /// Reads the entries of the block's signed log this editor holds, in the log's order, each
@@ -395,7 +405,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     pub fn dismiss_refused(&self, token: u64) {
         let let_go = self.0.mirror.borrow_mut().dismiss_refused(token);
         if let Some(message) = let_go {
-            self.0.host.send_to_replica(self.0.block, message);
+            self.send(message);
         }
         self.announce();
     }
@@ -423,7 +433,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         }
         let message = self.0.mirror.borrow_mut().gesture(id, gesture);
         if let Some(message) = message {
-            self.0.host.send_to_replica(self.0.block, message);
+            self.send(message);
         }
     }
 
@@ -475,17 +485,38 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// comes, without opening a gesture.
     pub fn break_step(&self) {
         if self.0.host.editable() && self.loaded() {
-            self.0.host.send_to_replica(self.0.block, FromEditor::Break);
+            self.send(FromEditor::Break);
         }
     }
 
     /// Makes an edit outside any gesture even where the block is not editable here: a viewer's
-    /// own view state, which a read-only editor still keeps.
-    pub fn operate_anyway(&self, operation: C::Op) {
-        self.send_operation(None, operation);
+    /// own view state, which a read-only editor still keeps. It shows at once, but is held, folded
+    /// with those held before it, until `release` or until anything else of the content is sent.
+    pub(crate) fn operate_held(&self, operation: C::Op) {
+        let sent = self.0.mirror.borrow_mut().operate_held(operation);
+        if let Some(sent) = sent {
+            self.0.host.send_to_replica(self.0.block, sent);
+        }
+        self.collect_touched();
+        self.notify();
+        self.announce();
+    }
+
+    /// Sends the edit held (`operate_held`), if one is.
+    pub(crate) fn release(&self) {
+        let held = self.0.mirror.borrow_mut().release();
+        if let Some(held) = held {
+            self.0.host.send_to_replica(self.0.block, held);
+        }
+    }
+
+    fn send(&self, message: FromEditor) {
+        self.release();
+        self.0.host.send_to_replica(self.0.block, message);
     }
 
     fn send_operation(&self, gesture: Option<u64>, operation: C::Op) {
+        self.release();
         let sent = self.0.mirror.borrow_mut().operate(gesture, operation);
         let Some(sent) = sent else {
             return;
@@ -571,12 +602,19 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         }
     }
 
-    fn adopt(&self) {
+    /// Takes in what arrived, and says whether it sent an answer.
+    fn adopt(&self) -> bool {
+        let mut answered = false;
         let snapshots = self.0.mirror.borrow().snapshots();
         for update in self.0.host.take_content_updates(self.0.block) {
+            // It was made on what showed before a reload (`FromEditor::Shown`).
+            if matches!(update, ToEditor::Snapshot(_)) {
+                self.release();
+            }
             let answer = self.0.mirror.borrow_mut().receive(update);
             if let Some(answer) = answer {
-                self.0.host.send_to_replica(self.0.block, answer);
+                self.send(answer);
+                answered = true;
             }
         }
         let ended = self.0.mirror.borrow_mut().take_ended();
@@ -587,9 +625,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         }
         // A replica that sends a snapshot may be new, or may not have heard the first ask.
         if self.0.lacking_followed.get() && self.0.mirror.borrow().snapshots() != snapshots {
-            self.0
-                .host
-                .send_to_replica(self.0.block, FromEditor::FollowLacking);
+            self.send(FromEditor::FollowLacking);
         }
         self.collect_touched();
         let ranges = self.0.mirror.borrow_mut().take_ranges();
@@ -599,6 +635,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
                 done(result);
             }
         }
+        answered
     }
 }
 
