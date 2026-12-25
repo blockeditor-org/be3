@@ -29,11 +29,51 @@ const PERSIST_EVERY: Duration = Duration::from_secs(20);
 /// The longest an exiting host waits for the cache's thread to write.
 const PERSIST_AT_EXIT: Duration = Duration::from_secs(5);
 
+/// A module compiled through the cache.
+#[derive(Clone)]
+struct Kept {
+    /// None once nothing but the cache held it: it is written no more.
+    module: Option<Module>,
+    path: PathBuf,
+    /// The size of what was last written to `path`, or was found there.
+    written: usize,
+    /// Whether it was loaded from there rather than compiled.
+    loaded: bool,
+    /// The name of the thread that had it compiled first (`CodeKept::guest`).
+    guest: String,
+}
+
+/// What the cache knows of a module compiled since the process started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeKept {
+    /// The guest that had it compiled first, as its thread was named: one its host runs on its own
+    /// thread, the root, is `main`. A library's is one of those linked against it.
+    pub guest: String,
+    /// Whether it was loaded from the cache rather than compiled.
+    pub loaded: bool,
+    /// The bytes of optimised code last written of it, or loaded: 0 while none was.
+    pub optimised: usize,
+}
+
+/// Each module the cache holds, in the order they were compiled: none without a cache.
+pub fn code_kept() -> Vec<CodeKept> {
+    let Some(cache) = CACHE.get() else {
+        return Vec::new();
+    };
+    lock(&cache.modules)
+        .iter()
+        .map(|kept| CodeKept {
+            guest: kept.guest.clone(),
+            loaded: kept.loaded,
+            optimised: kept.written,
+        })
+        .collect()
+}
+
 struct Cache {
     directory: PathBuf,
-    /// Each module compiled since the process started that something still holds, with its
-    /// entry's path and the size of what was last written there.
-    modules: Mutex<Vec<(Module, PathBuf, usize)>>,
+    /// Each module compiled since the process started, once by its entry's path.
+    modules: Mutex<Vec<Kept>>,
     /// Held across a compile through the cache, so two threads compiling the same bytes share one
     /// module rather than each deserializing its own.
     compiling: Mutex<()>,
@@ -143,8 +183,17 @@ pub fn rest_cache(resting: bool) {
 
 fn write_all(cache: &Cache) {
     // Serialized apart from the lock, which every compile through the cache takes.
-    let modules: Vec<(Module, PathBuf, usize)> = lock(&cache.modules).clone();
-    for (module, path, written) in modules {
+    let modules = lock(&cache.modules).clone();
+    for kept in modules {
+        let Kept {
+            module: Some(module),
+            path,
+            written,
+            ..
+        } = kept
+        else {
+            continue;
+        };
         let Some(mut bytes) = serialized(&module.module) else {
             continue;
         };
@@ -154,14 +203,16 @@ fn write_all(cache: &Cache) {
         }
         if let Some(entry) = lock(&cache.modules)
             .iter_mut()
-            .find(|(held, _, _)| Arc::ptr_eq(held, &module))
+            .find(|held| (held.module.as_ref()).is_some_and(|held| Arc::ptr_eq(held, &module)))
         {
-            entry.2 = bytes.len();
+            entry.written = bytes.len();
         }
     }
     // A module only the cache holds is written for the last time: a later compile of its bytes
     // reads the entry.
-    lock(&cache.modules).retain(|(module, _, _)| Arc::strong_count(module) > 1);
+    for kept in lock(&cache.modules).iter_mut() {
+        kept.module.take_if(|module| Arc::strong_count(module) == 1);
+    }
     give_back_freed_memory();
 }
 
@@ -294,8 +345,8 @@ pub(crate) fn compiling() -> Option<std::sync::MutexGuard<'static, ()>> {
 pub(crate) fn compiled(path: &Path) -> Option<Module> {
     lock(&CACHE.get()?.modules)
         .iter()
-        .find(|(_, entry, _)| entry == path)
-        .map(|(module, _, _)| Arc::clone(module))
+        .find(|kept| kept.path == path)
+        .and_then(|kept| kept.module.clone())
 }
 
 /// Remembers a module compiled from bytes whose entry is `path`, to persist what it optimises.
@@ -303,7 +354,15 @@ pub(crate) fn compiled(path: &Path) -> Option<Module> {
 pub(crate) fn remember(module: &Arc<Compiled>, path: PathBuf, found: usize) {
     if let Some(cache) = CACHE.get() {
         start_writing(cache);
-        lock(&cache.modules).push((Arc::clone(module), path, found));
+        let mut modules = lock(&cache.modules);
+        modules.retain(|kept| kept.path != path);
+        modules.push(Kept {
+            module: Some(Arc::clone(module)),
+            path,
+            written: found,
+            loaded: found > 0,
+            guest: std::thread::current().name().unwrap_or("main").to_owned(),
+        });
     }
 }
 

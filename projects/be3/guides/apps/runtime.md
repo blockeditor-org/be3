@@ -307,7 +307,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   each a heading or a measurement's latest, average and peak as the host words
   them, and the file the memory statistics are written to; `host.memory-history`
   is the memory over time a graph draws, a point a minute, a watch of its own
-  since the rows change every frame (`Root::show_memory_history`). The session's
+  since the rows change every frame (`Root::show_memory_history`).
+  `host.performance-report` answers how the host's last frames went, as text to copy
+  (projects/be3/guides/performance.md, The performance report). The session's
   screen lock is the host's: `host.lock` is a watch of it (locked, checking,
   why the last password was refused, whose session, the power actions offered;
   `Root::show_lock`), `host.lock-session` and `host.lock-power` ask the host to
@@ -658,11 +660,12 @@ what it owes. A beui view's timers wait and its animations finish
 (`pause_while`, given by be-sdk-beui's `ViewWindow`), since one app's clock
 serves every editor it holds and a shown one would run a hidden one's.
 
-Each step's time is recorded per app in the host's performance report (the
-pacing group): the whole step, "GPU calls" (the time inside every gpu import
+Each step reports what it took (`StepTime`), which the performance report and
+`drive frames` count by app: its CPU time, its wall time and the core it ended
+on, and apart, of those, its gpu calls (the time inside every gpu import
 except those that only record into a pass or bundle, such as draws, which are
 left untimed since the clock costs more than they do and count in the step;
-`be_wasm_gpu_host::only_records`) and "submit".
+`be_wasm_gpu_host::only_records`) and submits.
 
 ### When the host asks
 

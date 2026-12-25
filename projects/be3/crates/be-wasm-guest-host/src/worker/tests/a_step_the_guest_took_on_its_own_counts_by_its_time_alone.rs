@@ -25,6 +25,7 @@ impl Channel for Queued {
 fn a_step_the_guest_took_on_its_own_counts_by_its_time_alone() {
     let took = |millis| StepTime {
         step: Duration::from_millis(millis),
+        wall: Duration::from_millis(millis + 1),
         ..StepTime::default()
     };
     let ran = |millis| Event::Ran(Produced::sent(Vec::new(), took(millis)));
@@ -33,12 +34,14 @@ fn a_step_the_guest_took_on_its_own_counts_by_its_time_alone() {
     for _ in 0..3 {
         assert_eq!(worker.poll(), None);
     }
-    assert_eq!(
-        worker.take_stepped(),
-        Steps {
-            longest: Duration::from_millis(5),
-            ..Steps::default()
-        }
-    );
+    let steps = Steps {
+        count: 0,
+        longest: Duration::from_millis(5),
+        cpu: Duration::from_millis(7),
+        wall: Duration::from_millis(9),
+        core: None,
+        painted: 0,
+    };
+    assert_eq!(worker.take_stepped(), steps);
     assert_eq!(worker.take_stepped(), Steps::default());
 }

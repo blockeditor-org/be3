@@ -494,6 +494,12 @@ impl Root {
             saving: self.saving_now.borrow().clone(),
         };
         let (asked, wakes_stop) = (Rc::clone(&self.apps_asked), self.waker.clone());
+        let (toasts, own) = (Rc::clone(&self.toasts), Rc::clone(&self.own_toasts));
+        let wakes_copied = self.waker.clone();
+        let copies = move |()| {
+            let wake = wakes_copied.clone();
+            copy_performance_report(Rc::clone(&toasts), Rc::clone(&own), move || wake.wake());
+        };
         let panel = place.panel;
         let menu = self.menu_parts(id);
         let report: Rc<Cell<PanelReport>> = Rc::default();
@@ -546,7 +552,11 @@ impl Root {
                     shown.set(Some((statistics, history)));
                     view! {
                         <Root>
-                            <StatisticsPanel statistics={statistics} history={history} />
+                            <StatisticsPanel
+                                statistics={statistics}
+                                history={history}
+                                on_copy={Callback::new(copies)}
+                            />
                         </Root>
                     }
                 }

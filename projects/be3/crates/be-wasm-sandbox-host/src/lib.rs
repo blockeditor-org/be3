@@ -729,21 +729,18 @@ impl Server {
         names
     }
 
-    /// What the steps its instances finished since last asked came to, by name (`Instance::take_stepped`): the frames `drive frames` counts
-    /// for each app, as be-host's runtimes count their own. A step an instance took on its own
-    /// (`Event::Ran`) counts for the time.
-    pub fn take_steps(&mut self) -> Vec<(String, Steps)> {
-        let mut steps: BTreeMap<String, Steps> = BTreeMap::new();
+    /// Tells `each` the steps every instance finished since last asked that finished any, by its
+    /// name (`Instance::take_stepped`): be-host asks after each frame, so it allocates nothing.
+    pub fn each_steps(&mut self, mut each: impl FnMut(&str, Steps)) {
         for served in self.instances.values_mut() {
             let Ok(instance) = &mut served.instance else {
                 continue;
             };
-            let stepped = instance.take_stepped();
-            if stepped != Steps::default() {
-                steps.entry(served.name.clone()).or_default().merge(stepped);
+            let steps = instance.take_stepped();
+            if steps != Steps::default() {
+                each(&served.name, steps);
             }
         }
-        steps.into_iter().collect()
     }
 
     /// Whether the guest may have `instances` more at once and `memory` more bytes in their

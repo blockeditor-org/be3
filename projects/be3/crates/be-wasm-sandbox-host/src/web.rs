@@ -865,8 +865,7 @@ impl Instance {
         }
     }
 
-    /// How many steps it finished since last asked, and the longest one's time
-    /// (`StepTime::step`), as be-host's runtimes count their apps' (`drive frames`).
+    /// The steps it finished since last asked.
     pub fn take_stepped(&mut self) -> be_wasm_guest_host::Steps {
         self.worker.take_stepped()
     }

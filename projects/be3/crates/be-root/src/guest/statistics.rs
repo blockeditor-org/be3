@@ -2,13 +2,16 @@
 
 use super::*;
 use beui::canvas::Drawing;
+use beui::icons::ICON_COPY;
 
 /// The host's statistics as its debug panels show them: a row a measurement, under headings,
-/// its performance first and then its memory, scrolling.
+/// its performance first and then its memory, scrolling, under the button that copies how the
+/// host's last frames went.
 #[component]
 pub(super) fn StatisticsPanel(
     statistics: Signal<HostStatistics>,
     history: Signal<MemoryMinutes>,
+    on_copy: Callback<()>,
 ) -> NodeId {
     let rows = create_memo(move || {
         statistics.with(|statistics| {
@@ -30,6 +33,14 @@ pub(super) fn StatisticsPanel(
     view! {
         <Page title=STATISTICS_TITLE>
             <List spacing=Space::Xs>
+                <Toolbar>||
+                    <Button
+                        label="Copy performance report"
+                        glyph=ICON_COPY
+                        @test_id="performance.copy-report"
+                        on_click={move || on_copy.call(())}
+                    />
+                </Toolbar>
                 <MemoryGraph history={history} />
                 <StatisticLine
                     row={create_memo(|| Some(StatisticRow {

@@ -11,6 +11,10 @@ pub struct StepTime {
     /// The CPU time of the thread that ran it, or its wall time where the platform has no fine
     /// enough clock of that (Windows, the web).
     pub step: Duration,
+    /// Its wall time, which a thread the system gave no core to lengthens.
+    pub wall: Duration,
+    /// The core its thread ran on as it ended, where the platform says.
+    pub core: Option<u16>,
     pub gpu: Duration,
     pub submit: Duration,
     /// The pixels it painted of its surfaces, apart from those it copied where a scroll moved
@@ -23,8 +27,15 @@ pub struct StepTime {
 pub struct Steps {
     /// Those on frames its host sent.
     pub count: u64,
-    /// The longest's time, and the pixels all painted (`StepTime`), those it took on its own too.
+    /// The longest's `StepTime::step`, and all of theirs, those it took on its own too, as in what
+    /// follows.
     pub longest: Duration,
+    pub cpu: Duration,
+    /// All of their wall time.
+    pub wall: Duration,
+    /// The core the last of them ended on, where the platform says.
+    pub core: Option<u16>,
+    /// The pixels all painted (`StepTime::painted`).
     pub painted: u64,
 }
 
@@ -33,13 +44,20 @@ impl Steps {
         Self {
             count,
             longest: took.step,
+            cpu: took.step,
+            wall: took.wall,
+            core: took.core,
             painted: took.painted,
         }
     }
 
-    pub fn merge(&mut self, other: Self) {
+    /// Adds `other`, which came after.
+    fn merge(&mut self, other: Self) {
         self.count += other.count;
         self.longest = self.longest.max(other.longest);
+        self.cpu += other.cpu;
+        self.wall += other.wall;
+        self.core = other.core.or(self.core);
         self.painted += other.painted;
     }
 }

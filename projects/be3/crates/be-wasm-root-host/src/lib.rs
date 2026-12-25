@@ -302,6 +302,8 @@ struct Core<G> {
     /// `displays_configured`.
     #[cfg(not(target_arch = "wasm32"))]
     input_configured: Configuring<be_lib_ui_types::InputConfig>,
+    /// The root's `host.performance-report` calls the host has yet to answer.
+    report_replies: Vec<Reply<String>>,
     /// The host's changes to the displays' setup the root has not heard yet
     /// (`host.display-changes`), oldest first.
     display_changes: Vec<be_wasm_host_types::DisplayChange>,
@@ -604,6 +606,7 @@ impl<G: Inline> Core<G> {
             displays_configured: Configuring::default(),
             #[cfg(not(target_arch = "wasm32"))]
             input_configured: Configuring::default(),
+            report_replies: Vec::new(),
             display_changes: Vec::new(),
             display_changes_watcher: None,
             idling: Vec::new(),
@@ -1008,6 +1011,17 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.host_commands)
     }
 
+    /// Answers the root's `host.performance-report` calls with `report`, made only if any waits.
+    fn answer_reports(&mut self, report: impl FnOnce() -> String) {
+        if self.report_replies.is_empty() {
+            return;
+        }
+        let report = report();
+        for reply in std::mem::take(&mut self.report_replies) {
+            reply.send(&mut self.connection, &report);
+        }
+    }
+
     /// The pages the root asked to open since the last call, oldest first.
     fn take_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
@@ -1273,9 +1287,9 @@ impl<G: Inline> Core<G> {
         self.sandbox.names()
     }
 
-    /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
-    fn take_app_steps(&mut self) -> Vec<(String, be_wasm_guest_host::Steps)> {
-        self.sandbox.take_steps()
+    /// Tells `each` the steps the root's apps finished since last asked (`Server::each_steps`).
+    fn each_app_steps(&mut self, each: impl FnMut(&str, be_wasm_guest_host::Steps)) {
+        self.sandbox.each_steps(each);
     }
 
     /// The awaited ops open between the root and its host, and between the root and the
@@ -1831,6 +1845,7 @@ impl<G: Inline> Core<G> {
                 self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::PerformanceReport { reply } => self.report_replies.push(reply),
             host::embed::Call::OpenPage { url, reply } => {
                 self.pages.push(url);
                 reply.send(&mut self.connection, &());
