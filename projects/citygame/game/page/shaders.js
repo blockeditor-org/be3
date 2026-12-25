@@ -88,7 +88,7 @@ in float room;
 #else
 // People: game/player/bodies.js has the parts, game/life/looks.js what each look wears, game/life/gestures.js the angles.
 uniform highp sampler2D uLook;
-in vec4 part,iP,iL,iR,iM,iB,iH,iA;
+in vec4 part,iP,iL,iR,iM,iB,iH,iA,iV; uniform float uSince; // s since people were last moved
 vec4 lk(int k){int i=int(iA.x+.5);return texelFetch(uLook,ivec2((i&15)*12+k,i>>4),0);}
 vec2 fwd(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c-q.y*s,q.x*s+q.y*c);}
@@ -122,7 +122,7 @@ void main(){
   p*=h; p.y-=iB.w; float hip=.9*h-iB.w;
   if(ly>0.){float a=ly*1.5708;if(bed){p.xz*=vec2(bone>2?.8:1.55,.62);if(bone==1||bone==2)p.x*=.66;}vec2 q=fwd(vec2(p.y-hip,p.z),a);n.yz=fwd(n.yz,a);p.y=q.x+mix(hip,bone==5?.17:.1,ly);p.z=q.y+.7*ly;}
   vM=int(acol.a*255.+.5); if(slot!=255)c=lk(slot).rgb*(code==4?.72:1.)*acol.r; if(bed){c=vec3(floor(iA.w/65536.),mod(floor(iA.w/256.),256.),mod(iA.w,256.))/255.;vM=4;}
-  float cy=cos(iP.w),sy=sin(iP.w); p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iP.xyz; n=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy); rm=iA.y;
+  float cy=cos(iP.w),sy=sin(iP.w); p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iP.xyz+iV.xyz*uSince; n=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy); rm=iA.y;
 #endif
   vec4 w=vec4(p,1.);
 #ifdef USE_INSTANCING

@@ -1,7 +1,7 @@
 // The bodies of the people. One mesh holds every part anybody can have; each corner knows its bone, whose part it is and
 // which of the look's colours it takes, and the shader folds away what somebody does not wear (game/life/looks.js). So a whole
 // crowd is three draws: near with faces, middling, and far.
-const CROWD = [{ n: 140, d: 13 }, { n: 700, d: 28 }, { n: 600, d: 41 }, { n: 1800, d: 1e9 }], POSE_KEYS = ['iP', 'iL', 'iR', 'iM', 'iB', 'iH', 'iA'];
+const CROWD = [{ n: 140, d: 13 }, { n: 700, d: 28 }, { n: 600, d: 41 }, { n: 1800, d: 1e9 }], POSE_KEYS = ['iP', 'iL', 'iR', 'iM', 'iB', 'iH', 'iA', 'iV'], PERSON = POSE_KEYS.length * 4;
 const BONE = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, head: 5, skirt: 6 };
 /** Head: height above its middle, half width, half depth, how far forward. */
 const SKULL = [[-.128, .022, .026, .05], [-.118, .046, .05, .036], [-.095, .066, .071, .022], [-.06, .082, .089, .01], [-.02, .092, .1, .002], [.02, .0965, .105, -.002], [.06, .095, .105, -.005], [.095, .083, .094, -.008], [.12, .06, .07, -.01], [.135, .03, .036, -.01]], HEADY = 1.6;
@@ -111,19 +111,25 @@ function bodyGeo(fine) {
 /** The meshes of the crowd, from near to far: `each` is one of them, with its poses, one line of numbers a person. */
 const folk = { each: [], n: CROWD.map(() => 0), sun: true, hides: null /* page/hidden.js: is somebody there behind a wall? */ }; // sun: does it shine, so that people out of sight cast shadows into the picture?
 function makeFolk() {
-  CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * POSE_KEYS.length * 4), buf = new THREE.InstancedInterleavedBuffer(A, POSE_KEYS.length * 4, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 3 ? NEAR : FAR; scene.add(m); folk.each.push({ g, A, buf, m }); });
+  CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * PERSON), buf = new THREE.InstancedInterleavedBuffer(A, PERSON, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 3 ? NEAR : FAR; scene.add(m); folk.each.push({ g, A, buf, m }); });
+}
+/** How fast whoever is drawn next is going, in metres a second. Where people are only moved in every third picture (page/pace.js) the shader
+ *  lets them glide on in the two between; whoever carries something stays with it, and nobody glides who has just appeared or jumped. */
+const GLIDE = [0, 0, 0];
+function glide(c, x, y, z) {
+  const g = c.at9 ??= [x, y, z, -9], t = game.time, d = t - g[3], k = d > 0 && d < .06 && !c.toolN ? 1 / d : 0, u = (x - g[0]) * k, v = (y - g[1]) * k, w = (z - g[2]) * k, on = u * u + v * v + w * w < 36; g[0] = x; g[1] = y; g[2] = z; g[3] = t; GLIDE[0] = on ? u : 0; GLIDE[1] = on ? v : 0; GLIDE[2] = on ? w : 0;
 }
 /** Put somebody into this frame's picture, in the mesh for the distance. pose: the twenty numbers of game/life/gestures.js. */
 function drawFolk(k, x, y, z, yaw, pose, look, room, ly, extra, me = false) {
-  if (!me) while (k < 2 && folk.n[k] >= CROWD[k].n - 1) k++; const n = folk.n[k]; if (!me && n >= CROWD[k].n - 1) return; /* the last place is the player's */ const A = folk.each[k].A, o = n * 28; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw; for (let i = 0; i < 20; i++) A[o + 4 + i] = pose[i]; A[o + 24] = look; A[o + 25] = room; A[o + 26] = ly; A[o + 27] = extra; folk.n[k] = n + 1;
+  if (!me) while (k < 2 && folk.n[k] >= CROWD[k].n - 1) k++; const n = folk.n[k]; if (!me && n >= CROWD[k].n - 1) return; /* the last place is the player's */ const A = folk.each[k].A, o = n * PERSON; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw; for (let i = 0; i < 20; i++) A[o + 4 + i] = pose[i]; A[o + 24] = look; A[o + 25] = room; A[o + 26] = ly; A[o + 27] = extra; A[o + 28] = GLIDE[0]; A[o + 29] = GLIDE[1]; A[o + 30] = GLIDE[2]; folk.n[k] = n + 1;
 }
 /** Hand the poses to the graphics card. The last one near may be the player, who only casts a shadow. */
-function sendFolk(player) { folk.each.forEach((e, k) => { const n = folk.n[k]; e.g.instanceCount = k ? n : n - player; e.buf.clearUpdateRanges(); if (n) { e.buf.addUpdateRange(0, n * 28); e.buf.needsUpdate = true; } }); }
+function sendFolk(player) { folk.each.forEach((e, k) => { const n = folk.n[k]; e.g.instanceCount = k ? n : n - player; e.buf.clearUpdateRanges(); if (n) { e.buf.addUpdateRange(0, n * PERSON); e.buf.needsUpdate = true; } }); }
 /** The player, seen only as a shadow. */
 const SELF = { id: LOOKS / 4 - 1, name: 'You', p: 0, age: 30, segs: [{ act: '', s: {} }], i: 0 };
 /** Everybody at home, at work and dressed: what follows once the city stands. */
 function bringLife() { census(); for (const p of PS) buildNet(p); seatSlots(); populate(); if (game.planErr) console.error(game.planErr); dressAll(); setLook(lookNo(SELF), outfit(SELF, false)); }
-function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), P.air?.room || 0, 0, 0, true); }
+function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); GLIDE.fill(0); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), P.air?.room || 0, 0, 0, true); }
 // ---------- babies
 const BABE = new Float32Array(20);
 /** A baby is carried in front of its parent, sits on their lap, and lies beside them at night. */

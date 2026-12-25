@@ -10,7 +10,9 @@ function failed(step, e) {
   q.n++; q.last = performance.now();
 }
 /** Runs one step of a frame; whether it went through. */
-function attempt(step, fn) { const t = bench ? performance.now() : 0; try { fn(); return true; } catch (e) { failed(step, e); return false; } finally { if (t && bench?.steps) bench.steps.set(step, (bench.steps.get(step) || 0) + performance.now() - t); } }
+function attempt(step, fn) { const t = bench ? performance.now() : 0; try { fn(); return true; } catch (e) { failed(step, e); return false; } finally { if (t) took(step, performance.now() - t); } }
+/** For the performance test: how long a part of a picture took. */
+function took(step, ms) { const b = bench; if (!b?.steps) return; b.steps.set(step, (b.steps.get(step) || 0) + ms); if (ms > 4) b.long?.push([ms, step]); }
 const n2 = v => Number.isFinite(v) ? +v.toFixed(2) : String(v);
 function whereabouts() { try { return `${[P.x, P.y, P.z].map(n2).join(' ')}, looking ${n2(P.yaw)} ${n2(P.pitch)}${P.train ? ', in train ' + P.train.k : ''}${lift.riding ? ', in the lift of ' + lift.b?.name + ' at ' + n2(lift.y) : ''}${P.sit ? ', seated' : ''}${P.in ? ', in ' + P.in.name : P.house ? ', in a house' : ''}${P.hull ? ', out on the hull' : ''}${bench ? ', performance test' : ''}`; } catch (e) { return 'unknown: ' + e.message; } }
 /** Once for every picture the browser asks for, before anything else. */
