@@ -325,8 +325,6 @@ pub(crate) struct Space {
 const OPEN: [f32; 4] = [-1.0e9, -1.0e9, 1.0e9, 1.0e9];
 const LISTED: usize = 4096;
 const REACH: f32 = 2.0;
-/// Frames drawn with no group before the group layers are freed.
-const IDLE_GROUP_FRAMES: u32 = 120;
 
 pub struct Renderer {
     id: u64,
@@ -349,8 +347,11 @@ pub struct Renderer {
     filters: Vec<filter::Prepared>,
     effects: Vec<filter::Effects>,
     opacities: Vec<f32>,
+    /// Whether a translucent group shows anywhere in the frame, damaged or not.
+    translucent: bool,
+    /// Whether the last frame may have had Vello make textures for layers, which it keeps.
+    layered: bool,
     groups: Option<group::Groups>,
-    idle_groups: u32,
     target: (u32, u32),
     bounds: Option<[u32; 4]>,
     whole: bool,
@@ -752,8 +753,9 @@ impl Renderer {
             filters: Vec::new(),
             effects: Vec::new(),
             opacities: Vec::new(),
+            translucent: false,
+            layered: false,
             groups: None,
-            idle_groups: 0,
             target: (0, 0),
             bounds: None,
             whole: true,
@@ -931,6 +933,7 @@ impl Renderer {
         }
 
         self.opacities = std::mem::take(&mut frame.opacities);
+        self.translucent = output.layers.iter().any(Layer::translucent);
         self.spaces = std::mem::take(&mut frame.spaces);
         self.settle_pictures();
         let origin = self.origin;
@@ -1550,16 +1553,22 @@ impl Renderer {
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
         self.target = size;
-        if self.opacities.is_empty() {
-            self.idle_groups += 1;
-            if self.idle_groups > IDLE_GROUP_FRAMES {
-                self.groups = None;
-            }
-        } else {
-            self.idle_groups = 0;
+        // Layers as large as the target go with the first frame that shows nothing drawn in one:
+        // what is drawn once nothing moves may be the last for long.
+        if !self.translucent
+            && let Some(groups) = &mut self.groups
+        {
+            groups.let_go();
         }
         if let Some(vello) = &mut self.vello {
             vello.rendered = 0;
+        }
+        let layered = self.translucent || !self.filters.is_empty();
+        if std::mem::replace(&mut self.layered, layered)
+            && !layered
+            && let Some(vello) = &mut self.vello
+        {
+            vello.renderer = None;
         }
         if self.empty() {
             return;
