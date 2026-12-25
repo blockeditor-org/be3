@@ -1,10 +1,9 @@
 use super::*;
 use be_sdk_beui::beui::{Rect, pos2};
 
-/// Shapes smaller than are built once zoomed out, in view at a zoom that wavers about full size;
-/// then zoomed out without motion, as on e-paper, which builds the rest in a single frame.
+/// Shapes smaller than are built where they are first seen zoomed out, on a board of few.
 #[test]
-fn a_zoom_about_full_size_builds_nothing_again() {
+fn a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again() {
     let shapes: Vec<CanvasEntity> = (0..200)
         .map(|index| {
             let at = CanvasPoint::new(
@@ -28,10 +27,6 @@ fn a_zoom_about_full_size_builds_nothing_again() {
     let full = zoom(&mut editor, 1.0);
     assert_eq!(zoom(&mut editor, 0.9), full);
     assert_eq!(zoom(&mut editor, 1.0), full);
-    let out = zoom(&mut editor, 0.5);
-    assert!(
-        out + shapes.len() <= full,
-        "a pixel or two wide, {out} of {full} nodes"
-    );
+    assert_eq!(zoom(&mut editor, 0.3), full, "a pixel wide, and few");
     assert_eq!(zoom(&mut editor, 1.0), full);
 }

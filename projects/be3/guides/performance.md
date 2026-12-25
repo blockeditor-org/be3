@@ -161,8 +161,10 @@ What keeps a gesture's cost independent of the document's size:
 - Only the shapes near the view have signals and nodes (`Entities::shown`): those in the view and
   half its size around it. Zoomed out, those under 8 to 6 pixels on screen, and the smaller ones
   where there are more than 2,000, have none: a run of them that follow one another is one drawing
-  of their stand-ins (`root/stand_in.rs`), kept through a pan or zoom. At full size and closer every
-  one is built. What a person draws, holds or edits is built in the same frame; of what a pan or a
+  of their stand-ins (`root/stand_in.rs`), kept through a pan or zoom. Those built already stay while there
+  is room for 2,000, and blocks shown by their apps while they are no more than 32, so that a zoom
+  out over a small board and back in starts nothing again. At full size and closer every one is
+  built. What a person draws, holds or edits is built in the same frame; of what a pan or a
   zoom brings, 30 at most are built or let go of in a frame, the view's own first, their stand-ins
   drawn until then, so that zooming out over the whole canvas holds up no frame. Without motion, as
   on e-paper, they are built in one frame once the view rests. Hit tests, bindings, the selection box and

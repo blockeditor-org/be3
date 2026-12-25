@@ -821,6 +821,15 @@ impl Entities {
         built.extend(inside.iter().copied().filter(large));
         drop(catalog);
         let mut has_nodes = slots.built.borrow_mut();
+        // Small ones that have nodes keep them while there is room, so that a zoom out over a
+        // board of few, and back in, builds nothing again.
+        let small = has_nodes
+            .intersection(&inside)
+            .filter(|id| !built.contains(id));
+        let small: Vec<Uuid> = small.copied().collect();
+        if built.len() + small.len() <= MOST_BUILT {
+            built.extend(small);
+        }
         let mut all = inside.clone();
         all.extend(built.iter().chain(&*has_nodes));
         // Most of them are read off the whole list faster than each is found in it.
@@ -847,6 +856,7 @@ impl Entities {
     /// The entities to show, in the order they are drawn. Those of `least` or more in the
     /// world's units are built, `AT_ONCE` more in each frame, `view`'s first, and those wanted no
     /// more let go of as slowly; of more than `MOST_BUILT`, the largest, unless `least` is none.
+    /// Smaller ones stay built while there is room.
     /// What a zoom brings into view may be the whole canvas, which would hold a frame up and be
     /// slow to move. The others are drawn by their stand-ins. What a person is making or holding
     /// is built at once. A preview, which is drawn once, builds them all at once, and without

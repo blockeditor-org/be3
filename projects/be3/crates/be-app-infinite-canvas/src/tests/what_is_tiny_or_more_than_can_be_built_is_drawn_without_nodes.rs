@@ -35,15 +35,16 @@ fn nodes_after(count: u128, scales: &[f32]) -> usize {
 #[test]
 fn what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes() {
     let few = nodes(1, 0.1);
+    // Those in view as it opened, at full size, are built, and stay.
     let tiny = nodes(1_000, 0.02);
     assert!(
-        tiny < few + 30,
+        tiny < few + 300,
         "two pixels wide, a thousand hold {tiny} nodes and one {few}"
     );
     assert!(nodes(1_000, 0.1) > few + 1_000);
     let many = nodes(4_900, 0.1);
     assert!(
-        many < few + 200,
+        many < few + 300,
         "more of one size than are built hold {many} nodes"
     );
 

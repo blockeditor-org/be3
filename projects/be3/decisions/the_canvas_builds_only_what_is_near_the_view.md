@@ -3,7 +3,8 @@
 The infinite canvas makes nodes and signals only for the shapes near the view, and zoomed out only
 for those large enough on screen, and at most a fixed number of them. The others in view are drawn
 as stand-ins: their box, ellipse or line in their own colours, many in one drawing. What a person is
-drawing, holding or editing is always built, in the same frame. Everything else reads the document through
+drawing, holding or editing is always built, in the same frame, and what is built already is let go
+of for its size only where there are many: on a small board it would only be built again. Everything else reads the document through
 the grid.
 
 ## Why
