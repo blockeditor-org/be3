@@ -1,7 +1,8 @@
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "cross_setting")
 
 # What projects/monorepo/buck/rust/third_party.bzl is told about a third-party crate that it
-# cannot work out from cargo's plans alone, by crate name. Features and
+# cannot work out from cargo's plans alone, by crate name, or by name and
+# version (jni-0.22.4) for that version alone. Features and
 # dependencies are cargo's, per platform, so nothing here is about those unless
 # it is a feature cargo would not have turned on. A crate's build script runs,
 # as it does under cargo, unless build_script is False, and the libraries it
@@ -63,6 +64,11 @@ FIXUPS = {
             "src/futures/mod.rs": "overlays/js-sys/src/futures/mod.rs",
         },
     },
+    # jni-sys 0.4 takes a JNI function's boolean for a register that holds
+    # nothing else, which arm64's C ABI does not promise: under Android's arm64
+    # translation every call read as having thrown. The overlay reads the byte
+    # alone. Drop it once jni-sys's jboolean is a u8 again.
+    "jni-0.22.4": {"overlay": {"src/macros.rs": "overlays/jni/macros.rs"}},
     # The build script lists the WebGL extensions for the library to include,
     # by absolute path into the directory it ran in. That directory is the
     # build script's own action's and is gone by the time the library

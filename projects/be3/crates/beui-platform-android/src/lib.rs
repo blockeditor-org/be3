@@ -157,6 +157,11 @@ static ACTIVITY: Mutex<Option<Global<JObject<'static>>>> = Mutex::new(None);
 static PICKS: Mutex<Vec<FilePickAnswer>> = Mutex::new(Vec::new());
 static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
 
+/// Logs a call into Java that failed, which scripts/android-emulator fails on.
+pub fn java_failed(error: &JniError) {
+    eprintln!("beui: a call into Java failed: {error}");
+}
+
 /// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
 /// own: `nativeCreate` lets go of the last activity as it is made again, on Android's thread.
 pub fn on_activity<T>(
@@ -358,6 +363,13 @@ impl PlatformHandle for AndroidPlatform {
 
 // unsafe(ffi)
 impl AndroidPlatform {
+    /// Calls into Java where nothing waits on what comes of it.
+    fn tell_java(&self, call: impl FnOnce(&mut Env) -> Result<(), JniError>) {
+        if let Err(error) = self.vm.attach_current_thread(call) {
+            java_failed(&error);
+        }
+    }
+
     fn sync_ime(&mut self, ime: Option<&ImeArea>) {
         let sent = (ime.and_then(|area| area.text.clone()), self.ime_serial);
         if self.sent_ime.as_ref() != Some(&sent) {
@@ -372,9 +384,7 @@ impl AndroidPlatform {
             return;
         }
         let redraws = std::mem::take(&mut self.redraws);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 for finished in &redraws {
                     env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
                 }
@@ -387,9 +397,7 @@ impl AndroidPlatform {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 env.call_method(
                     view.as_obj(),
                     jni_str!("setKeyboard"),
@@ -405,9 +413,7 @@ impl AndroidPlatform {
             return;
         };
         let offset = |index: usize| jlong::try_from(index).unwrap_or(jlong::MAX);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 let (start, value, selection, composing) = match text {
                     Some(text) => (
                         offset(text.start),
@@ -446,9 +452,7 @@ impl AndroidPlatform {
             return;
         };
         self.light_bars = Some(light);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 env.call_method(
                     view.as_obj(),
                     jni_str!("setLightBars"),
@@ -463,9 +467,7 @@ impl AndroidPlatform {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 env.call_method(
                     view.as_obj(),
                     jni_str!("setBackHandled"),
@@ -481,9 +483,7 @@ impl AndroidPlatform {
         let (Some(view), Some(text)) = (&self.view, clip.plain_text()) else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 let text = env.new_string(&text)?;
                 env.call_method(
                     view.as_obj(),
@@ -499,9 +499,7 @@ impl AndroidPlatform {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
+        self.tell_java(|env| {
                 env.call_method(
                     view.as_obj(),
                     jni_str!("finishActivity"),

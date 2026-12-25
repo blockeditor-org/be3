@@ -193,4 +193,4 @@ def third_party_crates(third_party, downloads, fixups):
             urls = [mirrored(download["sha256"])],
         )
     for key, crate in third_party.items():
-        _crate(key, crate, fixups.get(crate["name"], {}))
+        _crate(key, crate, fixups.get(key, fixups.get(crate["name"], {})))
