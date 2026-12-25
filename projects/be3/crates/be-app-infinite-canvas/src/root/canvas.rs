@@ -108,16 +108,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let near = near_ids.get();
         state.entities.embedding().with(|embedding| {
             let near = embedding.iter().filter(|entity| near.contains(&entity.id));
-            let shown = |stay: bool| {
-                let stays = |entity: &&Embedding| stay && held.contains(&entity.id);
-                let shown = near.clone().filter(|entity| large(entity) || stays(entity));
-                shown.map(|entity| entity.id).collect::<Vec<_>>()
-            };
-            let all = shown(true);
-            match all.len() <= MOST_SMALL_EMBEDDED {
-                true => all,
-                false => shown(false),
-            }
+            let few = near.clone().count() <= FEW_EMBEDDED;
+            let shown = near.filter(|entity| large(entity) || (few && held.contains(&entity.id)));
+            shown.map(|entity| entity.id).collect::<Vec<_>>()
         })
     });
     let inset = create_memo(move || {
@@ -207,9 +200,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
 /// says as much of one that small.
 const LEAST_EMBEDDED: f32 = 24.0;
 
-/// How many blocks are shown by their apps at most for smaller ones to stay so: an app let go of
-/// starts again when it is zoomed in on.
-const MOST_SMALL_EMBEDDED: usize = 32;
+/// Of how many blocks in view those shown by their apps already stay so however small: an app let go
+/// of starts again when it is zoomed in on.
+const FEW_EMBEDDED: usize = 32;
 
 /// The size on screen under which an entity is drawn as its stand-in.
 const LEAST_BUILT: f32 = 8.0;
