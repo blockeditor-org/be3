@@ -39,6 +39,7 @@ fn node(id: Uuid) -> Node {
         head: None,
         locked: false,
         held: true,
+        unplaced: None,
         sets_access: false,
         size: 0,
         tree_size: 0,

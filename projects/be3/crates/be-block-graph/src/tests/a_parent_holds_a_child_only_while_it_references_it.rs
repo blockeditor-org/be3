@@ -26,21 +26,4 @@ fn a_parent_holds_a_child_only_while_it_references_it() {
     graph.set_parent(id(2), BlockParent::Detached).unwrap();
     assert!(!graph.is_live(id(2)), "a reference alone holds nothing");
     assert_eq!(graph.deleted_roots(), vec![id(2)]);
-
-    graph.remove(id(4));
-    graph
-        .insert(id(5), BlockNode::new(TYPE, AUTHOR, BlockParent::Root))
-        .unwrap();
-    graph
-        .insert(
-            id(6),
-            BlockNode::new(TYPE, AUTHOR, BlockParent::Block(id(5))),
-        )
-        .unwrap();
-    assert!(
-        !graph.is_live(id(6)),
-        "a new child waits for its parent to list it"
-    );
-    graph.set_references(id(5), &[id(6)]).unwrap();
-    assert!(graph.is_live(id(6)));
 }

@@ -48,6 +48,7 @@ fn offline_a_block_is_out_of_reach_while_this_device_lacks_every_head() {
             head: Some(lacked),
             locked: false,
             held: true,
+            unplaced: None,
             sets_access: false,
             size: 0,
             tree_size: 0,

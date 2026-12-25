@@ -40,6 +40,15 @@ pub const TAGS_TYPE: Uuid = Uuid::from_u128(0x7461_6773_2d6b_696e_642d_6265_3364
 /// edits the block edits its prefixes and tags.
 pub const EDIT_KINDS: [Uuid; 2] = [PREFIXES_TYPE, TAGS_TYPE];
 
+/// A block its parent has not listed since it got it, the edit that does being on its way: not
+/// deleted while `over`, the parent's head as it got the block, is still its head
+/// (`BlockGraph::holds`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Unplaced {
+    pub over: Option<CommitId>,
+}
+
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
@@ -66,6 +75,7 @@ pub struct BlockNode {
     pub content_type: Uuid,
     pub author: Uuid,
     pub parent: BlockParent,
+    pub unplaced: Option<Unplaced>,
     pub head: Option<CommitId>,
     pub references: Vec<Uuid>,
     pub grants: BTreeMap<Uuid, Access>,
@@ -104,6 +114,7 @@ impl BlockNode {
             content_type,
             author,
             parent,
+            unplaced: None,
             head: None,
             references: Vec::new(),
             grants: BTreeMap::new(),
@@ -345,7 +356,7 @@ impl BlockGraph {
         self.blocks.keys().copied().collect()
     }
 
-    pub fn insert(&mut self, id: Uuid, node: BlockNode) -> Result<(), GraphError> {
+    pub fn insert(&mut self, id: Uuid, mut node: BlockNode) -> Result<(), GraphError> {
         self.changes += 1;
         if self.blocks.contains_key(&id) {
             return Err(GraphError::AlreadyExists(id));
@@ -355,6 +366,7 @@ impl BlockGraph {
         {
             return Err(GraphError::NotFound(parent));
         }
+        node.unplaced = self.unplaced_in(id, node.parent);
         for reference in &node.references {
             self.backrefs.entry(*reference).or_default().insert(id);
         }
@@ -385,18 +397,48 @@ impl BlockGraph {
     }
 
     /// A parent holds a child only while the parent's references list it, except an Unfiled
-    /// (`BlockNode::unfiled`), which holds every child by parent alone. A block whose link
-    /// does not hold is in the trash with its subtree even when something else references it;
+    /// (`BlockNode::unfiled`), which holds every child by parent alone, and one the parent got
+    /// since its head was published (`Unplaced`). A block whose link does not hold is in the trash with its subtree even when something else references it;
     /// references from anything but the parent keep nothing alive.
     pub fn holds(&self, id: Uuid) -> bool {
-        match self.blocks.get(&id).map(|node| node.parent) {
-            Some(BlockParent::Root) => true,
-            Some(BlockParent::Block(parent)) => self
-                .blocks
-                .get(&parent)
-                .is_some_and(|parent| parent.unfiled() || parent.references.contains(&id)),
-            Some(BlockParent::Detached) | None => false,
+        let Some(node) = self.blocks.get(&id) else {
+            return false;
+        };
+        match node.parent {
+            BlockParent::Root => true,
+            BlockParent::Block(parent) => self.blocks.get(&parent).is_some_and(|parent| {
+                parent.unfiled()
+                    || node.unplaced == Some(Unplaced { over: parent.head })
+                    || parent.references.contains(&id)
+            }),
+            BlockParent::Detached => false,
         }
+    }
+
+    /// The children of `parent` not placed yet: held only as long as its head stays.
+    pub fn unplaced(&self, parent: Uuid) -> Vec<Uuid> {
+        let over = self.head(parent);
+        self.child_ids(parent)
+            .filter(|child| {
+                self.blocks
+                    .get(child)
+                    .is_some_and(|child| child.unplaced == Some(Unplaced { over }))
+            })
+            .collect()
+    }
+
+    fn unplaced_in(&self, id: Uuid, parent: BlockParent) -> Option<Unplaced> {
+        let parent = parent.block().filter(|parent| !self.refers(*parent, id))?;
+        Some(Unplaced {
+            over: self.head(parent),
+        })
+    }
+
+    /// Sets it as it was kept.
+    pub fn set_unplaced(&mut self, id: Uuid, unplaced: Option<Unplaced>) -> Result<(), GraphError> {
+        self.node_mut(id)?.unplaced = unplaced;
+        self.refresh_loose(id);
+        Ok(())
     }
 
     pub fn touch(&mut self, id: Uuid) -> Result<u64, GraphError> {
@@ -412,7 +454,11 @@ impl BlockGraph {
     }
 
     pub fn set_head(&mut self, id: Uuid, head: CommitId) -> Result<(), GraphError> {
+        let unplaced = self.unplaced(id);
         self.node_mut(id)?.head = Some(head);
+        for child in unplaced {
+            self.refresh_loose(child);
+        }
         Ok(())
     }
 
@@ -475,7 +521,10 @@ impl BlockGraph {
         }
         let tree = self.node_mut(id)?.tree_size;
         self.add_to_ancestors(id, tree, false);
-        let previous = std::mem::replace(&mut self.node_mut(id)?.parent, parent);
+        let unplaced = self.unplaced_in(id, parent);
+        let node = self.node_mut(id)?;
+        node.unplaced = unplaced;
+        let previous = std::mem::replace(&mut node.parent, parent);
         self.add_to_ancestors(id, tree, true);
         unindex(&mut self.children, previous, id);
         self.children.entry(parent).or_default().insert(id);
@@ -515,6 +564,11 @@ impl BlockGraph {
         }
         for reference in &ordered {
             self.backrefs.entry(*reference).or_default().insert(id);
+            if let Some(child) = self.blocks.get_mut(reference)
+                && child.parent == BlockParent::Block(id)
+            {
+                child.unplaced = None;
+            }
         }
         for reference in previous.into_iter().chain(ordered) {
             self.refresh_loose(reference);

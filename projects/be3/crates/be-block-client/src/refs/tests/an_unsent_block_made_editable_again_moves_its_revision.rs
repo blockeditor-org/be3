@@ -34,6 +34,7 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
         changed,
         entry: None,
         held: false,
+        unplaced: None,
         opens_inside: false,
         sets_access: false,
         size: 0,

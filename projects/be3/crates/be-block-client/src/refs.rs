@@ -516,6 +516,7 @@ pub struct Moving {
     pub parent: BlockParent,
     /// Where it was, so sending it can carry its databases' prefixes along (`follow_prefixes`).
     pub from: Option<BlockParent>,
+    pub unplaced: Option<be_block_graph::Unplaced>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -1958,7 +1959,10 @@ impl Refs {
         let mut head = summary.head;
         for (_, op) in state.outbox.of(summary.id) {
             match op {
-                Op::Move(moving) => summary.parent = Some(moving.parent),
+                Op::Move(moving) => {
+                    summary.parent = Some(moving.parent);
+                    summary.unplaced = moving.unplaced;
+                }
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
                 Op::Publish(pending) if pending.expected == head => {
                     head = Some(pending.commit);

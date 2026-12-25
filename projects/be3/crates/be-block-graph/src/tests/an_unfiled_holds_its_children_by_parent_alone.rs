@@ -17,6 +17,10 @@ fn an_unfiled_holds_its_children_by_parent_alone() {
             BlockNode::new(TYPE, AUTHOR, BlockParent::Block(id(2))),
         )
         .unwrap();
+    for parent in [1, 2] {
+        let head = CommitId::from_hash(Hash::of(b"lists nothing"));
+        graph.set_head(id(parent), head).unwrap();
+    }
     assert!(graph.is_live(id(2)), "Unfiled lists nothing, yet holds it");
     assert!(
         !graph.is_live(id(3)),

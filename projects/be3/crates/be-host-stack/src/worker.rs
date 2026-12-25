@@ -1762,8 +1762,6 @@ impl Session<'_> {
         self.count_unsealed();
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            held.graph
-                .left_unsealed(self.unsealed.iter().map(|unsealed| unsealed.block));
             let my_files = be_block::my_files(peer.organization(), peer.account());
             let unfiled = be_block::unfiled(peer.organization(), peer.account());
             held.graph.want(
@@ -6751,6 +6749,7 @@ pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {
         metadata: metadata.unwrap_or_default(),
         head: peer.head_of(summary),
         held: summary.held,
+        unplaced: summary.unplaced,
         sets_access: summary.sets_access,
         size: summary.size,
         tree_size: summary.tree_size,

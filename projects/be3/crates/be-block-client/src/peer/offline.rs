@@ -193,6 +193,13 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.summary(block)
     }
 
+    fn unplaced_in(&self, parent: BlockParent) -> Option<be_block_graph::Unplaced> {
+        let parent = self.refs.summary(parent.block()?)?;
+        Some(be_block_graph::Unplaced {
+            over: self.head_of(&parent),
+        })
+    }
+
     pub(super) fn move_locally(&self, block: Uuid, parent: BlockParent) -> Result<(), ClientError> {
         let Some(mut summary) = self.refs.summary(block) else {
             return Err(ClientError::Disconnected(format!(
@@ -222,12 +229,15 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         let from = summary.parent;
+        let unplaced = self.unplaced_in(parent);
         self.refs.push_move(Moving {
             block,
             parent,
             from,
+            unplaced,
         })?;
         summary.parent = Some(parent);
+        summary.unplaced = unplaced;
         self.refs.revise(summary)?;
         self.settle_locally()?;
         Ok(())
@@ -756,6 +766,7 @@ impl<S: ObjectStore> Peer<S> {
                 BlockParent::Root | BlockParent::Detached => Some(creation.block),
             },
             held: true,
+            unplaced: self.unplaced_in(creation.parent),
             opens_inside: false,
             sets_access: false,
             size: 0,
