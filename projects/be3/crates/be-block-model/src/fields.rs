@@ -69,14 +69,6 @@ impl Fields {
         self.0.get(index) == other.0.get(index)
     }
 
-    /// Whether both share the field at `index`, so that neither changed it.
-    pub(crate) fn shares(&self, index: usize, other: &Self) -> bool {
-        self.0
-            .get(index)
-            .zip(other.0.get(index))
-            .is_some_and(|(held, other)| Arc::ptr_eq(held, other))
-    }
-
     /// Each field as `change` has it, one it has nothing for left as it is.
     pub(crate) fn mapped(&self, mut change: impl FnMut(usize, &Value) -> Option<Value>) -> Self {
         Self(
