@@ -2953,6 +2953,9 @@ impl State {
         if self.takes_in() {
             owes.push("has yet to take in its input");
         }
+        if self.puts_away() {
+            owes.push("has yet to send what its editors hold back");
+        }
         owes.extend(closing);
         owes.extend(self.read_owed());
         owes
@@ -3264,6 +3267,8 @@ impl State {
             }
             Heard::PutAway => {
                 self.put_away.1 += 1;
+                // It owed that, which the root's host is told with its next frame.
+                apps_changed();
                 self.wake();
             }
             Heard::ShutDown => {
