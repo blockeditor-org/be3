@@ -52,6 +52,7 @@ function doorsAndPeople(dt) {
   game.cars.forEach((m, i) => m.visible = i < cars);
   for (const t of trains) { const far = Math.abs(t.x - cx) > 70; for (const d of game.TR.doors) for (const g of [-1, 1]) if (far) put(t.x + d, 12, t.z + 1.56 * g, 0, 1.6, 2.2, .05, 0xf7f3ea, 0, 0); else for (const s of [-1, 1]) put(t.x + d + s * (.4 + (g === t.w ? t.open : 0) * .78), 12, t.z + 1.56 * g, 0, .8, 2.2, .05, 0xf7f3ea, 0, 0); }
   if (Math.abs(P.x - PLAT[GIANT.p].cx) < 90) for (const g of [1, -1]) { const o = screenOpen(g); for (const d of game.TR.doors) for (const s of [-1, 1]) put(stopX(GIANT.p) + d * g + s * (.43 + o * .8), 12, g * (SCREEN.z + SCREEN.w / 2), 0, .86, 2.25, .1, 0x3f5a57, 11, 0); }
+  beltSteps(put, game.time, cx, cz);
   doorMesh.count = n; sendPart(doorMesh.instanceMatrix, 0, n); sendPart(AC, 0, n); sendPart(AR, 0, n); { const me = started && !P.sit && !P.hull; if (me) myShadow(); sendFolk(me ? 1 : 0); }
   const m = new THREE.Matrix4(); for (let i = 0; i < 26; i++) { const dir = i % 4 < 2 ? 1 : -1, r = 106 + (i * 7 % 5) * 5, a = dir * (tm * (7 + i % 5) / r + i * 2.4), c = PLAT[PS[i % PS.length]].cx; m.makeRotationY(a + (dir > 0 ? 0 : Math.PI)); m.setPosition(c + Math.sin(a) * r, 14 + (i * 37 % 90) + Math.sin(tm + i) * .4, Math.cos(a) * r); drones.setMatrixAt(i, m); } drones.instanceMatrix.needsUpdate = true;
 }

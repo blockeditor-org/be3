@@ -26,7 +26,7 @@ const byFoot = (G2, y) => (x, z) => { const [u, v] = toL(G2.F, x, z); return G2.
 // ---------- stepping round each other
 const MOVE = [], STILL = [], CELL = new Map(); let nMove = 0;
 /** Somebody on their feet who can give way. `on` says what the floor under them is. */
-function mover(c, hold, x, y, z, yaw, v, room, on, reach2, look = null) { const m = MOVE[nMove] ??= {}; nMove++; m.c = c; m.hold = hold; m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.v = v; m.room = room; m.on = on; m.max = reach2; m.look = look; m.rem = 0; return m; }
+function mover(c, hold, x, y, z, yaw, v, room, on, reach2, look = null) { const m = MOVE[nMove] ??= {}; nMove++; m.c = c; m.hold = hold; m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.v = v; m.room = room; m.on = on; m.max = reach2; m.look = look; m.rem = m.belt = 0; return m; }
 const standsOn = (on, x, z, y) => { if (!on) return true; if (on.st) return on.free(x, z); if (on.D) { const k = on.at(x, z); return k >= 0 && on.D[k] > .3 && Math.abs(on.H[k] - y) < .3; } const [u, v] = toL(on.F, x, z); return on.cost(u, v) < 255; };
 const cellKey = (x, z) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
 function steer(dt, emit) {
@@ -47,6 +47,6 @@ function steer(dt, emit) {
     if (m.fresh) { if (!standsOn(m.on, m.x + w.ox, m.z + w.oz, m.y)) w.ox = w.oz = 0; w.ux = w.uz = 0; }
     else { const l = Math.hypot(ax, az), top = m.v > .1 ? .95 : .7; if (l > top) { ax *= top / l; az *= top / l; } const k = 1 - Math.exp(-d2 * 8); w.ux = lerp(w.ux, ax, k); w.uz = lerp(w.uz, az, k); let nx = w.ox + w.ux * d2, nz = w.oz + w.uz * d2; if (!standsOn(m.on, m.x + nx, m.z + nz, m.y)) { if (standsOn(m.on, m.x + nx, m.z + w.oz, m.y)) { nz = w.oz; w.uz = 0; } else if (standsOn(m.on, m.x + w.ox, m.z + nz, m.y)) { nx = w.ox; w.ux = 0; } else { const l0 = Math.hypot(w.ox, w.oz), k0 = l0 > .001 ? Math.max(0, 1 - d2 * (standsOn(m.on, m.x + w.ox, m.z + w.oz, m.y) ? .5 : 1.3) / l0) : 0; nx = w.ox * k0; nz = w.oz * k0; w.ux = w.uz = 0; } } w.ox = nx; w.oz = nz; }
     const sx = m.vx + w.ux, sz = m.vz + w.uz, sp = Math.hypot(sx, sz), to = m.v > .15 && sp > .2 ? Math.atan2(sx, sz) : m.look ?? m.yaw; if (m.fresh || quick) w.yaw = to; else { const e = Math.atan2(Math.sin(to - w.yaw), Math.cos(to - w.yaw)); w.yaw += clamp(e * (1 - Math.exp(-dt * 8)), -dt * 7, dt * 7); }
-    w.go = m.fresh ? sp : lerp(w.go || 0, sp, 1 - Math.exp(-dt * 9)); w.ph = (w.ph + Math.min(sp, 4) * dt * Math.PI / stepLen(m.c, w.go)) % 6283.1853; emit(m, m.x + w.ox, m.y, m.z + w.oz, w.yaw, w.ph, w.go > .16 ? Math.min(w.go, 4) : 0);
+    const on = m.belt ? Math.max(0, sp - m.belt) : sp; w.go = m.fresh ? on : lerp(w.go || 0, on, 1 - Math.exp(-dt * 9)); w.ph = (w.ph + Math.min(on, 4) * dt * Math.PI / stepLen(m.c, w.go)) % 6283.1853; emit(m, m.x + w.ox, m.y, m.z + w.oz, w.yaw, w.ph, w.go > .16 ? Math.min(w.go, 4) : 0);
   }
 }

@@ -42,6 +42,7 @@
     {"name": "doors-1", "file": "player/doors.js", "args": ["part=1"]},
     {"name": "doors-2", "file": "player/doors.js", "args": ["part=2"]},
     {"name": "bridges", "file": "player/bridges.js"},
+    {"name": "escalators", "file": "player/escalators.js"},
     {"name": "deck-stairs-0", "file": "player/deck-stairs.js", "args": ["part=0"]},
     {"name": "deck-stairs-1", "file": "player/deck-stairs.js", "args": ["part=1"]},
     {"name": "houses-0", "file": "player/houses.js", "args": ["part=0"]},
