@@ -173,6 +173,17 @@ pub(crate) fn run_background(
     answers
 }
 
+/// Android's splash screen, kept over the window, which is black until its first frame.
+#[cfg(target_os = "android")]
+enum Splash {
+    /// The root showed nothing yet.
+    Up,
+    /// The window's frame that first shows something of the root is being presented: the one after
+    /// it lets the splash go.
+    Going,
+    Gone,
+}
+
 /// How long a root run without a UI waits for an instance's step before its next frame.
 #[cfg(target_os = "android")]
 const FRAME: Duration = Duration::from_millis(16);
@@ -382,10 +393,10 @@ pub struct RootShell {
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
-    /// Whether the root's frames showed something yet, which lets Android's splash screen go
-    /// (`MainActivity.rootShown`).
+    /// Where Android's splash screen is, which goes once the root's first frame that shows
+    /// something is on the screen (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
-    splash_gone: bool,
+    splash: Splash,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -739,7 +750,7 @@ impl RootShell {
             dropped_read: Default::default(),
             push_set: Default::default(),
             #[cfg(target_os = "android")]
-            splash_gone: false,
+            splash: Splash::Up,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -1811,10 +1822,10 @@ impl RootShell {
         );
         // Android keeps its splash screen up until the root's first frame shows something.
         #[cfg(target_os = "android")]
-        if !self.splash_gone {
-            self.splash_gone = shows;
+        if let Splash::Up = self.splash {
             if shows {
-                crate::android_activity::root_shown();
+                self.splash = Splash::Going;
+                context.request_repaint();
             } else {
                 let (busy, behind) = self.busy_parts();
                 let why = [busy, behind].concat().join("; ");
@@ -2028,6 +2039,11 @@ impl beui::native::Program for RootShell {
         // What Android's push receiver asks of the root while it runs.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
+        #[cfg(target_os = "android")]
+        if let Splash::Going = self.splash {
+            self.splash = Splash::Gone;
+            crate::android_activity::root_shown();
+        }
         // What the page's push notifications ask of the root.
         #[cfg(target_arch = "wasm32")]
         push::serve(self);
