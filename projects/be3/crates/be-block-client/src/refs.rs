@@ -1281,6 +1281,16 @@ fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
 }
 
 impl State {
+    fn is_unsealed_here(&self, block: Uuid) -> bool {
+        let kept = self.open_edits.get(&block);
+        let origin = kept.map(|kept| kept.origin);
+        kept.is_some_and(|kept| !kept.edits.is_empty())
+            || self.journals.get(&block).is_some_and(|journal| {
+                let mut entries = journal.entries.values();
+                entries.any(|entry| entry.received.is_none() || Some(entry.origin) == origin)
+            })
+    }
+
     /// The commits of `block` that wait in the outbox, in order.
     fn waiting(&self, block: Uuid) -> Vec<CommitId> {
         self.outbox
@@ -3173,6 +3183,25 @@ impl Refs {
                 .journals
                 .get(&block)
                 .is_some_and(|journal| !journal.entries.is_empty())
+    }
+
+    /// The blocks holding edits this device made that no commit holds (`is_unsealed_here`).
+    pub(crate) fn unsealed_here(&self) -> Vec<Uuid> {
+        let state = self.state.lock().unwrap();
+        let blocks = state.open_edits.keys().chain(state.journals.keys());
+        let mut blocks: Vec<Uuid> = blocks
+            .filter(|block| state.is_unsealed_here(**block))
+            .copied()
+            .collect();
+        blocks.sort_unstable();
+        blocks.dedup();
+        blocks
+    }
+
+    /// Whether `block` holds edits this device made that no commit holds: kept and not in the
+    /// order yet, numbered here offline, or submitted under its origin and not sealed since.
+    pub(crate) fn is_unsealed_here(&self, block: Uuid) -> bool {
+        self.state.lock().unwrap().is_unsealed_here(block)
     }
 
     /// Every block's kept edits set aside.

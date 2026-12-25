@@ -963,6 +963,10 @@ pub struct Shared {
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
     pub(crate) not_yet: HashSet<Uuid>,
+    /// The closed blocks holding unsealed edits that are yet to be sealed (`Session::unsealed`,
+    /// `left_unsealed`): what a test waits for.
+    #[cfg(test)]
+    pub(crate) left_unsealed: usize,
     /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
     /// as the last pass left them: what a test waits for before it takes the connection away.
     #[cfg(test)]
@@ -1444,6 +1448,8 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             tasks,
             drained_at: Duration::ZERO,
             versions_due: None,
+            unsealed: Vec::new(),
+            left_unsealed: Vec::new(),
             version_failures: 0,
             rejoin: false,
             in_arrive: false,
@@ -1732,6 +1738,10 @@ struct Session<'a> {
     /// the line is up: backing off as reconnecting does (`reconnect_delay`), from
     /// `version_failures` refreshes in a row that failed.
     versions_due: Option<Duration>,
+    /// Blocks an earlier run left unsealed edits in, still to be opened (`open_unsealed`).
+    unsealed: Vec<BlockSummary>,
+    /// Those opened, until they are sealed (`close_sealed`).
+    left_unsealed: Vec<Uuid>,
     version_failures: u32,
     rejoin: bool,
     /// While `arrive` runs, which says the device arrived itself once it has asked for
@@ -1743,8 +1753,13 @@ impl Session<'_> {
     async fn run(&mut self, open: Option<Opened>) {
         let (peer, shared) = (self.peer, self.shared);
         self.uploads.connect(peer);
+        self.unsealed = peer.unsealed_here();
+        #[cfg(test)]
+        self.count_unsealed();
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.graph
+                .left_unsealed(self.unsealed.iter().map(|block| block.id));
             let my_files = be_block::my_files(peer.organization(), peer.account());
             let unfiled = be_block::unfiled(peer.organization(), peer.account());
             held.graph.want(
@@ -1795,6 +1810,8 @@ impl Session<'_> {
                 self.replicas.follows_at(),
                 self.retry_at(),
                 self.versions_due,
+                // Another block is opened at once, after what there is to do already.
+                (!self.unsealed.is_empty()).then(|| self.config.clock.now()),
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -2258,6 +2275,10 @@ impl Session<'_> {
                 self.replicas.stop_keeping(block);
                 set_marked(shared, block, peer.discarded(block));
             }
+            self.close_sealed();
+            self.open_unsealed().await;
+            #[cfg(test)]
+            self.count_unsealed();
             let typing = self.replicas.unsettled();
             // A held clock is moved to a module's timer only when nothing but that timer can
             // make progress: the line is up, nothing sent waits for an answer, and no module is
@@ -2300,6 +2321,52 @@ impl Session<'_> {
             }
             // The pass is over: the page reads what it did, and hears of it.
             crate::seen::publish_now();
+        }
+    }
+
+    #[cfg(test)]
+    fn count_unsealed(&self) {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .left_unsealed = self.unsealed.len() + self.left_unsealed.len();
+    }
+
+    /// Opens one of the blocks an earlier run left edits in that no commit holds, as one that was
+    /// killed does: until something opens them, no other device gets what was made, and a folder
+    /// lacks its new block. One a pass, so what a person does meanwhile goes first. Each is
+    /// sealed, by the device holding its session's lease, and closes (`close_sealed`); one that
+    /// does not open is left for the next start.
+    async fn open_unsealed(&mut self) {
+        let Some(BlockSummary {
+            id, content_type, ..
+        }) = self.unsealed.pop()
+        else {
+            return;
+        };
+        open_wanted(
+            self.peer,
+            self.shared,
+            &self.wanted,
+            self.replicas,
+            id,
+            content_type,
+            true,
+        )
+        .await;
+        if self.replicas.is_open(id) || self.replicas.is_opening(id) {
+            self.left_unsealed.push(id);
+        }
+    }
+
+    fn close_sealed(&mut self) {
+        for block in std::mem::take(&mut self.left_unsealed) {
+            if self.peer.is_unsealed_here(block) {
+                self.replicas.seal_owed(block);
+                self.left_unsealed.push(block);
+            } else if !self.wanted.wanted(block) {
+                self.replicas.close(block);
+            }
         }
     }
 
