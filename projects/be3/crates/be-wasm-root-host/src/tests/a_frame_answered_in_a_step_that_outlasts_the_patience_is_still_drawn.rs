@@ -26,7 +26,11 @@ fn a_frame_answered_in_a_step_that_outlasts_the_patience_is_still_drawn() {
         .expect("the frame begins");
     root.core.step().expect("the root answers it in this step");
     // As if that step had taken the whole patience, as a slow phone's first may.
-    let drawing = root.core.drawing.as_mut().expect("the frame is being drawn");
+    let drawing = root
+        .core
+        .drawing
+        .as_mut()
+        .expect("the frame is being drawn");
     drawing.give_up = Instant::now();
     let Progress::Drawn(drawn) = root.core.advance(None) else {
         panic!("the frame ended");
