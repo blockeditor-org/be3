@@ -279,11 +279,12 @@ impl Attaching {
 
 impl Leased {
     pub fn new(inner: Box<dyn Renderer>, lease: Arc<SurfaceLease>) -> (Self, Attaching) {
-        let attaching = Arc::new(std::sync::atomic::AtomicU64::new(lease.current()));
+        // Not `lease.current()`, which would wait for ever on the load that holds the lease now.
+        let attaching = Arc::default();
         let leased = Self {
             inner,
             lease,
-            attaching: attaching.clone(),
+            attaching: Arc::clone(&attaching),
             held: None,
         };
         (leased, Attaching(attaching))
