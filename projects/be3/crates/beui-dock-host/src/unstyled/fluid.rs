@@ -439,8 +439,8 @@ impl State {
     }
 
     /// The window and the point in its layout of `local`, a point in `node`, if no layer
-    /// but the dock's own windows and dialogs covers it there and it is over `node` or one of
-    /// those.
+    /// but the dock's own windows and dialogs covers it there and it is over `node`, one of
+    /// those or what the bars leave of one of the dock's displays.
     fn open_at(&self, node: NodeRef, local: Pos2) -> Option<(WindowId, Pos2)> {
         let node = node.try_get()?;
         let rect = measure(node).get_untracked()?.rect;
@@ -455,8 +455,14 @@ impl State {
                 .get_untracked()
                 .is_some_and(|measured| measured.rect.contains(pos))
         };
-        let open =
-            !stacked.is_empty() && (rect.contains(pos) || stacked.iter().any(|node| over(*node)));
+        let on_dock = pos - self.rect.get_untracked().min.to_vec2();
+        let on_display = || {
+            untrack(|| self.grounds())
+                .iter()
+                .any(|ground| ground.contains(on_dock))
+        };
+        let open = !stacked.is_empty()
+            && (rect.contains(pos) || on_display() || stacked.iter().any(|node| over(*node)));
         open.then_some((window, pos))
     }
 
@@ -893,10 +899,7 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
             let grows = within.map_or(Vec2::ZERO, |within| within.grows());
             let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
                 true => size,
-                false => Vec2::new(
-                    (size.x + grows.x).round(),
-                    (size.y + grows.y).round(),
-                ),
+                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
             });
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
