@@ -296,7 +296,7 @@ fn TransformSection(state: CanvasState) -> NodeId {
 
 #[component]
 fn TransformFields(state: CanvasState) -> NodeId {
-    let entity = create_memo(move || state.selected_entities().pop());
+    let entity = create_memo(move || state.selected_entities().last().cloned());
     let locked = create_memo(move || entity.get().is_none_or(|entity| entity.locked));
     let resize = create_memo(move || match entity.get() {
         Some(entity) => state.resize_mode(&entity),
@@ -467,7 +467,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
 
 #[component]
 fn EditorScale(state: CanvasState) -> NodeId {
-    let entity = create_memo(move || state.selected_entities().pop());
+    let entity = create_memo(move || state.selected_entities().last().cloned());
     let scale = create_memo(move || match entity.get() {
         Some(entity) if entity.shape == CanvasShape::Editor => entity.scale as f64 * 100.0,
         _ => 100.0,
@@ -651,8 +651,9 @@ fn AppearanceSection(state: CanvasState) -> NodeId {
 pub(crate) fn styled_entities(state: CanvasState) -> Vec<CanvasEntity> {
     state
         .selected_entities()
-        .into_iter()
-        .filter(colored)
+        .iter()
+        .filter(|entity| colored(entity))
+        .cloned()
         .collect()
 }
 
@@ -790,8 +791,9 @@ fn LineOptions(state: CanvasState) -> NodeId {
     let lines = create_memo(move || {
         state
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| entity.shape == CanvasShape::Path)
+            .cloned()
             .collect::<Vec<_>>()
     });
     let shown = create_memo(move || !lines.with(Vec::is_empty));
@@ -874,8 +876,9 @@ fn RectangleOptions(state: CanvasState) -> NodeId {
     let rectangles = create_memo(move || {
         state
             .selected_entities()
-            .into_iter()
-            .filter(closed)
+            .iter()
+            .filter(|entity| closed(entity))
+            .cloned()
             .collect::<Vec<_>>()
     });
     let shown = create_memo(move || !rectangles.with(Vec::is_empty));

@@ -56,7 +56,8 @@ impl CanvasState {
 
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
         self.entities
-            .embedding_untracked()
+            .embedding()
+            .get_untracked()
             .into_iter()
             .rev()
             .filter_map(|id| self.entities.get_untracked(id))

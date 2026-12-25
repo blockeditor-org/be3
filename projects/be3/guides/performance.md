@@ -175,7 +175,11 @@ What keeps a gesture's cost independent of the document's size:
   (`Model::reread`), and `freehand::LiveStroke` recomputes only the stroke's end, painting the
   settled part as kept pieces joined on seams (`PathPaint::with_seams`), which the renderer
   fills as one path so the seams do not show.
-- Opening still builds an item for every shape (projects/be3/decisions/canvas_builds_every_item_on_open.md).
+- Only the shapes near the view have signals and nodes (`Entities::shown`): those in the view and
+  half its size around it. A hundred at most are built in a frame, the view's own first, so that
+  zooming out over the whole canvas holds up no frame. Hit tests, bindings, the selection box and
+  the lasso read the rest from the content, through the grid
+  (`opening_and_selecting_build_nothing_for_what_is_out_of_view`).
 
 ## Comparing two builds
 
