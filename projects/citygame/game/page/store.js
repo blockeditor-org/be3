@@ -39,10 +39,10 @@ function openWorld(buf, mesh, geo) {
     const o = O[i]; if (t === 4) { o.set(read(VIEWS9[a], n, b)); continue; } if (t === 2) { const K = full(a), V = full(b); o.clear(); K.forEach((k, j) => o.set(k, V[j])); continue; } if (t === 3) { o.clear(); for (const v of full(a)) o.add(v); continue; }
     const V = full(b); if (t === 1) { o.length = n; } for (const k of less) delete o[k]; if (a < 0) for (let j = 0; j < n; j++) o[j] = V[j]; else full(a).forEach((k, j) => { o[k] = V[j]; });
   }
-  const V = full(values); setter.forEach((k, i) => WORLD.set[k](V[i])); mend();
+  const V = full(values); setter.forEach((k, i) => WORLD.set[k](V[i])); revive();
 }
 /** Functions cannot be written down: here they come back, with what is worked out only when it is needed. */
-function mend() {
+function revive() {
   for (const b of B) if (b.shape) { const { R, tw } = SHAPES[b.shape](rng(b.poly.from), b.hi); b.poly.R = R; b.poly.tw = tw; }
   for (const p of PS) NET[p].near = nearIn(NET[p].cell); if (HOME) HOME.U = units(HOME.b, HOME.f)[HOME.u]; for (const k in signs) drawSign(signs[k]);
 }
