@@ -1,14 +1,12 @@
+use be_lib_picture_size::picture_size;
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
-use image::ImageDecoder as _;
-use image::codecs::png::PngDecoder;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Cursor;
 use std::rc::Rc;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
@@ -3648,7 +3646,9 @@ impl CanvasState {
             created
                 .map(|(index, file)| {
                     let block = self.editor.create_child_of_file(file);
-                    (block, cascaded(index), file.picture)
+                    // A camera's raw starts as a picture does, and is a file.
+                    let image = ImageFile::claims(&file.name, &[]);
+                    (block, cascaded(index), file.picture.filter(|_| image))
                 })
                 .collect(),
         );
@@ -3693,9 +3693,9 @@ impl CanvasState {
         }
         if pasted.format == formats::PNG {
             let center = self.paste_center();
-            let size = PngDecoder::new(Cursor::new(&pasted.data)).map(|image| image.dimensions());
+            let size = picture_size(&pasted.data);
             let image = ImageFile::from_file("Pasted Image.png", pasted.data);
-            self.add_imported_image(&image, size.ok(), center);
+            self.add_imported_image(&image, size, center);
         }
     }
 

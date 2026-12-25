@@ -1050,6 +1050,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-picture-size",
  "be-lib-stable-hash",
  "be-lib-window-system",
  "be-sdk-beui",
@@ -2247,6 +2248,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-picture-size"
+version = "0.1.0"
+dependencies = [
+ "imagesize",
+]
+
+[[package]]
 name = "be-lib-prompt"
 version = "0.1.0"
 dependencies = [
@@ -2710,6 +2718,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-layers",
  "be-lib-motion",
+ "be-lib-picture-size",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-sdk-api",
@@ -2723,7 +2732,6 @@ dependencies = [
  "be-wasm-sandbox-api",
  "be-wasm-schema",
  "be-wasm-stack-api",
- "imagesize",
  "uuid",
 ]
 
@@ -2756,6 +2764,7 @@ dependencies = [
  "be-block-session",
  "be-block-store",
  "be-lib-parts",
+ "be-lib-picture-size",
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
@@ -2778,7 +2787,6 @@ dependencies = [
  "beui-devtools",
  "beui-host",
  "beui-paint-snapshot",
- "imagesize",
  "uuid",
 ]
 

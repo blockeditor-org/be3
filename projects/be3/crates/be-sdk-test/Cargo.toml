@@ -25,7 +25,7 @@ be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
-imagesize = { workspace = true, features = ["png"] }
+be-lib-picture-size = { path = "../be-lib-picture-size" }
 uuid = { workspace = true, features = ["default"] }
 be-sdk-window-stack = { path = "../be-sdk-window-stack" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
