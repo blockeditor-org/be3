@@ -1065,6 +1065,7 @@ dependencies = [
  "be-wasm-schema",
  "beui",
  "beui-paint-raster",
+ "beui-reactive",
  "beui-text-editor-core",
  "image",
  "uuid",

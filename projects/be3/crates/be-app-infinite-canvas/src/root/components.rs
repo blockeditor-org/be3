@@ -21,7 +21,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     let schemas = create_memo(move || {
         let mut seen = Vec::new();
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             for component in &entity.components {
                 if !seen.contains(&component.schema_id) {
                     seen.push(component.schema_id);
@@ -83,7 +83,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         create_memo(move || format!("Attached to {} of {}", attached.get(), selected.get()));
     let values = create_memo(move || {
         let mut shared: Option<RowValues> = None;
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             let Some(component) = entity
                 .components
                 .iter()
@@ -108,7 +108,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     });
     let labels = create_memo(move || {
         let mut labels = ValueLabels::new();
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             for component in &entity.components {
                 for value in component.values.values() {
                     if let DatabaseValue::Block(reference) = value
