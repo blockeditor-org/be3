@@ -60,7 +60,10 @@ fn centre(host: &mut HostTest) -> (f32, f32) {
 fn drags(host: &mut HostTest, from: (f32, f32), to: (f32, f32), steps: usize) {
     let at = |step: usize| {
         let share = step as f32 / steps as f32;
-        let (x, y) = (from.0 + (to.0 - from.0) * share, from.1 + (to.1 - from.1) * share);
+        let (x, y) = (
+            from.0 + (to.0 - from.0) * share,
+            from.1 + (to.1 - from.1) * share,
+        );
         format!("0={x},{y}")
     };
     host.run(&["touch", "down", &at(0)]);
