@@ -32,8 +32,7 @@ use crate::{Delivery, Embedding, app_surface, asks};
 /// the chord is the focus's.
 const TAKE_BACK: KeyChord = KeyChord::new(Key::Escape, Modifiers::LOGO);
 
-/// Puts down what is carried in the root's own surface that takes it (`Interceptor`), which asks
-/// for it only meanwhile. Even what hears every key loses it then: the drag is not its own.
+/// Puts down what is carried in the root's own surface (`Interceptor::carries`). Even what hears every key loses it then: the drag is not its own.
 const PUT_DOWN: KeyChord = KeyChord::new(Key::Escape, Modifiers::NONE);
 
 /// What has the keyboard, as a key is handed on.
@@ -86,6 +85,8 @@ pub struct Interceptor {
     pub surface: Surface,
     pub chords: Vec<KeyChord>,
     pub handles_back: bool,
+    /// Whether something is carried in it, which Escape and the system's back put down.
+    pub carries: bool,
 }
 
 /// Where the chords of each that takes some ahead of the focus go.
@@ -93,13 +94,6 @@ pub struct Interceptor {
 pub(crate) struct HandsTo {
     pub(crate) screen: Option<Handed>,
     pub(crate) by: Option<Handed>,
-}
-
-impl Interceptor {
-    /// Whether something is carried in it, which Escape and the system's back put down.
-    pub(crate) fn carries(&self) -> bool {
-        self.chords.contains(&PUT_DOWN)
-    }
 }
 
 impl HandsTo {
@@ -374,6 +368,7 @@ impl Intercepting {
                     let asks =
                         |chords: &[KeyChord]| chords.iter().any(|chord| chord.matches(press));
                     let by_asks = self.by.as_ref().is_some_and(|by| asks(&by.chords));
+                    let by_carries = by_asks && self.by.as_ref().is_some_and(|by| by.carries);
                     let (asked, asked_by) = match by_asks {
                         true => (true, to.by),
                         false => (asks(&self.chords), to.screen),
@@ -389,7 +384,7 @@ impl Intercepting {
                     let to = match (takes_back, focus.every_key) {
                         (true, _) => None,
                         (false, true) if own && delivery.modifiers.logo => None,
-                        (false, true) if by_asks && PUT_DOWN.matches(press) => asked_by,
+                        (false, true) if by_carries && PUT_DOWN.matches(press) => asked_by,
                         (false, true) => to_focus,
                         (false, false) if own => None,
                         (false, false) if asked => asked_by,
