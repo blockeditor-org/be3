@@ -194,8 +194,8 @@ impl Driven {
         Ok(())
     }
 
-    /// The process it runs as, while it runs as one of its own.
-    pub fn pid(&self) -> Option<u32> {
+    /// The program's process, or none for a session of a shared host.
+    pub fn process(&self) -> Option<u32> {
         match &self.child {
             Some(Running::Own(child)) => Some(child.id()),
             _ => None,

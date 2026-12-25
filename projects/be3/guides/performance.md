@@ -53,15 +53,30 @@ writes it, to import by hand) and does each gesture twice, so
 (`answered`, and after how many frames), when what was asked for was on screen (`shown`), when the
 host settled, and the longest step of any app (`longest-app-step`, in CPU time). `drive frames`
 gives the same for a gesture made by hand: ask it once before, as it starts counting anew.
+It also reports what the gesture cost until a second after it settled, so that a list still
+gliding and an edit being kept count: the frames the window drew (`frames`), the longest of them
+(`longest-frame`) and the CPU time of
+every thread of be-host (`cpu`), its answering drive included. With no display the window is drawn
+at 60 Hz at most (be-lib-window-dummy), so an answer that takes a second frame takes up to 17 ms more, as it does
+on a screen.
+
+`left_alone` (`measured.rs`) reports a minute in which nobody does anything: how often the host's
+threads woke (`alone.wakeups`, their voluntary context switches, by thread on stderr), the frames
+and the CPU time. Judge a change to timers, retries or animations by it.
+
+`app-notes-on-a-phone` (`host-bench phone [LATENCY]`) reports the same at a phone's size and by
+touch: starting, scrolling and opening notes, typing with the space the keyboard leaves, going
+back, searching, put away and brought back, and with the server gone (`Server::reachable`). A
+scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `twice` and
+`left_alone`, with its name in `main.rs` and an entry in the suite.
 
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
 only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
 pictures, notes and chess games among them): opening it first and again, panning and zooming near
-and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for ten
-seconds, closing. Besides what `app-gestures` reports it says be-host's CPU time for each (`cpu`), its
-window's `frames` and `longest-frame`, and what be-host and each app hold. `HOST_BENCH_THINGS=N`
-does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for each gesture, in both
-suites.
+and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for a
+minute, closing. Besides what `app-gestures` reports it says what be-host and each app hold.
+`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for
+each gesture, in every scenario.
 
 ### beui
 

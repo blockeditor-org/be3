@@ -61,6 +61,34 @@ pub fn large_and_small(items: usize, author: &Author) -> Vec<u8> {
     encode(&file.0)
 }
 
+/// The folder `notes` puts them in.
+pub const NOTES: &str = "Notes";
+
+/// A block file of a folder of `count` notes, as a person keeps them: named by their first line,
+/// a few paragraphs each and every tenth a long one.
+pub fn notes(count: usize) -> Vec<u8> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, NOTES, None);
+    for note in 0..count {
+        let paragraphs = match note % 10 {
+            0 => 60,
+            _ => 3 + note % 4,
+        };
+        let name = note_name(note);
+        let paragraph = "Bread, milk and two lemons; the plumber comes on Thursday, before noon. \
+            Ask whether the second key was ever found, and write to the landlord about it.\n\n";
+        let text = format!("{name}\n\n{}", paragraph.repeat(paragraphs));
+        let content = TextContent::new(&TextBlock::of(&text).root());
+        file.add(Some(folder), &name, Some(content));
+    }
+    file.fill_folders();
+    encode(&file.0)
+}
+
+pub fn note_name(note: usize) -> String {
+    format!("Note {note}")
+}
+
 #[derive(Default)]
 struct File(Vec<SavedBlock>);
 

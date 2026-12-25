@@ -57,6 +57,17 @@ impl Server {
         })
     }
 
+    /// Takes the server away from the devices, or gives it back where it was.
+    pub fn reachable(&mut self, reachable: bool) -> Result<(), String> {
+        let word = match reachable {
+            true => "up",
+            false => "down",
+        };
+        let server = self.child.as_mut().and_then(|child| child.stdin.as_mut());
+        writeln!(server.ok_or("the server has no input")?, "{word}")
+            .map_err(|error| format!("could not take the server {word}: {error}"))
+    }
+
     pub fn approve(&self, code: &str) -> Result<(), String> {
         let mut browser = Browser {
             address: self.address,
@@ -82,42 +93,53 @@ impl Drop for Server {
 
 pub fn serve(build_info: &Path, data: &Path) -> Result<(), String> {
     be_lib_build_id::install_from(build_info)?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| error.to_string())?;
-    let (account, cookie, listener) = runtime
-        .block_on(async {
-            let store = ServerStore::open(data)?;
-            let (profile, _) = store.register(EMAIL, "Ada").await?;
-            let cookie = store.browser_session(profile.account).await?;
-            Ok((profile.account, cookie))
-        })
-        .map_err(|error: be_server::ServerError| format!("could not make the account: {error}"))
-        .and_then(|(account, cookie)| {
-            runtime
-                .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-                .map(|listener| (account, cookie, listener))
-                .map_err(|error| error.to_string())
-        })?;
-    let address = listener.local_addr().map_err(|error| error.to_string())?;
-    let mut stdout = std::io::stdout();
-    writeln!(stdout, "{address} {account} {cookie}")
-        .and_then(|()| stdout.flush())
-        .map_err(|error| error.to_string())?;
-    let (shutdown, stopped) = tokio::sync::oneshot::channel();
+    let (say, mut said) = tokio::sync::mpsc::unbounded_channel();
     std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-        let _ = shutdown.send(());
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            let _ = say.send(line);
+        }
     });
-    runtime
-        .block_on(be_server::serve_with_config(
-            listener,
-            data.to_path_buf(),
-            be_server::ServerConfig::OPEN,
-            stopped,
-        ))
-        .map_err(|error| format!("the server stopped: {error}"))
+    let mut address = SocketAddr::from(([127, 0, 0, 1], 0));
+    let mut told = false;
+    loop {
+        // Its connections run in it, and go with it as the server is taken away.
+        let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
+        let mut down = None;
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind(address)
+                .await
+                .map_err(|error| format!("could not listen on {address}: {error}"))?;
+            address = listener.local_addr().map_err(|error| error.to_string())?;
+            if !std::mem::replace(&mut told, true) {
+                let (account, cookie) = make_account(data)
+                    .await
+                    .map_err(|error| format!("could not make the account: {error}"))?;
+                let mut stdout = std::io::stdout();
+                writeln!(stdout, "{address} {account} {cookie}")
+                    .and_then(|()| stdout.flush())
+                    .map_err(|error| error.to_string())?;
+            }
+            be_server::serve_with_config(
+                listener,
+                data.to_path_buf(),
+                be_server::ServerConfig::OPEN,
+                async { down = said.recv().await },
+            )
+            .await
+            .map_err(|error| format!("the server stopped: {error}"))
+        })?;
+        drop(runtime);
+        if down.is_none() || said.blocking_recv().is_none() {
+            return Ok(());
+        }
+    }
+}
+
+async fn make_account(data: &Path) -> Result<(uuid::Uuid, String), be_server::ServerError> {
+    let store = ServerStore::open(data)?;
+    let (profile, _) = store.register(EMAIL, "Ada").await?;
+    let cookie = store.browser_session(profile.account).await?;
+    Ok((profile.account, cookie))
 }
 
 struct Browser {

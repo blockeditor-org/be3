@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use be_lib_window_system::app::Frame;
+use be_lib_window_system::app::{Frame, Lifecycle};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::FileDrag;
@@ -137,6 +137,8 @@ The platform's side:
   focus / blur              the window gains or loses focus; blur cancels the pointers and lets go of held keys
   network                   the platform says the network changed, as when it comes back, so a
                             program waiting to reconnect tries at once
+  background / foreground   the platform puts the program out of sight, as a phone does with an app
+                            left for another, or brings it back
   clipboard [TEXT]          read the clipboard, or put TEXT on it
   upload FILE [TARGET]      answer the file dialog with FILE once one opens, clicking TARGET
                             first to open it
@@ -218,7 +220,7 @@ fn kind(command: &str) -> Option<Kind> {
     Some(match command {
         "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "pastes"
         | "hold" | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline"
-        | "network" | "lose-gpu" => Kind::Session,
+        | "network" | "background" | "foreground" | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
@@ -1661,10 +1663,12 @@ impl Session {
                 Some(_) => Ok(Started::Phase(Phase::Offline)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),
             },
-            "network" => {
-                frame
-                    .program
-                    .lifecycle(be_lib_window_system::app::Lifecycle::NetworkChanged);
+            "network" | "background" | "foreground" => {
+                frame.program.lifecycle(match command {
+                    "network" => Lifecycle::NetworkChanged,
+                    "background" => Lifecycle::Background,
+                    _ => Lifecycle::Foreground,
+                });
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hurry" => {
