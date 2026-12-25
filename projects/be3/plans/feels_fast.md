@@ -179,6 +179,27 @@ The root's own dock costs no pass of its own: it hosts what is declared, places 
 them in the settle that hears it (`Root::place_dock`), and the workspace draws them in the same pass's
 next round of app frames, which it cannot sooner, as it does not know their sizes.
 
+On a phone, a tap on a text in the files takes twelve rounds of the apps' frames, and a frame has eight
+(`FRAME_ROUNDS` in be-sdk-root), so the text shows in one frame, and its own dock (its tool bar) and the
+caret in the next. What each round waits for:
+
+1. The files hear the tap and ask for the block to be opened.
+2. The workspace, whose tab for it the root's dock now shows over the files, hears where its bodies go.
+3. It places the block in the tab's body, and the text's app opens the editor.
+4. The text lays out its first view.
+5. The workspace hears that the keyboard is in the tab's view.
+6. It passes it on to the text, which asks for the layout its dock had last.
+7. The workspace restores that for the text's dock (`child-request`).
+8. The workspace and the text hear where the root's dock put what that changed.
+9. The next frame, which asks every app: the workspace has heard of the dock the text declares.
+10. It joins that dock to its own.
+11. It hears where the root's dock put it, and places the text in its bodies.
+12. The keyboard goes on into the text's own tab.
+
+One round more among the first eight puts the text's first picture itself at the edge of its frame. The seventh goes once a dock's
+layout tree comes with what it kept (a_shared_layout_tree.md); the fifth and sixth go if the view placed
+in a tab the keyboard is in gets it at once.
+
 - Ask for together what is known at the click: the app (`editor-of` with what lists the block), the
   block's content, its session state, its settings, its view.
 - The New menu (92 / 126, a step of 67) and the settings (357 the first time) are openings too: find what
