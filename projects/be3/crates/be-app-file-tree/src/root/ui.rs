@@ -375,12 +375,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                                                     Display::LargeIcons => TileSize::Large,
                                                 };
                                                 view! {
-                                                    <IconGrid
-                                                        tools
-                                                        size
-                                                        focus
-                                                        shown={shown_keys}
-                                                    />
+                                                    <IconGrid tools size focus shown={shown_keys} />
                                                 }
                                             }</Dynamic>
                                         </Collection>

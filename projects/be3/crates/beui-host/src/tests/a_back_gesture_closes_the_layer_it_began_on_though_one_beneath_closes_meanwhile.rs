@@ -25,11 +25,7 @@ fn a_back_gesture_closes_the_layer_it_began_on_though_one_beneath_closes_meanwhi
             }
         };
         view! {
-            <List spacing=0.0>
-                {layer(0)}
-                {layer(1)}
-                {layer(2)}
-            </List>
+            <List spacing=0.0>{layer(0)}{layer(1)}{layer(2)}</List>
         }
     });
     let mut harness = Harness::new(document);

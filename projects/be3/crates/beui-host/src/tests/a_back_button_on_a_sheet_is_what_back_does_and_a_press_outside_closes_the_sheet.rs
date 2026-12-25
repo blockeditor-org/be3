@@ -29,7 +29,10 @@ fn a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_she
                                 <Text>"The menu"</Text>
                             }}
                         >
-                            <BackButton label="Back to the menu" on_click={move || deeper.set(false)} />
+                            <BackButton
+                                label="Back to the menu"
+                                on_click={move || deeper.set(false)}
+                            />
                         </Show>
                     </Frame>
                 </ModalSheet>

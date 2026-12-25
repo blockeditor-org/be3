@@ -801,10 +801,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                     @test_id={"sessions.keep"}
                     on_click={|| ask_core(CoreCommand::CloseSessions)}
                 />
-                <Button
-                    label="Back to organizations"
-                    on_click={back}
-                />
+                <Button label="Back to organizations" on_click={back} />
             </List>
         </Page>
     }

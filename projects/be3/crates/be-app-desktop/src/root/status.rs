@@ -154,7 +154,11 @@ fn QuickSettings(
                 <Case is={Page::Rotate}>
                     <List spacing=SPACING>
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <BackButton label="Back" @test_id={"desktop.quick.back"} on_click={back} />
+                            <BackButton
+                                label="Back"
+                                @test_id={"desktop.quick.back"}
+                                on_click={back}
+                            />
                             <Text style=TextStyle::HEADING>"Rotate the screen"</Text>
                         </List>
                         <ScreenRotation

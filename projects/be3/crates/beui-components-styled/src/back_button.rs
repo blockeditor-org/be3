@@ -15,12 +15,7 @@ pub fn BackButton(label: Prop<String>, on_click: Callback<()>) -> NodeId {
     steps_back(true, on_click);
     view! {
         <AtPlace place=Place::Bar>||
-            <Button
-                icon_only=true
-                glyph=ICON_ARROW_LEFT
-                label
-                on_click={on_click}
-            />
+            <Button icon_only=true glyph=ICON_ARROW_LEFT label on_click={on_click} />
         </AtPlace>
     }
 }
