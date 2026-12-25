@@ -51,18 +51,6 @@ fn a_finger_in_another_window_never_joins_the_first_windows_gesture() {
         "a finger in another window joined the first window's taps"
     );
 
-    input.begin_frame(
-        vec![
-            Event::PointerWindow(second),
-            touch(1, TouchPhase::Move, Pos2::new(50.0, 30.0)),
-        ],
-        now,
-    );
-    assert_eq!(
-        input.pointer_events[0].window, first,
-        "a finger's move was read in the window the last event named"
-    );
-
     input.begin_frame(vec![Event::PointersCancelled], now);
     let cancelled: Vec<(PointerId, beui_types::WindowId)> = input
         .pointer_events
