@@ -30,6 +30,7 @@ use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 pub mod environment;
 mod intake;
 mod layer;
+mod missed;
 pub mod renderer;
 mod tasks;
 
@@ -107,7 +108,9 @@ pub struct Runner {
     native: f32,
     /// How often the main window's display refreshes, once reported.
     refresh: Option<Duration>,
-    paced: Option<Instant>,
+    /// The time its last frame showed, which no later one shows a time before.
+    last: Option<Instant>,
+    missed: missed::Missed,
     last_physical: Option<Vec2>,
     platform_keyboard: Option<bool>,
     keyboard_attached: Option<bool>,
@@ -174,7 +177,8 @@ impl Runner {
             background: Color32::BLACK,
             native: 1.0,
             refresh: None,
-            paced: None,
+            last: None,
+            missed: missed::Missed::default(),
             last_physical: None,
             platform_keyboard: None,
             keyboard_attached: None,
@@ -488,6 +492,7 @@ impl Runner {
                 preferences,
             );
         }
+        let refreshed = self.windows[0].reports.take_refreshed();
         let pixels_per_point = self.native;
         let visible = rendering.physical();
         let paced = match (visible, self.last_physical) {
@@ -517,20 +522,20 @@ impl Runner {
         self.context.set_pixels_per_point(pixels_per_point);
         let scale = self.context.pixels_per_point();
         rendering.set_vsync(paced.is_none());
+        let began = refreshed.unwrap_or(started);
         self.context.pacing().set_next_present(paced.or_else(|| {
             self.context
                 .pacing()
                 .refresh_interval()
-                .map(|interval| started + interval)
+                .map(|interval| began + interval)
         }));
-        let mut now = match paced {
+        let mut now = match paced.or(refreshed) {
             Some(at) if !self.context.clock().stopped() => {
-                let at = self.paced.map_or(at, |last| at.max(last));
-                self.paced = Some(at);
-                at
+                self.last.map_or(at, |last| at.max(last))
             }
             _ => self.context.clock().frame_time(),
         };
+        self.last = (!self.context.clock().stopped()).then_some(now);
         for layer in &mut self.layers {
             now = layer.now(now);
         }
@@ -797,6 +802,16 @@ impl Runner {
         }
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
             beside.capture(&mut self.layers, false);
+        }
+        match self.context.pacing().refresh_interval() {
+            Some(refresh) if seen && !self.context.clock().stopped() => {
+                let moves = frame.holds_wakes(false, refresh);
+                let line = self.missed.frame(began, started.elapsed(), refresh, moves);
+                if let Some(line) = line {
+                    eprintln!("{line}");
+                }
+            }
+            _ => self.missed.hidden(),
         }
         let closing = output.close_requested || self.closing;
         self.shown = layered;

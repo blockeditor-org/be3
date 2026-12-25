@@ -57,7 +57,7 @@ use be_sdk_app_host::{
     anchored,
     calls::{AppCall, Heard},
     holds::Held,
-    pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing},
+    pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing, just_after},
     run::{Run, Telling},
     sent::Sent,
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
@@ -1589,9 +1589,9 @@ impl Embedded {
             &state.run.pacing,
             state.now,
         );
-        // A window springing back is stepped a frame later, as an animation asks for frames.
+        // A window springing back is stepped in each frame, as an animation is.
         if state.spring.moving() {
-            let springing = state.now.saturating_add(SPRING_FRAME);
+            let springing = just_after(state.now);
             wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
         }
         match state.read_owed().is_empty() {
@@ -3908,9 +3908,6 @@ fn ends(input: &Input) -> bool {
             | Input::Focus(false)
     )
 }
-
-/// How long after a frame a window springing back is stepped again: a frame at 60 Hz.
-const SPRING_FRAME: Duration = Duration::from_micros(16_667);
 
 /// The pixels per point a screen is painted at.
 fn raster(placement: &ScreenPlacement) -> f32 {

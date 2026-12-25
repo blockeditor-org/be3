@@ -633,7 +633,8 @@ impl Runner {
         };
         let presenting = frame.pending && self.app.present();
         match frame.next(presenting) {
-            Some(Duration::ZERO) => schedule(),
+            // A timer counts in milliseconds.
+            Some(wait) if wait.as_millis() == 0 => schedule(),
             Some(wait) => schedule_after(wait),
             None => {}
         }
