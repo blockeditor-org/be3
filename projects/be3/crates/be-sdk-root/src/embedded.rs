@@ -3015,13 +3015,11 @@ impl State {
                 let unfloated = self.floating.len() != floated;
                 // A view the layout no longer has (an anchored view that closed) places nothing.
                 let placed = std::mem::take(&mut self.placed);
-                let (placed, gone): (Vec<_>, Vec<_>) =
-                    placed.into_iter().partition(|placements| {
-                        let mut screens = layout.screens.iter();
-                        screens.any(|at| {
-                            (at.instance, at.view) == (placements.instance, placements.view)
-                        })
-                    });
+                let (placed, gone): (Vec<_>, Vec<_>) = placed.into_iter().partition(|placements| {
+                    let mut screens = layout.screens.iter();
+                    screens
+                        .any(|at| (at.instance, at.view) == (placements.instance, placements.view))
+                });
                 self.placed = placed;
                 self.placing |= !gone.is_empty();
                 self.run
