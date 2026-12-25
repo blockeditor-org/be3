@@ -379,8 +379,7 @@ where
 /// the node the list reports for its key. It opens the gap before
 /// itself (or after itself, the last row shown) and glides when a move through the parting
 /// moves it. `api` holds it where a drag draws it; `from` glides it in from a window point;
-/// `raised` paints it above its siblings. `on_glide` hears whether it is drawn off its place, by
-/// either of those or as others pass it.
+/// `raised` paints it above its siblings.
 #[component]
 pub fn PartingEntry<K>(
     parting: Parting<K>,
@@ -388,7 +387,6 @@ pub fn PartingEntry<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<GlideApi>,
     #[prop(default = None)] from: Prop<Option<Pos2>>,
     #[prop(default = false)] raised: Prop<bool>,
-    on_glide: Callback<bool>,
     children: NodeId,
 ) -> NodeId
 where
@@ -486,9 +484,8 @@ where
             ..Sides::ZERO
         },
     });
-    let passed = ComponentRef::new();
     let inner = view! {
-        <Glide api={passed} on={arm} within={Some(api)}>{children}</Glide>
+        <Glide on={arm} within={Some(api)}>{children}</Glide>
     };
     let row = view! {
         <Frame
@@ -512,11 +509,6 @@ where
             </Glide>
         </Frame>
     };
-    let glides = create_memo(move || [api, passed].iter().any(|api| api.get().gliding()));
-    create_effect(move || {
-        let glides = glides.get();
-        untrack(|| on_glide.call(glides));
-    });
     state.with(|state| state.glides.borrow_mut().insert(row, (inner, api.get())));
     // A row the list reports with other nodes than this one is wired wrong: the parting could
     // not find it to measure or glide it.
