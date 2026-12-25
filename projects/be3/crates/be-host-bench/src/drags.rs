@@ -5,9 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use be_block_keys::RecoveryPhrase;
-
-use crate::documents::{Author, FOLDER, large_and_small};
+use crate::documents::{FOLDER, large_and_small};
 use crate::{Host, LONG, SHAPE, SIZE, Settings, server};
 
 /// What the large folder holds: these drags show none of it.
@@ -101,15 +99,7 @@ fn middle((x, y, width, height): (f32, f32, f32, f32)) -> Point {
 
 pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
     let mut host = Host::start(settings)?;
-    host.add_account(server, &server.url)?;
-    let phrase = host.save_phrase()?.join(" ");
-    let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
-    let author = Author {
-        account: server.account,
-        secret: phrase.secret(),
-    };
-    host.click("Button \"Personal\"")?;
-    host.wait("Pane \"Files\"")?;
+    let author = host.signs_in(server)?;
     let file = settings.out.join("documents.block");
     std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
     host.click("#file-tree.new")?;
