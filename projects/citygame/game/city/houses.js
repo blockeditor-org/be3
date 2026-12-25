@@ -60,6 +60,7 @@ function buildHouse(h, inside) {
     const cx = (sx1 + X - t) / 2; blob(cx, H - .35, 0, .13, 0xffe2b8, 6); cyl(cx, H - .25, 0, .01, .01, .25, 0x333333, 0, 4); G = inside; const hung = (h.blank || []).includes(1) ? [0, 1, 2].map(i => { const z = -Z + 1.2 + i * (d - 2.4) / 2 + (RN() - .5) * .4, s = .3 + RN() * .25, c = pick(CLOTH); return () => { box(X - t - .04, 1.5, z - s, X - t, 1.5 + s * 1.5, z + s, trim, 0); box(X - t - .05, 1.56, z - s + .06, X - t - .035, 1.44 + s * 1.5, z + s - .06, c, 0); }; }) : []; SP = [sp]; SOFTQ = []; RBS = []; newRoomBox(sx1 + .3, 0, -Z + t, X - t, H, Z - t); if (wet) washroom(h, wet, H); roomFor(h, f, sx1 + .85, X - t, wet?.e < 0 ? wet.z + .05 : -Z + t, wet?.e > 0 ? wet.z - .05 : Z - t); setDown(sp); for (const fn of hung) if (!tryOn(fn).some(b => sp.hit(b, .02))) fn(); /* pictures, where no cupboard stands */ RBS = null; SP = both; G = outG;
   });
   at(0, n * fh, 0, 0, () => { SOFTQ = []; RBS = []; houseRoof(h, X, Z, sx, sx1, z0, Ls); setDown(sp); RBS = null; }); SP = sp0;
+  h.rooms.forEach((id, f) => roomWindows(FR, h.y + f * fh, h.y + (f + 1) * fh, [id]));
   const Q = S; S = sink; for (let i = 0; i < Q.p.length; i += 3) { const [x, z] = toW(FR, Q.p[i], Q.p[i + 2]); S.p.push(x, Q.p[i + 1], z); } S.u.push(...Q.u); S.e.push(...Q.e); S.k.push(...Q.k); FR = F_WORLD; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; CH = null; SPOTS = null;
 }
 function houseRoof(h, X, Z, sx, sx1, z0, Ls) {

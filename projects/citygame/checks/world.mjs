@@ -16,7 +16,7 @@ const label = [basename(script, ".js"), ...args].join(" ");
 
 // In the order index.html loads them.
 const LAYERS = {
-    city: ["city/build", "city/space", "city/rooms", "city/fit", "city/dwell", "city/work", "city/layout", "city/crag", "city/giant", "city/upper", "city/skyway", "tables/flow", "city/uses", "city/ways", "city/fingerposts", "city/rise", "city/houses", "city/homes", "city/city", "city/plans", "city/public", "city/place", "city/sites", "city/market", "city/bath", "city/vaults", "city/undercroft", "city/wicker", "city/backs", "city/library", "city/square", "city/slip", "city/cages", "city/belts", "city/under", "city/under-build", "city/raise"],
+    city: ["city/build", "city/windows", "city/space", "city/rooms", "city/fit", "city/dwell", "city/work", "city/layout", "city/crag", "city/giant", "city/upper", "city/skyway", "tables/flow", "city/uses", "city/ways", "city/fingerposts", "city/rise", "city/houses", "city/homes", "city/city", "city/plans", "city/public", "city/place", "city/sites", "city/market", "city/bath", "city/vaults", "city/undercroft", "city/wicker", "city/backs", "city/library", "city/square", "city/slip", "city/cages", "city/belts", "city/under", "city/under-build", "city/raise"],
     days: ["days/people", "days/rails", "days/ties", "days/under-days", "tables/busy", "days/lifts", "days/economy", "days/home", "days/power", "days/materials", "days/mills", "days/visits", "days/works", "days/stores"],
     life: ["life/looks", "life/gestures", "life/belongings", "life/walk", "life/together", "life/things", "life/hands", "life/chores", "life/machines", "life/stores", "life/works", "life/access"],
     player: ["player/player", "player/bodies", "player/live", "player/spacewalk", "player/carry", "player/fixtures"],
