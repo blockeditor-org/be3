@@ -312,14 +312,19 @@ fn BarProbe() -> beui::NodeId {
     BAR_ASKING.with(|held| held.set(Some(asking)));
     view! {
         <beui::styled::Frame width={width} height={height}>
-            <beui::styled::Dialog
-                open={asking}
-                title="Power off?"
-                actions={Vec::new()}
-                on_dismiss={move || asking.set(false)}
-            >
-                <beui::styled::Frame />
-            </beui::styled::Dialog>
+            <beui::styled::Layers>
+                <Show value={move || !empty.get()}>
+                    <beui::dock::styled::DockBarGrip />
+                </Show>
+                <beui::styled::Dialog
+                    open={asking}
+                    title="Power off?"
+                    actions={Vec::new()}
+                    on_dismiss={move || asking.set(false)}
+                >
+                    <beui::styled::Frame />
+                </beui::styled::Dialog>
+            </beui::styled::Layers>
         </beui::styled::Frame>
     }
 }
