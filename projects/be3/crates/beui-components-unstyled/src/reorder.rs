@@ -42,7 +42,7 @@ pub struct ReorderEntryHandle {
     pub lifted: Memo<bool>,
     pub raised: Memo<bool>,
     pub draggable: Memo<bool>,
-    /// Whether the row is drawn off its place: held under a carry, or gliding home.
+    /// Whether the row is drawn off its place: held under a carry, or gliding there.
     pub gliding: Memo<bool>,
 }
 
@@ -744,11 +744,17 @@ where
             <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
         </Interactive>
     };
-    let entry = view! {
-        <PartingEntry @node_ref={&row} parting item={key} api from={from} raised={raised}>
+    view! {
+        <PartingEntry
+            @node_ref={&row}
+            parting
+            item={key}
+            api
+            from={from}
+            raised={raised}
+            on_glide={move |gliding| glides.set(gliding)}
+        >
             {shown}
         </PartingEntry>
-    };
-    create_effect(move || glides.set(api.get().gliding()));
-    entry
+    }
 }
