@@ -8,8 +8,8 @@ use crate::children::Unwrapped;
 use crate::reactive::{Build, component};
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui_reactive::{
-    ReadSignal, Scope, ScopeContext, Set, Signal, create_effect, create_memo, create_signal,
-    current_scope, on_cleanup, provide_context, untrack, use_context,
+    Scope, ScopeContext, Set, Signal, create_effect, create_memo, create_signal, current_scope,
+    on_cleanup, provide_context, untrack, use_context,
 };
 
 use std::hash::{BuildHasher, Hash, Hasher};
@@ -261,6 +261,8 @@ where
             .map(|(_, entry)| entry)
             .collect();
         for entry in entries {
+            // A `Kept` outside this `KeepAlive` (`kept_within`) lets go of what it shows.
+            entry.borrower.set(None);
             entry.scope.dispose();
         }
     });
@@ -314,13 +316,13 @@ pub fn kept_within<C: Clone + 'static>(
             entry.around,
         )
     });
-    let (node, borrower) = match found {
+    let node = match found {
         Some((node, scope, borrower, held_around)) => {
             borrower.set(Some(me));
             held_around.set(around);
             scope.read_context_from(here.as_ref());
             scope.resume();
-            (node, borrower)
+            node
         }
         None => {
             let scope = Rc::new(
@@ -355,7 +357,7 @@ pub fn kept_within<C: Clone + 'static>(
                     around: held_around,
                 },
             );
-            (node, borrower)
+            node
         }
     };
     // Hidden with the subtree around it (a `Kept` of another `KeepAlive`), and shown with it.
@@ -379,7 +381,9 @@ pub fn kept_within<C: Clone + 'static>(
             }
         });
     }
-    let released = cache.clone();
+    let lender = cache.clone();
+    let lent = slot.clone();
+    let released = cache;
     on_cleanup(move || {
         let entries = released.entries.borrow();
         let Some(entry) = entries.get(&slot) else {
@@ -407,9 +411,10 @@ pub fn kept_within<C: Clone + 'static>(
             }
         }
     });
-    let shown: ReadSignal<Option<u64>> = borrower.read_only();
     lend(Prop::dynamic(move || {
-        (shown.get() == Some(me)).then(|| node.clone())
+        // Its entry goes before this does when the `KeepAlive` does (`kept_within`).
+        let borrower = lender.entries.borrow().get(&lent)?.borrower;
+        (borrower.get() == Some(me)).then(|| node.clone())
     }))
 }
 
