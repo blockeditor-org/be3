@@ -4211,7 +4211,8 @@ impl<H: Host> Replicas<H> {
         };
         if open.closing && !open.joining {
             self.with_replica(replica, |handle, connection| {
-                handle.resource_drop(connection)
+                handle.resource_drop(connection);
+                handle.close(connection);
             });
         }
     }
