@@ -653,6 +653,8 @@ impl Board {
             _ => (point, false),
         };
         let placed = |node: NodeId| self.placed_in(node, Some(point.window));
+        // The lists may have moved since the last place under the same point.
+        self.under.take();
         let (id, left, entered, frame) = {
             let mut placing = self.placing.borrow_mut();
             let Some(placing) = placing
