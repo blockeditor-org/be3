@@ -630,7 +630,7 @@ impl Platform {
                 );
             }
             #[cfg(not(target_arch = "wasm32"))]
-            HostCommand::Exit => std::process::exit(1),
+            HostCommand::Exit => crate::leave(1),
             #[cfg(target_arch = "wasm32")]
             HostCommand::Exit => context.windows().close(),
             HostCommand::Close => {
