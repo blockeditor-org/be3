@@ -347,7 +347,10 @@ hidden or removed node loses the focus and hears `on_focus_change(false)`.
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
 control built on one makes a press anywhere inside it leave the focus, and a
 text field's caret, where they are, unless the press is on something typed into
-inside it, which takes the focus as ever. Every styled `Toolbar`,
+inside it, which takes the focus as ever. An app's view reports those places
+(`FrameReport::keeps_focus`), so that a press on a bar in a view of its own also
+leaves the keyboard, and a phone's keyboard, with the app's view that has it.
+Every styled `Toolbar`,
 and so a dock's `DockBarSurface`, is made so; a test reaches a bar's button with
 the keyboard, not a press. `Document::input().watch_focused()` signals
 the focus and `holds_focus(node_ref)` is a memo of whether it is inside a node;

@@ -51,9 +51,9 @@ pub trait HitTest {
         false
     }
 
-    /// Whether a press on `target` at `at` gives it the keyboard (popups and the on-screen
-    /// keyboard never take it).
-    fn takes_focus(&self, target: Self::Target, at: Pos2) -> bool;
+    /// Whether a press on `target` at `at` gives it the keyboard, which `focused` has now (popups
+    /// and the on-screen keyboard never take it, and a tool bar leaves it with what it is of).
+    fn takes_focus(&self, target: Self::Target, at: Pos2, focused: Option<Self::Target>) -> bool;
 
     /// Whether a press at `at` pans the camera there rather than pressing anything: it goes to
     /// no surface, even one the pointer holds. beui answers it for a middle press over a gesture
@@ -1294,7 +1294,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         at: Pos2,
         out: &mut Vec<Routed<T>>,
     ) {
-        if test.takes_focus(target, at) {
+        if test.takes_focus(target, at, self.focused) {
             self.move_focus(Some(target), out);
         }
     }

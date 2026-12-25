@@ -843,6 +843,12 @@ this way, so a drag with the modifier held moves or resizes the window rather
 than reaching the program inside it. The claims of an editor nested in another
 yield to the claims of the editor around it.
 
+It also names where a press leaves the keyboard: a press gives the view it lands
+on the keyboard, except inside those rectangles while another view of the same
+app has it. A tool bar in a view of its own names itself so, and pressing its
+buttons neither takes the caret from the text they act on nor closes a phone's
+keyboard.
+
 An instance whose chrome is only reserved keeps the bands exactly where they
 were and paints nothing in them, so selecting or leaving a child moves neither
 its content nor the view it holds. The instance that draws the chrome also
