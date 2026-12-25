@@ -83,6 +83,8 @@ pub enum SubregionContent {
     Picker {
         filter: BlockFilter,
         parent: BlockParent,
+        /// How high the sheet it takes the place of stands; 0 for none.
+        stands: u32,
     },
     DockTab(be_sdk_api::DockTabPath),
     Rename(Uuid),
@@ -119,9 +121,14 @@ impl SubregionContent {
             Self::ArtifactSettings { block } => ChildContent::ArtifactSettings {
                 block_id: block.into_bytes(),
             },
-            Self::Picker { filter, parent } => ChildContent::Picker {
+            Self::Picker {
+                filter,
+                parent,
+                stands,
+            } => ChildContent::Picker {
                 filter: filter.clone(),
                 parent: parent.encode(),
+                stands: *stands,
             },
             Self::DockTab(tab) => ChildContent::DockTab(tab.clone()),
             Self::Rename(block) => ChildContent::Rename(block.into_bytes()),

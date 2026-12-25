@@ -79,13 +79,17 @@ pub fn dialog_editor(
     sheet: bool,
 ) -> Result<(Arc<AppManifest>, Uuid, Dialog), String> {
     match content {
-        ChildContent::Picker { filter, parent } => {
+        ChildContent::Picker {
+            filter,
+            parent,
+            stands,
+        } => {
             let (app, editor) =
                 accepting(manifests, ShellRequest::Pick).ok_or("no app picks blocks")?;
             let picker = OpenPicker {
                 filter,
                 parent,
-                sheet,
+                sheet: sheet.then_some(stands),
             };
             Ok((app, editor, Dialog::Picker(picker)))
         }

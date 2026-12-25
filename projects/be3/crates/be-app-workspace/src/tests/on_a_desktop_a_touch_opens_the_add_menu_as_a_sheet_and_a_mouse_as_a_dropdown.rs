@@ -24,7 +24,7 @@ fn on_a_desktop_a_touch_opens_the_add_menu_as_a_sheet_and_a_mouse_as_a_dropdown(
         "escaping the menu cancels the pick"
     );
 
-    let mut fixture = picking_with(&workspace, filter(), BlockLocation::Root, true);
+    let mut fixture = picking_with(&workspace, filter(), BlockLocation::Root, Some(0));
     fixture.test.settle();
     assert!(
         fixture.test.shown("sheet.handle") && fixture.test.shown("picker.more"),

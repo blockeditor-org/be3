@@ -99,6 +99,7 @@ mod on_a_phone_more_blocks_takes_over_the_menu_sheet_in_place;
 mod on_a_phone_tapping_a_files_name_runs_its_rename;
 mod on_a_phone_the_menu_and_its_location_page_rise_as_a_sheet;
 mod on_a_phone_the_more_sheet_keeps_its_cancel_below_the_list;
+mod on_a_phone_the_pickers_menu_goes_on_from_the_sheet_it_was_asked_in;
 mod on_a_wide_phone_the_more_sheet_fills_the_screen_width;
 mod renaming_a_tabs_block_wakes_only_that_tabs_title;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
@@ -550,14 +551,14 @@ fn picking(
     filter: be_sdk_beui::BlockFilter,
     parent: be_sdk_beui::BlockLocation,
 ) -> Fixture<PickerRoot> {
-    picking_with(beside, filter, parent, false)
+    picking_with(beside, filter, parent, None)
 }
 
 fn picking_with(
     beside: &Fixture,
     filter: be_sdk_beui::BlockFilter,
     parent: be_sdk_beui::BlockLocation,
-    touch: bool,
+    sheet: Option<u32>,
 ) -> Fixture<PickerRoot> {
     let host = EditorHost::default();
     host.set_editable(true);
@@ -567,7 +568,7 @@ fn picking_with(
     let request = be_sdk_beui::PickerRequest {
         filter,
         parent: BlockParent::decode(parent),
-        sheet: touch,
+        sheet,
     };
     let test =
         BeuiTest::picker_beside(&beside.test, host.clone(), request).with_size(beside.test.size());

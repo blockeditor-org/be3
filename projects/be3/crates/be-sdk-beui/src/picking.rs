@@ -139,9 +139,23 @@ pub(crate) fn Pickers(editor: Editor) -> NodeId {
 fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     let sheet = picking.0.touch || crate::phone_layout().get_untracked();
     let serial = picking.serial();
+    // The sheet the pick was asked in stands until the picker's shows in its place.
+    let standing = StoredCell::new(match sheet {
+        true => beui::styled::stand_sheet(),
+        false => None,
+    });
+    let stood = Callback::new(move |()| {
+        if let Some(standing) = standing.take() {
+            standing.vanish.call(());
+        }
+    });
+    on_cleanup(move || stood.call(()));
     let content = SubregionContent::Picker {
         filter: picking.0.filter.clone(),
         parent: picking.0.parent,
+        stands: standing
+            .get()
+            .map_or(0, |standing| standing.height.round() as u32),
     };
     let remembered = editor.picker_size();
     let size = create_signal(remembered.unwrap_or(UNSIZED));
@@ -153,6 +167,9 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     });
     let shown = create_memo(move || size.get());
     let on_state = Callback::new(move |state: ChildState| {
+        if state.available {
+            stood.call(());
+        }
         let wanted = state
             .said
             .intrinsic

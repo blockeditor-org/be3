@@ -156,7 +156,9 @@ pub struct OpenRequest {
 pub struct PickerRequest {
     pub filter: BlockFilter,
     pub parent: BlockParent,
-    pub sheet: bool,
+    /// It draws itself as a sheet, which goes on from this height: that of the sheet it takes the
+    /// place of, or 0.
+    pub sheet: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -294,7 +294,7 @@ impl ServingHost for InstanceHost {
             _ => be_sdk_api::OpenPicker {
                 filter: Default::default(),
                 parent: be_sdk_api::BlockLocation::Root,
-                sheet: false,
+                sheet: None,
             },
         }
     }

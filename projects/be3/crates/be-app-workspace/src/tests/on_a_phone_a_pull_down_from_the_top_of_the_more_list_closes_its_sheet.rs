@@ -20,7 +20,7 @@ fn on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet() {
             ..note.clone()
         }));
     fixture.test.catalog(types);
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, true);
+    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
     fixture.test.click("picker.more");
     fixture.test.settle();
     let list = pos2(200.0, 300.0);

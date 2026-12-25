@@ -550,6 +550,9 @@ pub mod types {
         Picker {
             filter: BlockFilter,
             parent: BlockLocation,
+            /// How high the sheet it takes the place of stands, in whole
+            /// points, which its own goes on from; 0 for none.
+            stands: u32,
         },
         /// A form renaming a block: the host runs it in the editor whose
         /// manifest accepts `rename` (opened with `opening-kind.rename`), which an
@@ -1090,8 +1093,9 @@ pub mod types {
         pub filter: BlockFilter,
         pub parent: BlockLocation,
         /// Placed in a view attached to an edge: the picker draws itself as
-        /// a sheet, laid out for touch.
-        pub sheet: bool,
+        /// a sheet, laid out for touch, which goes on from the height of the
+        /// sheet it takes the place of (`child-content.picker.stands`).
+        pub sheet: Option<u32>,
     }
 
     /// A form renaming a block another editor placed as a child

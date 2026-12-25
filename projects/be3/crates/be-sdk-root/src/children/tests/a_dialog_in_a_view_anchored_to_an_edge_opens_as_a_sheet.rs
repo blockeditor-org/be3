@@ -35,6 +35,7 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
         placement.content = ChildContent::Picker {
             filter: be_sdk_api::BlockFilter::default(),
             parent: be_sdk_api::BlockLocation::Root,
+            stands: 0,
         };
         Child::placed(
             EditorInstanceId(1),
