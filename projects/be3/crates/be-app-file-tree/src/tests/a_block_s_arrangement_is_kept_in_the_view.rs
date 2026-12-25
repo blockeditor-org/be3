@@ -13,7 +13,7 @@ fn a_block_s_arrangement_is_kept_in_the_view() {
     fixture.click_item("Large icons");
     let tile = fixture.row(inside[0]);
     assert_ne!(tile, tree_row);
-    let saved = fixture.test.content::<EditorViewContent>(None);
+    let saved = fixture.test.kept_view(None);
 
     let mut reopened = viewed(saved);
     zoomed_into_a_folder(&mut reopened);

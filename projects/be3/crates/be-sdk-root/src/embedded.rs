@@ -429,6 +429,9 @@ struct State {
     suspects: Vec<EditorInstanceId>,
     /// The frames waiting for the app to say hello or present.
     waiting: Vec<Waker>,
+    /// How often it was asked to send what its editors hold back (`Embedded::put_away`), and how
+    /// often it answered.
+    put_away: (u64, u64),
     /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
     /// frame was asked for.
     retold: bool,
@@ -637,6 +640,7 @@ impl Embedded {
             suspects: Vec::new(),
             pasting: 0,
             waiting: Vec::new(),
+            put_away: (0, 0),
             retold: false,
             stop: Rc::clone(&stop),
         }));
@@ -1054,18 +1058,31 @@ impl Embedded {
     /// it has yet to land.
     pub(crate) fn takes_in(&self) -> bool {
         let state = self.state.borrow();
-        state.takes_in() || (state.failure.is_none() && !state.idle && state.pasting > 0)
+        state.takes_in()
+            || state.puts_away()
+            || (state.failure.is_none() && !state.idle && state.pasting > 0)
     }
 
-    /// Has it send now what its editors hold back to send later of where they stand.
-    pub(crate) fn put_away(&self) {
+    /// Has it send now what its editors hold back to send later of where they stand, and answers
+    /// once it sent it: at once where it runs no editor yet or no more.
+    pub(crate) fn put_away(&self) -> impl Future<Output = ()> + use<> {
         let mut state = self.state.borrow_mut();
-        if state.failure.is_some() || state.idle {
-            return;
+        if state.failure.is_none() && !state.idle && state.run.session.running() {
+            let send = state.run.queue([AppCall::PutAway]);
+            state.wire.send(send);
+            state.flush();
+            state.put_away.0 += 1;
         }
-        let send = state.run.send_for_frame(vec![AppCall::PutAway]);
-        state.wire.send(send);
-        state.flush();
+        let asked = state.put_away.0;
+        let state = Rc::clone(&self.state);
+        std::future::poll_fn(move |context| {
+            let mut state = state.borrow_mut();
+            if state.put_away.1 >= asked || !state.puts_away() {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
     }
 
     /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed and a
@@ -2889,6 +2906,15 @@ impl State {
         self.failure.is_none() && !self.idle && !self.run.took_in(self.run.last_sent())
     }
 
+    /// Whether it has yet to answer that it sent what its editors held back
+    /// (`Embedded::put_away`).
+    fn puts_away(&self) -> bool {
+        self.put_away.1 < self.put_away.0
+            && self.failure.is_none()
+            && !self.idle
+            && self.run.session.running()
+    }
+
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
         if self.failure.is_some() || self.held() {
@@ -3211,6 +3237,10 @@ impl State {
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
+                self.wake();
+            }
+            Heard::PutAway => {
+                self.put_away.1 += 1;
                 self.wake();
             }
             Heard::ShutDown => {

@@ -88,10 +88,15 @@ impl Runtime {
         }
         let mut draw = false;
         let mut paintings = Vec::new();
+        let mut put_away = Vec::new();
         for delivery in batch {
             self.session.receive(&delivery)?;
             match delivery {
                 Delivery::Paintings(painted) => paintings.push(painted),
+                Delivery::PutAway(sent) => {
+                    self.screens.release();
+                    put_away.push(sent);
+                }
                 Delivery::Shutdown => {
                     // What the deliveries before it made goes out before the answer.
                     self.screens.release();
@@ -166,6 +171,9 @@ impl Runtime {
         if (self.screens.outbound() || marked) && !self.asked && self.surfaces.is_some() {
             self.asked = true;
             be_sdk_api::host::guest::frame_needed().detach();
+        }
+        for sent in put_away {
+            sent.send(());
         }
         Ok(false)
     }

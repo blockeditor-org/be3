@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_stack_hears_again_that_the_app_went_away_once_its_apps_edits_arrived_unless_it_is_back;
 mod an_instance_reached_hears_the_device_and_a_hurried_stretch_only_while_under_way;
 mod an_instance_that_stops_soon_after_it_started_is_not_spawned_again;
 mod the_instance_s_service_calls_wait_bounded_and_answer_only_while_held;

@@ -7,14 +7,14 @@ fn a_profile_keeps_its_tabs_as_view_blocks_and_reopens_them() {
     show(&mut fixture, opened, None);
     show(&mut fixture, second, None);
 
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("the layout is saved in the profile");
     let [first_view, second_view] = layout.references()[..] else {
         panic!("the layout references one view per tab");
     };
-    let files_state = profile(&fixture)
+    let files_state = profile(&mut fixture)
         .stored(FilesView::ID)
         .cloned()
         .expect("the files view is saved in the profile");

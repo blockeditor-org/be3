@@ -10,7 +10,7 @@ fn a_shown_block_is_remembered_in_the_recents() {
     show(&mut fixture, opened, None);
     show(&mut fixture, second, Some(opened));
 
-    let recents: Vec<Uuid> = profile(&fixture)
+    let recents: Vec<Uuid> = profile(&mut fixture)
         .view_state::<Recents>()
         .and_then(Result::ok)
         .expect("the profile keeps recents")

@@ -9,7 +9,7 @@ fn an_unlocked_tab_moved_into_the_sidebar_is_still_there_when_the_workspace_reop
     fixture.drag_text("Minutes", BELOW_SIDEBAR);
     assert_eq!(placed_in_sidebar(&fixture, places.minutes), Some(true));
 
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("the layout is saved in the profile");

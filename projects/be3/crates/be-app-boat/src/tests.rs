@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
+use be_sdk_beui::be_block_content::EditorView;
 use be_sdk_beui::be_block_content::Root;
-use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_sdk_beui::network::ResponseHead;
 use be_sdk_beui::{
     BlockAgent, EditorHost, Failure, OwnedEditor, TerminalHostBe, TerminalHostDownload,
@@ -229,9 +229,9 @@ impl Boat {
         self.test.label(test_id)
     }
 
-    fn kept(&self) -> Option<Listed> {
+    fn kept(&mut self) -> Option<Listed> {
         self.test
-            .content::<EditorViewContent>(Some(self.view))
+            .kept_view(Some(self.view))
             .root()
             .view_state::<Listed>()
             .and_then(Result::ok)

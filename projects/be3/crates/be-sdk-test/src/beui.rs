@@ -21,7 +21,7 @@ use be_sdk_app_host::{
     wire::Wire,
 };
 use be_sdk_beui::FromEditor;
-use be_sdk_beui::be_block_content::{LiveEdit, Merge};
+use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::{
     AppEditor, Artifacts, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorHost,
@@ -749,6 +749,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         content: C,
     ) {
         self.store.hold_parts(block, content);
+    }
+
+    /// The view block `block` as kept, once the editor sent what it held back to send later (where
+    /// it is scrolled to, say), as a host has it do before it closes or goes to the background.
+    pub fn kept_view(&mut self, block: Option<Uuid>) -> EditorViewContent {
+        self.deliver(Inbound::pushed(|app| app.put_away()));
+        self.run();
+        self.content(block)
     }
 
     pub fn content<C: LiveEdit + Merge + Clone + Default>(&self, block: Option<Uuid>) -> C {

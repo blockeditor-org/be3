@@ -38,7 +38,7 @@ pub struct Wire {
     shown: HashSet<EditorInstanceId>,
     /// The editors it closed whose close the app has yet to answer (`Heard::Closed`).
     closing: HashMap<OpId, EditorInstanceId>,
-    draws: BTreeMap<OpId, Awaited>,
+    answers: BTreeMap<OpId, Awaited>,
     painting: HashMap<OpId, Ticket<Vec<u8>>>,
     preferences: Watch<Preferences>,
     utc_offset: Watch<i32>,
@@ -56,6 +56,7 @@ pub struct Wire {
 
 enum Awaited {
     Draw,
+    PutAway,
     Shutdown,
 }
 
@@ -67,7 +68,7 @@ impl Default for Wire {
             editors: HashMap::default(),
             shown: HashSet::default(),
             closing: HashMap::default(),
-            draws: BTreeMap::new(),
+            answers: BTreeMap::new(),
             painting: HashMap::default(),
             preferences: Watch::default(),
             utc_offset: Watch::default(),
@@ -89,7 +90,7 @@ impl Wire {
 
     pub fn shutdown(&mut self) {
         let done = app::shutdown(&mut self.connection);
-        self.draws.insert(done.op(), Awaited::Shutdown);
+        self.answers.insert(done.op(), Awaited::Shutdown);
     }
 
     /// Opens an editor in the app as `instance`, which reads what it opens as from what serves
@@ -143,7 +144,7 @@ impl Wire {
                 wall_micros,
             } => {
                 let drawn = app::draw(connection, now_micros, wall_micros);
-                self.draws.insert(drawn.op(), Awaited::Draw);
+                self.answers.insert(drawn.op(), Awaited::Draw);
             }
             AppCall::BlockTypes(catalog) => self.block_types.change(connection, |_| catalog),
             AppCall::DebugTemplates(templates) => {
@@ -159,7 +160,8 @@ impl Wire {
                 app::surface_event(connection, instance, event);
             }
             AppCall::PutAway => {
-                app::put_away(connection);
+                let put_away = app::put_away(connection);
+                self.answers.insert(put_away.op(), Awaited::PutAway);
             }
             AppCall::Paintings => {
                 let painted = paintings::paintings(connection);
@@ -230,12 +232,13 @@ impl Wire {
             ));
             return Ok(());
         }
-        match (self.draws.remove(&op), outcome) {
+        match (self.answers.remove(&op), outcome) {
             (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
                 let commit = be_sdk_api::ops::decode::<be_sdk_api::PresentCommit>(&bytes)
                     .ok_or("the app answered a draw with a present that did not decode")?;
                 heard.push(Heard::Presented(commit));
             }
+            (Some(Awaited::PutAway), Outcome::Ok(_)) => heard.push(Heard::PutAway),
             (Some(Awaited::Shutdown), Outcome::Ok(_)) => heard.push(Heard::ShutDown),
             (Some(_), Outcome::Err(error)) => heard.push(Heard::Unanswered(format!(
                 "the app did not answer: {error:?}"

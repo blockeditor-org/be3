@@ -243,11 +243,11 @@ impl Fixture {
         fixture
     }
 
-    fn saved(&self) -> EditorViewContent {
-        self.test.content::<EditorViewContent>(None)
+    fn saved(&mut self) -> EditorViewContent {
+        self.test.kept_view(None)
     }
 
-    fn kept(&self) -> Vec<SavedProgram> {
+    fn kept(&mut self) -> Vec<SavedProgram> {
         saved_programs(&self.saved().root())
     }
 
@@ -272,7 +272,7 @@ impl Fixture {
         self.block_chips().pop().expect("a block window has a chip")
     }
 
-    fn tab_of(&self, window: u64) -> u64 {
+    fn tab_of(&mut self, window: u64) -> u64 {
         self.kept()
             .iter()
             .rev()
@@ -696,7 +696,7 @@ impl Fixture {
             .collect()
     }
 
-    fn calendar(&self) -> Option<Uuid> {
+    fn calendar(&mut self) -> Option<Uuid> {
         assert_eq!(
             self.placed_blocks(),
             Vec::new(),
@@ -704,7 +704,7 @@ impl Fixture {
         );
         self.test.test_ids().rect("desktop.calendar")?;
         self.test
-            .content::<EditorViewContent>(None)
+            .kept_view(None)
             .root()
             .view_state::<KeptCalendar>()
             .and_then(Result::ok)
@@ -1033,7 +1033,7 @@ fn dialog_tab(window: u64) -> u64 {
     be_sdk_shell::dialog_tab(HostWindowId(window)).value()
 }
 
-fn kept_keys(fixture: &Fixture) -> Vec<u64> {
+fn kept_keys(fixture: &mut Fixture) -> Vec<u64> {
     fixture.kept().iter().map(|kept| kept.tab).collect()
 }
 

@@ -11,7 +11,7 @@ fn windows_that_close_as_the_session_ends_are_kept() {
     fixture.allow_power(ending(SessionEnd::LogOut));
     fixture.show_windows(&[notes(2)]);
     assert_eq!(
-        kept_keys(&fixture),
+        kept_keys(&mut fixture),
         tabs,
         "a program closing because the session ends is saved as it closes"
     );
@@ -22,7 +22,7 @@ fn windows_that_close_as_the_session_ends_are_kept() {
     fixture.show_windows(&[]);
 
     assert_eq!(
-        kept_keys(&fixture),
+        kept_keys(&mut fixture),
         tabs,
         "the programs closing because the session ends are still there to bring back"
     );
