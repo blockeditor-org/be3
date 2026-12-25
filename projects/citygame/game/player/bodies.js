@@ -1,7 +1,7 @@
 // The bodies of the people. One mesh holds every part anybody can have; each corner knows its bone, whose part it is and
 // which of the look's colours it takes, and the shader folds away what somebody does not wear (game/life/looks.js). So a whole
 // crowd is three draws: near with faces, middling, and far.
-const CROWD = [{ n: 140, d: 13 }, { n: 700, d: 28 }, { n: 1800, d: 1e9 }], POSE_KEYS = ['iP', 'iL', 'iR', 'iM', 'iB', 'iH', 'iA'];
+const CROWD = [{ n: 140, d: 13 }, { n: 700, d: 28 }, { n: 600, d: 41 }, { n: 1800, d: 1e9 }], POSE_KEYS = ['iP', 'iL', 'iR', 'iM', 'iB', 'iH', 'iA'];
 const BONE = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, head: 5, skirt: 6 };
 /** Head: height above its middle, half width, half depth, how far forward. */
 const SKULL = [[-.128, .022, .026, .05], [-.118, .046, .05, .036], [-.095, .066, .071, .022], [-.06, .082, .089, .01], [-.02, .092, .1, .002], [.02, .0965, .105, -.002], [.06, .095, .105, -.005], [.095, .083, .094, -.008], [.12, .06, .07, -.01], [.135, .03, .036, -.01]], HEADY = 1.6;
@@ -10,6 +10,7 @@ function skullAt(y) { let i = 1; while (i < SKULL.length - 1 && SKULL[i][0] < y)
 const faceZ = (x, y) => { const [rx, rz, cz] = skullAt(y); return cz + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)); };
 /** fine: 2 near, 1 middling, 0 far. */
 function bodyGeo(fine) {
+  const tiny = fine < 0; if (tiny) fine = 0; // so far off that nobody is taller than thirty points of the picture
   const pos = [], nrm = [], col = [], tag = [], idx = []; let bone = 0, bit = 0, slot = 0, code = 0, own2 = 0xffffff, mat = 0;
   const v = (x, y, z, nx, ny, nz, shade = 1) => { const l = Math.hypot(nx, ny, nz) || 1; pos.push(x, y, z); nrm.push(nx / l * 127, ny / l * 127, nz / l * 127, 0); slot === SLOT.own ? col.push(own2 >> 16, own2 >> 8 & 255, own2 & 255, mat) : col.push(255 * shade, 0, 0, mat); tag.push(bone, bit, slot, code); return pos.length / 3 - 1; };
   const as = (b, s, k = '', c = 0) => { bone = b; slot = s; bit = k ? bitOf(k) : 0; code = c; mat = 0; }, own = (b, c, k = '', m = 0) => { as(b, SLOT.own, k); own2 = c; mat = m; };
@@ -24,11 +25,11 @@ function bodyGeo(fine) {
   const egg = (x, y, z, rx, ry, rz, n = 8) => { const m = Math.max(3, n >> 1); sheet(n, m, (u, t) => { const a = u * 6.28319, b = (t - .5) * Math.PI; return [x + Math.cos(a) * Math.cos(b) * rx, y + Math.sin(b) * ry, z + Math.sin(a) * Math.cos(b) * rz]; }, true); };
   /** Something flat laid on the face or the chest: a patch of so many columns and rows on the surface z(x, y). */
   const patch = (n, m, at2, z, lift) => sheet(n, m, (u, t) => { const [x, y] = at2(u, t); return [x, y, z(x, y) + lift]; }, false, null, true);
-  const N = [6, 8, 12][fine], L = [4, 5, 8][fine], some = (R, a, b) => fine === 2 ? R : R.filter((_, i) => (fine ? a : b).includes(i));
+  const N = tiny ? 5 : [6, 8, 12][fine], L = tiny ? 3 : [4, 5, 8][fine], some = (R, a, b) => fine === 2 ? R : R.filter((_, i) => (fine ? a : b).includes(i)), less = R => tiny && R.length > 2 ? [R[0], R[R.length >> 1], R[R.length - 1]] : R;
   // trunk: hips in the colour of the trousers, everything above in the colour of the shirt
   const TRUNK = [[.93, .15, .108], [1.0, .143, .104], [1.08, .141, .102], [1.18, .153, .109, .002], [1.27, .172, .114, .002], [1.34, .186, .1, -.004], [1.38, .166, .084, -.008], [1.415, .108, .066, -.008], [1.445, .062, .058, -.004]], trunk = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const a = TRUNK[i - 1], b = TRUNK[i], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1); return [y, lerp(a[1], b[1], t) + k, lerp(a[2], b[2], t) + k, lerp(a[3] || 0, b[3] || 0, t)]; };
   const chestZ = k => (x, y) => { const [, rx, rz, cz] = trunk(y, k); return cz + rz * Math.sqrt(Math.max(.05, 1 - (x / rx) ** 2)); };
-  as(BONE.body, SLOT.bottom); loft([[.87, .12, .085], [.9, .144, .1], [.93, .149, .107], [.96, .147, .106]], N); as(BONE.body, SLOT.top); loft(some(TRUNK, [0, 2, 4, 5, 6, 8], [0, 2, 5, 8]), N, { shade: t => .86 + .14 * Math.min(1, t * 2.2) });
+  as(BONE.body, SLOT.bottom); loft(less([[.87, .12, .085], [.9, .144, .1], [.93, .149, .107], [.96, .147, .106]]), N); as(BONE.body, SLOT.top); loft(some(TRUNK, [0, 2, 4, 5, 6, 8], [0, 2, 5, 8]), N, { shade: t => .86 + .14 * Math.min(1, t * 2.2) });
   // legs and shoes
   for (const [b, s] of [[BONE.legR, -1], [BONE.legL, 1]]) {
     const X = s * .08; as(b, SLOT.bottom); loft(some([[.5, .058, .063], [.56, .061, .067], [.68, .071, .08], [.8, .083, .097], [.87, .081, .103], [.905, .072, .1], [.93, .05, .08]], [0, 3, 6], [0, 4]).map(q => [...q, 0, X]), L); as(b, SLOT.shin); loft(some([[.07, .042, .046, -.004], [.2, .046, .05, -.004], [.34, .054, .06, -.006], [.44, .055, .06], [.51, .058, .063]], [0, 2, 4], [0, 4]).map(q => [q[0], q[1], q[2], q[3] || 0, X]), L);
@@ -41,7 +42,7 @@ function bodyGeo(fine) {
     as(b, SLOT.skin); loft(some([[.752, .009, .02, .008, X], [.775, .017, .034, .006, X], [.82, .02, .037, .004, X], [.85, .02, .029, 0, X], [.885, .022, .025, 0, X]], [0, 1, 4], [1, 4]), L); if (fine === 2) loft([[.79, .008, .01, .042, X - s * .006], [.825, .011, .012, .038, X - s * .006], [.85, .01, .013, .022, X - s * .003]], 5);
   }
   // neck, head, face
-  as(BONE.head, SLOT.skin); if (fine) loft([[1.4, .062, .06, -.006], [1.45, .053, .055, -.004], [1.51, .052, .056, .002]], L, { cap: false, shade: t => .7 + .1 * t }); loft((fine === 2 ? SKULL : fine ? SKULL.filter((_, i) => i !== 1 && i !== 5) : SKULL.filter((_, i) => [1, 3, 5, 7, 9].includes(i))).map(q => [HEADY + q[0], q[1], q[2], q[3]]), N, { shade: t => .9 + .1 * Math.min(1, t * 3) });
+  as(BONE.head, SLOT.skin); if (fine) loft([[1.4, .062, .06, -.006], [1.45, .053, .055, -.004], [1.51, .052, .056, .002]], L, { cap: false, shade: t => .7 + .1 * t }); loft((fine === 2 ? SKULL : fine ? SKULL.filter((_, i) => i !== 1 && i !== 5) : SKULL.filter((_, i) => (tiny ? [1, 4, 7, 9] : [1, 3, 5, 7, 9]).includes(i))).map(q => [HEADY + q[0], q[1], q[2], q[3]]), N, { shade: t => .9 + .1 * Math.min(1, t * 3) });
   if (fine) for (const s of [-1, 1]) if (fine === 2) egg(s * .097, HEADY + .004, -.008, .013, .028, .019, 6);
   if (fine === 2) {
     loft([[HEADY - .036, .017, .016, faceZ(0, -.036) - .002], [HEADY - .028, .016, .022, faceZ(0, -.028)], [HEADY + .012, .008, .01, faceZ(0, .012) - .003], [HEADY + .03, .006, .003, faceZ(0, .03)]], 6);
@@ -58,7 +59,7 @@ function bodyGeo(fine) {
   /** The upper eyelid: a small fold that covers the top of the eye. */
   function lid(s) { patch(5, 1, (u, t) => { const x = lerp(-.0205, .0205, u), k = Math.sqrt(Math.max(0, 1 - (x / .021) ** 2)); return [s * .037 + x, HEADY + .012 + lerp(.0055, .0135, t) * k]; }, (x, y) => faceZ(x, y - HEADY), .0042); }
   /** Hair lies on the head: `thick` metres of it from the crown down to a hairline, which both depend on the direction. */
-  function shellOn(thick, line, o = {}) { const m = [2, 3, 6][fine], n = [6, 7, 14][fine], a0 = (o.a0 ?? 0) * Math.PI / 180, a1 = (o.a1 ?? 360) * Math.PI / 180; sheet(n, m, (u, t) => { const a = lerp(a0, a1, u), top = o.top ?? .135, h = lerp(line(a), top, 1 - (1 - t) ** 1.35), [rx, rz, cz] = skullAt(h), e = t === 0 ? .001 : thick(a, t), k = t === 1 && !o.open ? 0 : 1; return [Math.cos(a) * (rx + e) * k, HEADY + h + (t > .8 ? e * .8 : e * .25) + (t === 1 && !o.open ? .004 : 0), cz + Math.sin(a) * (rz + e) * k]; }, o.a0 === undefined, (u, t) => .82 + .18 * t); }
+  function shellOn(thick, line, o = {}) { const m = tiny ? 1 : [2, 3, 6][fine], n = tiny ? 5 : [6, 7, 14][fine], a0 = (o.a0 ?? 0) * Math.PI / 180, a1 = (o.a1 ?? 360) * Math.PI / 180; sheet(n, m, (u, t) => { const a = lerp(a0, a1, u), top = o.top ?? .135, h = lerp(line(a), top, 1 - (1 - t) ** 1.35), [rx, rz, cz] = skullAt(h), e = t === 0 ? .001 : thick(a, t), k = t === 1 && !o.open ? 0 : 1; return [Math.cos(a) * (rx + e) * k, HEADY + h + (t > .8 ? e * .8 : e * .25) + (t === 1 && !o.open ? .004 : 0), cz + Math.sin(a) * (rz + e) * k]; }, o.a0 === undefined, (u, t) => .82 + .18 * t); }
   function hairParts() {
     const front = a => Math.max(0, Math.sin(a)), back = a => Math.max(0, -Math.sin(a)), side = a => Math.abs(Math.cos(a)), line = (f, s, b) => a => front(a) > .02 ? lerp(s, f, front(a) ** .7) : lerp(s, b, back(a) ** .8);
     as(BONE.head, SLOT.hair, 'cap'); shellOn((a, t) => .016 + .006 * back(a), line(.074, -.018, -.088)); as(BONE.head, SLOT.hair, 'crop'); shellOn(() => .006, line(.08, .0, -.07)); as(BONE.head, SLOT.hair, 'bob'); bob();
@@ -73,7 +74,7 @@ function bodyGeo(fine) {
     jaw(-.13, a => lerp(-.076, -.01, Math.abs(Math.cos(a)) ** 1.5), .016, 'beard', 0, 180); jaw(-.13, () => -.082, .013, 'goatee', 52, 128); jaw(-.057, () => -.042, .007, 'tache', 60, 120); jaw(-.057, () => -.042, .006, 'beard', 62, 118);
   }
   function bob() { const n = [5, 6, 10][fine]; sheet(n, 3, (u, t) => { const a = lerp(158, 382, u) * Math.PI / 180, h = [-.125, -.09, 0, .07][Math.round(t * 3)], [rx, rz, cz] = skullAt(Math.max(h, -.03)), e = [.012, .032, .03, .012][Math.round(t * 3)]; return [Math.cos(a) * (rx + e), HEADY + h, cz + Math.sin(a) * (rz + e)]; }, false, (u, t) => .78 + .22 * t); }
-  function long() { const n = [5, 6, 10][fine]; sheet(n, 4, (u, t) => { const a = lerp(165, 375, u) * Math.PI / 180, j = Math.round(t * 4), h = [-.33, -.25, -.12, 0, .07][j], rx = [.085, .105, .112, .118, .1][j], rz = [.04, .055, .085, .125, .11][j], cz = [-.085, -.075, -.045, -.004, -.006][j]; return [Math.cos(a) * rx, HEADY + h, cz + Math.sin(a) * rz]; }, false, (u, t) => .78 + .22 * t); }
+  function long() { const n = tiny ? 4 : [5, 6, 10][fine]; sheet(n, tiny ? 2 : 4, (u, t) => { const a = lerp(165, 375, u) * Math.PI / 180, j = Math.round(t * 4), h = [-.33, -.25, -.12, 0, .07][j], rx = [.085, .105, .112, .118, .1][j], rz = [.04, .055, .085, .125, .11][j], cz = [-.085, -.075, -.045, -.004, -.006][j]; return [Math.cos(a) * rx, HEADY + h, cz + Math.sin(a) * rz]; }, false, (u, t) => .78 + .22 * t); }
   function cloth() { as(BONE.head, SLOT.accent, 'cloth'); loft([[1.385, .135, .098, -.004], [1.42, .115, .092, 0], [1.46, .08, .084, .004], [1.5, .088, .092, 0]], [6, 8, 12][fine], { cap: false, shade: t => .75 + .2 * t }); if (fine) { sheet(fine * 4, 2, (u, t) => { const a = lerp(25, -205, u) * Math.PI / 180, h = lerp(-.12, .07, t), [rx, rz, cz] = skullAt(h), e = .018; return [Math.cos(a) * (rx + e), HEADY + h, cz + Math.sin(a) * (rz + e) * (Math.sin(a) > 0 ? .9 : 1)]; }, false, null, true); as(BONE.head, SLOT.accent, 'cloth'); loft([[HEADY - .16, .06, .07, .012], [HEADY - .118, .062, .07, .028]], 10, { cap: false }); } }
   function hats() {
     const dome = (y0, y1, rx, rz, cz, n = N) => loft([[HEADY + y0, rx, rz, cz], [HEADY + lerp(y0, y1, .5), rx * .98, rz * .98, cz], [HEADY + lerp(y0, y1, .82), rx * .78, rz * .78, cz], [HEADY + y1, rx * .35, rz * .35, cz]], n);
@@ -83,7 +84,7 @@ function bodyGeo(fine) {
     if (fine === 2) { own(BONE.head, 0x22252a, 'glasses'); for (const s of [-1, 1]) { sheet(10, 1, (u, t) => { const a = u * 6.28319, r = lerp(.0275, .0235, t), x = s * .038 + Math.cos(a) * r, y = .01 + Math.sin(a) * r * .82; return [x, HEADY + y, faceZ(s * .038, .01) + .012 - Math.abs(x) * .06]; }, true, null, true); sheet(1, 2, (u, t) => { const z = lerp(.09, -.02, t); return [s * lerp(.066, .1005, Math.min(1, t * 2)), HEADY + .013 + (u - .5) * .006, z]; }, false, null, s < 0); } patch(1, 1, (u, t) => [(u - .5) * .026, HEADY + .014 + (t - .5) * .005], () => faceZ(0, .014), .014); }
   }
   function clothes() {
-    const ring = (k, b, s, R, o = {}) => { as(b, s, k); loft(R, o.n || N, { cap: false, ...o }); }, T2 = (ys, k) => ys.map(y => trunk(y, k));
+    const ring = (k, b, s, R, o = {}) => { as(b, s, k); loft(less(R), o.n || N, { cap: false, ...o }); }, T2 = (ys, k) => ys.map(y => trunk(y, k));
     // from the waist down: what hangs follows the legs
     ring('skirt', BONE.skirt, SLOT.bottom, [[.5, .2, .175], [.62, .19, .165], [.78, .172, .142], [.9, .16, .12], [.985, .149, .11]]); ring('gown', BONE.skirt, SLOT.bottom, [[.13, .225, .2], [.35, .205, .182], [.55, .19, .165], [.75, .173, .142], [.9, .16, .12], [.985, .149, .11]]); ring('tails', BONE.skirt, SLOT.over, [[.46, .232, .212], [.65, .216, .19], [.82, .196, .162], [.97, .17, .127]], { a0: 102, a1: 438 });
     ring('jacket', BONE.body, SLOT.over, [[.88, .186, .15], [.95, .172, .128], ...T2([1.02, 1.1, 1.2, 1.28, 1.34, 1.38, 1.42], .02)], { a0: 104, a1: 436, shade: t => .84 + .16 * Math.min(1, t * 2) }); if (!fine) return; const Z = chestZ;
@@ -107,10 +108,10 @@ function bodyGeo(fine) {
   function sling() { sheet(1, 7 * fine, (u, t) => { const a = t * 6.28319, k = (1 - Math.cos(a)) / 2, y = lerp(.95, 1.4, k), x = lerp(.185, -.09, k), z = Math.sin(a) * (y > 1.37 ? .07 : trunk(y, .014)[2]) * (1 + .1 * Math.abs(Math.sin(a))), w = (u - .5) * .022; return [x + w * .6, y + w * .8, z]; }, false, null, true); }
   const g = new THREE.BufferGeometry(), A = THREE.BufferAttribute; g.setAttribute('position', new A(new Float32Array(pos), 3)); g.setAttribute('anrm', new A(new Int8Array(nrm), 4, true)); g.setAttribute('acol', new A(new Uint8Array(col), 4, true)); g.setAttribute('part', new A(new Uint8Array(tag), 4)); g.setIndex(new A(new Uint16Array(idx), 1)); return g;
 }
-/** The three meshes of the crowd: `each` is one of them, with its poses, one line of numbers a person. */
-const folk = { each: [], n: [0, 0, 0], sun: true }; // sun: does it shine, so that people out of sight cast shadows into the picture?
+/** The meshes of the crowd, from near to far: `each` is one of them, with its poses, one line of numbers a person. */
+const folk = { each: [], n: CROWD.map(() => 0), sun: true }; // sun: does it shine, so that people out of sight cast shadows into the picture?
 function makeFolk() {
-  CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * POSE_KEYS.length * 4), buf = new THREE.InstancedInterleavedBuffer(A, POSE_KEYS.length * 4, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 2 ? NEAR : BOTH; scene.add(m); folk.each.push({ g, A, buf, m }); });
+  CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * POSE_KEYS.length * 4), buf = new THREE.InstancedInterleavedBuffer(A, POSE_KEYS.length * 4, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 3 ? NEAR : FAR; scene.add(m); folk.each.push({ g, A, buf, m }); });
 }
 /** Put somebody into this frame's picture, in the mesh for the distance. pose: the twenty numbers of game/life/gestures.js. */
 function drawFolk(k, x, y, z, yaw, pose, look, room, ly, extra, me = false) {

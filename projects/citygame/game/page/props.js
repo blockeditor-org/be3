@@ -1,11 +1,18 @@
 // In-world displays: the parcel tag in your hand, the paper map, lift panels, departure boards. No screen overlay.
 const INK = '#14181c', PAPER = '#f7f3ea', TEAL = '#0d5456', CORAL = '#e8553a';
 class Display {
-  constructor(w, h, em = 1, k = 1) { const c = this.c = document.createElement('canvas'); c.width = w * k; c.height = h * k; this.k = k; this.x = c.getContext('2d'); this.w = w; this.h = h; this.em = em; this.key = ''; const t = this.t = new THREE.CanvasTexture(c); t.anisotropy = 8; this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SVS, fragmentShader: SFS, uniforms: { ...U, uT: { value: t } } }); }
-  mesh(w, h) { const s = { p: [], u: [], e: [] }; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { s.p.push((a - .5) * w, (b - .5) * h, 0); s.u.push(a, b); s.e.push(this.em); } return highUp(new THREE.Mesh(signGeo(s), this.mat)); }
+  constructor(w, h, em = 1, k = 1) { if (TOUCH) k = Math.min(k, Math.sqrt(1.1e6 / (w * h))); /* no more points than a small screen has itself */ const c = this.c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); this.on = []; this.k = k; this.x = c.getContext('2d'); this.w = w; this.h = h; this.em = em; this.key = ''; const t = this.t = new THREE.CanvasTexture(c); t.anisotropy = 8; this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SVS, fragmentShader: SFS, uniforms: { ...U, uT: { value: t } } }); }
+  mesh(w, h) { const s = { p: [], u: [], e: [] }; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { s.p.push((a - .5) * w, (b - .5) * h, 0); s.u.push(a, b); s.e.push(this.em); } const m = highUp(new THREE.Mesh(signGeo(s), this.mat)); this.on.push([m, w]); return m; }
+  /** Whether anybody would notice: a new picture costs the graphics card as much as a whole frame. What hangs in the city can wait until
+   *  it is looked at from near enough, and the big ones are done one at a time. What one holds or rides in is always up to date. */
+  due() {
+    const big = this.w * this.h * this.k * this.k > 2e5, now = performance.now(); let seen = !this.on.length; for (const [m, w] of this.on) { let o = m, out = false; for (; o.parent; o = o.parent) if (!o.visible) out = true; if (out || !o.visible) continue; if (o !== scene) return true; const e = m.matrixWorld.elements, V = VIEW9, x = e[12] - V.x, y = e[13] - V.y, z = e[14] - V.z, d = Math.hypot(x, y, z); if (d < 2) return true; if (V.e && (x * V.e[8] + y * V.e[9] + z * V.e[10] > w || w * V.points < d * 26)) continue; seen = true; break; }
+    if (!seen || big && now - Display.last < 90) return false; if (big) Display.last = now; return true;
+  }
   /** Redraw only when the key changes. */
-  draw(key, fn) { if (key === this.key) return; this.key = key; const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, this.w, this.h); this.t.needsUpdate = true; }
+  draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, this.w, this.h); this.t.needsUpdate = true; }
 }
+Display.last = 0;
 const font = (x, w, s) => x.font = `${w} ${s}px Jost,Futura,sans-serif`;
 function fit(x, t, w, s, max) { do font(x, w, s--); while (x.measureText(t).width > max && s > 12); }
 const disp = {}; let hand, handScene, handCam, note = '', noteT = 0, heldMap = 0;

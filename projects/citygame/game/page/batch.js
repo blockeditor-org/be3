@@ -20,13 +20,44 @@ class Batch {
   put(m, geo = m.geometry) {
     const A = geo.attributes, I = geo.index?.array, n = A.position.count, ni = I ? I.length : n, f = frameNo(m); if (f < 0) return false; const v0 = Batch.take(this.freeV, n); if (v0 === null) return false; const i0 = Batch.take(this.freeI, ni); if (i0 === null) { Batch.give(this.freeV, v0, n); return false; }
     const gl = this.gl, send = (attr, bytes, at, d) => { gl.bindBuffer(gl.COPY_WRITE_BUFFER, attr.buffer); gl.bufferSubData(gl.COPY_WRITE_BUFFER, at * bytes, d); }; for (const [k, , bytes] of BATCHED[this.kind]) { let d = A[k]?.array; if (k === 'room') { const q = new Float32Array(n), add = f * FRAMES9.ROOMS; if (d) for (let i = 0; i < n; i++) q[i] = d[i] + add; else q.fill(add); d = q; } send(this.g.attributes[k], bytes, v0, d); }
-    const J = new Uint32Array(ni); if (I) for (let i = 0; i < ni; i++) J[i] = I[i] + v0; else for (let i = 0; i < ni; i++) J[i] = i + v0; send(this.g.index, 4, i0, J); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); m.lies = { b: this, v0, n, i0, ni }; return true;
+    const Q = this.kind === 'solid' && !this.name.startsWith('glass') && I && ni > 300 ? geo.patches || patchUp(A.position.array, I) : null; geo.patches = null; const D = Q ? Q.index : I, J = new Uint32Array(ni); if (I) for (let i = 0; i < ni; i++) J[i] = D[i] + v0; else for (let i = 0; i < ni; i++) J[i] = i + v0; send(this.g.index, 4, i0, J); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); m.lies = { b: this, v0, n, i0, ni, rows: Q && raisedRows(Q.rows, m) }; return true;
   }
   drop(m) { const q = m.lies; Batch.give(this.freeV, q.v0, q.n); Batch.give(this.freeI, q.i0, q.ni); m.lies = null; }
   /** Names the stretches for this frame: nearest first, panes from behind. */
-  order() {
-    for (const m of this.sides) { const L = m.L, n = L.length; L.sort(this.name.startsWith('glass ') ? farFirst : nearFirst); if (m._multiDrawStarts.length < n) { m._multiDrawStarts = new Int32Array(n * 2); m._multiDrawCounts = new Int32Array(n * 2); } for (let i = 0; i < n; i++) { const q = L[i].lies; m._multiDrawStarts[i] = q.i0 * 4; m._multiDrawCounts[i] = q.ni; } m._multiDrawCount = n; m.visible = n > 0; if (n) m.matrixWorld.elements[14] = 0; }
+  order(whole) {
+    for (const m of this.sides) {
+      const L = m.L, n = L.length, far = m.layers.mask === FAR; L.sort(this.name.startsWith('glass ') ? farFirst : nearFirst); PIECES.n = 0;
+      for (let i = 0; i < n; i++) { const q = L[i].lies; if (q.rows && !whole) seenPatches(L[i], far); else PIECES.add(q.i0, q.ni); }
+      if (m._multiDrawStarts.length < PIECES.n) { m._multiDrawStarts = new Int32Array(PIECES.n * 2); m._multiDrawCounts = new Int32Array(PIECES.n * 2); } for (let i = 0; i < PIECES.n; i++) { m._multiDrawStarts[i] = PIECES.a[i] * 4; m._multiDrawCounts[i] = PIECES.c[i]; } m._multiDrawCount = PIECES.n; m.visible = PIECES.n > 0; if (n) m.matrixWorld.elements[14] = 0;
+    }
   }
+}
+/** Stretches of an index buffer: where each starts and how long it is. What lies less than `gap` further on is drawn along with it, since an order costs something too. */
+const PIECES = { a: new Int32Array(4096), c: new Int32Array(4096), n: 0, gap: 600, add(a, c) { const i = this.n - 1; if (i >= 0) { const e = this.a[i] + this.c[i]; if (a >= e && a - e <= this.gap) { this.c[i] = a + c - this.a[i]; return; } } if (this.n === this.a.length) for (const k of ['a', 'c']) { const o = new Int32Array(this.n * 2); o.set(this[k]); this[k] = o; } this.a[this.n] = a; this.c[this.n++] = c; } };
+/** What is seen from where, for seenPatches(): see cull(). `points` is how many points of the picture a metre covers a metre away. */
+const VIEW9 = { x: 0, y: 0, z: 0, e: null, tw: 1, th: 1, lw: 1, lh: 1, points: 800 };
+/** Adds what of a mesh is worth drawing: it faces the eye, is in the picture, and is not finer than a point of it. */
+function seenPatches(m, far) {
+  const { rows: A, i0 } = m.lies, M = m.matrixWorld.elements, V = VIEW9, c = M[0], s = M[8], X = V.x - M[12], Z = V.z - M[14], ex = c * X - s * Z, ey = V.y, ez = s * X + c * Z, e = V.e; // the eye and the view as the mesh has them
+  const rx = c * e[0] - s * e[2], ry = e[1], rz = s * e[0] + c * e[2], ux = c * e[4] - s * e[6], uy = e[5], uz = s * e[4] + c * e[6], bx = c * e[8] - s * e[10], by = e[9], bz = s * e[8] + c * e[10], { tw, th, lw, lh, points } = V;
+  for (let i = 0, n = A.length; i < n; i += PATCH.row) {
+    const x = A[i + 2] - ex, y = A[i + 3] - ey, z = A[i + 4] - ez, r = A[i + 5], k = -(x * bx + y * by + z * bz); if (far ? k + r < 40 : k - r > 42 || k + r < 0) continue;
+    if (A[i + 11] < 0) { if (ex * A[i + 7] + ey * A[i + 8] + ez * A[i + 9] < A[i + 10]) continue; }
+    const d2 = x * x + y * y + z * z; if (d2 > r * r * 4) { const d = Math.sqrt(d2); if (A[i + 6] * points < k - r) continue; /* k, not d: towards the edges of the picture things look larger */ if (A[i + 11] === 0 && A[i + 10] < 1 && x * A[i + 7] + y * A[i + 8] + z * A[i + 9] > A[i + 10] * d + r * 2) continue; }
+    const u = x * rx + y * ry + z * rz, v = x * ux + y * uy + z * uz; if ((u < 0 ? -u : u) - k * tw > r * lw || (v < 0 ? -v : v) - k * th > r * lh) continue; PIECES.add(i0 + A[i], A[i + 1]);
+  }
+}
+/** Patches as they are drawn: raised with the ground they stand on (game/city/rise.js). What is on a slope may face any way. */
+function raisedRows(A, m) {
+  const e = m.matrixWorld.elements, p = platAt(m.ball.center.x); if (!RISE.at[p]?.length) return A; A = A.slice(); for (let i = 0; i < A.length; i += PATCH.row) {
+    const x = A[i + 2], z = A[i + 4], r = A[i + 5], [a, b] = riseRange(p, e[0] * x + e[8] * z + e[12], e[2] * x + e[10] * z + e[14], A[i + 3], r); const y = A[i + 3], v = A[i + 12]; A[i + 6] *= 1 + (b - a) / FH; if (LEVELS[p].some(f => y - v < f * FH + .01 && y + v > f * FH - RISE.band - .01)) A[i + 6] += b - a; /* what lies in a band is drawn out */ A[i + 3] += (a + b) / 2; A[i + 5] += (b - a) / 2; if (b - a < .01) { if (A[i + 11] < 0) A[i + 10] += A[i + 8] * a; } else if (Math.abs(A[i + 8]) > .002 || A[i + 11] === 0) { A[i + 10] = 9; A[i + 11] = 0; }
+  } return A;
+}
+/** The least and the most that anything rises by within r of a place, in tiles of four metres. */
+function riseRange(p, x, z, y, r) {
+  const n = RISE.n, w = 8, N = Math.ceil(n / w), T = RISE.tiles ??= []; T[p] ??= RISE.at[p].map(H => { const o = new Float32Array(N * N * 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 9, b = 0; for (let v = j * w; v <= Math.min(n - 1, j * w + w); v++) for (let u = i * w; u <= Math.min(n - 1, i * w + w); u++) { const h = H[v * n + u]; if (h < a) a = h; if (h > b) b = h; } o[(j * N + i) * 2] = a; o[(j * N + i) * 2 + 1] = b; } return o; });
+  const L = LEVELS[p], u = ((x - PLAT[p].cx) / RISE.cell + (n - 1) / 2) / w, v = (z / RISE.cell + (n - 1) / 2) / w, q = r / RISE.cell / w, lo = y - r, hi = y + r; let a = 9, b = 0; if (lo < L[0] * FH) a = 0;
+  for (let k = 0; k < T[p].length; k++) { if (hi < L[k] * FH - FH - .1 || k + 1 < L.length && lo > L[k + 1] * FH) continue; const H = T[p][k]; for (let j = Math.floor(v - q); j <= v + q; j++) for (let i = Math.floor(u - q); i <= u + q; i++) { if (i < 0 || j < 0 || i >= N || j >= N) { a = 0; continue; } const o = (j * N + i) * 2; if (H[o] < a) a = H[o]; if (H[o + 1] > b) b = H[o + 1]; } } return a > b ? [0, 0] : [a, b];
 }
 const nearFirst = (a, b) => a.deep - b.deep, farFirst = (a, b) => b.deep - a.deep;
 /** The number of the frame a mesh stands in, or -1 if it does more than stand on its place turned about its own axis. */
@@ -57,7 +88,7 @@ const FLAT9 = [];
 /** Every mesh of the city that is a thing by itself, drawn from a batch or not. */
 function eachMesh(fn) { for (const m of FIXED) if (m.lies && m.visible && m.material !== MAT.sign) fn(m); for (const m of FLAT9) fn(m); scene.traverseVisible(m => { if (m.isMesh && !m.isBatchedMesh) fn(m); }); }
 /** The city as the sun sees it: all of it, whatever is in view. */
-function allBatches(which) { for (const b of batches) { b.near.length = b.far.length = 0; } for (const m of FIXED) if (m.lies && which(m)) { m.deep = 0; m.lies.b.far.push(m); } for (const b of batches) b.order(); }
+function allBatches(which) { for (const b of batches) { b.near.length = b.far.length = 0; } for (const m of FIXED) if (m.lies && which(m)) { m.deep = 0; m.lies.b.far.push(m); } for (const b of batches) b.order(true); }
 /** After cull(): hands each batch what is to be drawn of it. */
 function orderBatches() { for (const b of batches) b.near.length = b.far.length = 0; for (let i = 0; i < inView.length; i++) { const m = inView[i], q = m.lies, k = m.layers.mask; if (!q || !k) continue; if (k & (FAR | BOTH)) q.b.far.push(m); if (k & (NEAR | BOTH)) q.b.near.push(m); } for (const b of batches) b.order(); }
 /** What moves or hangs by itself is drawn near or far as well, not twice, and not at all behind the eye. */

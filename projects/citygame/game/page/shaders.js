@@ -1,4 +1,6 @@
 // All GLSL. Everything is lit by one shader: sun + static shadow map outside, analytic room light inside.
+/** A phone or a tablet: less memory, a smaller screen, and a graphics card to match. */
+const TOUCH = matchMedia('(pointer:coarse)').matches;
 /** Every platform has its own part of the light volumes and of the shadow map, side by side: which one a place is in, and its middle. */
 const GLSL_PLAT = `const float PLN=${PLAT.length}.;
 float platOf(float x){float b=0.,d=1e9,e;${PS.map(p => `e=abs(x-(${PLAT[p].cx.toFixed(1)}));if(e<d){d=e;b=${p}.;}`).join('')}return b;}
@@ -344,7 +346,9 @@ float dz(vec2 u){ivec2 p=px(u);float z=texelFetch(uT,p,0).a,d=texelFetch(uZ,p,0)
 /** How 1/depth changes from one step e to the next. On a flat surface it is the same all over, so a neighbour that lies on the same slanted wall can be told from one behind it. */
 vec2 slope(vec2 u,vec2 e){float c=1./dz(u),l=c-1./dz(u-vec2(e.x,0)),r=1./dz(u+vec2(e.x,0))-c,d=c-1./dz(u-vec2(0,e.y)),t=1./dz(u+vec2(0,e.y))-c;return vec2(abs(l)<abs(r)?l:r,abs(d)<abs(t)?d:t);}
 `;
-const FX_FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
+const FX_FS = `#define SHADES ${TOUCH ? 8 : 12}
+#define HAZE ${TOUCH ? 8 : 14}
+` + GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
 uniform highp sampler2D uT; uniform vec2 uP,uTan; uniform mat4 uCM; uniform vec3 uCP; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}/** The very point seen there: depth and direction of the same point of the picture. */
 vec3 seen(vec2 u){return vec3(((vec2(px(u))+.5)/vec2(textureSize(uT,0))*2.-1.)*uTan,-1.)*dz(u);}
@@ -353,11 +357,11 @@ void main(){
   if(z>.8&&z<90.){
     vec2 e=uP*1.5;
     vec3 xa=seen(vU+vec2(e.x,0))-P,xb=P-seen(vU-vec2(e.x,0)),ya=seen(vU+vec2(0,e.y))-P,yb=P-seen(vU-vec2(0,e.y));
-    vec3 n=normalize(cross(abs(xa.z)<abs(xb.z)?xa:xb,abs(ya.z)<abs(yb.z)?ya:yb));float s=0.;const int N=12;
+    vec3 n=normalize(cross(abs(xa.z)<abs(xb.z)?xa:xb,abs(ya.z)<abs(yb.z)?ya:yb));float s=0.;const int N=SHADES;
     for(int i=0;i<N;i++){float q=(float(i)+bay)/float(N),a=(float(i)*2.4+bay*6.283),R=mix(.06,1.5,q*q);vec2 u=vU+vec2(cos(a),sin(a))*min(R/(z*uTan)*.5,vec2(.22));vec3 v=seen(u)-P;float d=dot(v,v);s+=max(dot(v,n)-.008-z*.0006,0.)/(d+.012)*smoothstep(2.6,.4,d)*mix(.25,1.,q);}
     ao=clamp(1.-s*1.9/float(N),0.,1.);ao=mix(ao*ao*.5+ao*.5,1.,smoothstep(50.,90.,z));}
   vec3 D=mat3(uCM)*vec3((vU*2.-1.)*uTan,-1.);float ln=length(D);D/=ln;float len=min(z*ln,95.);vec3 S=vec3(0);
-  if(z>.8&&abs(uCP.x-platX(platOf(uCP.x)))<150.){const int M=14;float cs=dot(D,uSunD),ph=.022+.10*pow(max(cs*.5+.5,0.),7.),ds=len/float(M);
+  if(z>.8&&abs(uCP.x-platX(platOf(uCP.x)))<150.){const int M=HAZE;float cs=dot(D,uSunD),ph=.022+.10*pow(max(cs*.5+.5,0.),7.),ds=len/float(M);
     for(int i=0;i<M;i++){float t=(float(i)+bay)*ds;vec3 w=uCP+D*t;float pl,k,f;vec2 u,v;vec3 q=volP(w,pl,k);if(k<=0.)continue;float r=length(vec2(w.x-platX(pl),w.z));float de=mix(.0055,.0016,uDay)*k*smoothstep(104.,88.,r)*exp(-max(w.y,0.)/45.)*smoothstep(-14.,2.,w.y);if(de<1e-5)continue;volUV(q,u,v,f);
       vec4 a=mix(textureLod(uVA,u,0.),textureLod(uVA,v,0.),f),b=mix(textureLod(uVB,u,0.),textureLod(uVB,v,0.),f);float g=1./max(a.a,.1),lm=mix(textureLod(uWB,u,0.).a,textureLod(uWB,v,0.).a,f)*g;
       vec3 L=a.rgb*g*dayA()*.16+(b.rgb*g*.7+lm*lampC(w.x)*1.6)*lampK();if(uDay>.01)L+=SUNC*uDay*ph*5.*shadow1(w);S+=L*de*ds;}}

@@ -70,6 +70,7 @@
     {"name": "panel", "file": "page/panel.mjs"},
     {"name": "maps", "file": "page/maps.mjs"},
     {"name": "plans", "file": "page/plans.mjs"},
+    {"name": "patches", "file": "page/patches.mjs"},
     {"name": "stored", "file": "page/stored.mjs", "args": ["part=0"]},
     {"name": "stored-1", "file": "page/stored.mjs", "args": ["part=1"]},
     {"name": "stored-2", "file": "page/stored.mjs", "args": ["part=2"]},

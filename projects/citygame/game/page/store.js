@@ -6,6 +6,7 @@ function meshesOf(o, add) {
   const A = THREE.BufferAttribute, { head } = o; let a = 0, b = 0, m = 0; const geo = head.geos.map(([n, ni, wide, marks, x, y, z, r], j) => { const g = new THREE.BufferGeometry(), v = o.starts[j]; if (r < 0) return g;
     g.setAttribute('position', new A(o.p.subarray(v * 3, (v + n) * 3), 3)); g.setAttribute('anrm', new A(o.n.subarray(v * 4, (v + n) * 4), 4, true)); g.setAttribute('acol', new A(o.c.subarray(v * 4, (v + n) * 4), 4, true)); g.setAttribute('room', new A(o.r.subarray(v, v + n), 1));
     g.setIndex(new A(wide ? o.i4.subarray(b, b += ni) : o.i2.subarray(a, a += ni), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), r); const M9 = g.userData.marks = new Array(marks * 3); for (let i = 0; i < marks * 3; i++, m++) M9[i] = i % 3 < 2 ? o.marks[m] : head.names[o.marks[m]]; return g; });
+  o.patched?.then(d => { if (!d) return; let a = 0, b = 0; head.geos.forEach(([, ni, wide], j) => { if (ni) geo[j].patches = { index: wide ? d.d4.subarray(b, b += ni) : d.d2.subarray(a, a += ni), rows: d.rows[j] }; }); });
   return { geo, mesh: head.meshes.map(([g, material, loose, visible, x, y, z, turn]) => { const m = add(geo[g], material, !!loose); m.position.set(x, y, z); m.rotation.y = turn; m.updateMatrix(); m.visible = !!visible; return m; }) };
 }
 /** `mesh(i)` and `geo(i)` give what was drawn. */
@@ -46,10 +47,12 @@ function revive() {
   for (const b of B) if (b.shape) { const { R, tw } = SHAPES[b.shape](rng(b.poly.from), b.hi); b.poly.R = R; b.poly.tw = tw; }
   for (const p of PS) NET[p].near = nearIn(NET[p].cell); if (HOME) HOME.U = units(HOME.b, HOME.f)[HOME.u]; for (const k in signs) drawSign(signs[k]);
 }
+/** What the worker still has to send: in what order to draw it all. */
+const STORE9 = { patched: null, got: null };
 /** The stored city, if it is there and fits; false if the page has to build it. */
 async function fromStore(add, bar) {
   if (typeof WORLD === 'undefined' || !window.DecompressionStream || /[?&]build/.test(location.search)) return false; let meshes = null; const MB = 1048576, got = [0, 0], told = (i, n) => { got[i] = n; bar(Math.min(.7, (got[0] + got[1]) / (WORLD.bytes[0] + WORLD.bytes[1]) * .7)); };
-  const drawn = new Promise((done, no) => { const w = new Worker('page/unpack.js'); w.onmessage = e => { const { n, o, error } = e.data; if (n) return told(1, n); w.terminate(); error ? no(Error(error)) : done(o); }; w.onerror = e => { w.terminate(); no(Error(e.message || 'no worker')); }; w.postMessage(new URL('tables/shapes.bin', location.href).href); }).catch(async e => { console.warn('unpacking without a worker:', e.message); return unpackShapes(await inflated('tables/shapes.bin', n => told(1, n))); });
+  const drawn = new Promise((done, no) => { const w = new Worker('page/unpack.js'); w.onmessage = e => { const { n, o, d, error } = e.data; if (n) return told(1, n); if (o) { o.patched = STORE9.patched = new Promise(r => { STORE9.got = r; }); return done(o); } w.terminate(); STORE9.got?.(d); if (error) no(Error(error)); }; w.onerror = e => { w.terminate(); STORE9.got?.(null); no(Error(e.message || 'no worker')); }; w.postMessage(new URL('tables/shapes.bin', location.href).href); }).catch(async e => { console.warn('unpacking without a worker:', e.message); return unpackShapes(await inflated('tables/shapes.bin', n => told(1, n))); });
   try { const [world, parts] = await Promise.all([inflated('tables/world.bin', n => told(0, n)), drawn]); lap('fetching'); bar(.72); await tick(); meshes = meshesOf(parts, add); openWorld(world, i => meshes.mesh[i], i => meshes.geo[i]); lap('people and things'); bar(.86); return true; }
   catch (e) { if (meshes) throw e; console.warn('no stored city, building it:', e.message); LOAD.why = e.message; return false; }
 }

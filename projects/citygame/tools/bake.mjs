@@ -40,7 +40,7 @@ globalThis.addMesh = (g, material = "main", loose = false) => { const m = new TH
 const from = process.argv.some((a) => a.startsWith("--check=")) && flag("check"); // read it back instead, and see whether the same comes out again
 if (from) {
     const read = (name) => { const b = inflateRawSync(readFileSync(join(from, name))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-    run(readFileSync(join(from, "world.js"), "utf8"), "world.js"); for (const name of ["unpack", "store"]) run(readFileSync(`${game}/page/${name}.js`, "utf8"), name);
+    run(readFileSync(join(from, "world.js"), "utf8"), "world.js"); for (const name of ["patch", "unpack", "store"]) run(readFileSync(`${game}/page/${name}.js`, "utf8"), name);
     globalThis.stored = { world: read("world.bin"), shapes: read("shapes.bin") }; said("read");
     run("stored.parts = unpackShapes(stored.shapes)", "check"); said("shapes unpacked"); run("stored.meshes = meshesOf(stored.parts, addMesh); openWorld(stored.world, i => stored.meshes.mesh[i], i => stored.meshes.geo[i]); PLANS.clear(); HOME.U = null;", "check");
 } else run(readFileSync(join(here, "settle.js"), "utf8"), "settle");
