@@ -124,8 +124,9 @@ impl FrameNode {
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
         let glazed = painter.ctx().windows().hosts_glass();
         if glazed && (self.style.glass.is_some() || self.style.behind) {
-            // The glass shows through its window from under it, whatever the window drew there.
-            if self.style.glass.is_some() {
+            // The glass shows through its window from under it, whatever the window drew there,
+            // and so does what lies between pieces of it.
+            if self.style.glass.is_some() || !self.style.fill.is_clear() {
                 painter.punch(rect, self.style.radius.least());
             }
             if let Some(child) = self.child {

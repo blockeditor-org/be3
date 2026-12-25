@@ -22,15 +22,15 @@ fn punched(output: &crate::native::FrameOutput) -> Vec<Rect> {
         .collect()
 }
 
-/// A frame made of glass is a hole for its host to draw it under, and what shows between pieces of
-/// glass only where there is none is left out, in the same places as without glass.
+/// A frame made of glass is a hole for its host to draw it under, and so is what shows between
+/// pieces of glass, in the same places as without glass.
 #[test]
 fn a_frame_is_glass_its_host_draws_and_a_plain_fill_where_none_does() {
     let _root = crate::reactive::RootScope::new();
-    let piece = NodeRef::new();
+    let (piece, seam) = (NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         view! {
-            <Frame fill=SEAM behind=true>
+            <Frame @node_ref=&seam fill=SEAM behind=true>
                 <List spacing=0.0>
                     <Frame
                         @node_ref=&piece
@@ -53,7 +53,8 @@ fn a_frame_is_glass_its_host_draws_and_a_plain_fill_where_none_does() {
     let glazed = harness.frame(Vec::new());
     assert_eq!((painted(&glazed, PIECE), painted(&glazed, SEAM)), (0, 0));
     assert_eq!(harness.document().node_rect(piece.get()), place);
-    assert_eq!(punched(&glazed), Vec::from_iter(place));
+    let around = harness.document().node_rect(seam.get());
+    assert_eq!(punched(&glazed), Vec::from_iter([around, place].into_iter().flatten()));
 
     let panes = harness.document().glass_panes(WindowId::MAIN);
     let [(node, pane)] = panes.as_slice() else {

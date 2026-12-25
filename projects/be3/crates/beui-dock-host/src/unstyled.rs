@@ -165,6 +165,8 @@ pub struct DockPreviewHandle {
 pub struct DockChromeHandle {
     /// Whether it is a floating window's own, around all its panes.
     pub window: bool,
+    /// Whether it is within another's: a pane's in a floating window, or in another pane.
+    pub inside: Memo<bool>,
     pub focused: Memo<bool>,
     pub see_through: Memo<bool>,
     pub content: NodeId,
@@ -2692,8 +2694,20 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         </Layers>
     };
     let see_through = dock.see_through(leaf, floating);
+    let state = dock.state;
+    let inside = create_memo(move || {
+        let leaf = leaf.filter(|_| !window);
+        leaf.is_some_and(|leaf| {
+            state.with(|state| {
+                let surface = state.surface_of(leaf);
+                state.is_nested(leaf)
+                    || surface.is_some_and(|surface| state.window_rect(surface).is_some())
+            })
+        })
+    });
     dock.chrome.call(DockChromeHandle {
         window,
+        inside,
         focused,
         see_through,
         content,

@@ -301,12 +301,41 @@ pub fn punch(
         Some(BlendMode::new(Mix::Normal, Compose::DestOut)),
         (strength < 1.0).then_some(strength),
     );
+    hole(canvas, bounds, radius, transform);
+    canvas.pop_layer();
+}
+
+fn hole(canvas: &mut impl Canvas, bounds: [f32; 4], radius: f32, transform: Affine) {
     plain(canvas, transform, [0, 0, 0, 255]);
     match radius > 0.0 {
         true => canvas.fill_path(&rounded_path(rect(bounds), [radius; 4])),
         false => canvas.fill_rect(&rect(bounds)),
     }
-    canvas.pop_layer();
+}
+
+/// A `punch`: its bounds, corner radius and transform, and the clip it is within.
+pub type Hole = ([f32; 4], f32, Affine, [f32; 4]);
+
+/// Erases `holes` from what lies beneath a layer yet to begin that `fade` fades within `bounds`,
+/// as much as it leaves of the layer: a punch in the layer reaches nothing beneath it.
+pub fn punch_beneath(
+    canvas: &mut impl Canvas,
+    holes: impl IntoIterator<Item = Hole>,
+    strength: f32,
+    fade: Fade,
+    bounds: [f32; 4],
+) {
+    canvas.push_layer(
+        Some(BlendMode::new(Mix::Normal, Compose::DestOut)),
+        (strength < 1.0).then_some(strength),
+    );
+    for (rect_of, radius, transform, clip) in holes {
+        canvas.set_transform(Affine::IDENTITY);
+        canvas.push_clip_rect(&rect(clip));
+        hole(canvas, rect_of, radius, transform);
+        canvas.pop_clip();
+    }
+    end_fade(canvas, fade, bounds);
 }
 
 /// Where a fade ramps what it holds from transparent to opaque: across `widths` (left, top,

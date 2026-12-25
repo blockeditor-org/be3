@@ -561,11 +561,13 @@ fn TabPicture(picture: Memo<Option<Image>>) -> NodeId {
 fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     let DockChromeHandle {
         window,
+        inside,
         see_through,
         content,
         ..
     } = handle;
-    let fill = create_memo(move || match see_through.get() {
+    // What is around it fills the seams within it too.
+    let fill = create_memo(move || match see_through.get() || inside.get() {
         true => ColorRole::None,
         false => ColorRole::Border,
     });
@@ -944,7 +946,8 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
     let all_tabs = format!("{test_prefix}.all-tabs");
     view! {
         <List direction spacing=GAP>
-            <ListItem shrink=1.0>
+            // With no tabs it would still be as wide as its scrollbar.
+            <ListItem shrink=1.0 length={move || menu.with(Vec::is_empty).then_some(0.0)}>
                 <Scroll
                     direction
                     on_change={move |position: ScrollPosition| {
