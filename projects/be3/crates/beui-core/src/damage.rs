@@ -152,6 +152,15 @@ pub fn bounds(shape: &Shape) -> Rect {
     }
 }
 
+/// `scaled`, the bounds of something painted, scaled by `scale`, with room for the softened edge
+/// of a path (`path_bounds`), which is as wide however small the path is drawn.
+pub(crate) fn with_edge(scaled: Rect, scale: f32) -> Rect {
+    match scale < 1.0 && scaled.is_positive() {
+        true => scaled.expand(1.0 - scale),
+        false => scaled,
+    }
+}
+
 pub fn path_bounds(path: &PathPaint, scale: f32, offset: Vec2, rotation: Rotation) -> Rect {
     let bounds = path.bounds();
     if !bounds.is_positive() {
