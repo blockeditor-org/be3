@@ -50,6 +50,11 @@ pub fn now() -> Instant {
     CLOCK.with(Cell::get).unwrap_or_else(Instant::now)
 }
 
+/// When the input being handled happened: now, as the page hears each as it comes.
+pub fn input_time() -> Instant {
+    now()
+}
+
 pub fn freeze_clock(frozen: bool) {
     FROZEN.with(|held| held.set(frozen));
     if frozen {

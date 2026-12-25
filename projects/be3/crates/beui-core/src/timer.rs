@@ -97,6 +97,13 @@ pub fn now() -> Instant {
     try_with_document(|document| document.now()).unwrap_or_else(frame_clock)
 }
 
+/// When the input being handled happened, as its platform says, else the frame clock's `now`.
+pub fn input_time() -> Instant {
+    try_with_document(|document| document.input_at)
+        .flatten()
+        .unwrap_or_else(now)
+}
+
 pub const TEST_WALL_CLOCK: Duration = Duration::from_secs(1_772_444_460);
 
 thread_local! {

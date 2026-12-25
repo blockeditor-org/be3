@@ -9,7 +9,9 @@ use std::rc::Rc;
 use beui_view::drag::{
     CandidateId, Carry, CarryId, DragFrame, DragPoint, DragSpec, Evaluation, STICKY, evaluate,
 };
-use beui_view::reactive::{Get, NodeId, OwnedTrigger, Set, Trigger, now, on_cleanup, tracking};
+use beui_view::reactive::{
+    Get, NodeId, OwnedTrigger, Set, Trigger, input_time, on_cleanup, tracking,
+};
 use beui_view::types::input::PointerId;
 use beui_view::types::{Rect, Velocity, WindowId};
 
@@ -181,7 +183,7 @@ impl Board {
             chosen: None,
             told: None,
             pointer: point.pointer,
-            velocity: Velocity::new(now(), point.pos),
+            velocity: Velocity::new(input_time(), point.pos),
             last: None,
             aimed: None,
             lifted: point,
@@ -665,7 +667,7 @@ impl Board {
             };
             // A keyboard carry jumps from place to place: it is never thrown.
             if placing.pointer != PointerId::Keyboard {
-                placing.velocity.sample(now(), point.pos);
+                placing.velocity.sample(input_time(), point.pos);
             }
             placing.last = Some(point);
             // Outside every window no place is under the pointer: a release there is the
@@ -682,7 +684,7 @@ impl Board {
                     point,
                     velocity: match placing.pointer {
                         PointerId::Keyboard => beui_view::types::Vec2::ZERO,
-                        _ => placing.velocity.at(now()),
+                        _ => placing.velocity.at(input_time()),
                     },
                     released,
                     placed: &placed,

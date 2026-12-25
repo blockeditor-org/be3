@@ -49,7 +49,12 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
             pointed += 1;
         }
         let tap = taps.contains(&index);
+        let at = match events.get(index + 1) {
+            Some(Event::Time(at)) => Some(*at),
+            _ => None,
+        };
         let kept = match run_in(document, |doc| {
+            doc.input_at = at;
             doc.validate_focus();
             key_event(doc, ctx, event)
         }) {
@@ -62,6 +67,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         pointer_step(document, &frame, index, *pointer_event);
     }
     run_in(document, |doc| {
+        doc.input_at = None;
         pointer::end_frame(doc, &frame);
         if let Some(internals) = ctx.comps_query() {
             ctx.answer_comps(doc.component_tree().text(doc, internals));
@@ -89,7 +95,11 @@ fn pointer_step(
     index: usize,
     event: beui_types::PointerEvent,
 ) {
-    if let Some(down) = run_in(document, |doc| pointer::event(doc, frame, index, event)) {
+    let down = run_in(document, |doc| {
+        doc.input_at = Some(event.time);
+        pointer::event(doc, frame, index, event)
+    });
+    if let Some(down) = down {
         run_in(document, |doc| {
             pointer::finish_down(doc, frame, index, down)
         });
