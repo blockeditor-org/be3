@@ -46,7 +46,7 @@ struct Handler {
 
 /// What a dismissal reaches: a `Target` by what it is, not where it was, which another layer
 /// closing changes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Aim {
     Handler(u64),
     Layer(NodeId),
@@ -463,7 +463,7 @@ fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) + 'stat
         let enabled = enabled.get();
         held.enabled.set(enabled);
         untrack(|| {
-            if !enabled && watched.0.gesture.get() == Some(Target::Handler(held.id)) {
+            if !enabled && watched.0.gesture.get() == Some(Aim::Handler(held.id)) {
                 watched.0.gesture.set(None);
             }
             watched.refresh_now_and_soon();
@@ -476,7 +476,7 @@ fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) + 'stat
             .handlers
             .borrow_mut()
             .retain(|handler| handler.id != id);
-        if stack.0.gesture.get() == Some(Target::Handler(id)) {
+        if stack.0.gesture.get() == Some(Aim::Handler(id)) {
             stack.0.gesture.set(None);
         }
         stack.refresh();
