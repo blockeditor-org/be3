@@ -22,6 +22,7 @@ mod a_block_file_brings_a_tree_back_as_a_copy;
 mod a_block_is_indexed_by_the_name_its_commit_carries;
 mod a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again;
 mod a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs;
+mod a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_back;
 mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_a_later_start;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
@@ -2772,6 +2773,9 @@ fn kill() {
 /// Waits until what a killed run left unsealed is sealed and sent.
 fn sent_what_was_left() {
     wait_until("sealed what was left and sent it", |shared| {
-        shared.connected && shared.left_unsealed == 0 && shared.waiting == 0 && !shared.draining
+        shared.connected
+            && shared.left_by_earlier_run == (0, 0)
+            && shared.waiting == 0
+            && !shared.draining
     });
 }

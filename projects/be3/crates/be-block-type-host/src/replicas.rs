@@ -3018,6 +3018,13 @@ impl<H: Host> Replicas<H> {
             let Some(open) = self.open.get_mut(&replica) else {
                 return Ok(());
             };
+            // One told to close goes, and the block opens again once it went (`completed`). One
+            // that joins has yet to be told (`close_if_asked`), and stays.
+            if open.closing && !open.joining {
+                open.reopen = true;
+                open.reader |= reader;
+                return Ok(());
+            }
             open.closing = false;
             if reader && !open.reader {
                 open.reader = true;
@@ -4210,11 +4217,17 @@ impl<H: Host> Replicas<H> {
             return;
         };
         if open.closing && !open.joining {
-            self.with_replica(replica, |handle, connection| {
-                handle.resource_drop(connection);
-                handle.close(connection);
-            });
+            self.drop_replica(replica);
         }
+    }
+
+    /// Has `replica` close. Its resource is dropped once, however often this is asked, so one
+    /// opened again since, which forgot it, is told as well.
+    fn drop_replica(&mut self, replica: ReplicaId) {
+        self.with_replica(replica, |handle, connection| {
+            handle.resource_drop(connection);
+            handle.close(connection);
+        });
     }
 
     fn attach_now(&mut self, replica: ReplicaId, editor: EditorId, editable: bool) {
@@ -4526,9 +4539,7 @@ impl<H: Host> Replicas<H> {
         if open.joining {
             return self.let_go_if_held(replica);
         }
-        self.with_replica(replica, |handle, connection| {
-            handle.resource_drop(connection)
-        });
+        self.drop_replica(replica);
     }
 
     /// A rejoin held for journaled edits no seal would take (`rejoin_held`) may hold until a
@@ -4642,9 +4653,7 @@ impl<H: Host> Replicas<H> {
         if open.joining {
             return self.let_go_if_held(replica);
         }
-        self.with_replica(replica, |handle, connection| {
-            handle.resource_drop(connection)
-        });
+        self.drop_replica(replica);
     }
 
     pub fn moved_here(&mut self, block: Uuid, head: CommitId) {
@@ -7604,9 +7613,7 @@ impl<H: Host> Replicas<H> {
                             open.reopen = true;
                             open.closing = true;
                         }
-                        self.with_replica(replica, |handle, connection| {
-                            handle.resource_drop(connection);
-                        });
+                        self.drop_replica(replica);
                         return true;
                     }
                     Err(error) => H::record(shared, error),
