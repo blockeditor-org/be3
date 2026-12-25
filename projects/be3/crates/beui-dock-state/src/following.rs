@@ -53,10 +53,10 @@ fn splits(node: &Node) -> Vec<(SplitId, &str)> {
 }
 
 impl DockState {
-    /// This state, built anew of a layout that `held` was last seen in (`from_spec`), as what
-    /// `held` goes on as: a window, a pane, a split and a group that were there are the same ones,
-    /// and what a layout does not say (which windows are hidden, which tab fills its display, the
-    /// tabs focused before) is as it was.
+    /// `held` laid out as this state is, which was built of a layout `held` was last seen in
+    /// (`from_spec`): a window, a pane, a split and a group that were there are the same ones, and
+    /// what is not of the layout (the focus, the bars, which tab fills its display, the tabs
+    /// focused before) is as it was.
     pub fn following(mut self, held: &DockState) -> Self {
         let ids = self.ids_in(held);
         let surface = |id: SurfaceId| SurfaceId(ids.of(id.0));
@@ -69,26 +69,30 @@ impl DockState {
             held.id = group(held.id);
             ids.renumber(&mut held.root);
         }
-        self.focus = self.focus.map(|leaf| LeafId(ids.of(leaf.0)));
-        self.next += held.next;
-        self.shows = held.shows;
-        self.invalidate();
-
-        let hidden = held.hidden.iter().copied();
-        self.hidden = hidden
-            .filter(|window| self.surface(*window).is_some())
-            .collect();
-        let focused = self.focus.and_then(|leaf| self.surface_of(leaf));
-        if focused.is_some_and(|window| self.is_hidden(window)) {
-            self.focus = None;
+        let hidden = std::mem::take(&mut self.hidden);
+        let mut next = Self {
+            surfaces: std::mem::take(&mut self.surfaces),
+            groups: std::mem::take(&mut self.groups),
+            unlocked: std::mem::take(&mut self.unlocked),
+            hidden: hidden.into_iter().map(surface).collect(),
+            next: held.next + self.next,
+            seeded: true,
+            ..held.clone()
+        };
+        next.invalidate();
+        next.fullscreen = held.fullscreen().filter(|tab| next.contains(*tab));
+        let focused = held.focused_tab().and_then(|tab| next.find(tab));
+        if let Some(found) = focused {
+            next.set_active_index(found.leaf, found.index);
+            next.focus = Some(found.leaf);
         }
-        self.settle_focus();
-        self.fullscreen = held.fullscreen().filter(|tab| self.contains(*tab));
-        self.switch.clone_from(&held.switch);
-        self.history.clone_from(&held.history);
-        self.recent.clone_from(&held.recent);
-        self.remember_focus();
-        self
+        let at = next.focus.and_then(|leaf| next.surface_of(leaf));
+        if at.is_none_or(|window| next.is_hidden(window)) {
+            next.focus = None;
+        }
+        next.settle_focus();
+        next.remember_focus();
+        next
     }
 
     /// Which of `held`'s parts each of this state's is: the one of its key.
