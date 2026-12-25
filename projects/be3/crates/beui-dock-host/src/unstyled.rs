@@ -389,8 +389,8 @@ struct State {
     /// The floating window being dragged or resized, and where it is. The state hears of it once it
     /// is let go, so a drag moves the window and wakes nobody else.
     dragged_window: Signal<Option<(SurfaceId, Rect)>>,
-    /// How many of its parts move panes about for now (`counts_moving`): the carry of a tab or
-    /// pane, and each tree whose panes spring.
+    /// How many of its parts are on their way somewhere (`counts_moving`): a tab or pane carried,
+    /// a tab gliding to its place in a bar, and each tree whose panes spring.
     moving: Signal<usize>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
@@ -1419,7 +1419,7 @@ impl State {
             .find(|dragged| !matches!(dragged, DockDragged::Bar(_)))
     }
 
-    /// Counts one more part that moves panes about for as long as it last told what this returns
+    /// Counts one more part on its way somewhere for as long as it last told what this returns
     /// that it does.
     fn counts_moving(&self) -> impl Fn(bool) + Copy + use<> {
         let moving = self.moving;
@@ -1985,7 +1985,10 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     dock.bring_forward_when_shown();
     let carries = dock.counts_moving();
     let carrying = create_memo(move || dock.carried().is_some());
-    create_effect_on(move || carrying.get(), move |&carrying, _| carries(carrying));
+    create_effect_on(
+        move || carrying.get(),
+        move |&carrying, _| carries(carrying),
+    );
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
     dock.put_down_when_gone();
@@ -3253,7 +3256,10 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderEntry reorder item=entry>|_: ReorderEntryHandle|
+                                    <ReorderEntry
+                                        reorder
+                                        item=entry
+                                    >|ReorderEntryHandle { gliding, .. }|
                                         <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
@@ -3262,6 +3268,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                                 dock
                                                 leaf
                                                 entry
+                                                gliding
                                                 last
                                                 icons_only
                                                 handle
@@ -3310,6 +3317,7 @@ fn DockTabView(
     dock: State,
     leaf: LeafId,
     entry: Entry,
+    gliding: Memo<bool>,
     /// The last entry of its bar.
     last: Selector<Option<Entry>>,
     icons_only: Memo<bool>,
@@ -3323,6 +3331,11 @@ fn DockTabView(
         focused,
         ..
     } = handle;
+    let moves = dock.counts_moving();
+    create_effect(move || {
+        let gliding = gliding.get();
+        untrack(|| moves(gliding));
+    });
     let title = create_memo(move || dock.entry_title(entry));
     let icon = create_memo(move || dock.entry_icon(entry));
     let picture = create_memo(move || dock.entry_picture(entry));
