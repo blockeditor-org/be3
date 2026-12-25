@@ -2,7 +2,6 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
-use crate::input::event_times;
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
@@ -111,9 +110,15 @@ impl Document {
             }
         });
 
-        let first = ctx.input(|input| event_times(&input.events, self.now).first().copied());
-        let at = first.unwrap_or(self.now);
-        crate::current::run_in(self, |document| document.run_timers(at));
+        // A frame may come much later than its input: what was due before the first happens before
+        // it, and the rest once all of it is handled, unless that stopped it.
+        let first = ctx.input(|input| input.first_happened(self.now));
+        crate::current::run_in(self, |document| {
+            document.open_frame();
+            if let Some(first) = first {
+                document.fire_due_timers(first);
+            }
+        });
         self.hand_over_actions(ctx);
         self.deliver_file_dialogs(ctx);
 
@@ -125,6 +130,7 @@ impl Document {
                 }
             });
         }
+        crate::current::run_in(self, |document| document.fire_due_timers(document.now));
         if let Some(interacted) = self.interaction_done.clone() {
             crate::current::enter(self, || interacted());
         }

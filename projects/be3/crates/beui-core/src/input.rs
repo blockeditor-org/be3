@@ -213,6 +213,17 @@ impl InputState {
         self.in_window(window, pointer, phase, pos);
     }
 
+    /// When the first of the frame's input happened, `now` with none: `None` if it is a pointer's
+    /// move, since a frame hears only where a pointer last moved, not when it set off.
+    pub(crate) fn first_happened(&self, now: Instant) -> Option<Instant> {
+        let first = event_times(&self.events, now).first().copied();
+        let moved = self
+            .pointer_events
+            .first()
+            .is_some_and(|event| event.phase == PointerPhase::Move && Some(event.time) == first);
+        (!moved).then(|| first.unwrap_or(now))
+    }
+
     pub fn touching(&self) -> bool {
         !self.touches.is_empty()
     }

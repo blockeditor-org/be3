@@ -541,10 +541,8 @@ impl Document {
         self.actions.hand_changed_to(self.accessibility_id, ctx);
     }
 
-    /// Fires the timers due by `at`, when the first of the frame's input happened: what that input
-    /// stops was not due yet, however late the frame is. `interact` fires the rest once it handled
-    /// the input.
-    fn run_timers(&self, at: Instant) {
+    /// Tells the frame's views what it is shown on, and has its timers fire at most once from here.
+    fn open_frame(&self) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);
         let fullscreen = self
@@ -568,12 +566,11 @@ impl Document {
         }
         self.publish_pointer_lock(reattached);
         self.timers.open_frame();
-        self.fire_due_timers(at);
     }
 
     /// Fires the timers due by `at` that the frame's input did not start and that have not fired in
     /// this frame.
-    pub(crate) fn fire_due_timers(&self, at: Instant) {
+    fn fire_due_timers(&self, at: Instant) {
         self.timers.fire_due(at, self.now);
     }
 
