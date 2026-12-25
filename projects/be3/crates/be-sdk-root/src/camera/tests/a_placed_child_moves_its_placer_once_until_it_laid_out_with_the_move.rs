@@ -13,6 +13,7 @@ fn a_placed_child_moves_its_placer_once_until_it_laid_out_with_the_move() {
             &[1, 3],
             |id| layers.iter().find(|layer| layer.id == id),
             move |_| laid,
+            |_, _| None,
         );
         shown(cameras).map(|rect| rect.min.x)
     };

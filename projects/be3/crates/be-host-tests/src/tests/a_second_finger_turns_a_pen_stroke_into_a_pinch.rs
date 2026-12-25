@@ -29,7 +29,7 @@ fn a_second_finger_turns_a_pen_stroke_into_a_pinch() {
         &format!("1={}", at(0.75, 0.5)),
     ]);
     host.run(&["touch", "up"]);
-    host.run(&["settle"]);
+    host.pause(300);
     assert_eq!(
         host.count(STROKE),
         1,

@@ -12,7 +12,7 @@ use be_sdk_api::{
     BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
     FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
     OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View,
-    ViewId, ViewportMetrics,
+    ViewId, ViewTarget, ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -981,12 +981,20 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.inbox.push(reframed);
     }
 
-    pub fn move_view(&mut self, change: ViewChange) {
-        let band = self.band(self.rect());
+    /// Zooms the editor's view about its middle as a pinch does, read with the next frame.
+    pub fn pinch_view(&mut self, factor: f32) {
+        let rect = self.rect();
+        let middle = self.band(rect).center();
+        self.pinch_view_at(factor, middle);
+    }
+
+    fn pinch_view_at(&mut self, factor: f32, at: Pos2) {
+        let at = Pos2::ZERO + (at - self.rect().min);
         self.viewport
             .as_mut()
-            .expect("only an editor in a viewport has a view to move")
-            .apply(change, band);
+            .expect("only an editor in a viewport has a view to zoom")
+            .pinches
+            .push((factor, at));
     }
 
     pub fn drag_block(&mut self, position: Pos2, block_id: Uuid, block_type: Uuid, dropped: bool) {
@@ -2373,11 +2381,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             "drive pinch {} {factor}",
             Target::point(pos).word(1.0)
         ));
-        let anchor = Pos2::ZERO + (pos - self.rect().min);
-        self.calls.push(ShellMessage::ChangeView(ViewChange::Zoom {
-            factor,
-            anchor: Some(anchor),
-        }));
+        self.pinch_view_at(factor, pos);
         self.run();
     }
 
@@ -2667,6 +2671,8 @@ struct Viewport {
     max_zoom: f32,
     pan: Vec2,
     moved: bool,
+    /// The pinches read since it last settled, each by how much and about where.
+    pinches: Vec<(f32, Pos2)>,
     world: Option<Vec2>,
     fitted: Option<FitArea>,
     sent: Option<(Rect, f32)>,
@@ -2679,6 +2685,7 @@ impl Viewport {
             max_zoom,
             pan: Vec2::ZERO,
             moved: false,
+            pinches: Vec::new(),
             world: None,
             fitted: None,
             sent: None,
@@ -2736,18 +2743,28 @@ impl Viewport {
             }
             _ => true,
         });
+        for (factor, at) in std::mem::take(&mut self.pinches) {
+            self.zoom_at(factor, at + origin.to_vec2(), region);
+        }
         for change in changes {
             match change {
                 ViewChange::KeepFitted(area) => self.fitted = area,
                 ViewChange::Fit => self.moved = false,
-                ViewChange::Zoom { factor, anchor } => self.apply(
-                    ViewChange::Zoom {
-                        factor,
-                        anchor: anchor.map(|anchor| anchor + origin.to_vec2()),
-                    },
-                    region,
-                ),
-                change => self.apply(change, region),
+                ViewChange::Pan(by) => {
+                    self.pan += by;
+                    self.moved = true;
+                }
+                ViewChange::Zoom(factor) => self.zoom_at(factor, region.center(), region),
+                ViewChange::Show(ViewTarget { world, at, scale }) => {
+                    let scale = scale.unwrap_or(self.zoom);
+                    self.zoom = scale.clamp(MINIMUM_ZOOM, self.max_zoom);
+                    self.pan = at - world.to_vec2() * self.zoom
+                        + origin.to_vec2()
+                        + self.content(region, intrinsic) * (self.zoom * 0.5)
+                        - region.center();
+                    self.moved = true;
+                }
+                ViewChange::PanDrag => {}
             }
         }
         if let Some(area) = self.fitted.filter(|_| drawn && !self.moved) {
@@ -2758,23 +2775,12 @@ impl Viewport {
         }
     }
 
-    fn apply(&mut self, change: ViewChange, region: Rect) {
-        match change {
-            ViewChange::Pan(by) => self.pan += by,
-            ViewChange::Zoom { factor, anchor } => {
-                let anchor = anchor.unwrap_or(region.center());
-                self.zoom_at(factor, anchor, region);
-            }
-            ViewChange::KeepFitted(_) | ViewChange::Fit | ViewChange::PanDrag => return,
-        }
-        self.moved = true;
-    }
-
     fn zoom_at(&mut self, factor: f32, anchor: Pos2, region: Rect) {
         let zoom = (self.zoom * factor).clamp(MINIMUM_ZOOM, self.max_zoom);
         let anchor = anchor - region.center();
         self.pan = anchor - (anchor - self.pan) * (zoom / self.zoom);
         self.zoom = zoom;
+        self.moved = true;
     }
 }
 

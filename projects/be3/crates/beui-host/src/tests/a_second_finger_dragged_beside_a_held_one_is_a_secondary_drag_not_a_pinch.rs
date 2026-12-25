@@ -9,10 +9,11 @@ fn a_second_finger_dragged_beside_a_held_one_is_a_secondary_drag_not_a_pinch() {
     let drags = create_signal::<Vec<SecondaryDrag>>(Vec::new());
     let zoomed = create_signal(false);
     let document = build_node(move || {
-        let pinch =
-            crate::unstyled::gestures::pan_zoom(Callback::empty(), move |_: ZoomGesture| {
-                zoomed.set(true)
-            });
+        let pinch = crate::unstyled::gestures::pan_zoom(
+            Callback::empty(),
+            move |_: ZoomGesture| zoomed.set(true),
+            || (0.0, f32::INFINITY),
+        );
         view! {
             <Interactive
                 on_pointer={crate::unstyled::gestures::first_of([

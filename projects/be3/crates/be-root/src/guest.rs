@@ -2741,6 +2741,7 @@ impl frames::exports::Guest for Root {
             be_sdk_root::set_preferences(preferences);
             root.theme_background
                 .set(Theme::of(preferences.theme).background);
+            root.embedding.borrow_mut().step_cameras(time);
             if root.in_background().await {
                 // The host components of the blocks its task has the stack host, which run with
                 // no view.

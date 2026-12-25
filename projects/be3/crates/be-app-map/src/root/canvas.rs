@@ -240,7 +240,11 @@ fn Attribution() -> NodeId {
 
 #[component]
 fn MapSurface(state: MapState, children: Option<Child>) -> NodeId {
-    let pan = gestures::pan_zoom(move |delta: Vec2| state.pan(delta), Callback::empty());
+    let pan = gestures::pan_zoom(
+        move |delta: Vec2| state.pan(delta),
+        Callback::empty(),
+        || (1.0, 1.0),
+    );
     let surface = NodeRef::new();
     on_paste(
         surface,

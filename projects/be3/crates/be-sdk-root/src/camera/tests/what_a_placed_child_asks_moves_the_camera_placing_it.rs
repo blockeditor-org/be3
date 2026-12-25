@@ -15,24 +15,25 @@ fn what_a_placed_child_asks_moves_the_camera_placing_it() {
         shown(&mut cameras).map(|rect| rect.min),
         Some(pos2(110.0, 0.0))
     );
-    // A zoom about a point of its own view, which shows at (300, 200) in the window: the
-    // camera's point there stays.
+    // A view of its own world, as large again, the corner of which it shows at (300, 200) in
+    // the window moving to (250, 180): the camera's point there goes with it.
     keep(
         &mut cameras,
         vec![spec(PanMode::TwoFinger)],
         vec![(
             3,
             child,
-            ViewChange::Zoom {
-                factor: 2.0,
-                anchor: Some(pos2(50.0, 50.0)),
-            },
+            ViewChange::Show(ViewTarget {
+                world: Pos2::ZERO,
+                at: pos2(-50.0, -20.0),
+                scale: Some(CHILD_VIEW.scale * 2.0),
+            }),
         )],
         &[1, 3],
     );
     let zoomed = shown(&mut cameras).expect("the camera zooms");
-    // (350, 250) was (240, 250) into the content.
-    assert_eq!(zoomed.min + vec2(240.0, 250.0) * 2.0, pos2(350.0, 250.0));
+    // (300, 200) was (190, 200) into the content.
+    assert_eq!(zoomed.min + vec2(190.0, 200.0) * 2.0, pos2(250.0, 180.0));
     // Its press, handed over: the child hears it cancelled and the camera pans.
     let at = pos2(350.0, 250.0);
     assert_eq!(
@@ -57,7 +58,7 @@ fn what_a_placed_child_asks_moves_the_camera_placing_it() {
         shown(&mut cameras).map(|rect| rect.min),
         Some(zoomed.min + vec2(10.0, 0.0))
     );
-    // What it asks for a fit is its own to ask as moves.
+    // What it asks for a fit is its own to ask as a view.
     keep(
         &mut cameras,
         vec![spec(PanMode::TwoFinger)],

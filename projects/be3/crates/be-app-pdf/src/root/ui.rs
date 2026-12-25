@@ -235,7 +235,11 @@ fn DetailsPanel(details: Details) -> NodeId {
 
 #[component]
 fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
-    let pan = gestures::pan_zoom(move |delta: Vec2| editor.pan(delta), Callback::empty());
+    let pan = gestures::pan_zoom(
+        move |delta: Vec2| editor.pan(delta),
+        Callback::empty(),
+        || (1.0, 1.0),
+    );
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
     let press = beui::styled::Press::new()

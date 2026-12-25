@@ -2,6 +2,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use be_lib_motion::zoom::PinchHold;
+use beui_view::animation::create_animation;
 use beui_view::reactive::*;
 use beui_view::types::{
     AutoscrollGesture, Direction, DragGesture, PointerButton, PointerId, PointerInput,
@@ -359,8 +361,13 @@ struct Pinch {
     middle: Option<(PointerId, Pos2)>,
     touches: Vec<(PointerId, Pos2)>,
     holds: usize,
-    span: Option<f32>,
+    /// The two fingers' zoom, held where they began: kept once they lift, while it catches up.
+    hold: Option<PinchHold>,
+    /// How far apart they are, once every finger the input moved is where it went.
+    apart: Option<f32>,
+    /// The middle of the two fingers down, and where the zoom is about.
     center: Option<Pos2>,
+    about: Pos2,
     pinching: bool,
     factor: f32,
     pan: Vec2,
@@ -369,29 +376,34 @@ struct Pinch {
 }
 
 impl Pinch {
-    fn measure(&mut self) {
+    /// The fingers moved: a new two hold the zoom anew, which may be multiplied by `room` at most.
+    fn measure(&mut self, room: impl FnOnce() -> (f32, f32)) {
         let held: Vec<Pos2> = self.touches.iter().map(|(_, pos)| *pos).take(3).collect();
         let [first, second] = held[..] else {
-            self.span = None;
             self.center = None;
             return;
         };
-        let span = first.distance(second);
+        let apart = first.distance(second);
         let center = Pos2::new((first.x + second.x) * 0.5, (first.y + second.y) * 0.5);
-        if let (Some(previous_span), Some(previous_center)) = (self.span, self.center)
-            && self.holds == 0
-            && previous_span > 0.0
-            && span > 0.0
-        {
-            self.factor *= span / previous_span;
-            self.pan += center - previous_center;
+        match (self.center, self.hold) {
+            (Some(previous), Some(_)) if self.holds == 0 => {
+                self.apart = Some(apart);
+                self.pan += center - previous;
+            }
+            _ => {
+                self.hold = Some(PinchHold::new(apart, room()));
+                self.apart = None;
+            }
         }
-        self.span = Some(span);
         self.center = Some(center);
+        self.about = center;
     }
 
     fn take(&mut self) -> Option<(Option<ZoomGesture>, Option<Vec2>)> {
         self.scheduled = false;
+        if let (Some(hold), Some(apart)) = (&mut self.hold, self.apart.take()) {
+            self.factor *= hold.moved(apart);
+        }
         let (factor, pan) = (
             std::mem::replace(&mut self.factor, 1.0),
             std::mem::take(&mut self.pan),
@@ -399,7 +411,7 @@ impl Pinch {
         if factor == 1.0 && pan == Vec2::ZERO {
             return None;
         }
-        let (center, reference) = (self.center?, self.reference?);
+        let (center, reference) = (self.about, self.reference?);
         if self.touches.len() >= 2 {
             self.pinching = true;
         }
@@ -416,6 +428,7 @@ impl Pinch {
 pub fn pan_zoom<M1, M2>(
     on_pan: impl IntoPropValue<Callback<Vec2>, M1>,
     on_zoom: impl IntoPropValue<Callback<ZoomGesture>, M2>,
+    room: impl Fn() -> (f32, f32) + 'static,
 ) -> PanZoom {
     let (on_pan, on_zoom) = (on_pan.into_prop_value(), on_zoom.into_prop_value());
     let panning = create_signal(false);
@@ -447,6 +460,45 @@ pub fn pan_zoom<M1, M2>(
             }
             if let Some(pan) = pan {
                 on_pan.call(pan);
+            }
+        }
+    };
+    // The zoom catches up with the fingers as they leave the zoom they hold or come back to it.
+    let catch = {
+        let (stepped, finished) = (Rc::clone(&pinch), Rc::clone(&pinch));
+        let (step, finish) = (flush.clone(), flush.clone());
+        create_animation(
+            move |frame| {
+                let moving = {
+                    let mut pinch = stepped.borrow_mut();
+                    let Some(hold) = &mut pinch.hold else {
+                        return false;
+                    };
+                    let factor = hold.step(frame.delta);
+                    let moving = hold.moving();
+                    pinch.factor *= factor;
+                    moving
+                };
+                step();
+                moving
+            },
+            move || {
+                {
+                    let mut pinch = finished.borrow_mut();
+                    let factor = pinch.hold.as_mut().map_or(1.0, PinchHold::finish);
+                    pinch.factor *= factor;
+                }
+                finish();
+            },
+        )
+    };
+    let read = {
+        let pinch = Rc::clone(&pinch);
+        move || {
+            flush();
+            let moving = pinch.borrow().hold.is_some_and(|hold| hold.moving());
+            if moving {
+                catch.start();
             }
         }
     };
@@ -491,6 +543,10 @@ pub fn pan_zoom<M1, M2>(
                     // Only an owner of a press is handed a hold.
                     PointerStage::Held => {}
                     PointerStage::Down | PointerStage::Move => {
+                        // A finger that lands stops the zoom where it is.
+                        if input.stage == PointerStage::Down && pinch.touches.len() < 2 {
+                            pinch.hold = None;
+                        }
                         match pinch
                             .touches
                             .iter_mut()
@@ -499,7 +555,7 @@ pub fn pan_zoom<M1, M2>(
                             Some(touch) => touch.1 = input.pos,
                             None => pinch.touches.push((input.pointer, input.pos)),
                         }
-                        pinch.measure();
+                        pinch.measure(&room);
                         pinch.reference = Some(input);
                         schedule = !std::mem::replace(&mut pinch.scheduled, true);
                     }
@@ -507,7 +563,6 @@ pub fn pan_zoom<M1, M2>(
                         pinch
                             .touches
                             .retain(|(pointer, _)| *pointer != input.pointer);
-                        pinch.span = None;
                         pinch.center = None;
                         if pinch.touches.len() < 2 {
                             pinch.pinching = false;
@@ -518,7 +573,7 @@ pub fn pan_zoom<M1, M2>(
             }
         }
         if schedule {
-            after_input(flush.clone());
+            after_input(read.clone());
         }
         settle();
         if let Some(pan) = pan {

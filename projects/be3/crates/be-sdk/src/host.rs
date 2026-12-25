@@ -12,7 +12,7 @@ use crate::graph::BlockParent;
 use crate::link::Subject;
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
-use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::ClipItem;
 use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
@@ -26,7 +26,7 @@ use be_sdk_api::{
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
     LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
-    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, Watched,
+    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -2020,11 +2020,12 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::Pan(delta)));
     }
 
-    pub fn zoom_view(&self, factor: f32, anchor: Option<Pos2>) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Zoom {
-            factor,
-            anchor,
-        }));
+    pub fn zoom_view(&self, factor: f32) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Zoom(factor)));
+    }
+
+    pub fn show_view(&self, target: ViewTarget) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Show(target)));
     }
 
     pub fn keep_fitted(&self, area: Option<FitArea>) {

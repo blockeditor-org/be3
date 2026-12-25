@@ -860,6 +860,11 @@ impl Embedded {
         }
     }
 
+    /// The part of its world its editor `editor` was last told to show (`set_view`).
+    pub(crate) fn told_view(&self, editor: EditorInstanceId) -> Option<be_sdk_api::ViewFrame> {
+        self.state.borrow().shown.get(&editor)?.view_frame
+    }
+
     /// Sets how its editor `editor` is placed: `within` an editor that presents, and laid out at
     /// `size` if placed with a size of its own, else as it last was, or `hidden`, where nothing
     /// shows it. Its screens are asked for with it next time they are.
@@ -4002,7 +4007,7 @@ pub fn set_preferences(preferences: Preferences) {
 }
 
 /// The person's preferences as the root's frame last said (`set_preferences`).
-fn preferences() -> Preferences {
+pub(crate) fn preferences() -> Preferences {
     PREFERENCES.get()
 }
 
