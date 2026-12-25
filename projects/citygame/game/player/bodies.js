@@ -109,7 +109,7 @@ function bodyGeo(fine) {
   const g = new THREE.BufferGeometry(), A = THREE.BufferAttribute; g.setAttribute('position', new A(new Float32Array(pos), 3)); g.setAttribute('anrm', new A(new Int8Array(nrm), 4, true)); g.setAttribute('acol', new A(new Uint8Array(col), 4, true)); g.setAttribute('part', new A(new Uint8Array(tag), 4)); g.setIndex(new A(new Uint16Array(idx), 1)); return g;
 }
 /** The meshes of the crowd, from near to far: `each` is one of them, with its poses, one line of numbers a person. */
-const folk = { each: [], n: CROWD.map(() => 0), sun: true }; // sun: does it shine, so that people out of sight cast shadows into the picture?
+const folk = { each: [], n: CROWD.map(() => 0), sun: true, hides: null /* page/hidden.js: is somebody there behind a wall? */ }; // sun: does it shine, so that people out of sight cast shadows into the picture?
 function makeFolk() {
   CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * POSE_KEYS.length * 4), buf = new THREE.InstancedInterleavedBuffer(A, POSE_KEYS.length * 4, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 3 ? NEAR : FAR; scene.add(m); folk.each.push({ g, A, buf, m }); });
 }

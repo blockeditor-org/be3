@@ -41,3 +41,4 @@ function hiddenBall(X, Y, Z, r) {
   if (u0 < 0 || v0 < 0 || u1 >= w || v1 >= h) { if (!a.still) return false; if (u0 < 0) u0 = 0; if (v0 < 0) v0 = 0; if (u1 >= w) u1 = w - 1; if (v1 >= h) v1 = h - 1; }
   let s = Math.max(u1 - u0, v1 - v0), l = 0; while (s > 1.5) { s /= 2; l++; } const M = H.maps[l < H.maps.length ? l : H.maps.length - 1], D = M.d, q = M.w, i0 = u0 >> l, i1 = u1 >> l, j1 = v1 >> l; for (let j = v0 >> l; j <= j1; j++) for (let i = i0; i <= i1; i++) if (D[j * q + i] > n) return false; H.left++; return true;
 }
+folk.hides = (x, y, z) => HIDDEN.at !== null && hiddenBall(x, y + riseAt(x, y, z), z, 1.5);

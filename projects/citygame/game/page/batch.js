@@ -38,6 +38,8 @@ class Batch {
 const PIECES = { a: new Int32Array(4096), c: new Int32Array(4096), n: 0, gap: 200, add(a, c) { const i = this.n - 1; if (i >= 0) { const e = this.a[i] + this.c[i]; if (a >= e && a - e <= this.gap) { this.c[i] = a + c - this.a[i]; return; } } if (this.n === this.a.length) for (const k of ['a', 'c']) { const o = new Int32Array(this.n * 2); o.set(this[k]); this[k] = o; } this.a[this.n] = a; this.c[this.n++] = c; } };
 /** What is seen from where, for seenPatches(): see cull(). `points` is how many points of the picture a metre covers a metre away. */
 const VIEW9 = { x: 0, y: 0, z: 0, e: null, tw: 1, th: 1, tw0: 1, th0: 1, lw: 1, lh: 1, points: 800 };
+/** How many points of the picture something has to take up to be drawn: on a small screen three of them are a hair's breadth. */
+const FINE9 = TOUCH ? 2.5 : 1;
 /** How many points of the picture a metre of leaves takes up where its plain kind will do (page/patch.js, TUFT): the large and the small. */
 const TUFTS = { large: 55, small: 130 };
 /** Adds what of a mesh is worth drawing: it faces the eye, is in the picture, and is not finer than a point of it. */
@@ -57,7 +59,7 @@ function seenPatches(m, far) {
         const x = A[i + 2] - ex, y = A[i + 3] - ey, z = A[i + 4] - ez, r = A[i + 5], k = -(x * bx + y * by + z * bz); if (far ? k + r < 40 : k - r > 42 || k + r < 0) continue;
         const way = A[i + 11]; if (way < 0 && ex * A[i + 7] + ey * A[i + 8] + ez * A[i + 9] < A[i + 10]) continue;
         const u = x * rx + y * ry + z * rz, v = x * ux + y * uy + z * uz; if ((u < 0 ? -u : u) - k * tw > r * lw || (v < 0 ? -v : v) - k * th > r * lh) continue;
-        const d2 = x * x + y * y + z * z; if (d2 > r * r * 4) { if (A[i + 6] * points < k - r) continue; /* k, not the distance: towards the edges of the picture things look larger */ if (way === 0 && A[i + 10] < 1 && x * A[i + 7] + y * A[i + 8] + z * A[i + 9] > A[i + 10] * Math.sqrt(d2) + r * 2) continue; }
+        const d2 = x * x + y * y + z * z; if (d2 > r * r * 4) { if (A[i + 6] * points < (k - r) * FINE9) continue; /* k, not the distance: towards the edges of the picture things look larger */ if (way === 0 && A[i + 10] < 1 && x * A[i + 7] + y * A[i + 8] + z * A[i + 9] > A[i + 10] * Math.sqrt(d2) + r * 2) continue; }
         if (hide && A[i + 1] > 30 && hiddenBall(wx + c * A[i + 2] + s * A[i + 4], A[i + 3], wz - s * A[i + 2] + c * A[i + 4], r)) continue; PIECES.add(i0 + A[i], A[i + 1]);
       }
     }
@@ -105,12 +107,24 @@ function makeBatches() {
   for (const m of FIXED) { const k = m.material === MAT.main ? 'main ' + platAt(m.ball.center.x) : m.material === MAT.glass ? 'glass ' + platAt(m.ball.center.x) : m.material === MAT.glassFar ? 'glassFar ' + platAt(m.ball.center.x) : 0; if (k && !m.isInstancedMesh && m.geometry.attributes.position.count) add(k, m); }
   FLAT9.push(...all); for (const m of all) scene.remove(m);
   for (const [k, L] of [...sets].sort((a, b) => a[0] < b[0] ? -1 : 1)) { let nv = 0, ni = 0; for (const m of L) { const g = m.geometry, n = g.attributes.position.count; nv += n; ni += (g.index ? g.index.count : n) + (k.startsWith('main') ? Batch.prototype.patches.call({ kind: 'solid', name: k }, g)?.more.length || 0 : 0); } const b = new Batch(k, M9[k.split(' ')[0]], k === 'sign' ? 'sign' : 'solid', nv, ni); for (const m of L) if (b.put(m)) m.removeFromParent(); }
-  batches.rooms = new Batch('rooms', M9.main, 'solid', 1500000, 3600000); batches.names = new Batch('names', M9.sign, 'sign', 160000, 160000);
+  shutParts(); batches.rooms = new Batch('rooms', M9.main, 'solid', 1500000, 3600000); batches.names = new Batch('names', M9.sign, 'sign', 160000, 160000);
 }
 /** What stands on a storey that has just been furnished. False if it has to be drawn by itself. */
 const batchUp = m => { const q = batchTry(m); if (!q) game.crammed = game.time; return q; };
 const batchTry = m => { const b = m.material === MAT.main ? batches.rooms : m.material === MAT.sign ? batches.names : null; return !!b && m.geometry.attributes.position.count > 0 && b.put(m); };
 const FLAT9 = [];
+/** The shut doors of game/player/shut.js, of which there are thousands: only those of the floors in view are handed on, near and far apart. */
+const SHUT9 = { sides: null, seen: [[], []], last: ['', ''] };
+function shutParts() {
+  const S = STILL9.mesh; if (!S) return; scene.remove(S); SHUT9.sides = [FAR, NEAR].map(mask => { const g = new THREE.BufferGeometry(), n = S.count, m = new THREE.InstancedMesh(g, S.material, n); g.index = S.geometry.index; for (const k of ['position', 'anrm']) g.setAttribute(k, S.geometry.attributes[k]); for (const [k, s, A] of [['acol', 4, Uint8Array], ['room', 1, Float32Array]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new A(n * s), s, k === 'acol')); m.count = 0; m.visible = m.frustumCulled = false; m.layers.mask = mask; m.name = 'shut doors'; scene.add(m); return m; });
+  for (const q of STILL9.L) { const b = new THREE.Box3(), v = new THREE.Vector3(); for (const { d } of q.D) for (const h of [0, d.h]) { v.set(d.x, d.y + h + riseAt(d.x, d.y, d.z), d.z); b.expandByPoint(v); } const s = b.getBoundingSphere(new THREE.Sphere()); q.ball = [s.center.x, s.center.y, s.center.z, s.radius + 1.5]; }
+}
+function shutSeen(test) {
+  if (!SHUT9.sides) return; const [F9, N9] = SHUT9.seen; STILL9.turned = false; F9.length = N9.length = 0; for (const q of STILL9.L) { if (!q.on) continue; const [x, y, z, r] = q.ball, k = test(x, y, z, r); if (!k || HIDDEN.at !== null && hiddenBall(x, y, z, r)) continue; if (k & (FAR | BOTH)) F9.push(q.i); if (k & (NEAR | BOTH)) N9.push(q.i); }
+  SHUT9.sides.forEach((m, j) => { const L = SHUT9.seen[j], was = L.join(); m.visible = L.length > 0; if (was === SHUT9.last[j]) return; SHUT9.last[j] = was; const S = STILL9.mesh, G9 = m.geometry.attributes, A = S.geometry.attributes, by = SHUT9.by ??= new Map(STILL9.L.map(q => [q.i, q.D.length * 2])); let n = 0;
+    for (const i of L) { const c = by.get(i); m.instanceMatrix.array.set(STILL9.full.subarray(i * 16, (i + c) * 16), n * 16); G9.acol.array.set(A.acol.array.subarray(i * 4, (i + c) * 4), n * 4); G9.room.array.set(A.room.array.subarray(i, i + c), n); n += c; }
+    m.count = n; if (n) for (const [a, s] of [[m.instanceMatrix, 16], [G9.acol, 4], [G9.room, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } });
+}
 /** Every mesh of the city that is a thing by itself, drawn from a batch or not. */
 function eachMesh(fn) { for (const m of FIXED) if (m.lies && m.visible && m.material !== MAT.sign) fn(m); for (const m of FLAT9) fn(m); scene.traverseVisible(m => { if (m.isMesh && !m.isBatchedMesh) fn(m); }); }
 /** The city as the sun sees it: all of it, whatever is in view. */

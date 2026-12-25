@@ -1,7 +1,7 @@
 // Doors far away. A floor is furnished only while the player is near, and its doors, which move, are drawn with it. But a door in
 // an outer wall is seen from across the street, too: without it one looks right through the tower. So every such door has a
 // second one here that stands there, shut, for as long as nobody draws the real one.
-const STILL9 = { L: [], mesh: null, full: null };
+const STILL9 = { L: [], mesh: null, full: null, turned: false };
 /** Who draws the real ones: a floor of a tower, once there is one, a house, a glass lift or a room behind Warren's lanes. */
 function makeShut() {
   const L = STILL9.L = []; let n = 0; const add = (host, D) => { if (D.length) { L.push({ host, D, i: n, on: true }); n += D.length * 2; } };
@@ -13,5 +13,5 @@ function makeShut() {
 }
 /** Takes away those whose floor has just drawn its own doors, and puts back those whose floor has not. */
 function stepShut(tick) {
-  const A = STILL9.mesh.instanceMatrix; for (const q of STILL9.L) { const on = q.host()?.drawn !== tick; if (on === q.on) continue; q.on = on; const a = q.i * 16, n = q.D.length * 32; if (on) A.array.set(STILL9.full.subarray(a, a + n), a); else A.array.fill(0, a, a + n); A.addUpdateRange(a, n); A.needsUpdate = true; }
+  const A = STILL9.mesh.instanceMatrix; for (const q of STILL9.L) { const on = q.host()?.drawn !== tick; if (on === q.on) continue; q.on = on; STILL9.turned = true; const a = q.i * 16, n = q.D.length * 32; if (on) A.array.set(STILL9.full.subarray(a, a + n), a); else A.array.fill(0, a, a + n); A.addUpdateRange(a, n); A.needsUpdate = true; }
 }

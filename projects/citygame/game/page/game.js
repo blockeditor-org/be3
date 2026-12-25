@@ -1,6 +1,6 @@
 // The page: building the city, drawing it, sound and input.
 const $ = s => document.querySelector(s);
-if (TOUCH) document.body.classList.add('touch');
+if (TOUCH) { document.body.classList.add('touch'); CROWD[0].d = 9; CROWD[1].d = 22; }
 const U = {}, SUN = new THREE.Vector3(.5, .60, .62).normalize();
 let renderer, shellGroup, sky, dayT = 1;
 Object.assign(game, { P, lift, B, U });
@@ -65,7 +65,7 @@ const post = {
    *  than the picture, by as much as the eye is turning, and is found anew all the same if that was not enough. */
   choose(c) {
     const k = this.kept9 ??= { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, lx: 0, ly: 0, lz: 0, wide: 0, on: false }, e = c.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], p = c.position, turn = Math.hypot(fx - k.lx, fy - k.ly, fz - k.lz); k.lx = fx; k.ly = fy; k.lz = fz;
-    if (game.brisk && k.on && !DEEP.on && PACE.odd === 0 && !bench?.flat && Math.hypot(fx - k.fx, fy - k.fy, fz - k.fz) <= k.wide && Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < .1) { k.on = false; this.kept = true; return; }
+    if (game.brisk && k.on && !STILL9.turned && !DEEP.on && PACE.odd === 0 && !bench?.flat && Math.hypot(fx - k.fx, fy - k.fy, fz - k.fz) <= k.wide && Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < .1) { k.on = false; this.kept = true; return; }
     this.kept = false; k.wide = game.brisk && !DEEP.on && turn < .06 ? turn * 1.3 + .002 : 0; cull(c, k.wide); if (DEEP.on) cullBelow(); orderBatches(); k.x = p.x; k.y = p.y; k.z = p.z; k.fx = fx; k.fy = fy; k.fz = fz; k.on = !DEEP.on && k.wide > 0;
   },
   /** The many samples of each point are not needed again: without a word a phone would write them to memory after all. */
@@ -130,7 +130,7 @@ const inView = [];
 function cull(c, more = 0) {
   const e = c.matrixWorld.elements, px = c.position.x, py = c.position.y, pz = c.position.z, th0 = Math.tan(c.fov * Math.PI / 360), tw0 = th0 * c.aspect, th = th0 + more * (1 + th0 * th0), tw = tw0 + more * (1 + tw0 * tw0), lh = Math.hypot(1, th), lw = Math.hypot(1, tw); let deep = 0; Object.assign(VIEW9, { x: px, y: py, z: pz, e, tw, th, tw0, th0, lw, lh, points: post.rt.height / 2 / th0 }); const test = (X, Y, Z, r) => { const x = X - px, y = Y - py, z = Z - pz, k = deep = -(x * e[8] + y * e[9] + z * e[10]), u = Math.abs(x * e[0] + y * e[1] + z * e[2]), v = Math.abs(x * e[4] + y * e[5] + z * e[6]); return k + r < 0 || u - k * tw > r * lw || v - k * th > r * lh ? 0 : k + r < 40 ? NEAR : k - r > 42 ? FAR : BOTH; };
   hiddenTake(); const A = BALLS, e8 = e[8], e9 = e[9], e10 = e[10], N = FIXED.length, hide = HIDDEN.at !== null; inView.length = 0;
-  for (let i = 0, o = 0; i < N; i++, o += 4) { const r = A[o + 3], k = -((A[o] - px) * e8 + (A[o + 1] - py) * e9 + (A[o + 2] - pz) * e10), M = FIXED[i]; let m = k + r < 0 ? 0 : test(A[o], A[o + 1], A[o + 2], r); if (m && hide && M.lies && hiddenBall(A[o], A[o + 1], A[o + 2], r)) m = 0; if (m) { M.layers.mask = m; if (M.visible) { M.deep = deep - r; inView.push(M); } } else if (M.lies === undefined) M.layers.mask = 0; } cullLoose(c, test);
+  for (let i = 0, o = 0; i < N; i++, o += 4) { const r = A[o + 3], k = -((A[o] - px) * e8 + (A[o + 1] - py) * e9 + (A[o + 2] - pz) * e10), M = FIXED[i]; let m = k + r < 0 ? 0 : test(A[o], A[o + 1], A[o + 2], r); if (m && hide && M.lies && hiddenBall(A[o], A[o + 1], A[o + 2], r)) m = 0; if (m) { M.layers.mask = m; if (M.visible) { M.deep = deep - r; inView.push(M); } } else if (M.lies === undefined) M.layers.mask = 0; } cullLoose(c, test); shutSeen(test);
 }
 /** Draws with everything at its own height, the eye included; the rest of the page never sees the camera there. */
 function raised(draw) {
