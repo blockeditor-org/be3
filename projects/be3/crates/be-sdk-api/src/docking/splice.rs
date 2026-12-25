@@ -317,9 +317,6 @@ impl DockDeclaration {
             false => self.tree.focus.clone(),
         };
         self.tree = DockTree::flatten(&spliced, focus);
-        if self.root.is_none() {
-            self.root = inner.root.clone().map(|root| root.through(child));
-        }
         self.tabs.extend(inner.tabs.iter().map(|tab| DockTab {
             tab: tab.tab.clone().through(child),
             key: prefixed(prefix, &tab.key),

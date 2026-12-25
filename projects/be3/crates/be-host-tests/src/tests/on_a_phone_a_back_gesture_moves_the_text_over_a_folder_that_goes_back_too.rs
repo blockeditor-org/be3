@@ -8,7 +8,7 @@ fn across(host: &mut HostTest) -> (f32, f32) {
 
 /// The files, opened to a folder, go back too, to the files above. A text swiped back shows them
 /// beneath it, and still has the gesture to its end: it follows the finger, comes back once the
-/// gesture is cancelled, and goes at the next, its tab with it.
+/// gesture is cancelled, or the app left in the middle of it, and goes at the next, its tab with it.
 #[test]
 fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     let mut host = HostTest::start(Options::default());
@@ -38,6 +38,16 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back whole");
     host.gone("#file-tree.filter");
+
+    host.run(&["back", "left"]);
+    host.run(&["back", "0.6"]);
+    host.pause(16);
+    assert!(across(&mut host).0 > 10.0, "held part of the way");
+    host.run(&["background"]);
+    host.run(&["foreground"]);
+    host.pause(1000);
+    let left = host.place("Pane \"Text\"").0;
+    assert_eq!(left, 0.0, "leaving the app cancels the gesture");
 
     host.run(&["back"]);
     host.pause(1000);

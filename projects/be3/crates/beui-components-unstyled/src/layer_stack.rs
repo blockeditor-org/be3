@@ -44,13 +44,30 @@ struct Handler {
     on_back: Callback<BackGesture>,
 }
 
+/// What a dismissal reaches: a `Target` by what it is, not where it was, which another layer
+/// closing changes.
+#[derive(Clone, Copy)]
+enum Aim {
+    Handler(u64),
+    Layer(NodeId),
+}
+
+impl Aim {
+    fn at(target: Target, overlays: &[Option<NodeId>]) -> Option<Self> {
+        match target {
+            Target::Handler(id) => Some(Self::Handler(id)),
+            Target::Layer(index) => overlays.get(index).copied().flatten().map(Self::Layer),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     layers: RefCell<Vec<Rc<Registered>>>,
     handlers: RefCell<Vec<Rc<Handler>>>,
     next: Cell<u64>,
     /// Where a back gesture under way goes, from its start to its end.
-    gesture: Cell<Option<Target>>,
+    gesture: Cell<Option<Aim>>,
     /// Whether whether back is taken is to be worked out again after the next input pass.
     refreshing: Cell<bool>,
 }
@@ -149,23 +166,19 @@ impl LayerStack {
             .map(|handler| handler.id)
     }
 
-    fn deliver(&self, target: Target, overlays: &[Option<NodeId>], reason: Dismiss) {
-        match target {
-            Target::Handler(id) => {
+    fn deliver(&self, aim: Aim, reason: Dismiss) {
+        match aim {
+            Aim::Handler(id) => {
                 let on_back = self.on_back(id);
                 if let Some(on_back) = on_back {
                     on_back.call(BackGesture::Invoked);
                 }
             }
-            Target::Layer(index) => {
-                let on_dismiss = overlays
-                    .get(index)
-                    .copied()
-                    .flatten()
-                    .and_then(|overlay| self.owner_of(overlay))
-                    .map(|owner| owner.spec.on_dismiss);
-                if let Some(on_dismiss) = on_dismiss {
-                    on_dismiss.call(reason);
+            // One closed since it was aimed at has nothing left to close.
+            Aim::Layer(overlay) => {
+                let owner = self.owner_of(overlay);
+                if let Some(owner) = owner.filter(|owner| owner.spec.open.get_untracked()) {
+                    owner.spec.on_dismiss.call(reason);
                 }
             }
         }
@@ -191,8 +204,11 @@ impl LayerStack {
     fn run(&self, event: LayerEvent, reason: Dismiss) -> bool {
         let (facts, overlays) = self.facts();
         let found = targets(&event, &facts);
-        for target in &found {
-            self.deliver(*target, &overlays, reason);
+        for aim in found
+            .iter()
+            .filter_map(|target| Aim::at(*target, &overlays))
+        {
+            self.deliver(aim, reason);
         }
         self.refresh();
         !found.is_empty()
@@ -279,25 +295,25 @@ impl LayerStack {
     fn back(&self, gesture: BackGesture) {
         let (facts, overlays) = self.facts();
         let under_way = self.0.gesture.get();
-        let target = match (gesture, under_way) {
-            (BackGesture::Started { .. }, _) | (_, None) => {
-                targets(&LayerEvent::Back, &facts).first().copied()
-            }
-            (_, Some(target)) => Some(target),
+        let aim = match (gesture, under_way) {
+            (BackGesture::Started { .. }, _) | (_, None) => targets(&LayerEvent::Back, &facts)
+                .first()
+                .and_then(|target| Aim::at(*target, &overlays)),
+            (_, Some(aim)) => Some(aim),
         };
         // One that never heard its gesture end would stay where it was taken.
-        if let (BackGesture::Started { .. }, Some(Target::Handler(id))) = (gesture, under_way)
+        if let (BackGesture::Started { .. }, Some(Aim::Handler(id))) = (gesture, under_way)
             && let Some(on_back) = self.on_back(id)
         {
             on_back.call(BackGesture::Cancelled);
         }
         self.0.gesture.set(match gesture {
-            BackGesture::Started { .. } => target,
+            BackGesture::Started { .. } => aim,
             BackGesture::Progressed(_) => self.0.gesture.get(),
             BackGesture::Cancelled | BackGesture::Invoked => None,
         });
-        match target {
-            Some(Target::Handler(id)) => {
+        match aim {
+            Some(Aim::Handler(id)) => {
                 if let Some(on_back) = self.on_back(id) {
                     on_back.call(match gesture {
                         BackGesture::Progressed(progress) => {
@@ -307,8 +323,8 @@ impl LayerStack {
                     });
                 }
             }
-            Some(target @ Target::Layer(_)) if gesture == BackGesture::Invoked => {
-                self.deliver(target, &overlays, Dismiss::Back);
+            Some(aim @ Aim::Layer(_)) if gesture == BackGesture::Invoked => {
+                self.deliver(aim, Dismiss::Back);
             }
             _ => {}
         }
