@@ -17,8 +17,8 @@ function trainSeen(t) {
 }
 /** The storeys around and everybody in them, both at once or by turns. */
 function stepCity(dt) {
-  const p = PACE; game.brisk = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager && !trains.some(trainSeen); p.odd ^= 1; p.owed += dt;
-  if (!game.brisk || p.odd) { const t = performance.now(); attempt('the floors around', stream); p.spent = performance.now() - t; } else p.spent = -1; if (!game.brisk || !p.odd) { const d = Math.min(.05, p.owed); p.owed = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
+  const p = PACE; game.calm = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager; game.brisk = game.calm && !trains.some(trainSeen); /* a train in sight needs its people in every picture, not the storeys */ p.odd ^= 1; p.owed += dt;
+  if (!game.calm || p.odd) { const t = performance.now(); attempt('the floors around', stream); p.spent = performance.now() - t; } else p.spent = -1; if (!game.brisk || !p.odd) { const d = Math.min(.05, p.owed); p.owed = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
 }
 /** Looks which pictures are done. True when another one may be ordered. */
 function mayDraw() {
