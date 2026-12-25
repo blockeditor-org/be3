@@ -66,6 +66,7 @@
     {"name": "below-ways-1", "file": "player/below.js", "args": ["part=1"]},
     {"name": "panel", "file": "page/panel.mjs"},
     {"name": "maps", "file": "page/maps.mjs"},
+    {"name": "plans", "file": "page/plans.mjs"},
     {"name": "faces-0", "file": "city/faces.js", "args": ["part=0"]},
     {"name": "faces-1", "file": "city/faces.js", "args": ["part=1"]},
     {"name": "faces-2", "file": "city/faces.js", "args": ["part=2"]},
