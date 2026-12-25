@@ -20,6 +20,9 @@ fn picks_from_a_joined_canvas_tab_menu() {
     host.wait(&format!("{MENU}.canvas.profile.vector"));
     host.click(&format!("{MENU}.canvas.profile.vector"));
     host.gone(&format!("{MENU}.canvas.profile.vector"));
+    // The canvas and its panels have the room of the whole area between them, so its inspector
+    // has what it leaves out where there is little.
+    host.wait("Shortcuts");
     host.click(INSPECTOR_MENU);
     host.click(&format!("{INSPECTOR_MENU}.canvas.profile"));
     host.wait(&format!("{INSPECTOR_MENU}.canvas.profile.vector"));
