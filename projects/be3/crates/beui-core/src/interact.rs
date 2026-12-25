@@ -88,7 +88,6 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         }
         doc.validate_focus();
     });
-    run_in(document, |doc| doc.fire_due_timers(frame.at));
 }
 
 /// Holds the fingers that rested long enough by `at`, before what happened then: a frame may come

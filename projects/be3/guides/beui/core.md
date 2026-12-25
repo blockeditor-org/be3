@@ -390,10 +390,11 @@ runner, coalescing and each platform's input traps.
 
 A frame may come long after its input, so what is timed goes by when each event
 happened, not by the frame's `now`: a finger is held only if it rested long
-enough before the event that ends it, and the timers due after the frame's first
-event fire once all of them are handled, so a release or a leaving pointer stops
-them. Such a frame hears only where a pointer last moved, so a move past the
-drag threshold is a drag however late it is. A handler asks `input_time()` for
+enough before the event that ends it, and a timer due after the frame's first
+event fires once all of them are handled, so a release or a leaving pointer stops
+it. Such a frame hears only where a pointer last moved, so a move past the
+drag threshold is a drag however late it is, and no timer fires before a first
+event that is a move. A handler asks `input_time()` for
 how long something was held, rested or away; `now()` is for what is drawn.
 
 ## Develop a base component
