@@ -1,9 +1,7 @@
 use super::*;
-use be_lib_ui_types::input::{BackEdge, BackGesture};
+use be_lib_ui_types::input::{BackEdge, BackGesture, Input};
 use beui::reactive::*;
 use beui::styled::*;
-
-use be_sdk_root::Surface;
 
 /// Two samples of a gesture that come with one frame are as far apart as they happened, which a
 /// swipe's speed is read by.

@@ -1025,7 +1025,7 @@ pub(super) fn AddAccountDialog(
     };
     let choose = Callback::new(move |()| selection.set(None));
     on_back(editing, move |gesture| {
-        if gesture == BackGesture::Invoked {
+        if gesture == beui::BackGesture::Invoked {
             choose.call(());
         }
     });
