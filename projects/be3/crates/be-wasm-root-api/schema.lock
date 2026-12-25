@@ -13,6 +13,7 @@ struct AskedOfWindow
   8 fullscreen
   9 accessibility
   10 background
+  11 handles_back
 
 struct CloseAsked
   1 times
