@@ -1178,11 +1178,15 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
 
 /// Relays what happened to the app (`host.lifecycle`: backgrounded, back in the foreground, a
 /// hurried frame) for the root's life, each to the stack the root reaches when it comes
-/// (`lifecycle`), as the host tells its own. Called once, at start.
+/// (`lifecycle`), as the host tells its own, and the apps as it goes to the background. Called
+/// once, at start.
 pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
+                if change == be_wasm_host_types::Lifecycle::Background {
+                    crate::children::put_away();
+                }
                 let _ = told(change).await;
             }
         }

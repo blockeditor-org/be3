@@ -33,6 +33,20 @@ impl Panes {
         fresh: &HashSet<u32>,
         rendered: bool,
     ) -> Ran {
+        let mut ran = self.run_views(layout, screens, fresh, rendered);
+        // The view state held is sent in a frame that lays nothing out.
+        let held = screens.settle_view_state();
+        ran.repaint = ran.repaint.into_iter().chain(held).min();
+        ran
+    }
+
+    fn run_views(
+        &mut self,
+        layout: &ScreenLayout,
+        screens: &mut Screens,
+        fresh: &HashSet<u32>,
+        rendered: bool,
+    ) -> Ran {
         let mut repaint = Duration::MAX;
         let mut animating = false;
         let mut input_waiting = false;

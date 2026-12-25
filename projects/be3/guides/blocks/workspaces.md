@@ -239,15 +239,17 @@ kept, skipping editability since view state is the viewer's own. `keep(restore,
 current)` is the usual pairing: put back once, then write whatever is shown.
 A handle made inside a `Loaded` makes it wait for the view block, while the
 block is one the viewer can see (`Workspace::hold_for_saved_layout` makes one for the
-shells, whose `Workspace` is made outside the boundary). View state is written on every change (each scroll, each caret move) and
-never debounced, delayed or written only as the editor hides (the one
+shells, whose `Workspace` is made outside the boundary). An editor writes view state on every change (each scroll, each caret move) and
+never debounces it, delays it or writes it only as it hides (the one
 exception is a cache of data from an outside service, whose unchanged
 readings are not written again until they age;
-projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md): a burst of writes
-to one kind is folded into one put where it is stored
+projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md). What is
+written reads back at once, and the framework (`EditorCore::set_view_state`) sends the first
+change at once and then at most one edit every five seconds, all kinds in it, or sooner as the editor
+hides or closes or the app goes to the background or stops
+(projects/be3/decisions/view_state_is_sent_every_few_seconds.md). A burst of writes on its way is folded into one put too
 (`Document::absorb_operation` drops an unsent stamped put a later one to the
-same key replaces), and any further cost of a stream of writes is fixed there,
-not in callers. An editor on no content (the file tree,
+same key replaces). An editor on no content (the file tree,
 workspace-ui) is opened on its own view block, names no `edits` in its
 manifest, and so is never offered by Open with. `be_block::profile` holds the
 shells' and file tree's ids.

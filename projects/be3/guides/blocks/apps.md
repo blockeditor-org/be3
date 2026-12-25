@@ -57,7 +57,8 @@ on `be_sdk_type_guest::editor::EditorMirror<C>`. `operate` applies to what the
 view sees and queues for the host. A `mine` operation coming back only
 confirms, and only that this device's replica took the edit: it confirms at
 once, before the order numbered it (it is still `unsettled` until then), so
-it says nothing of whether the server holds it (below, "Sending"); another's
+it says nothing of whether the server holds it (below, "Sending"), and draws no
+frame unless the replica took it otherwise than it was made; another's
 is applied on top, or beneath this instance's in-flight edit
 (`LiveEdit::apply_beneath`). Only another instance's unsettled operation
 arriving while this one has an edit in flight rebuilds the view. Applying

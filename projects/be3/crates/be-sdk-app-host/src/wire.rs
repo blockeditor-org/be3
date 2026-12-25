@@ -158,6 +158,9 @@ impl Wire {
             AppCall::Surface(instance, event) => {
                 app::surface_event(connection, instance, event);
             }
+            AppCall::PutAway => {
+                app::put_away(connection);
+            }
             AppCall::Paintings => {
                 let painted = paintings::paintings(connection);
                 self.painting.insert(painted.op(), painted);

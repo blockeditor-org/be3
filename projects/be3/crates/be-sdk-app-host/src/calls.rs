@@ -62,6 +62,7 @@ pub enum AppCall {
         request: be_sdk_api::accessibility::ActionRequest,
     },
     Paintings,
+    PutAway,
     /// What happened to an editor where the host shows it.
     Surface(EditorInstanceId, SurfaceEvent),
 }
@@ -96,12 +97,14 @@ impl Outbound {
 
 impl AppCall {
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
-    /// app asks none of its own: input and an action. be-sdk's
+    /// app asks none of its own: input, an action and being put away. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a call added to the protocol says here whether it comes with one.
         match self {
-            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } => true,
+            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } | Self::PutAway => {
+                true
+            }
             Self::Preferences(_)
             | Self::UtcOffset(_)
             | Self::Fonts(_)

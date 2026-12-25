@@ -229,8 +229,8 @@ the caret, which folders were open) is a `ViewStateKind` value in the editor's
 view block, read and written with `editor.view_state::<K>()`
 (projects/be3/guides/blocks/workspaces.md, View state). Write it on every change, from an
 effect over what it describes: never debounce it, delay it on a timer, skip
-writes to save edits, or save only as the editor hides; a burst of writes is
-folded where it is stored. (Data from an outside service, kept in view state
+writes to save edits, or save only as the editor hides: the framework sends at most one edit
+every five seconds. (Data from an outside service, kept in view state
 as a cache, is the exception: an unchanged poll is not written again until the
 copy ages, projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md.)
 Put it back once, the first time `get()` is no longer `Loading`, starting

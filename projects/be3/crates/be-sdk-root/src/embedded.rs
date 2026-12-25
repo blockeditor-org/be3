@@ -1057,6 +1057,17 @@ impl Embedded {
         state.takes_in() || (state.failure.is_none() && !state.idle && state.pasting > 0)
     }
 
+    /// Has it send now what its editors hold back to send later of where they stand.
+    pub(crate) fn put_away(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.failure.is_some() || state.idle {
+            return;
+        }
+        let send = state.run.send_for_frame(vec![AppCall::PutAway]);
+        state.wire.send(send);
+        state.flush();
+    }
+
     /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed and a
     /// paste asked for among it: at once where it shows nothing, as nothing is sent it then, or
     /// stopped.

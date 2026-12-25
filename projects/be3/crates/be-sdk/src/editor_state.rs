@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
@@ -18,6 +19,8 @@ mod artifacts;
 mod children;
 mod creation;
 mod fitting;
+#[cfg(test)]
+mod tests;
 
 pub use artifacts::ArtifactsCore;
 pub use children::{ChildState, PlacedChild};
@@ -201,6 +204,10 @@ impl ShownEditor {
     }
 }
 
+/// How often what an editor keeps of where it stands is sent at most, by the frame clock: the most of
+/// it that is lost should the app be killed.
+const EACH: Duration = Duration::from_secs(5);
+
 type Pump = Rc<dyn Fn()>;
 
 #[derive(Default)]
@@ -237,6 +244,8 @@ struct Inner {
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
+    /// When view state was last sent, on the frame clock.
+    sent: Rc<Cell<Option<Duration>>>,
 }
 
 impl EditorCore {
@@ -271,6 +280,7 @@ impl EditorCore {
             children: children::Children::default(),
             wakes: Rc::default(),
             next_wake: Cell::new(0),
+            sent: Rc::default(),
         }))
     }
 
@@ -397,6 +407,12 @@ impl EditorCore {
     }
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
+    /// It is what is kept from here on, and is sent at once, unless some was in the last few
+    /// seconds (`EACH`). Then it waits for that to be over, all written meanwhile folded into one
+    /// edit, or for the editor to hide or close, or its app to be put away (`Screens::release`).
+    /// Each edit is written to the device, sent to the server and answered, which costs far more
+    /// than a frame of a scroll, and nobody hears of where an editor stands but the next to open
+    /// it.
     pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
@@ -405,7 +421,16 @@ impl EditorCore {
         let now = now_milliseconds();
         let edit = view.read(|held| held.root().set_view_state(value, now, client));
         match edit {
-            Ok(Ok(Some(edit))) => view.operate_anyway(edit),
+            Ok(Ok(Some(edit))) => {
+                view.operate_anyway(edit);
+                let sent = Rc::clone(&self.0.sent);
+                let due = sent.get().map_or(Duration::ZERO, |sent| sent + EACH);
+                let release = move || {
+                    sent.set(Some(crate::clock::frame_now()));
+                    view.release();
+                };
+                self.0.host.hold_view_state(due, Rc::new(release));
+            }
             Ok(Ok(None)) | Err(_) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.
             Ok(Err(error)) => debug_assert!(false, "a view state cannot be encoded: {error}"),

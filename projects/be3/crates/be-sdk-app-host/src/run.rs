@@ -201,6 +201,7 @@ impl<A> Run<A> {
                 | AppCall::Draw { .. }
                 | AppCall::BlockTypes(_)
                 | AppCall::DebugTemplates(_)
+                | AppCall::PutAway
                 | AppCall::Paintings => true,
             }
         });
