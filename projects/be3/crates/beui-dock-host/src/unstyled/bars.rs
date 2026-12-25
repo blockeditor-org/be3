@@ -1255,9 +1255,8 @@ pub(super) fn DockBarRun(
 /// when they began to, so that no app draws its bar again for each size its pane has on the way.
 fn held_size(dock: State, slot: NodeRef) -> Signal<Option<Vec2>> {
     let held = create_signal(None);
-    let moving = create_memo(move || dock.moving.get() > 0);
     create_effect_on(
-        move || moving.get(),
+        move || dock.in_motion.get(),
         move |&moving, _| {
             let laid = moving.then(|| slot.try_get()).flatten();
             let laid = laid.and_then(|slot| measure(slot).get_untracked());
@@ -1432,11 +1431,10 @@ fn DockBarFloat(
             }
         }
     };
-    let moving = create_memo(move || dock.moving.get() > 0);
     create_effect(move || {
         // While panes move about, the panel keeps its size and what covers it: it is laid out for
         // where the bar comes to rest, once.
-        if moving.get() && tab.get().is_some_and(|tab| held_tab.get() == Some(tab)) {
+        if dock.in_motion.get() && tab.get().is_some_and(|tab| held_tab.get() == Some(tab)) {
             return;
         }
         let cover = tab

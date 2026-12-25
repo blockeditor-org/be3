@@ -42,9 +42,6 @@ pub struct ReorderEntryHandle {
     pub lifted: Memo<bool>,
     pub raised: Memo<bool>,
     pub draggable: Memo<bool>,
-    /// Whether the row is on its way somewhere: held under a carry, gliding home, or moved by a
-    /// gap among the rows that is open or closing.
-    pub gliding: Memo<bool>,
 }
 
 enum Arrival<K> {
@@ -79,6 +76,8 @@ struct State<K: 'static, P: 'static> {
     arrival: RefCell<Option<Arrival<K>>>,
     /// The node the rows sit in, which their places are relative to.
     area: NodeRef,
+    /// How many of its rows are held under a carry or gliding home.
+    gliding: Signal<usize>,
 }
 
 pub struct ReorderHandle<K: 'static, P: 'static> {
@@ -89,6 +88,9 @@ pub struct ReorderHandle<K: 'static, P: 'static> {
     pub rows: ForEachRef<K, NodeId>,
     pub dragging: Memo<Option<K>>,
     pub gap: Memo<Option<PartingGap<K>>>,
+    /// Whether a row of it is on its way somewhere: held under a carry, gliding home, or moved
+    /// by a gap that is open or closing.
+    pub moving: Memo<bool>,
     pub visited: Memo<bool>,
     pub direction: Prop<Direction>,
 }
@@ -448,6 +450,7 @@ where
         was.map_or(0, |was| was + 1)
     });
     let parting = Parting::new(order, Some(moved), direction);
+    let gliding = create_signal(0);
     let state = store(State {
         parting,
         keys,
@@ -468,6 +471,7 @@ where
         announcement,
         arrival: RefCell::new(None),
         area,
+        gliding,
     });
     built.set(Some(state));
     // This list's row's carry ends when the board no longer carries its payload: whatever
@@ -521,6 +525,7 @@ where
         rows: parting.rows,
         dragging: create_memo(move || carried.get()),
         gap: parting.gap,
+        moving: create_memo(move || parting.gap.with(Option::is_some) || gliding.get() > 0),
         visited: create_memo(move || visited.get()),
         direction,
     };
@@ -638,12 +643,10 @@ where
         }
     });
     let api = ComponentRef::<GlideApi>::new();
-    let glides = create_signal(false);
     let face = face.call(ReorderEntryHandle {
         lifted,
         raised,
         draggable,
-        gliding: create_memo(move || glides.get()),
     });
     // While on a place here the row is held where the carry draws it; let go, it springs
     // to its slot.
@@ -750,7 +753,17 @@ where
             {shown}
         </PartingEntry>
     };
-    let gap = parting.gap;
-    create_effect(move || glides.set(gap.with(Option::is_some) || api.get().gliding()));
+    let glides = create_memo(move || api.get().gliding());
+    let gliding = state.with(|state| state.gliding);
+    create_effect(move || {
+        if glides.get() {
+            gliding.update(|gliding| *gliding += 1);
+            on_cleanup(move || {
+                if gliding.is_alive() {
+                    gliding.update(|gliding| *gliding -= 1);
+                }
+            });
+        }
+    });
     entry
 }

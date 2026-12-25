@@ -37,8 +37,7 @@ use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
-    Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, carrying, drag_board,
-    use_drop_site,
+    Reorder, ReorderEntry, ReorderHandle, ReorderMove, carrying, drag_board, use_drop_site,
 };
 use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::components::root::Root;
@@ -390,8 +389,10 @@ struct State {
     /// is let go, so a drag moves the window and wakes nobody else.
     dragged_window: Signal<Option<(SurfaceId, Rect)>>,
     /// How many of its parts are on their way somewhere (`counts_moving`): a tab or pane carried,
-    /// a tab gliding to its place in a bar, and each tree whose panes spring.
+    /// a bar whose tabs glide to their places, and each tree whose panes spring.
     moving: Signal<usize>,
+    /// Whether any is.
+    in_motion: Memo<bool>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -1906,6 +1907,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
         moving,
+        in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
@@ -3187,6 +3189,8 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                 tabs: tab_list,
             });
             dock.part_for_bar(leaf, reorder.gap);
+            let moves = dock.counts_moving();
+            create_effect_on(move || reorder.moving.get(), move |&moving, _| moves(moving));
             let order = reorder.order;
             let selected = create_memo(move || state.with(|state| state.active_entry(leaf)));
             let pick = Callback::new(move |entry: Entry| {
@@ -3256,10 +3260,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderEntry
-                                        reorder
-                                        item=entry
-                                    >|ReorderEntryHandle { gliding, .. }|
+                                    <ReorderEntry reorder item=entry>|_|
                                         <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
@@ -3268,7 +3269,6 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                                 dock
                                                 leaf
                                                 entry
-                                                gliding
                                                 last
                                                 icons_only
                                                 handle
@@ -3317,7 +3317,6 @@ fn DockTabView(
     dock: State,
     leaf: LeafId,
     entry: Entry,
-    gliding: Memo<bool>,
     /// The last entry of its bar.
     last: Selector<Option<Entry>>,
     icons_only: Memo<bool>,
@@ -3331,11 +3330,6 @@ fn DockTabView(
         focused,
         ..
     } = handle;
-    let moves = dock.counts_moving();
-    create_effect(move || {
-        let gliding = gliding.get();
-        untrack(|| moves(gliding));
-    });
     let title = create_memo(move || dock.entry_title(entry));
     let icon = create_memo(move || dock.entry_icon(entry));
     let picture = create_memo(move || dock.entry_picture(entry));
