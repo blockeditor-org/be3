@@ -49,6 +49,7 @@ mod each_view_reads_its_own_viewport_size;
 mod each_views_actions_are_its_own_though_another_view_names_them_too;
 mod every_view_is_a_window_painted_in_the_frame_that_first_asks_for_it;
 mod input_held_for_a_new_view_keeps_its_place_before_input_for_another;
+mod what_is_typed_just_before_the_keyboard_goes_is_still_typed;
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 

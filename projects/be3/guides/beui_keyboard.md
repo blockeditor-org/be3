@@ -289,6 +289,8 @@ asks the host for the frame that takes it in), and the document then gives the w
 focus or its first focusable, as for any window that takes the keyboard (but nothing in
 one that starts with a bar whose presses leave the focus alone, whatever follows the bar: Tab
 starts at the bar, and an editor whose content should take the typing focuses it itself).
+A window's `Focused` keeps its place among the input that came with it (`Event::WindowFocused`):
+what was typed or pressed before it still goes where the focus was.
 Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
 window (a picker an editor placed, run by the same app) leaves another's focus kept, not
 wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads

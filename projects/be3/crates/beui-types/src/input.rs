@@ -325,6 +325,9 @@ pub enum Event {
     InterceptedKey(KeyPress),
     InterceptedTap(Key),
     PointerWindow(crate::window::WindowId),
+    /// The platform gave the window the keyboard or took it (`WindowReport::Focused`), at its
+    /// place among the input: what was typed before it goes where the focus was until then.
+    WindowFocused(crate::window::WindowId, bool),
     PointerOutside,
 }
 
