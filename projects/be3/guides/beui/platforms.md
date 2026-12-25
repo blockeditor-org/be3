@@ -388,7 +388,9 @@ is a `SurfaceHolder.Callback2`, and runs `surfaceRedrawNeededAsync`'s
 `drawingFinished` once a frame is presented on the new surface, so Android never
 shows it blank or stale. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
-unless a long frame is running. Before API 26 Android
+unless a long frame is running. The program goes on when its activity is closed, as
+Back does, until Android ends the process; an activity opened again shows it where it was.
+Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
 **Soft keyboards** take their room out of what the document is laid out in: on Android the inset

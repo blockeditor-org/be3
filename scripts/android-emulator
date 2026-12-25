@@ -211,10 +211,10 @@ leave_and_return() {
         echo "shown, but Back does not leave it"
     elif ! grep -q 'Status: ok' <<< "$(timeout 60 "$ADB" shell "$START -W" 2>&1)"; then
         echo "shown, but does not draw when it is brought back"
-    elif [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r')" != "$1" ]; then
-        echo "shown, but stopped when it was left"
     elif ! pictured; then
         echo "shown, but is one plain colour when it is brought back"
+    elif [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r')" != "$1" ]; then
+        echo "shown, but stopped when it was left"
     else
         echo shown
     fi

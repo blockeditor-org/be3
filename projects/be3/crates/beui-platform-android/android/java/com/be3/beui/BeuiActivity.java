@@ -155,7 +155,6 @@ public class BeuiActivity extends Activity {
             if (connectivity != null) connectivity.unregisterNetworkCallback(networkCallback);
             networkCallback = null;
         }
-        BeuiView.nativeDestroy(isFinishing());
         super.onDestroy();
     }
 

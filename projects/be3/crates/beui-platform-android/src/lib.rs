@@ -135,9 +135,6 @@ enum Message {
     InitialTreeRequested,
     Action(ActionRequest),
     Wake,
-    Destroy {
-        finishing: bool,
-    },
 }
 
 struct Shared {
@@ -824,11 +821,6 @@ impl Runner {
                 self.redraw = true;
             }
             Message::Wake => self.redraw = true,
-            Message::Destroy { finishing } => {
-                if finishing {
-                    self.exit();
-                }
-            }
         }
     }
 
@@ -1133,16 +1125,6 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
-}
-
-// unsafe(ffi)
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_be3_beui_BeuiView_nativeDestroy<'local>(
-    _env: EnvUnowned<'local>,
-    _: JClass<'local>,
-    finishing: jboolean,
-) {
-    send(Message::Destroy { finishing });
 }
 
 // unsafe(ffi)
