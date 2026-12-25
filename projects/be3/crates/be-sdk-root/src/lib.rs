@@ -478,10 +478,22 @@ impl Embedding {
             &live,
             |layer| windows.layer(None, layer),
             |layer| laid_view(apps, windows, layer),
+            |instance, editor| {
+                apps.iter()
+                    .find(|app| app.instance() == instance)?
+                    .told_view(editor)
+            },
         );
         self.tell_views();
         // The layer holding a press an editor handed its camera hears it cancelled.
         self.forward(cancels);
+    }
+
+    /// The frame at the frame clock's `now` starts: the cameras on their way (a zoom command's
+    /// glide, a pinch catching up with the fingers) go on, and their editors hear it.
+    pub fn step_cameras(&mut self, now: std::time::Duration) {
+        self.cameras.step(now);
+        self.tell_views();
     }
 
     /// Tells each editor whose camera moved the part of its world it shows, at once
@@ -595,12 +607,18 @@ impl Embedding {
     }
 
     /// What the root's apps want of its frames (`Embedded::wants`): the earliest next frame
-    /// any of them wants, a frame at once while a task waits for one (`next_frame`), and
+    /// any of them wants, a frame at once while a task waits for one (`next_frame`), the next
+    /// one while a camera moves (`step_cameras`), and
     /// whether any owes the root something now, as `be3:root`'s `frame-done` carries them
     /// (`next`, `owed`).
     pub fn wants(&self) -> Wants {
+        let moving = self.cameras.moving();
         let awaited = Wants {
-            next: embedded::frame_awaited().then(embedded::now),
+            next: match embedded::frame_awaited() {
+                true => Some(embedded::now()),
+                // The next frame, as an app that animates wants it.
+                false => moving.then(|| embedded::now().saturating_add(embedded::MOTION_FRAME)),
+            },
             owed: false,
         };
         self.apps
@@ -740,6 +758,7 @@ impl Embedding {
             }
             routed.extend(delivered);
         }
+        self.cameras.read_pinches();
         self.tell_views();
         routed.splice(0..0, lifted);
         self.carry();

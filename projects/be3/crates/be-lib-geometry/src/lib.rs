@@ -477,7 +477,8 @@ impl Rotation {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct CanvasView {
     pub origin: Pos2,
     pub scale: f32,

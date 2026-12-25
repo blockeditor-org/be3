@@ -1,5 +1,6 @@
 # A pan and zoom surface pans with the arrow keys and the wheel, zooms about
-# its middle with plus and minus, and 0 sets the scale back to 1.
+# its middle with plus and minus, and 0 sets the scale back to 1, each over a
+# moment.
 clock stop
 wait 'value="Center 0,0 scale 1.00"'
 click '#pan_zoom.stage'
@@ -9,10 +10,13 @@ wait 'value="Center 40,0 scale 1.00"'
 key down down
 wait 'value="Center 40,80 scale 1.00"'
 key equal
+pause 300
 wait 'value="Center 40,80 scale 1.25"'
 key minus minus
+pause 300
 wait 'value="Center 40,80 scale 0.80"'
 key 0
+pause 300
 wait 'value="Center 40,80 scale 1.00"'
 wheel '#pan_zoom.stage' 2
 wait 'value="Center 40,160 scale 1.00"'

@@ -2579,10 +2579,8 @@ pub mod shell_types {
     #[schema(unfrozen, closed)]
     pub enum ViewChange {
         Pan(be_lib_geometry::Vec2),
-        Zoom {
-            factor: f32,
-            anchor: Option<be_lib_geometry::Pos2>,
-        },
+        Zoom(f32),
+        Show(be_lib_geometry::CanvasView),
         KeepFitted(Option<FitArea>),
         Fit,
         PanDrag,

@@ -57,7 +57,6 @@ impl Editor {
 /// Registers the zoom actions for `editor`, a pan-and-zoom one, while `live`.
 pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
     let (actions, fit) = editor.zoom_state();
-    let scale = editor.scale();
     let fits = create_memo(move || fit.with(Option::is_some));
     let zoom = ZoomActions {
         zoom_in: Action::new("editor.zoom-in", "Zoom in", move || editor.zoom(ZOOM_STEP))
@@ -71,7 +70,7 @@ pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
         .enabled(live)
         .register(),
         reset: Action::new("editor.zoom-reset", "Zoom to 100%", move || {
-            editor.zoom(scale.get_untracked().max(f32::EPSILON).recip())
+            editor.zoom_to(1.0)
         })
         .enabled(live)
         .register(),
