@@ -123,6 +123,7 @@ APPS = {
     "a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it": ["infinite-canvas", "text"],
     "a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped": ["infinite-canvas", "text"],
     "a_tab_keeps_its_view_through_a_resize": ["example-pan-zoom"],
+    "a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it": ["infinite-canvas", "text"],
     "a_text_in_a_session_keeps_its_tabs_close_and_its_row_shows_it": ["desktop", "infinite-canvas", "text"],
     "a_text_in_space_takes_the_words_typed_through_its_panel": ["text"],
     "a_text_opening_in_a_session_never_shows_what_was_there_again": ["desktop", "text"],
