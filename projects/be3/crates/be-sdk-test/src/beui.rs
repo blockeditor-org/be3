@@ -1097,6 +1097,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 .map(|(name, data)| be_sdk_api::clipboard::StoredFile {
                     name: (*name).to_owned(),
                     size: data.len() as u64,
+                    picture: (imagesize::blob_size(data).ok())
+                        .map(|size| (size.width as u32, size.height as u32)),
                     stored: be_sdk_api::ops::encode(&self.store.store_dropped(data)),
                 })
                 .collect(),
