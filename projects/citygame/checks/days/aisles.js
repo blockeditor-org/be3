@@ -18,7 +18,7 @@ for (const b of B) for (let f = b.lo; f < b.hi; f++) {
     const see = (x, z, most, what) => { ways9++; const e = near(x, z, most); if (e < 0 || g[e] !== 2) narrow9.push(`${b.name} ${f} to ${what}`); };
     for (const d of openings(b, f)) see(d.x - Math.sin(d.a) * 1.1, d.z - Math.cos(d.a) * 1.1, 0.9, d.to);
     // of the two doors beside the lift the left one is the toilet's
-    const loo = c.doors.map((d) => toL(b.F, d.x, d.z)).filter(([x, z]) => z > BACK0 && Math.abs(Math.abs(x) - CW) < 0.15).sort((p, q) => p[0] - q[0])[0];
+    const loo = c.doors.map((d) => toL(b.F, d.x, d.z)).filter(([x, z]) => z > BACK0 && (Math.abs(x + CW) < 0.15 || Math.abs(x - coreEnd(b)) < 0.15)).sort((p, q) => p[0] - q[0])[0];
     if (loo) see(loo[0] + Math.sign(loo[0]) * 0.9, loo[1], 0.7, "the toilet");
 }
 ok("public floors have a way 1.5 m wide to every door and the toilet", ways9 > 700 && narrow9.length <= 12, `${narrow9.length} of ${ways9} on ${floors9} floors are narrower: ${narrow9.join("; ")}`);

@@ -5,7 +5,7 @@ function sharedLegs(c, q) {
   const L = legs(q.lead.c, q.lead.q), out = []; let x = null; L.forEach((l, i) => {
     const nx = L[i + 1], w = nx && nx.k === 'lwait' ? nx.r.mates?.[q.no] : null; if (l.k === 'lwait' || l.k === 'lride') { const r = l.r.mates?.[q.no] || l.r; out.push(l.k === 'lwait' ? { ...l, r, t1: r.bt, i: 0 } : { ...l, r, t0: r.bt, t1: r.xt, i: 0 }); if (l.k === 'lride') x = r.xt; return; }
     if (l.k !== 'in') { const e = Object.create(l); e.base = l; e.i = 0; out.push(e); x = null; return; }
-    const F = l.pl.b ? l.pl.b.F : l.pl.h.F, end = s => ({ q: toL(F, s.x, s.z), s }), t0 = x === null ? l.t0 : Math.min(x, l.t1 - .1); x = null; out.push({ k: 'in', pl: l.pl, f: l.f, A: i ? l.A : end(q.a), Z: nx ? w ? { q: queueAt(w.j) } : l.Z : end(q.b), w: l.w, t0, t1: l.t1, s0: l.s0, s1: l.s1 }); }); return out;
+    const F = l.pl.b ? l.pl.b.F : l.pl.h.F, end = s => ({ q: toL(F, s.x, s.z), s }), t0 = x === null ? l.t0 : Math.min(x, l.t1 - .1); x = null; out.push({ k: 'in', pl: l.pl, f: l.f, A: i ? l.A : end(q.a), Z: nx ? w ? { q: queueAt(w.j, nx.b) } : l.Z : end(q.b), w: l.w, t0, t1: l.t1, s0: l.s0, s1: l.s1 }); }); return out;
 }
 const APART = .66, STEP_BACK = .85;
 /** How many seconds somebody is behind the one they walk with: less when they walk fast, so that it is no more than a step or two. */

@@ -17,6 +17,6 @@ ok("days have no gaps", !PEOPLE.some(c => c.segs.some((q, i) => i && Math.abs(q.
 
 // lifts and walks
 let bad = 0, walks = 0; for (const c of PEOPLE) for (const q of c.segs) if (q.a) { const L = legs(c, q); L.forEach((l, i) => { if (l.k === "stair") walks++; if (l.k === "lride" && (l.t1 < l.t0 || !l.s0 || !l.s1) || i && Math.abs(l.t0 - L[i - 1].t1) > .6) bad++; }); }
-ok("ways hang together", bad <= 8, bad + " broken legs"); let jumps = 0; for (const b of B) for (let i = 0; i < (b.stops || []).length; i++) { const A = stopNo(b, i), Z = stopNo(b, i + 1); if (Z.a - A.o < (Z.f === A.f ? 0 : runOn(A, Z)) - .01) jumps++; } ok("no lift outruns itself", !jumps, jumps);
+ok("ways hang together", bad <= 8, bad + " broken legs"); let jumps = 0; for (const b of B.flatMap(carsOf)) for (let i = 0; i < (b.stops || []).length; i++) { const A = stopNo(b, i), Z = stopNo(b, i + 1); if (Z.a - A.o < (Z.f === A.f ? 0 : runOn(A, Z)) - .01) jumps++; } ok("no lift outruns itself", !jumps, jumps);
 const W = game.liftStat.W, wait = p => W[(W.length - 1) * p | 0]; ok("lifts come soon enough", wait(.5) < 10 && wait(.9) < 50, `median ${wait(.5).toFixed(1)} s, 90 % ${wait(.9).toFixed(1)} s, ${game.liftStat.rides} rides, ${walks} walks by stairs`);
 ok("nobody waits for a lift for ever", W[W.length - 1] < 300, `${W[W.length - 1].toFixed(0)} s at most`);

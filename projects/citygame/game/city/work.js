@@ -47,7 +47,7 @@ const shelvesIn = (o, n, opt) => many(n, () => runOf(o, w => stood(.265, (x, z, 
 const boardIn = (o, w, opt, dark = 0) => o.put(w + .1, .08, .4, stood(-.02, (x, z, r) => F.whiteboard(x, z, r, w, dark)), { tall: 1, ...opt });
 /** Which side the small rooms lie on, and how wide they are: up to a pier between the windows. */
 function sideRooms(u, want, main) {
-  const w = u.x1 - u.x0, s = !u.r && u.xb === -CW ? (u.back ? -1 : 1) : !u.r && u.xa === CW ? (u.back ? 1 : -1) : u.k < .5 ? -1 : 1, edge = s < 0 ? u.x0 : u.x1, C = u.cuts.filter(c => Math.abs(c - edge) > 2.1 && Math.abs(c - edge) < want + 1.3 && w - Math.abs(c - edge) > main && !u.outs.some(x => Math.abs(x - c) < 1.1) && !(u.balcony !== undefined && Math.abs(u.balcony - c) < .8)), c = nearCut(C, edge - s * want); return c > 1e8 ? null : { s, w: Math.abs(c - edge) };
+  const w = u.x1 - u.x0, s = !u.r && u.xb === -CW ? (u.back ? -1 : 1) : !u.r && u.xa === CR ? (u.back ? 1 : -1) : u.k < .5 ? -1 : 1, edge = s < 0 ? u.x0 : u.x1, C = u.cuts.filter(c => Math.abs(c - edge) > 2.1 && Math.abs(c - edge) < want + 1.3 && w - Math.abs(c - edge) > main && !u.outs.some(x => Math.abs(x - c) < 1.1) && !(u.balcony !== undefined && Math.abs(u.balcony - c) < .8)), c = nearCut(C, edge - s * want); return c > 1e8 ? null : { s, w: Math.abs(c - edge) };
 }
 /** How wide the small rooms are, and how much the main room keeps. */
 const SIDE9 = { office: [3.4, 3.6], lab: [3, 3.6], clinic: [3.2, 3.4], school: [2.6, 5], studio: [2.6, 3.6], store: [2.8, 3.6] };

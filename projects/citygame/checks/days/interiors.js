@@ -31,10 +31,10 @@ for (const b of B) for (let f = b.lo; f < b.hi; f++) {
         let best = 0;
         for (const d of c.doors) {
             const [dx, dz] = toL(b.F, d.x, d.z);
-            if (dz < BACK0 || Math.abs(dx) > CW + 0.2 || d.lift) continue;
+            if (dz < BACK0 || dx < -CW - 0.2 || dx > coreEnd(b) + 0.2 || d.lift) continue;
             for (const s of [-0.5, 0.5]) for (const id of c.rooms) {
                 const D = roomData.subarray(id * 12, id * 12 + 8);
-                if (!(dx + s > D[0] && dx + s < D[4] && dz > D[2] && dz < D[6]) || D[4] - D[0] > CW * 2) continue;
+                if (!(dx + s > D[0] && dx + s < D[4] && dz > D[2] && dz < D[6]) || D[4] - D[0] > CW + coreEnd(b)) continue;
                 for (let x = D[0] + 0.5; x < D[4] - 0.5; x += 0.1) for (let z = D[2] + 0.5; z < D[6] - 0.5; z += 0.1) best = Math.max(best, Math.min(x - D[0], D[4] - x, z - D[2], D[6] - z, ...col.map((q) => Math.hypot(Math.max(q[0] - x, 0, x - q[3]), Math.max(q[2] - z, 0, z - q[5])))));
             }
         }

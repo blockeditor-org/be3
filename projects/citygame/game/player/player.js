@@ -11,7 +11,7 @@ function gather() {
   for (const g of HOUSES) if (Math.abs(g.x - P.x) + Math.abs(g.z - P.z) < 12 && g.live) for (const d of g.live.doors) if (d.lk && d.open < .7 && !within(d, d.lk)) { const w = d.w / 2; push([-w, d.y, -.06, w, d.y + d.h, .06, d.F ??= mkFrame(d.x, d.z, d.a)]); }
   for (const h of backRooms(4)) for (const d of h.doors) if (d.open < .7 && (d.staff || d.lk && !d.lk.own && !within(d, d.lk))) { const w = d.w / 2; push([-w, d.y, -.06, w, d.y + d.h, .06, d.F ??= mkFrame(d.x, d.z, d.a)]); }
   P.ups = UPS.filter(u => Math.abs(u.h - P.y) < 6 && P.x > u.x0 - 2 && P.x < u.x1 + 2 && P.z > u.z0 - 2 && P.z < u.z1 + 2);
-  if (lift.b && !(lift.riding && lift.moving)) { push([1.4, lift.y - .3, 1.2, 4.2, lift.y + .05, 4, lift.b.F]); }
+  if (lift.b && !(lift.riding && lift.moving)) { push([1.4 + lift.b.dx, lift.y - .3, 1.2, 4.1 + lift.b.dx, lift.y + .05, 4, lift.b.F]); }
   pushBelow();
   for (const t of trains) if (Math.abs(P.x - t.x) < 30 && Math.abs(P.z) < 8 && P.y > 8 && P.y < 19) { const s = t.w, tr = b => { const a = b[0] * s, c = b[3] * s, d = b[2] * s, e = b[5] * s; push([t.x + Math.min(a, c), 12 + b[1], t.z + Math.min(d, e), t.x + Math.max(a, c), 12 + b[4], t.z + Math.max(d, e)]); }; for (const b of game.TR.col) tr(b); for (const d of game.TR.doors) { if (t.open < .7) tr([d - .8, 0, 1.5, d + .8, 2.2, 1.6]); tr([d - .8, 0, -1.6, d + .8, 2.2, -1.5]); } }
   if (Math.abs(P.x - stopX(GIANT.p)) < 32 && P.y > 10 && P.y < 16) for (const g of [1, -1]) if (screenOpen(g) < .7) { const z = g * (SCREEN.z + SCREEN.w / 2); for (const d of game.TR.doors) push([stopX(GIANT.p) + d * g - .86, 12, z - .08, stopX(GIANT.p) + d * g + .86, 14.3, z + .08]); }
@@ -40,7 +40,7 @@ function move(dx, dy, dz) {
   if (was && !P.ground && P.vy <= 0) { let lo = 0; for (let d = .05; d <= .36; d += .05) if (hit(P.x, P.y - d, P.z) > -1e8) { lo = d; break; } if (lo) { const t = hit(P.x, P.y - lo, P.z); if (t <= P.y + .01) { P.eye += P.y - t - .002; P.y = t + .002; P.ground = true; P.vy = 0; } } }
 }
 // ---------- lifts
-const carPos = () => { const [x, z] = toW(lift.b.F, 2.8, 2.6); return { x, z }; };
+const carPos = () => { const [x, z] = toW(lift.b.F, 2.8 + lift.b.dx, 2.6); return { x, z }; };
 const toLocal = (b, x, z) => toL(b.F, x, z);
 // ---------- player
 function respawn(p) { P.sit = P.rise = P.hull = null; [P.x, P.z] = stationXZ(p, through(p) ? 23.4 : 21.7, through(p) ? 5.2 : 0); P.y = 12.05; P.yaw = PLAT[p].s * Math.PI / 2 - .25; P.pitch = .02; P.vy = 0; P.eye = 0; }
@@ -49,7 +49,7 @@ function player(dt) {
   let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), run = keys.ShiftLeft || keys.ShiftRight; if (stick) { f = -stick.dy; s = stick.dx; run = Math.hypot(f, s) > .95; } if (P.hull) return alongHull(dt, f, s); if (P.sit) return sitting(dt, f, s); if (P.rise) return rising(dt);
   const l = Math.max(1, Math.hypot(f, s)), sp = (mine.what === 'crate' ? 3 : run ? 7.6 : 3.9) / l, cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), tx = (-sy * f + cy * s) * sp, tz = (-cy * f - sy * s) * sp, k = 1 - Math.exp(-dt * (P.ground ? 13 : 3.5)); P.vx = lerp(P.vx, tx, k); P.vz = lerp(P.vz, tz, k);
   gather(); if (f < -.3 && P.ground && !(lift.riding && lift.moving) && trySit(tx, tz)) return sitting(dt, f, s); P.jet = false; if (keys.Space) { if (P.ground && !P.held) { P.vy = 5.2; P.ground = false; } else if (!P.ground && P.fuel > 0 && P.vy < 3.5) { P.vy += 26 * dt; P.fuel = Math.max(0, P.fuel - dt / 2.2); P.jet = true; } P.held = 1; } else P.held = 0; if (P.ground) P.fuel = Math.min(1, P.fuel + dt * 1.4);
-  if (!(lift.riding && lift.moving)) { P.vy = Math.max(-38, P.vy - 12.5 * dt); if (P.ground && P.vy < 0) P.vy = -1; move(P.vx * dt, P.vy * dt, P.vz * dt); } else { P.vy = 0; const [lx, lz] = toLocal(lift.b, P.x + P.vx * dt, P.z + P.vz * dt), a = clamp(lx, 2.0, 3.6), b = clamp(lz, 1.62, 3.55); [P.x, P.z] = toW(lift.b.F, a, b); }
+  if (!(lift.riding && lift.moving)) { P.vy = Math.max(-38, P.vy - 12.5 * dt); if (P.ground && P.vy < 0) P.vy = -1; move(P.vx * dt, P.vy * dt, P.vz * dt); } else { P.vy = 0; const [lx, lz] = toLocal(lift.b, P.x + P.vx * dt, P.z + P.vz * dt), a = clamp(lx, 2.0 + lift.b.dx, 3.6 + lift.b.dx), b = clamp(lz, 1.62, 3.55); [P.x, P.z] = toW(lift.b.F, a, b); }
   P.house = null; for (const h of HOUSES) if (Math.abs(h.x - P.x) < 6 && Math.abs(h.z - P.z) < 6 && P.y > h.y - .5 && P.y < h.y + h.n * h.fh - .3 && inPoly(h.fp, P.x, P.z)) P.house = h;
   P.in = null; for (const b of B) { if (Math.hypot(P.x - b.x, P.z - b.z) > b.rad) continue; const fl = Math.floor(P.y / FH + .1), [x, z] = toL(b.F, P.x, P.z); if (fl >= b.lo && P.y < b.hi * FH + 5 && inPoly(pts(b, Math.min(b.hi - 1, fl)), x, z)) P.in = b; }
   const v = Math.hypot(P.vx, P.vz); if (P.ground && v > .5) { P.step += v * dt; if (P.step > (run ? 2.5 : 1.7)) { P.step = 0; sound.foot(); } } if (P.ground && !P.train && !(Math.abs(P.z) < 3.8 && P.y > 10 && P.y < 11.9) && !lift.moving) { if ((P.sT = (P.sT || 0) + dt) > .6) { P.safe = [P.x, P.y + .05, P.z]; P.sT = 0; } } else P.sT = 0; if (P.y < -62) rescue('You stepped off the edge.');

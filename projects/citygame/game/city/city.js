@@ -1,6 +1,16 @@
 // Tower shells (always drawn), floor interiors (built when near), station, decks, bridges, train.
 const STEPM = 3 * M, FLIGHT = 6; // a storey of a stair street: metres along it, and how many of them are steps; the rest is a landing
-const HX0 = -2.75, HX1 = 4.0, HZ0 = 1.15, HZ1 = 4.05, CW = 1.5 * M;
+const HX0 = -2.75, HZ0 = 1.15, HZ1 = 4.05, CW = 1.5 * M;
+/** The towers where people would queue for minutes at a single lift have a second one beside it, one bay further. LIFT2: how far. */
+const TWO = new Set(['The Mast', 'The Institute', 'Apogee House']), LIFT2 = M;
+/** Where the core of a tower ends on the side of the lifts. */
+const coreEnd = b => b && TWO.has(b.name) ? CW + LIFT2 : CW;
+/** The tower that is being planned or drawn: the right end of its core, and of the hole for it in the floors. */
+let coreOf = null, CR = CW, HX1 = 4.0; const HOLE = [[HX0, HZ0], [HX1, HZ0], [HX1, HZ1], [HX0, HZ1]];
+/** The cars of a tower. The second is the same tower to everybody who asks, but has a day, a place and doors of its own. */
+const carsOf = b => { if (!b.cars) { b.dx = 0; b.ride = null; b.cars = [b]; if (coreEnd(b) > CW) b.cars.push(Object.assign(Object.create(b), { base: b, dx: LIFT2, ride: null, stops: null, carT: null, carS: null })); } return b.cars; };
+const towerOf = car => car && (car.base || car);
+const setCore = b => { coreOf = b; CR = coreEnd(b); HX1 = HOLE[1][0] = HOLE[2][0] = CR - .11; };
 const SIZES = [M * 9, M * 7, M * 5];
 const partX = (x0, x1, z, holes, col, h = 3.56) => part(x0, x1, holes, (a, b, y0, y1) => box(a, y0, z - .05, b, y1, z + .05, col, 0, 1, y0 ? 63 : 51), h, (c, w) => door(c, z, 0, w));
 const partZ = (z0, z1, x, holes, col, h = 3.56) => part(z0, z1, holes, (a, b, y0, y1) => box(x - .05, y0, a, x + .05, y1, b, col, 0, 1, y0 ? 63 : 51), h, (c, w) => door(x, c, 1, w));
@@ -63,7 +73,7 @@ let GLASS = null, DETAIL = null;
 /** Draw into the detail mesh, which is skipped when the platform is far away. */
 const detail = fn => { const g = G; G = DETAIL; fn(); G = g; };
 function pane(x0, y0, x1, y1, z, seed) { const g = G; G = GLASS; const w = [0xffd9a0, 0xffe8c8, 0xffc98a, 0xdff0ff, 0xffdfb0][seed * 977 % 5 | 0]; box(x0, y0, z, x1, y1, z + .001, w, (seed * 7919 % 255) | 0, 0, 16); G = g; }
-const HOLE = [[HX0, HZ0], [HX1, HZ0], [HX1, HZ1], [HX0, HZ1]], INK_SIGN = { bg: '#f7f3ea', fg: '#14181c' };
+const INK_SIGN = { bg: '#f7f3ea', fg: '#14181c' };
 /** Flat or folded sheet from 3+ points; winding is fixed so the normal points up (or down). */
 /** Closed roof slab: a top sheet, an underside t lower, and the edges between them. */
 function plank(P, t, c, m, c2, m2, up = R, dn = R) {
@@ -74,7 +84,7 @@ function plank(P, t, c, m, c2, m2, up = R, dn = R) {
 function sheet(P, c, m, up = 1, room = R) { const W = P.map(p => [wx(p[0], p[2]), T.y + p[1], wz(p[0], p[2])]), [a, b, d] = W, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1, fl = n[1] * up < 0; n = n.map(q => q / l * (fl ? -1 : 1)); G.room(W.length, W.length * 3); const k = G.nv; for (const p of W) G.v(...p, ...n, c, m, room); for (let i = 1; i < W.length - 1; i++) { G.i[G.ni++] = k; G.i[G.ni++] = k + (fl ? i + 1 : i); G.i[G.ni++] = k + (fl ? i : i + 1); } }
 const awning = (a, c, y, h, want, col) => { const go = w => () => piece('awning', () => awning2(a, c, y, h, w, col)); if (WAIT && !TAG && !TRYING) later(go(want), go(.85), go(.6)); else go(want)(); }, awning2 = (a, c, y, h, want, col) => { const d = cover(a, c, y - .5, y + .14, h, want, Math.min(want, .55)); if (!d) return; soft(a, y - .46, h, c, y + .1, h + d); hex([[a, y, h], [c, y, h], [a, y + .06, h], [c, y + .06, h], [a, y - .3, h + d], [c, y - .3, h + d], [a, y - .24, h + d], [c, y - .24, h + d]], col, 4); box(a, y - .46, h + d - .02, c, y - .25, h + d + .01, 0xf4efe4, 4); };
 function shell(b) {
-  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const sink = S; S = signSink(); const s = b.st, L = !b.p, inner = 0xeee6d8, shut = pickR(rng(b.seed), [0x2f6f63, 0x3f5f8a, 0x8a3b2c, 0x5f7a4a, 0xf0e4cc]); b.rooms = {};
+  setCore(b);  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const sink = S; S = signSink(); const s = b.st, L = !b.p, inner = 0xeee6d8, shut = pickR(rng(b.seed), [0x2f6f63, 0x3f5f8a, 0x8a3b2c, 0x5f7a4a, 0xf0e4cc]); b.rooms = {};
   for (let f = b.lo; f <= b.hi; f++) (b => at(0, f * FH, 0, 0, () => {
     const s = b.st, roof = f === b.hi, gr = f === b.g; let topc = roof || gr ? L ? 0xb08a68 : 0xb9bfc2 : 0x999999; R = 0;
     // floor slab
@@ -158,8 +168,8 @@ function facadeBand(b, f, w, h, gr, op, X) {
 }
 function core(b, f, tgt) { // stair + lift walls around the core; z 1.1..4.1
   const c = tgt === 'roof' ? b.c : b.p ? 0xdcebea : 0xf0dcc0, h = tgt === 'roof' ? 3 : 3.7, a = b.acc;
-  box(-CW, 0, 1.05, -4.0, h, 1.15, c, 0, 1); box(-4.0, 2.4, 1.05, -2.8, h, 1.15, a, 0, 1); box(-2.8, 0, 1.05, 2.15, h, 1.15, c, 0, 1); box(2.15, 2.25, 1.05, 3.45, h, 1.15, a, 0, 1); box(3.45, 0, 1.05, CW, h, 1.15, c, 0, 1);
-  box(-CW, 0, 4.05, CW, h, 4.15, c, 0, 1); box(-CW - .05, 0, 1.056, -CW + .05, h, 4.15, c, 0, 1); box(CW - .05, 0, 1.056, CW + .05, h, 4.15, c, 0, 1);
+  box(-CW, 0, 1.05, -4.0, h, 1.15, c, 0, 1); box(-4.0, 2.4, 1.05, -2.8, h, 1.15, a, 0, 1); box(-2.8, 0, 1.05, 2.15, h, 1.15, c, 0, 1); box(2.15, 2.25, 1.05, 3.45, h, 1.15, a, 0, 1); if (CR > CW) { box(3.45, 0, 1.05, 2.15 + LIFT2, h, 1.15, c, 0, 1); box(2.15 + LIFT2, 2.25, 1.05, 3.45 + LIFT2, h, 1.15, a, 0, 1); box(3.45 + LIFT2, 0, 1.05, CR, h, 1.15, c, 0, 1); box(CR - .05, 0, 1.056, CR + .05, h, 4.15, c, 0, 1); } else box(3.45, 0, 1.05, CW, h, 1.15, c, 0, 1);
+  box(-CW, 0, 4.05, CR, h, 4.15, c, 0, 1); box(-CW - .05, 0, 1.056, -CW + .05, h, 4.15, c, 0, 1); box(CW - .05, 0, 1.056, CW + .05, h, 4.15, c, 0, 1);
   box(1.4, -.29, 1.15, 1.5, h, 4.05, 0xb9bcb8, 1, 1);
 }
 /** Pitched roof over a real attic: tiles outside, boards inside, colliders that follow the slope. */
@@ -174,7 +184,7 @@ function atticRoof(b) { if (b.hat === 'hull') return hullTop(b);
     const ch = (x, z) => { const Y = q => e + (hz - Math.abs(q)) * sl, P = []; for (let k = 0; k < 8; k++) { const q = z + (k & 4 ? .4 : -.4); P.push([x + (k & 1 ? .55 : -.55), k & 2 ? H + 1.3 : Y(q) - .05, q]); } hex(P, 0x9c4a35, 15); bx(x, H + 1.3, z, 1.3, .16, 1, 0xeadfca); for (const q of [-.25, .25]) cyl(x + q, H + 1.46, z, .14, .11, .5, 0xc0653a, 0, 8); }; if (b.hat !== 'spire') { ch(rx * .75 || .8, 1.6); if (rx > 4) ch(-rx * .75, -1.6); } else { cyl(0, H - .3, 0, .12, .03, 3, 0xe0b04c, 11, 8); blob(0, H + 1.4, 0, .3, 0xe0b04c, 11); }
   } else { const P = pts(b, f - 1), n = P.length, N = b.hat === 'dome' ? 6 : 1, at3 = (p, t, x) => [p[0] * (lev(t) + x / ap), e + (H - e) * t, p[1] * (lev(t) + x / ap)]; for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; for (let j = 0; j < N; j++) { const t0 = j / N, t1 = (j + 1) / N, x = j ? 0 : b.hat === 'dome' ? .15 : .55, d = j || b.hat === 'dome' ? 0 : .55 * sl, A = at3(p, t0, x), C2 = at3(q, t0, x), E = at3(q, t1, 0), Z = at3(p, t1, 0); A[1] -= d; C2[1] -= d; const top = j === N - 1; two(top ? [A, C2, E] : [A, C2, E, Z], top ? [at3(p, t0, 0), at3(q, t0, 0), E] : [at3(p, t0, 0), at3(q, t0, 0), E, Z]); } } R = 0; if (b.hat === 'dome') { cyl(0, H - .2, 0, 1.5, 1.5, 2, 0xeadfca, 0, 12); cyl(0, H + 1.8, 0, 1.8, .1, 1.6, tile, 16, 12); blob(0, H + 3.6, 0, .28, 0xffd9a0, 6); } else { cyl(0, H - .3, 0, .14, .03, 3.4, 0xe0b04c, 11, 8); blob(0, H + 1, 0, .26, 0xe0b04c, 11); } }
   for (let y = e; y < H; y += .5) { const t = (y - e) / (H - e); for (const w of ws) at(0, 0, 0, w.a / HPI, () => { const flat = gable && w.r & 1, k = lev(Math.min(1, t)), c = rect ? flat ? 0 : (D / 2) * (1 - k) : 0, h = rect ? w.h - c : w.h * k, x = rect ? (w.x1 - (gable ? w.r & 1 ? (D / 2) * (1 - k) : 0 : c)) : w.x1 * k; if (x > .05 && h > .05) solid(-x, y, h - .3, x, y + .5, h); }); }
-  R = fr; core(b, f, 'roof'); box(-CW - .05, 3, 1.05, CW + .05, 3.1, 4.15, wood, 3, 1); railZ(2.6, 4.05, HX0); if (rect) for (let x = -W / 2 + 2; x < W / 2 - 1; x += 3.2) if (Math.abs(x) > 4.6 || true) box(x - .09, 3.35, -(D / 2 - 2.5 / sl + .06), x + .09, 3.55, x > -4.4 && x < 4.4 ? -1 : D / 2 - 2.5 / sl + .06, 0x5b3f2c, 3);
+  R = fr; core(b, f, 'roof'); box(-CW - .05, 3, 1.05, CR + .05, 3.1, 4.15, wood, 3, 1); railZ(2.6, 4.05, HX0); if (rect) for (let x = -W / 2 + 2; x < W / 2 - 1; x += 3.2) if (Math.abs(x) > 4.6 || true) box(x - .09, 3.35, -(D / 2 - 2.5 / sl + .06), x + .09, 3.55, x > -4.4 && x < 4.4 ? -1 : D / 2 - 2.5 / sl + .06, 0x5b3f2c, 3);
 }
 /** The top floor of a block in Warren: a lid with bevelled edges, portholes and what stands on it. */
 function hullTop(b) {
@@ -182,7 +192,7 @@ function hullTop(b) {
   for (const w of walls(b, f - 1)) at(0, 0, 0, w.a / HPI, () => { const s = w.r & 1 ? .3 : 0, n = w.n, X = i => w.x0 + i * (w.x1 - w.x0) / n; R = 0; for (let i = 0; i < n; i++) hullWall(Math.max(X(i), w.x0 + s), Math.min(X(i + 1), w.x1 - s), 0, e - .12, w.h - .3, w.h, b.c, 1, [0xe6d8c0, 0, fr], voidAt(f, ...bayPast(b, w, i)) && hsh(b.id, i, w.r) < .7 ? [[(X(i) + X(i + 1)) / 2, 1.4, .36]] : [], hsh(i, b.id, w.r)); solid(w.x0 + s, 0, w.h - .3, w.x1 - s, H, w.h); });
   R = 0; S4.forEach((p, i) => { const q = S4[(i + 1) % 4], u = I4[(i + 1) % 4], v = I4[i]; plank([[p[0], e, p[1]], [q[0], e, q[1]], [u[0], H, u[1]], [v[0], H, v[1]]], .12, c, 1, 0xe6d8c0, 0, 0, fr); }); plank(I4.map(p => [p[0], H, p[1]]), .12, b.c, 1, 0xf0ece2, 0, 0, fr);
   detail(() => { for (let x = x0 + k + .6; x < x1 - k; x += M) box(x - .05, H, z0 + k, x + .05, H + .08, z1 - k, 0x3b4644, 11); for (let i = 0; i < 5; i++) { const x = lerp(x0 + 2, x1 - 2, rn()), z = lerp(z0 + 2, z1 - 2, rn()), t = rn(); if (t < .35) bx(x, H, z, 1.6, .7 + t, 1.1, 0x8f979d, 11); else if (t < .6) { cyl(x, H, z, .5, .5, .5, b.acc, 11, 14); cyl(x, H + .5, z, .5, .15, .3, b.acc, 11, 14); } else if (t < .8) for (let j = 0; j < 4; j++) box(x - 1, H, z - .6 + j * .35, x + 1, H + 1.1, z - .54 + j * .35, 0xe4e6e0, 11); else { cyl(x, H, z, .09, .04, 3 + t * 6, 0xdfe5e8, 11, 7); blob(x, H + 3 + t * 6, z, .14, 0xff5a3a, 6); } } });
-  R = fr; core(b, f, 'roof'); box(-CW - .05, 3, 1.05, CW + .05, 3.1, 4.15, b.acc, 0, 1); railZ(2.6, 4.05, HX0);
+  R = fr; core(b, f, 'roof'); box(-CW - .05, 3, 1.05, CR + .05, 3.1, 4.15, b.acc, 0, 1); railZ(2.6, 4.05, HX0);
 }
 /** Crowns for the flat-topped towers of Mast. */
 function hat(b, W, D) {
@@ -195,7 +205,7 @@ function hat(b, W, D) {
   else if (k === 'needle') { cyl(0, 3.2, 2.6, 2.2, 1.5, 5, w, 1, 16); cyl(0, 8.2, 2.6, 1.3, .5, 12, w, 1, 14); cyl(0, 20.2, 2.6, .4, .05, 16, a, 11, 10); blob(0, 36.4, 2.6, .5, 0xff6a4a, 6); for (const y of [9, 13, 17]) at(0, 0, 2.6, 0, () => { const r = 3.4 - (y - 9) * .2; for (let i = 0; i < 2; i++) at(0, 0, 0, i + .5, () => box(-r, y - .08, -.08, r, y + .08, .08, w, 11)); hoop(r, y, .25, y === 13 ? 0xffe2b8 : w, y === 13 ? 14 : 0, 24); }); }
 }
 function roofTop(b, W, D) {
-  R = 0; core(b, b.hi, 'roof'); box(-CW - .2, 3, .6, CW + .2, 3.2, 4.4, b.acc, 0, 1); box(-CW, 2.96, .7, CW, 3, 1, 0xffe2b8, 14, 0, 8); railZ(2.6, 4.05, HX0);
+  R = 0; core(b, b.hi, 'roof'); box(-CW - .2, 3, .6, CR + .2, 3.2, 4.4, b.acc, 0, 1); box(-CW, 2.96, .7, CR, 3, 1, 0xffe2b8, 14, 0, 8); railZ(2.6, 4.05, HX0);
   const L = W / 2 - 1.2, z = D / 2 - 1.2, rn = rng(b.seed); RN = rn; SPOTS = B[b.id].roofSpots = []; const k = b.hat === 'turbine' && b.roof === 4 ? 9 : b.roof; SOFTQ = []; RBS = [];
   if (B[b.id].roofDeck) { } else if (k === 0) { for (const [x, q] of [[-L + 1.6, -z + 1.6], [L - 1.6, -z + 1.6], [L - 1.4, z - .8], [-L + 1.4, z - .8]]) if (Math.abs(q) > 4.6 || q < -1) { cyl(x, 0, q, 1.4, 1.4, .5, 0xf4efe4, 0, 16, 1); cyl(x, .5, q, 1.3, 1.3, .02, 0x4a6a32, 13, 16); if (![4.4, 3, 2].some(e => ifFree(() => F.tree(x, .5, q, e), .1))) for (let i = 0; i < 6; i++) blob(x + Math.sin(i * 1.05) * .7, .72, q + Math.cos(i * 1.05) * .7, .4, pick(LEAF)); } F.seatBench(0, -z + .6, 0, 2.4); F.planter(0, -z - .4, 3, .7); }
   else if (k === 1) { cyl(0, 0, -z * .55 - .3, Math.min(4, z * .55), Math.min(4, z * .55), .08, 0x4a5158, 2, 28); cyl(0, .08, -z * .55 - .3, Math.min(3.3, z * .45), Math.min(3.3, z * .45), .02, 0xf4efe4, 0, 28); cyl(0, .1, -z * .55 - .3, Math.min(3, z * .4), Math.min(3, z * .4), .02, b.acc, 0, 28); }
@@ -207,19 +217,19 @@ function roofTop(b, W, D) {
 // ---------- floor interiors
 const chunkM = new Mesher(120000);
 function buildChunk(b, f, dry = 0) {
-  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, y: f * FH, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
+  setCore(b);  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, y: f * FH, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
   const E = ext(b, f), ty = floorType(b, f), roof = f === b.hi, low = f === b.lo;
   at(0, f * FH, 0, 0, () => {
     // stairs and lift doors
     const sr = newRoom(-CW, 0, 1.15, 1.4, roof ? 2.96 : 4, 4.05, 0xfff0d8, .85); R = sr; UN = -1;
-    if (!roof) { core(b, f); box(-CW, 0, HZ0, HX0, .035, HZ1, 0x9a9184, 2, 0, 4); if (low) box(HX0, 0, HZ0, 1.4, .035, HZ1, 0x9a9184, 2, 0, 4); box(-CW, 3.62, HZ0, HX0, 3.7, HZ1, 0xf4f1ea, 0, 0, 8); box(-3.8, 3.6, 2.2, -3.1, 3.62, 3, 0xffe8cc, 6, 0, 8);
+    if (!roof) { core(b, f); if (CR > CW) { const S9 = sideOf(b, f, 0); if (noWing(S9)) box(CR, 0, 1.05, outTo(S9.A, S9.hi, 1.1, 1), 3.7, 1.15, b.p ? 0xdcebea : 0xf0dcc0, 0, 1); } box(-CW, 0, HZ0, HX0, .035, HZ1, 0x9a9184, 2, 0, 4); if (low) box(HX0, 0, HZ0, 1.4, .035, HZ1, 0x9a9184, 2, 0, 4); box(-CW, 3.62, HZ0, HX0, 3.7, HZ1, 0xf4f1ea, 0, 0, 8); box(-3.8, 3.6, 2.2, -3.1, 3.62, 3, 0xffe8cc, 6, 0, 8);
       const k0 = G.nv; for (let i = 0; i < 10; i++) { const y = (i + 1) * .2, x = HX0 + i * .28; box(x, y - .24, 2.65, x + .28, y, 4.05, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(x - .008, y - .04, 2.655, x + .04, y + .012, 4.04, b.acc, 0); const u = .05 - i * .28; box(u - .28, y + 1.76, 1.15, u, y + 2, 2.55, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(u - .04, y + 1.96, 1.155, u + .008, y + 2.012, 2.545, b.acc, 0); }
       box(.05, 1.8, 1.15, 1.4, 2, 4.05, 0xd8cdb8, 0, 1); box(HX0, 0, 2.56, .05, 3.7, 2.64, b.acc, 0, 1); box(1.37, 2.6, 2.2, 1.4, 3.6, 3, 0xffe8cc, 6, 0, 2); if (b.p !== GIANT.p && LEVELS[b.p].includes(f + 1) && !G.dry) for (let k = k0; k < G.nv; k++) G.c[k * 4 + 3] |= 224; // these steps reach through the band: see game/city/rise.js
     }
-    R = b.rooms[f] || 0; const nm = flo(f, b), W1 = { bg: '#f7f3ea', fg: '#14181c' }, zf = 1.038; at(1.72, 1.95, zf, 2, () => sign(nm, 0, 0, 0, .56, { ...W1, pad: .4 })); at(-1.6, 2.05, zf, 2, () => { chip(adrS(b), 0, .18, 0, .3, distBg(b.dist)); sign(b.name, 0, -.09, 0, .2, W1); }); { const lv = levelOf(b, f); if (ty[0] !== 'pub') at(-1.6, 1.7, zf, 2, () => sign(typeName(ty), 0, 0, 0, .24)); else if (f === b.g && b.year) at(-1.6, 1.72, zf, 2, () => sign('Raised in year ' + b.year, 0, 0, 0, .2, DATED)); if (lv !== 'open') at(-1.6, 1.4, zf, 2, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22' })); } at(2.8, 2.5, zf, 2, () => sign('Lift', 0, 0, 0, .24)); at(-3.4, 2.62, zf, 2, () => sign('Stairs', 0, 0, 0, .24)); stairDoor(b, f, sr); if (!roof) at(-4.045, 1.9, 3.35, 1, () => sign(nm, 0, 0, 0, .9, { ...W1, pad: .4 }));
+    R = b.rooms[f] || 0; const nm = flo(f, b), W1 = { bg: '#f7f3ea', fg: '#14181c' }, zf = 1.038; at(1.72, 1.95, zf, 2, () => sign(nm, 0, 0, 0, .56, { ...W1, pad: .4 })); at(-1.6, 2.05, zf, 2, () => { chip(adrS(b), 0, .18, 0, .3, distBg(b.dist)); sign(b.name, 0, -.09, 0, .2, W1); }); { const lv = levelOf(b, f); if (ty[0] !== 'pub') at(-1.6, 1.7, zf, 2, () => sign(typeName(ty), 0, 0, 0, .24)); else if (f === b.g && b.year) at(-1.6, 1.72, zf, 2, () => sign('Raised in year ' + b.year, 0, 0, 0, .2, DATED)); if (lv !== 'open') at(-1.6, 1.4, zf, 2, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22' })); } for (const x of CR > CW ? [2.8, 2.8 + LIFT2] : [2.8]) at(x, 2.5, zf, 2, () => sign('Lift', 0, 0, 0, .24)); at(-3.4, 2.62, zf, 2, () => sign('Stairs', 0, 0, 0, .24)); stairDoor(b, f, sr); if (!roof) at(-4.045, 1.9, 3.35, 1, () => sign(nm, 0, 0, 0, .9, { ...W1, pad: .4 }));
     if (!roof && isNet(b, f)) box(FLOORS.x - FLOORS.w / 2 - .04, FLOORS.y - FLOORS.h / 2 - .04, 1.01, FLOORS.x + FLOORS.w / 2 + .04, FLOORS.y + FLOORS.h / 2 + .04, 1.05, 0x2a3035, 0);
     if (!roof) for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => noteBox(w.x0, 0, w.h - .3, w.x1, 3.7, w.h, 1));
-    door(2.8, 1.1, 0, 1.3, 2.25, { lift: b, f, c: 0xd9dcdc, m: 11 });
+    for (const k of carsOf(b)) door(2.8 + k.dx, 1.1, 0, 1.3, 2.25, { lift: k, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; }
     if (ty[0] === 'priv') roomsFloor(b, f, ty, low); else publicFloor(b, f, ty, low);
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });

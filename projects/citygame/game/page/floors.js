@@ -7,7 +7,7 @@ function pill(x, t, X, y, h, bg) { font(x, 700, h * .68); const s = h * .62, w =
 /** Plan of a floor in a square of side n: the lift and the stairs in the middle and a dot in its colour at every door. */
 function floorPlan(x, b, f, out, X, Y, n, here) {
   const P = pts(b, Math.min(f, b.hi - 1)), R = Math.max(...P.map(q => Math.max(Math.abs(q[0]), Math.abs(q[1])))), s = n / 2 / (R + .6), at2 = (u, v) => [X + n / 2 - u * s, Y + n / 2 - v * s], poly = Q => { x.beginPath(); for (const q of Q) x.lineTo(...at2(...q)); x.closePath(); };
-  poly(P); x.fillStyle = here ? '#fff' : '#dfe8e6'; x.fill(); x.strokeStyle = MAPC.soft; x.lineWidth = 3; x.stroke(); poly([[-CW, 1.1], [CW, 1.1], [CW, 4.1], [-CW, 4.1]]); x.fillStyle = '#9aa9a6'; x.fill();
+  poly(P); x.fillStyle = here ? '#fff' : '#dfe8e6'; x.fill(); x.strokeStyle = MAPC.soft; x.lineWidth = 3; x.stroke(); poly([[-CW, 1.1], [coreEnd(b), 1.1], [coreEnd(b), 4.1], [-CW, 4.1]]); x.fillStyle = '#9aa9a6'; x.fill();
   for (const e of out) for (const d of e.doors) { const [u, v] = at2(d.x, d.z); x.fillStyle = exitBg(e); x.beginPath(); x.arc(u, v, Math.max(6, n * .062), 0, 7); x.fill(); } if (here) { const [u, v] = at2(LIFTX, 0); x.fillStyle = '#ffd05a'; x.strokeStyle = INK; x.lineWidth = 3; x.beginPath(); x.arc(u, v, n * .06, 0, 7); x.fill(); x.stroke(); }
 }
 const exitBg = e => e.T ? e.T.dist.c : e.to === 'Street' ? INK : e.to === 'Terrace' ? MAPC.soft : e.to === 'Trains' ? MAPC.station : MAPC.sky;
