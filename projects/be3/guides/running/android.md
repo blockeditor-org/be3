@@ -34,11 +34,13 @@ select the Android package or storage directory.
 
 The first command builds the APK into `target/android/be-host.apk`. The second boots the
 emulator if it is not running, installs the APK if it changed, launches be-host, waits until
-its root shows (the log line `be-host: the root shows`) and prints its log. It exits non-zero if
+its root shows more than that it loads (the log line `be-host: the root shows`, once each time
+be-host comes to the front) and prints its log. It exits non-zero if
 be-host died or showed nothing in two minutes: its last `be-host: waiting for ...` line then says
 what the start hangs on. It also fails if the screen is one plain colour once the splash screen
 is gone, if a call into Java failed (logged as such), or if Back
-does not leave be-host and the launcher does not bring it back, drawn, in the same process. It
+does not leave be-host and the launcher does not bring it back, its root showing again, in the
+same process. It
 writes `logcat.txt`, `app.log` and `screen.png` to
 `/tmp/be3-android`. `--apk PATH` installs a different APK, which is how to compare a
 branch against main. The runner defaults to the dev package; for a CI or

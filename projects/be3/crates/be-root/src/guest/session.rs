@@ -913,6 +913,12 @@ impl Root {
         }
     }
 
+    /// Whether its notice says that the session loads, in place of what the session is to show.
+    pub(super) fn shows_loading(&self) -> bool {
+        let notice = self.session_notice_shown.get();
+        notice.is_some_and(|notice| notice.get_untracked() == Some(SessionShown::Loading))
+    }
+
     /// The session's notice over its editor, while it shows one: taking every press once it says
     /// why it failed, for its Reload.
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {

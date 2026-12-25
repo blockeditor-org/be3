@@ -397,6 +397,10 @@ pub struct RootShell {
     /// something is on the screen (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
     splash: Splash,
+    /// Whether the root showed more than that it loads since the app last came to the front,
+    /// which the log says once (`android_activity::shows`).
+    #[cfg(target_os = "android")]
+    shows: bool,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -751,6 +755,8 @@ impl RootShell {
             push_set: Default::default(),
             #[cfg(target_os = "android")]
             splash: Splash::Up,
+            #[cfg(target_os = "android")]
+            shows: false,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -1764,6 +1770,8 @@ impl RootShell {
             layers: done.layers.unwrap_or_default(),
             #[cfg(not(target_arch = "wasm32"))]
             asked: done.windows,
+            #[cfg(target_os = "android")]
+            loading: done.loading,
         })
     }
 
@@ -1832,6 +1840,18 @@ impl RootShell {
                 crate::android_activity::waits_for(&format!("the root to show something: {why}"));
             }
         }
+        #[cfg(target_os = "android")]
+        if shows && !self.shows {
+            match window.loading {
+                true => {
+                    crate::android_activity::waits_for("the root to show more than that it loads")
+                }
+                false => {
+                    self.shows = true;
+                    crate::android_activity::shows();
+                }
+            }
+        }
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
@@ -1864,6 +1884,8 @@ struct RootWindow {
     layers: Vec<u8>,
     #[cfg(not(target_arch = "wasm32"))]
     asked: Vec<be_wasm_root_api::AskedOfWindow>,
+    #[cfg(target_os = "android")]
+    loading: bool,
 }
 
 impl RootShell {
@@ -2361,6 +2383,10 @@ impl beui::native::Program for RootShell {
             be_lib_window_system::app::Lifecycle::Foreground
             | be_lib_window_system::app::Lifecycle::Focused => be_wasm_host::rest_cache(false),
             be_lib_window_system::app::Lifecycle::NetworkChanged => {}
+        }
+        #[cfg(target_os = "android")]
+        if let be_lib_window_system::app::Lifecycle::Foreground = change {
+            self.shows = false;
         }
         self.tell_lifecycle(match change {
             be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,

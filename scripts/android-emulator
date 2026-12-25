@@ -195,9 +195,24 @@ pictured() {
     return 1
 }
 
+# How often be-host said that its root shows: once each time it comes to the front, once the root
+# shows more than that it loads (be-host's src/android_activity.rs).
+shows() { grep -c 'be-host: the root shows' "$OUT_DIR/logcat.txt" || true; }
+
+# Whether the root shows again, having shown $1 times before it was left.
+shows_again() {
+    local i
+    for i in $(seq 1 30); do
+        [ "$(shows)" -le "$1" ] || return 0
+        sleep 1
+    done
+    return 1
+}
+
 # Whether the app, shown in process $1, goes behind on Back and draws again when it is brought back.
 leave_and_return() {
-    local i behind=false
+    local i behind=false before
+    before="$(shows)"
     "$ADB" shell input keyevent BACK
     for i in $(seq 1 30); do
         if ! grep -q "topResumedActivity=.*$PACKAGE/" <<< "$("$ADB" shell dumpsys activity activities)"; then
@@ -211,6 +226,8 @@ leave_and_return() {
         echo "shown, but Back does not leave it"
     elif ! grep -q 'Status: ok' <<< "$(timeout 60 "$ADB" shell "$START -W" 2>&1)"; then
         echo "shown, but does not draw when it is brought back"
+    elif ! shows_again "$before"; then
+        echo "shown, but its root does not show when it is brought back"
     elif ! pictured; then
         echo "shown, but is one plain colour when it is brought back"
     elif [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r')" != "$1" ]; then
@@ -237,8 +254,7 @@ launch() {
         log "am start not ready yet, retrying"; sleep 5
     done
 
-    # Wait for the process to appear, then until be-host says its root shows
-    # (be-host's src/android_activity.rs) or it dies.
+    # Wait for the process to appear, then until be-host says its root shows or it dies.
     local pid=""
     for i in $(seq 1 30); do
         pid="$("$ADB" shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
@@ -254,7 +270,7 @@ launch() {
                 status="died"
                 break
             fi
-            if grep -q 'be-host: the root shows' "$OUT_DIR/logcat.txt"; then
+            if [ "$(shows)" -gt 0 ]; then
                 if pictured; then
                     status="$(leave_and_return "$pid")"
                 else

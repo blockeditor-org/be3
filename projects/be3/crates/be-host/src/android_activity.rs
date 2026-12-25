@@ -17,7 +17,7 @@ pub(crate) fn waits_for(what: &str) {
 }
 
 /// Tells the activity the root's first frame shows something, so its splash screen goes
-/// (`MainActivity.rootShown`), and the log, where scripts/android-emulator waits for it.
+/// (`MainActivity.rootShown`).
 pub(crate) fn root_shown() {
     let told = beui_host_window::on_activity(|env, activity| {
         env.call_method(activity, jni_str!("rootShown"), jni_sig!("()V"), &[])?;
@@ -26,5 +26,10 @@ pub(crate) fn root_shown() {
     if let Err(error) = &told {
         beui_host_window::java_failed(error);
     }
+}
+
+/// Logs that the root shows more than that it loads, once each time the app comes to the front:
+/// scripts/android-emulator waits for it.
+pub(crate) fn shows() {
     eprintln!("be-host: the root shows");
 }
