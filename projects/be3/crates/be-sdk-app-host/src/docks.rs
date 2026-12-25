@@ -383,6 +383,16 @@ impl Docks {
         shown.then_some((block?, path.tab))
     }
 
+    /// Whether the dock hosting the outermost instance's shows `view`, a tab of it: a body placed
+    /// there that does not `resolve` yet is about to, once that instance's app has said so of its
+    /// child.
+    pub fn shows_soon(&self, placer: EditorInstanceId, view: ViewId) -> bool {
+        let outermost = self.outermost.as_ref();
+        outermost.is_some_and(|outermost| {
+            outermost.instance == placer && outermost.visible.contains(&DockTabPath::own(view.0))
+        })
+    }
+
     pub fn take(&mut self, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
         let apps = &self.apps;
         let (taken, kept) = std::mem::take(&mut self.outbox)

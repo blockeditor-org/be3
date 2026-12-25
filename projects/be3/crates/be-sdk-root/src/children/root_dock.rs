@@ -124,6 +124,7 @@ impl Children {
                 placement: body.placement,
                 raster: body.raster,
                 space: Some(body.space),
+                stands: false,
             };
             let stacked = Stacked {
                 at,
@@ -196,13 +197,8 @@ impl Children {
     fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
         let shows = |body: &&TabAsk| {
             self.owner(body.editor, &body.via).is_some_and(|owner| {
-                let tabs = owner.tabs.borrow();
-                let screen = tabs.iter().find(|tab| tab.tab == body.tab);
-                let own = owner
-                    .hosted()
-                    .zip(screen)
-                    .is_some_and(|((app, _), tab)| app.layer_id(tab.screen) == layer);
-                own || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
+                self.body_layer(body) == Some(layer)
+                    || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
             })
         };
         let body = self.bodies.iter().find(shows).map(|body| body.view);
@@ -233,9 +229,13 @@ impl Children {
             self.root_dock.ask = None;
             return None;
         }
-        // Who owns the tab of a joined dock it shows is known once the docks place it.
+        // Who owns the tab of a joined dock it shows is known once the docks place it, or as soon
+        // as what it last showed stands in it again.
         let mut unresolved = self.unresolved_bodies.iter();
-        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab))) {
+        let stands = |held: &TabAsk| self.body_layer(held).is_some_and(drawn);
+        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab)))
+            && !self.bodies.iter().filter(shown).any(stands)
+        {
             return None;
         }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;
