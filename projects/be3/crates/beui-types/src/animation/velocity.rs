@@ -1,11 +1,13 @@
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use be_lib_geometry::{Pos2, Vec2};
 
 use crate::input::{MAX_TOUCH_VELOCITY, TOUCH_VELOCITY_WINDOW};
 
 const MIN_SPAN: f32 = 0.004;
+/// How long after its last sample it is taken to have stopped, as Android's velocity tracker does.
+const RESTS: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Debug, Default)]
 pub struct Velocity {
@@ -45,7 +47,12 @@ impl Velocity {
         };
     }
 
-    pub fn get(&self) -> Vec2 {
-        self.velocity
+    /// How fast it moves as of `now`: at rest once it has sent nothing for `RESTS`, as a finger
+    /// that holds still before it lets go does.
+    pub fn at(&self, now: Instant) -> Vec2 {
+        match self.samples.back() {
+            Some((last, _)) if now.saturating_duration_since(*last) <= RESTS => self.velocity,
+            _ => Vec2::ZERO,
+        }
     }
 }

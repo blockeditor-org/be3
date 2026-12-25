@@ -87,7 +87,7 @@ impl Slide {
             .borrow_mut()
             .tracked
             .take()
-            .map_or(0.0, |tracked| tracked.get().x)
+            .map_or(0.0, |tracked| tracked.at(now()).x)
     }
 
     fn start(&self, phase: Phase, velocity: f32) {
