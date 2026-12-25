@@ -49,6 +49,7 @@ APPS = {
     "a_device_restarted_offline_reopens_the_document_it_had_open": ["text"],
     "a_device_restarted_offline_still_lists_a_block_another_device_made": ["text"],
     "a_device_restarted_offline_still_lists_a_block_it_made": ["text"],
+    "a_device_restarted_offline_still_lists_a_block_it_made_offline": ["text"],
     "a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once": ["text"],
     "a_device_that_loaded_my_files_adds_to_it_offline_and_the_other_sees_it_once_it_reconnects": ["text"],
     "a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_made": [],
