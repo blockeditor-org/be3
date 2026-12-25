@@ -1,11 +1,10 @@
 use super::*;
 
 /// The times one key's frame passes the root: the text draws the key and sends its edit; the edit
-/// reaches the block's store, whose new name goes to those that watch the block; the files and the
-/// session draw it; and the frame the text asked for meanwhile, which draws nothing and is the
-/// window's next, as nothing is left to wait for in this one. Where the text's caret and the
-/// session's tabs stand is sent once they are still.
-const PASSES: u32 = 4;
+/// reaches the block's store, whose new name goes to those that watch the block; and the files and
+/// the session draw it. Where the text's caret and the session's tabs stand is sent once they are
+/// still.
+const PASSES: u32 = 3;
 
 /// Each key renames the block, which the files and the tab show, in the frame that hears it, every
 /// run and under every seed: in process, what an app answers lands in the rounds of the frame
@@ -33,7 +32,7 @@ fn a_keystroke_into_a_text_shows_in_its_own_frame_under_every_seed() {
         .collect();
     assert_eq!(
         counts,
-        [(2, PASSES, 0); 3],
+        [(1, PASSES, 0); 3],
         "frames for each keystroke until settled, the root's passes in them, and how late it shows"
     );
     host.wait("Notes!?!");

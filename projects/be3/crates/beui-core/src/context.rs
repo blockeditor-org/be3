@@ -674,6 +674,16 @@ impl Context {
         });
     }
 
+    /// Hands the frame about to be drawn what it shows: what `hand` writes wakes the program for
+    /// no other frame, as a write within a frame does not, but where a document that frame does
+    /// not draw reads it.
+    pub fn prepare<R>(&self, hand: impl FnOnce() -> R) -> R {
+        let framing = self.inner.in_frame.replace(true);
+        let handed = hand();
+        self.inner.in_frame.set(framing);
+        handed
+    }
+
     pub(crate) fn zone_waker(&self, zone: u64) -> impl Fn() + 'static {
         let inner = Rc::downgrade(&self.inner);
         move || {
