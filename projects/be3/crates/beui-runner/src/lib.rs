@@ -580,6 +580,7 @@ impl Runner {
                 .software_keyboard()
                 .set_attached(attached.unwrap_or(true));
         }
+        self.missed.takes(&self.intake.incoming);
         self.intake.drain(
             &mut Drain {
                 pixels_per_point: scale,
