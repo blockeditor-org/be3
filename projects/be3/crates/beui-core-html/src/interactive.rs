@@ -117,7 +117,9 @@ mod web {
         ImeEvent, Input, KeyPress, PointerButton, PointerInput, PointerPhase, PointerPress,
         PointerStage, ScrollGesture, WheelInput, ZoomGesture,
     };
-    use beui_types::{Direction, FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2};
+    use beui_types::{
+        Direction, FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2,
+    };
     use wasm_bindgen::JsCast;
 
     use super::{Handlers, Switches};
