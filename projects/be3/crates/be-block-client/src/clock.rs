@@ -74,10 +74,14 @@ impl Clock {
     pub fn at(&self, instant: std::time::Instant) -> Duration {
         match &self.0 {
             Kind::Real => {
-                let now = std::time::Instant::now();
-                match instant.checked_duration_since(now) {
-                    Some(ahead) => real::now() + ahead,
-                    None => real::now().saturating_sub(now - instant),
+                // Both clocks read together once: read at each call, a pause between the two
+                // would place the instant that much off.
+                static READ: std::sync::OnceLock<(std::time::Instant, Duration)> =
+                    std::sync::OnceLock::new();
+                let (read, now) = *READ.get_or_init(|| (std::time::Instant::now(), real::now()));
+                match instant.checked_duration_since(read) {
+                    Some(after) => now + after,
+                    None => now.saturating_sub(read - instant),
                 }
             }
             Kind::Manual(_) => self.now(),
