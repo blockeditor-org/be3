@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
+use be_block_content::{EditorViewContent, ViewState};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, HostPanel, TopBar, Watched,
 };
@@ -253,6 +254,8 @@ pub(crate) fn run_async_memos() {
 pub(crate) struct Contents {
     live: Rc<ContentCache>,
     projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
+    /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
+    view_states: RefCell<be_lib_stable_hash::HashMap<(Uuid, Uuid), Memo<Option<ViewState>>>>,
     /// Where its projections are made, on their first read: the editor and its preview share
     /// them, and they outlive the view that first read each.
     shared: SharedScope,
@@ -677,6 +680,35 @@ impl Editor {
             .borrow_mut()
             .insert(block, Box::new(owned));
         source
+    }
+
+    /// What `view`, the content of the view block `block`, keeps of the kind `kind`: its own
+    /// signal, so what moves on every frame of a scroll wakes no reader of another kind.
+    fn kept_in(
+        &self,
+        view: &ContentProjection<EditorViewContent>,
+        block: Uuid,
+        kind: Uuid,
+    ) -> Memo<Option<ViewState>> {
+        let state = self.state();
+        let kept = state
+            .contents
+            .view_states
+            .borrow()
+            .get(&(block, kind))
+            .copied();
+        kept.unwrap_or_else(|| {
+            let kept = state
+                .contents
+                .shared
+                .run(|| view.project(move |view| view.root().stored(kind).cloned()));
+            state
+                .contents
+                .view_states
+                .borrow_mut()
+                .insert((block, kind), kept);
+            kept
+        })
     }
 
     /// Notified each time the host pushes `pushed`; `track` it and read what changed from the host.
