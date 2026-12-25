@@ -10,8 +10,6 @@ or `local` saved as the first line of `~/.config/be3/build-server` (projects/mon
     enabled = false
     [fbcode]
     disable_re_tests = true
-    [monorepo]
-    rustc_threads = 2
 
 For other settings, write them into `.buckconfig.local` by hand instead (git ignores it, and
 nothing but a person writes it); while it exists `./scripts/buck` writes no
@@ -24,13 +22,8 @@ build server. `fbcode.disable_re_tests` is the prelude's switch that runs tests 
 on the worker toolchains//:remote_test_execution names. The rules tell a local build apart
 only by `execution_platforms` (`LOCAL_BUILD` in projects/monorepo/buck/platforms/profile.bzl), in any spelling of
 `root//projects/monorepo/buck/platforms:execution_platforms` or `:execution_platforms_local`, and fail to load on
-any other value, for the two differences below. Then use `./scripts/buck` as usual, such as
+any other value, for the difference below. Then use `./scripts/buck` as usual, such as
 `./scripts/buck run //projects/be3/crates/be-host:dev` (projects/be3/guides/running/drive.md).
-
-`monorepo.rustc_threads` is how many threads rustc's frontend runs on (`-Zthreads`). A build server
-always uses eight, whatever the config says, so the cache never splits by who asked. Here buck2
-already runs one rustc per core, and eight threads each oversubscribe the CPU and memory: on a
-machine of 8 cores and 15 GB, shared with other builds, use 1 or 2. Left out, it is eight.
 
 A local build also leaves out buck2's content-based output paths for rust targets (`RUST_LOCAL`
 in projects/monorepo/buck/platforms/profile.bzl), and `program` outputs always do. With them, buck2 writes each
@@ -56,7 +49,7 @@ tests, and the browser tests (`web_drive_test`, `page_test` in projects/be3/buck
 here like every action, with the pinned Node and headless Chromium (projects/monorepo/buck/tools) and Chromium's libraries from
 `third-party/sysroot:amd64-browser`: nothing to install. Lavapipe, the D-Bus daemon and the XKB keymaps come from
 `third-party/sysroot:amd64-test`.
-On 8 cores with `rustc_threads = 2`, measured:
+On 8 cores, measured:
 
 - **Nothing changed, daemon running**: 3 seconds.
 - **A few build-file changes, daemon running**: about 6 minutes (1,070 actions).

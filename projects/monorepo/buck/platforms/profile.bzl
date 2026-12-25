@@ -208,12 +208,6 @@ LOCAL_BUILD = _local_build()
 # puts it in the Execute request rather than the action, so it changes no cache key.
 REMOTE_PRIORITY = int(read_root_config("monorepo", "remote_priority", "0"))
 
-# The threads rustc's frontend runs on. The flag is on every first-party rustc
-# command line, so it is part of every cache key: on a build server it is eight
-# whoever asks, and monorepo.rustc_threads is read only when the build is local, where
-# nothing is shared.
-RUSTC_THREADS = "-Zthreads=" + (read_root_config("monorepo", "rustc_threads", "8") if LOCAL_BUILD else "8")
-
 # What a rust target takes on a local build. The prelude's rust rules name their
 # outputs by content, which lets a build server share them, and buck2 then writes
 # each output where the action ran and copies it to the path named for its hash,

@@ -433,7 +433,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   with the real one on the crate's hash. A crate that takes in the absolute path of its action's
   directory (`env!("CARGO_MANIFEST_DIR")`, an `include_bytes!` of an absolute path) breaks that,
   and a dependent's link fails with E0460, "found possibly newer version of crate".
-  `fixups.bzl` overlays the third-party crates that did. `-Z` flags (this one, `-Zthreads`,
+  `fixups.bzl` overlays the third-party crates that did. `-Z` flags (this one and
   `-Zunstable-options`) need unstable rustc, so the Rust toolchain (`nightly_features` in
   projects/monorepo/buck/toolchains/BUCK) has the prelude set `RUSTC_BOOTSTRAP=1` on every rustc compile,
   third-party crates included, on the stable release rust-toolchain.toml pins: any crate's
