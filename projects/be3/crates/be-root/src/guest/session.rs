@@ -158,11 +158,16 @@ pub(super) enum SessionShown {
 }
 
 impl Showing {
-    fn notice(&self) -> Option<SessionShown> {
+    /// What the notice says, `drawn` as its views are: an editor still loads until it painted its
+    /// main view, except in a frame no one sees, which it paints nothing for.
+    fn notice(&self, drawn: bool) -> Option<SessionShown> {
         match self {
             Self::Loading => Some(SessionShown::Loading),
-            Self::Running(hosted) if !hosted.app.started() => Some(SessionShown::Loading),
-            Self::Running(_) => None,
+            Self::Running(hosted) => {
+                let main = hosted.app.painted_size(session_screen(hosted.editor));
+                let loads = !hosted.app.started() || drawn && main.is_none();
+                loads.then_some(SessionShown::Loading)
+            }
             Self::Failed(failure) => Some(SessionShown::Failed(failure.clone())),
         }
     }
@@ -297,8 +302,16 @@ impl Root {
         }
         let notice = session
             .as_ref()
-            .and_then(|session| session.state.notice())
-            .or_else(|| clock_ahead_notice(&self.core.borrow()));
+            .map_or_else(
+                || {
+                    let core = self.core.borrow();
+                    clock_ahead_notice(&core).or_else(|| {
+                        // The stack has yet to say which session it shows.
+                        waits_for(&core).is_none().then_some(SessionShown::Loading)
+                    })
+                },
+                |session| session.state.notice(draws),
+            );
         drop(session);
         self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which
@@ -902,17 +915,19 @@ impl Root {
         }
     }
 
-    /// The session's notice over its editor, while it shows one: taking every press, for its
-    /// Reload.
+    /// The session's notice over its editor, while it shows one: taking every press once it says
+    /// why it failed, for its Reload.
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {
-        let shown = self.session_notice_shown.get()?;
-        shown.get_untracked()?;
+        let hit = match self.session_notice_shown.get()?.get_untracked()? {
+            SessionShown::Loading => Area::Nowhere,
+            SessionShown::Failed(_) => Area::Whole,
+        };
         let surface = self.session_notice.borrow();
         let mut layer = surface
             .as_ref()?
             .layer(SESSION_NOTICE_LAYER, pos2(0.0, 0.0));
         layer.input = LayerInput {
-            hit: Area::Whole,
+            hit,
             ..LayerInput::default()
         };
         Some(layer)
