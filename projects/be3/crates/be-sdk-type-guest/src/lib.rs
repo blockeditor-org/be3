@@ -1357,6 +1357,11 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
+    fn close(&self) -> LocalFuture<()> {
+        self.module.input(self.id, Input::Close);
+        Box::pin(ready(()))
+    }
+
     fn message(&self, from: Endpoint, bytes: Vec<u8>, at: u64) -> LocalFuture<()> {
         self.module.tick(at);
         self.module
