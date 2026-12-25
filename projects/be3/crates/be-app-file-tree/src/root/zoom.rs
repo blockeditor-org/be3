@@ -27,6 +27,13 @@ pub(crate) struct Focus {
     pub(crate) trail: Vec<(RowKey, String)>,
 }
 
+impl Focus {
+    fn above(focus: &Option<Self>) -> Option<RowKey> {
+        let (key, _) = focus.as_ref()?.trail.last()?;
+        Some(key.clone())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Zoom {
     tree: FileTree,
@@ -41,41 +48,45 @@ pub(crate) fn zooms(row: &Row) -> bool {
     }
 }
 
+fn focused(tree: FileTree, zoomed: Signal<Option<RowKey>>) -> Memo<Option<Focus>> {
+    let outline = tree.outline();
+    // From the rows' places, and the rows it names: another row's change runs it not.
+    create_memo(move || {
+        let key = zoomed.get()?;
+        let (at, depth, above) = outline.with(|outline| {
+            let at = outline.iter().position(|row| row.key == key)?;
+            let depth = outline[at].depth;
+            let mut above = Vec::new();
+            let mut reach = depth;
+            for row in outline[..at].iter().rev() {
+                if row.depth < reach {
+                    above.push(row.key.clone());
+                    reach = row.depth;
+                }
+            }
+            above.reverse();
+            Some((at, depth, above))
+        })?;
+        let trail = above
+            .into_iter()
+            .map(|key| {
+                let label = tree.find(&key).map(|row| row.label).unwrap_or_default();
+                (key, label)
+            })
+            .collect();
+        Some(Focus {
+            at,
+            depth,
+            row: tree.find(&key)?,
+            trail,
+        })
+    })
+}
+
 impl Zoom {
     pub(crate) fn new(editor: Editor, tree: FileTree) -> Self {
         let zoomed = tree.entered();
-        let outline = tree.outline();
-        // From the rows' places, and the rows it names: another row's change runs it not.
-        let focus = create_memo(move || {
-            let key = zoomed.get()?;
-            let (at, depth, above) = outline.with(|outline| {
-                let at = outline.iter().position(|row| row.key == key)?;
-                let depth = outline[at].depth;
-                let mut above = Vec::new();
-                let mut reach = depth;
-                for row in outline[..at].iter().rev() {
-                    if row.depth < reach {
-                        above.push(row.key.clone());
-                        reach = row.depth;
-                    }
-                }
-                above.reverse();
-                Some((at, depth, above))
-            })?;
-            let trail = above
-                .into_iter()
-                .map(|key| {
-                    let label = tree.find(&key).map(|row| row.label).unwrap_or_default();
-                    (key, label)
-                })
-                .collect();
-            Some(Focus {
-                at,
-                depth,
-                row: tree.find(&key)?,
-                trail,
-            })
-        });
+        let focus = focused(tree, zoomed);
         let seen = RefCell::new(None::<RowKey>);
         create_effect(move || {
             let Some(key) = zoomed.get() else {
@@ -95,6 +106,16 @@ impl Zoom {
             tree,
             zoomed,
             focus,
+        }
+    }
+
+    /// The files a level above, where `up` goes.
+    pub(crate) fn above(&self) -> Self {
+        let zoomed = create_signal(self.focus.with_untracked(Focus::above));
+        Self {
+            tree: self.tree,
+            zoomed,
+            focus: focused(self.tree, zoomed),
         }
     }
 
@@ -142,11 +163,7 @@ impl Zoom {
     }
 
     pub(crate) fn up(&self) {
-        let Some(focus) = self.focus.get_untracked() else {
-            return;
-        };
-        self.zoomed
-            .set(focus.trail.last().map(|(key, _)| key.clone()));
+        self.zoomed.set(self.focus.with_untracked(Focus::above));
     }
 
     pub(crate) fn out_to(&self, key: RowKey) {

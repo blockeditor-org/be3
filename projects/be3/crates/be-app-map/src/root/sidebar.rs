@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::Color32;
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_CIRCLE, ICON_LOCATE_FIXED, ICON_TRASH};
+use be_sdk_beui::beui::icons::{ICON_CIRCLE, ICON_LOCATE_FIXED, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget};
@@ -332,15 +332,11 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <Toolbar>||
-                    <Button
-                        icon_only=true
-                        glyph=ICON_ARROW_LEFT
-                        label="Back to all points"
-                        @test_id={"map.point.back"}
-                        on_click={move || state.select(None)}
-                    />
-                </Toolbar>
+                <BackButton
+                    label="Back to all points"
+                    @test_id={"map.point.back"}
+                    on_click={move || state.select(None)}
+                />
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>

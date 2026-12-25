@@ -225,7 +225,7 @@ input otherwise. Anything else registers with `use_layer`. Closing is
 requested, not done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
 overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
 its parent flashes instead). Without `on_dismiss`, or with `dismissable` false,
-a layer can't be dismissed. Each request goes to one
+a layer can't be dismissed, and one on its way out is passed over. Each request goes to one
 layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 
 - Escape nothing on the focus path took: the nearest dismissable layer from the
@@ -235,7 +235,8 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
   stack, a floating panel).
 - Back (Android's gesture, the Back key or mouse button): the topmost layer
   with an enabled `on_back` handler or an `on_dismiss`, stopping at the first
-  layer that blocks everything; the root's handlers come last.
+  layer that blocks everything; the root's handlers come last. Within a layer,
+  a step back (`steps_back`) counts for back alone.
 - A press outside: every layer it is outside of, top down, until it lands in
   one or one that blocks everything shuts it out; then up the chain of blocking
   layers that one is nested in, so a press outside a submenu closes the whole
@@ -262,7 +263,14 @@ is told afterwards (`Dismiss::WithParent`). The owner writing `open` false
 
 `unstyled::on_back(enabled, handler)` is a hook like `on_key` that only routes:
 the handler hears every phase of the back gesture, or `BackGesture::Invoked`
-alone for a key, Escape or press outside. `unstyled::BackSlide` supplies the
+alone for a key, Escape or press outside. All of a gesture goes to the handler
+its start went to, whatever comes to take back as it moves, and one another
+start overtakes ends as cancelled; be-sdk-root's `hand_back` holds to the same
+among the apps. A control that goes a step back within its layer declares it
+with `unstyled::steps_back(enabled, step)`, as the styled `BackButton` (every
+back button outside a `BackSlide`) and a sheet menu's back row do: back takes
+the step, while Escape, a press outside and an ask to close pass it by and close
+the layer. `unstyled::BackSlide` supplies the
 motion, as the stacked dock's tabs use it, and hands `behind` how much of the
 page back goes to is still covered, which its face shades it by. Whether back is taken is worked out
 again whenever a layer or handler changes, and once more after the next input

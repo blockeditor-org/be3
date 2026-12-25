@@ -103,6 +103,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use be_lib_input_router::{Drag, Pointer};
 use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
+use be_lib_ui_types::input::BackGesture;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
     ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
@@ -173,6 +174,8 @@ pub struct Embedding {
     host_input: Vec<ToHost>,
     /// Where the pointer or a finger last was on the desktop.
     pointer: Option<Pos2>,
+    /// Where the back gesture under way in each window goes, from its start to its end.
+    going_back: Vec<(Option<u64>, LayerId, Surface)>,
     /// The chords taken ahead of the focus: the root's own, and the session's editor's
     /// (`Embedding::intercept_for`).
     intercepting: intercept::Intercepting,
@@ -417,6 +420,7 @@ impl Embedding {
             grafted: Default::default(),
             host_input: Vec::new(),
             pointer: None,
+            going_back: Vec::new(),
             intercepting: intercept::Intercepting::default(),
             paste_shortcut: false,
             owned_paste: None,
@@ -761,27 +765,46 @@ impl Embedding {
     /// as be-host gives it to the topmost view that handles it, or to the root's own surface that
     /// shows what the apps are in (`intercept_by`), which goes back once nothing in it does. A
     /// surface of the root's own that captures presses (a dialog, the lock screen) takes it from
-    /// everything beneath, and while an editor presents, the root's layer answers for it.
-    fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
+    /// everything beneath, and while an editor presents, the root's layer answers for it. All of
+    /// a gesture goes where its start went, though what goes back changes as it moves: a page
+    /// sliding away shows the one beneath, which may go back itself. A surface that comes to
+    /// capture presses meanwhile takes the rest, and what had the gesture hears it cancelled.
+    fn hand_back(&mut self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
-        let takes = self.takes_back(window);
-        delivered
-            .into_iter()
-            .map(|delivery| {
-                if !matches!(delivery.input, input::Input::Back(_)) || delivery.target != compositor
-                {
-                    return delivery;
-                }
-                match takes {
-                    Some(layer) => Delivery {
-                        target: layer.id,
-                        surface: layer.surface,
-                        ..delivery
-                    },
-                    None => delivery,
-                }
-            })
-            .collect()
+        let mut handed = Vec::with_capacity(delivered.len());
+        for delivery in delivered {
+            let input::Input::Back(gesture) = delivery.input else {
+                handed.push(delivery);
+                continue;
+            };
+            let to = |(target, surface), input| Delivery {
+                target,
+                surface,
+                input,
+                ..delivery.clone()
+            };
+            let at = |layer: &Layer| (layer.id, layer.surface);
+            let started = matches!(gesture, BackGesture::Started { .. });
+            let under_way = self.going_back.iter().position(|going| going.0 == window);
+            let going = under_way.map(|index| {
+                let (_, target, surface) = self.going_back.remove(index);
+                (target, surface)
+            });
+            let over = self.windows.own_capturing(window).map(at);
+            let takes = match going {
+                Some(going) if !started && over.is_none_or(|over| over == going) => Some(going),
+                _ => self.takes_back(window).map(at),
+            };
+            if let Some(left) = going.filter(|going| started || Some(*going) != takes) {
+                handed.push(to(left, input::Input::Back(BackGesture::Cancelled)));
+            }
+            let takes = takes.unwrap_or((compositor, delivery.surface));
+            if !matches!(gesture, BackGesture::Cancelled | BackGesture::Invoked) {
+                self.going_back.push((window, takes.0, takes.1));
+            }
+            handed.push(to(takes, input::Input::Back(gesture)));
+        }
+        handed
     }
 
     /// Whether something in `window` goes back on the system's back now: a layer
