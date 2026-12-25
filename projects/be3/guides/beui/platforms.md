@@ -401,8 +401,8 @@ take the next one's. The runner asks the view for the next `Choreographer` callb
 (`BeuiView.askRefresh`), which says when it was (`WindowReports::refreshed`, the time the frame is
 drawn for) and how often the display refreshes now. At rest none is asked for.
 
-**Missed frames.** Once what moved in a window is still, the runner logs how many refreshes
-it had no new frame for, if any (`beui-runner/src/missed.rs`).
+**Missed frames.** Once what moved in a window, by itself or under a finger, is still, the runner
+logs how many refreshes it had no new frame for, if any (`beui-runner/src/missed.rs`).
 
 **Soft keyboards** take their room out of what the document is laid out in: on Android the inset
 joins the safe area, following each frame of the keyboard's slide
