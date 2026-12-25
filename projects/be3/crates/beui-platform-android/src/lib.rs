@@ -159,6 +159,19 @@ pub fn java_failed(error: &JniError) {
     eprintln!("beui: a call into Java failed: {error}");
 }
 
+/// Calls accesskit's adapter in a frame of Java references of its own. The adapter makes one to the
+/// view each time and leaves it to its thread's return to Java, which the program's never does: the
+/// view, and its activity, would be held for ever.
+fn in_frame(vm: &JavaVM, call: impl FnOnce()) {
+    let called = vm.attach_current_thread(|_| -> Result<(), JniError> {
+        call();
+        Ok(())
+    });
+    if let Err(error) = called {
+        java_failed(&error);
+    }
+}
+
 /// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
 /// own: `nativeCreate` lets go of the last activity as it is made again, on Android's thread.
 pub fn on_activity<T>(
@@ -343,7 +356,10 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
-        if let Some(accessibility) = &mut self.accessibility {
+        let Some(accessibility) = &mut self.accessibility else {
+            return;
+        };
+        in_frame(&self.vm, || {
             accessibility.update_if_active(|| {
                 let update = tree();
                 // accesskit panics on a duplicate child without saying whose: name both parents.
@@ -354,7 +370,7 @@ impl PlatformHandle for AndroidPlatform {
                 );
                 update
             });
-        }
+        });
     }
 }
 
@@ -691,7 +707,9 @@ impl Runner {
         match message {
             Message::View(view) => {
                 let platform = &mut self.platform;
-                platform.accessibility = None;
+                if let Some(accessibility) = platform.accessibility.take() {
+                    in_frame(&platform.vm, || drop(accessibility));
+                }
                 platform.view = Some(view);
                 platform.attach_accessibility();
                 platform.ime_serial = 0;
