@@ -26,7 +26,7 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
     host(&mut docks, DockHold::Hosted(hosted_by_root()));
 
     assert_eq!(
-        docks.resolve(ROOT, &path(&[OUTER_CHILD, INNER_CHILD], 9)),
+        docks.resolve(ROOT, ViewId::MAIN, &path(&[OUTER_CHILD, INNER_CHILD], 9)),
         Some((INNER_BLOCK, 9)),
         "the bar's body is no tab of the layout but is placed"
     );

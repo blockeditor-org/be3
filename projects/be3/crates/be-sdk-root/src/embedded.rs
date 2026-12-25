@@ -312,6 +312,9 @@ struct State {
     /// The children each of its editors' views placed, as its last layout applied said
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
+    /// The children placed in each view its layout left out whose last frame is kept: they come
+    /// back with that frame (`show_left_out`), which without them has nothing where they were.
+    left_out: Vec<ChildPlacements>,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
     placing: bool,
@@ -594,6 +597,7 @@ impl Embedded {
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
+            left_out: Vec::new(),
             placing: false,
             docks: Vec::new(),
             dock_updates: DockUpdates::default(),
@@ -2704,6 +2708,7 @@ impl State {
         }
         let only_moved = only_moved(&self.run.screens, &screens);
         let before = std::mem::replace(&mut self.run.screens, screens);
+        self.show_left_out();
         if !(only_moved && self.places.keep(!self.anchored.is_empty(), before)) {
             self.send_screens();
         }
@@ -2734,6 +2739,18 @@ impl State {
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
+    }
+
+    /// Places the children of each view asked for again that its layout has yet to bring back,
+    /// where they were in its last frame, which shows meanwhile.
+    fn show_left_out(&mut self) {
+        let screens = &self.run.screens;
+        let back = |left: &mut ChildPlacements| {
+            let mut asked = screens.iter();
+            asked.any(|screen| (screen.instance, screen.view) == (left.instance, left.view))
+        };
+        let back: Vec<ChildPlacements> = self.left_out.extract_if(.., back).collect();
+        self.place(back);
     }
 
     /// Takes in the children each view placed, in place of what it placed before.
@@ -2997,19 +3014,26 @@ impl State {
                 self.floating.retain(|window| laid_out(&window.screen));
                 let unfloated = self.floating.len() != floated;
                 // A view the layout no longer has (an anchored view that closed) places nothing.
-                let before = self.placed.len();
-                self.placed.retain(|placements| {
-                    layout.screens.iter().any(|placement| {
-                        (placement.instance, placement.view)
-                            == (placements.instance, placements.view)
-                    })
-                });
-                if self.placed.len() != before {
-                    self.placing = true;
-                }
+                let placed = std::mem::take(&mut self.placed);
+                let (placed, gone): (Vec<_>, Vec<_>) =
+                    placed.into_iter().partition(|placements| {
+                        let mut screens = layout.screens.iter();
+                        screens.any(|at| {
+                            (at.instance, at.view) == (placements.instance, placements.view)
+                        })
+                    });
+                self.placed = placed;
+                self.placing |= !gone.is_empty();
                 self.run
                     .lay_out(layout, |placement| keeps.get(&placement.screen).copied());
                 self.release_kept();
+                self.left_out.extend(gone);
+                let kept = self.run.shown.kept_placements();
+                self.left_out.retain(|left| {
+                    let mut kept = kept.iter();
+                    kept.any(|at| (at.instance, at.view) == (left.instance, left.view))
+                });
+                self.show_left_out();
                 if unfloated {
                     self.ask_screens();
                 }

@@ -140,7 +140,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
         "its tabs stay out"
     );
     assert_eq!(
-        docks.resolve(ROOT, &path(&[OUTER_CHILD, FRAME_CHILD], 8)),
+        docks.resolve(ROOT, ViewId::MAIN, &path(&[OUTER_CHILD, FRAME_CHILD], 8)),
         Some((FRAMER_BLOCK, 8)),
         "the root places its bar's body"
     );
