@@ -17,7 +17,7 @@ fn on_a_phone_the_more_sheet_keeps_its_cancel_below_the_list() {
             ..note.clone()
         }));
     fixture.test.catalog(types);
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, true);
+    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
     fixture.test.click("picker.more");
     fixture.test.settle();
     let cancel = fixture.test.rect_of("picker.cancel");

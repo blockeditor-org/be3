@@ -82,8 +82,11 @@ enum Offer {
     Leaving {
         at: Instant,
         from: f32,
+        stand: Callback<()>,
         vanish: Callback<()>,
     },
+    /// A sheet of another document stands this high until the first of this one shows.
+    Standing(f32),
     Entering {
         at: Instant,
         take: Callback<f32>,
@@ -91,9 +94,12 @@ enum Offer {
 }
 
 impl Offer {
-    fn at(self) -> Instant {
+    fn stands(self) -> bool {
         match self {
-            Offer::Leaving { at, .. } | Offer::Entering { at, .. } => at,
+            Offer::Leaving { at, .. } | Offer::Entering { at, .. } => {
+                now().saturating_duration_since(at) < HANDOFF
+            }
+            Offer::Standing(_) => true,
         }
     }
 }
@@ -107,14 +113,50 @@ fn offers() -> Offers {
 
 /// The offer made within `HANDOFF` of now, taken.
 fn take_offer() -> Option<Offer> {
-    offers()
-        .0
-        .take()
-        .filter(|offer| now().saturating_duration_since(offer.at()) < HANDOFF)
+    offers().0.take().filter(|offer| offer.stands())
 }
 
 fn offer(offer: Offer) {
     offers().0.set(Some(offer));
+}
+
+/// A sheet that closed just now and stands where it was, for one another document draws to take
+/// its place ([`stand_sheet`]).
+#[derive(Clone, Copy)]
+pub struct StandingSheet {
+    pub height: f32,
+    /// Takes it away, once the other shows.
+    pub vanish: Callback<()>,
+}
+
+/// Holds the sheet of this document that is closing where it stands, if one just began to: what
+/// opens in its place is another document's sheet, which is told the height
+/// ([`sheet_stands_at`]) and takes a while to show.
+pub fn stand_sheet() -> Option<StandingSheet> {
+    match take_offer()? {
+        Offer::Leaving {
+            from,
+            stand,
+            vanish,
+            ..
+        } => {
+            stand.call(());
+            Some(StandingSheet {
+                height: from,
+                vanish,
+            })
+        }
+        other => {
+            offer(other);
+            None
+        }
+    }
+}
+
+/// The first sheet of this document to open takes the place of another document's, which stands
+/// at `height` (`StandingSheet::height`): it goes on from there rather than rising.
+pub fn sheet_stands_at(height: f32) {
+    offer(Offer::Standing(height));
 }
 
 /// Which place a sheet is settling on, by name rather than offset, so it follows the stops as
@@ -308,6 +350,14 @@ pub fn Sheet(
             settle_on(Aim::Rest, Some(0.0));
         }
     });
+    let stand = Callback::new(move |()| {
+        aim.set(None);
+        if laid_out()
+            && let Some(api) = api()
+        {
+            api.scroll_to(raised.get_untracked());
+        }
+    });
     let enter = move || {
         let turned_back = leaving.get_untracked() && laid_out();
         gone.set(false);
@@ -320,6 +370,7 @@ pub fn Sheet(
                 vanish.call(());
                 take.call(from);
             }
+            Some(Offer::Standing(from)) => take.call(from),
             _ => offer(Offer::Entering { at: now(), take }),
         }
         match laid_out() {
@@ -364,6 +415,7 @@ pub fn Sheet(
                     offer(Offer::Leaving {
                         at: now(),
                         from,
+                        stand,
                         vanish,
                     });
                     match from > SETTLED && laid_out() {

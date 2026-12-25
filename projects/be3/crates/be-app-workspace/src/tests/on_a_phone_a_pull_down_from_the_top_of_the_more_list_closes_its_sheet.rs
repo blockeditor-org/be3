@@ -20,7 +20,7 @@ fn on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet() {
             ..note.clone()
         }));
     fixture.test.catalog(types);
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, true);
+    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
     fixture.test.click("picker.more");
     fixture.test.settle();
     let list = pos2(200.0, 300.0);
@@ -42,14 +42,15 @@ fn on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet() {
         first,
         "the search stays where it is while the list scrolls under it"
     );
-    swipe(&mut fixture, 200.0);
-    assert!(
-        fixture.test.shown("picker.search"),
-        "a pull that scrolls the list back leaves the sheet"
-    );
     swipe(&mut fixture, 90.0);
     assert!(
+        fixture.test.shown("picker.search"),
+        "a pull that only scrolls the list back leaves the sheet"
+    );
+    swipe(&mut fixture, -100.0);
+    swipe(&mut fixture, 220.0);
+    assert!(
         !fixture.test.shown("picker.search"),
-        "and a short one from its top closes it"
+        "and one that goes on past its top closes it, in the same drag"
     );
 }

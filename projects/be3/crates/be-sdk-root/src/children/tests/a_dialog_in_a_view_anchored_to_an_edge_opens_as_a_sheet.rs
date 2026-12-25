@@ -47,7 +47,7 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
         .expect("a picker runs in an editor")
     };
     let sheet_of = |child: &Child| match &child.shown {
-        Shown::Dialog(dialog) => dialog.sheet,
+        Shown::Dialog(dialog) => dialog.sheet.is_some(),
         Shown::Block(_) => panic!("a picker is a dialog"),
     };
     assert!(

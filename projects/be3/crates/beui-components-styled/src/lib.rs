@@ -103,7 +103,9 @@ pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
 };
-pub use beui_components_unstyled::{SheetRoom, Window};
+pub use beui_components_unstyled::{
+    SheetRoom, StandingSheet, Window, sheet_stands_at, stand_sheet,
+};
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_view::primitives::{
     Break, GridCell, KeepAlive, Kept, Layers, ListItem, TextChild, TextItem, VirtualList,

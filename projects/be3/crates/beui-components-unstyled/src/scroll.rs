@@ -53,6 +53,8 @@ const AUTOSCROLL_ACCELERATION: f32 = 0.02;
 /// How fast, in points a second, a finger let go is a flick, rather than one that put what it
 /// drags down: slower than any swipe.
 const FLICK_VELOCITY: f32 = 125.0;
+/// How far it dragged by then, in points: a slip of the finger is no flick.
+const FLICK_DISTANCE: f32 = 40.0;
 
 /// What a `Scroll` tells its face.
 #[derive(Clone, Copy)]
@@ -142,6 +144,8 @@ struct Momentum {
     /// Whether a finger or a drag holds it.
     held: bool,
     dragging: bool,
+    /// How far the drag that holds it moved.
+    dragged: f32,
     velocity: f32,
     fling: Option<Fling>,
     autoscroll: f32,
@@ -165,6 +169,7 @@ impl Momentum {
             let_go: None,
             held: false,
             dragging: false,
+            dragged: 0.0,
             velocity: 0.0,
             fling: None,
             autoscroll: 0.0,
@@ -264,6 +269,7 @@ impl Momentum {
 
     fn grab(&mut self) {
         self.held = true;
+        self.dragged = 0.0;
         self.let_go = None;
         self.velocity = 0.0;
         self.fling = None;
@@ -272,6 +278,7 @@ impl Momentum {
     }
 
     fn drag(&mut self, position: &mut ScrollPosition, delta: f32, pulls: bool) {
+        self.dragged += delta;
         let raw = position.offset + self.pull - delta;
         position.offset = raw.clamp(0.0, position.max_offset());
         self.pull = match pulls {
@@ -306,7 +313,10 @@ impl Momentum {
         let comes_back = self
             .snap
             .is_some_and(|stop| (stop - position.offset) * self.velocity <= 0.0);
-        if comes_back && self.velocity.abs() >= FLICK_VELOCITY {
+        if comes_back
+            && self.velocity.abs() >= FLICK_VELOCITY
+            && self.dragged.abs() >= FLICK_DISTANCE
+        {
             let forwards = self.velocity > 0.0;
             let next = self.next_stop(position.offset, forwards, position.max_offset());
             self.snap = next.or(self.snap);
@@ -566,6 +576,10 @@ struct Motion {
     overscroll: Placed,
     /// The offset it last drove the scroll to.
     driven: Cell<f32>,
+    /// The scroll it is in, if that goes the same way.
+    outer: Option<Stored<Motion>>,
+    /// How far the drag that holds it moved `outer`, once it did (`share`).
+    lent: Cell<Option<f32>>,
 }
 
 impl Motion {
@@ -769,8 +783,62 @@ impl Motion {
     }
 
     fn drag(&self, gesture: DragGesture) {
-        self.drag_moves(gesture);
+        self.drag_moves(self.share(gesture));
         self.report();
+    }
+
+    /// What of `gesture` is its own to take: at its end it hands the drag on to the scroll it is in,
+    /// which goes back to where it was first when the finger turns. The one that moves last goes on
+    /// with the speed it is let go at.
+    fn share(&self, gesture: DragGesture) -> DragGesture {
+        let axis = self.axis();
+        let outer = (self.outer)
+            .and_then(|outer| outer.try_value())
+            .filter(|outer| outer.axis() == axis);
+        let (Some(outer), Some(position)) = (outer, self.placed()) else {
+            return gesture;
+        };
+        if gesture.started {
+            self.lent.set(None);
+        }
+        let along = axis.main(gesture.delta);
+        let lent = self.lent.get();
+        let theirs = match lent {
+            Some(lent) if along * lent > 0.0 => along.signum() * along.abs().min(lent.abs()),
+            _ => {
+                let room = match along > 0.0 {
+                    true => position.offset,
+                    false => position.max_offset() - position.offset,
+                };
+                let past = along.signum() * (along.abs() - room).max(0.0);
+                match lent.is_some() || !outer.chains(past) {
+                    true => past,
+                    false => 0.0,
+                }
+            }
+        };
+        let over = gesture.ended || gesture.cancelled;
+        if theirs == 0.0 && (lent.is_none() || !over) {
+            return gesture;
+        }
+        let moved = lent.unwrap_or(0.0) - theirs;
+        self.lent.set(Some(moved).filter(|_| !over));
+        let still = |mine: bool| match mine {
+            true => gesture.velocity,
+            false => Vec2::ZERO,
+        };
+        let goes_on = moved.abs() > EDGE_SLACK;
+        outer.drag(DragGesture {
+            started: lent.is_none(),
+            delta: axis.axes(theirs, 0.0),
+            velocity: still(goes_on),
+            ..gesture
+        });
+        DragGesture {
+            delta: axis.axes(along - theirs, 0.0),
+            velocity: still(!goes_on),
+            ..gesture
+        }
     }
 
     fn drag_moves(&self, gesture: DragGesture) {
@@ -1107,6 +1175,9 @@ pub fn Scroll(
     let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
     let browser = CORE == Core::Html && !snapping;
     let reported = create_signal(None::<ScrollPosition>);
+    let outer = use_context::<ScrollRoot>()
+        .filter(|outer| !outer.browser)
+        .map(|outer| outer.motion);
     let motion = store(Motion {
         node: Cell::default(),
         browser: Cell::default(),
@@ -1123,6 +1194,8 @@ pub fn Scroll(
         latch: (!browser).then(WheelLatch::new),
         overscroll: Placed::new(),
         driven: Cell::new(0.0),
+        outer,
+        lent: Cell::default(),
     });
     api.fill(ScrollApi(motion));
     let position = create_memo(move || reported.get().unwrap_or_default());

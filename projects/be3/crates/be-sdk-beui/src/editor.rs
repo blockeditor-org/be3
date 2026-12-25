@@ -117,6 +117,7 @@ struct ChildRecord {
     fit: Prop<Option<Vec2>>,
     dialog: Prop<Option<DialogFrame>>,
     fullscreen: Prop<bool>,
+    stands: u32,
     /// The serial of the editor's latest ask that the child take the keyboard (`keyboard-ask`).
     keyboard: ReadSignal<u64>,
     placed: PlacedChild,
@@ -1145,6 +1146,7 @@ impl Editor {
         fit: Prop<Option<Vec2>>,
         dialog: Prop<Option<DialogFrame>>,
         fullscreen: Prop<bool>,
+        stands: u32,
         keyboard: Prop<u64>,
         report: Callback<ChildState>,
         details: Callback<()>,
@@ -1202,6 +1204,7 @@ impl Editor {
                 fit,
                 dialog,
                 fullscreen,
+                stands,
                 keyboard: ask.read_only(),
                 placed,
                 zone: document_zone(),
@@ -1588,6 +1591,7 @@ impl Editor {
                 record.docks,
                 anchor,
                 record.fullscreen.get_untracked(),
+                record.stands,
                 record.keyboard.get_untracked(),
             )
         };

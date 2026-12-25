@@ -602,6 +602,12 @@ pub mod types {
         /// The placer shows the child full screen. The host tells a program
         /// window it is full screen while this is set.
         pub fullscreen: bool,
+        /// For a dialog in a view anchored to an edge, which opens as a sheet:
+        /// how high the sheet it takes the place of stands, in whole points,
+        /// which its own goes on from; 0 for none. The placer takes that one
+        /// away once the dialog says how large it is, which it does as its
+        /// sheet shows.
+        pub stands: u32,
         /// The editor's latest ask that this child take the keyboard, as the
         /// person opening it or bringing it forward would: a serial that grows
         /// with each ask the editor makes, of any of its children; 0 for none.
@@ -1093,8 +1099,9 @@ pub mod types {
         pub filter: BlockFilter,
         pub parent: BlockLocation,
         /// Placed in a view attached to an edge: the picker draws itself as
-        /// a sheet, laid out for touch.
-        pub sheet: bool,
+        /// a sheet, laid out for touch, which goes on from this height
+        /// (`child-placement.stands`).
+        pub sheet: Option<u32>,
     }
 
     /// A form renaming a block another editor placed as a child
@@ -1105,7 +1112,7 @@ pub mod types {
         pub block_id: BlockId,
         /// Placed in a view attached to an edge: the form draws itself as a
         /// sheet.
-        pub sheet: bool,
+        pub sheet: Option<u32>,
     }
 
     /// A host component opening on a block (the manifest's `hosts`): no frame,

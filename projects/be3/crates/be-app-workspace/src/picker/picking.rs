@@ -5,6 +5,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_block::Home;
 use be_sdk_beui::be_sdk_ui::BlockCatalog;
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, DialogAnswer, Editor, EditorHost,
 };
@@ -35,7 +36,10 @@ pub struct Picker {
 impl Picker {
     pub fn new(editor: Editor) -> Option<Self> {
         let request = editor.host().picker()?;
-        let sheet = request.sheet;
+        if let Some(height) = request.sheet {
+            sheet_stands_at(height as f32);
+        }
+        let sheet = request.sheet.is_some();
         Some(Self {
             state: store(State {
                 handles: RefCell::new(HashMap::new()),

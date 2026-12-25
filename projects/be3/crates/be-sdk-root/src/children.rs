@@ -1206,7 +1206,7 @@ impl Child {
             | ChildContent::ArtifactSettings { .. } => {
                 let dialog = ShownDialog {
                     content: be_wasm_ops::encode(&placement.content),
-                    sheet,
+                    sheet: sheet.then_some(placement.stands),
                     done: false,
                 };
                 (Shown::Dialog(dialog), None)
@@ -1530,8 +1530,9 @@ pub struct PanelPlace {
     /// The pixels per point its placer is laid out at.
     pub raster: f32,
     /// Whether it opens as a sheet, laid out for touch: it is placed in a view anchored to an
-    /// edge of its owner's (a phone's sheet), as be-host opens its own panel there.
-    pub sheet: bool,
+    /// edge of its owner's (a phone's sheet), as be-host opens its own panel there. It goes on
+    /// from this height (`child-placement.stands`).
+    pub sheet: Option<u32>,
 }
 
 /// What the root drew of a host panel says of it to its placer.
@@ -1908,7 +1909,9 @@ impl Children {
                 if let ChildContent::Host(panel) = &placement.content
                     && placement.mode != ChildMode::Hidden
                 {
-                    let sheet = sheets.contains(&(placements.instance, placements.view));
+                    let sheet = sheets
+                        .contains(&(placements.instance, placements.view))
+                        .then_some(placement.stands);
                     let place = PanelPlace {
                         editor: placements.instance,
                         view: placements.view,
@@ -4740,7 +4743,7 @@ fn thing(shown: &Shown) -> stops::Thing {
         // knows it from the first layout, so it is not opened twice for a late paint.
         Shown::Dialog(dialog) => {
             let mut key = dialog.content.clone();
-            key.push(u8::from(dialog.sheet));
+            key.push(u8::from(dialog.sheet.is_some()));
             key
         }
     }

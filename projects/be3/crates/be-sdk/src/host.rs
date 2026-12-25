@@ -156,13 +156,16 @@ pub struct OpenRequest {
 pub struct PickerRequest {
     pub filter: BlockFilter,
     pub parent: BlockParent,
-    pub sheet: bool,
+    /// It draws itself as a sheet, which goes on from this height (`sheet_stands_at`): that of the
+    /// sheet it takes the place of, or 0.
+    pub sheet: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenameRequest {
     pub block: Uuid,
-    pub sheet: bool,
+    /// As `PickerRequest::sheet`.
+    pub sheet: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2631,6 +2634,7 @@ impl EditorHost {
         docks: bool,
         anchor: Option<Rect>,
         fullscreen: bool,
+        stands: u32,
         keyboard_ask: u64,
     ) -> ChildId {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
@@ -2670,6 +2674,7 @@ impl EditorHost {
                 docks,
                 anchor,
                 fullscreen,
+                stands,
                 keyboard_ask,
             });
         child

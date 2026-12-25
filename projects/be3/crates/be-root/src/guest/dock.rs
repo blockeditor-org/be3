@@ -323,6 +323,7 @@ impl RootDock {
                         docks: None,
                         anchor,
                         fullscreen: false,
+                        stands: 0,
                         keyboard_ask: 0,
                     },
                     raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),

@@ -12,13 +12,17 @@ impl be_sdk_beui::BeuiRoot for RenameRoot {
     #[component]
     fn View(editor: Editor) -> Root {
         let renaming = editor.host().renaming();
-        let clear_color = match renaming.is_some_and(|rename| rename.sheet) {
+        let sheet = renaming.and_then(|rename| rename.sheet);
+        if let Some(height) = sheet {
+            sheet_stands_at(height as f32);
+        }
+        let clear_color = match sheet.is_some() {
             true => ColorRole::None,
             false => ColorRole::Surface,
         };
         let shown = match renaming {
             Some(rename) => view! {
-                <RenameView editor block={rename.block} sheet={rename.sheet} />
+                <RenameView editor block={rename.block} sheet={sheet.is_some()} />
             },
             None => view! {
                 <Frame />
