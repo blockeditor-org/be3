@@ -9,6 +9,8 @@
 //! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
 //! are written to a temporary file, synced and renamed, so a reader never sees half of one.
 //!
+//! Each write also gives back the memory compiling and serializing freed.
+//!
 //! Nothing is precompiled: the cache is filled on the device by running, never by the build or
 //! shipped. The host tests keep none: a shared host keeps what it compiled in memory instead
 //! (`engine::keep_compiled`).
@@ -160,6 +162,20 @@ fn write_all(cache: &Cache) {
     // A module only the cache holds is written for the last time: a later compile of its bytes
     // reads the entry.
     lock(&cache.modules).retain(|(module, _, _)| Arc::strong_count(module) > 1);
+    give_back_freed_memory();
+}
+
+/// Hands the system what malloc holds of freed memory. Compiling and serializing free buffers of
+/// tens of megabytes on V8's threads, and glibc keeps those pages in each thread's arena for good.
+/// It locks an arena at a time, 3 ms the slowest after a cold start (10 ms in all) and under 1 ms
+/// the main thread's, so it runs here and not in a frame. Android's allocator gives back by
+/// itself.
+pub(crate) fn give_back_freed_memory() {
+    // unsafe(ffi)
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 /// V8's default tiering budget (`--wasm-tiering-budget`).

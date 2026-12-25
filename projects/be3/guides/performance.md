@@ -295,7 +295,9 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
 - An app's wasm memory never shrinks, so it is that app's peak heap
   (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
-  while nothing leaks, the allocator is fragmenting, not leaking.
+  while nothing leaks, the allocator is fragmenting, not leaking. The code cache's thread hands
+  it back after each write (`give_back_freed_memory` in be-wasm-host's `cache.rs`), as compiling
+  frees buffers of tens of megabytes on V8's threads: about 370 MB after a cold start.
 - A leak shows as a line that keeps rising while the computer is idle, or that steps up at each
   screen lock or terminal switch and never comes back down.
 
