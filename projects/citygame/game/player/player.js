@@ -32,7 +32,10 @@ function tryStep(nx, nz) {
 /** Move, and when something is in the way slide along it, whatever its angle. */
 function slide(dx, dz) {
   if (tryStep(P.x + dx, P.z + dz)) return; let F = hitF;
-  for (let k = 0; k < 3 && F; k++) { const u = dx * F.c - dz * F.s, v = dx * F.s + dz * F.c, A = [u * F.c, -u * F.s], Z = [v * F.s, v * F.c], [p, q] = Math.abs(u) > Math.abs(v) ? [A, Z] : [Z, A]; let next = null; for (const m of [p, q]) if (Math.hypot(...m) > 1e-5) { if (tryStep(P.x + m[0], P.z + m[1])) return damp(m); if (hitF !== F) next = hitF; } F = next; } P.vx *= .5; P.vz *= .5;
+  for (let k = 0; k < 3 && F; k++) { const u = dx * F.c - dz * F.s, v = dx * F.s + dz * F.c, A = [u * F.c, -u * F.s], Z = [v * F.s, v * F.c], [p, q] = Math.abs(u) > Math.abs(v) ? [A, Z] : [Z, A]; let next = null; for (const m of [p, q]) if (Math.hypot(...m) > 1e-5) { if (tryStep(P.x + m[0], P.z + m[1])) return damp(m); if (hitF !== F) next = hitF; } F = next; }
+  // straight on into a corner, which a hand's breadth to the side one would pass: step round it
+  const l = Math.hypot(dx, dz), X = dx / l, Z = dz / l; for (const s of [.05, -.05, .12, -.12]) { const x = P.x - Z * s, z = P.z + X * s; if (hit(x, P.y, z) < -1e8 && hit(x + X * .08, P.y, z + Z * .08) < -1e8) { if (tryStep(x + dx, z + dz)) return; } }
+  P.vx *= .5; P.vz *= .5;
 }
 function damp(m) { const l = m[0] * m[0] + m[1] * m[1], d = (P.vx * m[0] + P.vz * m[1]) / l; P.vx = lerp(P.vx, m[0] * d, .5); P.vz = lerp(P.vz, m[1] * d, .5); }
 function move(dx, dy, dz) {

@@ -1,5 +1,6 @@
 // The way shown to a player who asks for it: it is found from anywhere to anywhere, and whoever does what it says gets there.
 const PART = +(values.part ?? 0), r = rng(90 + PART);
+Math.random = rng(190 + PART); // parcels are given out by it: a walk that fails has to fail again
 newJob(true);
 const pick = (L) => L[Math.floor(r() * L.length)];
 const starts = () => {
@@ -47,6 +48,10 @@ if (PART > 0) {
         const p = PS[(i + PART) % PS.length], s = pick(NET[p].filter((n) => n.k === "lane" && NET[p].on[n.i])); do aim([0.1, 0.9, 0.2, 0.6][i]); while (goalNow().p !== (i % 4 === 3 ? pick(PS) : p) && r() < 0.98);
         H.put(s.x, s.y, s.z); if (arrived()) continue; guide.on = false; toggleGuide(); n++; const what = `${[s.x, s.y, s.z].map(Math.round)} to ${goalNow().name}`;
         const t0 = performance.now(), c0 = game.time; const there = follow(60 * 420); console.log(what, there, Math.round(game.time - c0) + ' s of play', Math.round((performance.now() - t0) / 1000) + ' s'); if (!there) bad.push(`${what}: stuck at ${[P.x, P.y, P.z].map((v) => v.toFixed(1))} before ${guide.R?.L.map((l) => l.k + (l.b ? " " + adr(l.b) + " " + l.f0 + ">" + l.f1 : l.to ?? "")).join(", ")}`); guide.on = false;
+    }
+    if (PART === 1) { // to a door beside the lifts, where the way goes close by the corner of a wall
+        const b = B.find((b) => b.name === "Damper"), u = b && units(b, 4).at(-2); guide.pin = null; guide.home = false;
+        if (u) { const j = { b, f: 4, u, word: "a flat", path: null }; at(0, 0, 0, u.r, () => { [j.x, j.z] = toW(b.F, wx(u.dx, 2.7), wz(u.dx, 2.7)); }); j.y = 4 * FH + 0.03; game.job = j; H.put(45, 12, 49); guide.on = false; toggleGuide(); n++; if (!follow(60 * 200)) bad.push(`past the lifts of Damper: stuck at ${[P.x, P.y, P.z].map((v) => v.toFixed(1))}`); }
     }
     ok("whoever follows it gets there", n >= 3 && !bad.length, `${n - bad.length} of ${n}  ${bad.join(" | ")}`);
 }
