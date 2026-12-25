@@ -35,6 +35,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host on one canvas of 100, 10,000 and 100,000 things, pictures, notes and games among them: opening, panning, zooming, drawing, adding, moving everything, a move in a game, idle",
     },
     Benchmark {
+        name: "app-notes-on-a-phone",
+        program: "host-bench",
+        arguments: &["phone"],
+        about: "be-host at a phone's size, by touch, a server 30 ms away: starting, opening, typing, scrolling and finding notes, put away and brought back, offline and on, and what each costs in CPU and frames",
+    },
+    Benchmark {
         name: "canvas",
         program: "canvas-bench",
         arguments: &[],

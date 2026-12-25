@@ -1,12 +1,10 @@
 //! How soon what a person does shows, in the small and the large blocks of `documents`: each
 //! gesture the first time and again, now that its code is warm.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use be_block_keys::RecoveryPhrase;
-
-use crate::documents::{Author, FOLDER, large_and_small};
-use crate::{Host, LONG, SHAPE, Settings, longest_app, server};
+use crate::documents::{FOLDER, large_and_small};
+use crate::{Host, LONG, SHAPE, SIZE, Settings, server};
 
 /// What the large folder holds.
 const ITEMS: usize = 5_000;
@@ -28,19 +26,10 @@ const KINDS: [(&str, &str); 4] = [
     ("chat", "chat.message."),
 ];
 
-pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
-    let mut host = Host::start(settings)?;
+pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
+    let mut host = Host::start(settings, SIZE)?;
     let author = host.signs_in(server)?;
-    let file = settings.out.join("documents.block");
-    std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
-    host.click("#file-tree.new")?;
-    host.click("MenuItem \"New in My files…\"")?;
-    host.wait("#picker.import")?;
-    host.gesture(
-        "import",
-        &["upload", &file.to_string_lossy(), "#picker.import"],
-        Some(&[&format!("TreeItem \"{FOLDER}\"")]),
-    )?;
+    host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
     for size in ["Small", "Large"] {
         for (kind, shows) in KINDS {
             let block = format!("{size} {kind}");
@@ -58,7 +47,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
                 &format!("resize over {block}"),
                 &["resize", "1200x760"],
                 None,
-                &[&["resize", crate::SIZE]],
+                &[&["resize", SIZE]],
             )?;
             host.run(&["click", CLOSE])?;
             host.run(&["wait", "not", shows])?;
@@ -72,7 +61,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         )?;
     }
     host.around()?;
-    host.within(LONG, &["settle"])?;
+    host.left_alone("everything open")?;
     // What was imported is indexed only as the next start lists it, so this one is closed while it
     // indexes, and the one after shows while it does.
     host.driven().shut()?;
@@ -91,94 +80,10 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
 }
 
 impl Host {
-    /// Signs in to the account of `server` and opens its files, sending nothing till asked.
-    pub fn signs_in(&mut self, server: &server::Server) -> Result<Author, String> {
-        self.add_account(server, &server.url)?;
-        let phrase = self.save_phrase()?.join(" ");
-        let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
-        self.click("Button \"Personal\"")?;
-        self.wait("Pane \"Files\"")?;
-        self.run(&["settle"])?;
-        self.run(&["hurry", "off"])?;
-        Ok(Author {
-            account: server.account,
-            secret: phrase.secret(),
-        })
-    }
-
-    /// The CPU time be-host took so far, over all its threads.
-    pub fn cpu(&mut self) -> Result<Duration, String> {
-        let pid = self.driven().pid().ok_or("be-host has no process")?;
-        crate::cores::cpu_of(pid)
-    }
-
     /// Waits for it to show what it did as it closed: the folder, with the canvas open.
     fn comes_back(&mut self) -> Result<(), String> {
         self.within(LONG, &["wait", "TreeItem \"Small text\""])?;
         self.within(LONG, &["wait", KINDS[1].1])?;
-        Ok(())
-    }
-
-    /// Does `words` twice as the gesture `name`, with `back` after each, untimed.
-    fn twice(
-        &mut self,
-        name: &str,
-        words: &[&str],
-        shows: Option<&[&str]>,
-        back: &[&[&str]],
-    ) -> Result<(), String> {
-        for time in ["first", "again"] {
-            self.gesture(&format!("{name}, {time}"), words, shows)?;
-            for words in back {
-                self.within(LONG, words)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Does `words` as a person does, and says how long after it what shows first changed, when
-    /// it showed `shows`, and when the host settled; how many frames the host ran for it; and the
-    /// longest step of an app, which holds up whatever is asked of that app meanwhile.
-    pub fn gesture(
-        &mut self,
-        name: &str,
-        words: &[&str],
-        shows: Option<&[&str]>,
-    ) -> Result<(), String> {
-        let name = name.to_lowercase().replace(", ", ".").replace(' ', "-");
-        self.within(LONG, &["settle"])?;
-        self.run(&["frames"])?;
-        let spent = self.cpu()?;
-        let started = Instant::now();
-        let unsettled: Vec<&str> = std::iter::once("--no-settle")
-            .chain(words.iter().copied())
-            .collect();
-        self.within(LONG, &unsettled)?;
-        if let Some(shows) = shows {
-            let wait: Vec<&str> = std::iter::once("wait")
-                .chain(shows.iter().copied())
-                .collect();
-            self.within(LONG, &wait)?;
-            be_tool_bench::time(&format!("{name}.shown"), started.elapsed());
-        }
-        self.within(LONG, &["settle"])?;
-        be_tool_bench::time(&format!("{name}.settled"), started.elapsed());
-        be_tool_bench::time(&format!("{name}.cpu"), self.cpu()?.saturating_sub(spent));
-        let frames = self.run(&["frames"])?;
-        be_tool_bench::time(
-            &format!("{name}.longest-frame"),
-            crate::longest(&frames, "window")?,
-        );
-        be_tool_bench::count(&format!("{name}.frames"), crate::counted(&frames, "window"));
-        if std::env::var_os("HOST_BENCH_STEPS").is_some() {
-            eprintln!("{name}:\n{frames}");
-        }
-        let answered = answered(&frames);
-        if let Some((count, after)) = answered {
-            be_tool_bench::count(&format!("{name}.answered-after-frames"), count);
-            be_tool_bench::time(&format!("{name}.answered"), after);
-        }
-        be_tool_bench::time(&format!("{name}.longest-app-step"), longest_app(&frames));
         Ok(())
     }
 
@@ -309,17 +214,4 @@ impl Host {
         self.run(&["--no-settle", "key", "ctrl+a", "Delete"])
             .map(drop)
     }
-}
-
-/// How many frames after input, and how long, what shows first changed, as `drive frames` says.
-fn answered(frames: &str) -> Option<(u64, Duration)> {
-    let rest = frames
-        .lines()
-        .find_map(|line| line.strip_prefix("input: what shows changed at most "))?;
-    let (count, rest) = rest.split_once(" frames and ")?;
-    let (milliseconds, _) = rest.split_once(" ms after it")?;
-    Some((
-        count.parse().ok()?,
-        Duration::from_secs_f64(milliseconds.parse::<f64>().ok()? / 1000.0),
-    ))
 }

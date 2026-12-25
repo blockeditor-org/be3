@@ -1,10 +1,8 @@
 //! A canvas that only grows: what a person does on a board of a hundred, ten thousand and a
 //! hundred thousand things (`documents::board`), and a game played in it.
 
-use std::time::{Duration, Instant};
-
 use crate::documents::{FOLDER, board};
-use crate::{Host, LONG, SHAPE, Settings, counted, server, setting};
+use crate::{Host, LONG, SHAPE, SIZE, Settings, server, setting};
 
 const COUNTS: [usize; 3] = [100, 10_000, 100_000];
 const GAME_RULES: &[u8] = include_bytes!(env!("GAME_WASM"));
@@ -14,9 +12,8 @@ const BOARD: &str = "TreeItem \"Board\"";
 /// The first of its things.
 const MIDDLE: &str = "#infinite-canvas.entity.00000000-0000-0000-0000-000000000001";
 const TILE: &str = "#game.tile.4.6";
-const IDLE: Duration = Duration::from_secs(10);
 
-pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
+pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let counts = match setting("HOST_BENCH_THINGS", 0)? {
         0 => COUNTS.to_vec(),
         only => vec![only],
@@ -28,19 +25,15 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
 }
 
 fn measure_one(settings: &Settings, server: &server::Server, count: usize) -> Result<(), String> {
-    let mut host = Host::start(settings)?;
+    let mut host = Host::start(settings, SIZE)?;
     let named = |does: &str| format!("board of {count}, {does}");
     host.signs_in(server)?;
-    let file = settings.out.join(format!("board-{count}.block"));
-    std::fs::write(&file, board(count, GAME_RULES)?).map_err(|error| error.to_string())?;
-    host.click("#file-tree.new")?;
-    host.click("MenuItem \"New in My files…\"")?;
-    host.wait("#picker.import")?;
     let folder = format!("TreeItem \"{FOLDER}\"");
-    host.gesture(
+    host.imports(
         &named("import"),
-        &["upload", &file.to_string_lossy(), "#picker.import"],
-        Some(&[&folder]),
+        settings,
+        FOLDER,
+        &board(count, GAME_RULES)?,
     )?;
     if !host.shown(BOARD)? {
         host.click(&folder)?;
@@ -87,9 +80,9 @@ fn measure_one(settings: &Settings, server: &server::Server, count: usize) -> Re
     host.gesture(&named("undo the move"), &["key", "ctrl+z"], None)?;
     host.run(&["key", "Escape"])?;
 
-    host.idles(&named("open"))?;
+    host.left_alone(&named("open"))?;
     host.plays(&named("game"))?;
-    host.idles(&named("game waiting"))?;
+    host.left_alone(&named("game waiting"))?;
     host.memory(&named("used"))?;
     host.gesture(&named("close"), &["click", CLOSE], None)?;
     host.memory(&named("closed"))?;
@@ -103,27 +96,6 @@ impl Host {
         for line in self.run(&["memory"])?.lines() {
             eprintln!("{name}: {line}");
         }
-        Ok(())
-    }
-
-    /// Leaves it alone, and says what it did meanwhile.
-    fn idles(&mut self, name: &str) -> Result<(), String> {
-        self.within(LONG, &["settle"])?;
-        self.run(&["frames"])?;
-        let spent = self.cpu()?;
-        let started = Instant::now();
-        std::thread::sleep(IDLE);
-        let spent = self.cpu()?.saturating_sub(spent);
-        let frames = self.run(&["frames"])?;
-        let name = format!("{name} idle").replace(", ", ".").replace(' ', "-");
-        if std::env::var_os("HOST_BENCH_STEPS").is_some() {
-            eprintln!("{name}:\n{frames}");
-        }
-        be_tool_bench::time(
-            &format!("{name}.cpu-a-second"),
-            spent.div_f64(started.elapsed().as_secs_f64()),
-        );
-        be_tool_bench::count(&format!("{name}.frames"), counted(&frames, "window"));
         Ok(())
     }
 
