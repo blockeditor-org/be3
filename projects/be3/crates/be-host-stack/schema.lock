@@ -492,6 +492,7 @@ struct GraphDelta
   13 placing
   14 organization_settings
   15 owner_offers
+  16 unsealed
 
 struct Handed
   1 update
