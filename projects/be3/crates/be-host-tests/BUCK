@@ -52,6 +52,7 @@ APPS = {
     "a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once": ["text"],
     "a_device_that_loaded_my_files_adds_to_it_offline_and_the_other_sees_it_once_it_reconnects": ["text"],
     "a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_made": [],
+    "a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for": ["infinite-canvas"],
     "a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu": [],
     "a_drag_across_an_empty_map_pans_it": ["map"],
     "a_drop_an_app_never_answers_is_let_go_of_by_the_next_press": ["checklist", "infinite-canvas"],
@@ -130,6 +131,7 @@ APPS = {
     "a_tile_shows_an_edit_made_since_its_picture_was_drawn": ["infinite-canvas"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
     "a_tooltip_from_the_files_reaches_past_them": [],
+    "a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running": ["example-triangle"],
     "a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go": ["desktop"],
     "a_window_never_shows_the_frame_in_which_its_root_locks_the_session": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_window_over_a_tab_docked_on_the_desktop_draws_above_it": ["desktop"],
@@ -138,6 +140,7 @@ APPS = {
     "adds_an_image_a_canvas_picks_through_the_root": ["image", "infinite-canvas"],
     "an_active_child_pans_in_the_frame_its_canvas_pans": ["infinite-canvas", "example-pan-zoom"],
     "an_animating_editor_in_a_hidden_tab_draws_nothing_until_it_shows": ["checklist", "example-triangle"],
+    "an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again": ["checklist", "infinite-canvas"],
     "an_app_that_never_finishes_closing_an_editor_says_its_changes_may_be_lost": ["text"],
     "an_app_under_the_root_plays_sound_through_its_host": ["audio"],
     "an_app_with_no_editor_open_stops_once_idle_for_a_while": ["text"],
@@ -313,10 +316,7 @@ APPS = {
     "warns_of_a_member_no_invitation_signed_in": [],
     "warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase": [],
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
-    "a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running": ["example-triangle"],
-    "an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again": ["checklist", "infinite-canvas"],
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
-    "a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for": ["infinite-canvas"],
 }
 
 # The host tests that stay costly however they are written, which run under
