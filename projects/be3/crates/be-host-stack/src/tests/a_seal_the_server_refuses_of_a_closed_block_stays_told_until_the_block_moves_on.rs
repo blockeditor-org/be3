@@ -5,7 +5,7 @@ use be_type_database::database::{Database, DatabaseContent};
 /// tells of it, so the stack does, for as long as the block stays on the head without it.
 #[test]
 fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on() {
-    let harness = Harness::relayed();
+    let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
     open(block, DatabaseContent::CONTENT_TYPE);
@@ -41,13 +41,16 @@ fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_
     flush_and_send();
     assert!(with_shared(told).expect("the stack is running"));
 
+    let mut sends = Sends::of(&harness, block);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
-    editor.wait("was sent the database again", |_| true);
-    editor.operate(Database::set_prefix("ROW"));
-    wait_until("owes a seal for the shorter prefix", |shared| {
-        shared.owing > 0
+    editor.wait("was sent the database again", |database| {
+        !database.root().prefix.is_empty()
     });
+    // The replica opened on the journal owes the seal itself, and is refused it.
+    wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
+    sends.stand(block, "told the seal was refused again");
+    editor.operate(Database::set_prefix("ROW"));
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
         shared.sync_error.is_none() && shared.error.is_none()

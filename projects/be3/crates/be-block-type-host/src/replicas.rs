@@ -1509,9 +1509,9 @@ struct Open {
     /// Why its last publish failed, if it did: what a host stuck owing a seal names.
     publish_error: Option<String>,
     /// What the block was defined as when the server was asked for what it refused last
-    /// (`PublishOutcome::Refused`), until it takes something: defined otherwise it may take that
-    /// too (`Replicas::described_anew`).
-    refused_defined: Option<be_block_content::Entries>,
+    /// (`PublishOutcome::Refused`), as far as this device could read it, until it takes something:
+    /// defined otherwise it may take that too (`Replicas::described_anew`).
+    refused_defined: Option<Option<be_block_content::Entries>>,
 }
 
 /// What keeping an open replica's edits writes (`Open::keeping`).
@@ -2626,6 +2626,16 @@ impl<H: Host> Replicas<H> {
             && let Some(open) = self.open.get_mut(replica)
         {
             open.status.owes_seal = owes_seal;
+        }
+    }
+
+    /// Leaves `block`'s replica as a seal does that it asked for now and the server refused.
+    #[cfg(test)]
+    pub(crate) fn refuse_a_seal(&mut self, peer: &Peer<H::Store>, block: Uuid) {
+        if let Some(replica) = self.blocks.get(&block)
+            && let Some(open) = self.open.get_mut(replica)
+        {
+            open.refused_defined = Some(defined(peer, block));
         }
     }
 
@@ -5154,7 +5164,7 @@ impl<H: Host> Replicas<H> {
             Ok(_) => None,
         };
         open.refused_defined = match &result {
-            Ok(PublishOutcome::Refused(_)) => defined,
+            Ok(PublishOutcome::Refused(_)) => Some(defined),
             _ => None,
         };
         if delivered
@@ -6855,8 +6865,8 @@ impl<H: Host> Replicas<H> {
     pub(crate) fn described_anew(&mut self, ctx: Ctx<'_, H>) {
         let anew = self.open.values_mut().filter_map(|open| {
             let refused = open.refused_defined.as_ref()?;
-            let known = defined(ctx.0, open.block)?;
-            (known != *refused).then(|| {
+            let known = defined(ctx.0, open.block);
+            (known.is_some() && known != *refused).then(|| {
                 open.refused_defined = None;
                 open.block
             })
@@ -9220,7 +9230,7 @@ fn distinct(heads: &[Option<CommitId>]) -> Vec<CommitId> {
 /// What `block` is defined as (`BlockMetadata::defined`), as this device knows it. What is derived
 /// of its content is left out: known while a seal of this device's waits, the metadata is that
 /// seal's, which derives another, and defines the same.
-pub(crate) fn defined<S: be_block_store::ObjectStore>(
+fn defined<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
 ) -> Option<be_block_content::Entries> {

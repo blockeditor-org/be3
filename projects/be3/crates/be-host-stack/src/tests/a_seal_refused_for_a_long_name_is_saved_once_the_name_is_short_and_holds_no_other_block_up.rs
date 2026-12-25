@@ -7,7 +7,7 @@ use be_type_database::database::{Database, DatabaseContent};
 /// of it is saved, the same seal passes, with no other edit.
 #[test]
 fn a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_other_block_up() {
-    let harness = Harness::relayed();
+    let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let blocks = [Uuid::new_v4(), Uuid::new_v4()];
     let mut editors = blocks.map(|block| {
@@ -29,18 +29,13 @@ fn a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_o
         content.is_some_and(|content| content.root().prefix == prefix)
     };
 
+    let mut sends = Sends::of(&harness, long);
     for editor in &mut editors {
         editor.operate(Database::set_prefix(prefix.clone()));
     }
     wait_until("owes both seals", |shared| shared.owing == 2);
     flush();
-    wait_until("told one was refused", |shared| {
-        let error = shared.error.as_ref().or(shared.sync_error.as_ref());
-        shared.connected
-            && shared.waiting == 0
-            && !shared.draining
-            && error.is_some_and(|error| error.contains("does not take"))
-    });
+    sends.stand(long, "told one was refused");
     assert!(saved(other), "the other's was refused for it");
     assert!(!saved(long), "the server took the long name's");
 
@@ -51,6 +46,8 @@ fn a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_o
             .await
             .expect("the server takes the name")
     });
+    wait_until("owes the seal again", |shared| sends.due(shared));
+    flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
         shared.sync_error.is_none() && shared.error.is_none()
     });
