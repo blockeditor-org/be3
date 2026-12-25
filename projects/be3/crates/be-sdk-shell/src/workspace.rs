@@ -17,9 +17,9 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
-    Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId, LoadingPane,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
-    ShellDialog, WindowsWatch,
+    FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
+    ShareLink, ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -1557,19 +1557,19 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
 }
 
 #[component]
-pub fn PanelStatus(state: ReadSignal<ChildState>, loading: String) -> NodeId {
-    let error = create_memo(move || state.with(|state| state.error.clone()));
+pub fn PanelStatus(editor: Editor, state: ReadSignal<ChildState>, loading: String) -> NodeId {
+    let failed = create_memo(move || state.with(|state| state.error.is_some()));
     let loading = create_signal(loading);
     view! {
         <Layers>
             <Show value={move || state.with(|state| !state.available || state.error.is_some())}>
                 <Show
-                    value={error}
+                    value={failed}
                     fallback={move || view! {
                         <LoadingPane label={loading} />
                     }}
-                >|error: ReadSignal<String>|
-                    <EmptyState title={error} />
+                >
+                    <FailedChild editor state />
                 </Show>
             </Show>
         </Layers>

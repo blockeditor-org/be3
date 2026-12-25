@@ -919,6 +919,9 @@ impl App {
             if let Some(fatal) = fatal {
                 return Err(fatal);
             }
+            if state.wasi.ran_out_of_memory() {
+                return Err(engine::OUT_OF_MEMORY.to_owned());
+            }
             return Err(format!("the app trapped: {thrown}"));
         }
         let state = self.state_mut();

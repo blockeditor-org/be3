@@ -2664,6 +2664,10 @@ pub mod shell_types {
         pub capabilities: EditorCapabilities,
         pub resize: ResizeMode,
         pub error: Option<String>,
+        /// Whether its app stopped too often on what it shows for the host to
+        /// open it again, until its placer asks to (`reopen-child`): `error`
+        /// says why.
+        pub reopens: bool,
         pub creation: Option<CreationProgress>,
         pub preview: ChildPreview,
         /// How a child shown as a dialog asked to be closed (`close-dialog`),
@@ -2868,6 +2872,9 @@ pub mod shell_types {
         /// force-closes one that does not respond); the window leaves the list
         /// when it closes. For any other child it does nothing yet.
         CloseChild(crate::ChildId),
+        /// The person asked to try a child again that its app stopped on too
+        /// often for the host to open it by itself (`child-status.reopens`).
+        ReopenChild(crate::ChildId),
         CommitChild(ChildCreation),
         /// The editor, opened as a picker, answers its pick: the block chosen, or
         /// none when the user cancelled.

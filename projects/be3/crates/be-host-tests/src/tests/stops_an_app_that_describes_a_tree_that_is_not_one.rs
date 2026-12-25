@@ -10,16 +10,13 @@ const BROKEN: [(&str, &str); 4] = [
 ];
 
 /// Presses `key` on the triangle, which describes its screen in an update that is not a tree,
-/// and waits for the host to stop it for it: its frame says why in place of the triangle, and a
-/// toast says it stopped.
+/// and waits for the host to stop it for it: a toast says why, and the triangle opens again.
 fn break_triangle(host: &mut HostTest, key: &str, why: &str) {
     let why = format!("it described its screen in an accessibility tree that is not one: {why}");
     host.key(key);
-    host.wait(&format!("Label value=\"{why}\""));
-    host.gone("Image \"Triangle\"");
+    host.wait(&format!("Alert \"Triangle stopped: {why}\""));
+    host.wait("Image \"Triangle\"");
     host.run(&["settle"]);
-    let toast = format!("Alert \"Triangle stopped: {why}\"");
-    assert!(host.tree().contains(&toast), "a toast says {toast}");
 }
 
 #[test]

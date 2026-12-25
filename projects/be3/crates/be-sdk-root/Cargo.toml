@@ -9,6 +9,7 @@ license.workspace = true
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-motion = { path = "../be-lib-motion" }
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-lib-failure-budget = { path = "../be-lib-failure-budget" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-input-router = { path = "../be-lib-input-router" }
 be-lib-layers = { path = "../be-lib-layers" }

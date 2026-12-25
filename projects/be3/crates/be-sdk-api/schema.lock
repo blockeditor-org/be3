@@ -498,6 +498,7 @@ struct ChildStatus
   28 answer
   29 card
   30 unresponsive
+  31 reopens
 
 struct Color
   1 red
@@ -2247,6 +2248,7 @@ enum ShellMessage
   29 Drag
   30 Dropped
   31 ApplySettings
+  32 ReopenChild
 
 struct ShellOpeningArgs
 

@@ -2694,6 +2694,13 @@ impl EditorHost {
         self.changed();
     }
 
+    /// The person asked to try this child again, whose app stopped on it too often
+    /// (`ChildState::reopens`).
+    pub fn reopen_child(&self, child: ChildId) {
+        self.tell(ShellMessage::ReopenChild(child));
+        self.changed();
+    }
+
     /// The person asked to close this child, as closing its tab. The host closes a program
     /// window and does nothing yet for any other child.
     pub fn close_child(&self, child: ChildId) {

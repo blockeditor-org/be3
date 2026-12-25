@@ -780,11 +780,12 @@ impl Editor {
 }
 
 /// The apps the children a root shows share, at every level: each staged app runs once, as one
-/// instance holding every editor of it the root shows, one for each place.
+/// instance holding every editor of it the root shows, one for each place, but for what an app
+/// stopped on lately, which runs in an instance of its own (`stops`).
 #[derive(Default)]
 struct Pool {
-    /// Each staged app the root runs for its children, by its id.
-    apps: HashMap<String, PooledApp>,
+    /// Each staged app the root runs for its children, by its id, and what it runs alone.
+    apps: HashMap<(String, Option<stops::Thing>), PooledApp>,
     /// The editors the settle under way followed, in order: each is asked for its screens
     /// once every level was.
     settled: Vec<Rc<Editor>>,
@@ -885,29 +886,33 @@ pub fn set_memory_pressure(pressed: bool) {
     PRESSED.set(pressed);
 }
 
-/// The app running the staged app `app`, spawned with `module` if none does, holding one more
-/// editor. One that stopped stays until the editors it held let go of it: an editor opened in
+/// The app running the staged app `app`, for what is shown `apart` alone if that is given, spawned
+/// with `module` if none does, holding one more editor. One that stopped stays until the editors it held let go of it: an editor opened in
 /// it meanwhile fails too.
 pub(crate) fn reserve_app(
     app: String,
     module: String,
     extensions: Vec<String>,
+    apart: Option<stops::Thing>,
     spawning: &SpawnWith,
 ) -> Embedded {
     POOL.with_borrow_mut(|pool| {
-        let pooled = pool.apps.entry(app.clone()).or_insert_with(|| PooledApp {
-            app: Embedded::spawn_app(
-                app,
-                module,
-                extensions,
-                spawning.surface.clone(),
-                Rc::clone(&spawning.fonts),
-                spawning.now,
-            ),
-            editors: 0,
-            embedded: false,
-            idle_since: None,
-        });
+        let pooled = pool
+            .apps
+            .entry((app.clone(), apart))
+            .or_insert_with(|| PooledApp {
+                app: Embedded::spawn_app(
+                    app,
+                    module,
+                    extensions,
+                    spawning.surface.clone(),
+                    Rc::clone(&spawning.fonts),
+                    spawning.now,
+                ),
+                editors: 0,
+                embedded: false,
+                idle_since: None,
+            });
         pooled.editors += 1;
         if pooled.idle_since.take().is_some() {
             pooled.app.set_idle(false);
@@ -1056,7 +1061,7 @@ pub fn warm_app(app: String, spawning: &Spawning, embedding: &mut Embedding) {
     };
     let now = crate::now();
     POOL.with_borrow_mut(|pool| {
-        if pool.apps.contains_key(&app) {
+        if pool.apps.contains_key(&(app.clone(), None)) {
             return;
         }
         let started = Embedded::spawn_app(
@@ -1070,7 +1075,7 @@ pub fn warm_app(app: String, spawning: &Spawning, embedding: &mut Embedding) {
         started.set_idle(true);
         embedding.embed(started.clone());
         pool.apps.insert(
-            app,
+            (app, None),
             PooledApp {
                 app: started,
                 editors: 0,
@@ -1086,8 +1091,9 @@ pub fn warm_app(app: String, spawning: &Spawning, embedding: &mut Embedding) {
 /// stops (`stop_idle_apps`), so a tab closed just before the host stops is warmed still.
 pub fn apps_in_use() -> Vec<String> {
     POOL.with_borrow(|pool| {
-        let mut apps: Vec<String> = pool.apps.keys().cloned().collect();
+        let mut apps: Vec<String> = pool.apps.keys().map(|(app, _)| app.clone()).collect();
         apps.sort();
+        apps.dedup();
         apps
     })
 }
@@ -1206,24 +1212,7 @@ impl Child {
     /// What names the editor it keeps while placed: its place, and what it shows. A child placed
     /// showing another block, or with another editor or view block named, is another editor.
     fn key(&self) -> ChildKey {
-        let shows = match &self.shown {
-            Shown::Block(shown) => {
-                let mut key = shown.block.to_vec();
-                key.extend(shown.editor.iter().flatten());
-                key.push(0);
-                key.extend(shown.view_block.iter().flatten());
-                key
-            }
-            // Whether it is a sheet is the host's to open it as (a rename form's role says it), so
-            // a dialog whose view's anchor moves to or from an edge is another; `sheet_views`
-            // knows it from the first layout, so it is not opened twice for a late paint.
-            Shown::Dialog(dialog) => {
-                let mut key = dialog.content.clone();
-                key.push(u8::from(dialog.sheet));
-                key
-            }
-        };
-        (self.placer, self.view, self.child, shows)
+        (self.placer, self.view, self.child, thing(&self.shown))
     }
 
     /// The layer showing it, once its editor opened: its editor's screen's.
@@ -1921,6 +1910,7 @@ impl Children {
                             shown_in: None,
                             active: takes_input(placement.mode),
                             error: None,
+                            reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
                             room: report.size.map(|size| ViewSize {
@@ -1962,6 +1952,7 @@ impl Children {
                             shown_in: None,
                             active: takes_input(placement.mode),
                             error: None,
+                            reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
                             room: None,
@@ -1989,6 +1980,7 @@ impl Children {
                             shown_in: None,
                             active: false,
                             error: Some(NOT_SHOWN_YET.to_owned()),
+                            reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
                             room: None,
@@ -2066,12 +2058,19 @@ impl Children {
             editor.tab_asks.borrow_mut().clear();
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
             let failed = match &*editor.showing.borrow() {
-                Showing::Shown { hosted, .. } => hosted.app.failure(),
+                Showing::Shown { hosted, .. } => {
+                    hosted.app.failure().map(|why| (hosted.name.clone(), why))
+                }
                 Showing::Opening | Showing::Label | Showing::Failed(_) => None,
             };
-            if let Some(why) = failed {
+            if let Some((name, why)) = failed {
                 close(&editor, settling.embedding, Some(&mut *settling.docks));
-                *editor.showing.borrow_mut() = Showing::Failed(why);
+                stops::stopped(thing(&child.shown), &name, &why, settling.now);
+                // One only its dock's tabs place is placed itself again, its dock gone.
+                match child.placed {
+                    true => spawn(child, placer_app, settling.spawning, settling.now),
+                    false => *editor.showing.borrow_mut() = Showing::Failed(why),
+                }
             }
             if let Showing::Shown { hosted, embedded } = &mut *editor.showing.borrow_mut()
                 && !*embedded
@@ -2171,6 +2170,7 @@ impl Children {
                         Showing::Failed(why) => Some(why.clone()),
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
                     },
+                    reopens: stops::given_up(&thing(&child.shown)).is_some(),
                     preview: child.shown_preview(),
                     // Its size once offered to the placer, which the host is asked for here.
                     picture: child.picture().map(|picture| {
@@ -2210,6 +2210,7 @@ impl Children {
                     shown_in,
                     active: true,
                     error: None,
+                    reopens: false,
                     preview: ShownPreview::None,
                     picture: None,
                     room: None,
@@ -2287,6 +2288,7 @@ impl Children {
                     // One heard since this settle began goes at its end.
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
                     ShellMessage::DismissChild(child) => self.dismiss_child(editor, child),
+                    ShellMessage::ReopenChild(child) => self.reopen_child(editor, child),
                     // A close of a program window the session's editor placed (the editor of
                     // `parent` that nothing places), which the root asks the host for
                     // (`host.close-window`), as be-host closes one for its shell alone; a close
@@ -2352,6 +2354,23 @@ impl Children {
                     be_sdk_api::DialogAnswer::Dismissed,
                 )],
             ),
+        }
+    }
+
+    /// Opens the child `child` of `placer` again, any number of levels deep, which apps stopped
+    /// on too often (`stops`): let go of here, it is placed anew in the next settle.
+    fn reopen_child(&mut self, placer: EditorInstanceId, child: ChildId) {
+        self.shown.retain(|shown| {
+            let asked = (shown.placer, shown.child) == (placer, child)
+                && stops::given_up(&thing(&shown.shown)).is_some();
+            if asked {
+                stops::try_again(&thing(&shown.shown));
+            }
+            !asked
+        });
+        for shown in &self.shown {
+            let mut nested = shown.editor.nested.borrow_mut();
+            nested.reopen_child(placer, child);
         }
     }
 
@@ -4463,8 +4482,17 @@ fn app_key(instance: u64) -> String {
 
 /// Opens the editor `child` shows, at the frame clock's `now`, in the app running the staged
 /// app that edits its block, spawned if none does yet (`reserve_app`): it shows once the host
-/// opened it and its app runs.
+/// opened it and its app runs. What apps stopped on too often is not opened (`stops`).
 fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
+    if let Some(why) = stops::given_up(&thing(&child.shown)) {
+        *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
+        *child.editor.showing.borrow_mut() = match child.previewed() {
+            true => Showing::Label,
+            false => Showing::Failed(why),
+        };
+        return;
+    }
+    *child.editor.showing.borrow_mut() = Showing::Opening;
     // A block placed as a preview is shown from its kept thumbnail where it has one.
     if child.previewed() && matches!(child.shown, Shown::Block(_)) {
         thumbnails::spawn(child, placer, None, spawning, now);
@@ -4534,8 +4562,9 @@ async fn open(
         .and_then(|editor| editor)
         .map_err(Unopened::Failed)?;
     // One whose app is not running yet starts it, which no frame waits for.
+    let apart = stops::apart(thing(&shown), with.now);
     let running = POOL.with_borrow(|pool| {
-        let pooled = pool.apps.get(&editor.app);
+        let pooled = pool.apps.get(&(editor.app.clone(), apart));
         pooled.is_some_and(|pooled| pooled.app.started())
     });
     let opening = running.then_some(opening);
@@ -4554,30 +4583,63 @@ async fn open_with(
     if preview && !editor.preview {
         return Err(Unopened::Label);
     }
-    let app = reserve_app(editor.app, editor.module, editor.extensions, with);
     let kind = match preview {
         true => crate::embedded::Kind::Preview,
         false => crate::embedded::Kind::Editor,
     };
-    match app.open_editor(shown, kind).await {
-        Ok(opened) => Ok(Hosted {
-            app,
-            editor: opened,
-            name: editor.name,
-            preview: editor.preview,
-            pan_and_zoom: editor.pan_and_zoom,
-            pan: editor.pan,
-            shows: editor.editor,
-            // A child's windows float as the session's do (`child_screen`); the host names its
-            // own windows only for the session.
-            hosts_windows: false,
-        }),
-        Err(why) => {
-            release_app(&app);
-            Err(Unopened::Failed(format!(
-                "{} could not start: {why}",
-                editor.name
-            )))
+    loop {
+        let app = reserve_app(
+            editor.app.clone(),
+            editor.module.clone(),
+            editor.extensions.clone(),
+            stops::apart(thing(&shown), with.now),
+            with,
+        );
+        let why = match app.open_editor(shown.clone(), kind).await {
+            Ok(opened) => {
+                return Ok(Hosted {
+                    app,
+                    editor: opened,
+                    name: editor.name,
+                    preview: editor.preview,
+                    pan_and_zoom: editor.pan_and_zoom,
+                    pan: editor.pan,
+                    shows: editor.editor,
+                    // A child's windows float as the session's do (`child_screen`); the host
+                    // names its own windows only for the session.
+                    hosts_windows: false,
+                });
+            }
+            Err(why) => why,
+        };
+        release_app(&app);
+        let Some(stopped) = app.failure() else {
+            let why = format!("{} could not start: {why}", editor.name);
+            return Err(Unopened::Failed(why));
+        };
+        if let Some(why) = stops::stopped(thing(&shown), &editor.name, &stopped, crate::now()) {
+            return Err(Unopened::Failed(why));
+        }
+    }
+}
+
+/// What names what `shown` shows, wherever it is placed.
+fn thing(shown: &Shown) -> stops::Thing {
+    match shown {
+        Shown::Block(shown) => {
+            let mut key = shown.block.to_vec();
+            key.extend(shown.editor.iter().flatten());
+            key.push(0);
+            key.extend(shown.view_block.iter().flatten());
+            key
+        }
+        // Whether it is a sheet is the host's to open it as (a rename form's role says it), so
+        // a dialog whose view's anchor moves to or from an edge is another; `sheet_views`
+        // knows it from the first layout, so it is not opened twice for a late paint.
+        Shown::Dialog(dialog) => {
+            let mut key = dialog.content.clone();
+            key.push(u8::from(dialog.sheet));
+            key
         }
     }
 }
@@ -4684,6 +4746,7 @@ impl Future for All {
 
 mod pictures;
 mod root_dock;
+pub(crate) mod stops;
 pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;

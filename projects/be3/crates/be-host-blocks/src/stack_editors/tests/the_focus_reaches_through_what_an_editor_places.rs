@@ -59,6 +59,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
             }),
             active: true,
             error: None,
+            reopens: false,
             preview: ShownPreview::None,
             picture: None,
             room: None,
