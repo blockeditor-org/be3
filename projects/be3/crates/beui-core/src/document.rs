@@ -1755,6 +1755,9 @@ impl Default for Document {
 impl Drop for Document {
     fn drop(&mut self) {
         self.actions.detach(self.accessibility_id);
+        if let Some(drags) = self.drags.take() {
+            drags.forget();
+        }
         self.reactive_scope.dispose();
         ::beui_reactive::forget_zone(self.zone);
     }
