@@ -8,7 +8,8 @@ use std::collections::VecDeque;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{
-    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport, WindowRequest,
+    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport,
+    WindowRequest,
 };
 
 use crate::display::Layer;
