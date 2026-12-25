@@ -5,7 +5,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls() {
+fn a_fitted_sheet_taller_than_half_the_screen_opens_at_the_middle_and_rises_before_it_scrolls() {
     let _root = crate::reactive::RootScope::new();
     let rows = NodeRef::new();
     let open = create_signal(false);
@@ -33,7 +33,7 @@ fn a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls() 
     let handle = harness.rect(harness.find("sheet.handle")).top();
     assert_eq!(
         handle, 300.0,
-        "a fitted sheet holding more than half the screen rises only to the middle stop"
+        "a fitted sheet holding more than half the screen opens at the middle stop"
     );
     assert!(
         (top - 325.0).abs() < 1.0,
@@ -42,14 +42,23 @@ fn a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls() 
 
     harness.finger_drag_and_hold(pos2(200.0, 500.0), pos2(200.0, 300.0));
     harness.settle();
-    let scrolled = harness.rect(rows.get()).top();
-    assert!(
-        scrolled < top - 150.0,
-        "a swipe up scrolls what it holds, to {scrolled}"
-    );
     assert_eq!(
         harness.rect(harness.find("sheet.handle")).top(),
-        300.0,
-        "and the sheet stays at the middle stop"
+        60.0,
+        "a swipe up takes it to its high stop"
     );
+    assert_eq!(
+        harness.rect(rows.get()).top(),
+        top - 240.0,
+        "with what it holds at its top still"
+    );
+
+    harness.finger_drag_and_hold(pos2(200.0, 500.0), pos2(200.0, 300.0));
+    harness.settle();
+    let scrolled = harness.rect(rows.get()).top();
+    assert!(
+        scrolled < top - 390.0,
+        "and the next scrolls what it holds, to {scrolled}"
+    );
+    assert_eq!(harness.rect(harness.find("sheet.handle")).top(), 60.0);
 }

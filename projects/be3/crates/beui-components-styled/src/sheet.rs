@@ -11,18 +11,18 @@ use crate::theme::{Density, provide_density};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ModalSheetHandle, PopupHandle, ScrollHandle, ScrollOverscrollHandle, SheetGripHandle,
-    SheetHandle, SheetRoom,
+    ModalSheetHandle, PopupHandle, ScrollHandle, ScrollOverscrollHandle, SheetGripHandle, SheetRoom,
 };
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Vec2, vec2};
+use beui_view::types::{Align, vec2};
 
 /// Where a sheet rests as it opens, and whether a person can move it to others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detent {
-    /// At its own height, up to the middle of the screen: past that what it holds scrolls.
+    /// At its own height, up to the middle of the screen. One holding more moves to the high stop
+    /// too.
     Fit,
     /// Half the screen. It moves to the low and the high stop too.
     Middle,
@@ -46,8 +46,11 @@ impl Detent {
 
     fn stops(self) -> Vec<f32> {
         match self {
+            Detent::Fit => vec![Detent::Middle.share(), Detent::High.share()],
             Detent::Full => vec![self.share()],
-            _ => vec![LOW, Detent::Middle.share(), Detent::High.share()],
+            Detent::Middle | Detent::High => {
+                vec![LOW, Detent::Middle.share(), Detent::High.share()]
+            }
         }
     }
 }
@@ -76,14 +79,13 @@ pub fn ModalSheet(
             open
             rest={detent.share()}
             stops={detent.stops()}
-            fit={detent == Detent::Fit}
             room
             on_close={on_close}
             on_outside={on_outside}
         >|handle: ModalSheetHandle|
             <Backdrop presence={handle.presence}>
-                <unstyled::ModalSheetContent>|sheet: SheetHandle|
-                    <SheetFace sheet>{content.call()}</SheetFace>
+                <unstyled::ModalSheetContent>|scroll: ScrollHandle|
+                    <SheetFace scroll>{content.call()}</SheetFace>
                 </unstyled::ModalSheetContent>
             </Backdrop>
         </unstyled::ModalSheet>
@@ -105,10 +107,10 @@ pub(crate) fn AnchoredSheet(
 }
 
 /// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, and its bar.
-/// Pulled past its end it gives as a scroll does.
+/// Pulled past its end the whole of it gives, its grip with it, and its surface reaches its foot
+/// still.
 #[component]
-fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
-    let SheetHandle { scroll, scrolls } = sheet;
+fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     let ScrollHandle {
         position,
         direction,
@@ -120,36 +122,30 @@ fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
     view! {
         <Frame fade_edges={edges}>
             <Layers>
-                <unstyled::SheetPanel>
-                    <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
-                        let band = band(overscroll, position);
-                        let given = move |by_the_sheet: bool| move || match by_the_sheet != scrolls.get() {
-                            true => vec2(0.0, -band.get()),
-                            false => Vec2::ZERO,
-                        };
-                        view! {
-                            <Layers>
-                                <Show value={move || !scrolls.get() && band.get() > 0.0}>
-                                    <Frame fill=ColorRole::Surface />
-                                </Show>
-                                <primitives::Frame translate={given(true)}>
+                <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
+                    let band = band(overscroll, position);
+                    view! {
+                        <Layers>
+                            <Show value={move || band.get() > 0.0}>
+                                <Frame fill=ColorRole::Surface />
+                            </Show>
+                            <primitives::Frame translate={move || vec2(0.0, -band.get())}>
+                                <unstyled::SheetPanel>
                                     <Frame fill=ColorRole::Surface>
                                         <List spacing=Space::None>
                                             <unstyled::SheetGrip>|grip: SheetGripHandle|
                                                 <SheetGripFace focused={grip.focused} />
                                             </unstyled::SheetGrip>
                                             <unstyled::SheetContent>
-                                                <primitives::Frame translate={given(false)}>
-                                                    {children}
-                                                </primitives::Frame>
+                                                {children}
                                             </unstyled::SheetContent>
                                         </List>
                                     </Frame>
-                                </primitives::Frame>
-                            </Layers>
-                        }
-                    }</unstyled::ScrollOverscroll>
-                </unstyled::SheetPanel>
+                                </unstyled::SheetPanel>
+                            </primitives::Frame>
+                        </Layers>
+                    }
+                }</unstyled::ScrollOverscroll>
                 <ScrollbarLane direction />
                 <AutoscrollMarker direction />
             </Layers>

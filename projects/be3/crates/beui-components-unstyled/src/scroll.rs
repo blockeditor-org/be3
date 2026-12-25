@@ -50,6 +50,10 @@ const END_SLACK: f32 = 1.0;
 const AUTOSCROLL_GAIN: f32 = 6.0;
 const AUTOSCROLL_ACCELERATION: f32 = 0.02;
 
+/// How fast, in points a second, a finger let go is a flick, rather than one that put what it
+/// drags down: slower than any swipe.
+const FLICK_VELOCITY: f32 = 125.0;
+
 /// What a `Scroll` tells its face.
 #[derive(Clone, Copy)]
 pub struct ScrollHandle {
@@ -283,6 +287,7 @@ impl Momentum {
         self.velocity = velocity;
         if self.pull == 0.0 {
             self.coast(position);
+            self.flick(position);
             return;
         }
         // Thrown back in hard enough to pass the end, it flings through it and on; else what
@@ -292,6 +297,19 @@ impl Momentum {
         });
         if self.fling.is_none() {
             self.let_go();
+        }
+    }
+
+    /// Let go at a flick's speed, it goes on to the next stop that way, however far: it never comes
+    /// back against the finger.
+    fn flick(&mut self, position: &ScrollPosition) {
+        let comes_back = self
+            .snap
+            .is_some_and(|stop| (stop - position.offset) * self.velocity <= 0.0);
+        if comes_back && self.velocity.abs() >= FLICK_VELOCITY {
+            let forwards = self.velocity > 0.0;
+            let next = self.next_stop(position.offset, forwards, position.max_offset());
+            self.snap = next.or(self.snap);
         }
     }
 
@@ -1172,8 +1190,8 @@ pub struct ScrollOverscrollHandle {
     pub bring_back: Callback<f32>,
 }
 
-/// What shows that its [`Scroll`] is pulled past an end, placed in the [`ScrollViewport`] around
-/// what scrolls. The offset stays within its ends; the face draws the pull (moving, stretching or
+/// What shows that its [`Scroll`] is pulled past an end, placed in its [`ScrollViewport`] around
+/// what scrolls, or around the viewport to move that. The offset stays within its ends; the face draws the pull (moving, stretching or
 /// lighting what scrolls, in paint alone) and, once let go, brings it back to 0 however it likes.
 /// A finger taking hold again goes on from where the pull is then. Without one a scroll stops at
 /// its ends, as it does without motion.

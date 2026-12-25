@@ -26,7 +26,6 @@ use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateTimePickerCalendarHandle,
     DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerSegmentHandle, HexText,
     ModalSheetHandle, NumberInputFieldHandle, NumberInputScrubberHandle, SheetGripHandle,
-    SheetHandle,
 };
 use beui::unstyled::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -2099,7 +2098,6 @@ fn PullUpSheet() -> NodeId {
             </unstyled::Button>
             <unstyled::ModalSheet
                 open={open}
-                fit=true
                 rest=0.9
                 stops={vec![0.9]}
                 on_close={move || open.set(false)}
@@ -2118,7 +2116,7 @@ fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
     let presence = handle.presence;
     view! {
         <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
-            <unstyled::ModalSheetContent>|_: SheetHandle|
+            <unstyled::ModalSheetContent>|_: ScrollHandle|
                 <unstyled::SheetPanel>
                     <Frame fill=ColorRole::Surface radius=Radius::Lg>
                         <List spacing=Space::None>
@@ -2171,7 +2169,6 @@ fn DeleteAlert() -> NodeId {
                     true => view! {
                         <unstyled::ModalSheet
                             open={dialog.open}
-                            fit=true
                             rest=0.9
                             stops={vec![0.9]}
                             room={dialog.room}
