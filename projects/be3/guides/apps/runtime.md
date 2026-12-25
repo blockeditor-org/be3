@@ -206,7 +206,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `host.deadline`, held until the frame's deadline passes and answered at once
   outside a frame or after it) and waits on a bell
   that the root's instances, compiles and own wakes ring, giving up on a root
-  still busy `with_patience` (`STEP_TIMEOUT`) past the deadline.
+  that keeps waking itself (`STEPS` steps) or waits for its patience (`STEP_TIMEOUT`) past the
+  deadline, and drawing late the frame of one whose steps are only slow.
   `Root::input` starts the root's `input.deliver` op with the window's input,
   in the window's physical pixels with their scale to the root's point, which the
   root reads them in (`Root::input` in be-sdk-root), each with the frame clock's time it was sampled at when the platform said
