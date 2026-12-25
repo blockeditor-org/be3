@@ -2,7 +2,7 @@
 const part = +values.part, bad = [];
 let n = 0;
 STEPS.forEach((s, i) => {
-    if (i % 2 !== part) return;
+    if (i % 2 !== part || s.cage) return;
     n++; H.in(s.F, 0, -3.6, s.y0, 15); const N = Math.round((s.y1 - s.y0) / 4), go = (...L) => L.every(([x, z]) => H.go(s.F, x, z, 300, .14)); let good = Math.abs(P.y - s.y0) < .1;
     for (let k = 0; k < N && good; k++) good = go([-.8, -2.1], [-.8, 2.1], [.8, 2.1], [.8, -2.1]); if (!good || !go([.4, -3.6]) || Math.abs(P.y - s.y1) > .1) return bad.push(["up", s.u.name, +P.y.toFixed(2)]);
     for (let k = 0; k < N && good; k++) good = go([.8, -2.1], [.8, 2.1], [-.8, 2.1], [-.8, -2.1]); if (!good || Math.abs(P.y - s.y0) > .1) bad.push(["down", s.u.name, +P.y.toFixed(2)]);

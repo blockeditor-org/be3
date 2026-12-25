@@ -24,7 +24,7 @@ function sooner(c, i, x) {
 function stopOut(c, i, k) {
   const S = c.segs, q = S[i], p = S[i - 1]; if (!q?.a || !p || p.a || tied(q) || tied(p) || !light(q)) return noStop(k); const D = VISIT[k][0]; for (const s of usesNear(c, p.s, k)) {
     // from there it is less far to the lift, so there is no need to leave that much sooner
-    const w = travel(c, p.s, s, 0), r = q.R?.[0]?.[0], core = o => { const [x, z] = toL(o.pl.b.F, o.x, o.z); return Math.abs(x - LX) + Math.abs(z - LZ); }, late = r && s.pl.b ? clamp((core(p.s) - core(s)) / (WALK * c.sp) * .7, 0, Math.max(0, r.t - q.t0) * .4) : 0, t0 = q.t0 + late - D, start = t0 - w.t1, least = p.ev ? 14 : 6; if (w.t1 > 30) return noStop(k); if (!free(s, t0 - 1, t0 + D + 1)) continue; if (start - p.t0 < least && !(k === 'coat' && sooner(c, i, least - (start - p.t0)))) return noStop(k);
+    const w = travel(c, p.s, s, 0), r = q.R?.[0]?.find(e => !e.b.cage), core = o => { const [x, z] = toL(o.pl.b.F, o.x, o.z); return Math.abs(x - LX) + Math.abs(z - LZ); }, late = r && s.pl.b ? clamp((core(p.s) - core(s)) / (WALK * c.sp) * .7, 0, Math.max(0, r.t - q.t0) * .4) : 0, t0 = q.t0 + late - D, start = t0 - w.t1, least = p.ev ? 14 : 6; if (w.t1 > 30) return noStop(k); if (!free(s, t0 - 1, t0 + D + 1)) continue; if (start - p.t0 < least && !(k === 'coat' && sooner(c, i, least - (start - p.t0)))) return noStop(k);
     w.t0 = start; w.t1 = t0; w.act = q.act; if (q.hold) w.hold = q.hold; p.t1 = start; q.a = s; q.t0 = t0 + D; q.L = null; S.splice(i, 0, w, stopAt(s, t0, k, -1)); return stopped('out', k);
   } return noStop(k);
 }

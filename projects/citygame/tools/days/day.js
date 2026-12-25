@@ -3,7 +3,7 @@
 // the tables of the day before, if there are any; tools/tables.mjs runs a few in a row.
 census(); for (const p of PS) buildNet(p); seatSlots(); economy = () => {}; populate();
 // learn the waits: last pass's rides -> table
-{const N=48,M=B.map(()=>Array.from({length:N},()=>[]));for(const c of PEOPLE)for(const q of c.segs)if(q.R)for(const a of q.R)for(const r of a)if(!r.foot)M[r.b.id][Math.floor(mod(r.t)/60)%N].push(r.xt-r.t-runTime(r.f1-r.f0)-5);
+{const N=48,M=B.map(()=>Array.from({length:N},()=>[]));for(const c of PEOPLE)for(const q of c.segs)if(q.R)for(const a of q.R)for(const r of a)if(!r.foot&&!r.b.cage)M[r.b.id][Math.floor(mod(r.t)/60)%N].push(r.xt-r.t-runTime(r.f1-r.f0)-5);
 const O=typeof BUSY!=='undefined'?BUSY:null;const T=M.map((m,i)=>m.map((_,k)=>{const L=[...m[(k+N-1)%N],...m[k],...m[k],...m[k],...m[(k+1)%N]].sort((a,b)=>a-b);let v=L.length?L[(L.length-1)*.72|0]:12;const old=O?(O[i].charCodeAt(k)-35)*1.5:v;v=O?old*.4+v*.6:Math.min(v,40);return String.fromCharCode(35+Math.max(0,Math.min(90,Math.round(v/1.5))))}).join(''));
 save('busy.js', '// Usual time lost at each lift, minute by minute of the day (one letter a minute, from "#" = none).\nconst BUSY = '+JSON.stringify(T)+';\n')}
 // count passers-by at doors and houses; write flow.js

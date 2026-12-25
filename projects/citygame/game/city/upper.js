@@ -146,7 +146,7 @@ function upperDeck(u) {
     if (L || u.theme === 'park') detail(() => { for (let t = .6; t < l; t += .9) if (rn() < .55 && !inWall(p, lerp(a[0], b[0], t / l) - nx * 1.6, lerp(a[1], b[1], t / l) - nz * 1.6, h - 1, .36)) for (let k = 0, n = 1 + rn() * 4; k < n; k++) blob(lerp(a[0], b[0], t / l) - nx, h - .1 - k * .36, lerp(a[1], b[1], t / l) - nz, .3 + rn() * .12 - k * .03, pick(LEAF)); }); });
   // lamps under the deck keep the streets below lit
   for (let x = u.x0 + 2; x < u.x1; x += 7) for (let z = u.z0 + 2; z < u.z1; z += 7) if (field(u, x, z) > .8 && kept(u, x, z) && !inWall(p, x, z, h - .6, .8)) { bx(x, h - .45, z, .06, .16, .06, 0x3a4a52, 11); bx(x, h - .52, z, 1.1, .08, .3, P.bulb, 14); LIGHTS[p].push([x, z, 9, P.glow, h - .75]); }
-  for (const s of u.wells) stairTower(s, acc); for (const q of POSTS) if (q.u === u) pier(q, acc);
+  for (const s of u.wells) cageOf(s) ? cageTower(s.cage) : stairTower(s, acc); for (const q of POSTS) if (q.u === u) pier(q, acc);
   SPOTS = null;
 }
 /** Dog-leg stairs in an open frame, one turn per storey, with the name of the deck at every foot. */

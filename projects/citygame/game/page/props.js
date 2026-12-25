@@ -34,20 +34,20 @@ function drawTag() {
   });
 }
 // ---------- lift panel: aim at a button (or tap it) and press
-const liftRows = b => { const n = b.hi - b.lo + 1, cols = n > 13 ? 2 : 1, per = Math.ceil(n / cols), rh = Math.min(74, 920 / per), cw = 1040 / cols; return { n, cols, per, rh, cw, cell: f => { const i = b.hi - f; return [24 + (i / per | 0) * cw, 150 + (i % per) * rh]; } }; };
+const liftRows = b => { const F9 = landings(b), n = F9.length, cols = n > 13 ? 2 : 1, per = Math.ceil(n / cols), rh = Math.min(74, 920 / per), cw = 1040 / cols; return { n, cols, per, rh, cw, F9, cell: f => { const i = F9.indexOf(f); return [24 + (i / per | 0) * cw, 150 + (i % per) * rh]; } }; };
 let hover = null;
 function aim(nx = 0, ny = 0) { // floor under the crosshair or under a tap, in normalised device coordinates
   if (!lift.riding || game.map) return null; const m = disp.liftMesh; carMesh.updateMatrixWorld(true); camera.updateMatrixWorld(); /* the car has moved since the last picture */ const o = camera.position.clone(), d = new THREE.Vector3(nx, ny, .5).unproject(camera).sub(o).normalize(), inv = m.matrixWorld.clone().invert(); o.applyMatrix4(inv); d.transformDirection(inv); if (d.z >= -.01) return null;
-  const t = -o.z / d.z, px = (o.x + d.x * t) / 1.36 + .5, py = .5 - (o.y + d.y * t) / 1.36; if (t > 3 || t < 0 || px < 0 || px > 1 || py < 0 || py > 1) return null; const L = liftRows(lift.b), X = px * 1088, Y = py * 1088, c = Math.floor((X - 24) / L.cw), r = Math.floor((Y - 150) / L.rh); if (c < 0 || c >= L.cols || r < 0 || r >= L.per) return null; const f = lift.b.hi - (c * L.per + r); return f < lift.b.lo ? null : f;
+  const t = -o.z / d.z, px = (o.x + d.x * t) / 1.36 + .5, py = .5 - (o.y + d.y * t) / 1.36; if (t > 3 || t < 0 || px < 0 || px > 1 || py < 0 || py > 1) return null; const L = liftRows(lift.b), X = px * 1088, Y = py * 1088, c = Math.floor((X - 24) / L.cw), r = Math.floor((Y - 150) / L.rh); if (c < 0 || c >= L.cols || r < 0 || r >= L.per) return null; return L.F9[c * L.per + r] ?? null;
 }
 function drawLift() {
   const b = lift.b; if (!b || !carMesh.visible) return; const j = game.job, now = clamp(Math.round(lift.y / FH), b.lo, b.hi), LIT = litFloors();
   disp.lift.draw([b.id, now, lift.moving, lift.to, hover, j.b.id, j.f, ...LIT].join('|'), (x, w, h) => {
     x.fillStyle = '#2a3035'; x.fillRect(0, 0, w, h); x.fillStyle = '#0b0e10'; x.fillRect(24, 20, w - 48, 108); x.fillStyle = PAPER; fit(x, adr(b), 700, 64, 330); x.fillStyle = b.dist.c; { const w0 = x.measureText(adr(b)).width; x.beginPath(); x.roundRect(36, 30, w0 + 116, 88, 12); x.fill(); symbol(x, b.dist.name, 84, 74, 32); x.fillStyle = '#fff'; x.fillText(adr(b), 130, 97); x.fillStyle = PAPER; fit(x, b.name, 500, 38, 740 - w0 - 170); x.fillText(b.name, w0 + 172, 88); } x.fillStyle = '#ffb35a'; font(x, 700, 82); x.textAlign = 'right'; x.fillText((lift.moving ? lift.to > now ? '▲ ' : lift.to < now ? '▼ ' : '' : '') + flo(now, b), w - 48, 104); x.textAlign = 'left';
-    const L = liftRows(b), r = L.rh; for (let f = b.lo; f <= b.hi; f++) {
+    const L = liftRows(b), r = L.rh; for (const f of L.F9) {
       const [X, Y] = L.cell(f), dest = j.b === b && j.f === f, lit = LIT.has(f), hot = hover === f; if (hot) { x.fillStyle = '#4a555d'; x.fillRect(X, Y + 1, L.cw - 8, r - 2); }
       x.beginPath(); x.arc(X + 40, Y + r / 2, r * .44, 0, 7); x.fillStyle = lit ? '#ffb35a' : hot ? '#fff' : dest ? CORAL : '#d5d9d8'; x.fill(); x.fillStyle = dest && !lit && !hot ? '#fff' : INK; font(x, 700, r * .5); x.textAlign = 'center'; x.fillText(flo(f, b), X + 40, Y + r * .68); x.textAlign = 'left';
-      const lv = levelOf(b, f); if (lv !== 'open') { const k = r * .012, u = X + L.cw - 36, v = Y + r * .52; x.strokeStyle = x.fillStyle = lv === 'home' ? '#8fb8c0' : '#e07a50'; x.lineWidth = 5 * k; x.fillRect(u - 12 * k, v - 4 * k, 24 * k, 20 * k); x.beginPath(); x.arc(u, v - 5 * k, 7.5 * k, Math.PI, 0); x.stroke(); } const t = typeName(floorType(b, f)) + (dest ? ' (parcel)' : linkWord(b, f)); x.fillStyle = f === now ? '#ffb35a' : PAPER; fit(x, t, 500, Math.min(38, r * .56), L.cw - 150); x.fillText(t, X + 90, Y + r * .67);
+      const lv = b.cage ? 'open' : levelOf(b, f); if (lv !== 'open') { const k = r * .012, u = X + L.cw - 36, v = Y + r * .52; x.strokeStyle = x.fillStyle = lv === 'home' ? '#8fb8c0' : '#e07a50'; x.lineWidth = 5 * k; x.fillRect(u - 12 * k, v - 4 * k, 24 * k, 20 * k); x.beginPath(); x.arc(u, v - 5 * k, 7.5 * k, Math.PI, 0); x.stroke(); } const t = b.cage ? landingName(b, f) : typeName(floorType(b, f)) + (dest ? ' (parcel)' : linkWord(b, f)); x.fillStyle = f === now ? '#ffb35a' : PAPER; fit(x, t, 500, Math.min(38, r * .56), L.cw - 150); x.fillText(t, X + 90, Y + r * .67);
     }
   });
 }
