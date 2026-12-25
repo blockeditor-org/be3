@@ -50,11 +50,13 @@ fn a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over() {
     let pane_of = |id: u64| {
         let tab = layout.tab_of(&id).expect("the tab is declared");
         let state = layout.state().get_untracked();
-        state.locate(Entry::Tab(tab)).expect("the tab is in a pane").0
+        state
+            .locate(Entry::Tab(tab))
+            .expect("the tab is in a pane")
+            .0
     };
-    let tab = |harness: &Harness, title: &str| {
-        harness.center(dock_tab(harness.document(), root, title))
-    };
+    let tab =
+        |harness: &Harness, title: &str| harness.center(dock_tab(harness.document(), root, title));
     let (carried, onto) = (tab(&harness, "Large text"), tab(&harness, "Small text"));
     let corners = [carried, carried + vec2(0.0, 60.0), pos2(600.0, 300.0), onto];
 
