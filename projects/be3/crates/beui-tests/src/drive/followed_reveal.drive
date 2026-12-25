@@ -1,0 +1,10 @@
+# What is within a pixel of being shown at a followed end is shown: the end is followed on. What is
+# further off is gone to, away from the end.
+clock stop
+wait 'At its end, 0 more'
+click '#followed.reveal'
+wait 'At its end, 0 more'
+click '#followed.more'
+wait 'At its end, 30 more'
+click '#followed.reveal'
+wait '30 from its end'

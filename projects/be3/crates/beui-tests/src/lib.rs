@@ -113,6 +113,9 @@ pub fn Fixture(name: String) -> Root {
         "filtered" => view! {
             <FilteredFixture />
         },
+        "followed_reveal" => view! {
+            <FollowedRevealFixture />
+        },
         "virtual_list" => view! {
             <VirtualListFixture />
         },
@@ -1523,6 +1526,47 @@ fn FilteredFixture() -> NodeId {
                 label="Last"
                 on_click={move || show((0..12).rev().map(|row| row * 5).collect(), 0)}
             />
+        </List>
+    }
+}
+
+/// A scroll that follows its end, one of whose rows starts half a pixel above the view.
+#[component]
+fn FollowedRevealFixture() -> NodeId {
+    let more = create_signal(0.5_f32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let left = position.get().map_or(-1.0, |position| {
+            position.content - position.viewport - position.offset
+        });
+        match left.abs() <= 1.0 {
+            true => format!("At its end, {:.0} more", more.get().floor()),
+            false => format!("{left:.0} from its end"),
+        }
+    });
+    let row = NodeRef::new();
+    let revealed = row.clone();
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset
+                    follow_end=true
+                    on_change={move |now: ScrollPosition| position.set(Some(now))}
+                >
+                    <List spacing=0.0>
+                        <Frame height=100.0 fill={GREEN} />
+                        <Frame @node_ref=&row height=20.0 fill={BLUE} />
+                        <Frame height={create_memo(move || 80.0 + more.get())} fill={GREEN} />
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button
+                id="followed.reveal"
+                label="Reveal"
+                on_click={move || revealed.get().reveal()}
+            />
+            <Button id="followed.more" label="More" on_click={move || more.set(30.0)} />
         </List>
     }
 }

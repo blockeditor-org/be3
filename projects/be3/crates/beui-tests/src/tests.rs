@@ -70,6 +70,7 @@ mod fields;
 mod filtered;
 mod floating;
 mod focus;
+mod followed_reveal;
 mod frame;
 mod held_reorder;
 mod held_selection;

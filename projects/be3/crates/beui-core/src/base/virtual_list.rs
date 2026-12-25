@@ -238,6 +238,13 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             true => self.rows_from_end(doc, list, painter, window, main.unwrap_or(before), cross),
             false => self.rows_from_anchor(doc, list, painter, window, main, cross, at_start),
         };
+        // Rows shorter than their estimates can end the list above the window. A scroll stops at its
+        // end, so the rows there are the ones that show.
+        if rows.is_empty() {
+            let end = self.metrics.total();
+            let window = (end - (window.1 - window.0), end);
+            rows = self.rows_from_end(doc, list, painter, window, end, cross);
+        }
         let mut held = self.holding(doc, &rows);
         self.measure_held(doc, list, painter, &mut held, cross);
         // The origin, which the next layout lays the rows out from, is the anchor while it is
@@ -265,6 +272,16 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
         for row in &mut held {
             row.position = self.metrics.position(row.index);
+        }
+        // The next layout goes to the row being revealed: laid out from that one, the rows it
+        // measures there leave it in view. A layout measures every row its window shows and moves
+        // none of them, so however far a scroll goes it settles in five: one goes, one measures, one
+        // measures a row that shows by less than the pixel the window is rounded to (which then
+        // covers that edge), one stops at the end of a list its rows made shorter, and one shows it.
+        if let Some(revealed) = doc.revealed_in(list)
+            && let Some(row) = rows.iter().chain(&held).find(|row| row.node == revealed)
+        {
+            self.origin = Some((row.key.clone(), row.position));
         }
         self.keep(rows, held);
         shift

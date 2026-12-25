@@ -23,8 +23,9 @@ enum Kept {
         anchors: Vec<OffsetAnchor>,
         applied: f32,
     },
-    /// What was revealed in the frame, or the part of it, which stays in view.
-    Revealed(NodeId, Option<Rect>),
+    /// The node revealed in the frame, which stays in view. A part of one does not: it is where
+    /// the node's length put it as it was asked for, which a list's estimates of its rows change.
+    Revealed(NodeId),
 }
 
 struct OffsetAnchor {
@@ -242,15 +243,23 @@ impl OffsetNode {
         host: NodeId,
         main: f32,
         offset: f32,
+        snapping: bool,
     ) -> f32 {
-        let asked = doc.take_reveal(host).or(match &self.kept {
-            Some((_, Kept::Revealed(target, part))) => Some((*target, *part)),
+        let kept = match &self.kept {
+            Some((_, Kept::Revealed(target))) => Some((*target, None)),
             _ => None,
-        });
-        let Some((target, part)) = asked else {
+        };
+        let Some((target, part)) = doc.take_reveal(host).or(kept) else {
             return 0.0;
         };
-        self.kept = Some((doc.layout_frame(), Kept::Revealed(target, part)));
+        let keeps = match part {
+            None => Kept::Revealed(target),
+            Some(_) => Kept::Shown {
+                anchors: Vec::new(),
+                applied: 0.0,
+            },
+        };
+        self.kept = Some((doc.layout_frame(), keeps));
         let mut shown = Some(target);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             match shown {
@@ -283,7 +292,10 @@ impl OffsetNode {
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
         let shown = revealed_offset(start - before, end + after, offset, main);
-        let Some(revealed) = shown else {
+        // At the end it is snapped to, what is as near as counts as the end is shown, or the next
+        // layout would snap it back.
+        let near = if snapping { END_SLACK } else { 0.0 };
+        let Some(revealed) = shown.filter(|shown| (shown - offset).abs() > near) else {
             return 0.0;
         };
         if !self.on_steer.is_empty() {
@@ -446,7 +458,7 @@ impl Element for OffsetNode {
             true => 0.0,
             false => reported + self.drift(doc, out, host),
         };
-        let revealed = self.revealed(doc, out, host, main, self.offset + held);
+        let revealed = self.revealed(doc, out, host, main, self.offset + held, snapping);
         doc.report_anchor_shift(outer);
         let shift = held + revealed;
         if shift != 0.0 {
