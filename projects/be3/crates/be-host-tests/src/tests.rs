@@ -52,7 +52,7 @@ mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
 mod a_joined_blocks_tabs_carry_its_menu;
 mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
 mod a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace;
-mod a_keystroke_into_a_text_settles_in_one_frame_under_every_seed;
+mod a_keystroke_into_a_text_shows_in_its_own_frame_under_every_seed;
 mod a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_local_accounts_block_menus_offer_no_share;
@@ -697,14 +697,15 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
     })
 }
 
-/// The frames the program ran for `act`, and the passes of the root in them, until it settled, with
+/// The frames the program ran for `act`, the passes of the root in them, until it settled, and how
+/// many frames after its input the last change of what shows came, with
 /// the clock stopped and `step on`, so each frame runs only once what the last asked of the apps
 /// and the block store is done. Under `step on`, drive runs one frame of its own for `frames`,
 /// which is not the act's.
 fn frames_until_settled(
     host: &mut HostTest,
     act: impl FnOnce(&mut HostTest) -> String,
-) -> (u32, u32) {
+) -> (u32, u32, u32) {
     const DRIVES_OWN: u32 = 1;
     host.run(&["frames"]);
     act(host);
@@ -712,14 +713,15 @@ fn frames_until_settled(
     let counted = |name: &str| -> u32 {
         frames
             .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+            .find_map(|line| line.strip_prefix(name))
             .and_then(|rest| rest.split(' ').next())
             .and_then(|count| count.parse().ok())
             .unwrap_or_else(|| panic!("drive counts {name}:\n{frames}"))
     };
     (
-        counted("window").saturating_sub(DRIVES_OWN),
-        counted("root passes").saturating_sub(DRIVES_OWN),
+        counted("window: ").saturating_sub(DRIVES_OWN),
+        counted("root passes: ").saturating_sub(DRIVES_OWN),
+        counted("input: what shows changed at most "),
     )
 }
 

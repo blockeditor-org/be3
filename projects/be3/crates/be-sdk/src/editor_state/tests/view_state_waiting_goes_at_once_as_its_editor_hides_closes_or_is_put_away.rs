@@ -74,7 +74,7 @@ fn view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away() {
         let mut fixture = Fixture::new();
         fixture.frame(Duration::ZERO, Some(1));
         fixture.frame(Duration::ZERO, Some(2));
-        assert_eq!((fixture.sent(), fixture.heard()), (1, Some(1)));
+        assert_eq!(fixture.sent(), 0);
         goes(&fixture);
         assert_eq!((fixture.sent(), fixture.heard()), (1, Some(2)), "it {what}");
     }
@@ -82,7 +82,7 @@ fn view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away() {
     let mut fixture = Fixture::new();
     fixture.frame(Duration::ZERO, Some(1));
     fixture.frame(Duration::ZERO, Some(2));
-    assert_eq!(fixture.sent(), 1);
+    assert_eq!(fixture.sent(), 0);
     // Closing hands what it sent to the replica of the block, so none is left here either way.
     let executor = crate::wire::Shared::default().executor();
     executor.enter(|| session(&fixture).close());

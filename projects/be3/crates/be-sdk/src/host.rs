@@ -603,6 +603,19 @@ impl Default for OffersShare {
     }
 }
 
+/// How long none is written before the view state held is sent.
+const STILL: Duration = Duration::from_secs(1);
+
+/// The longest any is held, the most that is lost should the app be killed.
+pub(crate) const LONGEST: Duration = Duration::from_secs(5);
+
+struct HeldViewState {
+    /// When the first of it was written, on the frame clock, as `due` is.
+    since: Duration,
+    due: Duration,
+    release: Rc<dyn Fn()>,
+}
+
 #[derive(Clone, Default)]
 pub struct EditorHost {
     waker: Waker,
@@ -704,9 +717,8 @@ pub struct EditorHost {
     /// Has the projection of each block followed take in the answers to its own edits, and say
     /// whether they are for a frame to tell of (`receive_from_replica`).
     answers: Rc<RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>>,
-    /// When on the frame clock the view state held is sent, and what sends it
-    /// (`EditorCore::set_view_state`).
-    held_view_state: Rc<RefCell<Option<(Duration, Rc<dyn Fn()>)>>>,
+    /// The view state written and not sent yet (`EditorCore::set_view_state`).
+    held_view_state: Rc<RefCell<Option<HeldViewState>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1707,9 +1719,16 @@ impl EditorHost {
         }
     }
 
-    /// Has `release` send the view state held once the frame clock is at `due`: at once if it is.
-    pub(crate) fn hold_view_state(&self, due: Duration, release: Rc<dyn Fn()>) {
-        *self.held_view_state.borrow_mut() = Some((due, release));
+    /// Has `release` send the view state held once none was written for `STILL`, or some has waited
+    /// for `LONGEST`.
+    pub(crate) fn hold_view_state(&self, release: Rc<dyn Fn()>) {
+        let now = crate::clock::frame_now();
+        let since = self.held_view_state.take().map_or(now, |held| held.since);
+        *self.held_view_state.borrow_mut() = Some(HeldViewState {
+            since,
+            due: (now + STILL).min(since + LONGEST),
+            release,
+        });
         // Written as nothing is drawn, a frame is asked for, which says when the next is due.
         if self.settle_view_state().is_some() && self.shown_view().is_none() {
             self.waker.wake();
@@ -1723,14 +1742,14 @@ impl EditorHost {
     /// Sends the view state held, if any is.
     pub(crate) fn release_view_state(&self) {
         let held = self.held_view_state.borrow_mut().take();
-        if let Some((_, release)) = held {
-            release();
+        if let Some(held) = held {
+            (held.release)();
         }
     }
 
     /// Sends the view state held if it is due, or says how long it is until then.
     pub(crate) fn settle_view_state(&self) -> Option<Duration> {
-        let (due, _) = *self.held_view_state.borrow().as_ref()?;
+        let due = self.held_view_state.borrow().as_ref()?.due;
         let left = due.saturating_sub(crate::clock::frame_now());
         if left.is_zero() {
             self.release_view_state();

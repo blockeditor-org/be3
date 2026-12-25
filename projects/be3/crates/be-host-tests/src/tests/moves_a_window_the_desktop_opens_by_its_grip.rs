@@ -133,5 +133,6 @@ fn moves_a_window_the_desktop_opens_by_its_grip() {
     touch_drag(&mut host, &grip);
     type_into(&mut host, &grip);
     host.snapshot("be_root_moves_a_window_the_desktop_opens_by_its_grip");
+    host.pause(1_000);
     host.close();
 }

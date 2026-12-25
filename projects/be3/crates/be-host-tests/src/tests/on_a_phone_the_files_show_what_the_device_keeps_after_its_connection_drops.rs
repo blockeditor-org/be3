@@ -13,6 +13,8 @@ fn on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops() 
     phone.synced();
     phone.run(&["resize", "390x844"]);
     phone.run(&["settle"]);
+    phone.pause(1_000);
+    phone.synced();
 
     phone.unreachable();
     phone.run(&["--no-settle", "back"]);

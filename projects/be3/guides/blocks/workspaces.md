@@ -244,10 +244,10 @@ never debounces it, delays it or writes it only as it hides (the one
 exception is a cache of data from an outside service, whose unchanged
 readings are not written again until they age;
 projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md). What is
-written reads back at once, and the framework (`EditorCore::set_view_state`) sends the first
-change at once and then at most one edit every five seconds, all kinds in it, or sooner as the editor
+written reads back at once, and the framework (`EditorCore::set_view_state`) sends all
+kinds in one edit once none was written for a second, or some waited five, or sooner as the editor
 hides or closes or the app goes to the background or stops
-(projects/be3/decisions/view_state_is_sent_every_few_seconds.md). A burst of writes on its way is folded into one put too
+(projects/be3/decisions/view_state_is_sent_once_it_is_still.md). A burst of writes on its way is folded into one put too
 (`Document::absorb_operation` drops an unsent stamped put a later one to the
 same key replaces). An editor on no content (the file tree,
 workspace-ui) is opened on its own view block, names no `edits` in its

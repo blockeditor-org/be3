@@ -1,10 +1,11 @@
 use be_block_content::{EditorView, EditorViewContent, LiveEdit, ViewStateKind};
 use be_wasm_schema::Schema;
+use std::time::Duration;
 
 use super::*;
 use crate::HostContent;
 
-mod view_state_is_sent_at_once_and_then_every_few_seconds_at_most;
+mod view_state_is_sent_once_it_is_still_and_every_few_seconds_at_least;
 mod view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away;
 
 #[derive(Debug, PartialEq, Schema)]

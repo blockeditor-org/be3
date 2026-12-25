@@ -65,7 +65,7 @@ APPS = {
     "a_joined_blocks_tabs_carry_its_menu": ["example-beui-gallery"],
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
     "a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace": ["text"],
-    "a_keystroke_into_a_text_settles_in_one_frame_under_every_seed": ["text"],
+    "a_keystroke_into_a_text_shows_in_its_own_frame_under_every_seed": ["text"],
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones": ["image", "infinite-canvas"],
     "a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones": ["image", "infinite-canvas"],
     "a_local_accounts_block_menus_offer_no_share": ["text"],

@@ -1,9 +1,9 @@
-# View state is sent every few seconds at most
+# View state is sent once it is still
 
 An editor writes where it stands (its scroll, its caret, its open folders) on every change. The
-framework keeps each write at once and sends the first, then at most one edit every five seconds with
-all that changed since, or sooner as the editor hides or closes or the app goes to the background or
-stops in order. It is one rule for all view state, in `EditorCore::set_view_state`.
+framework keeps each write at once and sends all of them in one edit once none was written for a
+second, or some waited five, or sooner as the editor hides or closes or the app goes to the
+background or stops in order. It is one rule for all view state, in `EditorCore::set_view_state`.
 
 ## Why
 
@@ -14,6 +14,8 @@ stops in order. It is one rule for all view state, in `EditorCore::set_view_stat
 
 ## Rejected
 
+- Sending the first change at once: a dock that is being built writes its layout over several frames,
+  and an app killed after the first came back with half of it.
 - Sending each write, or only as the editor hides: the first costs too much, and the second loses
   where a person was for hours when the app is killed.
 - Each editor debouncing its own: each would do it another way, and most would not.

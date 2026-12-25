@@ -146,7 +146,8 @@ impl Boat {
     }
 
     /// The same block and view opened again, as by the viewer on another day.
-    fn reopened(&self) -> Self {
+    fn reopened(&mut self) -> Self {
+        self.test.kept_view(Some(self.view));
         let mut test = BeuiTest::new_beside(
             &self.test,
             OwnedEditor::new(host(self.view, ""), self.block),
