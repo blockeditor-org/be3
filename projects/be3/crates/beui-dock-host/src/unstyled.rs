@@ -362,7 +362,8 @@ struct State {
     bar_panels: Stored<BarPanels>,
     /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
     keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
-    bodies: Stored<RefCell<HashMap<LeafId, (NodeRef, NodeRef)>>>,
+    /// The panes that show bars, each with the tab it shows, its body and all of it.
+    bar_bodies: Stored<RefCell<Vec<(Memo<Option<TabId>>, NodeRef, NodeRef)>>>,
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
     bar_placements: Signal<HashMap<String, WindowPlacement>>,
     bar_key: Func<TabId, Option<String>>,
@@ -1857,7 +1858,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
         keeping: store(RefCell::default()),
-        bodies: store(RefCell::default()),
+        bar_bodies: store(RefCell::default()),
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
         bar_key,
@@ -1981,14 +1982,31 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         awake.extend(state.with(DockState::bars).into_iter().map(Held::Bar));
         awake
     });
+    let within = NodeRef::new();
+    // A carried tool bar lands in a slot of a band, or floats (`State::bar_spec`).
+    let bars = use_drop_site(
+        Func::new(move |carry: DockCarry| {
+            carry.dock == dock.id && matches!(carry.dragged, DockDragged::Bar(_))
+        }),
+        Func::new(move |carry: DockCarry| match carry.dragged {
+            DockDragged::Bar(bar) => dock.bar_spec(bar, within),
+            _ => beui_view::drag::floating(),
+        }),
+        Callback::new(move |(carry, place): (DockCarry, bars::BarPlace)| {
+            if let DockDragged::Bar(bar) = carry.dragged {
+                dock.commit_bar(bar, place);
+            }
+        }),
+    );
+    dock.lifting.over.set(Some(bars.over));
     let built = view! {
         <KeepAlive keep={held} awake={awake}>
             <WithinKeepAlive dock>
                 <List @node_ref=&area spacing=0.0>
                     <ListItem grow=1.0>
-                        <DockBarred dock leaf={None} holder={BarHolder::Display(0)}>
+                        <DockBarred dock holder={BarHolder::Display(0)}>
                             <Frame padding=inset>
-                                <List spacing=0.0>
+                                <List @node_ref=&within spacing=0.0>
                                     <Show
                                         value={stacks}
                                         fallback={move || view! {
@@ -2001,6 +2019,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                                             <DockStack dock />
                                         </ListItem>
                                     </Show>
+                                    <DockBarLifted dock />
                                 </List>
                             </Frame>
                         </DockBarred>
@@ -2212,11 +2231,7 @@ fn DockStack(dock: State) -> NodeId {
                 </Show>
                 <Show value={here}>
                     <ListItem grow=1.0>
-                        <DockBarred
-                            dock
-                            leaf={None}
-                            holder={BarHolder::Tab { tab: shown, stacked: true }}
-                        >
+                        <DockBarred dock holder={BarHolder::Tab(shown)}>
                             <DockPanel dock tab={panel} />
                         </DockBarred>
                     </ListItem>
@@ -2445,22 +2460,6 @@ fn DockTiles(dock: State) -> NodeId {
         }),
     );
     dock.over.set(Some(site.over));
-    // A carried tool bar lands in a slot of a band, or floats (`State::bar_spec`).
-    let bars = use_drop_site(
-        Func::new(move |carry: DockCarry| {
-            carry.dock == dock.id && matches!(carry.dragged, DockDragged::Bar(_))
-        }),
-        Func::new(move |carry: DockCarry| match carry.dragged {
-            DockDragged::Bar(bar) => dock.bar_spec(bar, tiles),
-            _ => beui_view::drag::floating(),
-        }),
-        Callback::new(move |(carry, place): (DockCarry, bars::BarPlace)| {
-            if let DockDragged::Bar(bar) = carry.dragged {
-                dock.commit_bar(bar, place);
-            }
-        }),
-    );
-    dock.lifting.over.set(Some(bars.over));
     let built = view! {
         <List @node_ref=&tiles spacing=0.0>
             <Dynamic value={move || current.with(DockState::main)}>|surface: SurfaceId| {
@@ -2478,7 +2477,6 @@ fn DockTiles(dock: State) -> NodeId {
                 }
             }</ForEach>
             <DockBarWindows dock />
-            <DockBarLifted dock />
         </List>
     };
     built
@@ -2957,7 +2955,7 @@ fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
                 }}
             >
                 <ListItem grow=1.0>
-                    <DockShownBody dock leaf={Some(leaf)} shown />
+                    <DockShownBody dock shown />
                 </ListItem>
             </Show>
         </List>
@@ -3053,7 +3051,7 @@ fn give_keyboard_once_shown(
 }
 
 #[component]
-fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) -> NodeId {
+fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
     let state = dock.state;
     let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
@@ -3081,7 +3079,7 @@ fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) 
         <List spacing=0.0>
             <Show value={occupied}>
                 <ListItem grow=1.0>
-                    <DockBarred dock leaf holder={BarHolder::Tab { tab: shown, stacked: false }}>
+                    <DockBarred dock holder={BarHolder::Tab(shown)}>
                         <fluid::DockHeldSize dock>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>

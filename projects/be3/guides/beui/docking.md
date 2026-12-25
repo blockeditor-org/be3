@@ -396,7 +396,9 @@ alone even inside another dock's tab.
   saved and restored apart come back in that order whichever layer restores first
   (`DockState::place_by_slot`).
   Dragged by its grip (`unstyled/bars.rs`), a bar is a carry on the drag board, lifted by the
-  grip's `Interactive` (`DockBarControl::carry`), and `DockTiles` is its drop site (`State::bar_spec`):
+  grip's `Interactive` (`DockBarControl::carry`; a finger on the grip drags the bar whichever way
+  it goes, and one elsewhere on the bar scrolls it), and `Dock` is its drop site in every mode
+  (`State::bar_spec`):
   `closest(band slots, sticky).when_far(float.thrown())`. Each band of each pane the bar may land
   on gives a slot at each gap of each run of bars and at its ends, read from the bars' laid-out
   rects, and is open within a bar of its edge (`DOCK_REACH`), held out to a bar and a half once
@@ -405,7 +407,8 @@ alone even inside another dock's tab.
   the bar, centred on the pointer, so a band's slot is the one nearest along it (`following`)
   whichever way the bar lies. Away from every band it floats (`float_at`, a `custom` place): over
   the nearest edge of the pane under it (shown while carried only within two bands of that
-  edge), or, over no pane it may land on, in a window of its own; let go at speed there it is
+  edge), or, over no pane it may land on, in a window of its own (stacked there are no windows,
+  so over the nearest edge of the tab shown); let go at speed there it is
   thrown along its path first, never into a band, and not at all with motion reduced. The bands
   draw the chosen place (`Lifting::preview`): the carried bar's slot is a gap its size, and every
   bar slot glides (`Glide`) from where it was drawn as the place changes, so the bars beside a
@@ -418,6 +421,10 @@ alone even inside another dock's tab.
   keyboard between the slots of every band ("the top band of Files"). An app's grip (a hosted
   `DockBarControl`) sends `DockRequest::MoveBar`, which the root dock relays onto the board as a
   `PointerId::Relayed` carry.
+  A bar is as long as its content where there is room and scrolls along its length where there
+  is not: bars at the two ends of an edge leave each other room, up to half of the edge, and one in
+  the middle keeps clear of both. An app measures each bar it declares in unlimited room, which the
+  root holds the bar's screen to, and lays it out in the screen it gets (be-sdk-beui's `docked.rs`).
 - **The dock's own bands** (`DockEdgeBand`, `unstyled/reveal.rs`) are drawn in a layer of their own
   at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
   do beneath a floating bar.

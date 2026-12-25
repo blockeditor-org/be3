@@ -269,7 +269,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             <Frame />
         },
         false => view! {
-            <DockShownBody dock leaf={None} shown />
+            <DockShownBody dock shown />
         },
     };
     let narrow = dock.icon_sidebar_width;
