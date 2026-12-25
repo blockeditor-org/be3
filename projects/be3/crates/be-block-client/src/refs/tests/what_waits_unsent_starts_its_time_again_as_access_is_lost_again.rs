@@ -35,6 +35,7 @@ fn what_waits_unsent_starts_its_time_again_as_access_is_lost_again() {
             changed,
             entry: None,
             held: false,
+            unplaced: None,
             opens_inside: false,
             sets_access: false,
             size: 0,

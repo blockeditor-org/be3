@@ -104,6 +104,7 @@ mod a_move_missing_one_blocks_wrap_under_its_new_scope_is_refused_whole;
 mod a_move_never_takes_a_workspace_or_more_access_without_manage;
 mod a_move_past_the_new_payers_quota_is_refused;
 mod a_mute_set_on_one_device_is_announced_to_the_others;
+mod a_new_child_is_deleted_only_by_a_head_of_its_parent_that_lacks_it;
 mod a_new_phrase_retires_keys_in_a_log_whose_grant_names_the_organization;
 mod a_new_recovery_key_brings_back_no_key_revoked_while_it_was_sealed;
 mod a_new_recovery_key_reseals_every_key_sealed_to_the_account;
@@ -1866,7 +1867,12 @@ impl TestClient {
         Scoped { block, data, scope }
     }
 
-    async fn lists(&mut self, account: Uuid, parent: Uuid, children: Vec<Uuid>) {
+    async fn lists(
+        &mut self,
+        account: Uuid,
+        parent: Uuid,
+        children: Vec<Uuid>,
+    ) -> (Author, CommitId) {
         let author = Author::new(account);
         let (head, chunks) = author.compose(b"a listing\n", 1_000, None);
         self.upload(&author.store, &author.objects_of(head, &chunks))
@@ -1898,6 +1904,7 @@ impl TestClient {
             ),
             "{response:?}"
         );
+        (author, head)
     }
 
     async fn inside(&mut self, scope: &Scoped) -> (Uuid, Uuid) {

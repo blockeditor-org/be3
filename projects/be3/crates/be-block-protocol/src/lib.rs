@@ -415,6 +415,7 @@ impl BlockSummary {
             changed: 0,
             entry: None,
             held: true,
+            unplaced: None,
             opens_inside: false,
             sets_access: false,
             size: 0,
