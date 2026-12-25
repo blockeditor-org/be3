@@ -77,7 +77,6 @@ const CARD_RADIUS: Radius = Radius::Lg;
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
 const BAR_PADDING: Space = Space::Xs;
-const BAR_SPACING: Space = Space::Xs2;
 const BAR_MARGIN: Space = Space::Md;
 const GRIP_WIDTH: Size = Size::Sm;
 const CLOSE_WIDTH: Size = Size::Custom(34.0);
