@@ -14,14 +14,15 @@ class LevelSheet extends Sheet {
   constructor(x, f, rect, cx, cz, s, yaw = 0) { super(x, GIANT.p, rect, cx, cz, s, yaw); this.f = f; }
   /** The size of a rectangle of bays on the paper, and its middle. */
   box([u0, v0, u1, v1]) { const [X, Y] = this.at((u0 + u1) / 2 * M, (v0 + v1) / 2 * M), w = (u1 - u0 + 1) * M * this.s, h = (v1 - v0 + 1) * M * this.s, t = Math.abs(this.n) > .7; return [X, Y, t ? h : w, t ? w : h]; }
-  draw(o = {}) {
-    const { x, f, s } = this; x.save(); x.beginPath(); x.rect(...this.rect); x.clip(); this.world(() => paintPlan(x, GIANT.p, f, Math.max(WALLW, 1.3 / s), null, o.wide)); this.marks = []; this.hereAt(); for (const [b] of blocksOn(f)) towerTag(this, b, f, false, o.wide);
+  draw(o = {}) { for (const _ of this.slowly(o)); }
+  *slowly(o = {}) {
+    const { x, f, s } = this; let k9 = 0; x.save(); x.beginPath(); x.rect(...this.rect); x.clip(); this.world(() => paintPlan(x, GIANT.p, f, Math.max(WALLW, 1.3 / s), null, o.wide)); this.marks = []; this.hereAt(); yield; for (const [b] of blocksOn(f)) { towerTag(this, b, f, false, o.wide); if (k9++ % 3 === 2) yield; }
     if (f === 3) { const q = CAVES.find(c => c[0] === 'station').slice(3); stationTag(this, ...this.at((o.here === undefined ? 0 : o.here > 0 ? q[0] : q[2]) * M * .7, 0), o.wide); } if (o.wide) { x.restore(); return; } x.textAlign = 'center'; x.textBaseline = 'middle';
     const word = (t, X, Y, size, c, turn) => { x.save(); x.translate(X, Y); if (turn) x.rotate(-HPI); x.fillStyle = c; font(x, 700, size); x.fillText(t, 0, 1); x.restore(); };
     if (f < BOOKROOM[2]) { const [X, Y, w, h] = this.box(BOOKROOM.slice(3)); word('Books', X, Y, 19, '#2f4f45', h > w); }
     // the name of a hall stands where no house does
     for (const h of HOUSES) if (h.p === GIANT.p && Math.round(h.y / FH) === f) { const Q = h.fp.map(q => this.at(...q)), u = Q.map(q => q[0]), v = Q.map(q => q[1]); this.mark(Math.min(...u), Math.min(...v), Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v), 2); }
-    for (const c of CAVES) if (HALLS[c[0]] && f >= c[1] && f < c[2]) { const t = f > c[1] ? `Open to ${floorTag(c[1])}` : HALLS[c[0]], [X, Y, w, h] = this.box(c.slice(3)), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [X + a * w / 2, Y + b * h / 2]); font(x, 700, 24); const n = x.measureText(t).width + 4, A = placeIn(this, Q, n, 26), Z = placeIn(this, Q, 26, n), turn = !A || Z && Z[0] > A[0] + 6, q = turn ? Z : A; if (!q || q[0] < -90) continue; this.mark(...turn ? [q[1] - 13, q[2] - n / 2, 26, n] : [q[1] - n / 2, q[2] - 13, n, 26], 3); word(t, q[1], q[2], 24, f > c[1] ? MAPC.soft : INK, turn); }
+    for (const c of CAVES) if (HALLS[c[0]] && f >= c[1] && f < c[2]) { yield; x.textAlign = 'center'; x.textBaseline = 'middle'; const t = f > c[1] ? `Open to ${floorTag(c[1])}` : HALLS[c[0]], [X, Y, w, h] = this.box(c.slice(3)), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [X + a * w / 2, Y + b * h / 2]); font(x, 700, 24); const n = x.measureText(t).width + 4, A = placeIn(this, Q, n, 26), Z = placeIn(this, Q, 26, n), turn = !A || Z && Z[0] > A[0] + 6, q = turn ? Z : A; if (!q || q[0] < -90) continue; this.mark(...turn ? [q[1] - 13, q[2] - n / 2, 26, n] : [q[1] - n / 2, q[2] - 13, n, 26], 3); word(t, q[1], q[2], 24, f > c[1] ? MAPC.soft : INK, turn); }
     backsOn(f).forEach((n, i) => { const [X, Y] = this.at(...toW(n.F, (n.in[0] + n.in[2]) / 2, (n.in[1] + n.in[3]) / 2)); word(String.fromCharCode(65 + i), X, Y, 17, '#7a4a1c'); });
     for (const w of crag().wells) if (w[1] === f || w[2] === f) { const up = w[1] === f; floorBadge(this, ...this.box(w.slice(3, 7)).slice(0, 2), up, up ? w[2] : w[1]); }
     x.restore(); x.textBaseline = 'alphabetic'; x.textAlign = 'left';

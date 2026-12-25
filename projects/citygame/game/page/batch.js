@@ -1,14 +1,15 @@
 // The city in a few big pieces for the graphics card. Every house, storey and pane is a mesh of its own for whoever builds, tests or
 // points at it, but having hundreds of them drawn one by one costs a processor more than anything else in a frame. So their
 // triangles lie one behind another in shared buffers, and one order a material names the stretches that are in view.
-/** What a vertex is made of: [name, numbers, bytes, GL type, normalized]. */
-const BATCHED = { solid: [['position', 3, 12, 'FLOAT', false], ['anrm', 4, 4, 'BYTE', true], ['acol', 4, 4, 'UNSIGNED_BYTE', true], ['room', 1, 4, 'FLOAT', false]], sign: [['position', 3, 12, 'FLOAT', false], ['auv', 2, 8, 'FLOAT', false], ['em', 1, 4, 'FLOAT', false], ['room', 1, 4, 'FLOAT', false]] };
+/** What a vertex is made of: [name, numbers, bytes, GL type, normalized]. It stands where it is in the city, and `up` says what it rises by (game/city/rise.js)
+ *  and what the band there takes up, so that the graphics card need not work it out again for a million of them in every picture. */
+const BATCHED = { solid: [['position', 3, 12, 'FLOAT', false], ['up', 2, 4, 'SHORT', true], ['anrm', 4, 4, 'BYTE', true], ['acol', 4, 4, 'UNSIGNED_BYTE', true], ['room', 1, 4, 'FLOAT', false]], sign: [['position', 3, 12, 'FLOAT', false], ['up', 2, 4, 'SHORT', true], ['auv', 2, 8, 'FLOAT', false], ['em', 1, 4, 'FLOAT', false], ['room', 1, 4, 'FLOAT', false]] };
 /** How everything stands: where its middle is and which way it is turned. The number of the frame travels in `room`, above the 8192 rooms. */
 const FRAMES9 = { n: 512, at: new Map(), data: null, tex: null, ROOMS: 8192 }, batches = [];
 class Batch {
   /** room for nv vertices and ni indices; `spare` says that things come and go. */
   constructor(name, mat, kind, nv, ni) {
-    const gl = this.gl = renderer.getContext(); Object.assign(this, { name, kind, nv, ni, near: [], far: [], freeV: [[0, nv]], freeI: [[0, ni]] }); const g = this.g = new THREE.BufferGeometry(), size = { FLOAT: 4, BYTE: 1, UNSIGNED_BYTE: 1, UNSIGNED_INT: 4 };
+    const gl = this.gl = renderer.getContext(); Object.assign(this, { name, kind, nv, ni, near: [], far: [], freeV: [[0, nv]], freeI: [[0, ni]] }); const g = this.g = new THREE.BufferGeometry(), size = { FLOAT: 4, SHORT: 2, BYTE: 1, UNSIGNED_BYTE: 1, UNSIGNED_INT: 4 };
     const make = (bytes, type, k, count, norm) => { const b = gl.createBuffer(); if (type === 'UNSIGNED_INT') { /* what a buffer is first bound as is what it is for good */ const was = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(was); } gl.bindBuffer(gl.COPY_WRITE_BUFFER, b); gl.bufferData(gl.COPY_WRITE_BUFFER, bytes, gl.STATIC_DRAW); const A = new THREE.GLBufferAttribute(b, gl[type], k, size[type], count); A.normalized = norm; A.gpuType = THREE.FloatType; return A; };
     for (const [k, n, bytes, type, norm] of BATCHED[kind]) g.setAttribute(k, make(bytes * nv, type, n, nv, norm)); g.setIndex(make(4 * ni, 'UNSIGNED_INT', 1, ni, false)); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     this.sides = [[FAR, this.far], [NEAR, this.near]].map(([mask, L]) => { const m = new THREE.Mesh(g, mat); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.layers.mask = mask; m.isBatchedMesh = true; m.L = L; m._multiDrawStarts = new Int32Array(64); m._multiDrawCounts = new Int32Array(64); m._multiDrawCount = 0; scene.add(m); return m; }); batches.push(this);
@@ -19,8 +20,14 @@ class Batch {
   /** Puts what `geo` holds from vertex a to b into the buffers. False if there is no room. */
   put(m, geo = m.geometry) {
     const A = geo.attributes, I = geo.index?.array, n = A.position.count, Q = this.patches(geo), nw = I ? I.length : n, ni = nw + (Q ? Q.more.length : 0), f = frameNo(m); if (f < 0) return false; const v0 = Batch.take(this.freeV, n); if (v0 === null) return false; const i0 = Batch.take(this.freeI, ni); if (i0 === null) { Batch.give(this.freeV, v0, n); return false; }
-    const gl = this.gl, send = (attr, bytes, at, d) => { gl.bindBuffer(gl.COPY_WRITE_BUFFER, attr.buffer); gl.bufferSubData(gl.COPY_WRITE_BUFFER, at * bytes, d); }; for (const [k, , bytes] of BATCHED[this.kind]) { let d = A[k]?.array; if (k === 'room') { const q = new Float32Array(n), add = f * FRAMES9.ROOMS; if (d) for (let i = 0; i < n; i++) q[i] = d[i] + add; else q.fill(add); d = q; } send(this.g.attributes[k], bytes, v0, d); }
-    geo.patches = null; const D = Q ? Q.index : I, J = new Uint32Array(ni); if (I) { for (let i = 0; i < nw; i++) J[i] = D[i] + v0; for (let i = nw; i < ni; i++) J[i] = Q.more[i - nw] + v0; } else for (let i = 0; i < ni; i++) J[i] = i + v0; send(this.g.index, 4, i0, J); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); m.lies = { b: this, v0, n, i0, ni, nw, rows: Q && raisedRows(Q.rows, m), groups: null, runs: null }; if (Q) Object.assign(m.lies, groupRows(m.lies.rows, Q.cells)); return true;
+    const gl = this.gl, send = (attr, bytes, at, d) => { gl.bindBuffer(gl.COPY_WRITE_BUFFER, attr.buffer); gl.bufferSubData(gl.COPY_WRITE_BUFFER, at * bytes, d); }; const O = Q && (Q.order || usedFirst(Q, n)), P9 = inCity(A.position.array, m.matrixWorld.elements, O?.from, n);
+    for (const [k, , bytes] of BATCHED[this.kind]) { let d = A[k]?.array; if (k === 'position') d = P9; else if (k === 'up') d = riseUp(P9, A.acol && this.kind === 'solid' ? A.acol.array : null, O?.from, n); else if (k === 'room') { const q = new Float32Array(n), add = f * FRAMES9.ROOMS; if (d) for (let i = 0; i < n; i++) q[i] = d[O ? O.from[i] : i] + add; else q.fill(add); d = q; } else if (O && d) d = new d.constructor(byFour(d, O.from, n).buffer) /* normals and colours: four bytes each */; send(this.g.attributes[k], bytes, v0, d); }
+    geo.patches = null; const D = Q ? Q.index : I, J = new Uint32Array(ni); if (I) { for (let i = 0; i < nw; i++) J[i] = (O ? O.to[D[i]] : D[i]) + v0; for (let i = nw; i < ni; i++) J[i] = O.to[Q.more[i - nw]] + v0; } else for (let i = 0; i < ni; i++) J[i] = i + v0; send(this.g.index, 4, i0, J); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); m.lies = { b: this, v0, n, i0, ni, nw, rows: Q && raisedRows(Q.rows, m), groups: null, runs: null }; if (Q) Object.assign(m.lies, groupRows(m.lies.rows, Q.cells)); return true;
+  }
+  /** Has the patches of a new storey worked out beside the page, which takes a picture or two. False if there is no need or no way to. */
+  static soon(m) {
+    const g = m.geometry, I = g.index?.array; if (m.material !== MAT.main || !(I?.length > 3000) || g.patches) return false; let w = Batch.helper; if (w === undefined) { try { w = new Worker('page/unpack.js'); w.asked = new Map(); w.onmessage = e => { const q = w.asked.get(e.data.id); w.asked.delete(e.data.id); if (q?.waiting) { if (e.data.q) q.patches = e.data.q; q.waiting = 0; } }; w.onerror = () => { Batch.helper = null; for (const q of w.asked.values()) q.waiting = 0; }; } catch (e) { w = null; } Batch.helper = w; } if (!w) return false;
+    const P9 = g.attributes.position.array.slice(), I9 = I.slice(), id = Batch.asked = (Batch.asked || 0) + 1; g.waiting = 1 /* pictures so far */; w.asked.set(id, g); w.postMessage({ id, P: P9, I: I9 }, [P9.buffer, I9.buffer]); return true;
   }
   /** page/patch.js, unless there is too little of it or it is seen through. */
   patches(geo) { return this.kind === 'solid' && !this.name.startsWith('glass') && geo.index?.array.length > 300 ? geo.patches ||= patchUp(geo.attributes.position.array, geo.index.array) : null; }
@@ -33,6 +40,20 @@ class Batch {
       if (m._multiDrawStarts.length < PIECES.n) { m._multiDrawStarts = new Int32Array(PIECES.n * 2); m._multiDrawCounts = new Int32Array(PIECES.n * 2); } for (let i = 0; i < PIECES.n; i++) { m._multiDrawStarts[i] = PIECES.a[i] * 4; m._multiDrawCounts[i] = PIECES.c[i]; } m._multiDrawCount = PIECES.n; m.visible = PIECES.n > 0; if (n) m.matrixWorld.elements[14] = 0;
     }
   }
+}
+/** The bytes of normals or colours in another order. */
+function byFour(d, from, n) { const a = new Uint32Array(d.buffer, d.byteOffset, n), o = new Uint32Array(n); for (let i = 0; i < n; i++) o[i] = a[from[i]]; return o; }
+/** Where in the city the points of a mesh are. */
+function inCity(P9, e, from, n) { const o = new Float32Array(n * 3), c = e[0], s = e[8], X = e[12], Z = e[14]; for (let i = 0, k = 0; i < n; i++, k += 3) { const q = (from ? from[i] : i) * 3, x = P9[q], z = P9[q + 2]; o[k] = c * x + s * z + X; o[k + 1] = P9[q + 1]; o[k + 2] = c * z - s * x + Z; } return o; }
+/** What each of them rises by, and what the band there takes up, in shares of eight metres: the same as risen() in page/shaders.js. */
+function riseUp(P9, C, from, n) {
+  const o = new Int16Array(n * 2), N = RISE.n, half = (N - 1) / 2, cell = RISE.cell; let p = -1, x0 = 1, x1 = 0, L, cx = 0;
+  for (let i = 0; i < n; i++) {
+    const x = P9[i * 3], y = P9[i * 3 + 1], z = P9[i * 3 + 2]; if (x < x0 || x > x1) { p = platAt(x); L = LEVELS[p]; cx = PLAT[p].cx; x0 = -1e9; x1 = 1e9; for (const q of PLAT) { const m = (q.cx + cx) / 2; if (q.cx < cx) x0 = Math.max(x0, m); if (q.cx > cx) x1 = Math.min(x1, m); } if (p === GIANT.p || !RISE.at[p]?.length) L = null; } if (L === null) continue;
+    const d = C !== null && C[(from ? from[i] : i) * 4 + 3] >= 224 ? FH : RISE.band; let k = -1; while (k + 1 < L.length && y >= L[k + 1] * FH - d - .005) k++; if (k < 0) continue;
+    const a = (x - cx) / cell + half, b = z / cell + half, u = Math.floor(a), v = Math.floor(b), e0 = N * .003 - .5, e1 = N * .997 - .5; if (a <= e0 || b <= e0 || a >= e1 || b >= e1 || u < 0 || v < 0 || u > N - 2 || v > N - 2) continue; const f = a - u, g = b - v, j = v * N + u, at = H => (H[j] * (1 - f) + H[j + 1] * f) * (1 - g) + (H[j + N] * (1 - f) + H[j + N + 1] * f) * g;
+    const h = at(RISE.at[p][k]), t = (y - L[k] * FH) / d + 1; if (t > 1.02) { o[i * 2] = Math.round(h * 4095.875); continue; } const l = k ? at(RISE.at[p][k - 1]) : 0, w = t < 0 ? 0 : t > 1 ? 1 : t; o[i * 2] = Math.round((l + (h - l) * w) * 4095.875); o[i * 2 + 1] = Math.round((h - l) * 4095.875);
+  } return o;
 }
 /** Stretches of an index buffer: where each starts and how long it is. What lies less than `gap` further on is drawn along with it, since an order costs something too. */
 const PIECES = { a: new Int32Array(4096), c: new Int32Array(4096), n: 0, gap: 200, add(a, c) { const i = this.n - 1; if (i >= 0) { const e = this.a[i] + this.c[i]; if (a >= e && a - e <= this.gap) { this.c[i] = a + c - this.a[i]; return; } } if (this.n === this.a.length) for (const k of ['a', 'c']) { const o = new Int32Array(this.n * 2); o.set(this[k]); this[k] = o; } this.a[this.n] = a; this.c[this.n++] = c; } };
@@ -114,14 +135,14 @@ const batchUp = m => { const q = batchTry(m); if (!q) game.crammed = game.time; 
 const batchTry = m => { const b = m.material === MAT.main ? batches.rooms : m.material === MAT.sign ? batches.names : null; return !!b && m.geometry.attributes.position.count > 0 && b.put(m); };
 const FLAT9 = [];
 /** The shut doors of game/player/shut.js, of which there are thousands: only those of the floors in view are handed on, near and far apart. */
-const SHUT9 = { sides: null, seen: [[], []], last: ['', ''] };
+const SHUT9 = { sides: null, seen: [[], []], last: [[], []] };
 function shutParts() {
   const S = STILL9.mesh; if (!S) return; scene.remove(S); SHUT9.sides = [FAR, NEAR].map(mask => { const g = new THREE.BufferGeometry(), n = S.count, m = new THREE.InstancedMesh(g, S.material, n); g.index = S.geometry.index; for (const k of ['position', 'anrm']) g.setAttribute(k, S.geometry.attributes[k]); for (const [k, s, A] of [['acol', 4, Uint8Array], ['room', 1, Float32Array]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new A(n * s), s, k === 'acol')); m.count = 0; m.visible = m.frustumCulled = false; m.layers.mask = mask; m.name = 'shut doors'; scene.add(m); return m; });
   for (const q of STILL9.L) { const b = new THREE.Box3(), v = new THREE.Vector3(); for (const { d } of q.D) for (const h of [0, d.h]) { v.set(d.x, d.y + h + riseAt(d.x, d.y, d.z), d.z); b.expandByPoint(v); } const s = b.getBoundingSphere(new THREE.Sphere()); q.ball = [s.center.x, s.center.y, s.center.z, s.radius + 1.5]; }
 }
 function shutSeen(test) {
   if (!SHUT9.sides) return; const [F9, N9] = SHUT9.seen; STILL9.turned = false; F9.length = N9.length = 0; for (const q of STILL9.L) { if (!q.on) continue; const [x, y, z, r] = q.ball, k = test(x, y, z, r); if (!k || HIDDEN.at !== null && hiddenBall(x, y, z, r)) continue; if (k & (FAR | BOTH)) F9.push(q.i); if (k & (NEAR | BOTH)) N9.push(q.i); }
-  SHUT9.sides.forEach((m, j) => { const L = SHUT9.seen[j], was = L.join(); m.visible = L.length > 0; if (was === SHUT9.last[j]) return; SHUT9.last[j] = was; const S = STILL9.mesh, G9 = m.geometry.attributes, A = S.geometry.attributes, by = SHUT9.by ??= new Map(STILL9.L.map(q => [q.i, q.D.length * 2])); let n = 0;
+  SHUT9.sides.forEach((m, j) => { const L = SHUT9.seen[j], was = SHUT9.last[j]; m.visible = L.length > 0; if (L.length === was.length) { let i = 0; while (i < L.length && L[i] === was[i]) i++; if (i === L.length) return; } was.length = 0; for (const i of L) was.push(i); const S = STILL9.mesh, G9 = m.geometry.attributes, A = S.geometry.attributes, by = SHUT9.by ??= new Map(STILL9.L.map(q => [q.i, q.D.length * 2])); let n = 0;
     for (const i of L) { const c = by.get(i); m.instanceMatrix.array.set(STILL9.full.subarray(i * 16, (i + c) * 16), n * 16); G9.acol.array.set(A.acol.array.subarray(i * 4, (i + c) * 4), n * 4); G9.room.array.set(A.room.array.subarray(i, i + c), n); n += c; }
     m.count = n; if (n) for (const [a, s] of [[m.instanceMatrix, 16], [G9.acol, 4], [G9.room, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } });
 }

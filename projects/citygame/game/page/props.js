@@ -1,7 +1,7 @@
 // In-world displays: the parcel tag in your hand, the paper map, lift panels, departure boards. No screen overlay.
 const INK = '#14181c', PAPER = '#f7f3ea', TEAL = '#0d5456', CORAL = '#e8553a';
 class Display {
-  constructor(w, h, em = 1, k = 1) { if (TOUCH) k = Math.min(k, Math.sqrt(1.1e6 / (w * h))); /* no more points than a small screen has itself */ const c = this.c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); this.on = []; this.k = k; this.x = c.getContext('2d'); this.w = w; this.h = h; this.em = em; this.key = ''; const t = this.t = new THREE.CanvasTexture(c); t.anisotropy = 8; this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SVS, fragmentShader: SFS, uniforms: { ...U, uT: { value: t } } }); }
+  constructor(w, h, em = 1, k = 1) { if (TOUCH) k = Math.min(k, Math.sqrt(1.1e6 / (w * h))); /* no more points than a small screen has itself */ const c = this.c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); this.on = []; this.k = k; this.x = c.getContext('2d', { alpha: false }) /* nothing is seen through, and so nothing has to be worked out again on the way to the graphics card */; this.w = w; this.h = h; this.em = em; this.key = ''; const t = this.t = new THREE.CanvasTexture(c); t.anisotropy = 8; this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SVS, fragmentShader: SFS, uniforms: { ...U, uT: { value: t } } }); }
   mesh(w, h) { const s = { p: [], u: [], e: [] }; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { s.p.push((a - .5) * w, (b - .5) * h, 0); s.u.push(a, b); s.e.push(this.em); } const m = highUp(new THREE.Mesh(signGeo(s), this.mat)); this.on.push([m, w]); return m; }
   /** Whether anybody would notice: a new picture costs the graphics card as much as a whole frame. What hangs in the city can wait until
    *  it is looked at from near enough, and the big ones are done one at a time. What one holds or rides in is always up to date. */
@@ -12,11 +12,23 @@ class Display {
   /** Redraw only when the key changes. */
   draw(key, fn) { if (key === this.key || this.key && started && !this.due()) return; this.key = key; fn(this.blank(), this.w, this.h); this.done(); }
   /** The same bit by bit, for what takes longer than a picture may: fn stops now and then, and nothing shows before it is through. */
-  *slowly(key, fn) { this.key = key; yield* fn(this.blank(), this.w, this.h); this.done(); }
+  *slowly(key, fn) { this.key = key; yield* fn(this.blank(), this.w, this.h); this.done(); while (DRIPS.L.includes(this)) yield DRIPS; }
   blank() { const x = this.x; x.setTransform(this.k, 0, 0, this.k, 0, 0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; return x; }
-  done() { this.t.needsUpdate = true; game.drawn9 = (game.drawn9 || 0) + this.c.width * this.c.height; }
+  done() { if (started && this.c.width * this.c.height > 3e5) dripOn(this); else this.t.needsUpdate = true; game.drawn9 = (game.drawn9 || 0) + this.c.width * this.c.height; }
 }
 Display.last = 0;
+// ---------- a big picture goes to the graphics card in strips, one with each picture of the city: in one go it would take longer than the city itself
+const DRIPS = { L: [], c: null, x: null, size: 1.6e5 };
+function dripOn(D) {
+  const p = renderer.properties.get(D.t), g = renderer.getContext(); if (!p.__webglTexture) { // three.js can only make room for it by sending all of it
+    const t = p.__webglTexture = g.createTexture(), a = renderer.extensions.get('EXT_texture_filter_anisotropic'), w = D.c.width, h = D.c.height; p.__webglInit = true; p.__version = D.t.version; renderer.state.activeTexture(g.TEXTURE0); renderer.state.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, g.RGBA8, w, h);
+    for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); if (a) g.texParameterf(g.TEXTURE_2D, a.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, renderer.capabilities.getMaxAnisotropy())); D.gone = false; D.t.addEventListener('dispose', () => { D.gone = true; g.deleteTexture(t); });
+  } D.dripY = 0; if (!DRIPS.L.includes(D)) DRIPS.L.push(D);
+}
+function dripStep() {
+  const S = DRIPS, D = S.L[0]; if (!D) return; if (D.gone) { S.L.shift(); return; } const g = renderer.getContext(), w = D.c.width, h = D.c.height, y = D.dripY, n = Math.min(h - y, Math.ceil(S.size / w)); if (!S.c) { S.c = document.createElement('canvas'); S.x = S.c.getContext('2d', { alpha: false }); } if (S.c.width !== w || S.c.height !== n) { S.c.width = w; S.c.height = n; }
+  S.x.drawImage(D.c, 0, y, w, n, 0, 0, w, n); renderer.state.activeTexture(g.TEXTURE0); renderer.state.bindTexture(g.TEXTURE_2D, renderer.properties.get(D.t).__webglTexture); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); g.texSubImage2D(g.TEXTURE_2D, 0, 0, h - y - n, g.RGBA, g.UNSIGNED_BYTE, S.c); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); D.dripY += n; if (D.dripY >= h) { g.generateMipmap(g.TEXTURE_2D); S.L.shift(); }
+}
 const font = (x, w, s) => x.font = `${w} ${s}px Jost,Futura,sans-serif`;
 function fit(x, t, w, s, max) { do font(x, w, s--); while (x.measureText(t).width > max && s > 12); }
 const disp = {}; let hand, handScene, handCam, note = '', noteT = 0, heldMap = 0;
@@ -78,7 +90,7 @@ function toggleParcel() { if (parcelT > 0) { parcelT = 0; parcelOut = false; } e
 function news() { say('Delivered, thank you. The locker had another one to go out.', 4); disp.dip = 1; if (!parcelOut) parcelT = 5; }
 let mapT = 0;
 function stepProps(dt) {
-  if (noteT > 0) noteT -= dt; drawBoards(); slabStep(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
+  if (noteT > 0) noteT -= dt; drawBoards(); slabStep(); dripStep(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
   heldMap = clamp(heldMap + (game.map ? 1 : -1) * dt * 4, 0, 1); disp.dip = Math.max(0, disp.dip - dt * 1.3); const e = heldMap * heldMap * (3 - 2 * heldMap), nar = camera.aspect < 1, stow = (parcelT = Math.max(0, parcelT - dt), parcelK = clamp(parcelK + (parcelOut || parcelT > 0 ? 1 : -1) * dt * 3.2, 0, 1), 1 - parcelK * parcelK * (3 - 2 * parcelK)), bob = Math.sin(game.bt || 0) * .006 * (P.bob || 0), dip = Math.sin(Math.min(1, disp.dip) * Math.PI / 2) * .5, rd = lift.riding ? .27 : 0, w = Math.min(.34, .36 * camera.aspect * .5);
   disp.parcel.position.set(nar ? 0 : w, (nar ? -.42 : -.275) + bob - dip - rd - (e + stow) * .62, nar ? -.74 : -.66); disp.parcel.rotation.set(-.2, nar ? 0 : -.2, 0); disp.parcel.visible = e < .98 && stow < .99; hudStep(); disp.sheet.position.set(0, -.12 + bob - (1 - e) * .8, nar ? -.98 : -.6); disp.sheet.rotation.set(-.12, 0, 0); disp.sheet.visible = e > .01;
   const room = P.train || lift.riding ? game.litRoom || 0 : P.house ? P.house.rooms[Math.floor((P.y - P.house.y) / P.house.fh + .1)] || 0 : P.in ? P.in.rooms[Math.floor(P.y / FH + .1)] || 0 : P.air?.room || 0; if (room !== disp.room) { disp.room = room; for (const m of disp.skin) { const a = m.geometry.attributes.room; a.array.fill(room); a.needsUpdate = true; } }

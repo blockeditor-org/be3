@@ -11,7 +11,7 @@ void main(){ivec2 a=ivec2(floor((gl_FragCoord.xy-.5)*uS)),b=min(ivec2(ceil((gl_F
 const hidePass = { src: HIDE_FS };
 /** After the city has been drawn, with the eye as it was drawn from. */
 function hiddenAsk(rt, c, now = false) {
-  const H = HIDDEN, gl = renderer.getContext(); if (!H.use || !now && (++H.tick % 2 && !game.brisk || H.q.length > 2)) return; const s = Math.max(6, Math.round(Math.min(rt.width, rt.height) / 56)), w = Math.ceil(rt.width / s), h = Math.ceil(rt.height / s);
+  const H = HIDDEN, gl = renderer.getContext(); if (!H.use || !now && (++H.tick % 2 || H.q.length > 2)) return; const s = Math.max(6, Math.round(Math.min(rt.width, rt.height) / 56)), w = Math.ceil(rt.width / s), h = Math.ceil(rt.height / s);
   if (w !== H.w || h !== H.h) { H.rt?.dispose(); H.rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); for (const f of [...H.q, ...H.free]) { if (f.s) gl.deleteSync(f.s); gl.deleteBuffer(f.b); } H.q.length = H.free.length = 0; H.at = null; H.w = w; H.h = h; H.maps = []; for (let a = w, b = h; ; a = a + 1 >> 1, b = b + 1 >> 1) { H.maps.push({ w: a, h: b, d: new Float32Array(a * b) }); if (a < 2 && b < 2) break; } H.px = new Uint8Array(w * h * 4); H.t = new Float32Array(w * h); }
   pass(hidePass, { uZ: { value: rt.depthTexture }, uNF: { value: new THREE.Vector3(c.near, 42, c.far) }, uS: { value: s } }, H.rt); const f = H.free.pop() || { b: null, s: null, e: new Float32Array(16) }, V = VIEW9; f.e.set(V.e); f.x = V.x; f.y = V.y; f.z = V.z; f.tw = V.tw0; f.th = V.th0; f.wide = rt.width / s / w; f.high = rt.height / s / h;
   if (now) { gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, H.px); hiddenMap(f); H.free.push(f); return; }

@@ -47,3 +47,7 @@ function patchUp(P, was9) {
   };
   const cells = []; for (let k = 0; k < all; k++) { if (k % KEYS === 0 && from[k + KEYS] > from[k]) cells.push(rows.length); if (many[k]) split(from[k], from[k + 1]); } return { index: J.subarray(0, whole), more: J.slice(whole), rows: new Float32Array(rows), cells: Uint32Array.from(cells) };
 }
+/** Vertices in the order in which the patches ask for them: what is drawn together then lies together in memory, which a phone is slow to go through. */
+function usedFirst(Q, n) {
+  const to = new Int32Array(n).fill(-1), from = new Uint32Array(n); let k = 0; for (const I of [Q.index, Q.more]) for (let i = 0; i < I.length; i++) { const v = I[i]; if (to[v] < 0) { to[v] = k; from[k++] = v; } } if (k < n) for (let v = 0; v < n; v++) if (to[v] < 0) { to[v] = k; from[k++] = v; } return { to, from };
+}

@@ -1,7 +1,7 @@
 // Not more pictures than the graphics card can draw. A browser takes orders for pictures without waiting for them: on a slow card, a
 // phone above all, they pile up, and the screen shows ever older ones while the game believes that all is well. Behind every
 // picture goes a fence that tells when it is done. When the oldest is late, the next picture is left out until it has come.
-const PACE = { q: [], lag: 0, worst: 0, left: 0, given: 0, told: 0, late: 100, script: 0, slow: 0, fast: 0, wait: 600, brisk: false, run: 0, seen: 0, kept: 0, rest: 0, nap: 5000, odd: 0, owed: 0, sum: 0, n: 0, late9: 0, easy: 0 };
+const PACE = { q: [], lag: 0, worst: 0, left: 0, given: 0, told: 0, late: 100, script: 0, slow: 0, fast: 0, wait: 600, brisk: false, run: 0, seen: 0, kept: 0, rest: 0, nap: 5000, odd: 0, owed: 0, sum: 0, n: 0, late9: 0, easy: 0, bare: 4 /* ms the script takes for a picture in which storeys have their turn, without furnishing them */, spent: 0 };
 /** A screen that shows more than about ninety pictures a second leaves too little time to do everything for each of them. There the people
  *  and the storeys being furnished take turns, while walking, looking and drawing go on with every picture. If the pictures do not come
  *  that fast all the same, it is dropped for a while, since then people would only move in larger steps for nothing. ms: since the last picture. */
@@ -18,7 +18,7 @@ function trainSeen(t) {
 /** The storeys around and everybody in them, both at once or by turns. */
 function stepCity(dt) {
   const p = PACE; game.brisk = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager && !trains.some(trainSeen); p.odd ^= 1; p.owed += dt;
-  if (!game.brisk || p.odd) attempt('the floors around', stream); if (!game.brisk || !p.odd) { const d = Math.min(.05, p.owed); p.owed = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
+  if (!game.brisk || p.odd) { const t = performance.now(); attempt('the floors around', stream); p.spent = performance.now() - t; } else p.spent = -1; if (!game.brisk || !p.odd) { const d = Math.min(.05, p.owed); p.owed = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
 }
 /** Looks which pictures are done. True when another one may be ordered. */
 function mayDraw() {

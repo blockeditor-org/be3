@@ -69,8 +69,13 @@ vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
 const GLSL_STAND = `
 #ifdef BATCH
 uniform highp sampler2D uFrames;
-#define STAND mat4 stand;{vec4 q=texelFetch(uFrames,ivec2(int(room/8192.),0),0);stand=mat4(q.x,0,-q.y,0,0,1,0,0,q.y,0,q.x,0,q.z,0,q.w,1);}
+in vec2 up;
+#define UP (up*8.)
+#define STAND mat4 stand=mat4(1.);
+#define FRAME texelFetch(uFrames,ivec2(int(room/8192.),0),0)
 #define ROOM mod(room,8192.)
+vec3 toCity(vec4 q,vec3 v){return vec3(q.x*v.x+q.y*v.z,v.y,q.x*v.z-q.y*v.x);}
+vec3 toThing(vec4 q,vec3 v){return vec3(q.x*v.x-q.y*v.z,v.y,q.x*v.z+q.y*v.x);}
 #else
 #define STAND mat4 stand=modelMatrix;
 #define ROOM room
@@ -90,6 +95,11 @@ vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c-q.y*s,q.x*s+q
 /** A limb hanging from its joint: bent by b around l below it, then swung forward by a. */
 void limb(inout vec3 q,inout vec3 n,float l,float a,float b){float w=b*smoothstep(.05,-.05,q.y+l);q.y+=l;q.yz=fwd(q.yz,w);n.yz=fwd(n.yz,w);q.y-=l;q.yz=fwd(q.yz,a);n.yz=fwd(n.yz,a);}
 #endif
+#ifdef BATCH
+// what the pixels can work out for themselves is not handed on: that is memory to go through for each of a million corners
+out vec4 vWH; out vec3 vN; out mediump vec3 vC; flat out int vM,vR9;
+void main(){vec3 w=position;vec2 u=UP;vWH=vec4(w,u.y);vN=toCity(FRAME,anrm.xyz);vC=acol.rgb;vM=int(acol.a*255.+.5);vR9=int(room+.5);gl_Position=projectionMatrix*viewMatrix*vec4(w.x,w.y+u.x*uUp,w.z,1.);}
+#else
 out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR; out float vH;
 void main(){
   vec3 p=position,n=anrm,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
@@ -135,11 +145,21 @@ void main(){
   vec2 hr=risen(vW,vM>=224?1.:0.); float up2=hr.y; vH=hr.x;
 #endif
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
-}`;
+}
+#endif`;
 const FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
 uniform int uTest; // what to leave out, for page/bench.js to see what it costs
 uniform highp sampler2D uRooms,uOpen;
-in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; in float vH; out vec4 o;
+out vec4 o;
+#ifdef BATCH
+uniform highp sampler2D uFrames; in vec4 vWH; in vec3 vN; in mediump vec3 vC; flat in int vM,vR9; vec3 vP,vL,vV;
+#define vW vWH.xyz
+#define vH vWH.w
+#define vR (vR9&8191)
+vec3 toThing(vec4 q,vec3 v){return vec3(q.x*v.x-q.y*v.z,v.y,q.x*v.z+q.y*v.x);}
+#else
+in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; in float vH;
+#endif
 vec2 gw2;
 float grid(vec2 q,vec2 s,float w,float fw){vec2 d=abs(fract(q/s-.5)-.5)*s,f=gw2*.9+1e-4;
   vec2 l=(1.-smoothstep(vec2(w)-f*.2,vec2(w)+f,d))*min(vec2(1.),w*2.6/f)*clamp(s/(f*5.)-.3,0.,1.);return max(l.x,l.y);}
@@ -175,6 +195,9 @@ vec3 openLight(int id,float S,float H,vec3 n,float on,float ao,float m,vec3 V,in
   vec4 A=texelFetch(uOpen,ivec2(9,id),0);if(A.w>0.&&on<1.){vec4 B=texelFetch(uOpen,ivec2(10,id),0);vec3 C=texelFetch(uOpen,ivec2(11,id),0).rgb*(1.-on);L+=C*(seenOf(A.xyz-vW,B.xy,vec2(A.w,B.z),n)*mix(ao,1.,.5)+4.*A.w*B.z/S*ao);}
   return L;}
 void main(){
+#ifdef BATCH
+  {vec4 q=texelFetch(uFrames,ivec2(vR9>>13,0),0);vP=toThing(q,vW-vec3(q.z,0,q.w));vL=toThing(q,vN);vV=toThing(q,uEye-vW);}
+#endif
   if(uTest==5){o=vec4(vC*(.5+.3*vN.y),1./gl_FragCoord.w);return;}
   vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; if(uTest==4)m=0; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
@@ -261,8 +284,15 @@ const GVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec3 anrm; in vec4 acol;
 in float room;
 #endif
 out vec3 vW,vN,vP,vL; out vec4 vC;
-void main(){STAND vP=position;vL=anrm;vW=(stand*vec4(position,1.)).xyz;vN=mat3(stand)*anrm;vC=acol;
-#ifdef RIGID
+void main(){
+#ifdef BATCH
+  vec4 q=FRAME;vW=position;vP=toThing(q,position-vec3(q.z,0,q.w));vL=anrm;vN=toCity(q,anrm);vC=acol;
+#else
+  STAND vP=position;vL=anrm;vW=(stand*vec4(position,1.)).xyz;vN=mat3(stand)*anrm;vC=acol;
+#endif
+#ifdef BATCH
+  float up2=UP.x;
+#elif defined(RIGID)
   float up2=uCar;
 #else
   float up2=risen(vW,0.).y;
@@ -292,7 +322,9 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
 #endif
 }`;
 const SVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec2 auv; in float em,room; out vec2 vU; out float vE; out vec3 vW; flat out int vR; void main(){STAND vU=auv;vR=int(ROOM+.5);vE=em;vec4 w=stand*vec4(position,1.);vW=w.xyz;
-#ifdef RIGID
+#ifdef BATCH
+w.y+=UP.x*uUp;
+#elif defined(RIGID)
 w.y+=uCar*uUp;
 #else
 w.y+=risen(vW,0.).y*uUp;
