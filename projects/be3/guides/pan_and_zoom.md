@@ -15,10 +15,11 @@ reference editor.
 `editor.canvas()` and `editor.scale()` are signals the framework writes before
 every frame (`beui::reactive::CanvasView`, a plain `{origin, scale}`). An editor
 never told its view fills its space at a scale of one. It moves the camera by
-asking: `editor.pan(delta)`, `editor.zoom(factor)`, `editor.zoom_at(factor,
-anchor)`, and `editor.reveal(rect)` to centre a rectangle of its world. Anchors,
-the `room` of `editor.fit`, and the points the pointer and drops give are in the
-frame's points.
+asking: `editor.pan(delta)` and `editor.reveal(rect)`, to centre a rectangle of its
+world, move it at once; `editor.zoom(factor)`, a step from where the camera looks or
+goes to, `editor.zoom_to(scale)`, and `editor.fit` (below) are commands, which it
+glides to (Gestures). The `room` of `editor.fit` and the points the pointer and drops
+give are in the frame's points.
 
 It names the node its content is in once, `editor.content(&node_ref)`; the
 framework reports that node's rectangle as insets after every layout. That is
@@ -96,6 +97,26 @@ from one on its own content, so the press goes to the editor, which calls
 pointer in the editor and pans until release. A finger on a rectangle the
 editor reports as `drawing` while canvas touch is off pans nothing
 (projects/be3/guides/canvas.md, device input).
+
+**Two fingers hold the zoom they began at**, so a pan stays at it however they
+drift, and its zoom is found again after a pinch no one meant. Past a fixed spread
+(`HOLD`) the zoom is what the fingers show, and back near where they began it is the
+held zoom again. The pan is under the fingers throughout; the zoom leaves the hold and
+comes back to it over a moment (`CATCH`). The spread is read once all fingers an input
+moved are where it left them, and a finger that lands in place of one of the two holds
+anew. Past the camera's limits the zoom waits for them to come back. A trackpad says itself whether it scrolls or pinches,
+and holds nothing.
+
+**A zoom command is glided to** (`GLIDE`): the zoom keys and buttons, 100% and fit. The
+camera's target is where it goes at once (an editor says which point of its world goes
+where, so a zoom past the limits still shows it: `ViewTarget`), and what it shows is on its way there, so a
+second step goes on from the first, and a fit still followed as the window changes. A
+finger that lands stops it where it is, a wheel's zoom goes on from there, and a pan
+moves it on its way. Until the person does something an editor is still opening, and what
+it asks for is there at once, as all is under reduced motion.
+
+Both are `be_lib_motion::zoom` (`PinchHold`, `Glide`), which the root's camera steps
+with its frames (`Embedding::step_cameras`) and beui's `PanZoom` with an animation.
 
 A beui view with no host to hand it a camera (a standalone canvas, the demo's
 stage) composes `beui::canvas::PanZoom`, which reads the same gestures and

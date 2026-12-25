@@ -14,10 +14,11 @@ fn focusing_a_card_asks_the_host_to_pan_to_it() {
 
     test.click("pan_zoom.focus.6");
 
-    let expected = canvas.center() - pos2(450.0, 490.0);
     let changes = test.take_view_changes();
-    assert!(matches!(
-        changes.as_slice(),
-        [ViewChange::Pan(by)] if (by.x - expected.x).abs() < 0.01 && (by.y - expected.y).abs() < 0.01
-    ));
+    let [ViewChange::Show(target)] = changes.as_slice() else {
+        panic!("it asks for one view: {changes:?}");
+    };
+    assert!(target.world.distance(pos2(450.0, 490.0)) < 0.01);
+    assert!(target.at.distance(canvas.center()) < 0.01);
+    assert_eq!(target.scale, None, "at the zoom it has");
 }

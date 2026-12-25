@@ -31,6 +31,14 @@ fn pinching_a_pan_zoom_in_space_with_two_lasers_zooms_it() {
     ]);
     space.controllers([toward(Hand::Left, 100.0), toward(Hand::Right, 700.0)]);
     space.settle();
+    // The zoom catches up with them over a moment.
+    for _ in 0..4 {
+        space
+            .context
+            .clock()
+            .advance(std::time::Duration::from_millis(50));
+        space.settle();
+    }
 
     let scale = space
         .document

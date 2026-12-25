@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId};
+use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
 use uuid::Uuid;
 
 use crate::state::{Callbacks, Subscription};
@@ -556,7 +556,7 @@ impl EditorCore {
     }
 
     /// The camera in the frame's points: where the world's origin shows in the frame, which
-    /// is what the host's view and the anchors of `zoom_at` and `fit` are in.
+    /// is what the host's view and the room of `fit` are in.
     fn frame_view(&self) -> Option<CanvasView> {
         let scale = self.view_scale();
         self.view_rect()
@@ -576,15 +576,28 @@ impl EditorCore {
         self.0.host.pan_view(delta / self.ratio());
     }
 
+    /// Zooms by `factor` from where the camera looks, or goes to: a step of zooming in or out.
     pub fn zoom(&self, factor: f32) {
-        self.0.host.zoom_view(factor, None);
+        self.0.host.zoom_view(factor);
     }
 
-    pub fn zoom_at(&self, factor: f32, anchor: Pos2) {
+    /// Zooms to `scale`, what is in the middle of the content staying there.
+    pub fn zoom_to(&self, scale: f32) {
+        let middle = self.0.content_rect.get().center();
+        if let Some(view) = self.frame_view() {
+            self.show_at(middle, view.to_canvas(middle), Some(scale));
+        }
+    }
+
+    /// Has the world's point `world` show at `at`, in the frame's points, at `scale`, or at the
+    /// scale the camera has or goes to.
+    fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
         let ratio = self.ratio();
-        self.0
-            .host
-            .zoom_view(factor, Some(Pos2::new(anchor.x / ratio, anchor.y / ratio)));
+        self.0.host.show_view(ViewTarget {
+            world: Pos2::new(world.x / ratio, world.y / ratio),
+            at: Pos2::new(at.x / ratio, at.y / ratio),
+            scale,
+        });
     }
 
     pub fn pan_drag(&self) {
@@ -600,11 +613,10 @@ impl EditorCore {
     }
 
     pub fn reveal(&self, target: Rect) {
-        let Some(placement) = self.frame_view() else {
-            return;
-        };
-        let shown = placement.rect_to_screen(target).center();
-        self.pan(self.0.content_rect.get().center() - shown);
+        if self.frame_view().is_some() {
+            let middle = self.0.content_rect.get().center();
+            self.show_at(middle, target.center(), None);
+        }
     }
 
     pub fn begin_frame(&self) {

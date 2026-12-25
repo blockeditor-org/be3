@@ -2578,14 +2578,22 @@ pub mod shell_types {
         Rect(be_lib_geometry::Rect),
     }
 
+    /// What an editor asks its camera to show: the world's point `world` at `at` in the
+    /// editor's points, at `scale`, or as near it as the camera zooms, or at the scale it has.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewTarget {
+        pub world: be_lib_geometry::Pos2,
+        pub at: be_lib_geometry::Pos2,
+        pub scale: Option<f32>,
+    }
+
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewChange {
         Pan(be_lib_geometry::Vec2),
-        Zoom {
-            factor: f32,
-            anchor: Option<be_lib_geometry::Pos2>,
-        },
+        Zoom(f32),
+        Show(ViewTarget),
         KeepFitted(Option<FitArea>),
         Fit,
         PanDrag,
@@ -5356,7 +5364,7 @@ pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
     EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
-    TemplateDescriptor, ViewChange,
+    TemplateDescriptor, ViewChange, ViewTarget,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
 pub use types::{
