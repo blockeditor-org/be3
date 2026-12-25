@@ -200,6 +200,7 @@ impl Screens {
                 self.ran(region.instance);
             }
         }
+        self.settle(&mut framed);
         if refitted {
             self.relayout();
         }
@@ -209,6 +210,31 @@ impl Screens {
             .collect();
         framed.extend(self.frame_created(opened, anchored, &ages));
         framed
+    }
+
+    /// Has each editor drawn count the frame, and asks for the next for one that waits for it, unless
+    /// it animates: the display paces an animation's frames, and one asked for is drawn at once.
+    fn settle(&mut self, framed: &mut [(ScreenPlacement, Frame)]) {
+        let drawn: HashSet<EditorInstanceId> = framed
+            .iter()
+            .map(|(placement, _)| placement.instance)
+            .collect();
+        for instance in drawn {
+            let Some(session) = self.sessions.get_mut(&instance) else {
+                continue;
+            };
+            if !session.drawn() {
+                continue;
+            }
+            let mut views: Vec<&mut Frame> = framed
+                .iter_mut()
+                .filter(|(placement, _)| placement.instance == instance)
+                .map(|(_, frame)| frame)
+                .collect();
+            if !views.iter().any(|frame| frame.animating) {
+                views[0].repaint_after = Some(std::time::Duration::ZERO);
+            }
+        }
     }
 
     fn refit(&mut self, screen: ScreenId, fitted: Option<be_lib_geometry::Vec2>) -> bool {

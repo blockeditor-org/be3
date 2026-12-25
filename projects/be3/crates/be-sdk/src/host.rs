@@ -50,6 +50,10 @@ pub struct Copying {
     copy: u64,
 }
 
+/// How many frames in a row write no view state once what moved it is still: a finger may report
+/// itself less often than a fast display draws.
+const STILL_FRAMES: u32 = 4;
+
 impl Copying {
     /// Puts `items` on the clipboard, representations of the same content, richest first,
     /// unless something else was copied since.
@@ -700,8 +704,8 @@ pub struct EditorHost {
     /// whether they are for a frame to tell of (`receive_from_replica`).
     answers: Rc<RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>>,
     /// Sends the view state held while what it says moves (`EditorCore::set_view_state`), last
-    /// written in this frame.
-    held_view_state: Rc<RefCell<Option<(u64, Rc<dyn Fn()>)>>>,
+    /// written this many frames ago.
+    held_view_state: Rc<RefCell<Option<(u32, Rc<dyn Fn()>)>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1703,8 +1707,10 @@ impl EditorHost {
     }
 
     pub(crate) fn hold_view_state(&self, release: Rc<dyn Fn()>) {
-        *self.held_view_state.borrow_mut() = Some((crate::clock::frame(), release));
-        self.waker.wake();
+        *self.held_view_state.borrow_mut() = Some((0, release));
+        if self.shown_view().is_none() {
+            self.waker.wake();
+        }
     }
 
     pub(crate) fn release_view_state(&self) {
@@ -1714,13 +1720,20 @@ impl EditorHost {
         }
     }
 
-    /// Sends the view state held once a frame has written none.
-    pub(crate) fn settle_view_state(&self) {
-        let frame = crate::clock::frame();
-        let held = |held: &(u64, _)| held.0 != frame;
-        if self.held_view_state.borrow().as_ref().is_some_and(held) {
+    /// Counts a frame drawn while view state is held, and sends it once `STILL_FRAMES` in a row wrote
+    /// none. Whether it is held still.
+    pub(crate) fn settle_view_state(&self) -> bool {
+        let still = match self.held_view_state.borrow_mut().as_mut() {
+            Some((frames, _)) => {
+                *frames += 1;
+                *frames > STILL_FRAMES
+            }
+            None => return false,
+        };
+        if still {
             self.release_view_state();
         }
+        !still
     }
 
     pub fn operate_content(&self, operation: Vec<u8>) {

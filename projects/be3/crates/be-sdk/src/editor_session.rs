@@ -328,7 +328,6 @@ impl EditorSession {
     }
 
     /// Whether nothing shows it (`editor-shown.hidden`).
-    #[cfg(target_arch = "wasm32")]
     pub(crate) fn hidden(&self) -> bool {
         self.shown.hidden
     }
@@ -644,8 +643,8 @@ impl EditorSession {
         // arrived here instead.
         if self.hosting || self.artifact.is_some() {
             self.editor.pass();
+            self.host.release_view_state();
         }
-        self.host.settle_view_state();
         self.link.exchange(instance, &self.host);
         crate::asked::asking(Some(instance), || {
             for (group, measurements) in self.host.take_performance() {
@@ -951,6 +950,15 @@ impl EditorSession {
             self.host.set_placed_content(context.spec.content);
         }
         context
+    }
+
+    /// Its views were drawn in a frame. Whether what it keeps of where it stands waits for one more
+    /// (`EditorCore::set_view_state`).
+    pub(crate) fn drawn(&mut self) -> bool {
+        if self.hidden() {
+            self.host.release_view_state();
+        }
+        self.host.settle_view_state()
     }
 
     pub fn finish(&mut self, view: ViewId, mut frame: Frame) -> Frame {

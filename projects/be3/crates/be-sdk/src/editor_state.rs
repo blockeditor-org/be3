@@ -408,7 +408,7 @@ impl EditorCore {
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
     /// It is what is kept from here on, and is sent at once, unless one of its kind was within
-    /// `HELD_FOR`: then it waits, those written meanwhile folded into it, for a frame that writes none,
+    /// `HELD_FOR`: then it waits, those written meanwhile folded into it, for a few frames that write none,
     /// or for the editor to hide or close. So what moves on every frame, as a scroll does, is sent as
     /// its first, its last and one each `HELD_FOR` between: each edit is written to the device, sent to
     /// the server and answered, which costs far more than a frame of a scroll.

@@ -51,6 +51,13 @@ impl Fixture {
         self.editor.host().settle_view_state();
     }
 
+    /// Enough frames that write nothing for a movement to be over.
+    fn rest(&mut self) {
+        for _ in 0..4 {
+            self.frame(Duration::ZERO, None);
+        }
+    }
+
     /// How many edits the host was sent since this was last asked.
     fn sent(&mut self) -> usize {
         let sent = self.editor.host().take_content_operations_of(self.view);
