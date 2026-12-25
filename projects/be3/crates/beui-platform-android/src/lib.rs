@@ -1165,6 +1165,8 @@ fn forward_stdio_to_logcat() {
     let _ = std::thread::Builder::new()
         .name("stdio-to-logcat".to_owned())
         .spawn(move || {
+            // Behind the threads a frame waits on, whose priority it took on: nobody waits for it.
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
             for line in BufReader::new(reader).lines().map_while(Result::ok) {
                 let Ok(text) = CString::new(line) else {
                     continue;

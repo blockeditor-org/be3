@@ -40,6 +40,7 @@ fn a_step_the_guest_took_on_its_own_counts_by_its_time_alone() {
         cpu: Duration::from_millis(7),
         wall: Duration::from_millis(9),
         core: None,
+        thread: None,
         painted: 0,
     };
     assert_eq!(worker.take_stepped(), steps);

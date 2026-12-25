@@ -10,6 +10,7 @@ be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
 be-wasm-gpu-convert = { path = "../be-wasm-gpu-convert" }
 be-wasm-panic = { path = "../be-wasm-panic" }
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 foldhash.workspace = true
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 

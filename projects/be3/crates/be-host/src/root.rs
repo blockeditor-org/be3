@@ -413,6 +413,8 @@ pub struct RootShell {
     app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
     /// How its last frames went, for the report a person copies (`host.performance-report`).
     report: crate::report::Report,
+    /// The threads its frames wait on, which the system is told of.
+    threads: crate::frame_threads::FrameThreads,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -769,6 +771,7 @@ impl RootShell {
             passes: beui::native::FrameTimes::default(),
             app_steps: Default::default(),
             report: crate::report::Report::new(Instant::now()),
+            threads: Default::default(),
             waker: None,
             notices: None,
             pasted: Rc::default(),
@@ -1410,14 +1413,17 @@ impl RootShell {
         let Self {
             root: Some(root),
             report,
+            threads,
             app_steps,
             ..
         } = self
         else {
             return;
         };
+        let now = Instant::now();
         root.each_app_steps(|app, steps| {
             report.stepped(app, &steps);
+            threads.stepped(&steps, now);
             let times = beui::native::FrameTimes {
                 count: steps.count,
                 longest: steps.longest,
@@ -1747,7 +1753,7 @@ impl RootShell {
             self.stopped(&why);
             return None;
         }
-        root.answer_reports(|| self.report.text(Instant::now()));
+        root.answer_reports(|| self.report.text(Instant::now(), &self.threads.line()));
         root.show_core(host_view(&self.core));
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
@@ -2439,6 +2445,7 @@ impl beui::native::Program for RootShell {
         match change {
             be_lib_window_system::app::Lifecycle::Background { may_end } => {
                 be_wasm_host::rest_cache(true);
+                self.threads.rest();
                 if may_end {
                     return self.leave();
                 }
@@ -2513,10 +2520,11 @@ impl beui::native::Program for RootShell {
 
     fn framed(&mut self, frame: &beui::native::FrameTiming) {
         self.report.framed(frame);
+        self.threads.framed(frame, self.report.refresh());
     }
 
     fn performance(&self) -> Option<String> {
-        Some(self.report.text(Instant::now()))
+        Some(self.report.text(Instant::now(), &self.threads.line()))
     }
 
     /// The frames the root's apps ran since last asked, by app, which `drive frames` reports

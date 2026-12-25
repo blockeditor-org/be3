@@ -18,6 +18,7 @@ fn a_report_says_what_each_second_and_the_worst_frames_spent_on_what() {
         cpu: ms(cpu),
         wall: ms(wall),
         core: Some(core),
+        thread: None,
         painted: 0,
     };
     // A finger lands, and the frame that hears it is on time.

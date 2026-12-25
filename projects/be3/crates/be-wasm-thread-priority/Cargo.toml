@@ -1,0 +1,11 @@
+[package]
+name = "be-wasm-thread-priority"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

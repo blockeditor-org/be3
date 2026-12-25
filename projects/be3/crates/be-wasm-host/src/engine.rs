@@ -92,7 +92,13 @@ pub(crate) fn initialize() {
         // V8's own signal handler, which passes on any fault that is not a guest's out-of-bounds
         // access to the handler it found (memories_stay_put).
         let _ = TRAP_HANDLER.set(has_room() && v8::V8::enable_web_assembly_trap_handler(true));
-        let platform = v8::new_default_platform(0, false).make_shared();
+        // Its threads compile and collect garbage beside the frames: they take after the one that
+        // starts them.
+        let started = std::thread::spawn(|| {
+            be_wasm_thread_priority::normal();
+            v8::new_default_platform(0, false).make_shared()
+        });
+        let platform = started.join().expect("V8's threads start");
         let _ = PLATFORM.set(platform.clone());
         v8::V8::initialize_platform(platform);
         v8::V8::initialize();

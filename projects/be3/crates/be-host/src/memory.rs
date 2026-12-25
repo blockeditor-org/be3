@@ -336,6 +336,7 @@ fn begin(log: Option<Log>, always: bool) {
 }
 
 fn run(mut log: Option<Log>, always: bool) {
+    be_wasm_thread_priority::background();
     loop {
         let pressed = system_pressed();
         let changed = PRESSED.swap(pressed, std::sync::atomic::Ordering::Relaxed) != pressed;

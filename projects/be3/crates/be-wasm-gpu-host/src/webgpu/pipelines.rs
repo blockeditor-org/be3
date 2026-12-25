@@ -303,6 +303,7 @@ impl Workers {
                     std::thread::Builder::new()
                         .name("app pipelines".to_owned())
                         .spawn(move || {
+                            be_wasm_thread_priority::normal();
                             loop {
                                 // The lock is let go of before the task runs.
                                 let task = tasks

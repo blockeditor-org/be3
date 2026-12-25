@@ -412,6 +412,7 @@ impl Settling {
         self.poller = std::thread::Builder::new()
             .name("app gpu maps".into())
             .spawn(move || {
+                be_wasm_thread_priority::normal();
                 loop {
                     {
                         let mut held = shared.held();

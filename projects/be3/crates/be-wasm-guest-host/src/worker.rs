@@ -15,6 +15,8 @@ pub struct StepTime {
     pub wall: Duration,
     /// The core its thread ran on as it ended, where the platform says.
     pub core: Option<u16>,
+    /// The thread that ran it, by the system's id, on Linux and Android.
+    pub thread: Option<i32>,
     pub gpu: Duration,
     pub submit: Duration,
     /// The pixels it painted of its surfaces, apart from those it copied where a scroll moved
@@ -35,6 +37,8 @@ pub struct Steps {
     pub wall: Duration,
     /// The core the last of them ended on, where the platform says.
     pub core: Option<u16>,
+    /// The thread that ran them (`StepTime::thread`).
+    pub thread: Option<i32>,
     /// The pixels all painted (`StepTime::painted`).
     pub painted: u64,
 }
@@ -47,6 +51,7 @@ impl Steps {
             cpu: took.step,
             wall: took.wall,
             core: took.core,
+            thread: took.thread,
             painted: took.painted,
         }
     }
@@ -58,6 +63,7 @@ impl Steps {
         self.cpu += other.cpu;
         self.wall += other.wall;
         self.core = other.core.or(self.core);
+        self.thread = other.thread.or(self.thread);
         self.painted += other.painted;
     }
 }

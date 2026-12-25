@@ -227,6 +227,7 @@ members = [
     "projects/be3/crates/be-wasm-schema-json",
     "projects/be3/crates/be-wasm-schema-lock",
     "projects/be3/crates/be-wasm-stack-api",
+    "projects/be3/crates/be-wasm-thread-priority",
     "projects/be3/crates/be-wasm-threads",
     "projects/be3/crates/be-worker-map",
     "projects/be3/crates/be-worker-map-tiles",

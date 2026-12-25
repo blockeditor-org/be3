@@ -10,6 +10,7 @@ be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-panic = { path = "../be-wasm-panic" }
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }
 rustc-demangle.workspace = true
 # Pinned exactly: third-party/v8/BUCK's _VERSION and its pins, and

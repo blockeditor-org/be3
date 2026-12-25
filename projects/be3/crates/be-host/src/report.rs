@@ -271,6 +271,11 @@ impl Report {
         self.refresh = refresh;
     }
 
+    /// How often the display refreshes, if the platform says.
+    pub(crate) fn refresh(&self) -> Option<Duration> {
+        self.refresh
+    }
+
     /// The runner's times of the frame the host drew last, which is kept with them.
     pub(crate) fn framed(&mut self, timing: &FrameTiming) {
         let mut frame = self.now;
@@ -301,9 +306,10 @@ impl Report {
     }
 
     /// The report, as asked for at `now`.
-    pub(crate) fn text(&self, now: Instant) -> String {
+    /// `threads` says how those a frame waits on stand (`FrameThreads::line`).
+    pub(crate) fn text(&self, now: Instant, threads: &str) -> String {
         let running = now.saturating_duration_since(self.started);
-        self.written(now, &device::head(self.refresh, running))
+        self.written(now, &(device::head(self.refresh, running) + threads))
     }
 
     fn written(&self, now: Instant, head: &str) -> String {

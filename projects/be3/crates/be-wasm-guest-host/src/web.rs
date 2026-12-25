@@ -516,6 +516,7 @@ fn produced<P: Pictures>(data: &JsValue) -> Produced<P> {
             gpu: milliseconds(data, "gpu"),
             submit: milliseconds(data, "submit"),
             painted: 0,
+            thread: None,
         },
     }
 }

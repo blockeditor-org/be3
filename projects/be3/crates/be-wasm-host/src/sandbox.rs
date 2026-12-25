@@ -115,6 +115,7 @@ pub fn compile(bytes: Vec<u8>, wake: Wake) -> Compiling {
     let started = std::thread::Builder::new()
         .name("wasm compile".to_owned())
         .spawn(move || {
+            be_wasm_thread_priority::normal();
             // A panic compiling bad bytes (in V8's glue or dylink) is this compile's failure,
             // not the host's crash, and its waiters hear it rather than waiting on forever.
             let compiled = be_wasm_panic::contain(|| compile_now(id, bytes))
@@ -259,6 +260,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let waiting = Arc::new(AtomicBool::new(false));
     let grants = config.grants;
     let shipped = config.shipped;
+    let draws = config.display.is_some();
     let host = match config.pure {
         Some(_) if !grants.is_empty() => return Err(PURE_IS_GRANTED_NOTHING.to_owned()),
         Some(seed) => Host::pure()?.with_seed(seed),
@@ -282,6 +284,10 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
         move |host| {
+            // A frame waits on what draws in it.
+            if !draws {
+                be_wasm_thread_priority::normal();
+            }
             let guest = source.load(host, &shipped)?;
             Ok(Capable::new(
                 Presenting(guest),

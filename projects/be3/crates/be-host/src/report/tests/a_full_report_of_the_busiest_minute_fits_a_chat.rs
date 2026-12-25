@@ -9,6 +9,7 @@ fn a_full_report_of_the_busiest_minute_fits_a_chat() {
         cpu: ms(12.0),
         wall: ms(123.4),
         core: Some(7),
+        thread: None,
         painted: 4_147_200,
     };
     for at in 0..FRAMES as u32 {

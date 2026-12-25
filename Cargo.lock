@@ -1597,6 +1597,7 @@ dependencies = [
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
  "be-wasm-schema",
+ "be-wasm-thread-priority",
  "be-wasm-threads",
  "beui-documents",
  "beui-host",
@@ -3819,6 +3820,7 @@ dependencies = [
  "be-wasm-gpu-abi",
  "be-wasm-gpu-convert",
  "be-wasm-panic",
+ "be-wasm-thread-priority",
  "foldhash 0.2.0",
  "pollster",
  "wgpu",
@@ -3913,6 +3915,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-panic",
  "be-wasm-pure-wasi",
+ "be-wasm-thread-priority",
  "getrandom 0.3.4",
  "libc",
  "rustc-demangle",
@@ -4167,6 +4170,13 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
+]
+
+[[package]]
+name = "be-wasm-thread-priority"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

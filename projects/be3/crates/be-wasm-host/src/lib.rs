@@ -1118,6 +1118,7 @@ impl Runnable for App {
             step: thread_time().saturating_sub(started),
             wall: began.elapsed(),
             core: thread_core(),
+            thread: be_wasm_thread_priority::thread(),
             ..StepTime::default()
         };
         Ok(Produced::sent(self.take_outbound(), took))

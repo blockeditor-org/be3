@@ -265,7 +265,8 @@ running clock (a minute at 120 Hz), so have the person do what stutters, then co
 device, the build and the apps, never what the person works on: keep it so when adding to it.
 
 - Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
-  (Android) and, for each guest, how many of its modules came from V8's code cache and how much
+  (Android), the nice values of the threads a frame waits on and whether a performance hint session
+  names them (Android, crates/be-host/src/frame_threads.rs) and, for each guest, how many of its modules came from V8's code cache and how much
   optimised code is kept of them.
 - A line for each second that drew frames, the median and longest of each part of a frame, then the
   20 worst frames with every part, the core each step's thread ended on, and each app's steps in

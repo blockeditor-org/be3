@@ -118,6 +118,7 @@ fn start_writing(cache: &'static Cache) {
         std::thread::Builder::new()
             .name("wasm code cache".to_owned())
             .spawn(move || {
+                be_wasm_thread_priority::background();
                 let mut done = 0;
                 loop {
                     let mut asked = lock(&cache.asked);

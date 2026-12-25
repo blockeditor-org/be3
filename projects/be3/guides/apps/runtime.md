@@ -667,6 +667,12 @@ except those that only record into a pass or bundle, such as draws, which are
 left untimed since the clock costs more than they do and count in the step;
 `be_wasm_gpu_host::only_records`) and submits.
 
+What a frame waits on runs before the rest (be-wasm-thread-priority): the window's thread, which steps
+the root, and the threads of guests that draw keep what the system gave the app, and each other
+thread says as it starts that it is `normal`, or `background` where nobody waits for it. A new
+thread takes after the one that starts it, so one that says nothing runs beside the frames. Android
+is told of the first as they come and go (crates/be-host/src/frame_threads.rs).
+
 ### When the host asks
 
 The request leaves as soon as the frame's input is delivered when the host has nothing to lay

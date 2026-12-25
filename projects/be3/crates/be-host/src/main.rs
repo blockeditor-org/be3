@@ -6,6 +6,7 @@ mod android_push;
 mod arguments;
 mod display;
 mod frame;
+mod frame_threads;
 mod host_files;
 mod host_platform;
 #[cfg(target_arch = "wasm32")]
