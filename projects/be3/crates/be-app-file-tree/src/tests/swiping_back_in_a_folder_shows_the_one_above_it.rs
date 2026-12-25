@@ -43,6 +43,13 @@ fn swiping_back_in_a_folder_shows_the_one_above_it() {
         }),
         Input::Back(BackGesture::Progressed(1.0)),
     ]);
+    assert!(
+        fixture.test.shown(&format!("file-tree.{notes}.row")),
+        "the page goes as one, with the page it goes back to beneath"
+    );
+    fixture
+        .test
+        .snapshot("swiping_back_in_a_folder_moves_the_whole_page_over_the_one_above_it");
     fixture.test.step(vec![Input::Back(BackGesture::Invoked)]);
     fixture.test.settle();
     assert!(

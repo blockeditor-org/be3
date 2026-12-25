@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_LEFT, ICON_BLOCKS, ICON_CHEVRON_RIGHT, ICON_FILE_UP, ICON_FOLDER, ICON_INBOX,
-    ICON_LAYOUT_TEMPLATE, ICON_LINK, ICON_SEARCH,
+    ICON_BLOCKS, ICON_CHEVRON_RIGHT, ICON_FILE_UP, ICON_FOLDER, ICON_INBOX, ICON_LAYOUT_TEMPLATE,
+    ICON_LINK, ICON_SEARCH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -607,15 +607,11 @@ fn target_name(picker: Picker, held: &Pick) -> Option<String> {
 fn SurfaceHeader(title: Memo<String>, act: Act) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
-            <Toolbar>||
-                <Button
-                    icon_only=true
-                    @test_id={"picker.back"}
-                    glyph=ICON_ARROW_LEFT
-                    label="Back to the menu"
-                    on_click={move || act.call(PickAction::Stage(Stage::Menu))}
-                />
-            </Toolbar>
+            <BackButton
+                label="Back to the menu"
+                @test_id={"picker.back"}
+                on_click={move || act.call(PickAction::Stage(Stage::Menu))}
+            />
             <ListItem grow=1.0>
                 <Text style=TextStyle::TITLE>{title}</Text>
             </ListItem>

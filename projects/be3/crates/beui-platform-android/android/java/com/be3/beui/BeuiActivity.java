@@ -41,6 +41,7 @@ public class BeuiActivity extends Activity {
 
     private boolean backHandled;
     private Object backCallback;
+    private boolean goingBack;
     private long picking;
     private long saving;
     private byte[] savingData;
@@ -120,10 +121,16 @@ public class BeuiActivity extends Activity {
     }
 
     void setBackHandled(boolean handled) {
-        if (handled == backHandled) return;
         backHandled = handled;
-        if (Build.VERSION.SDK_INT < 33) return;
-        if (handled) {
+        registerBack();
+    }
+
+    // Not while a gesture is under way: Android gives the rest of it to nobody once the callback
+    // it started with is gone.
+    private void registerBack() {
+        if (Build.VERSION.SDK_INT < 33 || goingBack) return;
+        if (backHandled == (backCallback != null)) return;
+        if (backHandled) {
             backCallback = Back.register(this);
         } else {
             Back.unregister(this, backCallback);
@@ -257,9 +264,9 @@ public class BeuiActivity extends Activity {
     }
 
     private static final class Back {
-        static Object register(Activity activity) {
+        static Object register(BeuiActivity activity) {
             OnBackInvokedCallback callback = Build.VERSION.SDK_INT >= 34
-                    ? new Animated()
+                    ? new Animated(activity)
                     : () -> BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
             activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
@@ -274,8 +281,20 @@ public class BeuiActivity extends Activity {
     }
 
     private static final class Animated implements OnBackAnimationCallback {
+        private final BeuiActivity activity;
+
+        Animated(BeuiActivity activity) {
+            this.activity = activity;
+        }
+
+        private void ended() {
+            activity.goingBack = false;
+            activity.registerBack();
+        }
+
         @Override
         public void onBackStarted(BackEvent event) {
+            activity.goingBack = true;
             BeuiView.nativeBack(BACK_STARTED, event.getProgress(), event.getSwipeEdge());
         }
 
@@ -287,11 +306,13 @@ public class BeuiActivity extends Activity {
         @Override
         public void onBackCancelled() {
             BeuiView.nativeBack(BACK_CANCELLED, 0f, 0);
+            ended();
         }
 
         @Override
         public void onBackInvoked() {
             BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
+            ended();
         }
     }
 }

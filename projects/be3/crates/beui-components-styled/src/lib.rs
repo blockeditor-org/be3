@@ -1,4 +1,5 @@
 pub mod action_row;
+mod back_button;
 mod back_slide;
 pub mod backdrop;
 pub mod banner;
@@ -65,6 +66,7 @@ pub mod tooltip;
 pub mod treemap;
 
 pub use action_row::{ActionRow, RowWithControls};
+pub use back_button::BackButton;
 pub use back_slide::BackSlide;
 pub use backdrop::{Backdrop, Scrim};
 pub use banner::Banner;
@@ -98,7 +100,7 @@ pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
-pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
+pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back, steps_back};
 pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,

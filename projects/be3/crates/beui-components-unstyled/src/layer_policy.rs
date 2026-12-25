@@ -65,9 +65,12 @@ pub struct LayerFacts {
     /// Whether it may be asked to close: a layer that is not stays open on Escape, back and a
     /// press outside, and lets Escape go on to its parent.
     pub dismissable: bool,
-    /// The innermost enabled back handler the layer stack holds in it (`on_back`), which a
-    /// back gesture and a dismissal reach before the layer itself.
+    /// The innermost enabled back handler the layer stack holds in it (`on_back` or
+    /// `steps_back`), which a back gesture reaches before the layer itself.
     pub back_handler: Option<u64>,
+    /// The innermost of `on_back` alone, which a dismissal reaches before the layer itself: it
+    /// passes the steps within the layer.
+    pub dismiss_handler: Option<u64>,
 }
 
 /// What happened, from a core report (or, for `Asked`, from `dismiss_layer`).
@@ -106,13 +109,13 @@ pub fn targets(event: &LayerEvent, layers: &[LayerFacts]) -> Vec<Target> {
     }
 }
 
-/// A layer asked to close: its back handler hears it first, else it closes if it may.
+/// A layer asked to close: its dismiss handler hears it first, else it closes if it may.
 fn asked(index: usize, layers: &[LayerFacts]) -> Option<Target> {
     let layer = layers.get(index)?;
     if !layer.dismissable || index == 0 {
         return None;
     }
-    Some(match layer.back_handler {
+    Some(match layer.dismiss_handler {
         Some(handler) => Target::Handler(handler),
         None => Target::Layer(index),
     })

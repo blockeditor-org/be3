@@ -656,6 +656,7 @@ struct DockDeclaration
   2 tabs
   3 dialogs
   4 bars
+  5 root
 
 struct DockDeclare
   1 retired view

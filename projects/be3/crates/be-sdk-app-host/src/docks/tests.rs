@@ -42,6 +42,7 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
     items.extend(tabs.iter().map(|(id, _)| tab(1, *id)));
     DockDeclaration {
         tree: DockTree { items, focus: None },
+        root: None,
         tabs: tabs
             .iter()
             .map(|(id, key)| DockTab {

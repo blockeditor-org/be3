@@ -1,14 +1,12 @@
-use super::{DockState, TabId};
+use super::{DockState, Entry, TabId, Tree};
 
 const HISTORY_LENGTH: usize = 64;
 
-/// One change of the focused tab. `opened` is whether `to` was first shown by it, which makes back
-/// close `to` (through its `on_close`, unless the tab says `back_closes=false`).
+/// One change of the focused tab, which back undoes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DockVisit {
     pub from: TabId,
     pub to: TabId,
-    pub opened: bool,
 }
 
 impl DockState {
@@ -27,11 +25,24 @@ impl DockState {
             .collect();
     }
 
+    /// What back undoes, as a dock showing one tab at a time goes back: the last visit to the
+    /// tab shown, or, for one no visit led to (a layout that opened on it), one from the root, which
+    /// is under every other. From the root itself there is nowhere to go, however it was reached.
     pub fn back(&self) -> Option<DockVisit> {
-        self.back_index().map(|index| self.history[index])
+        let to = self.stacked_tab()?;
+        if self.root == Some(to) {
+            return None;
+        }
+        match self.back_index() {
+            Some(index) => Some(self.history[index]),
+            None => {
+                let from = self.root.filter(|root| self.contains(*root))?;
+                Some(DockVisit { from, to })
+            }
+        }
     }
 
-    fn back_index(&self) -> Option<usize> {
+    pub(super) fn back_index(&self) -> Option<usize> {
         let current = self.stacked_tab()?;
         self.history.iter().rposition(|visit| visit.to == current)
     }
@@ -39,11 +50,34 @@ impl DockState {
     /// Drops the last visit to the shown tab and every visit after it. A tab that leaves the dock hands
     /// its visits to the tab it was reached from.
     pub fn go_back(&mut self) -> Option<DockVisit> {
-        let index = self.back_index()?;
-        let visit = self.history[index];
-        self.history.truncate(index);
+        let visit = self.back()?;
+        if let Some(index) = self.back_index() {
+            self.history.truncate(index);
+        }
         self.return_to(visit.from);
         Some(visit)
+    }
+
+    /// What undoing `visit` leaves, with the tabs that are in it: the outermost document joined in a
+    /// tab's place that holds the tab left and not the one gone to, named by that tab, else the tab
+    /// itself.
+    pub fn left_going_back(&self, visit: DockVisit) -> (TabId, Vec<TabId>) {
+        let mut left = (visit.to, vec![visit.to]);
+        let mut within = self.locate(Entry::Tab(visit.to));
+        while let Some((leaf, _)) = within {
+            let Some(Tree::Group(group)) = self.tree_of(leaf) else {
+                break;
+            };
+            let tabs = self.group_tabs(group);
+            if tabs.contains(&visit.from) {
+                break;
+            }
+            if let Some(host) = self.joined_in_place_of(group) {
+                left = (host, tabs);
+            }
+            within = self.holder(group);
+        }
+        left
     }
 
     pub(super) fn return_to(&mut self, tab: TabId) {
@@ -56,8 +90,7 @@ impl DockState {
         let Some(from) = self.recent.first().copied() else {
             return;
         };
-        let opened = !self.recent.contains(&to);
-        self.history.push(DockVisit { from, to, opened });
+        self.history.push(DockVisit { from, to });
         if self.history.len() > HISTORY_LENGTH {
             self.history.remove(0);
         }

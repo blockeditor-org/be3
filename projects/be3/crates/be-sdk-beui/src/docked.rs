@@ -909,7 +909,7 @@ fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId 
 pub struct SavedDockLayout {
     layout: api::DockLayout,
     recent: Vec<u64>,
-    history: Vec<(u64, u64, bool)>,
+    history: Vec<(u64, u64)>,
     bars: Vec<SavedBarPlace>,
 }
 
@@ -966,7 +966,7 @@ impl SavedDockLayout {
             history: state
                 .history()
                 .iter()
-                .map(|visit| (visit.from.value(), visit.to.value(), visit.opened))
+                .map(|visit| (visit.from.value(), visit.to.value()))
                 .collect(),
         }
     }
@@ -983,10 +983,9 @@ impl SavedDockLayout {
             self.recent.iter().copied().map(TabId::new).collect(),
             self.history
                 .iter()
-                .map(|&(from, to, opened)| DockVisit {
+                .map(|&(from, to)| DockVisit {
                     from: TabId::new(from),
                     to: TabId::new(to),
-                    opened,
                 })
                 .collect(),
         );

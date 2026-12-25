@@ -708,6 +708,8 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
             )
         })
     });
+    let back = Callback::new(|()| ask_core(CoreCommand::SwitchOrganization));
+    steps_back(true, back);
     view! {
         <Page narrow=true title={title}>
             <Show value={loading}>
@@ -801,7 +803,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                 />
                 <Button
                     label="Back to organizations"
-                    on_click={|| ask_core(CoreCommand::SwitchOrganization)}
+                    on_click={back}
                 />
             </List>
         </Page>
@@ -1021,6 +1023,8 @@ pub(super) fn AddAccountDialog(
             let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
         });
     };
+    let choose = Callback::new(move |()| selection.set(None));
+    steps_back(editing, choose);
     // Escape steps back to choosing where, or closes.
     on_key(
         KeyAt::Node(component_node()),
@@ -1043,7 +1047,7 @@ pub(super) fn AddAccountDialog(
                 title={title}
                 id="account"
                 actions={vec![
-                    DialogAction::secondary("Back", move || selection.set(None))
+                    DialogAction::secondary("Back", choose)
                         .shown(editing)
                         .named("back"),
                     DialogAction::cancel("Cancel"),

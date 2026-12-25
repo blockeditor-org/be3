@@ -1361,8 +1361,7 @@ pub mod types {
         pub title: String,
         pub glyph: String,
         pub closable: bool,
-        /// Whether Back closes the tab when it was opened from the tab Back
-        /// returns to. False for a tab whose closing can lose work, such as
+        /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open.
         pub back_closes: bool,
         /// What is unread in the tab's block, which the tab shows beside its
@@ -1501,6 +1500,9 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct DockDeclaration {
         pub tree: DockTree,
+        /// The tab every other is stacked over where the dock is too narrow
+        /// for panes and shows one tab at a time, which Back ends at.
+        pub root: Option<DockTabPath>,
         pub tabs: Vec<DockTab>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,

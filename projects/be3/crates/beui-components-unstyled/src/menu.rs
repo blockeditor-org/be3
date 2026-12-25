@@ -2,7 +2,7 @@ use crate::actions::{
     Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
-use crate::layer_stack::Overlay;
+use crate::layer_stack::{Overlay, steps_back};
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
@@ -586,6 +586,8 @@ fn MenuBackRow(
     title: Memo<String>,
     face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
+    let leave = Callback::new(move |()| state.parent.leave());
+    steps_back(true, leave);
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
@@ -605,7 +607,7 @@ fn MenuBackRow(
             item_key={Focus::Back}
             label={title}
             face={entry}
-            on_click={move || state.parent.leave()}
+            on_click={leave}
             on_hover_move={move |press: PointerPress| pointed.moved(state, Focus::Back, &press)}
             on_key={move |press: KeyPress| key(state, Focus::Back, press)}
             on_text={move |text: String| typeahead(state, Focus::Back, &text)}

@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_ARROW_LEFT, ICON_KEYBOARD, ICON_POWER, ICON_REFRESH_CW, ICON_ROTATE_CW_SQUARE,
+    Glyph, ICON_KEYBOARD, ICON_POWER, ICON_REFRESH_CW, ICON_ROTATE_CW_SQUARE,
     ICON_SLIDERS_HORIZONTAL,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -154,7 +154,7 @@ fn QuickSettings(
                 <Case is={Page::Rotate}>
                     <List spacing=SPACING>
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <BackButton on_click={back} />
+                            <BackButton label="Back" @test_id={"desktop.quick.back"} on_click={back} />
                             <Text style=TextStyle::HEADING>"Rotate the screen"</Text>
                         </List>
                         <ScreenRotation
@@ -283,20 +283,5 @@ fn QuickTile(
                 </Text>
             </List>
         </Frame>
-    }
-}
-
-#[component]
-pub(crate) fn BackButton(on_click: Callback<()>) -> NodeId {
-    view! {
-        <Toolbar>||
-            <Button
-                icon_only=true
-                glyph=ICON_ARROW_LEFT
-                label="Back"
-                @test_id={"desktop.quick.back"}
-                on_click={move || on_click.call(())}
-            />
-        </Toolbar>
     }
 }

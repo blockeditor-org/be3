@@ -39,6 +39,8 @@ struct Handler {
     id: u64,
     at: Option<NodeRef>,
     enabled: Cell<bool>,
+    /// Whether it goes a step back within its layer (`steps_back`), so only back reaches it.
+    step: bool,
     on_back: Callback<BackGesture>,
 }
 
@@ -89,7 +91,8 @@ impl LayerStack {
             parent: None,
             policy: LayerPolicy::Pass,
             dismissable: false,
-            back_handler: self.handler_in(None),
+            back_handler: self.handler_in(None, true),
+            dismiss_handler: None,
         }];
         let mut overlays = vec![None];
         for layer in &open {
@@ -100,7 +103,10 @@ impl LayerStack {
             let owner = registered
                 .iter()
                 .find(|registered| registered.overlay.try_get() == Some(layer.overlay));
+            // One on its way out only shows still: what is asked goes to what is beneath it.
+            let leaving = owner.is_some_and(|owner| !owner.spec.open.get_untracked());
             let (policy, dismissable) = match owner {
+                Some(_) if leaving => (LayerPolicy::Pass, false),
                 Some(owner) => {
                     let spec = owner.spec;
                     (
@@ -112,24 +118,30 @@ impl LayerStack {
                 // nothing, and shuts out what its mechanisms say.
                 None => (LayerPolicy::of(layer.inert_below, layer.takes_input), false),
             };
+            let handler_in = |steps| match leaving {
+                true => None,
+                false => self.handler_in(Some(layer.overlay), steps),
+            };
             facts.push(LayerFacts {
                 parent: Some(parent),
                 policy,
                 dismissable,
-                back_handler: self.handler_in(Some(layer.overlay)),
+                back_handler: handler_in(true),
+                dismiss_handler: handler_in(false),
             });
             overlays.push(Some(layer.overlay));
         }
         (facts, overlays)
     }
 
-    /// The latest enabled back handler shown in `layer` (the document's own content at `None`).
-    fn handler_in(&self, layer: Option<NodeId>) -> Option<u64> {
+    /// The latest enabled back handler shown in `layer` (the document's own content at `None`),
+    /// with `steps` those that go a step back within it too.
+    fn handler_in(&self, layer: Option<NodeId>, steps: bool) -> Option<u64> {
         let handlers = self.0.handlers.borrow();
         handlers
             .iter()
             .rev()
-            .filter(|handler| handler.enabled.get())
+            .filter(|handler| handler.enabled.get() && (steps || !handler.step))
             .find(|handler| match handler.at.and_then(|at| at.try_get()) {
                 Some(node) => layers::node_shown(node) && layers::layer_containing(node) == layer,
                 None => handler.at.is_none() && layer.is_none(),
@@ -266,12 +278,19 @@ impl LayerStack {
 
     fn back(&self, gesture: BackGesture) {
         let (facts, overlays) = self.facts();
-        let target = match (gesture, self.0.gesture.get()) {
+        let under_way = self.0.gesture.get();
+        let target = match (gesture, under_way) {
             (BackGesture::Started { .. }, _) | (_, None) => {
                 targets(&LayerEvent::Back, &facts).first().copied()
             }
             (_, Some(target)) => Some(target),
         };
+        // One that never heard its gesture end would stay where it was taken.
+        if let (BackGesture::Started { .. }, Some(Target::Handler(id))) = (gesture, under_way)
+            && let Some(on_back) = self.on_back(id)
+        {
+            on_back.call(BackGesture::Cancelled);
+        }
         self.0.gesture.set(match gesture {
             BackGesture::Started { .. } => target,
             BackGesture::Progressed(_) => self.0.gesture.get(),
@@ -353,11 +372,13 @@ pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
         }
     });
     let on_closed_with_parent = Callback::new(move |()| spec.on_dismiss.call(Dismiss::WithParent));
-    // Whether back is taken follows the layer opening, closing and changing its policy or level
-    // through the layers' revision (`stack`); whether it may close is the policy's own.
+    // Whether back is taken follows the layer opening, gone and changing its policy or level
+    // through the layers' revision (`stack`); whether it may close, and is on its way out, are the
+    // policy's own.
     let watched = stack.clone();
     create_effect(move || {
         spec.dismissable.get();
+        spec.open.get();
         untrack(|| watched.refresh_now_and_soon());
     });
     let id = registered.id;
@@ -386,13 +407,31 @@ pub fn on_back<M1>(
     enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
     handler: impl Fn(BackGesture) + 'static,
 ) {
-    let enabled: Prop<bool> = enabled.into_prop_value();
+    listen(enabled.into_prop_value(), false, handler);
+}
+
+/// Goes a step back within the layer on back while `enabled`, as a back button does, which says
+/// so with this: a styled `BackButton` for itself. Escape, a press outside and an ask to close pass
+/// it by and close the layer.
+pub fn steps_back<M1>(
+    enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
+    step: Callback<()>,
+) {
+    listen(enabled.into_prop_value(), true, move |gesture| {
+        if gesture == BackGesture::Invoked {
+            step.call(());
+        }
+    });
+}
+
+fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) + 'static) {
     let stack = stack();
     let at = try_current_component().map(|_| component_node());
     let handler = Rc::new(Handler {
         id: stack.next_id(),
         at,
         enabled: Cell::new(enabled.get_untracked()),
+        step,
         on_back: Callback::new(handler),
     });
     stack.0.handlers.borrow_mut().push(Rc::clone(&handler));
