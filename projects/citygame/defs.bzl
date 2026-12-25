@@ -46,7 +46,7 @@ def city_tables(name, srcs):
 
 # The city as it stands, built once here so that the page only reads it (projects/citygame/tools/bake.mjs), as sub-targets by file name.
 def _city_stored_impl(ctx: AnalysisContext) -> list[Provider]:
-    out = ctx.actions.declare_output("stored", dir = True)
+    out = ctx.actions.declare_output("built", dir = True)
     game = ctx.attrs.game[DefaultInfo].default_outputs[0]
     ctx.actions.run(
         cmd_args(

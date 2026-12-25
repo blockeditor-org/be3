@@ -41,7 +41,7 @@ city_tables(
 
 # Building the city takes a phone more than a minute, so the page gets it built.
 city_stored(
-    name = "stored",
+    name = "built",
     game = ":player",
     tools = [
         "checks/layers.mjs",
@@ -58,7 +58,7 @@ filegroup(
     srcs = {"index.html": "game/page/index.html"}
     | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])}
     | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]}
-    | {"tables/" + name: ":stored[" + name + "]" for name in ["shapes.bin", "world.bin", "world.js"]},
+    | {"tables/" + name: ":built[" + name + "]" for name in ["shapes.bin", "world.bin", "world.js"]},
 )
 
 # One test a check, so that they run side by side and each is cached on its own.
