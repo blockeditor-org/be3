@@ -477,6 +477,30 @@ fn cards(host: &mut HostTest) -> Vec<(String, [f32; 4])> {
         .collect()
 }
 
+/// Does `add`, a command that puts a picture on the canvas, and follows it frame by frame: the
+/// picture's card has the size it keeps in the first frame that shows it.
+fn adds_a_card_of_its_size(host: &mut HostTest, add: &[&str]) -> [f32; 4] {
+    let before: Vec<String> = cards(host).into_iter().map(|(id, _)| id).collect();
+    let added = |host: &mut HostTest| {
+        let cards = cards(host).into_iter();
+        let mut added = cards.filter(|(id, _)| !before.contains(id));
+        let first = added.next().map(|(_, place)| place);
+        assert_eq!(added.count(), 0, "the picture is one card");
+        first
+    };
+    host.run(&["step", "on"]);
+    host.run(&[&["--no-settle"], add].concat());
+    let shown = (0..200).find_map(|_| {
+        host.run(&["--no-settle", "state"]);
+        added(host)
+    });
+    host.run(&["step", "off"]);
+    host.run(&["settle"]);
+    let settled = added(host);
+    assert_eq!(shown, settled, "the card first shows as it stays");
+    settled.expect("the picture lands on the canvas as a card of its own")
+}
+
 /// Where a line of the tree says its node is, as `x, y, width, height`.
 fn place_in(line: &str) -> Option<[f32; 4]> {
     let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;

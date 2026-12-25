@@ -3,20 +3,11 @@ use super::*;
 /// Drags the file at `path` over the window from outside it and drops it on the canvas: one card
 /// more shows the image, about where it was dropped, which its middle answers.
 fn drop_on_canvas(host: &mut HostTest, path: &str) -> (f32, f32) {
-    let before: Vec<String> = cards(host).into_iter().map(|(id, _)| id).collect();
     let canvas = host.place("#infinite-canvas.canvas");
     let (x, y) = (canvas.0 + canvas.2 / 2.0, canvas.1 + canvas.3 / 2.0);
     host.run(&["grab", path]);
-    host.run(&["drop", &format!("{x:.0},{y:.0}")]);
-    host.run(&["settle"]);
-    let added: Vec<[f32; 4]> = cards(host)
-        .into_iter()
-        .filter(|(id, _)| !before.contains(id))
-        .map(|(_, place)| place)
-        .collect();
-    let [place] = added[..] else {
-        panic!("the dropped image lands on the canvas as a card of its own: {added:?}");
-    };
+    let drop = format!("{x:.0},{y:.0}");
+    let place = adds_a_card_of_its_size(host, &["drop", &drop]);
     let landed = middle(place);
     assert!(
         (landed.0 - x).abs() <= 1.0 && (landed.1 - y).abs() <= 1.0,

@@ -633,13 +633,6 @@ pub async fn store_file(
     )
 }
 
-/// How many pixels wide and high the picture is that `starts` a file, if one does.
-fn picture_size(starts: &[u8]) -> Option<(u32, u32)> {
-    let size = imagesize::blob_size(starts).ok()?;
-    let (width, height) = (size.width.try_into().ok()?, size.height.try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
-}
-
 /// The size of the picture it is, if it is one, and its part.
 async fn stream_file(
     block: [u8; 16],
@@ -654,7 +647,7 @@ async fn stream_file(
             .await
             .map_err(|error| error.to_string())??;
         if offset == 0 {
-            picture = picture_size(&chunk);
+            picture = be_lib_picture_size::picture_size(&chunk);
         }
         offset += chunk.len() as u64;
         let last = chunk.len() < STORED_CHUNK as usize || offset >= size;
