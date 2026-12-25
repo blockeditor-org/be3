@@ -15,7 +15,7 @@ addEventListener('pagehide', () => remember(true)); document.addEventListener('v
 // ---------- the menu: Escape, a click elsewhere or another tab stops the world, and it goes on where it was. The title screen opens the same sheet.
 function applySettings() { resize(); if (sound.m) sound.m.gain.value = SET.vol; sound.rest(); $('#ssound').checked = sound.on; for (const [k, f] of [['look', v => Math.round(v * 100) + ' %'], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + ' %']]) { $('#s' + k).value = SET[k]; $('#v' + k).textContent = f(SET[k]); } }
 function openMenu() { const e = $('#set'); $('#stitle').textContent = started ? 'Paused' : 'Settings'; $('#sclose').textContent = started ? 'Resume' : 'Close'; e.classList.toggle('title', !started); $('#smsg').textContent = ''; $('#strouble').hidden = $('#oops').hidden = true; applySettings(); e.hidden = false; $('#sclose').focus(); }
-function pause() { if (!started || paused) return; paused = true; for (const k in keys) keys[k] = 0; stick = null; $('#stick').style.display = 'none'; unlock(); $('#grab').hidden = true; remember(true); openMenu(); }
+function pause() { if (!started || paused) return; paused = true; for (const k in keys) keys[k] = 0; stick = null; $('#stick').style.display = 'none'; unlock(); $('#grab').hidden = $('#aim').hidden = true; remember(true); openMenu(); }
 /** Goes on. After Escape the mouse stays free, since the browser would take the lock away again with that very key: a click takes it. */
 function resume(grab = true) { $('#set').hidden = true; remember(true); if (!paused) return; paused = false; sound.rest(); if (grab) lock(); }
 function wireSettings() {

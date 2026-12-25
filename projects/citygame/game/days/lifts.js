@@ -1,7 +1,7 @@
 // Lifts. One car in every tower, two where many would have to wait. Its day is worked out beforehand from everybody's walks: people press, wait in front of the
 // doors, get in, and the car stops for all of them in turn. The player rides the same car: a stop for the player is put
 // between the others, which then run a few seconds late until the car has a quiet moment again.
-const LSPD = 10, LA = 4, ESPD = 28, EA = 16, CAR_CAP = 12, STAIR_L = 10.8;
+const LSPD = 18, LA = 6, ESPD = 28, EA = 16, CAR_CAP = 12, STAIR_L = 10.8;
 /** Seconds for a run of so many floors, and how far the car has come after some of them. With nobody in it the car goes several times as fast. */
 const runTime = (n, bare) => { const d = Math.abs(n) * 4, V = bare ? ESPD : LSPD, A = bare ? EA : LA; return d <= V * V / A ? 2 * Math.sqrt(d / A) : d / V + V / A; };
 const runAt = (d, t, bare) => { const V = bare ? ESPD : LSPD, A = bare ? EA : LA, T2 = runTime(d / 4, bare); if (t <= 0) return 0; if (t >= T2) return d; const ta = Math.min(V / A, T2 / 2), v = A * ta; if (t < ta) return A * t * t / 2; if (t < T2 - ta) return A * ta * ta / 2 + v * (t - ta); return d - A * (T2 - t) ** 2 / 2; };
@@ -126,21 +126,14 @@ function stepLift(dt) {
  const n = serve(f); n.seen = 1; R2.call = n; if (lapse < 9) sound.tone(660, .1, .06); } } } else R2.st = 0; } else { R2.st = 0; if (R2.call && R2.call.o < clk) R2.call = null; }
     if (lift.open > .5 && Math.abs(lx - 2.8) < .75 && lz > .75 && lz < 1.6 && Math.abs(P.y - lift.y) < .4) { const e = R2.L[0]; if (e.o < clk + 1.3) { e.o = clk + 1.3; settle2(0); } }
     if (!lift.moving && R2.me !== lift.riding) { R2.me = lift.riding; const e = R2.L[0]; if (e.o < clk) e.o = clk; settle2(0, true); }
-    if (lift.riding) { if (lift.moving) { P.y = lift.y + .052; P.vy = 0; P.ground = true; const d = Math.abs(s.Z.f - s.y) * 4; if (d < 7 && !b.cage) ensure(b, s.Z.f); } else if (was) { P.y = lift.y + .052; P.vy = 0; } } if (R2.want.size && !lift.moving && lift.open > .4) R2.want.delete(lift.f); if (!lift.riding) R2.want.clear(); }
+    if (lift.riding) { if (lift.moving) { P.y = lift.y + .052; P.vy = 0; P.ground = true; if (!b.cage) ensure(b, s.Z.f); /* while the doors are shut */ } else if (was) { P.y = lift.y + .052; P.vy = 0; } } if (R2.want.size && !lift.moving && lift.open > .4) R2.want.delete(lift.f); if (!lift.riding) R2.want.clear(); }
   if (was && !lift.moving && lapse < 9 && (lift.riding || lift.lobby === lift.f)) sound.ding();
-  const p = carPos(); carMesh.visible = true; carMesh.geometry = game.carShape[lift.b.cage ? 1 : 0]; carMesh.position.set(p.x, lift.y, p.z); carMesh.rotation.y = R2.b.a; drawLanding();
+  setCar(carMesh, R2.b, lift.y, lift.open);
 }
 /** Panel button: the floor is added to the stops that are already lit. */
 function press(f) { if (f === null || f === undefined || !lift.riding) return false; serve(f); if (f !== lift.f || lift.moving) ride2.want.add(f); sound.tone(990, .12, .1); return true; }
 /** Floors the car is going to stop at for the people in it. */
 const litFloors = () => { const e = ride2.L[0], o = new Set(ride2.want); if (e) for (const q of ride2.L) if (q.s) { if (q.s.lit && q.a <= clk) for (const f of q.s.lit) o.add(f); break; } return o; };
-/** The small panel beside the doors: where the car is and when it comes. */
-function drawLanding() { for (const i of [0, 1]) landing(i, rides2[i]); }
-function landing(i, R2) {
-  if (!R2) { if (disp.lands?.[i]) disp.lands[i].m.visible = false; return; } const { D, m } = (disp.lands ??= [])[i] ??= (() => { const D = new Display(360, 520, 1.1), g = new THREE.Group(), q = D.mesh(.46, .665); q.position.z = .012; g.add(q); scene.add(g); return { D, m: g }; })(), b = R2.b, st = R2 === ride2 ? lift : (s => ({ y: s.y * FH, v: s.v, moving: s.f === null, f: s.f ?? Math.round(s.y), open: s.open }))(carAt(b)), f = lift.at === towerOf(b) ? Math.round((P.y - .05) / FH) : null; m.visible = f !== null && !lift.riding && landings(b).includes(f); if (!m.visible) return; const [x0, z0] = toW(b.F, 3.78 + b.dx, 1.02); m.position.set(x0, f * FH + 1.42, z0); m.rotation.y = b.a + Math.PI;
-  const e = R2.L.find((q, i) => q.f === f && (q.a > clk || i === 0 && st.f === f && st.open > .2)), called = e && (e.me || e.seen || e.a - clk < 60), here = e && st.f === f && !st.moving && st.open > .2, sec = e ? Math.max(0, Math.ceil(e.a - clk)) : 0, dir = st.moving ? st.v > 0 ? '▲' : '▼' : '', now = flo(clamp(Math.round(st.y / FH), b.lo, b.hi), b), way = here ? Math.sign((R2.L.find(q => q.a > clk && q.f !== f) || e).f - f) : 0, txt = here ? way > 0 ? 'Going up' : way < 0 ? 'Going down' : 'Step in' : called ? sec > 99 ? 'Coming' : `Here in ${sec} s` : 'Stand here to call';
-  D.draw([now, dir, txt].join(), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.fillStyle = PAPER; font(x, 500, 34); x.fillText('Lift is at', w / 2, 60); x.fillStyle = '#ffb35a'; font(x, 700, 150); x.fillText(now, w / 2, 205); font(x, 700, 60); x.fillText(dir, w / 2, 285); x.beginPath(); x.arc(w / 2, 375, 40, 0, 7); x.fillStyle = called || here ? '#ffb35a' : '#39424c'; x.fill(); x.fillStyle = PAPER; fit(x, txt, 600, 44, w - 30); x.fillText(txt, w / 2, 480); x.textAlign = 'left'; });
-}
 // ---------- people at the lift: where they wait, where they stand in the car
 const QUEUE = [[2.25, .1], [3.35, .1], [1.75, -.3], [3.85, -.35], [2.45, -.62], [3.2, -.68], [1.2, .15], [4.45, .1], [1.55, -.95], [4.1, -1], [2.2, -1.3], [3.4, -1.35], [.7, -.35], [4.95, -.45], [.15, .2], [5.5, .2], [2.8, -1.7], [1, -1.4], [4.7, -1.5], [-.4, -.3]], CARSPOT = [[3.5, 3.5], [2.1, 3.5], [2.8, 3.52], [3.5, 2.88], [3.5, 2.28], [2.85, 2.93], [2.2, 2.92], [2.87, 2.33], [3.5, 1.72], [2.88, 1.76], [2.22, 2.34], [2.24, 1.78]];
 /** In front of two lifts side by side people keep to their own doors: metres outwards from the middle of them, and away from the wall. */

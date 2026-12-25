@@ -218,7 +218,13 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
 const GVS = GLSL_COMMON + GLSL_RISE + `in vec3 anrm; in vec4 acol; out vec3 vW,vN,vP,vL; out vec4 vC;
-void main(){vP=position;vL=anrm;vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,risen(vW,0.).y*uUp,0),1.);}`;
+void main(){vP=position;vL=anrm;vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;
+#ifdef RIGID
+  float up2=uCar;
+#else
+  float up2=risen(vW,0.).y;
+#endif
+  gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,up2*uUp,0),1.);}`;
 const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN,vP,vL; in vec4 vC; out vec4 o;
 void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN),ln=normalize(vL); if(dot(v,n)>0.){n=-n;ln=-ln;}
 #ifdef FAR
