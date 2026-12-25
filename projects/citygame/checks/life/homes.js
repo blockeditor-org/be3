@@ -15,7 +15,7 @@ for (const k of floors) {
     const b = B[k >> 6], f = (k & 63) - 16, dry = placeOf.get(k).slots, chunk = buildChunk(b, f), marks = chunk.mesh.geometry.userData.marks.filter((_, i) => i % 3 === 2), names = chunk.sign?.geometry.userData.names || [];
     if (chunk.spots.length !== dry.length) blocked++;
     units(b, f).forEach((u, i) => { if (tenants(b, f, i).length) homes++; });
-    named += names.filter(n => n?.startsWith("name by the door")).length; coats += new Set(chunk.mesh.geometry.userData.marks.filter((_, i, a) => i % 3 === 1 && a[i + 1] === "coats and shoes")).size; things += marks.filter(n => /things|drawings|photographs/.test(n || "")).length;
+    named += names.filter(n => n?.startsWith("name by the door")).length; coats += new Set(chunk.mesh.geometry.userData.marks.filter((_, i, a) => i % 3 === 1 && a[i + 1] === "coats and shoes")).size + dry.filter(s => s.k === "coat").length; things += marks.filter(n => /things|drawings|photographs/.test(n || "")).length;
 }
 ok("a floor is furnished as it was planned", !blocked, `${blocked} of ${floors.length} differ`);
 ok("there is a name by every door", named >= homes, `${named} names, ${homes} homes`);

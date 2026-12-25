@@ -1,7 +1,7 @@
 // What people look like: everybody the same person every time, and nobody a copy of those around them.
 census(); for (const p of PS) buildNet(p); seatSlots(); populate(); dressAll();
 const first = Float32Array.from(lookData), looks = new Map(PEOPLE.map(c => [c, outfit(c, false)])); for (const c of PEOPLE) c.traits = null; lookData.fill(0); dressAll();
-ok("a person looks the same every time", first.every((v, i) => v === lookData[i])); ok("there is a look for everybody", LOOKS >= PEOPLE.length * 2 + 2, LOOKS); ok("every number is one", first.every(Number.isFinite));
+ok("a person looks the same every time", first.every((v, i) => v === lookData[i])); ok("there is a look for everybody", LOOKS >= PEOPLE.length * 4 + 4, LOOKS); ok("every number is one", first.every(Number.isFinite));
 /** In how many ways two people differ that can be seen across a street. */
 const far = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) > 60, unlike = (a, b) => { const A = looks.get(a), Z = looks.get(b); return ["top", "bottom", "shoe"].filter(k => far(A[k], Z[k])).length + far(A.t.hair, Z.t.hair) + far(A.t.skin, Z.t.skin) + (A.a !== Z.a) + (A.b !== Z.b) + (Math.abs(A.t.h - Z.t.h) > .05) + (Math.abs(A.t.heavy - Z.t.heavy) > .3); };
 const by = new Map(); for (const c of PEOPLE) for (const q of c.segs) if (!q.a) { const k = q.s.pl.id; by.has(k) ? by.get(k).add(c) : by.set(k, new Set([c])); }

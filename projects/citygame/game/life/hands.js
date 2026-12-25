@@ -99,7 +99,7 @@ function restAt(c, s, hold) { if (hold === 'plate' || hold === 'dirty') { const 
 const nearCrate = s => s.crate9 ??= (() => { let b = null, bd = 1.2; for (const g of s.pl.slots.goods || []) if (g.k === 'crate') { const d = Math.hypot(g.x - s.x, g.z - s.z) + Math.abs(g.y - s.y - .84) * .2; if (d < bd) { bd = d; b = g; } } if (!b) return 0; const cs = Math.cos(s.yaw), sn = Math.sin(s.yaw), x = b.x - s.x, z = b.z - s.z; return [x * cs - z * sn, x * sn + z * cs, b.y - s.y]; })();
 /** What is carried on the way, and laid down for a while in between. */
 function carrying(c, q, hold, amp, taken) {
-  if (q.a) { if (hold) take9(c, hold, 1); return false; } const S = c.segs, n = S.length, A = S[(c.i + n - 1) % n], Z = S[(c.i + 1) % n], a = A.a && A.hold, b = Z.a && Z.hold; if (!a && !b || amp < -1.05) return false; if (a && b && a !== b && a !== 'plate') { const one = laidDown(c, q, a, 0, amp, taken); return laidDown(c, q, 0, b, amp, taken || one) || one; } return laidDown(c, q, a, b, amp, taken);
+  if (q.a) { if (hold) take9(c, hold, 1); return false; } const S = c.segs, n = S.length, A = S[(c.i + n - 1) % n], Z = S[(c.i + 1) % n], a = A.a && A.hold, b = Z.a && Z.hold; if (!a && !b || amp < -1.05) return false; if (a && b && a !== b && a !== 'plate') { const one = laidDown(c, q, a, 0, amp, taken); return laidDown(c, q, 0, b, amp, taken || one && b !== 'bag') || one; } return laidDown(c, q, a, b, amp, taken);
 }
 function laidDown(c, q, a, b, amp, taken) {
   const u0 = c.T - q.t0, u1 = q.t1 - c.T, D = .95, ka = a ? 1 - between01(u0, .1, D) : 0, kb = b ? 1 - between01(u1, .1, D) : 0; let k = Math.max(ka, kb), what = kb > ka || !a ? b : a;

@@ -8,13 +8,13 @@ const VISIT = {
 };
 /** During what, in which places, and which errands with how likely each is. Several joined by + are done one after another. */
 const HABITS = [
-  [/breakfast|supper|at home|resting/, null, { 'wc+wash': .3, wash: .15, 'laundry+hang': .1, laundry: .07, hang: .08, shower: .1, dress: .1, shelf: .06, water: .1 }], [/at work/, /office|lab|works|clinic|studio/, { brew: .55, copy: .45, board: .4, 'wc+wash': .5, shelf: .25, vend: .3, wash: .2 }],
-  [/at work/, /lobby/, { mail: 1, bin: .3 }], [/at school/, null, { 'wc+wash': .25, wash: .1, shelf: .12 }], [/training/, null, { lift: .8, vend: .3, shower: .3, 'wc+wash': .2 }], [/reading|gallery|pictures|arcade/, null, { shelf: .8, vend: .4, 'wc+wash': .1 }], [/baths/, null, { shower: .6, 'wc+wash': .2 }], [/air|chatting|lunch|drink/, null, { bin: .35, water: .45, post: .6, vend: .5, 'wc+wash': .15 }],
+  [/breakfast|supper|at home|resting/, null, { 'wc+wash': .3, wash: .15, 'laundry+hang': .1, laundry: .07, hang: .08, shower: .1, dress: .2, shelf: .06, water: .1 }], [/at work/, /office|lab|works|clinic|studio/, { brew: .55, copy: .55, plates: .15, board: .4, 'wc+wash': .5, shelf: .25, vend: .3, wash: .2 }],
+  [/at work/, /lobby/, { mail: 1, bin: .3 }], [/at school/, null, { plates: .12, 'wc+wash': .25, wash: .1, shelf: .12 }], [/training/, null, { lift: .8, vend: .3, shower: .3, 'wc+wash': .2 }], [/reading|gallery|pictures|arcade/, null, { shelf: .8, vend: .4, 'wc+wash': .1 }], [/baths/, null, { shower: .6, 'wc+wash': .2 }], [/air|chatting|lunch|drink|shopping/, null, { crates: .4, browse: .6, bin: .35, water: .45, post: .6, vend: .5, 'wc+wash': .15 }],
 ];
 const VISITS = { n: 0, by: {}, runs: new Map() };
 /** The places of one kind that are nearest to a seat and that this person may use: of the same flat or firm, or everybody's. */
 function usesNear(c, s, k) {
-  const L = s.pl.uses; if (!L) return []; const out = s.pl.out, bed = c.bed, own = s.pl === bed.pl; return L.filter(o => o.k === k && (out ? o.n >= 0 && s.n >= 0 && Math.abs(o.y - s.y) < .3 && Math.hypot(o.x - s.x, o.z - s.z) < 26 : (o.u === s.u || o.u < 0) && (!own || o.rm === undefined || o.rm < 0 || o.rm === bed.rm))).sort((a, b) => near2(a, s) - near2(b, s)).slice(0, 4);
+  const L = s.pl.uses; if (!L) return []; const out = s.pl.out, bed = c.bed, own = s.pl === bed.pl; return L.filter(o => o.k === k && (out ? o.n >= 0 && s.n >= 0 && Math.abs(o.y - s.y) < (s.k === 'swim' ? 2 : .3) && Math.hypot(o.x - s.x, o.z - s.z) < 26 : (o.u === s.u || o.u < 0) && (!own || o.rm === undefined || o.rm < 0 || o.rm === bed.rm))).sort((a, b) => near2(a, s) - near2(b, s)).slice(0, 4);
 }
 /** Books somebody at one free place after another. Gives the new stretch of the day, or null if it does not fit before `until`. */
 function errand(c, from, kinds, t, until, back) {

@@ -26,17 +26,17 @@ const MACHINES = {
 };
 const BACKS_AT = n => MILLS[n.chain].rooms.findIndex(q => q.n === n), HUMS = { loom: [170, .16, .14, 1.2], drum: [90, .5, .16, .4], stone: [1500, .3, .06, .25], roll: [120, .5, .1, .4], spindle: [420, .3, .05, .3], wash: [140, .5, .12, .36], paddle: [220, .4, .08, .6] };
 /** The place somebody works a machine from. */
-const operator = (m, pl) => { if (m.op !== undefined) return m.op; let b = null, bd = 2.1; for (const s of pl?.slots || []) if (s.k === 'staff' || s.k === 'laundry') { const d = Math.hypot(s.x - m.x, s.z - m.z) + Math.abs(s.y - m.y + .9) * .3; if (d < bd && Math.abs(s.y - m.y) < 2) { bd = d; b = s; } } return m.op = b; };
-const machineOf = s => s.mach9 ??= (s.pl.slots.movers || []).filter(m => !['stock', 'wheel'].includes(m.k)).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0] || { t: 0 };
+const operator = (m, pl) => { if (m.op !== undefined) return m.op; let b = null, bd = 2.1; for (const s of pl?.slots || []) if (STORED[m.k] ? s.k === STORED[m.k] : s.k === 'staff' || s.k === 'laundry') { const d = Math.hypot(s.x - m.x, s.z - m.z) + Math.abs(s.y - m.y + .9) * .3; if (d < bd && Math.abs(s.y - m.y) < 2) { bd = d; b = s; } } return m.op = b; };
+const machineOf = s => s.mach9 ??= (s.pl.slots.movers || []).filter(m => !['stock', 'wheel'].includes(m.k) && !STORED[m.k]).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0] || { t: 0 };
 function runs(m, pl) {
-  if (m.k === 'stock') return 0; if (m.k === 'fire') return 1; if (m.lent > game.time) return 1; if (pl?.b && isOff(pl)) return 0; if (m.k === 'wheel') return 1; const s = operator(m, pl); if (!s) return 0;
+  if (m.k === 'stock') return 0; if (m.k === 'fire') return 1; if (STORED[m.k]) return operator(m, pl) && userOf(m) ? 1 : 0; if (m.lent > game.time) return 1; if (pl?.b && isOff(pl)) return 0; if (m.k === 'wheel') return 1; const s = operator(m, pl); if (!s) return 0;
   if (m.k === 'wash') { const L = VISITS.runs.get(s), n = mod(clk); return L && L.some(([t, d], i) => (i & 1) === (m.c & 1) && mod(n - t) < d) ? 1 : 0; } return (s.occ ?? -9) >= crowdNow.tick - 1 ? 1 : 0;
 }
 let hum9 = 0; function machines(dt) {
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let loud = null, ld = 9; hum9 -= dt; const one = (m, room, pl) => {
     const d = Math.hypot(m.x - cx, m.z - cz); if (d > 24 || Math.abs(m.y - cy) > 5) return; const k = m.speed = lerp(m.speed ?? 0, runs(m, pl), 1 - Math.exp(-dt * 2.5)); m.t = (m.t ?? 0) + dt * k; MACHINES[m.k](flat(m.x, m.y, m.z, m.yaw).slice(), m.t, k, m, room); if (k > .5 && HUMS[m.k] && d < ld) { ld = d; loud = m; }
   };
-  for (const c of nearRooms()) { const L = c.spots.movers, pl = c.pl || c.house?.pl; if (L && pl?.slots.movers) for (let i = 0; i < L.length; i++) one(pl.slots.movers[i], L[i].room, pl); } for (const s of SITES) if (s.back && Math.abs(s.F.x - cx) < 110) for (const m of s.pl.slots.movers || []) one(m, m.room, s.pl);
+  for (const c of nearRooms()) { const L = c.spots.movers, pl = c.pl || c.house?.pl; if (L && pl) for (let i = 0; i < L.length; i++) one(pl.slots.movers?.[i] || L[i], L[i].room, pl); } for (const s of SITES) if (Math.abs(s.F.x - cx) < 110) for (const m of s.pl?.slots.movers || []) one(m, m.room, s.pl);
   if (loud && hum9 <= 0) { const h = HUMS[loud.k]; hum9 = h[3]; sound.burst(h[0], h[1], h[2] * (1 - ld / 9)); }
 }
 // ---------- how the keepers of the mills work, each in time with the machine

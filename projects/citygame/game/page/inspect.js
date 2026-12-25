@@ -1,5 +1,5 @@
 // I: point at anything and see what it is; a click copies it as text for a bug report.
-const insp = { on: false, hit: null, t: 0, lines: null, scene: null, note: '' }, BUILD = 'r34';
+const insp = { on: false, hit: null, t: 0, lines: null, scene: null, note: '' }, BUILD = 'r35';
 /** Boxes round every 96 triangles of a mesh, made the first time a ray comes near it. */
 function blocksOf(g) {
   const u = g.userData; if (u.bl) return u.bl; const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3, K = 288, A = u.bl = new Float32Array(Math.ceil(n / K) * 6);

@@ -36,6 +36,8 @@ Parts and current: game/days/materials.js books what repairs use up, from the ro
 
 Errands: game/days/visits.js fits small uses of things (a tap, the stove, a copier, a post box) into long stays once the whole day is planned, within the same rooms and the same time, so that neither lifts, meetings nor accounts move. A thing gets its place with `usedAt(x, z, kind)`; a new kind goes into `USES`, `VISIT`, `HABITS` and, for its movement, `ERRAND` (game/life/machines.js). checks/life/purpose.js lists what every named thing is for and fails for one that nobody uses.
 
+Storage: game/days/stores.js puts stops on ways that are in the plan anyway (coat rack, school pegs, locker, cabin, sideboard, bedside drawer) and works out when somebody is without coat or in swimwear (`c.off`, read by `wearing`). game/life/stores.js draws what is on a peg or behind a door from that, so nothing is remembered from frame to frame.
+
 Mills and machines: game/days/mills.js runs the rooms behind the lanes of Warren where cloth, glass and paper are made again (`MILLS`, rooms in `BACKS`); their keepers carry a crate to the next room at the moment it changes accounts. It also books water and paper from the errands. Whatever turns or slides is noted while building with `moving(x, y, z, kind)` and drawn by `MACHINES`, only while somebody works it or current reaches it.
 
 The player's hands (game/player/carry.js): `lookAhead` says what a press would do and `myHands` does it. Everything taken or given goes through `slip`, which moves it between accounts outside the plan of the day. What stands in rooms and can be used is in game/player/fixtures.js: `FIXTURES`, by the name the object was built under.

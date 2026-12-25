@@ -10,7 +10,7 @@ const seat = (x, y, z, r = 0, k = 'chair') => slot(x, 0, z, r, 1, k, y);
 /** Something that turns or slides, at (x, y, z) of what is being built; life/machines.js knows its kind and moves it. */
 const moving = (x, y, z, k, c = 0) => { if (SPOTS) { const [X, Z] = toW(FR, wx(x, z), wz(x, z)); (SPOTS.movers ??= []).push({ x: X, y: T.y + y, z: Z, yaw: FR.a + T.r * HPI, k, c, room: R }); } };
 /** Where somebody stands to use a thing, facing it. These come after all other places of a room, so that those keep their numbers, and nobody is sent to them for longer than it takes: see days/visits.js. */
-const usedAt = (x, z, k, r = 2) => slot(x, 0, z, r, 0, k), USES = new Set(['wc', 'wash', 'cook', 'laundry', 'hang', 'shelf', 'dress', 'shower', 'copy', 'brew', 'board', 'mail', 'vend', 'lift', 'post', 'bin', 'water']);
+const usedAt = (x, z, k, r = 2) => slot(x, 0, z, r, 0, k), USES = new Set(['wc', 'wash', 'cook', 'laundry', 'hang', 'shelf', 'dress', 'shower', 'copy', 'brew', 'board', 'mail', 'vend', 'lift', 'post', 'bin', 'water', 'coat', 'peg', 'locker', 'change', 'plates', 'drawer', 'browse', 'crates']);
 const pick = a => a[RN() * a.length | 0], chance = p => RN() < p;
 const spot = (x, y, z, r, k = 'stand') => { RN(); slot(x, y, z, r, 0, k); }, spotIf = (p, x, y, z, r, k) => { if (chance(p)) RN(); slot(x, y, z, r, 0, k); };
 const WOOD = [0xa9764a, 0x8a5a38, 0xc79a68, 0x6d4630], CLOTH = [0xd9694c, 0x2f7f7c, 0xe0b04c, 0x4a6fa5, 0xc98a9b, 0x7d8f5a, 0xe8e0d0, 0x7a4b6b], LEAF = [0x4f8f3e, 0x3f7a45, 0x6fa348, 0x86a83f];
