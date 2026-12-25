@@ -946,7 +946,7 @@ impl BeuiSurface {
     }
 
     /// The glass of the document's last frame in the surface's pixels: a slab for each of its
-    /// layers that has any, bottom first, with how many of the nodes `placed` it lies over. Those
+    /// layers that has any, its panes too bottom first, with how many of the nodes `placed` it lies over. Those
     /// in the same layer lie on it.
     pub fn slabs(
         &mut self,
@@ -954,14 +954,20 @@ impl BeuiSurface {
     ) -> Vec<(usize, Vec<GlassPane>)> {
         let raster = self.canvas.raster;
         self.read(|document| {
-            let layer = |node| document.paint_order(node).first().copied().unwrap_or(0);
-            let placed: Vec<usize> = placed.into_iter().map(layer).collect();
+            let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
+            let placed = placed.into_iter();
+            let placed: Vec<usize> = placed
+                .map(|node| layer(&document.paint_order(node)))
+                .collect();
+            let mut panes: Vec<(Vec<usize>, GlassPane)> = document
+                .glass_panes(WindowId::MAIN)
+                .into_iter()
+                .map(|(node, pane)| (document.paint_order(node), pane.scaled(raster)))
+                .collect();
+            panes.sort_by(|(left, _), (right, _)| left.cmp(right));
             let mut slabs = BTreeMap::<usize, Vec<GlassPane>>::new();
-            for (node, pane) in document.glass_panes(WindowId::MAIN) {
-                slabs
-                    .entry(layer(node))
-                    .or_default()
-                    .push(pane.scaled(raster));
+            for (order, pane) in panes {
+                slabs.entry(layer(&order)).or_default().push(pane);
             }
             let slabs = slabs.into_iter().map(|(at, panes)| {
                 let below = placed.iter().filter(|placed| **placed < at).count();

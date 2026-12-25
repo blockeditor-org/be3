@@ -48,6 +48,11 @@ fn closing_a_panes_last_tab_keeps_its_bar_tall_and_darkens_it() {
             && widest_above(&vacant, top, Theme::DARK.background) > empty,
         "the rest of a bar with no tabs is dark"
     );
+    let grip = harness.rect(harness.find("dock.grip.tabs")).max.x;
+    assert!(
+        widest_above(&vacant, top, Theme::DARK.background) >= WIDE_VIEWPORT.x - grip - 1.0,
+        "nothing but a seam lies between it and the grip"
+    );
 }
 
 /// How wide the widest `fill` painted above `top` is.

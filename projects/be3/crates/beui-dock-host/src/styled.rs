@@ -938,9 +938,14 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
     // strip ends in a menu of every tab.
     let clipped = create_signal(false);
     let all_tabs = format!("{test_prefix}.all-tabs");
+    // With no tabs the scroll takes no room, and the rest of the strip is all of it.
+    let bare = create_memo(move || menu.with(Vec::is_empty));
     view! {
         <List direction spacing=GAP>
-            <ListItem shrink=1.0 length={move || menu.with(Vec::is_empty).then_some(0.0)}>
+            <ListItem
+                shrink={move || if bare.get() { 0.0 } else { 1.0 }}
+                length={move || bare.get().then_some(0.0)}
+            >
                 <Scroll
                     direction
                     on_change={move |position: ScrollPosition| {
@@ -953,9 +958,9 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                     <ListItem shrink=1.0>{tabs}</ListItem>
                 </Scroll>
             </ListItem>
-            <ListItem grow=1.0>
+            <ListItem grow=1.0 gap={move || bare.get().then_some(0.0)}>
                 <Pane
-                    material={move || match menu.with(Vec::is_empty) {
+                    material={move || match bare.get() {
                         true => Material::Faint,
                         false => Material::Clear,
                     }}
