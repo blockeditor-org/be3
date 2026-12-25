@@ -300,18 +300,16 @@ impl Root {
         ) {
             *self.dock.borrow_mut() = None;
         }
-        let notice = session
-            .as_ref()
-            .map_or_else(
-                || {
-                    let core = self.core.borrow();
-                    clock_ahead_notice(&core).or_else(|| {
-                        // The stack has yet to say which session it shows.
-                        waits_for(&core).is_none().then_some(SessionShown::Loading)
-                    })
-                },
-                |session| session.state.notice(draws),
-            );
+        let notice = session.as_ref().map_or_else(
+            || {
+                let core = self.core.borrow();
+                clock_ahead_notice(&core).or_else(|| {
+                    // The stack has yet to say which session it shows.
+                    waits_for(&core).is_none().then_some(SessionShown::Loading)
+                })
+            },
+            |session| session.state.notice(draws),
+        );
         drop(session);
         self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which

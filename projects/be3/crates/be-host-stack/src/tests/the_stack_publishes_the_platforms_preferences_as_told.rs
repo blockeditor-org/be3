@@ -17,7 +17,9 @@ fn the_stack_publishes_the_platforms_preferences_as_told() {
     let published = be_host_base::watches::published();
     let bytes = published
         .iter()
-        .find(|(open, _)| *open == <be_sdk_api::PreferenceSourcesWatch as be_sdk_api::Watched>::OPEN)
+        .find(|(open, _)| {
+            *open == <be_sdk_api::PreferenceSourcesWatch as be_sdk_api::Watched>::OPEN
+        })
         .map(|(_, bytes)| bytes)
         .expect("the preferences are published");
     let sources: be_sdk_api::HostPreferenceSources =

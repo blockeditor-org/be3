@@ -73,15 +73,16 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
     let sources = editor.watch::<PreferenceSourcesWatch>();
     let kept_offline = kept_offline(editor);
-    let summary =
-        move |link: Link| match link {
-            Link::Display if own.get() => Some(display.with(|display| {
-                let theme = display.theme.unwrap_or_else(|| sources.get().system.resolve().theme);
-                format!("{} · {}%", theme.name(), display.scale_percent())
-            })),
-            Link::Offline => Some(kept_offline.get()),
-            _ => None,
-        };
+    let summary = move |link: Link| match link {
+        Link::Display if own.get() => Some(display.with(|display| {
+            let theme = display
+                .theme
+                .unwrap_or_else(|| sources.get().system.resolve().theme);
+            format!("{} · {}%", theme.name(), display.scale_percent())
+        })),
+        Link::Offline => Some(kept_offline.get()),
+        _ => None,
+    };
     // Nothing of it shows before the account's settings are known, which say what of it can be
     // changed: it would be drawn twice.
     let known = create_memo(move || ours.get().is_some());
