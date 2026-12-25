@@ -404,6 +404,12 @@ impl Root {
         }
     }
 
+    /// Whether the root answers `ask_close`: it waited for it once. One that never does, or has
+    /// yet to, leaves a close to its host.
+    pub fn hears_close(&self) -> bool {
+        self.core.hears_close
+    }
+
     /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.

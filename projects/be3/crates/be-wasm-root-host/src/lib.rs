@@ -270,6 +270,8 @@ struct Core<G> {
     close_asked: be_wasm_root_api::host::CloseAsked,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
     close_watchers: Vec<Reply<be_wasm_root_api::host::CloseAsked>>,
+    /// Whether the root ever waited to hear the host asked to close.
+    hears_close: bool,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
@@ -586,6 +588,7 @@ impl<G: Inline> Core<G> {
             window_closes: Vec::new(),
             close_asked: be_wasm_root_api::host::CloseAsked::default(),
             close_watchers: Vec::new(),
+            hears_close: false,
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
                 asking: None,
@@ -2002,10 +2005,13 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked.times {
-                true => self.close_watchers.push(reply),
-                false => reply.send(&mut self.connection, &self.close_asked),
-            },
+            host::embed::Call::CloseAsked { seen, reply } => {
+                self.hears_close = true;
+                match seen == self.close_asked.times {
+                    true => self.close_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.close_asked),
+                }
+            }
             host::embed::Call::Windows { seen, reply } => match seen == self.windows.generation {
                 true => self.window_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.windows),

@@ -2396,7 +2396,7 @@ impl beui::native::Program for RootShell {
 
     /// The root has its apps send what they hold back, asks the person about what is not saved
     /// yet, if anything, and closes the host (`host.close-asked`, `host-command.close`). With none
-    /// running, or once the session ends whatever is asked, the platform decides
+    /// running that hears it, or once the session ends whatever is asked, the platform decides
     /// (`Platform::close_requested`). The page, whose tab's close must answer at once, asks the
     /// root only while changes are not saved yet (`unsaved_here`).
     fn close_requested(&mut self) -> bool {
@@ -2404,7 +2404,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         let asks = asks && self.unsaved_here();
         match &mut self.root {
-            Some(root) if asks => {
+            Some(root) if asks && root.hears_close() => {
                 eprintln!("be-host: closing asks the root");
                 root.ask_close();
                 be_host_base::host::request_repaint();
