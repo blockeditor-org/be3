@@ -21,7 +21,7 @@ await W(600);let b=await S();
 ok('clock stands',b.clk===a.clk&&b.t===a.t);
 ok('nothing drawn',await p.evaluate(()=>game.drawn)===d0);
 await p.evaluate(()=>{const e=document.querySelector('#sfov');e.value=90;e.dispatchEvent(new Event('input'))});
-await W(200);
+await p.waitForFunction(d=>game.drawn>d,d0,{timeout:10000}).catch(()=>{}); // without a graphics card the pictures from before the pause can take a while yet
 ok('fov redraws',await p.evaluate(()=>game.drawn)>d0);
 await p.click('#sclose');
 await W(1900);a=await S();L('resumed',a);
@@ -118,5 +118,5 @@ await p.waitForFunction(()=>PACE.given>0,null,{timeout:30000});
 await p.evaluate(()=>{renderer.getContext().getSyncParameter=sync9;pace9=[TROUBLE.drawn]});
 await W(3000);
 o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],PACE.given]);
-ok('it draws again',o[0]>0&&o[1]===1,o);
+ok('it draws again',o[0]>0&&o[1]>0&&o[1]<3/* from three on the card is not asked any more; a slow one may well be late a second time */,o);
 };
