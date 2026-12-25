@@ -9,11 +9,15 @@ struct SavedBarPlace
   4 slot
 
 struct SavedDock
-  1 layout
+  1 retired layout
   2 keys
+  3 nodes
+  4 arranged
 
 struct SavedDockLayout
-  1 layout
+  1 retired layout
   2 recent
   3 history
   4 bars
+  5 nodes
+  6 arranged

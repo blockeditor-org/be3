@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
 use super::*;
-use crate::{DockDirection, DockFree, DockLength, DockSide, DockStack, DockWindowOpening};
+use crate::{
+    DockDirection, DockFree, DockLength, DockSide, DockStack, DockTabHold, DockWindowOpening,
+};
 
 mod a_circle_two_ends_make_together_is_overtaken_not_refused;
 mod an_edit_that_would_break_the_tree_is_refused_whole;
@@ -56,7 +58,18 @@ fn window(at: f32) -> DockNodePlace {
         opens: DockWindowOpening::At(rect),
         placed: None,
         hidden: false,
+        order: 0,
     })
+}
+
+/// A window the user made at `at`, with a stack of its own, which is `id`.
+fn floating(id: &DockNodeId, at: f32) -> [DockTreeNode; 2] {
+    let DockNodeId::Made(number) = *id else {
+        panic!("the user makes no node an owner named");
+    };
+    let frame = DockNodeId::Made(number + 1_000);
+    let inside = node(id.clone(), Some(&frame), DockNodePlace::Body, stack());
+    [node(frame, None, window(at), DockNodeKind::Window), inside]
 }
 
 /// A guest drawn with no framework: panels it opens and closes in its stack `main`, beside its
@@ -96,7 +109,7 @@ impl Guest {
                     tab.clone(),
                     Some(&own("main")),
                     last,
-                    DockNodeKind::Tab(false),
+                    DockNodeKind::Tab(DockTabHold::Locked),
                 ));
                 put.push(node(body, Some(&tab), DockNodePlace::Body, kind));
             }
@@ -188,8 +201,10 @@ impl Ends {
         let sides: Vec<DockTreeNode> = (self.holder.nodes())
             .filter(|held| own_parent(held) == Some(&split))
             .map(|held| {
-                let second =
-                    matches!(&held.place, DockNodePlace::Side(DockSide { second: true, .. }));
+                let second = matches!(
+                    &held.place,
+                    DockNodePlace::Side(DockSide { second: true, .. })
+                );
                 let share = if second { 1.0 - share } else { share };
                 DockTreeNode {
                     place: side(second, DockLength::Share(share)),

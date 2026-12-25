@@ -17,7 +17,6 @@ fn a_request_reaches_the_root_through_each_placer() {
             ROOT,
             DockUpdate::ChildRequest(DockChildRequest {
                 child: OUTER_CHILD,
-                owner: vec![INNER_CHILD],
                 request: DockRequest::Show(path(&[INNER_CHILD], 5)),
             })
         )]

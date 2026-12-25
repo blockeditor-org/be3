@@ -1,72 +1,42 @@
+use be_lib_stable_hash::HashSet;
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, DockTabPath, ViewState};
+use be_sdk_api::{DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockLock, DockMode, DockOutside,
-    DockOutsidePlace, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
-    DockSpecPane, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace, SplitSize, TabId,
-    joined_host, joined_key,
+    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockRequest, DockSnap, DockSpec,
+    DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening,
+    DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 
+use crate::tree::{TabKeys, group_node};
 use crate::{BarBody, Paths};
 
-pub type TabOf<'a> = &'a mut dyn FnMut(&DockTabPath) -> Option<TabId>;
-
-/// How what a dock names crosses to the host: its tabs as paths, and the group each hosting tab
-/// gave way to (`joined_key`).
-pub trait Names {
-    fn path(&self, tab: TabId) -> Option<DockTabPath>;
-    /// The group in `host`'s place: its key, and the child it was spliced from, if one was.
-    fn joined(&self, host: TabId) -> (String, Option<ChildId>);
-
-    fn group(&self, key: &str) -> String {
-        joined_host(key).map_or_else(|| key.to_owned(), |host| self.joined(host).0)
-    }
+/// An instance's name for its own tab.
+pub(crate) fn own(tab: TabId) -> DockTabPath {
+    DockTabPath::own(tab.value())
 }
 
-/// An instance's names for its own dock.
-pub struct Own;
-
-impl Names for Own {
-    fn path(&self, tab: TabId) -> Option<DockTabPath> {
-        Some(DockTabPath::own(tab.value()))
-    }
-
-    fn joined(&self, host: TabId) -> (String, Option<ChildId>) {
-        (joined_key(host), None)
-    }
+fn is_own(path: &DockTabPath) -> Option<TabId> {
+    path.is_own().then(|| TabId::new(path.tab))
 }
 
-fn direction_to_api(direction: beui::Direction) -> api::DockDirection {
+type PathOf<'a> = &'a dyn Fn(TabId) -> Option<DockTabPath>;
+type TabOf<'a> = &'a mut dyn FnMut(&DockTabPath) -> Option<TabId>;
+
+pub(crate) fn direction_to_api(direction: beui::Direction) -> api::DockDirection {
     match direction {
         beui::Direction::Horizontal => api::DockDirection::Horizontal,
         beui::Direction::Vertical => api::DockDirection::Vertical,
     }
 }
 
-fn direction_from_api(direction: api::DockDirection) -> beui::Direction {
+pub(crate) fn direction_from_api(direction: api::DockDirection) -> beui::Direction {
     match direction {
         api::DockDirection::Horizontal => beui::Direction::Horizontal,
         api::DockDirection::Vertical => beui::Direction::Vertical,
-    }
-}
-
-fn size_to_api(size: SplitSize) -> api::DockSplitSize {
-    match size {
-        SplitSize::Fraction(fraction) => api::DockSplitSize::Fraction(fraction),
-        SplitSize::First(points) => api::DockSplitSize::First(points),
-        SplitSize::Second(points) => api::DockSplitSize::Second(points),
-    }
-}
-
-fn size_from_api(size: api::DockSplitSize) -> SplitSize {
-    match size {
-        api::DockSplitSize::Fraction(fraction) => SplitSize::Fraction(fraction),
-        api::DockSplitSize::First(points) => SplitSize::First(points),
-        api::DockSplitSize::Second(points) => SplitSize::Second(points),
     }
 }
 
@@ -98,137 +68,30 @@ pub fn spec_panes(spec: &DockSpec) -> Vec<&DockSpecPane> {
     panes
 }
 
-pub type EmptyOf<'a> = &'a dyn Fn(&DockSpecPane) -> Option<DockTabPath>;
-
-fn spec_node(node: &DockSpecNode, names: &dyn Names, empty: EmptyOf<'_>) -> api::DockNode {
-    match node {
-        DockSpecNode::Split {
-            key,
-            direction,
-            size,
-            first,
-            second,
-        } => api::DockNode::Split {
-            split: api::DockSplit {
-                key: key.clone(),
-                direction: direction_to_api(*direction),
-                size: size_to_api(*size),
-            },
-            first: Box::new(spec_node(first, names, empty)),
-            second: Box::new(spec_node(second, names, empty)),
-        },
-        DockSpecNode::Pane(pane) => {
-            let mut kept = Vec::new();
-            let mut shown = None;
-            for (index, entry) in pane.entries.iter().enumerate() {
-                let entry = match entry {
-                    DockSpecEntry::Tab(tab) => names.path(*tab).map(api::DockEntry::Tab),
-                    DockSpecEntry::Group { key, pinned, root } => Some(api::DockEntry::Group {
-                        group: api::DockGroup {
-                            key: names.group(key),
-                            pinned: *pinned,
-                            host: joined_host(key).and_then(|host| names.path(host)),
-                            child: joined_host(key).and_then(|host| names.joined(host).1),
-                            title: String::new(),
-                        },
-                        root: Box::new(spec_node(root, names, empty)),
-                    }),
-                };
-                if let Some(entry) = entry {
-                    if index == pane.active {
-                        shown = Some(kept.len() as u32);
-                    }
-                    kept.push(entry);
-                }
-            }
-            api::DockNode::Pane {
-                pane: api::DockPane {
-                    key: pane.key.clone(),
-                    active: shown.or((!kept.is_empty()).then_some(0)),
-                    vertical: pane.vertical,
-                    icons_only: pane.icons_only,
-                    sidebar: pane.sidebar,
-                    keep: pane.keep,
-                    area: pane.area.clone(),
-                    empty: empty(pane),
-                    bare: pane.bare,
-                    hide_empty_bar: pane.hide_empty_bar,
-                },
-                entries: kept,
-            }
-        }
-    }
-}
-
-/// Names each group as the declaration does (`DockDeclaredGroup`), so a group's title reaches the
-/// host as it came from it.
-fn title_groups(node: &mut api::DockNode, title: &dyn Fn(&str) -> Option<String>) {
-    match node {
-        api::DockNode::Split { first, second, .. } => {
-            title_groups(first, title);
-            title_groups(second, title);
-        }
-        api::DockNode::Pane { entries, .. } => {
-            for entry in entries {
-                if let api::DockEntry::Group { group, root } = entry {
-                    if let Some(named) = title(&group.key) {
-                        group.title = named;
-                    }
-                    title_groups(root, title);
-                }
-            }
-        }
-    }
-}
-
-fn spec_nodes(spec: &DockSpec, names: &dyn Names, empty: EmptyOf<'_>) -> api::DockNodes {
-    api::DockNodes {
-        main: spec.main.as_ref().map(|main| spec_node(main, names, empty)),
-        windows: spec
-            .windows
-            .iter()
-            .map(|window| api::DockFloating {
-                window: api::DockWindow {
-                    key: window.key.clone(),
-                    opens: opening_to_api(window.opens),
-                    placed: window.placed.clone(),
-                    hidden: window.hidden,
-                },
-                root: window
-                    .root
-                    .as_ref()
-                    .map(|root| spec_node(root, names, empty)),
-            })
-            .collect(),
-    }
-}
-
+/// How an instance's own dock looks. `keys` names its tabs in its tree.
 pub fn declaration_to_api(
     declaration: &DockDeclaration,
-    names: &dyn Names,
-    empty: EmptyOf<'_>,
+    keys: &TabKeys,
     body: &dyn Fn(TabId) -> BarBody,
     kind: &dyn Fn(&str) -> String,
 ) -> api::DockDeclaration {
-    let spec = &declaration.spec;
-    let mut nodes = spec_nodes(spec, names, empty);
-    let title = |key: &str| declaration.group_title(key).map(str::to_owned);
-    if let Some(main) = &mut nodes.main {
-        title_groups(main, &title);
-    }
-    for window in &mut nodes.windows {
-        if let Some(root) = &mut window.root {
-            title_groups(root, &title);
-        }
-    }
+    let within = declaration.spec.pinned_tabs();
+    let groups = declaration.groups.iter().map(|group| api::DockGroupTitle {
+        via: Vec::new(),
+        node: group_node(&group.key, keys),
+        title: group.title.clone(),
+    });
     api::DockDeclaration {
-        tree: api::DockTree::flatten(&nodes, spec.focus.and_then(|tab| names.path(tab))),
-        root: spec.root.and_then(|tab| names.path(tab)),
+        focus: declaration.spec.focus.map(own),
+        root: declaration.spec.root.map(own),
+        groups: groups.collect(),
         tabs: declaration
             .described()
             .filter_map(|tab| {
                 Some(api::DockTab {
-                    tab: names.path(tab.tab)?,
+                    tab: own(tab.tab),
+                    node: keys.node(tab.tab)?,
+                    within: within.get(&tab.tab).map(|group| group_node(group, keys)),
                     key: tab.key.clone(),
                     title: tab.title.clone(),
                     glyph: tab
@@ -250,123 +113,50 @@ pub fn declaration_to_api(
         dialogs: declaration
             .dialogs
             .iter()
-            .filter_map(|dialog| {
-                Some(api::DockDialog {
-                    tab: names.path(dialog.tab)?,
-                    parent: names.path(dialog.parent)?,
-                    title: dialog.title.clone(),
-                    notice: dialog.notice.clone(),
-                    glyph: dialog
-                        .icon
-                        .map(|icon| icon.as_str().to_owned())
-                        .unwrap_or_default(),
-                    size: dialog.size,
-                    modal: dialog.modal,
-                    dismiss_on_outside_press: dialog.dismiss_on_outside_press,
-                    closable: dialog.closable,
-                })
+            .map(|dialog| api::DockDialog {
+                tab: own(dialog.tab),
+                parent: own(dialog.parent),
+                title: dialog.title.clone(),
+                notice: dialog.notice.clone(),
+                glyph: dialog
+                    .icon
+                    .map(|icon| icon.as_str().to_owned())
+                    .unwrap_or_default(),
+                size: dialog.size,
+                modal: dialog.modal,
+                dismiss_on_outside_press: dialog.dismiss_on_outside_press,
+                closable: dialog.closable,
             })
             .collect(),
         bars: declaration
             .bars
             .iter()
-            .filter_map(|bar| {
+            .map(|bar| {
                 let BarBody { size, open } = body(bar.tab);
-                Some(api::DockBar {
-                    tab: names.path(bar.tab)?,
+                api::DockBar {
+                    tab: own(bar.tab),
                     key: bar.key.clone(),
                     kind: kind(&bar.kind),
-                    owner: match bar.owner {
-                        Some(owner) => Some(names.path(owner)?),
-                        None => None,
-                    },
+                    owner: bar.owner.map(own),
                     placement: placement_to_api(bar.placement),
                     size,
                     open,
-                    pane: bar.pane.and_then(|tab| names.path(tab)),
+                    pane: bar.pane.map(own),
                     display: bar.display.clone(),
-                })
-            })
-            .collect(),
-    }
-}
-
-fn api_node(node: &api::DockNode, tab: TabOf<'_>) -> DockSpecNode {
-    match node {
-        api::DockNode::Split {
-            split,
-            first,
-            second,
-        } => DockSpecNode::Split {
-            key: split.key.clone(),
-            direction: direction_from_api(split.direction),
-            size: size_from_api(split.size),
-            first: Box::new(api_node(first, tab)),
-            second: Box::new(api_node(second, tab)),
-        },
-        api::DockNode::Pane { pane, entries } => {
-            let mut kept = Vec::new();
-            let mut active = 0;
-            for (index, entry) in entries.iter().enumerate() {
-                let entry = match entry {
-                    api::DockEntry::Tab(path) => tab(path).map(DockSpecEntry::Tab),
-                    api::DockEntry::Group { group, root } => Some(DockSpecEntry::Group {
-                        key: group
-                            .host
-                            .as_ref()
-                            .and_then(&mut *tab)
-                            .map_or_else(|| group.key.clone(), joined_key),
-                        pinned: group.pinned,
-                        root: Box::new(api_node(root, tab)),
-                    }),
-                };
-                if let Some(entry) = entry {
-                    if pane.active == Some(index as u32) {
-                        active = kept.len();
-                    }
-                    kept.push(entry);
                 }
-            }
-            DockSpecNode::Pane(DockSpecPane {
-                key: pane.key.clone(),
-                entries: kept,
-                active,
-                vertical: pane.vertical,
-                icons_only: pane.icons_only,
-                sidebar: pane.sidebar,
-                keep: pane.keep,
-                area: pane.area.clone(),
-                bare: pane.bare,
-                hide_empty_bar: pane.hide_empty_bar,
-            })
-        }
-    }
-}
-
-fn nodes_spec(nodes: &api::DockNodes, tab: TabOf<'_>) -> DockSpec {
-    DockSpec {
-        main: nodes.main.as_ref().map(|main| api_node(main, tab)),
-        windows: nodes
-            .windows
-            .iter()
-            .map(|window| DockSpecWindow {
-                key: window.window.key.clone(),
-                opens: opening_from_api(window.window.opens),
-                placed: window.window.placed.clone(),
-                hidden: window.window.hidden,
-                root: window.root.as_ref().map(|root| api_node(root, tab)),
             })
             .collect(),
-        ..DockSpec::default()
     }
 }
 
+/// What the docks `declaration` describes look like, laid out as `spec` is: the tabs it has no
+/// place for are left out.
 pub(crate) fn declaration_from_api(
     declaration: &api::DockDeclaration,
+    spec: DockSpec,
+    groups: Vec<(String, String)>,
     paths: &mut Paths,
-) -> Option<DockDeclaration> {
-    let nodes = declaration.nest().ok()?;
-    let spec = nodes_spec(&nodes, &mut |path| Some(paths.tab(path)));
+) -> DockDeclaration {
     let bars = declaration.bars.iter().map(|bar| DockSpecBar {
         bar: paths.tab(&bar.tab),
         owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
@@ -385,11 +175,7 @@ pub(crate) fn declaration_from_api(
         ..spec
     };
     let spec = DockSpec {
-        focus: declaration
-            .tree
-            .focus
-            .as_ref()
-            .map(|focus| paths.tab(focus)),
+        focus: declaration.focus.as_ref().map(|focus| paths.tab(focus)),
         root: declaration.root.as_ref().map(|root| paths.tab(root)),
         ..spec
     };
@@ -440,21 +226,6 @@ pub(crate) fn declaration_from_api(
             display: bar.display.clone(),
         })
         .collect();
-    let groups = nodes
-        .groups()
-        .into_iter()
-        .filter(|group| !group.title.is_empty())
-        .map(|group| DockDeclaredGroup {
-            key: group.key.clone(),
-            title: group.title.clone(),
-        })
-        .collect();
-    for group in nodes.groups() {
-        if let Some(host) = &group.host {
-            let host = paths.tab(host);
-            paths.joined.insert(host, (group.key.clone(), group.child));
-        }
-    }
     let hosts = joined_roots(&spec)
         .into_iter()
         .filter_map(|(host, root)| {
@@ -466,14 +237,19 @@ pub(crate) fn declaration_from_api(
             })
         })
         .collect();
-    Some(DockDeclaration {
+    let there: HashSet<TabId> = spec.tabs().into_iter().collect();
+    tabs.retain(|tab| there.contains(&tab.tab));
+    let groups = groups.into_iter();
+    let groups = groups.map(|(key, title)| DockDeclaredGroup { key, title });
+    DockDeclaration {
         spec,
         tabs,
         dialogs,
         bars,
-        groups,
+        groups: groups.collect(),
         hosts,
-    })
+        arranged: None,
+    }
 }
 
 /// The groups of `spec` that took a tab's place (`joined_key`), innermost first.
@@ -492,18 +268,21 @@ fn joined_roots(spec: &DockSpec) -> Vec<(TabId, &DockSpecNode)> {
     roots
 }
 
-pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
-    let nodes = spec_nodes(spec, names, &|_| None);
-    api::DockLayout {
-        tree: api::DockTree::flatten(&nodes, spec.focus.and_then(|tab| names.path(tab))),
+/// What of `spec` no tree says.
+fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
+    let bands = spec.auto_hidden.iter().map(|band| api::DockBand {
+        display: band.display.clone(),
+        edge: edge_to_api(band.edge),
+    });
+    api::DockArranged {
         bars: spec
             .bars
             .iter()
             .filter_map(|bar| {
                 Some(api::DockPlacedBar {
-                    bar: names.path(bar.bar)?,
+                    bar: path(bar.bar)?,
                     owner: match bar.owner {
-                        Some(owner) => Some(names.path(owner)?),
+                        Some(owner) => Some(path(owner)?),
                         None => None,
                     },
                     placement: placement_to_api(bar.placement),
@@ -512,95 +291,37 @@ pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
                         .pane
                         .as_ref()
                         .and_then(DockBarPane::resolved)
-                        .and_then(|tab| names.path(tab)),
+                        .and_then(|tab| path(tab)),
                     home: bar.home.clone(),
                     display: bar.display.clone(),
                 })
             })
-            .collect(),
-        outside: spec
-            .outside
-            .iter()
-            .filter_map(|outside| {
-                Some(api::DockOutside {
-                    tab: names.path(outside.tab)?,
-                    place: match &outside.place {
-                        DockOutsidePlace::Pane { key, index } => {
-                            api::DockOutsidePlace::Pane(api::DockOutsidePane {
-                                key: key.clone(),
-                                index: *index as u32,
-                            })
-                        }
-                        DockOutsidePlace::Window { rect } => api::DockOutsidePlace::Window(*rect),
-                    },
-                })
-            })
-            .collect(),
-        unlocked: spec
-            .unlocked
-            .iter()
-            .map(|place| api_place(place, names))
             .collect(),
         compact: spec
             .compact
             .iter()
             .filter_map(|compact| {
                 Some(api::DockCompact {
-                    stage: names.path(compact.stage)?,
-                    shown: compact.shown.and_then(|tab| names.path(tab)),
+                    stage: path(compact.stage)?,
+                    shown: compact.shown.and_then(|tab| path(tab)),
                     portrait: compact.portrait,
                     landscape: compact.landscape,
                     folded: compact.folded,
                 })
             })
             .collect(),
-        auto_hidden: spec
-            .auto_hidden
-            .iter()
-            .map(|band| api::DockBand {
-                display: band.display.clone(),
-                edge: edge_to_api(band.edge),
-            })
-            .collect(),
+        auto_hidden: Some(bands.collect()),
     }
 }
 
-fn api_place(lock: &DockLock, names: &dyn Names) -> api::DockPlace {
-    match lock {
-        DockLock::Area(area) => api::DockPlace::Area(area.clone()),
-        DockLock::Group(group) => api::DockPlace::Group(names.group(group)),
-    }
-}
-
-/// `joined` pairs the key of each group that took a tab's place with what it is keyed here.
-fn lock_from_api(place: &api::DockPlace, joined: &[(String, String)]) -> DockLock {
-    match place {
-        api::DockPlace::Area(area) => DockLock::Area(area.clone()),
-        api::DockPlace::Group(group) => DockLock::Group(
-            joined
-                .iter()
-                .find(|(key, _)| key == group)
-                .map_or_else(|| group.clone(), |(_, here)| here.clone()),
-        ),
-    }
-}
-
-pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
-    let Ok(nodes) = layout.tree.nest() else {
-        return DockSpec::default();
-    };
-    let spec = nodes_spec(&nodes, tab);
-    let joined: Vec<(String, String)> = nodes
-        .groups()
-        .into_iter()
-        .filter_map(|group| {
-            let host = tab(group.host.as_ref()?)?;
-            Some((group.key.clone(), joined_key(host)))
-        })
-        .collect();
+/// Has `spec` arranged as `arranged` says.
+fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec) -> DockSpec {
+    let bands = arranged.auto_hidden.iter().flatten().map(|band| DockBand {
+        display: band.display.clone(),
+        edge: edge_from_api(band.edge),
+    });
     DockSpec {
-        focus: layout.tree.focus.as_ref().and_then(&mut *tab),
-        bars: layout
+        bars: arranged
             .bars
             .iter()
             .filter_map(|bar| {
@@ -619,30 +340,7 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
                 })
             })
             .collect(),
-        outside: layout
-            .outside
-            .iter()
-            .filter_map(|outside| {
-                Some(DockOutside {
-                    tab: tab(&outside.tab)?,
-                    place: match &outside.place {
-                        api::DockOutsidePlace::Pane(pane) => DockOutsidePlace::Pane {
-                            key: pane.key.clone(),
-                            index: pane.index as usize,
-                        },
-                        api::DockOutsidePlace::Window(rect) => {
-                            DockOutsidePlace::Window { rect: *rect }
-                        }
-                    },
-                })
-            })
-            .collect(),
-        unlocked: layout
-            .unlocked
-            .iter()
-            .map(|place| lock_from_api(place, &joined))
-            .collect(),
-        compact: layout
+        compact: arranged
             .compact
             .iter()
             .filter_map(|compact| {
@@ -655,20 +353,63 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
                 })
             })
             .collect(),
-        auto_hidden: layout
-            .auto_hidden
-            .iter()
-            .map(|band| DockBand {
-                display: band.display.clone(),
-                edge: edge_from_api(band.edge),
-            })
-            .collect(),
+        auto_hidden: bands.collect(),
         ..spec
     }
 }
 
-pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
-    let state = DockState::from_spec(&layout_to_spec(&hosted.layout, tab));
+/// How the dock laid out as `state` is arranged, at the instance whose own it is.
+pub fn own_arranged(state: &DockState) -> api::DockArranged {
+    arranged_to_api(&state.spec(), &|tab| Some(own(tab)))
+}
+
+/// `state`, an instance's own dock, arranged as `arranged` says of the tabs `tab` has.
+pub fn own_arrange(
+    state: &DockState,
+    arranged: &api::DockArranged,
+    tab: &mut dyn FnMut(&DockTabPath) -> Option<TabId>,
+) -> DockState {
+    DockState::from_spec(&arrange_from_api(arranged, tab, state.spec()))
+}
+
+/// The dock `state`, a root's, once a dock joined in it, or the outermost, is arranged as
+/// `arranged` says.
+pub(crate) fn arrange_root(
+    state: &DockState,
+    arranged: &api::DockArranged,
+    paths: &mut Paths,
+) -> DockState {
+    let mut tab = |path: &DockTabPath| Some(paths.tab(path));
+    let asked = arrange_from_api(arranged, &mut tab, DockSpec::default());
+    let mut spec = state.spec();
+    for bar in asked.bars {
+        if let Some(held) = spec.bars.iter_mut().find(|held| held.bar == bar.bar) {
+            *held = DockSpecBar {
+                owner: held.owner,
+                home: held.home.clone(),
+                slot: held.slot,
+                ..bar
+            };
+        }
+    }
+    for compact in asked.compact {
+        spec.compact.retain(|held| held.stage != compact.stage);
+        spec.compact.push(compact);
+    }
+    if arranged.auto_hidden.is_some() {
+        spec.auto_hidden = asked.auto_hidden;
+    }
+    state.clone().arranged(&spec)
+}
+
+/// What the root says it holds of an instance's own dock, whose tree is laid out as `state`.
+pub fn hosted_from_api(hosted: &api::DockHosted, state: &DockState) -> DockHosted {
+    let tab: TabOf<'_> = &mut is_own;
+    let spec = DockSpec {
+        focus: hosted.focused.as_ref().and_then(&mut *tab),
+        ..state.spec()
+    };
+    let state = DockState::from_spec(&arrange_from_api(&hosted.arranged, tab, spec));
     let mut list =
         |paths: &[DockTabPath]| -> Vec<TabId> { paths.iter().filter_map(&mut *tab).collect() };
     let tabs = list(&hosted.tabs);
@@ -715,15 +456,15 @@ pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
     }
 }
 
-pub(crate) fn hosted_to_api(hosted: &DockHosted, names: &dyn Names) -> api::DockHosted {
-    let list = |tabs: &[TabId]| tabs.iter().filter_map(|tab| names.path(*tab)).collect();
+pub(crate) fn hosted_to_api(hosted: &DockHosted, path: PathOf<'_>) -> api::DockHosted {
+    let list = |tabs: &[TabId]| tabs.iter().filter_map(|tab| path(*tab)).collect();
     api::DockHosted {
-        layout: spec_to_layout(&hosted.state.spec(), names),
+        arranged: arranged_to_api(&hosted.state.spec(), path),
         tabs: list(&hosted.tabs),
-        focused: hosted.focused.and_then(|tab| names.path(tab)),
-        shown: hosted.shown.and_then(|tab| names.path(tab)),
+        focused: hosted.focused.and_then(|tab| path(tab)),
+        shown: hosted.shown.and_then(|tab| path(tab)),
         visible: list(&hosted.visible),
-        fullscreen: hosted.fullscreen.and_then(|tab| names.path(tab)),
+        fullscreen: hosted.fullscreen.and_then(|tab| path(tab)),
         mode: match hosted.mode {
             DockMode::Tiled => api::DockMode::Tiled,
             DockMode::Compact => api::DockMode::Compact,
@@ -734,13 +475,11 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, names: &dyn Names) -> api::Dock
             .iter()
             .filter_map(|(tab, rect)| {
                 Some(api::DockCover {
-                    tab: names.path(*tab)?,
+                    tab: path(*tab)?,
                     rect: *rect,
                 })
             })
             .collect(),
-        // The host counts restores (`EditorHost::take_child_dock_requests`).
-        restored: 0,
         areas: hosted
             .areas
             .iter()
@@ -756,44 +495,43 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, names: &dyn Names) -> api::Dock
             .iter()
             .filter_map(|(tab, place)| {
                 Some(api::DockPlacedWindow {
-                    tab: names.path(*tab)?,
+                    tab: path(*tab)?,
                     place: place_to_api(*place),
                 })
             })
             .collect(),
         called: hosted.called.and_then(|(tab, count)| {
             Some(api::DockCalled {
-                tab: names.path(tab)?,
+                tab: path(tab)?,
                 count,
             })
         }),
     }
 }
 
-pub fn request_to_api(request: &DockRequest, names: &dyn Names) -> Option<api::DockRequest> {
+/// What an instance asks of its own dock. A layout is no request but an edit of its tree.
+pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
     Some(match request {
-        DockRequest::Show(tab) => api::DockRequest::Show(names.path(*tab)?),
-        DockRequest::Restore(state) => {
-            api::DockRequest::Restore(spec_to_layout(&state.spec(), names))
-        }
+        DockRequest::Show(tab) => api::DockRequest::Show(own(*tab)),
+        DockRequest::Restore(_) => return None,
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
-        DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(names.path(*tab)?)),
+        DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(own(*tab))),
         DockRequest::PlaceBar(bar, placement) => api::DockRequest::PlaceBar(api::DockBarPlace {
-            bar: names.path(*bar)?,
+            bar: own(*bar),
             placement: placement.map(placement_to_api),
         }),
         DockRequest::HideBar(bar, hidden) => api::DockRequest::HideBar(api::DockBarHide {
-            bar: names.path(*bar)?,
+            bar: own(*bar),
             hidden: *hidden,
         }),
         DockRequest::PlaceWindow(tab, place) => {
             api::DockRequest::PlaceWindow(api::DockPlacedWindow {
-                tab: names.path(*tab)?,
+                tab: own(*tab),
                 place: place_to_api(*place),
             })
         }
         DockRequest::MoveBar(bar, moved) => api::DockRequest::MoveBar(api::DockBarMove {
-            bar: names.path(*bar)?,
+            bar: own(*bar),
             at: moved.at,
             stage: match moved.stage {
                 DockDragStage::Move => api::DockDragStage::Move,
@@ -810,11 +548,7 @@ pub(crate) fn request_from_api(
 ) -> Option<DockRequest> {
     Some(match request {
         api::DockRequest::Show(tab) => DockRequest::Show(paths.tab(tab)),
-        api::DockRequest::Restore(layout) => {
-            DockRequest::Restore(DockState::from_spec(&layout_to_spec(layout, &mut |path| {
-                Some(paths.tab(path))
-            })))
-        }
+        api::DockRequest::Arrange(_) => return None,
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),
         api::DockRequest::PlaceBar(place) => DockRequest::PlaceBar(
@@ -950,7 +684,7 @@ fn placement_from_api(placement: &api::DockBarPlacement) -> DockBarPlacement {
     }
 }
 
-fn opening_to_api(opens: DockWindowOpening) -> api::DockWindowOpening {
+pub(crate) fn opening_to_api(opens: DockWindowOpening) -> api::DockWindowOpening {
     match opens {
         DockWindowOpening::At(rect) => api::DockWindowOpening::At(rect),
         DockWindowOpening::Sized(size) => api::DockWindowOpening::Sized(size),
@@ -958,7 +692,7 @@ fn opening_to_api(opens: DockWindowOpening) -> api::DockWindowOpening {
     }
 }
 
-fn opening_from_api(opens: api::DockWindowOpening) -> DockWindowOpening {
+pub(crate) fn opening_from_api(opens: api::DockWindowOpening) -> DockWindowOpening {
     match opens {
         api::DockWindowOpening::At(rect) => DockWindowOpening::At(rect),
         api::DockWindowOpening::Sized(size) => DockWindowOpening::Sized(size),

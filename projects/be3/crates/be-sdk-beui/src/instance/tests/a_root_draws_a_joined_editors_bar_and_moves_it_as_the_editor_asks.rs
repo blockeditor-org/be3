@@ -2,54 +2,13 @@ use super::*;
 use be_sdk_api::{
     ChildContent, ChildId, DockAlign, DockBar, DockBarEdge, DockBarMove, DockBarPlace,
     DockBarPlacement, DockChildRequest, DockDeclaration, DockDeclaredChild, DockDragStage,
-    DockEdge, DockItem, DockItemKind, DockMessage, DockPane, DockRequest, DockTab, DockTabPath,
-    DockTree, DockUpdate, Pos2, Rect, Vec2,
+    DockEdge, DockLeft, DockMessage, DockRequest, DockStack, DockTabPath, DockUpdate, Pos2, Rect,
+    Vec2,
 };
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 
 fn barred() -> DockDeclaration {
     DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Pane(DockPane {
-                        key: "stage".to_owned(),
-                        active: None,
-                        vertical: false,
-                        icons_only: false,
-                        sidebar: 180.0,
-                        keep: false,
-                        area: None,
-                        empty: None,
-                        bare: true,
-                        hide_empty_bar: false,
-                    }),
-                },
-                DockItem {
-                    depth: 1,
-                    kind: DockItemKind::Tab(DockTabPath::own(5)),
-                },
-            ],
-            focus: None,
-        },
-        root: None,
-        tabs: vec![DockTab {
-            tab: DockTabPath::own(5),
-            key: "5".to_owned(),
-            title: "Stage".to_owned(),
-            glyph: String::new(),
-            closable: false,
-            back_closes: true,
-            unread: 0,
-            group: None,
-            notice: None,
-            picture: None,
-            may_fullscreen: false,
-            may_hide: false,
-            view: Default::default(),
-        }],
-        dialogs: Vec::new(),
         bars: vec![DockBar {
             tab: DockTabPath::own(9),
             key: "tools".to_owned(),
@@ -64,6 +23,7 @@ fn barred() -> DockDeclaration {
             pane: None,
             display: None,
         }],
+        ..dock_of(vec![dock_tab(5, "Stage")])
     }
 }
 
@@ -82,7 +42,6 @@ fn ask(session: &mut EditorSession, child: ChildId, request: DockRequest) {
         .host()
         .receive_dock_updates(vec![DockUpdate::ChildRequest(DockChildRequest {
             child,
-            owner: Vec::new(),
             request,
         })]);
     show_docked(session, &[(View::MAIN, 6)], false);
@@ -114,13 +73,14 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
     );
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
-    session
-        .host()
-        .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-            child,
-            declaration: Some(barred()),
-            epoch: 1,
-        })]);
+    let declared = || {
+        let stack = DockStack {
+            bare: true,
+            ..dock_stack()
+        };
+        child_dock(child, barred(), pane_tree(stack, &[5]))
+    };
+    session.host().receive_dock_updates(declared());
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     show_docked(&mut session, &[(View::MAIN, 6)], false);
 
@@ -157,9 +117,9 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
         })
         .next_back()
         .expect("the root hosts its child again");
-    assert_eq!(hosted.layout.bars[0].bar, DockTabPath::own(9));
+    assert_eq!(hosted.arranged.bars[0].bar, DockTabPath::own(9));
     assert_eq!(
-        hosted.layout.bars[0].placement,
+        hosted.arranged.bars[0].placement,
         DockBarPlacement::Beside(DockBarEdge {
             edge: DockEdge::Left,
             align: DockAlign::Center,
@@ -226,14 +186,15 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
     );
 
     carried(&mut session);
-    for (declaration, epoch) in [(None, 2), (Some(barred()), 3)] {
-        session
-            .host()
-            .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-                child,
-                declaration,
-                epoch,
-            })]);
+    let stopped = vec![
+        DockUpdate::Child(DockDeclaredChild {
+            child,
+            declaration: None,
+        }),
+        DockUpdate::Left(DockLeft { child, tree: 1 }),
+    ];
+    for updates in [stopped, declared()] {
+        session.host().receive_dock_updates(updates);
         show_docked(&mut session, &[(View::MAIN, 6)], false);
         show_docked(&mut session, &[(View::MAIN, 6)], false);
     }

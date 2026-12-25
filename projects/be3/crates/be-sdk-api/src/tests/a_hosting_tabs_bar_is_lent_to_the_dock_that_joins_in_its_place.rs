@@ -21,8 +21,14 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
     let mut spliced = declaration();
     spliced.bars.push(toolbar.clone());
     assert_eq!(
-        spliced.splice(3, child, &prefix, &child_declaration()),
-        Ok(true)
+        spliced.splice(
+            3,
+            child,
+            &prefix,
+            &child_declaration(),
+            Some(DockTabPath::own(4))
+        ),
+        true
     );
     assert_eq!(spliced.validate(), Ok(()));
     let side = DockTabPath::own(4).through(child);
@@ -34,41 +40,23 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         "the bar stays, on the pane of the first tab that joined in its tab's place"
     );
 
-    let hosted = DockHosted {
-        layout: DockLayout {
-            tree: spliced.tree.clone(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: DockTabPath::own(8),
-                owner: Some(side),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Left,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: Vec::new(),
-        },
-        tabs: spliced.tabs.iter().map(|tab| tab.tab.clone()).collect(),
-        focused: None,
-        shown: None,
-        visible: Vec::new(),
-        fullscreen: None,
-        mode: crate::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    };
+    let hosted = hosted(
+        &spliced,
+        vec![DockPlacedBar {
+            bar: DockTabPath::own(8),
+            owner: Some(side),
+            placement: DockBarPlacement::Beside(DockBarEdge {
+                edge: DockEdge::Left,
+                align: DockAlign::Center,
+            }),
+            hidden: false,
+            pane: None,
+            home: None,
+            display: None,
+        }],
+    );
     assert_eq!(
-        hosted.own(&[(child, 3)]).unwrap().layout.bars,
+        hosted.own(&[(child, 3)]).arranged.bars,
         [DockPlacedBar {
             bar: DockTabPath::own(8),
             owner: Some(DockTabPath::own(3)),
@@ -83,13 +71,5 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         }],
         "its owner hears it back on its own tab"
     );
-    assert!(
-        hosted
-            .child(child, &prefix)
-            .unwrap()
-            .unwrap()
-            .layout
-            .bars
-            .is_empty()
-    );
+    assert!(hosted.child(child).unwrap().arranged.bars.is_empty());
 }

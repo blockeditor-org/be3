@@ -15,9 +15,9 @@ use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
-    AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockDeclaration,
-    DockHold, DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId, HostTransform,
-    Occluder, TopBar, Vec2 as ViewVec2,
+    AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
+    DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
+    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Occluder, TopBar, Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
@@ -92,12 +92,25 @@ impl HostsChildren for Held {
         self.docks.borrow().declared(child)
     }
 
-    fn take_requests(
+    fn trees(&self, child: ChildId) -> Vec<ChildTree> {
+        self.docks.borrow().trees(child)
+    }
+
+    fn take_edited(&self, child: ChildId) -> bool {
+        self.docks.borrow_mut().take_edited(child)
+    }
+
+    fn change(
         &self,
-        child: ChildId,
-        take: &mut dyn FnMut(&[ChildId], &DockRequest) -> bool,
-    ) {
-        ChildDocks::take_requests(&self.docks, child, take);
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal> {
+        self.docks.borrow_mut().change(tree, put, gone).map(|_| ())
+    }
+
+    fn take_requests(&self, child: ChildId) -> Vec<DockRequest> {
+        ChildDocks::take_requests(&self.docks, child)
     }
 
     fn host(&self, child: ChildId, hold: DockHold) {
@@ -239,11 +252,7 @@ impl RootDock {
         {
             let mut docks = self.held.docks.borrow_mut();
             for update in updates {
-                match update {
-                    DockUpdate::Child(child) => docks.hear_child(child),
-                    DockUpdate::ChildRequest(request) => docks.hear_request(request),
-                    DockUpdate::Hosted(_) | DockUpdate::Close(_) => {}
-                }
+                docks.hear(update);
             }
         }
         let heard = self.heard;
