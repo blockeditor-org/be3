@@ -4025,7 +4025,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
-                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
+                                                    band.stretch(origin, placed.min - origin, bounds, banding, press.time.saturating_duration_since(started));
                                                     overshoot.set(band.offset);
                                                     dock.drag_window(surface, Rect::from_min_size(origin, start.size()));
                                                 }).press(press.on_pressed_change(move |active: bool| {
@@ -4035,7 +4035,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
-                                                    band.value().borrow_mut().release(beui_view::reactive::now().saturating_duration_since(started));
+                                                    band.value().borrow_mut().release(beui_view::reactive::input_time().saturating_duration_since(started));
                                                     bounce.start();
                                                 }));
             view! {

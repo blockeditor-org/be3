@@ -25,6 +25,24 @@ struct Finger {
     pos: Pos2,
 }
 
+/// When each of a frame's `events` happened: by the next `Event::Time` after it, else `now`, and
+/// never later than the frame.
+pub(crate) fn event_times(events: &[Event], now: Instant) -> Vec<Instant> {
+    let mut next = now;
+    let mut times: Vec<Instant> = events
+        .iter()
+        .rev()
+        .map(|event| {
+            if let Event::Time(at) = event {
+                next = (*at).min(now);
+            }
+            next
+        })
+        .collect();
+    times.reverse();
+    times
+}
+
 #[derive(Clone, Debug)]
 pub struct InputState {
     pub events: Vec<Event>,
@@ -211,12 +229,9 @@ impl InputState {
                 Event::Touch { pos, .. } => Some(*pos),
                 _ => None,
             }));
-        for (source, event) in events.iter().enumerate() {
+        for (source, (event, now)) in events.iter().zip(event_times(&events, now)).enumerate() {
             self.source = source;
-            self.time = match events.get(source + 1) {
-                Some(Event::Time(at)) => Some(*at),
-                _ => Some(now),
-            };
+            self.time = Some(now);
             self.force = None;
             self.pen = None;
             if let Some(modifiers) = event.modifiers() {
@@ -311,11 +326,10 @@ impl InputState {
             }
         }
         self.events = events;
-        while self
-            .scroll_samples
-            .front()
-            .is_some_and(|(when, _)| now.duration_since(*when) > WHEEL_VELOCITY_WINDOW)
-        {
+        let last = self.scroll_samples.back().map(|(when, _)| *when);
+        while self.scroll_samples.front().is_some_and(|(when, _)| {
+            last.is_some_and(|last| last.duration_since(*when) > WHEEL_VELOCITY_WINDOW)
+        }) {
             self.scroll_samples.pop_front();
         }
     }

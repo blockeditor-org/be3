@@ -121,6 +121,8 @@ pub fn SoftwareKeyboard(
                 rect.height() / layout.height().max(1.0),
             ));
             for event in input.pointer_events() {
+                let now = event.time.min(now);
+                engine.tick(now);
                 match event.phase {
                     PointerPhase::Down(PointerButton::Primary) => {
                         if let Some(at) = Engine::hit(engine.layout(), rect, event.pos) {

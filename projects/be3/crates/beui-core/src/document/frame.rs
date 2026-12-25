@@ -2,6 +2,7 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
+use crate::input::event_times;
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
@@ -110,7 +111,9 @@ impl Document {
             }
         });
 
-        crate::current::run_in(self, |document| document.run_timers());
+        let first = ctx.input(|input| event_times(&input.events, self.now).first().copied());
+        let at = first.unwrap_or(self.now);
+        crate::current::run_in(self, |document| document.run_timers(at));
         self.hand_over_actions(ctx);
         self.deliver_file_dialogs(ctx);
 
@@ -164,7 +167,7 @@ impl Document {
         // leaving it to a frame that asks for no time and so, with the clock stopped,
         // to whatever else draws one.
         for _ in 0..LATE_TIMER_ROUNDS {
-            if !crate::current::run_in(self, |document| document.fire_due_timers()) {
+            if !crate::current::run_in(self, |document| document.fire_left_timers()) {
                 break;
             }
             passes += self.update_layout(ctx, rect);

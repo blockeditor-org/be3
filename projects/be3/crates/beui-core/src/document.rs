@@ -541,7 +541,9 @@ impl Document {
         self.actions.hand_changed_to(self.accessibility_id, ctx);
     }
 
-    fn run_timers(&self) {
+    /// Fires the timers due by `at`, when the first of the frame's input happened: what that input
+    /// stops was not due yet, however late the frame is. `interact` fires the rest.
+    fn run_timers(&self, at: Instant) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);
         let fullscreen = self
@@ -565,13 +567,22 @@ impl Document {
         }
         self.publish_pointer_lock(reattached);
         self.timers.open_frame();
-        self.fire_due_timers();
+        self.fire_due_timers(at);
     }
 
-    /// Fires the timers due by the frame's time that have not fired in this frame, and says
-    /// whether any did.
-    fn fire_due_timers(&self) -> bool {
-        self.timers.fire_due(self.now)
+    /// Fires the timers due by `at` that the frame's input did not start and that have not fired in
+    /// this frame.
+    pub(crate) fn fire_due_timers(&self, at: Instant) {
+        self.timers.fire_due(at, self.now);
+    }
+
+    pub(crate) fn next_timer(&self) -> Option<Instant> {
+        self.timers.next_due()
+    }
+
+    /// Fires every timer due that has not fired in this frame, and says whether any did.
+    fn fire_left_timers(&self) -> bool {
+        self.timers.fire_left(self.now)
     }
 
     pub(crate) fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
