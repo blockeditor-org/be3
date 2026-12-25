@@ -1729,8 +1729,10 @@ impl EditorHost {
             due: (now + STILL).min(since + LONGEST),
             release,
         });
-        // Written as nothing is drawn, a frame is asked for, which says when the next is due.
-        if self.settle_view_state().is_some() && self.shown_view().is_none() {
+        // A frame says when what is held is due (`Panes::run`), so one is asked for unless this is
+        // written in one.
+        let framing = self.module().is_some_and(|module| module.framing());
+        if self.settle_view_state().is_some() && !framing {
             self.waker.wake();
         }
     }
