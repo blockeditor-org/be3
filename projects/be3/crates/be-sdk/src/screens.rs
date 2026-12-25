@@ -178,10 +178,7 @@ impl Screens {
             }
         }
         let regions: Vec<ShownView> = begun.iter().map(|(_, region)| region.clone()).collect();
-        let mut frames = self
-            .module
-            .with_handler(|handler| handler.frame(&regions))
-            .unwrap_or_default();
+        let mut frames = self.module.frame(|handler| handler.frame(&regions));
         frames.resize_with(regions.len(), Frame::default);
         let mut framed = Vec::new();
         let mut opened = Vec::new();
@@ -367,10 +364,7 @@ impl Screens {
             return Vec::new();
         }
         let regions: Vec<ShownView> = begun.iter().map(|(_, _, region)| region.clone()).collect();
-        let mut frames = self
-            .module
-            .with_handler(|handler| handler.frame_opened(&regions))
-            .unwrap_or_default();
+        let mut frames = self.module.frame(|handler| handler.frame_opened(&regions));
         frames.resize_with(regions.len(), Frame::default);
         let mut framed = Vec::new();
         for ((placement, kept, region), mut frame) in begun.into_iter().zip(frames) {

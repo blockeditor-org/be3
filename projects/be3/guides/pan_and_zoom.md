@@ -30,7 +30,7 @@ It names its `Canvas` the same way, `editor.name_canvas(&node_ref)`, and
 `editor.canvas()` is the camera in that canvas's own points (be-sdk's
 `EditorCore::canvas`: the host's view less the canvas's corner), which is what
 the `Canvas` takes. After every layout of the app's document the framework finds
-the canvas again through the node ref (`follow_canvases` in
+the canvas again through the node ref (`follow_laid_out` in
 `projects/be3/crates/be-sdk-beui/src/editor.rs`, the document's `on_laid_out`) and, if it
 moved, hands the new view at once, so the document lays it out again before it
 paints or takes a press: a sidebar appearing beside the canvas, as on taking the

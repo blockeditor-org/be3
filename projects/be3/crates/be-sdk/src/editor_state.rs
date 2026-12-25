@@ -232,7 +232,6 @@ struct Inner {
     pending_reveal: Cell<Option<u64>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
-    shown_rect: Cell<Option<(Rect, Option<Rect>)>>,
     shown: RefCell<ShownEditor>,
     on_shown: Callbacks<(), dyn Fn(&ShownEditor)>,
     on_pumped: Callbacks<(), dyn Fn()>,
@@ -267,7 +266,6 @@ impl EditorCore {
             pending_reveal: Cell::new(None),
             pushed,
             seen_ratio: Cell::new(None),
-            shown_rect: Cell::new(None),
             on_shown: Callbacks::default(),
             on_pumped: Callbacks::default(),
             children: children::Children::default(),
@@ -536,21 +534,25 @@ impl EditorCore {
         self.0.host.occlude(self.to_host(rect));
     }
 
+    /// Tells the host where the shown view's content is.
     pub fn report_content(&self, rect: Rect) {
-        self.0.content_rect.set(rect);
-        if self.0.shown.borrow().placed != rect {
-            self.0.host.request_frame_in(std::time::Duration::ZERO);
-        }
         self.0.host.report_content(self.to_host(rect));
+    }
+
+    /// Reports where the editor's content was laid out, in the frame's points. Whether it moved.
+    ///
+    /// A move does not go through `begin_frame`'s `on_shown`: `shown.placed` is set here, in the
+    /// layout that moved it, by the caller (`Editor::follow_content`, which sets the signal
+    /// itself), and `begin_frame` then finds nothing changed. So is a canvas's
+    /// (`place_canvas`).
+    pub fn place_content(&self, rect: Rect) -> bool {
+        self.0.content_rect.set(rect);
+        std::mem::replace(&mut self.0.shown.borrow_mut().placed, rect) != rect
     }
 
     /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
     /// the camera in its own points from then on. Whether it moved, which changes `canvas()`.
-    ///
-    /// A canvas-only move does not go through `begin_frame`'s `on_shown`: `shown.canvas` is
-    /// set here, in the layout that moved it, by the caller (`Editor::follow_canvas`, which
-    /// sets the signals itself), and `begin_frame` then finds nothing changed.
-    pub fn report_canvas(&self, rect: Rect) -> bool {
+    pub fn place_canvas(&self, rect: Rect) -> bool {
         if self.0.canvas_rect.replace(Some(rect)) == Some(rect) {
             return false;
         }
@@ -576,7 +578,7 @@ impl EditorCore {
             .map(|rect| CanvasView::new(rect.min, scale))
     }
 
-    /// The camera in the points of the canvas the editor reported (`report_canvas`), what a
+    /// The camera in the points of the canvas the editor reported (`place_canvas`), what a
     /// `Canvas` there is handed. Until the canvas is first laid out it is taken to be at the
     /// frame's corner.
     pub fn canvas(&self) -> Option<CanvasView> {
@@ -663,10 +665,7 @@ impl EditorCore {
             shown.editable = host.editable();
             shown.presenting = host.presenting();
         }
-        let rect = inner.content_rect.get();
-        let laid = (rect, inner.canvas_rect.get());
-        if pushed || inner.shown_rect.replace(Some(laid)) != Some(laid) {
-            shown.placed = rect;
+        if pushed {
             let scale = self.view_scale();
             let divisor = scale.max(f32::EPSILON);
             shown.canvas = self.canvas();
