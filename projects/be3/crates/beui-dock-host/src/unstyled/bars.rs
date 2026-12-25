@@ -1069,11 +1069,7 @@ fn float_align(edge: DockEdge, align: DockAlign) -> Align2 {
 }
 
 #[component]
-pub(super) fn DockBarred(
-    dock: State,
-    holder: BarHolder,
-    children: Child,
-) -> NodeId {
+pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> NodeId {
     let (body, pane) = match holder {
         BarHolder::Display(_) => (dock.dock_body, dock.dock_pane),
         BarHolder::Tab(_) => (NodeRef::new(), NodeRef::new()),
