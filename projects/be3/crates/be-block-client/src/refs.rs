@@ -1282,6 +1282,17 @@ fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
 }
 
 impl State {
+    fn replaced(&self, commit: CommitId) -> CommitId {
+        let mut commit = commit;
+        for _ in 0..=self.replaced.len() {
+            match self.replaced.get(&commit) {
+                Some((_, after)) => commit = *after,
+                None => break,
+            }
+        }
+        commit
+    }
+
     fn is_unsealed_here(&self, block: Uuid) -> bool {
         let kept = self.open_edits.get(&block);
         let origin = kept.map(|kept| kept.origin);
@@ -2335,6 +2346,28 @@ impl Refs {
 
     pub fn summary(&self, block: Uuid) -> Option<BlockSummary> {
         self.state.lock().unwrap().summaries.get(&block).cloned()
+    }
+
+    /// Whether `block` was given a child since `head` that `references`, what it references now,
+    /// lacks: added and dropped again before a seal, say. Only a head after `head` says that the
+    /// child is deleted (`be_block_graph::Unplaced`), though it holds the same as `head`.
+    pub fn leaves_out_a_new_child(
+        &self,
+        block: Uuid,
+        head: Option<CommitId>,
+        references: &[Uuid],
+    ) -> bool {
+        let state = self.state.lock().unwrap();
+        let mut children = state
+            .placed
+            .get(&BlockParent::Block(block))
+            .into_iter()
+            .flatten();
+        children.any(|child| {
+            let unplaced = state.summaries.get(child).and_then(|child| child.unplaced);
+            unplaced.is_some_and(|unplaced| unplaced.over.map(|over| state.replaced(over)) == head)
+                && !references.contains(child)
+        })
     }
 
     pub fn summaries(&self) -> Vec<BlockSummary> {
@@ -3507,15 +3540,7 @@ impl Refs {
     /// The commit sealed again in `commit`'s place, as often as it was, or `commit` itself
     /// (`replace_publishes`).
     pub fn replaced(&self, commit: CommitId) -> CommitId {
-        let state = self.state.lock().unwrap();
-        let mut commit = commit;
-        for _ in 0..=state.replaced.len() {
-            match state.replaced.get(&commit) {
-                Some((_, after)) => commit = *after,
-                None => break,
-            }
-        }
-        commit
+        self.state.lock().unwrap().replaced(commit)
     }
 
     /// The commits sealed again into `commit`, and into those, for a host whose replica kept
