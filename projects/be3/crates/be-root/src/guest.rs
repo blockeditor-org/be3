@@ -2873,7 +2873,7 @@ impl frames::exports::Guest for Root {
                     .borrow_mut()
                     .show_pieces(DOCK_SURFACE, pieces.unwrap_or_default());
                 let mut own = Vec::new();
-                root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
+                root.each_surface(&mut |surface| own.push(surface.told()));
                 let told = root.embedding.borrow_mut().own_surfaces(own);
                 root.heard(&told);
                 // Where the keyboard was moved so far is told before the layers it moves with change.
