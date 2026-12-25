@@ -3,8 +3,8 @@
 //!
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
-//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8 version, a hash of the
-//! process's flags and the module's SHA-256. A missing, stale or corrupt entry costs nothing but
+//! (as `PERSIST_AFTER` says but while the host rests, and on `persist`), and found under the V8
+//! version, a hash of the process's flags and the module's SHA-256. A missing, stale or corrupt entry costs nothing but
 //! the compile it would have saved: `read` refuses one that is not whole or not the module's (V8
 //! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
 //! are written to a temporary file, synced and renamed, so a reader never sees half of one.
@@ -22,7 +22,10 @@ use std::{
 
 use crate::engine::{Compiled, Module};
 
-const PERSIST_EVERY: Duration = Duration::from_secs(20);
+/// How long after a module is compiled, or after a write that found more optimised, the next write
+/// comes. One that found nothing doubles the wait: to look, V8 serializes every module, which would
+/// be a good part of what an app left alone costs.
+const PERSIST_AFTER: Duration = Duration::from_secs(20);
 
 /// The longest an exiting host waits for the cache's thread to write.
 const PERSIST_AT_EXIT: Duration = Duration::from_secs(5);
@@ -47,6 +50,8 @@ struct Asked {
     done: u64,
     /// Whether it writes only when asked (`rest_cache`).
     resting: bool,
+    /// A module was compiled since it last looked, whose code is about to be optimised.
+    compiled: bool,
 }
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -66,7 +71,7 @@ pub fn cache_code_in(directory: PathBuf) {
     });
 }
 
-/// Starts the cache's thread, which writes every `PERSIST_EVERY` and when `persist` asks, from a
+/// Starts the cache's thread, which writes as `PERSIST_AFTER` says and when `persist` asks, from a
 /// thread that has compiled: on a CPU with memory protection keys V8 guards its code with a key it
 /// allocates as it starts, and a thread only has the rights of the thread that made it, so one
 /// made before V8 started (perhaps the one exiting) faults on the first read of its code.
@@ -77,15 +82,19 @@ fn start_writing(cache: &'static Cache) {
             .name("wasm code cache".to_owned())
             .spawn(move || {
                 let mut done = 0;
+                let mut wait = PERSIST_AFTER;
                 loop {
                     let mut asked = lock(&cache.asked);
                     while asked.writes == done {
+                        if std::mem::take(&mut asked.compiled) {
+                            wait = PERSIST_AFTER;
+                        }
                         if asked.resting {
                             asked = (cache.changed.wait(asked))
                                 .unwrap_or_else(|held| held.into_inner());
                             continue;
                         }
-                        let (held, waited) = (cache.changed.wait_timeout(asked, PERSIST_EVERY))
+                        let (held, waited) = (cache.changed.wait_timeout(asked, wait))
                             .unwrap_or_else(|held| held.into_inner());
                         asked = held;
                         if waited.timed_out() {
@@ -94,7 +103,10 @@ fn start_writing(cache: &'static Cache) {
                     }
                     let writes = asked.writes;
                     drop(asked);
-                    write_all(cache);
+                    wait = match write_all(cache) {
+                        true => PERSIST_AFTER,
+                        false => wait * 2,
+                    };
                     done = writes;
                     lock(&cache.asked).done = done;
                     cache.changed.notify_all();
@@ -139,7 +151,9 @@ pub fn rest_cache(resting: bool) {
     }
 }
 
-fn write_all(cache: &Cache) {
+/// Writes each module V8 optimised more of since it was last written, and says whether there was any.
+fn write_all(cache: &Cache) -> bool {
+    let mut wrote = false;
     // Serialized apart from the lock, which every compile through the cache takes.
     let modules: Vec<(Module, PathBuf, usize)> = lock(&cache.modules).clone();
     for (module, path, written) in modules {
@@ -150,6 +164,7 @@ fn write_all(cache: &Cache) {
         if bytes.len() <= written || write(&path, &bytes).is_err() {
             continue;
         }
+        wrote = true;
         if let Some(entry) = lock(&cache.modules)
             .iter_mut()
             .find(|(held, _, _)| Arc::ptr_eq(held, &module))
@@ -160,6 +175,7 @@ fn write_all(cache: &Cache) {
     // A module only the cache holds is written for the last time: a later compile of its bytes
     // reads the entry.
     lock(&cache.modules).retain(|(module, _, _)| Arc::strong_count(module) > 1);
+    wrote
 }
 
 /// V8's default tiering budget (`--wasm-tiering-budget`).
@@ -288,6 +304,8 @@ pub(crate) fn remember(module: &Arc<Compiled>, path: PathBuf, found: usize) {
     if let Some(cache) = CACHE.get() {
         start_writing(cache);
         lock(&cache.modules).push((Arc::clone(module), path, found));
+        lock(&cache.asked).compiled = true;
+        cache.changed.notify_all();
     }
 }
 
