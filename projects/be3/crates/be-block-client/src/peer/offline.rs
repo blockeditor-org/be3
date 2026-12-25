@@ -193,7 +193,9 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.summary(block)
     }
 
-    fn unplaced_in(&self, parent: BlockParent) -> Option<be_block_graph::Unplaced> {
+    /// The mark of a block given `parent`, whose content is not asked whether it lists the block
+    /// already: that ends the mark wherever it is read.
+    fn unplaced_over_head_of(&self, parent: BlockParent) -> Option<be_block_graph::Unplaced> {
         let parent = self.refs.summary(parent.block()?)?;
         Some(be_block_graph::Unplaced {
             over: self.head_of(&parent),
@@ -229,7 +231,7 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         let from = summary.parent;
-        let unplaced = self.unplaced_in(parent);
+        let unplaced = self.unplaced_over_head_of(parent);
         self.refs.push_move(Moving {
             block,
             parent,
@@ -766,7 +768,7 @@ impl<S: ObjectStore> Peer<S> {
                 BlockParent::Root | BlockParent::Detached => Some(creation.block),
             },
             held: true,
-            unplaced: self.unplaced_in(creation.parent),
+            unplaced: self.unplaced_over_head_of(creation.parent),
             opens_inside: false,
             sets_access: false,
             size: 0,
