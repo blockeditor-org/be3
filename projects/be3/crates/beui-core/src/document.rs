@@ -1578,6 +1578,21 @@ impl Document {
             .holds_focus(&self.arena, self.layout_pass, focused, id)
     }
 
+    /// The child of `list` that a node to be revealed whole is or is in.
+    pub(crate) fn revealed_in(&self, list: NodeId) -> Option<NodeId> {
+        let whole = self.reveals.values().filter(|(_, part)| part.is_none());
+        whole.into_iter().find_map(|(target, _)| {
+            let mut node = *target;
+            for _ in 0..ANCESTOR_LIMIT {
+                match self.arena.parent(node)? {
+                    above if above == list => return Some(node),
+                    above => node = above,
+                }
+            }
+            None
+        })
+    }
+
     pub(crate) fn culled_ancestor(&self, id: NodeId) -> Option<NodeId> {
         let mut current = Some(id);
         for _ in 0..ANCESTOR_LIMIT {

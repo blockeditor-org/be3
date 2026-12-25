@@ -575,13 +575,15 @@ mod web {
         {
             let (start, end) = axis.part(axis.span(&target), part);
             let (before, after) = scroller.insets.get().along(direction);
+            // As natively, what is as near the followed end as counts as it is shown there.
             let revealed =
-                revealed_offset(start - before, end + after, scroller.offset.get(), viewport);
+                revealed_offset(start - before, end + after, scroller.offset.get(), viewport)
+                    .filter(|revealed| !snapping || max - revealed > END_SLACK);
             if let Some(revealed) = revealed {
                 scroller.offset.set(revealed);
                 if snapping {
                     scroller.to_end.set(false);
-                    scroller.pinned.set(revealed >= max - END_SLACK);
+                    scroller.pinned.set(false);
                 }
                 steered = true;
             }
