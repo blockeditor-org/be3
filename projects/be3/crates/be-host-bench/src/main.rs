@@ -61,8 +61,8 @@ fn main() -> ExitCode {
         [] => run(LATENCY, documents_and_devices),
         [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
-        [board] if board == "board" => run(LATENCY, board::measure),
-        [board, latency] if board == "board" => run(latency, board::measure),
+        [board] if board == "board" => board::measure(LATENCY),
+        [board, latency] if board == "board" => board::measure(latency),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
@@ -92,10 +92,11 @@ fn setting(name: &str, default: usize) -> Result<usize, String> {
     }
 }
 
-type Measures = fn(&Settings, &mut server::Server) -> Result<(), String>;
-
 /// Runs `measures` against a server `latency` milliseconds away and back.
-fn run(latency: &str, measures: Measures) -> Result<(), String> {
+fn run(
+    latency: &str,
+    measures: impl FnOnce(&Settings, &mut server::Server) -> Result<(), String>,
+) -> Result<(), String> {
     // unsafe(env)
     unsafe { std::env::set_var("BE_LATENCY", latency) };
     let program = std::env::var("BE_HOST")
@@ -124,7 +125,10 @@ fn run(latency: &str, measures: Measures) -> Result<(), String> {
     measured
 }
 
-fn measure(settings: &Settings, measures: Measures) -> Result<(), String> {
+fn measure(
+    settings: &Settings,
+    measures: impl FnOnce(&Settings, &mut server::Server) -> Result<(), String>,
+) -> Result<(), String> {
     let build_info = Path::new(&settings.program).with_file_name(be_lib_build_id::FILE);
     let cores = cores::Cores::split()?;
     eprintln!("{}", cores.describe());

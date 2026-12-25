@@ -175,7 +175,18 @@ What keeps a gesture's cost independent of the document's size:
   (`Model::reread`), and `freehand::LiveStroke` recomputes only the stroke's end, painting the
   settled part as kept pieces joined on seams (`PathPaint::with_seams`), which the renderer
   fills as one path so the seams do not show.
-- Opening still builds an item for every shape (projects/be3/decisions/canvas_builds_every_item_on_open.md).
+- Only the shapes near the view have signals and nodes (`Entities::shown`): those in the view and
+  half its size around it. All of them do where there are no more than 2,000, and at full size and
+  closer; of more, zoomed out, the largest do, and none under 8 to 6 pixels on screen. The others
+  are drawn by their stand-ins (`root/stand_in.rs`), a run of them that follow one another in one
+  drawing, kept through a pan or zoom. A block under 24 pixels is its card alone, unless its app
+  shows it already and there are no more than 32 of them, and takes no press. What a person draws,
+  holds or edits is built in the same frame; of what a pan or a zoom brings, 30 at most are built or
+  let go of in a frame, the view's own first, their stand-ins drawn until then, so that zooming out
+  over the whole canvas holds up no frame. Without motion, as on e-paper, they are built in one
+  frame once the view rests. Hit tests, bindings, the selection box and the lasso read the rest from
+  the content, through the grid (`opening_and_selecting_build_nothing_for_what_is_out_of_view`,
+  `what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes`).
 
 ## Comparing two builds
 
@@ -295,7 +306,9 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
 - An app's wasm memory never shrinks, so it is that app's peak heap
   (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
-  while nothing leaks, the allocator is fragmenting, not leaking.
+  while nothing leaks, the allocator is fragmenting, not leaking. The code cache's thread hands
+  it back after each write (`give_back_freed_memory` in be-wasm-host's `cache.rs`), as compiling
+  frees buffers of tens of megabytes on V8's threads: about 370 MB after a cold start.
 - A leak shows as a line that keeps rising while the computer is idle, or that steps up at each
   screen lock or terminal switch and never comes back down.
 

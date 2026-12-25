@@ -72,3 +72,19 @@ pub(crate) fn redraw_runs_frame(
         |due: Instant| ran.is_some_and(|ran| due <= ran + refresh.unwrap_or(Duration::ZERO));
     !prepared || has_events || next_update.is_some_and(|due| due <= now && !animating(due))
 }
+
+/// When the next frame is due, asked for `wait` after now by one that began at `began`. One that
+/// shows nothing gets no redraw to hold the next back, so what animates out of sight runs once a
+/// `refresh`, and not as fast as the program answers.
+pub(crate) fn next_frame(
+    wait: Duration,
+    shows: bool,
+    (began, refresh): (Instant, Duration),
+    now: Instant,
+) -> Option<Instant> {
+    let due = now.checked_add(wait)?;
+    match shows {
+        true => Some(due),
+        false => Some(due.max(began + refresh)),
+    }
+}

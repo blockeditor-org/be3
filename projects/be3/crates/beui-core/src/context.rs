@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use accesskit::ActionRequest;
 
 use crate::context_windows::ShownWindow;
+use crate::damage::with_edge;
 use crate::display::{Display, Group, Layer};
 use crate::filter::Filter;
 use crate::font::{FontBackend, Fonts};
@@ -945,7 +946,7 @@ impl Context {
         );
         self.inner
             .paint
-            .change_damage_since(mark, |rect| rect.scaled(scale));
+            .change_damage_since(mark, |rect| with_edge(rect.scaled(scale), scale));
         for fragment in self
             .inner
             .accessibility

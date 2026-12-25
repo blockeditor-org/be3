@@ -76,14 +76,20 @@ impl Track {
         self.velocity.sample(now, pos);
     }
 
-    fn gesture(&mut self, delta: Vec2, scale: f32, ended: bool, cancelled: bool) -> DragGesture {
+    fn gesture(
+        &mut self,
+        input: PointerInput,
+        delta: Vec2,
+        ended: bool,
+        cancelled: bool,
+    ) -> DragGesture {
         let started = !std::mem::replace(&mut self.started, true);
         DragGesture {
             started,
             ended,
             cancelled,
-            delta: delta / scale,
-            velocity: self.velocity.get() / scale,
+            delta: delta / input.scale,
+            velocity: self.velocity.at(input.time) / input.scale,
         }
     }
 }
@@ -131,7 +137,7 @@ pub fn chaining_scroll_drag<M1, M2>(
             PointerStage::Down => {}
             PointerStage::Cancel => {
                 if track.axis.is_some() {
-                    drags.push(track.gesture(Vec2::ZERO, input.scale, false, true));
+                    drags.push(track.gesture(input, Vec2::ZERO, false, true));
                 }
                 tracks.remove(index);
             }
@@ -149,15 +155,15 @@ pub fn chaining_scroll_drag<M1, M2>(
                     track.axis = Some(settled);
                     claimed = true;
                     let delta = along(settled, movement * (1.0 - TOUCH_DRAG_THRESHOLD / distance));
-                    drags.push(track.gesture(delta, input.scale, false, false));
+                    drags.push(track.gesture(input, delta, false, false));
                 } else if let Some(axis) = track.axis {
                     let delta = along(axis, input.pos - track.last);
-                    drags.push(track.gesture(delta, input.scale, false, false));
+                    drags.push(track.gesture(input, delta, false, false));
                 }
                 track.last = input.pos;
                 if input.stage == PointerStage::Up {
                     if track.axis.is_some() {
-                        drags.push(track.gesture(Vec2::ZERO, input.scale, true, false));
+                        drags.push(track.gesture(input, Vec2::ZERO, true, false));
                     }
                     tracks.remove(index);
                 }

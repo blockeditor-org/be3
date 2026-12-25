@@ -119,6 +119,8 @@ enum Message {
         at: Instant,
     },
     Scroll(Vec2),
+    /// What is held as the touch, pen or scroll after it happens.
+    Held(Modifiers),
     Key {
         key: Option<Key>,
         pressed: bool,
@@ -162,6 +164,19 @@ static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
 /// Logs a call into Java that failed, which scripts/android-emulator fails on.
 pub fn java_failed(error: &JniError) {
     eprintln!("beui: a call into Java failed: {error}");
+}
+
+/// Calls accesskit's adapter in a frame of Java references of its own. The adapter makes one to the
+/// view each time and leaves it to its thread's return to Java, which the program's never does: the
+/// view, and its activity, would be held for ever.
+fn in_frame(vm: &JavaVM, call: impl FnOnce()) {
+    let called = vm.attach_current_thread(|_| -> Result<(), JniError> {
+        call();
+        Ok(())
+    });
+    if let Err(error) = called {
+        java_failed(&error);
+    }
 }
 
 /// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
@@ -243,6 +258,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         next_update: None,
         redraw: false,
         refreshes: Refreshes::default(),
+        held: Modifiers::NONE,
         error: None,
     };
     runner.run(&receiver);
@@ -263,6 +279,9 @@ struct Runner {
     next_update: Option<Instant>,
     redraw: bool,
     refreshes: Refreshes,
+    /// The modifiers the app last heard, which its runner lets go of as the window loses the
+    /// keyboard or the app goes to the background.
+    held: Modifiers,
     error: Option<String>,
 }
 
@@ -362,7 +381,10 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
-        if let Some(accessibility) = &mut self.accessibility {
+        let Some(accessibility) = &mut self.accessibility else {
+            return;
+        };
+        in_frame(&self.vm, || {
             accessibility.update_if_active(|| {
                 let update = tree();
                 // accesskit panics on a duplicate child without saying whose: name both parents.
@@ -373,17 +395,19 @@ impl PlatformHandle for AndroidPlatform {
                 );
                 update
             });
-        }
+        });
     }
 }
 
 // unsafe(ffi)
 impl AndroidPlatform {
-    /// Calls into Java where nothing waits on what comes of it.
-    fn tell_java(&self, call: impl FnOnce(&mut Env) -> Result<(), JniError>) {
-        if let Err(error) = self.vm.attach_current_thread(call) {
-            java_failed(&error);
+    /// Calls into Java where nothing waits on what comes of it, and says whether that went.
+    fn tell_java(&self, call: impl FnOnce(&mut Env) -> Result<(), JniError>) -> bool {
+        let told = self.vm.attach_current_thread(call);
+        if let Err(error) = &told {
+            java_failed(error);
         }
+        told.is_ok()
     }
 
     fn sync_ime(&mut self, ime: Option<&ImeArea>) {
@@ -696,6 +720,15 @@ impl Runner {
         });
     }
 
+    /// Tells the app what is held, if that is not what it last heard: a moving finger's samples
+    /// join only where nothing comes between them.
+    fn hold(&mut self, modifiers: Modifiers) {
+        if modifiers != self.held {
+            self.held = modifiers;
+            self.push(Input::Modifiers(modifiers));
+        }
+    }
+
     fn fail(&mut self, error: impl ToString) {
         self.error = Some(error.to_string());
         self.exit();
@@ -705,7 +738,9 @@ impl Runner {
         match message {
             Message::View(view) => {
                 let platform = &mut self.platform;
-                platform.accessibility = None;
+                if let Some(accessibility) = platform.accessibility.take() {
+                    in_frame(&platform.vm, || drop(accessibility));
+                }
                 platform.view = Some(view);
                 platform.attach_accessibility();
                 platform.ime_serial = 0;
@@ -756,11 +791,17 @@ impl Runner {
             }
             Message::Focus(focused) => {
                 self.push(Input::Focus(focused));
+                if !focused {
+                    self.held = Modifiers::NONE;
+                }
                 if focused {
                     self.app.lifecycle(Lifecycle::Focused);
                 }
             }
             Message::Lifecycle(change) => {
+                if change == Lifecycle::Background {
+                    self.held = Modifiers::NONE;
+                }
                 self.app.lifecycle(change);
                 self.redraw = true;
             }
@@ -803,6 +844,8 @@ impl Runner {
                     at,
                 );
             }
+            // A soft keyboard may send Shift with a key and nothing once it lets go of it.
+            Message::Held(modifiers) => self.hold(modifiers),
             Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
             Message::Key {
                 key,
@@ -812,7 +855,7 @@ impl Runner {
                 modifiers,
                 text,
             } => {
-                self.push(Input::Modifiers(modifiers));
+                self.hold(modifiers);
                 self.push(Input::Key(Keystroke {
                     key,
                     pressed,
@@ -845,8 +888,6 @@ impl Runner {
                 self.refreshes.awaited = false;
                 if self.due() {
                     self.app.windows()[0].reports.refreshed(at);
-                    // Before its frame, so one that takes longer than a refresh still hears the next.
-                    self.ask_refresh();
                 }
             }
             Message::Wake => self.redraw = true,
@@ -872,6 +913,8 @@ impl Runner {
     }
 
     fn frame(&mut self) {
+        // Before the frame, so one that takes longer than a refresh still hears the next.
+        self.ask_refresh();
         let redraw = std::mem::take(&mut self.redraw);
         let pending = self.update();
         if pending || redraw {
@@ -881,10 +924,7 @@ impl Runner {
                 false => {}
             }
         }
-        self.refreshes.awaited = self.window.is_some() && self.platform.view.is_some();
-        if self.refreshes.awaited {
-            self.ask_refresh();
-        }
+        self.refreshes.awaited = self.window.is_some() && self.refreshes.asked;
     }
 
     /// Whether something wants a frame now.
@@ -896,18 +936,18 @@ impl Runner {
                 .is_some_and(|deadline| deadline <= Instant::now())
     }
 
-    /// Asks to hear as the display next refreshes (`Message::Refresh`).
+    /// Asks to hear as the display next refreshes (`Message::Refresh`). Where Java can't be asked,
+    /// no frame waits for it.
     fn ask_refresh(&mut self) {
         let Some(view) = self
             .platform
             .view
             .as_ref()
-            .filter(|_| !self.refreshes.asked)
+            .filter(|_| self.window.is_some() && !self.refreshes.asked)
         else {
             return;
         };
-        self.refreshes.asked = true;
-        self.platform.tell_java(|env| {
+        self.refreshes.asked = self.platform.tell_java(|env| {
             env.call_method(view.as_obj(), jni_str!("askRefresh"), jni_sig!("()V"), &[])?;
             Ok(())
         });
@@ -1334,6 +1374,16 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
         motion: reduce_motion.then_some(Motion::Instant),
         canvas_touch: None,
     }));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeHeld<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    meta: jint,
+) {
+    send(Message::Held(modifiers(meta)));
 }
 
 // unsafe(ffi)

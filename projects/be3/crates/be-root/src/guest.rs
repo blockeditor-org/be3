@@ -2625,6 +2625,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         apps_in_use: None,
         window_requests: Vec::new(),
         locked: false,
+        loading: false,
     }
 }
 
@@ -2873,7 +2874,7 @@ impl frames::exports::Guest for Root {
                     .borrow_mut()
                     .show_pieces(DOCK_SURFACE, pieces.unwrap_or_default());
                 let mut own = Vec::new();
-                root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
+                root.each_surface(&mut |surface| own.push(surface.told()));
                 let told = root.embedding.borrow_mut().own_surfaces(own);
                 root.heard(&told);
                 // Where the keyboard was moved so far is told before the layers it moves with change.
@@ -3075,6 +3076,7 @@ impl frames::exports::Guest for Root {
                 apps_in_use,
                 window_requests: root.displays.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
+                loading: root.shows_loading(),
             }
         })
     }

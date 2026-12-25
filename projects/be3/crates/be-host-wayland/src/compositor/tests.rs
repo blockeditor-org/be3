@@ -205,7 +205,7 @@ impl HitTest for Hits {
         false
     }
 
-    fn takes_focus(&self, _target: Target, _at: Pos2) -> bool {
+    fn takes_focus(&self, _target: Target, _at: Pos2, _focused: Option<Target>) -> bool {
         true
     }
 }

@@ -390,6 +390,13 @@ impl Document {
         out
     }
 
+    /// The focusables within `root`, whether or not the keyboard reaches them now.
+    pub(crate) fn focusables_beneath(&self, root: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        self.collect_focusables(root, &mut out, &[]);
+        out
+    }
+
     pub fn focus_is_within(&self, root: NodeId) -> bool {
         self.input
             .focused

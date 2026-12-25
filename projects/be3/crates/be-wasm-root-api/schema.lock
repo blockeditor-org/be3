@@ -103,6 +103,7 @@ struct FrameDone
   14 apps_in_use
   15 windows
   16 window_requests
+  17 loading
 
 struct FrameRequest
   1 time

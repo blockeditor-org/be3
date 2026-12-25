@@ -347,15 +347,22 @@ hidden or removed node loses the focus and hears `on_focus_change(false)`.
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
 control built on one makes a press anywhere inside it leave the focus, and a
 text field's caret, where they are, unless the press is on something typed into
-inside it, which takes the focus as ever. Every styled `Toolbar`,
+inside it, which takes the focus as ever. An app's view reports those places
+(`FrameReport::keeps_focus`), so that a press on a bar in a view of its own also
+leaves the keyboard, and a phone's keyboard, with the app's view that has it.
+Every styled `Toolbar`,
 and so a dock's `DockBarSurface`, is made so; a test reaches a bar's button with
 the keyboard, not a press. `Document::input().watch_focused()` signals
 the focus and `holds_focus(node_ref)` is a memo of whether it is inside a node;
 `focus_held()` is one of whether any node has it.
 
 `Input::Focus(false)` from a host means the window lost the keyboard only: the
-runner lets go of modifiers and beui of held keys, but a press continues. A
-press whose release will not come ends with `Input::PointersCancelled`
+runner lets go of modifiers and beui of held keys, but a press continues. The
+runner says so to whoever takes its input, a program that takes it raw
+(`Program::input`) too, with an `Input::Modifiers` of none before it, and as the
+program goes to the background it lets go of the modifiers and cancels every
+press in all its windows. A press whose release will not come ends with
+`Input::PointersCancelled`
 (projects/be3/guides/beui/platforms.md, Input).
 
 ## Text and the input method

@@ -246,6 +246,7 @@ impl<A: BeuiRoot> Parts<A> {
                 .into_iter()
                 .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
                 .collect(),
+            keeps_focus: document.press_keeps_focus(window),
             fitted: document.fitted_window_size(window),
             shows_through: false,
             loading: false,
@@ -330,6 +331,7 @@ impl<A: BeuiRoot> Parts<A> {
                 .into_iter()
                 .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
                 .collect(),
+            keeps_focus: document.press_keeps_focus(window),
             fitted,
             shows_through: shows_through(editor.as_ref()),
             loading: false,

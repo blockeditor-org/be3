@@ -51,52 +51,81 @@ frame.
 
 ## Measured
 
-Milliseconds on a 4-core VM without a GPU, first / again. *Shown* is when what was asked for is on
-screen, *step* the longest step of an app. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or
-10 blocks; large is 1 MB, 10,000 shapes, 10,000 rows, 10,000 messages or 5,000 blocks. Bold misses its
-target.
+Milliseconds, the least and most of three runs, for the first time / again, on a 4-core VM without a GPU
+whose headless window draws at a display's 60 Hz (projects/be3/guides/performance.md). *Shown* is when what
+was asked for is on screen, for what opens something, or its first change is, for the rest (settled, where
+nothing changes that is waited for); *step* the longest step of an app; *CPU* what be-host spent, all its
+threads together. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or 10 blocks; large is 1 MB,
+10,000 shapes, 10,000 rows, 1,000 messages or 5,000 blocks.
 
-| Gesture | Small | Large |
-| --- | --- | --- |
-| Open a text: shown | **487** / **127** | 196 / 137 (step **29** / **27**) |
-| Open a canvas: shown | **496** / **189** | **1,636** / **1,387** (step **634** / **505**) |
-| Open a database: shown | **475** / **189** | **486** / **459** (step **77** / **63**) |
-| Open a chat: shown | **324** / **176** | **255** / **224** (step **43** / **44**) |
-| Go into a folder: shown | 66 / 15 (step **21** / 8) | **260** / 43 (step **303** / **149**) |
-| Type in a text: answered | 9 / 6 | 15 / 12 (step 14 / 11) |
-| Undo there | 16 / 19 | **29** / 14 |
-| Ctrl+End there | 29 / 13 | **21** / 10 (step **18** / 8) |
-| Select all there | 16 / 20 | **25** / **23** (step **19** / 15) |
-| Paste 1,000 lines there | **37** / **31** (step **32** / **26**) | **46** / 19 (step **40** / 15) |
-| Scroll a text | 8 / 4 | 12 / 8 |
-| Scroll a canvas | 4 / 2 | 4 / 4 |
-| Scroll a database | 3 / 2 | 7 / 4 |
-| Scroll a chat | 3 / 3 | 4 / 3 |
-| Select a shape | 20 / 7 (step 11 / 1) | **36** / 4 (step **29** / 1) |
-| Drag a shape | 7 / 7 (step 4 / 2) | 6 / 11 (step 2 / 2) |
-| Undo the drag | 9 / 2 | 9 / 2 |
-| Search a database, a letter | 5 / 3 | 7 / 5 |
-| Type in a cell | 4 / 3 | 2 / 2 |
-| Enter a cell | 5 / 4 | **28** / **26** (step **26** / **24**) |
-| Type a message | 4 / 3 | 2 / 2 |
-| Send it | 4 / 2 | 2 / 2 (step **18** / **17**) |
-| Resize the window: settled | 13 / 11 | 16 / 13 |
+| Gesture | Small: shown | step | CPU | Large: shown | step | CPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| Open a text | 470–489 / 161–201 | 66–86 / 14–18 | 1,002–1,030 / 285–350 | 286–318 / 178–207 | 26–28 / 21 | 458–495 / 302–306 |
+| Open a canvas | 522–629 / 214–226 | 59–61 / 18–21 | 2,110–2,222 / 658–714 | 1,723–1,783 / 1,330–1,366 | 580–595 / 457–477 | 2,368–2,480 / 1,795–1,827 |
+| Open a database | 439–570 / 159–210 | 53–56 / 13 | 593–677 / 178–201 | 537–559 / 386–407 | 72–81 / 56–64 | 869–958 / 450–481 |
+| Open a chat | 337–404 / 125–163 | 63–66 / 11 | 484–574 / 141–151 | 279–377 / 169–230 | 26–66 / 24–25 | 467–593 / 158–203 |
+| Go into a folder | 67 / 36–52 | 21–22 / 8.6–11 | 83–92 / 31–42 | 268–291 / 53 | 256–269 / 24–27 | 852–917 / 52–64 |
+| Type in a text | 9.6–16 / 6.4–9.4 | 7.9–13 / 4.6–6.1 | 65–168 / 35–135 | 12–13 / 12–13 | 10–11 / 10–11 | 73–85 / 50–61 |
+| Undo there | 33–44 / 38–48 | 5.3–5.9 / 4.7–5.8 | 60–144 / 85–137 | 41–49 / 42–46 | 8.8–12 / 9.7–11 | 55–64 / 54–68 |
+| Ctrl+End there | 22–36 / 36–39 | 2.4–2.6 / 2.6–3.3 | 25–70 / 23–56 | 22–39 / 10–11 | 19–32 / 8.2–8.7 | 113–142 / 43–87 |
+| Select all there | 20–36 / 19–35 | 3.9–5.5 / 3.0–4.6 | 29–31 / 19–39 | 23–25 / 17–18 | 16–18 / 12 | 87–98 / 83–98 |
+| Paste 1,000 lines there | 39–41 / 34–36 | 33–34 / 26–27 | 130–149 / 207–211 | 29 / 35 | 24 / 15–16 | 89–93 / 67–73 |
+| Scroll a text | 6.7–8.1 / 3.4–4.4 | 4.2–4.5 / 1.8–2.2 | 40–48 / 22–58 | 10–12 / 5.4–7.2 | 8.4–9.5 / 3.7–4.2 | 37–57 / 26–32 |
+| Scroll a canvas | 3.3–3.6 / 2.5–2.8 | 1.3–1.5 / 1.0 | 16–18 / 5.1–6.2 | 4.8–5.9 / 3.8–6.2 | 1.9–2.7 / 1.9–2.4 | 15–29 / 8.2–29 |
+| Scroll a database | 3.6–4.9 / 2.7–4.2 | 2.8–3.1 / 1.3–1.9 | 25–35 / 14–17 | 7.3–7.9 / 3.5–4.5 | 5.2–5.3 / 1.8–2.4 | 24–26 / 13–37 |
+| Scroll a chat | 3.5–21 / 2.6–3.1 | 1.0–1.4 / 1.1–1.5 | 16–20 / 14–21 | 20 / 2.8–3.2 | 0.7–1.2 / 1.3 | 13–19 / 13–17 |
+| Select a shape | 35–42 / 35 | 12 / 0.8–1.2 | 40–47 / 11–15 | 51–53 / 19–35 | 6.0–27 / 1.8–1.9 | 29–106 / 35–54 |
+| Drag a shape | 22–23 / 37–38 | 3.5 / 1.4–1.8 | 137–168 / 75–84 | 20–506 / 20–37 | 3.2–4.1 / 2.0–2.3 | 31–173 / 33–106 |
+| Undo the drag | 60–61 / 32–60 | 3.1–3.3 / 2.5–2.8 | 48–61 / 27–38 | 4.0–62 / 33 | 2.2–3.9 / 0–3.3 | 26–58 / 5.0–30 |
+| Search a database, a letter | 6.4–8.8 / 3.9–4.6 | 4.8–5.9 / 2.4–2.5 | 27–48 / 21–26 | 6.9–9.7 / 6.6–12 | 5.4–7.8 / 5.0–6.8 | 30–40 / 24–37 |
+| Type in a cell | 5.2–7.1 / 4.4–5.0 | 3.4–4.6 / 2.0–3.0 | 15–40 / 13–24 | 3.7–27 / 3.6–34 | 1.9–25 / 1.9–31 | 14–76 / 8.9–97 |
+| Enter a cell | 5.0–6.5 / 4.0–4.7 | 3.2–4.6 / 2.3–2.9 | 41–45 / 13–40 | 5.6–28 / 4.8–26 | 3.8–26 / 2.5–24 | 13–79 / 12–85 |
+| Type a message | 3.4–3.9 / 3.1–4.1 | 2.0–2.2 / 1.4–1.9 | 22–28 / 18–23 | 3.3–3.9 / 3.1–3.4 | 1.7–2.7 / 1.6 | 18–41 / 20–39 |
+| Send it | 4.2–5.8 / 2.6–3.3 | 4.5–4.6 / 2.8–2.9 | 33–34 / 22–25 | 3.4–5.7 / 2.8–4.1 | 3.6–5.3 / 3.3–3.7 | 22–31 / 21–25 |
+| Resize the window over a text | 52–56 / 52–53 | 2.1 / 1.7–2.6 | 38–52 / 25–38 | 36–52 / 36–52 | 6.6–7.2 / 5.8–6.1 | 24–29 / 25–27 |
 
-| Elsewhere | |
-| --- | --- |
-| Start again with all of this in the account, its import sent but not indexed yet: its folder and canvas shown | **3,264–3,605** in three runs (everything indexed 19,639–20,458) |
-| Close it in the first second of that: gone | **252–1,177** in three runs |
-| Import a file of 5,000 blocks and 10,000 messages: shown | **15,232** (settled 42,137, step **7,718**) |
-| Switch between a large text and a large canvas: shown | 31 / 29 |
-| Open the settings: settled | **357** / 22 |
-| Open the palette: shown | 33 / 20 |
-| Type in it | 3 / 4 |
-| Open the New menu: shown | **92** / **126** (step **67** / **66**) |
-| Drag the splitter: settled | 126 / 117 (step **45** / 7) |
-| Filter the files, in a folder that holds the large one | **55** / **26** (step **52** / **24**) |
-| Type to find a row in that tree: step | **72** |
-| Move a window: longest frame | 5 |
-| Idle with nine tabs open | no frames, no CPU |
+| Elsewhere on the desktop | Shown | step | frames | CPU |
+| --- | --- | --- | --- | --- |
+| Switch between a large text and a large canvas | 55–75 / 55–72 | 7.5–8.8 / 6.3–7.0 | 7–10 / 7–10 | 72–91 / 72–83 |
+| Open the settings | 33–35 / 32–33 | 37–46 / 2.4–3.0 | 20–24 / 7–9 | 407–495 / 39–41 |
+| Open the palette | 65–74 / 37–55 | 2.0–2.7 / 1.9–2.1 | 9 / 7 | 46–57 / 34–44 |
+| Type in it | 5.6–7.0 / 5.9–6.2 | 0.4 / 0 | 4 / 4 | 11–12 / 9.8–14 |
+| Open the New menu | 92–110 / 92–100 | 43–47 / 47–56 | 37–38 / 36–42 | 283–310 / 271–323 |
+| Drag the splitter | 24–26 / 15–19 | 39–42 / 4.7–5.7 | 15–18 / 14–16 | 290–319 / 282–287 |
+| Filter the files, in a folder that holds the large one | 53–62 / 25–30 | 51–59 / 22–27 | 19–21 / 7 | 161–185 / 40–45 |
+| Import a file of 5,000 blocks and 10,000 messages | 16,054–19,549 (settled 42,760–48,716) | 8,141–9,012 | 3,189–3,209 | 26,579–29,967 |
+
+- Started again with all of this in the account, its import sent but not indexed yet, it shows its folder
+  and canvas after 2,874–3,087 and has indexed everything after 19,080–20,482.
+- Closed in the first second of that, it was gone after 252–1,177.
+- Left alone for a minute with nine tabs open, it drew 90–96 frames, its threads woke 328–346 times and it
+  spent 301–307 of CPU time.
+
+A phone's window, on a small account of notes (`phone` in projects/be3/guides/performance.md). It runs on the
+same VM, so it stands for how much work each thing is and not for a phone's speed.
+
+| On a phone | Shown | step | frames | CPU |
+| --- | --- | --- | --- | --- |
+| Start | 1,220–1,295 / 1,119–1,138 | 70–113 / 61–72 | 68–83 / 66–68 | 2,597–2,626 / 2,042–2,090 |
+| Scroll the list | 24 / 20 | 5.2–5.9 / 3.7–4.0 | 67 / 67 | 232–257 / 251–304 |
+| Open a note | 383–413 / 36–37 | 62–68 / 9.7–11 | 36–84 / 21 | 847–935 / 110–121 |
+| Open a long note | 36–37 / 136–171 | 9.3–9.9 / 18–20 | 12 / 18–25 | 70–81 / 332–410 |
+| Fling a long note | 21–22 / 21–22 | 4.7–5.0 / 2.9–5.4 | 114–117 / 112–114 | 1,499–1,538 / 1,239–1,362 |
+| The keyboard comes | 52 / 52 | 3.8–4.9 / 2.7–3.2 | 9 / 9 | 23–29 / 24–25 |
+| Type a letter | 11 / 6.7–7.6 | 8.5–9.2 / 5.0–5.4 | 9–24 / 8–9 | 50–62 / 39–43 |
+| Type a page, a word at a time: settled | 8,514–8,722 | 31–41 | 4,997–5,104 | 10,029–10,425 |
+| Back to the list | 72–88 / 88–90 | 3.2–3.4 / 3.0–3.3 | 15 / 15–16 | 83–85 / 86–90 |
+| Search for a note | 35–52 | 21–22 | 13–16 | 73–75 |
+| Bring the app back | 35 | 0.5–1.3 | 5 | 3.5–5.1 |
+| Open a note offline | 127–153 / 51–52 | 14–18 / 4.8–4.9 | 18–22 / 8 | 255–295 / 52–58 |
+| Type a letter offline | 4.9–5.8 / 5.5–6.2 | 3.4–4.1 / 3.7–3.9 | 11–18 / 8 | 34–38 / 39–42 |
+| Come back online | 55–60 | 3.2–4.8 | 100–106 | 284–333 |
+
+| A minute alone | Frames | Wakeups | CPU |
+| --- | --- | --- | --- |
+| In a note just typed in | 81–125 | 368–467 | 182–235 |
+| Put away | 9 | 48–51 | 42–51 |
+| Offline | 80–88 | 298–307 | 150–162 |
 
 150 ms away, every one of these is as fast as 30 ms away, and offline too (by hand: a text opened and shown
 again in 28, the New menu in 108).
@@ -110,7 +139,7 @@ laid out, commits written, steps taken), never by time.
 
 ### 1. Starting again shows what this device holds at once
 
-Started again with a large canvas open, the app shows its folder and the canvas after 3.3–3.6 s, while the
+Started again with a large canvas open, the app shows its folder and the canvas after 2.9–3.1 s, while the
 store indexes what was imported for another 16 s.
 
 - Find what the first screen waits for, and show it from what this device holds.
@@ -120,7 +149,7 @@ store indexes what was imported for another 16 s.
 
 ### 2. Opening anything is under 100 ms again
 
-Opening a small block again takes 127–189 ms, of which its app's longest step is 19–24 ms; the rest is
+Opening a small block again takes 125–226 ms, of which its app's longest step is 11–21 ms; the rest is
 rounds between the root, the host, the stack and the app, one after another. Bad frames in the same
 openings are being taken out separately; this step takes out the waiting.
 
@@ -165,15 +194,17 @@ row is read, filtered, sorted and counted again for each.
 
 ### 4. Opening a large canvas does not stop the app
 
-Reading 10,000 shapes, a reactive scope for each and what follows from each happen in one step of
-500–950 ms, and closing the canvas tears them all down in another. Four fifths of it is
-be-app-infinite-canvas's own: decoding the block, `Entities::new` and its signals and outline for every
-shape, a `ForEach` over all of them, then the drop.
+Only the shapes near the view are built (the decision the_canvas_builds_only_what_is_near_the_view.md),
+but opening 10,000 still takes a step of 290–400 ms, as every shape is read into the grid in it.
+Select all takes 150 ms in one step, moving them all 440, undoing it 350, and zooming out over them 140.
 
-- Keep the shapes as plain data in the grid that hit testing already has, and make the reactive
-  part (`Entities`' signals, the node) only for shapes in view or selected.
+- Draw the first screen before the rest is read into the grid, and give the thread back between rounds.
+- Copy, for a change to many shapes, only what differs of each.
+- A block that is out of view is let go of, so a game being played or a video restarts when it comes
+  back. One that a person used stays, hidden and asked for no frames: the root says which were used,
+  and be-sdk-root keeps an editor placed `ChildMode::Hidden`, as it does a program's window.
 - `./scripts/buck run //projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- open` is the
-  measure. Hold: scopes and nodes made on opening do not grow with the shapes out of view.
+  measure. Hold: shapes read in the step that opens it do not grow with the canvas.
 
 ### 5. An import and an upload do not hold the stack
 

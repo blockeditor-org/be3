@@ -1016,6 +1016,7 @@ impl EditorSession {
                         rect: claim.rect,
                     })
                     .collect(),
+                keeps_focus: frame.keeps_focus.clone(),
                 // Merged above, and taken in as the report is sent (`frame_reports`).
                 description: None,
                 anchored: state.anchored,

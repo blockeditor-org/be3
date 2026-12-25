@@ -253,8 +253,9 @@ pub struct LayerInput {
     pub captures: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
-    /// Where a press leaves the keyboard where it is all the same, in its pixels (a dock's tab
-    /// bars).
+    /// Where a press leaves the keyboard where it is all the same, in its pixels: an app's screen
+    /// (its tool bars) with another of the app's, so that the text one of them edits keeps it, and
+    /// a surface of the root's own (a dock's tab bars) with whatever has it.
     pub keeps_focus: Vec<Rect>,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
@@ -487,12 +488,21 @@ impl HitTest for WindowLayers {
         })
     }
 
-    fn takes_focus(&self, target: LayerId, at: Pos2) -> bool {
+    fn takes_focus(&self, target: LayerId, at: Pos2, focused: Option<LayerId>) -> bool {
         self.layer(target).is_some_and(|layer| {
-            let keeps = &layer.input.keeps_focus;
-            layer.input.focuses
-                && !(layer.local(at))
-                    .is_some_and(|local| keeps.iter().any(|rect| rect.contains(local)))
+            let keeps = || {
+                let mut keeps = layer.input.keeps_focus.iter();
+                (layer.local(at)).is_some_and(|local| keeps.any(|rect| rect.contains(local)))
+            };
+            let leaves = || match layer.surface {
+                Surface::Screen { instance, .. } => focused
+                    .and_then(|focused| self.layer(focused))
+                    .is_some_and(|focused| {
+                        matches!(focused.surface, Surface::Screen { instance: of, .. } if of == instance)
+                    }),
+                _ => true,
+            };
+            layer.input.focuses && !(keeps() && leaves())
         })
     }
 

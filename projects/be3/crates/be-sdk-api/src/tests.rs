@@ -58,6 +58,7 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         scrims: Vec::new(),
         drawing: Vec::new(),
         claims: Vec::new(),
+        keeps_focus: Vec::new(),
         description: None,
         anchored: Some(placement),
         laid_view: None,

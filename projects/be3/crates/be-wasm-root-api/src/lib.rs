@@ -1071,6 +1071,9 @@ pub mod frames {
         /// nothing the lock hides shows after a lock request or a resume, and counts them as the
         /// lock drawn, which a suspend waits for.
         pub locked: bool,
+        /// Whether all the frame shows of what the root opened is that it loads: a host that says
+        /// or tests that its root shows waits for a frame that shows more.
+        pub loading: bool,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

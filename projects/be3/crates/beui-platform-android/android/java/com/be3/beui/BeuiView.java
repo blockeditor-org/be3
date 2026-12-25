@@ -47,6 +47,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private static final int PEN_TIP = 0;
     private static final int PEN_BARREL = 1;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** Not held back while a layout waits for the display, as the keyboard slides in or the phone turns. */
+    private static final Handler REFRESHES = Handler.createAsync(Looper.getMainLooper());
     private static int penButton = PEN_TIP;
 
     private final InputMethodManager input;
@@ -74,7 +76,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     /** Tells beui as the display next refreshes, which may be asked on any thread. */
     void askRefresh() {
-        MAIN.post(() -> Choreographer.getInstance().postFrameCallback(at -> {
+        REFRESHES.post(() -> Choreographer.getInstance().postFrameCallback(at -> {
             Display display = getDisplay();
             nativeRefresh(System.nanoTime() - at, display == null ? 0 : display.getRefreshRate());
         }));
@@ -248,6 +250,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        nativeHeld(event.getMetaState());
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -336,6 +339,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
+        nativeHeld(event.getMetaState());
         if (isPen(event, 0)) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_HOVER_ENTER:
@@ -535,6 +539,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private static native void nativeInsets(int left, int top, int right, int bottom);
 
     private static native void nativePreferences(boolean dark, boolean light, boolean reduceMotion);
+
+    private static native void nativeHeld(int meta);
 
     private static native void nativeTouch(int device, int id, int phase, float x, float y,
             float pressure, long agoNanos);

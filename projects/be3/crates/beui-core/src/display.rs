@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::context::scale_shape;
+use crate::damage::with_edge;
 use crate::fade::Fade;
 use crate::filter::Filter;
 use crate::node::SpaceId;
@@ -35,16 +36,18 @@ pub enum Group {
 }
 
 impl Group {
+    /// Where what paints in `rect` inside the group paints outside it.
     pub fn place(&self, rect: Rect) -> Rect {
+        let scaled = |scale: f32| with_edge(rect.scaled(scale), scale);
         match *self {
-            Self::Transform { offset, scale } => rect.scaled(scale).translate(offset),
+            Self::Transform { offset, scale } => scaled(scale).translate(offset),
             Self::Clip(clip) => rect.intersect(clip),
             Self::Scroll {
                 viewport,
                 offset,
                 scale,
                 ..
-            } => rect.scaled(scale).translate(offset).intersect(viewport),
+            } => scaled(scale).translate(offset).intersect(viewport),
             Self::Mask { .. } => rect,
             Self::Filter(filter) => match filter.blur > 0.0 && rect.is_positive() {
                 true => rect.union(rect.expand(filter.blur * 3.0).intersect(filter.region)),

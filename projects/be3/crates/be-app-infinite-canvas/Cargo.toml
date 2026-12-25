@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 base64.workspace = true
@@ -39,6 +40,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 be-tool-bench = { path = "../be-tool-bench" }
 be-sdk-test = { path = "../be-sdk-test" }
 be-type-example-counter = { path = "../be-type-example-counter" }
+beui-reactive = { path = "../beui-reactive" }
 
 [lints]
 workspace = true

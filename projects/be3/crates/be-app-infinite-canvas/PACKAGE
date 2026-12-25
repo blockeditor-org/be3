@@ -22,6 +22,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -42,6 +43,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -56,6 +58,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -70,12 +73,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -96,6 +101,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -110,6 +116,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -124,12 +131,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -150,6 +159,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -164,6 +174,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -178,12 +189,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -204,6 +217,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -218,6 +232,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -232,12 +247,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -258,6 +275,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -272,6 +290,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -286,12 +305,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -315,12 +336,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -341,6 +364,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -355,6 +379,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -369,12 +394,14 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -395,6 +422,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                         "//projects/be3/crates/be-sdk-database:be-sdk-database",
@@ -409,6 +437,7 @@ write_package_value("rust.crate", {
                         "//projects/be3/crates/be-type-workspace:be-type-workspace",
                         "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                         "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
+                        "//projects/be3/crates/beui-reactive:beui-reactive",
                         "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                         "//projects/be3/crates/beui:beui",
                         "//third-party/rust:base64-0.22.1",
@@ -423,6 +452,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
+                "//projects/be3/crates/beui-reactive:beui-reactive",
             ],
             "test_features": [],
         },

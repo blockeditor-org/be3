@@ -325,6 +325,19 @@ impl Runner {
 
     pub fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         if !self.exited {
+            // What is held as the program goes to the background may be let go of while it hears
+            // nothing.
+            if change == be_lib_window_system::app::Lifecycle::Background {
+                for window in self.windows.iter().map(|window| window.id) {
+                    for input in [
+                        Input::Modifiers(beui_types::Modifiers::NONE),
+                        Input::PointersCancelled,
+                    ] {
+                        let let_go = Incoming::from(input).in_window(window);
+                        self.intake.incoming.push(let_go);
+                    }
+                }
+            }
             self.contain(|runner| runner.program.lifecycle(change));
         }
     }
