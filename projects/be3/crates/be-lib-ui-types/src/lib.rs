@@ -60,12 +60,14 @@ pub mod types {
     /// edits (`stored`, be-block-store's `PartRef` in be-wasm-ops' encoding): dropped on it from
     /// outside its host's window (`clipboard::StoredFiles`), or picked for it (`StoredPick`).
     /// The editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
-    /// where they are.
+    /// where they are. `picture` is how many pixels wide and high it is where it starts as a
+    /// picture does, so an editor lays it out before anything decodes it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StoredFile {
         pub name: String,
         pub size: u64,
+        pub picture: Option<(u32, u32)>,
         pub stored: Vec<u8>,
     }
 

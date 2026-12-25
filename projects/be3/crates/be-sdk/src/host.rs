@@ -309,11 +309,12 @@ pub struct Pasted {
 /// (`Host::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
 /// edits: the editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
 /// where they are, resealed for the new block as it is written. The part stays held while the
-/// editor's block is open.
+/// editor's block is open. `picture` is how many pixels wide and high it is, for a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredFile {
     pub name: String,
     pub size: u64,
+    pub picture: Option<(u32, u32)>,
     pub stored: be_lib_parts::PartRef,
 }
 
@@ -325,6 +326,7 @@ impl StoredFile {
             stored: be_sdk_api::ops::decode(&file.stored)?,
             name: file.name,
             size: file.size,
+            picture: file.picture,
         })
     }
 }
