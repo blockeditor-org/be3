@@ -393,6 +393,15 @@ Back does, until Android ends the process; an activity opened again shows it whe
 Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
+A frame runs at once while none ran since the display last refreshed, and otherwise as it next
+does, whatever asks for it: an animation, a finger's moves, an app's answer. Two in one refresh would
+take the next one's. The runner asks the view for the next `Choreographer` callback after each frame
+(`BeuiView.askRefresh`), which says when it was (`WindowReports::refreshed`, the time the frame is
+drawn for) and how often the display refreshes now. At rest none is asked for.
+
+**Missed frames.** Once what moved in a window is still, the runner logs how many refreshes
+it had no new frame for, if any (`beui-runner/src/missed.rs`).
+
 **Soft keyboards** take their room out of what the document is laid out in: on Android the inset
 joins the safe area, following each frame of the keyboard's slide
 (`WindowInsetsAnimation`), and a keyboard up when the window lost focus (the

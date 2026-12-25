@@ -124,12 +124,21 @@ enum Progress {
     Yielded,
 }
 
+/// How often a root is stepped past its frame's deadline, at least, before it counts as one that
+/// wakes itself for ever: far more often than a frame takes, as a slow device's few steps may
+/// each outlast its patience.
+const STEPS: usize = 1000;
+
 /// The frame being drawn.
 struct Drawing {
     ticket: Ticket<FrameDone>,
     deadline: Instant,
-    /// When the root itself counts as stopped: its patience past the deadline.
+    /// Its patience past the deadline, when a root stepped `STEPS` times past it counts as
+    /// stopped.
     give_up: Instant,
+    /// How often it was stepped past the deadline, and when it was last.
+    steps: usize,
+    stepped: Instant,
     /// Whether the deadline passed.
     passed: bool,
 }
@@ -1359,6 +1368,8 @@ impl<G: Inline> Core<G> {
             ticket,
             deadline,
             give_up: deadline.max(Instant::now()) + self.patience,
+            steps: 0,
+            stepped: Instant::now(),
             passed: false,
         });
         Ok(())
@@ -1380,38 +1391,62 @@ impl<G: Inline> Core<G> {
             let Some(drawing) = &self.drawing else {
                 continue;
             };
-            let (ticket, give_up) = (drawing.ticket, drawing.give_up);
-            // Past the deadline, the root itself may take until its patience runs out.
-            let until = match drawing.passed {
-                true => give_up,
-                false => drawing.deadline,
-            };
+            let (ticket, spins) = (
+                drawing.ticket,
+                now >= drawing.give_up && drawing.steps >= STEPS,
+            );
             if let Some(outcome) = self.drawn.take() {
                 let drawn = ticket
                     .decode(outcome)
                     .map_err(|error| format!("the root did not draw its frame: {error}"));
                 return self.finish(drawn);
             }
-            // Checked before stepping, so a root that keeps waking itself, or children that keep
-            // sending, cannot hold the frame past it, but after its answer is taken: one that came
-            // in a long step (a slow phone's first) is a frame drawn late, not a root that stopped.
-            if now >= give_up {
-                let failure = format!(
-                    "the root's frame took over {}ms past its deadline, still awaiting {:?}",
-                    self.patience.as_millis(),
-                    self.awaited(None)
-                );
-                return self.finish(Err(failure));
+            // A root that keeps waking itself, or children that keep sending, cannot hold the
+            // frame for ever, while one whose steps are only slow (a phone's first frames) is
+            // stepped until it answers: a frame drawn late, not a root that stopped.
+            if spins {
+                return self.give_up("without an answer");
             }
-            match self.step() {
+            let stepped = self.step();
+            if let (Ok(true), Some(drawing)) = (&stepped, &mut self.drawing) {
+                drawing.steps += usize::from(drawing.passed);
+                drawing.stepped = Instant::now();
+            }
+            match stepped {
                 Ok(true) if yield_at.is_some_and(|at| Instant::now() >= at) => {
                     return Progress::Yielded;
                 }
                 Ok(true) => {}
-                Ok(false) => return Progress::Pending { until },
+                Ok(false) => match self.waits_until() {
+                    Some(until) => return Progress::Pending { until },
+                    None => return self.give_up("and waits"),
+                },
                 Err(failure) => return self.finish(Err(failure)),
             }
         }
+    }
+
+    /// Until when the root, which has nothing to step with, may wait: the frame's deadline, or
+    /// past it its patience after what it did last. None once that passed.
+    fn waits_until(&self) -> Option<Instant> {
+        let drawing = self.drawing.as_ref()?;
+        let until = match drawing.passed {
+            true => drawing.stepped.max(drawing.deadline) + self.patience,
+            false => return Some(drawing.deadline),
+        };
+        (Instant::now() < until).then_some(until)
+    }
+
+    /// Ends the frame of a root that counts as stopped, saying what it still awaits.
+    fn give_up(&mut self, how: &str) -> Progress {
+        let steps = self.drawing.as_ref().map_or(0, |drawing| drawing.steps);
+        let failure = format!(
+            "the root's frame took {steps} steps and over {}ms past its deadline {how}, still \
+            awaiting {:?}",
+            self.patience.as_millis(),
+            self.awaited(None)
+        );
+        self.finish(Err(failure))
     }
 
     /// Whether the frame being drawn passed its deadline (`pass_deadline`).

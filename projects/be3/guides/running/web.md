@@ -105,8 +105,7 @@ or while the list names it in a layer it does not show (the last frame the root 
 hidden view, projects/be3/guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
 the background. `root/page.rs` and `root/window.rs` each define the `Surfaces` be-host's root.rs
 calls, and `./scripts/verify` builds only the latter: compile `//projects/be3/crates/be-host:web`
-before pushing a change to `root.rs` or `root/`. The root fills its own surface, under everything, with the backdrop of the view
-its session shows. The host asks the root for frames only as its answers want them, none while
+before pushing a change to `root.rs` or `root/`. The root's lowest layer is a fill of the backdrop of the view its session shows. The host asks the root for frames only as its answers want them, none while
 one it asked for is still being drawn, and one more when the root rang between frames (an app's
 answer arriving after the root's frame ended, which only a step of its next frame takes in:
 `Surfaces::rung`); a frame the root answers inline wakes no other. So an idle page draws none.

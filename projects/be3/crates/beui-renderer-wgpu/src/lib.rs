@@ -65,7 +65,10 @@ fn or_unknown(value: &str) -> String {
     }
 }
 
+/// How wide an atlas is, and how tall it grows before it is full.
 const ATLAS_SIZE: u32 = 2048;
+/// How tall an atlas starts: 2 MB, where a full one is 16.
+const ATLAS_START: u32 = 256;
 const GLYPH_PADDING: u32 = 1;
 
 /// The formats a texture beui draws on must also be viewed as: Vello writes sRGB-encoded values
@@ -118,6 +121,7 @@ impl Views {
 /// Glyphs uploaded as Vello samples them: premultiplied RGBA8, a coverage glyph white with its
 /// coverage in every channel.
 pub(crate) struct Atlas {
+    label: &'static str,
     texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
     entries: HashMap<GlyphId, [u32; 4]>,
@@ -128,23 +132,11 @@ pub(crate) struct Atlas {
 }
 
 impl Atlas {
-    pub(crate) fn new(device: &wgpu::Device, label: &str) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: ATLAS_SIZE,
-                height: ATLAS_SIZE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+    pub(crate) fn new(device: &wgpu::Device, label: &'static str) -> Self {
+        let texture = Self::texture(device, label, ATLAS_START);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
+            label,
             texture,
             view,
             entries: HashMap::default(),
@@ -155,9 +147,46 @@ impl Atlas {
         }
     }
 
+    fn texture(device: &wgpu::Device, label: &str, height: u32) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    /// Makes it tall enough for `bottom` rows, twice as tall at a time. Its glyphs stay where they
+    /// lie, copied, and a renderer prepared before draws with the texture it was prepared against.
+    fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bottom: u32) {
+        let held = self.texture.size();
+        let height = bottom.next_power_of_two().min(ATLAS_SIZE);
+        let texture = Self::texture(device, self.label, height);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_texture_to_texture(
+            self.texture.as_image_copy(),
+            texture.as_image_copy(),
+            held,
+        );
+        queue.submit([encoder.finish()]);
+        self.view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.texture = texture;
+    }
+
     /// Where the glyph lies, in texels (left, top, width, height), uploading it if it is new.
     pub(crate) fn insert(
         &mut self,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
         id: GlyphId,
         image: &GlyphImage,
@@ -186,6 +215,9 @@ impl Atlas {
         if self.row_y + height > ATLAS_SIZE {
             self.full = true;
             return None;
+        }
+        if self.row_y + height > self.texture.height() {
+            self.grow(device, queue, self.row_y + height);
         }
 
         let x = self.cursor_x;
@@ -292,8 +324,6 @@ pub(crate) struct Space {
 const OPEN: [f32; 4] = [-1.0e9, -1.0e9, 1.0e9, 1.0e9];
 const LISTED: usize = 4096;
 const REACH: f32 = 2.0;
-/// Frames drawn with no group before the group layers are freed.
-const IDLE_GROUP_FRAMES: u32 = 120;
 
 pub struct Renderer {
     id: u64,
@@ -316,8 +346,11 @@ pub struct Renderer {
     filters: Vec<filter::Prepared>,
     effects: Vec<filter::Effects>,
     opacities: Vec<f32>,
+    /// Whether a translucent group shows anywhere in the frame, damaged or not.
+    translucent: bool,
+    /// Whether the last frame may have had Vello make textures for layers, which it keeps.
+    layered: bool,
     groups: Option<group::Groups>,
-    idle_groups: u32,
     target: (u32, u32),
     bounds: Option<[u32; 4]>,
     whole: bool,
@@ -719,8 +752,9 @@ impl Renderer {
             filters: Vec::new(),
             effects: Vec::new(),
             opacities: Vec::new(),
+            translucent: false,
+            layered: false,
             groups: None,
-            idle_groups: 0,
             target: (0, 0),
             bounds: None,
             whole: true,
@@ -898,6 +932,7 @@ impl Renderer {
         }
 
         self.opacities = std::mem::take(&mut frame.opacities);
+        self.translucent = output.layers.iter().any(Layer::translucent);
         self.spaces = std::mem::take(&mut frame.spaces);
         self.settle_pictures();
         let origin = self.origin;
@@ -1517,16 +1552,22 @@ impl Renderer {
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
         self.target = size;
-        if self.opacities.is_empty() {
-            self.idle_groups += 1;
-            if self.idle_groups > IDLE_GROUP_FRAMES {
-                self.groups = None;
-            }
-        } else {
-            self.idle_groups = 0;
+        // Layers as large as the target go with the first frame that shows nothing drawn in one:
+        // what is drawn once nothing moves may be the last for long.
+        if !self.translucent
+            && let Some(groups) = &mut self.groups
+        {
+            groups.let_go();
         }
         if let Some(vello) = &mut self.vello {
             vello.rendered = 0;
+        }
+        let layered = self.translucent || !self.filters.is_empty();
+        if std::mem::replace(&mut self.layered, layered)
+            && !layered
+            && let Some(vello) = &mut self.vello
+        {
+            vello.renderer = None;
         }
         if self.empty() {
             return;

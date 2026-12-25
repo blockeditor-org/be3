@@ -31,7 +31,7 @@ use std::error::Error;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::cursor::{CustomCursor, CustomCursorSource};
@@ -76,6 +76,8 @@ use preferences::SystemPreferences;
 use touchpad::{Gesture, Touchpad};
 use wheel::{Wheel, Wheeled};
 
+/// Of a display that does not say how often it refreshes.
+const UNKNOWN_REFRESH: Duration = Duration::from_micros(16_667);
 const BUTTON_EVDEV_FIRST: u16 = 0x110;
 const XKB_AUDIO_MIC_MUTE: u32 = 0x1008_ffb2;
 
@@ -395,7 +397,8 @@ impl Runner {
             event_loop,
             proxy: &self.proxy,
         };
-        self.presents.started(Instant::now());
+        let began = Instant::now();
+        self.presents.started(began);
         let Some(frame) = self.app.frame(&mut platform, SafeArea::default()) else {
             self.next_update = None;
             if self.app.exited() {
@@ -403,9 +406,13 @@ impl Runner {
             }
             return false;
         };
-        self.next_update = frame
-            .wait()
-            .and_then(|wait| Instant::now().checked_add(wait));
+        let refresh = match frame.unpaced {
+            true => Duration::ZERO,
+            false => self.app.refresh_interval().unwrap_or(UNKNOWN_REFRESH),
+        };
+        self.next_update = frame.wait().and_then(|wait| {
+            presents::next_frame(wait, frame.pending, (began, refresh), Instant::now())
+        });
         frame.pending
     }
 
@@ -1128,7 +1135,7 @@ fn report_refresh(
         .and_then(|monitor| monitor.current_video_mode())
         .and_then(|mode| mode.refresh_rate_millihertz());
     if let Some(millihertz) = refresh {
-        reports.refreshes_every(std::time::Duration::from_secs_f64(
+        reports.refreshes_every(Duration::from_secs_f64(
             1000.0 / f64::from(millihertz.get()),
         ));
     }

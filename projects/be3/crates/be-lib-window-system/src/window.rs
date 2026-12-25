@@ -146,6 +146,7 @@ struct Reported {
     touchscreen: std::cell::Cell<Option<bool>>,
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
     refresh: std::cell::Cell<Option<std::time::Duration>>,
+    refreshed: std::cell::Cell<Option<std::time::Instant>>,
 }
 
 #[derive(Clone, Default)]
@@ -180,6 +181,16 @@ impl WindowReports {
 
     pub fn take_refresh(&self) -> Option<std::time::Duration> {
         self.0.refresh.take()
+    }
+
+    /// The next frame begins with the display's refresh at `at`, which is the time it shows, so
+    /// what moves goes as far each frame however late the frame came to run.
+    pub fn refreshed(&self, at: std::time::Instant) {
+        self.0.refreshed.set(Some(at));
+    }
+
+    pub fn take_refreshed(&self) -> Option<std::time::Instant> {
+        self.0.refreshed.take()
     }
 
     pub fn keyboard_attached(&self, attached: bool) {

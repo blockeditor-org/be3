@@ -111,6 +111,12 @@ impl Groups {
         }
     }
 
+    /// Lets go of the layers, which the next `prepare` makes again.
+    pub(super) fn let_go(&mut self) {
+        self.layers.clear();
+        self.size = (0, 0);
+    }
+
     /// Makes room for groups at these opacities, nested `depth` deep, over a target of
     /// `size`.
     pub(super) fn prepare(

@@ -16,7 +16,7 @@ use be_sdk_api::{
 };
 use be_sdk_root::{
     AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, KeyboardMove,
-    Pressed, SpawnFailure, Spawning, WindowRoom, display_screen,
+    OwnSurface, Pressed, SpawnFailure, Spawning, WindowRoom, display_screen,
 };
 use beui::icons::{ICON_CIRCLE_ALERT, ICON_REFRESH_CW};
 use beui::reactive::*;
@@ -26,7 +26,9 @@ use beui::{Align, NodeId, TextAlign};
 use be_wasm_stack_api::ShownBlock;
 
 use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
-use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER, lock_layer};
+use crate::{
+    CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, ROOT_LAYER, SESSION_NOTICE_LAYER, lock_layer,
+};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
 /// under everything else it shows. Its app may run the session's children too (be-sdk-root's
@@ -492,23 +494,23 @@ impl Root {
         self.waker.wake();
     }
 
-    /// Fills its own surface, under everything, with the backdrop of the session's view: the
-    /// color its app clears it to (`Embedded::backdrop`), which be-host fills a view's laid box
-    /// with under it (its `Backdrop`); the view fills the window, so the surface does. A view
-    /// that shows what is behind it, or none, shows the theme's background.
-    pub(super) fn settle_backdrop(&self) {
-        let color = self.backdrop_of(0);
-        let (Some(signal), Some(own)) = (self.backdrop.get(), &mut *self.own.borrow_mut()) else {
-            return;
-        };
-        if signal.get_untracked() != color {
-            own.enter(|| signal.set(color));
+    /// The layer under everything in the host's own window, which takes the input nothing over it
+    /// does: the backdrop of the session's view, the color its app clears it to
+    /// (`Embedded::backdrop`), so the room the view grew into before its app drew it there shows
+    /// that. A view that shows what is behind it, or none, shows the theme's background.
+    pub(super) fn backdrop(&self) -> Layer {
+        let window = self.window.get();
+        let whole = OwnSurface::new(0, window.whole());
+        Layer {
+            surface: Surface::Fill,
+            fill: Some(self.backdrop_of(0)),
+            ..whole.layer(ROOT_LAYER, pos2(0.0, 0.0), window.pixels_per_point)
         }
     }
 
     /// The backdrop of the session's view of the desktop's display `display`, counted from the
-    /// host's own window's.
-    fn backdrop_of(&self, display: u32) -> beui::color::Color32 {
+    /// host's own window's, as `Layer::fill` has it.
+    fn backdrop_of(&self, display: u32) -> [u8; 4] {
         let session = self.session.borrow();
         let backdrop = match &*session {
             Some(Session {
@@ -517,13 +519,8 @@ impl Root {
             }) => hosted.app.backdrop(display_screen(hosted.editor, display)),
             _ => None,
         };
-        backdrop.map_or(self.theme_background.get(), |color| {
-            beui::color::Color32::from_rgba_unmultiplied(
-                color.red,
-                color.green,
-                color.blue,
-                color.alpha,
-            )
+        backdrop.map_or(self.theme_background.get().to_array(), |color| {
+            [color.red, color.green, color.blue, color.alpha]
         })
     }
 
@@ -547,7 +544,7 @@ impl Root {
                     clip: size,
                     corner_radius: 0.0,
                     opacity: 1.0,
-                    fill: Some(self.backdrop_of(shown.display).to_array()),
+                    fill: Some(self.backdrop_of(shown.display)),
                     shown: true,
                     input: LayerInput {
                         hit: Area::Nowhere,
