@@ -431,26 +431,23 @@ impl MapState {
         // The fit waits for the map's place: until then its world is the whole editor's, and the
         // region it fits would move once the map is laid out.
         if self.editor.placed().get_untracked().is_positive()
-            && self.host_camera().is_some()
+            && let Some(host) = self.host_camera()
             && self.fit_requested.get_untracked()
             && let Some(preview) = self.preview_region.get_untracked()
         {
             self.fit_requested.set(false);
-            self.fit_preview_region(view, preview);
+            self.fit_preview_region(host, view, preview);
         }
     }
 
-    fn fit_preview_region(&self, view: MapView, region: MapRegion) {
+    fn fit_preview_region(&self, host: CanvasView, view: MapView, region: MapRegion) {
         let rect = view.region_rect(region);
         let shown = Rect::from_min_max(self.screen(rect.min), self.screen(rect.max));
-        let clip = self.screen_rect();
-        let available = (clip.size() - Vec2::splat(24.0)).max(Vec2::new(1.0, 1.0));
-        let factor =
-            (available.x / shown.width().max(0.01)).min(available.y / shown.height().max(0.01));
-        // About the map's own centre, which the pan below assumes: the host zooms about the
-        // editor's, which an inspector beside the map moves off it.
-        self.editor.zoom_at(factor, clip.center());
-        self.editor.pan((clip.center() - shown.center()) * factor);
+        self.editor.fit(
+            host.rect_to_canvas(shown),
+            self.screen_rect().expand(-12.0),
+            f32::INFINITY,
+        );
     }
 
     /// Whether what is dragged in from elsewhere can go on the map.

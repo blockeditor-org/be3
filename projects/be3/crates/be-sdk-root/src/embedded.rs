@@ -856,6 +856,11 @@ impl Embedded {
         }
     }
 
+    /// The part of its world its editor `editor` was last told to show (`set_view`).
+    pub(crate) fn told_view(&self, editor: EditorInstanceId) -> Option<be_sdk_api::ViewFrame> {
+        self.state.borrow().shown.get(&editor)?.view_frame
+    }
+
     /// Sets how its editor `editor` is placed: `within` an editor that presents, and laid out at
     /// `size` if placed with a size of its own, else as it last was, or `hidden`, where nothing
     /// shows it. Its screens are asked for with it next time they are.
@@ -1587,7 +1592,7 @@ impl Embedded {
         );
         // A window springing back is stepped a frame later, as an animation asks for frames.
         if state.spring.moving() {
-            let springing = state.now.saturating_add(SPRING_FRAME);
+            let springing = state.now.saturating_add(MOTION_FRAME);
             wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
         }
         match state.read_owed().is_empty() {
@@ -3902,8 +3907,9 @@ fn ends(input: &Input) -> bool {
     )
 }
 
-/// How long after a frame a window springing back is stepped again: a frame at 60 Hz.
-const SPRING_FRAME: Duration = Duration::from_micros(16_667);
+/// How long after a frame what the root moves itself is stepped again (a window springing back, a
+/// camera on its way): a frame at 60 Hz.
+pub(crate) const MOTION_FRAME: Duration = Duration::from_micros(16_667);
 
 /// The pixels per point a screen is painted at.
 fn raster(placement: &ScreenPlacement) -> f32 {
@@ -3998,7 +4004,7 @@ pub fn set_preferences(preferences: Preferences) {
 }
 
 /// The person's preferences as the root's frame last said (`set_preferences`).
-fn preferences() -> Preferences {
+pub(crate) fn preferences() -> Preferences {
     PREFERENCES.get()
 }
 

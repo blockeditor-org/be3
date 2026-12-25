@@ -12,7 +12,7 @@ use crate::graph::BlockParent;
 use crate::link::Subject;
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
-use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_geometry::{CanvasView, Rect, Vec2};
 use be_sdk_api::ClipItem;
 use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
@@ -2017,11 +2017,12 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::Pan(delta)));
     }
 
-    pub fn zoom_view(&self, factor: f32, anchor: Option<Pos2>) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Zoom {
-            factor,
-            anchor,
-        }));
+    pub fn zoom_view(&self, factor: f32) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Zoom(factor)));
+    }
+
+    pub fn show_view(&self, view: CanvasView) {
+        self.tell(ShellMessage::ChangeView(ViewChange::Show(view)));
     }
 
     pub fn keep_fitted(&self, area: Option<FitArea>) {

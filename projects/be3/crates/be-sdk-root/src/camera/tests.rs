@@ -11,8 +11,12 @@ mod a_pan_ends_when_the_pointer_leaves_the_window;
 mod a_placed_child_moves_its_placer_once_until_it_laid_out_with_the_move;
 mod a_placed_child_whose_move_changed_nothing_is_not_waited_for;
 mod a_press_on_a_covered_child_reaches_the_child;
+mod a_view_a_child_asks_for_on_the_way_is_the_one_it_ends_at;
 mod a_wheel_over_the_editors_sidebar_reaches_the_editor;
+mod a_zoom_command_is_glided_to_and_a_finger_stops_it;
+mod nothing_eases_for_a_person_who_wants_no_motion;
 mod space_and_a_press_over_a_child_pans_the_camera;
+mod two_fingers_hold_the_zoom_they_began_at_while_they_pan;
 mod two_fingers_on_the_content_pinch_the_camera;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
 
@@ -21,6 +25,11 @@ mod what_a_placed_child_asks_moves_the_camera_placing_it;
 const SCREEN: LayerId = LayerId(10);
 /// A child the editor places, shown over its content.
 const CHILD: LayerId = LayerId(11);
+/// What the child was last told to show of its world, in its own points.
+const CHILD_VIEW: ViewFrame = ViewFrame {
+    view: Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0)),
+    scale: 0.5,
+};
 
 fn layer(id: LayerId, origin: Pos2) -> Layer {
     Layer {
@@ -84,6 +93,7 @@ fn keep(
         live,
         |id| layers.iter().find(|layer| layer.id == id),
         |_| None,
+        |_, _| Some(CHILD_VIEW),
     )
 }
 
@@ -137,9 +147,11 @@ fn to(target: LayerId, input: Input) -> Delivery {
 fn route(cameras: &mut Cameras, target: LayerId, input: Input) -> Vec<Delivery> {
     let layers = layers();
     let delivered = to(target, input.clone());
-    cameras.gestures(&input, vec![delivered], |id| {
+    let heard = cameras.gestures(&input, vec![delivered], |id| {
         layers.iter().find(|layer| layer.id == id)
-    })
+    });
+    cameras.read_pinches();
+    heard
 }
 
 fn button(at: Pos2, button: PointerButton, pressed: bool) -> Input {
@@ -158,6 +170,31 @@ fn space(pressed: bool) -> Input {
         evdev: None,
         text: None,
     })
+}
+
+fn finger(id: u64, phase: TouchPhase, at: Pos2) -> Input {
+    Input::Touch {
+        id: TouchId {
+            device: 0,
+            finger: id,
+        },
+        phase,
+        pos: at,
+        force: None,
+    }
+}
+
+/// Draws the root's frames until the cameras stand still: the scales they showed at.
+fn stand_still(cameras: &mut Cameras) -> Vec<f32> {
+    let mut now = cameras.stepped.unwrap_or_default() + MOTION_FRAME;
+    let mut scales = Vec::new();
+    while cameras.moving() {
+        cameras.step(now);
+        now += MOTION_FRAME;
+        scales.extend(cameras.take_placed().pop().map(|(_, _, view)| view.scale));
+        assert!(scales.len() < 60, "it comes to rest: {scales:?}");
+    }
+    scales
 }
 
 /// The view the editor was told it shows at last.
