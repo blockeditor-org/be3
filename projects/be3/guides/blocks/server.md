@@ -100,7 +100,9 @@ Until a head of the parent holds that edit the child is not placed yet
 (`Unplaced`, which names the head the parent had as it got the child): neither
 in the trash nor listed anywhere, however long that takes, as after the device
 that made it was killed. Opening the parent, whose journal has the edit, shows
-it. The parent's next head places it or, naming it not, puts it in the trash;
+it. The parent's next head places it or, naming it not, puts it in the trash (a
+seal that would leave a new child out makes a head though it changes nothing
+else: `Refs::leaves_out_a_new_child`);
 so does the parent listing it and then dropping it before that head, which a
 device sees in its open replica (`Graph::let_go`).
 

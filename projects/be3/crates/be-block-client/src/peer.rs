@@ -4823,6 +4823,9 @@ impl<S: ObjectStore> Peer<S> {
             && previous.manifest == manifest
             && previous.references == references
             && previous.metadata == encoded
+            && !self
+                .refs
+                .leaves_out_a_new_child(block, expected, &references)
         {
             return Ok(Sealed::Unchanged(expected.expect("a previous commit")));
         }
