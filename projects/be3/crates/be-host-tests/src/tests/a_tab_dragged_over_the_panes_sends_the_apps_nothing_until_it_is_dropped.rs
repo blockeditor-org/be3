@@ -35,6 +35,20 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
         "nothing on the way back"
     );
     host.run(&["up"]);
+
+    // Put down along its own bar, what is beside it, the canvas shown, makes room for it again.
+    host.run(&["down", "Tab \"Text\""]);
+    host.run(&["move", "900,30"]);
+    host.pause(1000);
+    host.run(&["frames"]);
+    host.key("Escape");
+    host.pause(1000);
+    assert_eq!(
+        stepped(&mut host),
+        Vec::<String>::new(),
+        "nothing as the tabs make room"
+    );
+    host.run(&["up"]);
     host.run(&["down", "Tab \"Text\""]);
     host.run(&["move", "700,300"]);
 
@@ -64,18 +78,15 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.key("Escape");
     host.pause(1000);
     // The canvas hears that its tab is back, and where it comes to rest.
-    let frames = host.run(&["frames"]);
-    let steps = frames
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("be3.")?
-                .split_once(": ")?
-                .1
-                .split(' ')
-                .next()
-        })
-        .map(|steps| steps.parse::<u64>().unwrap())
-        .sum::<u64>();
-    assert!(steps <= 15, "nothing as it glides back: {frames}");
+    let taken = steps(&mut host);
+    assert!(taken <= 15, "nothing as it glides back: {taken}");
     host.close();
+}
+
+/// How many steps the apps ran since the frames were last asked for.
+fn steps(host: &mut HostTest) -> u64 {
+    let frames = host.run(&["frames"]);
+    let apps = frames.lines().filter_map(|line| line.strip_prefix("be3."));
+    let count = |app: &str| app.split_once(": ")?.1.split(' ').next()?.parse::<u64>().ok();
+    apps.filter_map(count).sum()
 }
