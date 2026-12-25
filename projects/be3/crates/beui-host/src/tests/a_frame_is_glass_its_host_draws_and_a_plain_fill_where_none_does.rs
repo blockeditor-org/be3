@@ -1,20 +1,20 @@
 use super::*;
 use crate::painter::Shape;
 use crate::primitives::*;
-use beui_core::types::layout::Corners;
-use beui_core::types::{Glass, GlassLook, WindowId};
+use crate::{Corners, Glass, GlassLook, WindowId};
 
 const PIECE: Color32 = Color32::from_rgb(40, 60, 80);
 const SEAM: Color32 = Color32::from_rgb(200, 0, 0);
 
 fn painted(output: &crate::native::FrameOutput, color: Color32) -> usize {
-    let filled = |shape: &&Shape| matches!(shape, Shape::Rect { fill, .. } if *fill == color);
+    let filled = |shape: &&Shape| matches!(shape, Shape::Rect { color: painted, .. } if *painted == color);
     output.main().shapes().iter().filter(filled).count()
 }
 
 fn punched(output: &crate::native::FrameOutput) -> Vec<Rect> {
-    let shapes = output.main().shapes().iter();
-    shapes
+    let main = output.main();
+    main.shapes()
+        .iter()
         .filter_map(|shape| match shape {
             Shape::Punch { rect, .. } => Some(*rect),
             _ => None,

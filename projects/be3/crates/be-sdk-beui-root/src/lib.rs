@@ -68,7 +68,8 @@ use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
 use beui_types::{
-    ActionInfo, Color32, HostTransform, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2,
+    ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2, WindowId,
+    vec2,
 };
 
 /// What the surfaces of one root drawn with beui share.
@@ -928,7 +929,7 @@ impl BeuiSurface {
     /// in the same layer lie on it.
     pub fn slabs(
         &mut self,
-        placed: impl IntoIterator<Item = beui_core::NodeId>,
+        placed: impl IntoIterator<Item = NodeId>,
     ) -> Vec<(usize, Vec<GlassPane>)> {
         let raster = self.canvas.raster;
         self.read(|document| {

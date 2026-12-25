@@ -1,5 +1,6 @@
 use super::*;
-use beui_core::types::{GlassPane, WindowId};
+use crate::dock_host::unstyled::DockApi;
+use crate::{GlassPane, WindowId};
 
 /// The body of a floating window and its shown tab, which reaches into it, are plates with nothing
 /// between, inside the window's corners; the rest of its title bar lies along the top.
