@@ -47,7 +47,7 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
             }
             loading => loading,
         })?;
-        self.editor.kept_in(&view, block, K::ID).with(|kept| {
+        self.editor.kept_in(&view, K::ID).with(|kept| {
             kept.as_ref()
                 .map(ViewState::decode)
                 .transpose()

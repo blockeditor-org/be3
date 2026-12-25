@@ -1664,7 +1664,7 @@ impl Renderer {
         onto.drawn.set(false);
     }
 
-    /// Renders the scene built for `onto` and starts the next.
+    /// Renders the scene built for `onto`. What draws on starts the next (`begin_scene`).
     fn flush(
         &mut self,
         device: &wgpu::Device,
@@ -1750,7 +1750,6 @@ impl Renderer {
             vello.rendered += 1;
         }
         onto.first = false;
-        self.begin_scene(onto);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1784,6 +1783,7 @@ impl Renderer {
                             }
                             Run::Drawing(drawing, at) => {
                                 self.flush(device, queue, encoder, onto);
+                                self.begin_scene(onto);
                                 let Some(draw) = drawing.draw::<Rc<dyn Draw>>() else {
                                     continue;
                                 };
@@ -1829,7 +1829,6 @@ impl Renderer {
                     }
                     // A group holding a drawing or a filter: its own layer, composed at its
                     // opacity.
-                    self.flush(device, queue, encoder, onto);
                     let region = self.region(*bounds);
                     let regions: Vec<[u32; 4]> = match &onto.clip {
                         Some(clip) => clip
@@ -1853,6 +1852,7 @@ impl Renderer {
                     if regions.is_empty() {
                         continue;
                     }
+                    self.flush(device, queue, encoder, onto);
                     let mut inner =
                         Onto::new(&layer, layer_size(&layer), None, Some(regions.clone()));
                     self.begin_scene(&inner);
@@ -1874,7 +1874,6 @@ impl Renderer {
                     bottom,
                     steps: filtered,
                 } => {
-                    self.flush(device, queue, encoder, onto);
                     let Some(scene_view) = self
                         .effects
                         .get(*index)
@@ -1888,6 +1887,7 @@ impl Renderer {
                         (true, _) => Some([0; 4]),
                         (false, _) => None,
                     };
+                    self.flush(device, queue, encoder, onto);
                     let mut inner = Onto::new(&scene_view, onto.size, clear, onto.clip.clone());
                     self.begin_scene(&inner);
                     self.paint_steps(device, queue, encoder, &mut inner, filtered, depth);

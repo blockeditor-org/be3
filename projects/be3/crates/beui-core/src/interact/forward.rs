@@ -183,9 +183,11 @@ pub(super) fn route(
     };
     let focused = alive(doc, doc.input().focused());
     let window = ctx.input(|input| input.pointer.window);
-    // Under the pointer only where it can reach, as `reforward` judges it, so the two never
-    // take turns telling a sink under a layer that holds input from it that the pointer left.
-    let hovered = position
+    // Under the mouse or a pen only, for a finger hovers nothing, and where it can reach, as
+    // `reforward` judges it, so the two never take turns telling a sink under a layer that holds
+    // input from it that the pointer left.
+    let hovered = ctx
+        .input(|input| input.pointer.mouse())
         .and_then(|pos| sink_at(doc, rects, window, pos))
         .filter(|sink| reachable(doc, *sink));
     let pointer_events = ctx.input(|input| input.pointer_events.clone());

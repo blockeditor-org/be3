@@ -255,7 +255,8 @@ pub(crate) struct Contents {
     live: Rc<ContentCache>,
     projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
     /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
-    view_states: RefCell<be_lib_stable_hash::HashMap<(Uuid, Uuid), Memo<Option<ViewState>>>>,
+    view_states:
+        RefCell<be_lib_stable_hash::HashMap<(Option<Uuid>, Uuid), Memo<Option<ViewState>>>>,
     /// Where its projections are made, on their first read: the editor and its preview share
     /// them, and they outlive the view that first read each.
     shared: SharedScope,
@@ -682,31 +683,21 @@ impl Editor {
         source
     }
 
-    /// What `view`, the content of the view block `block`, keeps of the kind `kind`: its own
-    /// signal, so what moves on every frame of a scroll wakes no reader of another kind.
+    /// What `view`, the content of a view block, keeps of the kind `kind`: its own signal, so what moves on every frame of a scroll wakes no reader of another kind.
     fn kept_in(
         &self,
         view: &ContentProjection<EditorViewContent>,
-        block: Uuid,
         kind: Uuid,
     ) -> Memo<Option<ViewState>> {
         let state = self.state();
-        let kept = state
-            .contents
-            .view_states
-            .borrow()
-            .get(&(block, kind))
-            .copied();
+        let key = (view.block(), kind);
+        let kept = state.contents.view_states.borrow().get(&key).copied();
         kept.unwrap_or_else(|| {
             let kept = state
                 .contents
                 .shared
                 .run(|| view.project(move |view| view.root().stored(kind).cloned()));
-            state
-                .contents
-                .view_states
-                .borrow_mut()
-                .insert((block, kind), kept);
+            state.contents.view_states.borrow_mut().insert(key, kept);
             kept
         })
     }
