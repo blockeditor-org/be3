@@ -5945,7 +5945,8 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 if !node.key.is_some_and(wrapped_under) {
                     for row in self.keys.keys_of(node.id, KeyKind::Data) {
-                        if self.keys.trusted(row.id) && !wrapped_under(row.id) {
+                        let usable = self.keys.trusted(row.id) && !self.keys.unmade(row.id);
+                        if usable && !wrapped_under(row.id) {
                             keys.wrapped.push(self.keys.wrap(row.id, under)?);
                         }
                     }
