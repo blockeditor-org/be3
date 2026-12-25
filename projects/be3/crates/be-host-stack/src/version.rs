@@ -674,16 +674,7 @@ impl Versions {
         state: &Checkout,
     ) -> Result<(Tree, Working), Failure> {
         let saved = self.tree(context.peer, state.working).await?;
-        // Offline, a block's newest head is this device's, which the graph, holding the
-        // server's, does not know until the drain sends it.
-        let peer = context.peer;
-        let here = |real: Uuid, listed: Option<CommitId>| match peer.is_attached() {
-            true => listed,
-            false => peer.local_head(real).or(listed),
-        };
-        let scanned = with_graph(context.shared, |graph| {
-            scan(graph, checkout, state, &saved, here)
-        });
+        let scanned = with_graph(context.shared, |graph| scan(graph, checkout, state, &saved));
         let root = state.root.map(|root| {
             with_graph(context.shared, |graph| {
                 graph.to_local(scope(checkout), root)
@@ -2043,15 +2034,8 @@ fn with_graph<T>(shared: &Arc<Mutex<Shared>>, read: impl FnOnce(&Graph) -> T) ->
     read(&shared.lock().unwrap_or_else(PoisonError::into_inner).graph)
 }
 
-/// The blocks of the checkout's tree as they are now, each at the head `here` answers for its
-/// real id and the head the graph lists.
-fn scan(
-    graph: &Graph,
-    checkout: Uuid,
-    state: &Checkout,
-    saved: &Tree,
-    here: impl Fn(Uuid, Option<CommitId>) -> Option<CommitId>,
-) -> Vec<Scanned> {
+/// The blocks of the checkout's tree as they are now.
+fn scan(graph: &Graph, checkout: Uuid, state: &Checkout, saved: &Tree) -> Vec<Scanned> {
     let Some(root) = state.root else {
         return Vec::new();
     };
@@ -2073,8 +2057,7 @@ fn scan(
                     .and_then(BlockParent::block)
                     .map(|parent| graph.to_local(scope, parent)),
             };
-            let head = here(real, node.head);
-            let clean = match head {
+            let clean = match node.head {
                 Some(head) => state.clean.get(&real) == Some(&head),
                 None => saved
                     .entries
@@ -2087,7 +2070,7 @@ fn scan(
                 parent,
                 content_type: node.content_type,
                 metadata: stripped(&node.metadata),
-                head,
+                head: node.head,
                 clean,
             })
         })

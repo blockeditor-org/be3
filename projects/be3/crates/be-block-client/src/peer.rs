@@ -2781,16 +2781,26 @@ impl<S: ObjectStore> Peer<S> {
     /// The newest head this device knows of `summary`'s block: its own commit while one waits in
     /// the outbox, which no summary names, else the head `summary` names, unless this device
     /// already knows a newer one the server took (`behind`): an answer read before a publish of
-    /// this device's and taken after it.
+    /// this device's and taken after it. None for a reader who may not view the block, whom the
+    /// server names no head.
     pub fn head_of(&self, summary: &BlockSummary) -> Option<CommitId> {
-        if !self.pending_commits(summary.id).is_empty()
-            && let Some(head) = self.local_head(summary.id)
-        {
+        if !summary.access.can_view() {
+            return None;
+        }
+        if let Some(head) = self.waiting_head(summary.id) {
             return Some(head);
         }
         self.known_remote_head(summary.id)
             .filter(|known| summary.head.is_none_or(|head| self.behind()(head, *known)))
             .or(summary.head)
+    }
+
+    /// This device's own commit of `block` while one waits in the outbox.
+    fn waiting_head(&self, block: Uuid) -> Option<CommitId> {
+        match self.pending_commits(block).is_empty() {
+            true => None,
+            false => self.local_head(block),
+        }
     }
 
     /// Whether the server's head of `block`, as this device knows it, has moved on past `head`
@@ -4386,12 +4396,10 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub async fn newest_head(&self, block: Uuid) -> Result<Option<CommitId>, ClientError> {
-        if !self.pending_commits(block).is_empty()
-            && let Some(head) = self.local_head(block)
-        {
-            return Ok(Some(head));
+        match self.waiting_head(block) {
+            Some(head) => Ok(Some(head)),
+            None => self.remote_head(block).await,
         }
-        self.remote_head(block).await
     }
 
     /// Anything that asks history a question (`resume`, `common_ancestor`) needs this first, or
