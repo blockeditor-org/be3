@@ -7,8 +7,9 @@ in `projects/be3/decisions/` ("Ideas set aside", below).
 ## Benchmarks
 
 `//projects/be3/crates/be-tool-bench:suite` is every benchmark in one directory, built in release whatever
-the command asks, with be-host and its apps for the end-to-end ones (`list` needs only the program
-that runs them, so it builds none of them):
+the command asks, with be-host and the apps the end-to-end ones open (`bench_apps` in
+projects/be3/crates/be-host/BUCK; `-c be3.apps=text` builds only the text editor, which is all
+`app-notes-on-a-phone` opens), and `list` needs only the program that runs them:
 
     ./scripts/buck run //projects/be3/crates/be-tool-bench:bin -- list
     ./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- run [--rounds=N] [NAME...]
