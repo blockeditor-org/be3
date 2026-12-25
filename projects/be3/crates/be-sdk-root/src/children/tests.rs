@@ -56,6 +56,7 @@ mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
 mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
 mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
 mod what_an_app_stopped_on_runs_alone_until_it_stopped_too_often;
+mod what_was_given_up_on_is_forgotten_in_time_once_no_place_shows_it;
 
 /// A block child placed at `rect` in its placer's view, `mode`, under it.
 fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {

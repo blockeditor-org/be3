@@ -3,7 +3,7 @@
 //! (`Embedded::spawn_block`), filling the window under the root's own surfaces. While its app
 //! loads, or once it stopped or could not start, a notice shows over it (`Failure`); Reload
 //! starts an app that stopped again. An app that stopped once it ran asks for the session
-//! picker, and says so in a toast unless it was killed.
+//! picker, and says so in a toast unless the person ended it.
 
 use std::{cell::Cell, pin::Pin, rc::Rc, time::Duration};
 
@@ -220,25 +220,20 @@ impl Root {
             let mut embedding = self.embedding.borrow_mut();
             match hosted.app.failure() {
                 Some(why) => {
-                    // An app that stopped once it ran ends the session: it says so unless it was
-                    // killed, and asks which session to show, where keeping this one starts its app
-                    // again. A kill is heard once: the app is let go of with it.
-                    let killed = {
-                        let mut killed = self.killed.borrow_mut();
-                        let was = killed.contains(&hosted.app.instance());
-                        killed.retain(|instance| *instance != hosted.app.instance());
-                        was
-                    };
+                    // An app that stopped once it ran ends the session, and asks which session to
+                    // show, where keeping this one starts its app again. That covers the notice, so
+                    // a toast says it stopped, unless the person ended it.
                     if hosted.app.started() {
-                        if !killed {
-                            self.toast_stopped(&hosted.name, &why);
+                        if !hosted.app.ended() {
+                            self.toast_failure(&format!("{} stopped", hosted.name), &why);
                         }
                         ask_core(CoreCommand::ChooseSession);
                     }
                     let failure = Failure {
-                        title: match hosted.app.started() {
-                            true => format!("{} stopped", hosted.name),
-                            false => format!("{} could not start", hosted.name),
+                        title: match (hosted.app.started(), hosted.app.ended()) {
+                            (_, true) => format!("{} was ended", hosted.name),
+                            (true, false) => format!("{} stopped", hosted.name),
+                            (false, false) => format!("{} could not start", hosted.name),
                         },
                         detail: why,
                         reload: hosted.app.started(),
@@ -355,14 +350,6 @@ impl Root {
             self.waker.wake();
             return;
         }
-        // The kills of apps let go of since say nothing any more.
-        self.killed.borrow_mut().retain(|instance| {
-            self.embedding
-                .borrow()
-                .apps()
-                .iter()
-                .any(|app| app.instance() == *instance)
-        });
         let apps: Vec<Embedded> = self
             .embedding
             .borrow()
@@ -376,10 +363,7 @@ impl Root {
                 true => {
                     embedded.stop("It was crashed from be-host's Running Apps panel.".to_owned());
                 }
-                false => {
-                    self.killed.borrow_mut().push(embedded.instance());
-                    embedded.stop("It was killed.".to_owned());
-                }
+                false => embedded.end(),
             }
         }
         self.waker.wake();
@@ -394,12 +378,6 @@ impl Root {
             }) => Some(hosted.app.instance()),
             _ => None,
         }
-    }
-
-    /// Says the app `name` stopped for `why` in a toast of its own, as be-host says one of its
-    /// own did.
-    pub(super) fn toast_stopped(&self, name: &str, why: &str) {
-        self.toast_failure(&format!("{name} stopped"), why);
     }
 
     /// Shows a toast of its own saying `what` failed for `why`, with Copy report.

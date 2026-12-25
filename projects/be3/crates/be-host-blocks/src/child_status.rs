@@ -107,9 +107,10 @@ pub fn child_status<H: ServingHost + Default>(
         creation: facts.creation,
         preview,
         // A host panel the root draws says it is done with its dialog accepted, which closes the
-        // popover holding it.
+        // popover holding it. One that shows nothing closes too.
         answer: match &child.shows {
             Some(Shown::Dialog(shown)) if shown.done => Some(DialogAnswer::Accepted),
+            Some(Shown::Dialog(_)) if child.error.is_some() => Some(DialogAnswer::Dismissed),
             _ => facts
                 .shown
                 .and_then(|(_, _, app, editor)| app.answer(editor)),

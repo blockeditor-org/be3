@@ -11,15 +11,13 @@ fn trying_a_thing_again_places_it_anew_wherever_it_is_placed() {
     let mut children = placing(vec![up(1, ChildMode::Live), around]);
     children.reopen_child(EditorInstanceId(1), ChildId(1));
     assert_eq!(children.shown.len(), 2, "nothing stopped on it yet");
-    for instance in 0..3 {
-        stops::stopped(
-            asked.clone(),
-            instance,
-            "Canvas",
-            "it trapped",
-            Duration::ZERO,
-        );
-    }
+    let _closed = (0..3)
+        .filter_map(|instance| {
+            let asked = asked.clone();
+            stops::stopped(asked, instance, "Canvas", "it trapped", Duration::ZERO)
+        })
+        .last()
+        .expect("given up on");
     children.reopen_child(EditorInstanceId(1), ChildId(1));
     assert_eq!(stops::given_up(&asked), None);
     let left: Vec<ChildId> = children.shown.iter().map(|child| child.child).collect();

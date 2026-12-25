@@ -250,14 +250,9 @@ struct Root {
     /// The apps the Running Apps panel asked to stop since the last frame, by their ids: to
     /// crash (`true`) or kill (`false`), done with the next frame (`stop_app`).
     apps_asked: Rc<RefCell<Vec<(String, bool)>>>,
-    /// The apps it killed, by their instances: one stopped so says nothing of it, as be-host
-    /// says nothing of an app it killed.
-    killed: Rc<RefCell<Vec<u64>>>,
     /// Whether what its Running Apps panels list changed since its last frame
     /// (`be_sdk_root::when_apps_change`), which `settle_apps` reads.
     apps_changed: Rc<Cell<bool>>,
-    /// The apps whose stop it said in a toast, by their instances, while they are embedded.
-    stops_told: Rc<RefCell<Vec<u64>>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
     own_toasts: Rc<Cell<Option<Signal<Vec<OwnToast>>>>>,
     /// How many performance panels watch the host's statistics: the host keeps them while any
@@ -589,9 +584,7 @@ impl Root {
             panels_made: Rc::default(),
             panel_asked: Rc::default(),
             apps_asked: Rc::default(),
-            killed: Rc::default(),
             apps_changed,
-            stops_told: Rc::default(),
             own_toasts: Rc::default(),
             palette: Rc::default(),
             picked: Rc::default(),
@@ -1008,7 +1001,7 @@ impl Root {
                     "The block stack stopped, so the last changes may be lost, and is started \
                      again: {why}"
                 ))),
-                false => self.toast_stopped("The block stack", &why),
+                false => self.toast_failure("The block stack stopped", &why),
             }
         }
     }

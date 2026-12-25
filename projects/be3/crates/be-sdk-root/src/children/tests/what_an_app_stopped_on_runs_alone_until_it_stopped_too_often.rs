@@ -23,12 +23,15 @@ fn what_an_app_stopped_on_runs_alone_until_it_stopped_too_often() {
     // Heard by another place showing it in the same instance, that is one stop.
     assert_eq!(stopped(&board, 2, at(100)), None);
     let said = "Canvas stopped 3 times showing this: the app ran out of memory";
-    assert_eq!(stopped(&board, 3, at(200)).as_deref(), Some(said));
+    let closed = stopped(&board, 3, at(200)).expect("given up on");
+    assert_eq!(&*closed, said);
     assert_eq!(stops::given_up(&beside), None);
 
     assert_eq!(stops::apart(beside.clone(), at(1000)), None);
     assert_eq!(stops::given_up(&board).as_deref(), Some(said));
-    stops::try_again(&board);
+    stops::try_again(&board, at(1000));
     assert_eq!(stops::given_up(&board), None);
-    assert_eq!(stopped(&board, 4, at(1001)), None);
+    // Tried again long after it stopped last, it opens alone still.
+    assert_eq!(stops::apart(board.clone(), at(1500)), Some(board.clone()));
+    assert_eq!(stopped(&board, 4, at(1501)), None);
 }

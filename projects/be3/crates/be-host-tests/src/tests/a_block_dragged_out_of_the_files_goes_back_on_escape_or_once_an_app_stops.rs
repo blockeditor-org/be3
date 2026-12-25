@@ -44,7 +44,6 @@ fn a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops() {
     host.run(&["settle"]);
     carry_over_canvas(&mut host, row, 0.5);
     host.run(&["tap", "#debug.apps.crash.be3.infinite-canvas"]);
-    host.wait("stopped: It was crashed");
     host.run(&["up"]);
     glide(&mut host);
 

@@ -584,12 +584,17 @@ impl HostTest {
 
     /// Fails at once, naming the app, when one has stopped (it panicked, trapped or stopped
     /// responding, projects/be3/guides/apps/runtime.md, When an app stops), rather than when a wait for what
-    /// it would have shown runs out: the host says so in a toast, `NAME stopped: REASON`.
+    /// it would have shown runs out: its place says so (`NAME stopped`, `NAME stopped 3 times
+    /// showing this: REASON`), or a toast where none does (`NAME stopped: REASON`). One opened
+    /// again says so only in the test's output.
     fn check_stopped(&mut self) {
         let tree = self.tree();
         let Some(toast) = tree.lines().find_map(|line| {
-            let said = line.trim().strip_prefix("Alert \"")?.split('"').next()?;
-            said.contains(" stopped: ").then_some(said)
+            line.split('"').skip(1).step_by(2).find(|said| {
+                said.contains(" stopped: ")
+                    || said.contains(" times showing this: ")
+                    || said.ends_with(" stopped")
+            })
         }) else {
             return;
         };

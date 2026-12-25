@@ -1023,21 +1023,34 @@ terminal host gets `:terminal-host`'s files uploaded beside it instead (projects
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
 message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
-reach the host), and the root says in a toast that it stopped and why, also of one it
-let go of since (`Embedding::take_stopped`). A wasm trap, a failed session, a step not
+reach the host), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
 finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
 (projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
 does not say that the guest's memory ran out; the line Rust's standard library writes
 before it does, which the host listens for (`OutOfMemory` in be-wasm-host's wasi.rs,
 `outOfMemory` in be-wasm-guest-host's guest.js).
 
-The session's own app shows its notice with a Reload button in its place
-(`SessionNotice`). What a child showed is opened again at once in an instance of its own,
-so if it stops again it is known to be at fault, and the app's other editors, in other
-instances, run on. An app that stops on the same thing three times within ten minutes is not
-started for it again (`children/stops.rs` in be-sdk-root): its placer shows why
-(`child-status.error`), with a button that asks the root to try again (`FailedChild`,
-`shell-message.reopen-child`); a preview shows its block's label.
+The session's own app shows its notice with a Reload button in its place (`SessionNotice`). What
+its children showed is opened again at once. What the app was opening as it stopped, or
+everything it showed if it was opening nothing, opens in an instance of its own, so if it stops
+again it is known to be at fault, and the app's other editors, in other instances, run on. An
+app that stops on the same thing three times within ten minutes is not started for it again
+(`children/stops.rs` in be-sdk-root): its placer shows why (`child-status.error`), with a button
+that asks the root to try again (`FailedChild`, `shell-message.reopen-child`); a preview shows
+its block's label, and a dialog closes. `ChildBlock` shows `FailedChild` over its child itself,
+unless its placer gives it `content`, which then says so.
+
+An editor sends each edit to its block in the step that makes it, so what is lost is the step
+that stopped, edits still waiting for room to be sent (be-sdk's link.rs), and what the app keeps
+for itself: its scroll, or what was typed in a dialog, which opens anew.
+
+Kill in Running Apps is the person's decision, not a stop (`Embedded::end`): everything the app
+showed stays closed at once, its places saying it was ended, with the same button.
+
+A toast says only what no place does (`tell_stopped` in be-root): that an app's last changes may
+be lost, as it had yet to finish closing an editor, that a preview or a dialog is opened no more
+(`be_sdk_root::take_unsaid`), that the session's own app stopped, whose notice the session
+picker covers, and that the block stack did. What is opened again by itself is only logged.
 
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
 catches one: every guest thread
