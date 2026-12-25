@@ -26,5 +26,9 @@ fn resident() -> usize {
         .lines()
         .find_map(|line| line.strip_prefix("RssAnon:"))
         .unwrap();
-    line.trim().trim_end_matches(" kB").parse::<usize>().unwrap() << 10
+    line.trim()
+        .trim_end_matches(" kB")
+        .parse::<usize>()
+        .unwrap()
+        << 10
 }
