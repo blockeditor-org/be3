@@ -59,6 +59,8 @@ pub struct Board {
     sites: RefCell<Vec<Site>>,
     /// The node each list's rows are in (`over_another_list`).
     lists: RefCell<Vec<(u64, NodeRef)>>,
+    /// The lists under the point being placed, found once for all that ask of it.
+    under: RefCell<Option<(DragPoint, Vec<NodeRef>)>>,
     /// The carries held, one per pointer, in the order they were lifted.
     placing: RefCell<Vec<sites::Placing>>,
     /// The item a lift is lifting, while the sites give their places for it.
@@ -90,6 +92,7 @@ impl Board {
             next: Cell::default(),
             sites: RefCell::default(),
             lists: RefCell::default(),
+            under: RefCell::default(),
             placing: RefCell::default(),
             lifting: Cell::default(),
             lifted: RefCell::default(),
@@ -150,6 +153,15 @@ impl Board {
     /// Whether `point` is over a list and not over the one in `area`, whose places near by are not
     /// what the pointer is at.
     pub(crate) fn over_another_list(&self, area: NodeRef, point: DragPoint) -> bool {
+        let mut under = self.under.borrow_mut();
+        let (_, under) = match &mut *under {
+            Some(found) if found.0 == point => found,
+            found => found.insert((point, self.lists_under(point))),
+        };
+        !under.is_empty() && !under.contains(&area)
+    }
+
+    fn lists_under(&self, point: DragPoint) -> Vec<NodeRef> {
         let over = |list: &NodeRef| {
             list.try_get().is_some_and(|list| {
                 let shown = self.space.visible(list);
@@ -157,7 +169,8 @@ impl Board {
                     && shown.is_some_and(|shown| shown.contains(point.pos))
             })
         };
-        !over(&area) && self.lists.borrow().iter().any(|(_, list)| over(list))
+        let lists = self.lists.borrow();
+        lists.iter().map(|(_, list)| *list).filter(over).collect()
     }
 
     /// Whether anything is carried.
@@ -351,7 +364,8 @@ impl Driver for Board {
     }
 
     fn forget(&self) {
-        self.placing.borrow_mut().clear();
+        // Dropped once the board is free again: what a payload's drop does may ask it.
+        drop((self.placing.take(), self.lifted.take()));
     }
 
     fn stop_edge(&self) {
