@@ -275,9 +275,10 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
         // The next layout goes to the row being revealed: laid out from that one, the rows it
         // measures there leave it in view. A layout measures every row its window shows and moves
-        // none of them, so however far a scroll goes it settles in five: one goes, one measures, one
-        // measures a row that shows by less than the pixel the window is rounded to (which then
-        // covers that edge), one stops at the end of a list its rows made shorter, and one shows it.
+        // none of them, so however far one scroll of one list goes, it settles in five while its
+        // window needs fewer than `ROW_LIMIT` rows: one goes, one measures, one measures a row that
+        // shows by less than the pixel the window is rounded to (which then covers that edge), one
+        // stops at the end of a list its rows made shorter, and one shows it.
         if let Some(revealed) = doc.revealed_in(list)
             && let Some(row) = rows.iter().chain(&held).find(|row| row.node == revealed)
         {
