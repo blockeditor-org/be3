@@ -411,17 +411,17 @@ impl InputState {
                     pos,
                 );
             }
+            // Over another window than the one it touched, as a drag is, its place is in that one.
             (TouchPhase::Move, Some(index)) => {
-                let window = self.touches[index].0;
-                self.touches[index].2 = pos;
+                self.touches[index] = (self.window, id, pos);
                 if first == Some(id) {
                     self.pointer.pos = Some(pos);
-                    self.pointer.window = window;
+                    self.pointer.window = self.window;
                 }
-                self.in_window(window, PointerId::Touch(id), PointerPhase::Move, pos);
+                self.emit(PointerId::Touch(id), PointerPhase::Move, pos);
             }
             (TouchPhase::End | TouchPhase::Cancel, Some(index)) => {
-                let (window, _, _) = self.touches.remove(index);
+                self.touches.remove(index);
                 if first == Some(id) {
                     self.pointer.pos = (phase != TouchPhase::Cancel).then_some(pos);
                 }
@@ -429,14 +429,13 @@ impl InputState {
                     TouchPhase::End => PointerPhase::Up(PointerButton::Primary),
                     _ => PointerPhase::Cancel,
                 };
-                self.in_window(window, PointerId::Touch(id), phase, pos);
+                self.emit(PointerId::Touch(id), phase, pos);
             }
             _ => {}
         }
     }
 
-    /// Emits a finger's event in the window it touched, which a platform's later
-    /// `PointerWindow` may have moved away from.
+    /// Emits an event at `pos` in `window`, whichever the pointer was last heard in.
     fn in_window(
         &mut self,
         window: beui_types::WindowId,
