@@ -40,7 +40,14 @@ fn a_dock_lies_on_its_glass_among_its_bodies() {
     let bodies = [10, 11, 12].map(LayerId);
     assert_eq!(
         order,
-        [slab(0), bodies[0], bodies[1], slab(1), bodies[2], LayerId(1)]
+        [
+            slab(0),
+            bodies[0],
+            bodies[1],
+            slab(1),
+            bodies[2],
+            LayerId(1)
+        ]
     );
     let slabs = [&layers[0], &layers[3]];
     assert!(slabs.iter().all(|slab| slab.input.hit == Area::Nowhere));

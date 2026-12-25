@@ -121,6 +121,25 @@ struct Fonts
   1 replace
   2 faces
 
+struct GlassLook
+  1 plate
+  2 stain
+  3 glow
+  4 frost
+  5 edge
+  6 absorption
+  7 reflects
+
+struct GlassPane
+  1 rect
+  2 radii
+  3 look
+
+enum GlassStain
+  1 None
+  2 AtMost
+  3 AtLeast
+
 newtype HostPlacement
 
 struct ImeArea

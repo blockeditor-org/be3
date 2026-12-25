@@ -168,7 +168,9 @@ pub fn Pane(
     let theme = use_theme();
     let made = create_memo(move || there.get().then(|| (material.get(), hovered.get())));
     let fill = Prop::dynamic(move || {
-        let role = made.get().map(|(material, hovered)| material.solid(hovered));
+        let role = made
+            .get()
+            .map(|(material, hovered)| material.solid(hovered));
         role.unwrap_or(ColorRole::None).resolve(&theme)
     });
     let glass = Prop::dynamic(move || {

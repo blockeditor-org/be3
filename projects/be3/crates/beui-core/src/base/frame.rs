@@ -12,8 +12,8 @@ use beui_types::PixelGrid;
 use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
-use beui_types::{Glass, GlassPane, WindowId};
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
+use beui_types::{Glass, GlassPane, WindowId};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FrameStyle {
@@ -709,7 +709,10 @@ impl Document {
             }
             let frame = self.arena.get_as::<FrameNode>(node);
             let glass = frame.style.glass.filter(|_| !frame.collapsed)?;
-            Some((node.id(), frame.pane(self, glass, self.node_rect(node)?, shown)))
+            Some((
+                node.id(),
+                frame.pane(self, glass, self.node_rect(node)?, shown),
+            ))
         });
         panes.collect()
     }

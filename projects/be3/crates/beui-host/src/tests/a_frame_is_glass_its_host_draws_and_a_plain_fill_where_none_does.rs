@@ -7,7 +7,8 @@ const PIECE: Color32 = Color32::from_rgb(40, 60, 80);
 const SEAM: Color32 = Color32::from_rgb(200, 0, 0);
 
 fn painted(output: &crate::native::FrameOutput, color: Color32) -> usize {
-    let filled = |shape: &&Shape| matches!(shape, Shape::Rect { color: painted, .. } if *painted == color);
+    let filled =
+        |shape: &&Shape| matches!(shape, Shape::Rect { color: painted, .. } if *painted == color);
     output.main().shapes().iter().filter(filled).count()
 }
 
@@ -54,7 +55,10 @@ fn a_frame_is_glass_its_host_draws_and_a_plain_fill_where_none_does() {
     assert_eq!((painted(&glazed, PIECE), painted(&glazed, SEAM)), (0, 0));
     assert_eq!(harness.document().node_rect(piece.get()), place);
     let around = harness.document().node_rect(seam.get());
-    assert_eq!(punched(&glazed), Vec::from_iter([around, place].into_iter().flatten()));
+    assert_eq!(
+        punched(&glazed),
+        Vec::from_iter([around, place].into_iter().flatten())
+    );
 
     let panes = harness.document().glass_panes(WindowId::MAIN);
     let [(node, pane)] = panes.as_slice() else {

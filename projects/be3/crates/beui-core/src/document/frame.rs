@@ -229,7 +229,11 @@ impl Document {
         let mut window_moves = Vec::new();
         let scrims = !ctx.windows().hosts_scrims();
         let rescrimmed = self.painted_scrims.replace(scrims) != Some(scrims);
-        if !repaints.is_empty() || self.paint_revision != self.arena.revision || rescrimmed || reglazed {
+        if !repaints.is_empty()
+            || self.paint_revision != self.arena.revision
+            || rescrimmed
+            || reglazed
+        {
             measurement.painted = true;
             let tools = crate::paint_tools::installed_paint_tools();
             let previous = tools.is_some().then(|| {

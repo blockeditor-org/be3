@@ -31,6 +31,7 @@ struct Layer
   8 fill
   9 shown
   10 input
+  11 glass
 
 newtype LayerId
 
@@ -54,6 +55,7 @@ enum Surface
   4 Host
   5 retired Offscreen
   6 Fill
+  7 Glass
 
 struct Surface#Anchored
   1 instance

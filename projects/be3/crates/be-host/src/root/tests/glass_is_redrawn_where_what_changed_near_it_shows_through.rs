@@ -1,0 +1,38 @@
+use super::*;
+
+#[test]
+fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
+    let pane = |left, right, plate| GlassPane {
+        rect: Rect::from_min_max(pos2(left, 0.0), pos2(right, 300.0)),
+        radii: [4.0; 4],
+        look: GlassLook {
+            plate,
+            ..GlassLook::CLEAR
+        },
+    };
+    let glass = |pane| Layer::glass(&layer(2, 0.0, 1000.0), 1, vec![pane]);
+    let changed = |glass: Layer, x| {
+        let part = Rect::from_min_max(pos2(x, 140.0), pos2(x + 2.0, 160.0));
+        let drawn = [
+            (layer(1, 0.0, 1000.0), (7, 6, None)),
+            (glass.clone(), (1, 0, None)),
+        ];
+        let shown = [
+            (layer(1, 0.0, 1000.0), (8, 7, Some(vec![part]))),
+            (glass, (1, 0, None)),
+        ];
+        changed_area(&drawn, &shown, change, REACH)
+            .expect("the same layers")
+            .bounds()
+    };
+    let near = changed(glass(pane(300.0, 600.0, None)), 280.0);
+    assert_eq!(near.min.x, 278.0);
+    assert_eq!(near.max.x, 334.0, "as far into the glass as it reaches");
+    let far = changed(glass(pane(300.0, 600.0, None)), 100.0);
+    assert_eq!(far.width(), 6.0, "glass further away is left as it is");
+    let under = changed(glass(pane(300.0, 600.0, Some([9; 3]))), 450.0);
+    assert!(
+        under.width() == 6.0,
+        "nothing shows through the inside of a plate"
+    );
+}
