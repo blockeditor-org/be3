@@ -373,9 +373,14 @@ ${GLSL_DEPTH}void main(){float c=1./dz(vU),w=0.;vec2 g=slope(vU,uP);vec4 s=vec4(
 const EXP_FS = `precision highp float; uniform sampler2D uT,uL,uF; uniform float uK; out vec4 o;
 void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+.5)/vec2(12.,9.);vec3 c=min(textureLod(uT,u,0.).rgb+textureLod(uF,u,0.).rgb,vec3(6.));vec2 q=u-vec2(.5,.45);float k=exp(-dot(q,q)*5.),l=dot(c,vec3(.25,.6,.15));k*=smoothstep(.0008,.01,l)*.97+.03;s+=k*log(l+.004);m+=k*l;w+=k;}
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,3.3),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
-const OUT_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
+const OUT_FS = `#define FLAT ${TOUCH ? 1 : 0} // a phone does without the slopes of walls when it spreads the haze over the picture
+precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
+void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=vec2(0);
+#if FLAT==0
+ sl=slope(vU,uP);
+#endif
+ for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
  vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
  c+=fx.rgb;c+=texture(uB,vU).rgb*.13;{float l=dot(c,vec3(.25,.6,.15));c=mix(l*vec3(.78,.98,1.25),c,mix(.35,1.,smoothstep(.0,.03,l)));} /* eyes see hardly any colour in the dark */ c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;
