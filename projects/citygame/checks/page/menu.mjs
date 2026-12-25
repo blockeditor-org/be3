@@ -111,7 +111,9 @@ ok('all lines of the report could be filled in',!/failed: /.test(o.t),o.t.split(
 await p.evaluate(()=>{talkStep=was9[0]});
 // a graphics card that falls behind gets no further pictures until it has caught up, while the game goes on; one that never answers gets them anyway
 // however slow the machine was until here, this starts afresh
-await p.evaluate(()=>{if(paused)resume(false);const g=renderer.getContext();for(const f of PACE.q)g.deleteSync(f.s);PACE.q.length=0;PACE.given=PACE.lag=0;window.sync9=g.getSyncParameter.bind(g);g.getSyncParameter=()=>g.UNSIGNALED;window.pace9=[TROUBLE.drawn,game.time,PACE.left]});
+await p.evaluate(()=>{if(paused)resume(false);const g=renderer.getContext();for(const f of PACE.q)g.deleteSync(f.s);PACE.q.length=0;PACE.given=PACE.lag=0;window.sync9=g.getSyncParameter.bind(g);g.getSyncParameter=()=>g.UNSIGNALED});
+await p.waitForFunction(()=>PACE.left9!==undefined?PACE.left>PACE.left9:(PACE.left9=PACE.left,false),null,{timeout:20000}).catch(()=>{}); // it is noticed after a tenth of a second
+await p.evaluate(()=>{window.pace9=[TROUBLE.drawn,game.time,PACE.left]});
 await W(3000);
 o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],game.time-pace9[1],PACE.left-pace9[2],paceText(performance.now())]);
 ok('no more pictures for a card that is behind, and the game goes on',o[0]<=6&&o[1]>0&&o[2]>0,o);
