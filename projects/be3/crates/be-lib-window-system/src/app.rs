@@ -4,6 +4,8 @@ use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
+use be_lib_ui_types::{BackGesture, Input, Modifiers};
+
 use crate::event::Event;
 use crate::platform::PlatformHandle;
 use crate::window::{WindowReports, WindowState};
@@ -24,6 +26,21 @@ pub enum Lifecycle {
     Foreground,
     Focused,
     NetworkChanged,
+}
+
+impl Lifecycle {
+    /// What each of the program's windows hears with the change: as it goes to the background, that
+    /// what is held is let go of, which may happen while it hears nothing.
+    pub fn lets_go(self) -> Vec<Input> {
+        match self {
+            Self::Background => vec![
+                Input::Modifiers(Modifiers::NONE),
+                Input::PointersCancelled,
+                Input::Back(BackGesture::Cancelled),
+            ],
+            Self::Foreground | Self::Focused | Self::NetworkChanged => Vec::new(),
+        }
+    }
 }
 
 pub struct Setup {

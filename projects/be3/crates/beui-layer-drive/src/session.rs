@@ -1546,7 +1546,7 @@ impl Session {
         let started = match drive::parse(command, arguments) {
             Some(parsed) => self.shared(parsed?, view, frame, revealed, &reveal),
             None if kind(command) == Some(Kind::Session) => {
-                return self.session(command, arguments, view, frame);
+                return self.session(tap, command, arguments, view, frame);
             }
             None => self.command(tap, command, arguments, view, frame, revealed, &reveal),
         };
@@ -1624,6 +1624,7 @@ impl Session {
 
     fn session(
         &mut self,
+        tap: usize,
         command: &str,
         arguments: &[String],
         view: &View<'_>,
@@ -1668,11 +1669,15 @@ impl Session {
                 None => Err(NOTHING_OUTSIDE.to_owned()),
             },
             "network" | "background" | "foreground" => {
-                frame.program.lifecycle(match command {
+                let change = match command {
                     "network" => Lifecycle::NetworkChanged,
                     "background" => Lifecycle::Background,
                     _ => Lifecycle::Foreground,
-                });
+                };
+                let lets_go = self.gestures[tap].lifecycle(change);
+                let lets_go = lets_go.into_iter().map(Incoming::points).collect();
+                self.flush = Some((tap, lets_go));
+                frame.program.lifecycle(change);
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hurry" => {

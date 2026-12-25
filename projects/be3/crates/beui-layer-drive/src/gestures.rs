@@ -1,4 +1,5 @@
 use be_lib_ui_types::input::SCROLL_LINE as WHEEL_LINE;
+use be_lib_window_system::app::Lifecycle;
 use beui_types::input::typing as keys;
 use beui_types::{
     BackEdge, BackGesture, ImeEvent, Input, Key, Modifiers, Pen, PenPhase, PointerButton,
@@ -420,13 +421,29 @@ impl Gestures {
         if focused {
             return vec![vec![Input::Focus(true)]];
         }
+        self.let_go();
+        vec![vec![Input::PointersCancelled, Input::Focus(false)]]
+    }
+
+    /// Forgets the keys and pointers held.
+    fn let_go(&mut self) {
         self.held = Modifiers::NONE;
         self.keys.clear();
         self.buttons.clear();
         self.fingers.clear();
         self.pen = None;
         self.hovering = false;
-        vec![vec![Input::PointersCancelled, Input::Focus(false)]]
+    }
+
+    /// The program's life changed as `change` says, and what it lets go of (`Lifecycle::lets_go`)
+    /// goes with it.
+    pub fn lifecycle(&mut self, change: Lifecycle) -> Vec<Input> {
+        let lets_go = change.lets_go();
+        if !lets_go.is_empty() {
+            self.let_go();
+            self.back = None;
+        }
+        lets_go
     }
 
     pub fn compose(&mut self, text: String) -> Frames {
