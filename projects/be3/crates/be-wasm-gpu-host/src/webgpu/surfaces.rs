@@ -192,9 +192,8 @@ impl Gpu {
 
     /// Gives `surface` the texture its next frame is drawn into, if it has none.
     fn ready(&mut self, surface: u32, device: u32) {
-        let lacks = |target: &mut crate::Surface| {
-            target.textures[target.drawn].is_none() && !target.wake()
-        };
+        let lacks =
+            |target: &mut crate::Surface| target.textures[target.drawn].is_none() && !target.wake();
         if self.surfaces.get_mut(&surface).is_some_and(lacks) {
             self.wrapped(Some(device), |gpu| {
                 gpu.make_missing(surface);

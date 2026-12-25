@@ -172,8 +172,7 @@ impl Atlas {
         let held = self.texture.size();
         let height = bottom.next_power_of_two().min(ATLAS_SIZE);
         let texture = Self::texture(device, self.label, height);
-        let mut encoder =
-            device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         encoder.copy_texture_to_texture(
             self.texture.as_image_copy(),
             texture.as_image_copy(),

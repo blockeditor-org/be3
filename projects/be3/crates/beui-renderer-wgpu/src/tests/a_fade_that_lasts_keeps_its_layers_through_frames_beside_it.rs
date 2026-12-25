@@ -20,11 +20,7 @@ fn a_fade_that_lasts_keeps_its_layers_through_frames_beside_it() {
             view! {
                 <Root clear_color={Color32::BLACK}>
                     <List spacing=0.0>
-                        <Frame
-                            fill={beside}
-                            width={Extent::px(16.0)}
-                            height={Extent::px(16.0)}
-                        />
+                        <Frame fill={beside} width={Extent::px(16.0)} height={Extent::px(16.0)} />
                         <Frame opacity=0.5 padding={Sides::new(16.0, 16.0, 0.0, 0.0)}>
                             <Frame
                                 fill={within}
