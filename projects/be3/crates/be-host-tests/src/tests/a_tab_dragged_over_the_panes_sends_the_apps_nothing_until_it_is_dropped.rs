@@ -67,7 +67,13 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     let frames = host.run(&["frames"]);
     let steps = frames
         .lines()
-        .filter_map(|line| line.strip_prefix("be3.")?.split_once(": ")?.1.split(' ').next())
+        .filter_map(|line| {
+            line.strip_prefix("be3.")?
+                .split_once(": ")?
+                .1
+                .split(' ')
+                .next()
+        })
         .map(|steps| steps.parse::<u64>().unwrap())
         .sum::<u64>();
     assert!(steps <= 15, "nothing as it glides back: {frames}");

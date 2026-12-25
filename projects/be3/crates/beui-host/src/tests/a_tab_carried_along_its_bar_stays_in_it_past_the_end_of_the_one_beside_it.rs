@@ -45,12 +45,18 @@ fn a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it() {
     let pane_of = |id: u64| {
         let tab = layout.tab_of(&id).expect("the tab is declared");
         let state = layout.state().get_untracked();
-        state.locate(Entry::Tab(tab)).expect("the tab is in a pane").0
+        state
+            .locate(Entry::Tab(tab))
+            .expect("the tab is in a pane")
+            .0
     };
-    let tab = |harness: &Harness, title: &str| {
-        harness.center(dock_tab(harness.document(), root, title))
-    };
-    let names = ["Small text of the user", "Large canvas of the user", "Large text of the user"];
+    let tab =
+        |harness: &Harness, title: &str| harness.center(dock_tab(harness.document(), root, title));
+    let names = [
+        "Small text of the user",
+        "Large canvas of the user",
+        "Large text of the user",
+    ];
     let [carried, right, left] = names.map(|title| tab(&harness, title));
 
     harness.touch(TouchPhase::Start, carried);

@@ -8,16 +8,20 @@ fn a_windows_only_tab_carried_home_through_a_panes_edge_shows_in_the_bar() {
     let (document, dock) = dock_of(3);
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
-    let tab = |harness: &Harness, title: &str| {
-        harness.center(dock_tab(harness.document(), dock, title))
-    };
+    let tab =
+        |harness: &Harness, title: &str| harness.center(dock_tab(harness.document(), dock, title));
     let first = tab(&harness, "Tab 1");
     let middle = pos2(WIDE_VIEWPORT.x / 2.0, WIDE_VIEWPORT.y / 2.0);
     drag_with(&mut harness, first, middle, Modifiers::ALT);
     harness.frames_to_settle();
 
     let (carried, onto) = (tab(&harness, "Tab 1"), tab(&harness, "Tab 2"));
-    let corners = [carried, carried + vec2(0.0, 60.0), pos2(middle.x, 200.0), onto];
+    let corners = [
+        carried,
+        carried + vec2(0.0, 60.0),
+        pos2(middle.x, 200.0),
+        onto,
+    ];
     harness.down(carried, PointerButton::Primary);
     for ends in corners.windows(2) {
         for step in 1..=30 {

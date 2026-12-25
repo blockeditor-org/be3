@@ -1979,7 +1979,10 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     dock.bring_forward_when_shown();
     let carries = dock.counts_moving();
     let carrying = create_memo(move || dock.carried().is_some());
-    create_effect_on(move || carrying.get(), move |&carrying, _| carries(carrying));
+    create_effect_on(
+        move || carrying.get(),
+        move |&carrying, _| carries(carrying),
+    );
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
     let area = NodeRef::new();
@@ -3253,7 +3256,10 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderEntry reorder item=entry>|ReorderEntryHandle { gliding, .. }|
+                                    <ReorderEntry
+                                        reorder
+                                        item=entry
+                                    >|ReorderEntryHandle { gliding, .. }|
                                         <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
