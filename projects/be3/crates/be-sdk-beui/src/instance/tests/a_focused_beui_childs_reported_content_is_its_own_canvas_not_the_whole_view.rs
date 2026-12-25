@@ -41,8 +41,8 @@ fn a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view()
         TopBar::Shown,
     );
 
-    session.run(ViewId::MAIN, 0);
-    session.run(ViewId::MAIN, 0);
+    session.run(ViewId::MAIN);
+    session.run(ViewId::MAIN);
 
     let report = session
         .report(ViewId::MAIN)

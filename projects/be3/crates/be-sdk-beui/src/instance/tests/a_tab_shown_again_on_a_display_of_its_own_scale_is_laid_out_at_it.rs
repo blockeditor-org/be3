@@ -71,7 +71,7 @@ fn show(session: &mut EditorSession, tab: Option<u64>) {
         request.metrics.raster = 2.5;
         screens.push((placement, request));
     }
-    let framed: Vec<_> = screens.iter().map(|(_, asked)| (asked.view, 0)).collect();
+    let framed: Vec<_> = screens.iter().map(|(_, asked)| asked.view).collect();
     let (placements, requests): (Vec<_>, Vec<_>) = screens.into_iter().unzip();
     session.place(&placements, &requests);
     session.frame(&framed);

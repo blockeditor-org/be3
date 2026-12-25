@@ -80,6 +80,10 @@ pub struct Gpu {
     surfaces: HashMap<u32, Surface>,
     imports: Imports,
     presented: Vec<u32>,
+    /// The pixels its presents changed since `take_painted`, and how many of those are copies
+    /// that landed elsewhere than they were taken from, as a scroll moves what it showed.
+    changed: u64,
+    moved: u64,
     /// What each surface showed when the app last presented it: what its host draws, whatever
     /// the app configured since.
     last_presented: HashMap<u32, Presentation>,
@@ -279,6 +283,8 @@ impl Gpu {
             surfaces: HashMap::default(),
             imports: Imports::default(),
             presented: Vec::new(),
+            changed: 0,
+            moved: 0,
             last_presented: HashMap::default(),
             next_generation: 1,
             next_present: 1,
@@ -516,6 +522,21 @@ impl Gpu {
     pub fn take_presented(&mut self) -> Vec<u32> {
         self.show_presented();
         std::mem::take(&mut self.presented)
+    }
+
+    /// Whether `texture` is one a surface's next frame is drawn on.
+    pub(crate) fn is_drawn(&self, texture: &wgpu::Texture) -> bool {
+        self.surfaces.values().any(|surface| {
+            surface.textures[surface.drawn]
+                .as_ref()
+                .is_some_and(|(drawn, _)| drawn == texture)
+        })
+    }
+
+    /// How many pixels of its surfaces were painted since the last call: what its presents
+    /// changed but for what was only moved there.
+    pub fn take_painted(&mut self) -> u64 {
+        std::mem::take(&mut self.changed).saturating_sub(std::mem::take(&mut self.moved))
     }
 
     pub fn take_error(&mut self) -> Option<String> {

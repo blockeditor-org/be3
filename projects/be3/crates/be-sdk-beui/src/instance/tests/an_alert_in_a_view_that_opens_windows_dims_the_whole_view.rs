@@ -30,7 +30,7 @@ fn an_alert_in_a_view_that_opens_windows_dims_the_whole_view() {
     session.place(&[placement], &[request]);
     let mut opened = Vec::new();
     for _ in 0..3 {
-        session.frame(&[(View::MAIN.id, 0)]);
+        session.frame(&[View::MAIN.id]);
         let mut commit = be_sdk_api::LayoutCommit {
             serial: 0,
             sizes: Vec::new(),

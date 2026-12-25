@@ -668,7 +668,7 @@ impl Root {
 
     /// The steps the root's apps finished since last asked, and the longest's time, by
     /// app: what `drive frames` counts for each.
-    pub fn take_app_steps(&self) -> Vec<(String, u64, std::time::Duration)> {
+    pub fn take_app_steps(&self) -> Vec<(String, be_wasm_guest_host::Steps)> {
         self.shared.core.borrow_mut().take_app_steps()
     }
 

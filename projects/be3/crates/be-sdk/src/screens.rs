@@ -167,17 +167,14 @@ impl Screens {
         self.laid_out.insert(instance);
     }
 
-    pub(crate) fn frame(
-        &mut self,
-        shown: &[(ScreenPlacement, u32)],
-    ) -> Vec<(ScreenPlacement, Frame)> {
+    pub(crate) fn frame(&mut self, shown: &[ScreenPlacement]) -> Vec<(ScreenPlacement, Frame)> {
         let mut begun = Vec::new();
-        for (placement, age) in shown {
+        for placement in shown {
             if self.is_anchored(placement.screen) {
                 continue;
             }
             if let Some(session) = self.sessions.get_mut(&placement.instance) {
-                begun.push((*placement, session.begin(placement.view, *age)));
+                begun.push((*placement, session.begin(placement.view)));
             }
         }
         let regions: Vec<ShownView> = begun.iter().map(|(_, region)| region.clone()).collect();
@@ -203,11 +200,7 @@ impl Screens {
         if refitted {
             self.relayout();
         }
-        let ages: HashMap<ScreenId, u32> = shown
-            .iter()
-            .map(|(placement, age)| (placement.screen, *age))
-            .collect();
-        framed.extend(self.frame_created(opened, anchored, &ages));
+        framed.extend(self.frame_created(opened, anchored));
         framed
     }
 
@@ -333,7 +326,6 @@ impl Screens {
         &mut self,
         opened: Vec<ScreenRequest>,
         anchored: Vec<AnchoredScreen>,
-        ages: &HashMap<ScreenId, u32>,
     ) -> Vec<(ScreenPlacement, Frame)> {
         let mut created: Vec<ScreenId> = opened.iter().map(|request| request.screen).collect();
         created.extend(anchored.iter().map(|anchored| anchored.request.screen));
@@ -367,12 +359,8 @@ impl Screens {
                 (held.surface, held.width, held.height)
                     == (placement.surface, placement.width, placement.height)
             });
-            let age = match kept {
-                true => ages.get(&screen).copied().unwrap_or(0),
-                false => 0,
-            };
             if let Some(session) = self.sessions.get_mut(&placement.instance) {
-                begun.push((placement, kept, session.begin(placement.view, age)));
+                begun.push((placement, kept, session.begin(placement.view)));
             }
         }
         if begun.is_empty() {

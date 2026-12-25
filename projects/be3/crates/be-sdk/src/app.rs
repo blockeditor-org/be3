@@ -122,7 +122,6 @@ pub struct ShownView {
     pub scale_factor: f32,
     pub raster: f32,
     pub pixels: [u32; 2],
-    pub age: u32,
     pub spec: FrameSpec,
     /// The number of the accessibility tree the host holds of the view, whose changes the view
     /// describes each frame: another number is another tree (its screen changed), which it
@@ -221,10 +220,10 @@ pub struct PaintTarget<'a> {
     /// The size of the texture `view` shows, which holds the canvas and may be larger: a
     /// renderer whose attachments must match its target renders at this size.
     pub texture: (u32, u32),
-    /// The texture itself, which holds the frame painted `age` frames before: a painter copies
-    /// on it what a scroll moved (`Damage::Moved`).
+    /// The texture itself, which a painter that paints less than all of it first brings up to
+    /// what the surface shows: `behind` is what it lacks, none when it is painted whole.
     pub buffer: &'a wgpu::Texture,
-    pub age: u32,
+    pub behind: Option<&'a be_wasm_gpu_guest::Behind>,
 }
 
 #[cfg(target_arch = "wasm32")]

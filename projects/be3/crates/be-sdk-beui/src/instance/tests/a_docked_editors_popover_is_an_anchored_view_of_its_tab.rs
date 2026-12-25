@@ -72,21 +72,21 @@ fn a_docked_editors_popover_is_an_anchored_view_of_its_tab() {
         session.place(&placements, &requests);
     };
     place(&mut session, &[(View::MAIN, 0)]);
-    session.frame(&[(ViewId::MAIN, 0)]);
+    session.frame(&[ViewId::MAIN]);
     session
         .host()
         .receive_dock_updates(vec![hosted_tabs(&[2], &[2], Some(2))]);
     let shown = [(View::MAIN, 0), (View::dock(ViewId(2)), 1)];
     place(&mut session, &shown);
-    session.frame(&[(ViewId::MAIN, 0), (ViewId(2), 0)]);
-    session.frame(&[(ViewId::MAIN, 0), (ViewId(2), 0)]);
+    session.frame(&[ViewId::MAIN, ViewId(2)]);
+    session.frame(&[ViewId::MAIN, ViewId(2)]);
 
     let open = OPEN
         .with(std::cell::Cell::get)
         .expect("the tab body was built");
     open.set(true);
-    session.frame(&[(ViewId::MAIN, 0), (ViewId(2), 0)]);
-    let frames = session.frame(&[(ViewId::MAIN, 0), (ViewId(2), 0)]);
+    session.frame(&[ViewId::MAIN, ViewId(2)]);
+    let frames = session.frame(&[ViewId::MAIN, ViewId(2)]);
 
     assert!(
         frames[1]

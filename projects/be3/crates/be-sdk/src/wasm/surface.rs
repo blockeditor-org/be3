@@ -136,9 +136,7 @@ impl Surfaces {
         if self.layout.is_empty() {
             return None;
         }
-        let ran = self
-            .panes
-            .run(&self.layout, screens, &self.fresh, self.gpu.is_some());
+        let ran = self.panes.run(&self.layout, screens, &self.fresh);
         let mut ran = ran;
         if !self.layout.same_placements(screens.layout()) {
             self.place(screens.layout().clone());
@@ -170,17 +168,14 @@ impl Surfaces {
         let input_waiting = ran.input_waiting;
         let mut presented = None;
         // Unrendered (`SurfaceSpec::render` false), a frame is painted and not drawn: it is
-        // still presented, with no damage, so the host knows what each screen shows and which
+        // still presented, so the host knows what each screen shows and which
         // still load, and shows their paintings.
         if !ran.painting.is_empty() {
             let painted = ran.painting.clone();
-            let damage = match &self.gpu {
-                Some((gpu, format)) => {
-                    self.panes
-                        .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?
-                }
-                None => Vec::new(),
-            };
+            if let Some((gpu, format)) = &self.gpu {
+                self.panes
+                    .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?;
+            }
             for placement in &painted {
                 self.fresh.remove(&placement.surface);
             }
@@ -190,7 +185,6 @@ impl Surfaces {
             });
             presented = Some(PresentedFrame {
                 sequence,
-                damage,
                 painted,
                 loading: ran.loading.clone(),
             });

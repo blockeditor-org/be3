@@ -2453,8 +2453,12 @@ impl beui::native::Program for RootShell {
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
         let mut steps: Vec<(String, beui::native::FrameTimes)> = Vec::new();
         if let Some(root) = self.root.as_mut() {
-            for (app, count, longest) in root.take_app_steps() {
-                let times = beui::native::FrameTimes { count, longest };
+            for (app, stepped) in root.take_app_steps() {
+                let times = beui::native::FrameTimes {
+                    count: stepped.count,
+                    longest: stepped.longest,
+                    painted: stepped.painted,
+                };
                 match steps.iter_mut().find(|(held, _)| *held == app) {
                     Some((_, held)) => held.merge(times),
                     None => steps.push((app, times)),

@@ -513,6 +513,7 @@ fn produced<P: Pictures>(data: &JsValue) -> Produced<P> {
             step: milliseconds(data, "step"),
             gpu: milliseconds(data, "gpu"),
             submit: milliseconds(data, "submit"),
+            painted: 0,
         },
     }
 }

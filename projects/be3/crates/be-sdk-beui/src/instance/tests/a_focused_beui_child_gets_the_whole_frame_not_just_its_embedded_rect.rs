@@ -31,7 +31,7 @@ fn a_focused_beui_child_gets_the_whole_frame_not_just_its_embedded_rect() {
         TopBar::Shown,
     );
 
-    session.run(ViewId::MAIN, 0);
+    session.run(ViewId::MAIN);
 
     let report = session
         .report(ViewId::MAIN)

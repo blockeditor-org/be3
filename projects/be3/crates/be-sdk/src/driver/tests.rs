@@ -4,7 +4,7 @@ use super::*;
 use crate::{EditorInstanceId, FrameSpec, View};
 
 mod a_framework_that_stops_stops_every_shown_region;
-mod a_move_is_copied_only_on_the_buffer_holding_the_frame_before;
+mod a_move_meeting_other_damage_is_painted_where_it_landed;
 mod a_region_laid_out_no_longer_lets_its_surface_go_without_a_frame;
 mod a_region_with_damage_has_changed_and_keeps_its_surface_while_shown;
 mod a_view_under_a_resting_pointer_is_not_the_one_last_used;
@@ -83,7 +83,6 @@ fn shown(instance: u64) -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels: [40, 30],
-        age: 0,
         spec: FrameSpec::default(),
         describe: None,
         hidden: false,

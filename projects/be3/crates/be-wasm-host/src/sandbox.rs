@@ -310,7 +310,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
 impl Instance {
     /// How many steps it finished since last asked, and the longest one's time
     /// (`StepTime::step`), as be-host's runtimes count their apps' (`drive frames`).
-    pub fn take_stepped(&mut self) -> (u64, std::time::Duration) {
+    pub fn take_stepped(&mut self) -> be_wasm_guest_host::Steps {
         self.worker.take_stepped()
     }
 

@@ -435,7 +435,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   device to give: be-host tells the root it does not draw (`host.draws`), the
   root and every app it spawns (`surface-spec.render` false) get none, and
   each layer is shown by its painting alone. An app told not to render still
-  presents each frame it painted, with no damage, so its host knows what each
+  presents each frame it painted, so its host knows what each
   screen shows and which still load; what the
   frame asks of the window is beui's window requests (through
   `ctx.text_input()`, `ctx.cursor()` and `ctx.windows()`), set after the
