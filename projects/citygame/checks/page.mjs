@@ -35,7 +35,8 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 page.on("pageerror", (e) => ok("no script errors", false, e.stack.slice(0, 600)));
-page.on("console", (m) => m.type() === "error" && /TypeError|ReferenceError|failed to build/.test(m.text()) && ok("no script errors", false, m.text().slice(0, 600)));
+// The game catches what fails in a step of a frame and says so here; menu.mjs breaks one on purpose.
+page.on("console", (m) => m.type() === "error" && /TypeError|ReferenceError|failed to build|citygame: .* failed/.test(m.text()) && !m.text().includes("broken on purpose") && ok("no script errors", false, m.text().slice(0, 600)));
 await page.route("**/*", (route) => {
     const url = route.request().url();
     if (url.endsWith("/three.min.js")) return route.fulfill({ path: resolve(flag("three")), contentType: "text/javascript" });
