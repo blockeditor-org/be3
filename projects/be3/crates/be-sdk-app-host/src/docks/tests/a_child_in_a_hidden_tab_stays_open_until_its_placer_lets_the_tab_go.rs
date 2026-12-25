@@ -34,7 +34,7 @@ fn a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go() {
         None,
     );
     docks.placed(OUTER, &[], None);
-    let without = declaration("outer", &[(1, "one")]);
+    let without = declaration(&[(1, "one")]);
     docks.heard("outer", vec![declare(OUTER, Some(without))]);
     assert!(!docks.docked(INNER), "or once its placer closes the tab");
 

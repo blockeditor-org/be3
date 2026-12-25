@@ -1,10 +1,5 @@
 use super::*;
-use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane as Pane,
-    DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate,
-};
-use be_sdk_beui::be_block::{DisplaySettings, DisplaySettingsContent};
+use be_sdk_api::{DockAlign, DockBarEdge, DockEdge, DockNodeId, DockNodePlace, DockParent};
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -48,9 +43,8 @@ fn barred(display: DisplaySettingsContent) -> (BeuiTest<BarredRoot>, Uuid) {
     (test, held)
 }
 
-fn ids(test: &mut BeuiTest<BarredRoot>) -> (u64, u64) {
-    let declaration = test
-        .take_dock_messages()
+fn ids(messages: Vec<DockMessage>) -> (u64, u64) {
+    let declaration = messages
         .into_iter()
         .filter_map(|message| match message {
             DockMessage::Declare(declare) => declare.declaration,
@@ -61,141 +55,61 @@ fn ids(test: &mut BeuiTest<BarredRoot>) -> (u64, u64) {
     (declaration.tabs[0].tab.tab, declaration.bars[0].tab.tab)
 }
 
-fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(Some(DockHosted {
-        layout: DockLayout {
-            tree: DockTree {
-                items: vec![DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Pane(Pane {
-                        key: "stage".to_owned(),
-                        active: None,
-                        vertical: false,
-                        icons_only: false,
-                        sidebar: 180.0,
-                        keep: false,
-                        area: Some("stage".to_owned()),
-                        empty: None,
-                        bare: true,
-                        hide_empty_bar: false,
-                    }),
-                }],
-                focus: None,
-            },
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: DockTabPath::own(bar),
-                owner: Some(DockTabPath::own(stage)),
-                placement,
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: vec![DockOutside {
-                tab: DockTabPath::own(stage),
-                place: DockOutsidePlace::Pane(DockOutsidePane {
-                    key: "files".to_owned(),
-                    index: 2,
-                }),
-            }],
-        },
-        tabs: vec![DockTabPath::own(stage)],
-        focused: None,
-        shown: None,
-        visible: vec![DockTabPath::own(stage)],
-        fullscreen: None,
-        mode: be_sdk_api::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    }))
-}
-
-fn saved(test: &BeuiTest<BarredRoot>, display: Uuid) -> (String, Vec<u8>) {
-    let root = test.content::<DisplaySettingsContent>(Some(display)).root();
-    root.docks
-        .iter()
-        .map(|(key, layout)| (key.clone(), layout.clone()))
-        .next()
-        .expect("the editor keeps its dock's layout on this device")
-}
-
-fn restored(test: &mut BeuiTest<BarredRoot>) -> DockLayout {
-    test.take_dock_messages()
-        .into_iter()
-        .filter_map(|message| match message {
-            DockMessage::Request(request) => match request.request {
-                DockRequest::Restore(layout) => Some(layout),
-                _ => None,
-            },
-            _ => None,
-        })
-        .next_back()
-        .expect("the editor restores the layout it kept")
-}
-
 #[test]
 fn a_joined_docks_layout_is_kept_on_this_device_and_every_instance_follows_it() {
     let (mut first, display) = barred(DisplaySettingsContent::default());
-    let (stage, bar) = ids(&mut first);
-    first.receive_dock_updates(vec![hosted(
-        stage,
-        bar,
-        DockBarPlacement::Beside(DockBarEdge {
-            edge: DockEdge::Left,
-            align: DockAlign::Center,
-        }),
-    )]);
-    let (key, layout) = saved(&first, display);
+    let messages = first.take_dock_messages();
+    let mut root = DockRoot::default();
+    root.hear(&messages);
+    let (stage, bar) = ids(messages);
+    // The person moves the bar, and the stage into a pane of the dock this one is joined in.
+    let mut moved = root.tab("1");
+    moved.parent = Some(DockParent {
+        up: 1,
+        id: DockNodeId::Own("files".to_owned()),
+    });
+    moved.place = DockNodePlace::At(2);
+    let left = DockBarPlacement::Beside(DockBarEdge {
+        edge: DockEdge::Left,
+        align: DockAlign::Center,
+    });
+    first.receive_dock_updates(vec![
+        root.change(vec![moved.clone()]),
+        hosted(&[stage], bar, left),
+    ]);
+    let (key, layout) = kept_dock(&first, display);
     assert!(key.starts_with(&BARRED_TYPE.simple().to_string()));
 
     let kept = first.content::<DisplaySettingsContent>(Some(display));
     let (mut reopened, held) = barred(kept);
-    let layout_back = restored(&mut reopened);
+    let messages = reopened.take_dock_messages();
+    let mut root = DockRoot::default();
+    root.hear(&messages);
     assert_eq!(
-        layout_back.bars[0].placement,
-        DockBarPlacement::Beside(DockBarEdge {
-            edge: DockEdge::Left,
-            align: DockAlign::Center,
-        }),
+        root.tab("1"),
+        moved,
+        "a tab moved out goes back where it went"
+    );
+    let back = arranged(&messages).expect("the editor asks for the layout it kept");
+    assert_eq!(
+        back.bars[0].placement, left,
         "a moved bar survives reopening"
     );
-    assert_eq!(
-        layout_back.outside[0].place,
-        DockOutsidePlace::Pane(DockOutsidePane {
-            key: "files".to_owned(),
-            index: 2,
-        }),
-        "a moved-out tab goes back where it went"
-    );
-    assert_eq!(layout_back.outside[0].tab.tab, stage);
 
-    first.receive_dock_updates(vec![hosted(
-        stage,
-        bar,
-        DockBarPlacement::Over(DockBarEdge {
-            edge: DockEdge::Bottom,
-            align: DockAlign::Center,
-        }),
-    )]);
-    let (_, changed) = saved(&first, display);
+    let bottom = DockBarPlacement::Over(DockBarEdge {
+        edge: DockEdge::Bottom,
+        align: DockAlign::Center,
+    });
+    first.receive_dock_updates(vec![hosted(&[stage], bar, bottom)]);
+    let (_, changed) = kept_dock(&first, display);
     assert_ne!(changed, layout);
     reopened.edit::<DisplaySettingsContent>(
         Some(held),
         &DisplaySettings::set_dock_layout(&key, Some(changed)),
     );
+    let followed = arranged(&reopened.take_dock_messages()).expect("the editor asks again");
     assert_eq!(
-        restored(&mut reopened).bars[0].placement,
-        DockBarPlacement::Over(DockBarEdge {
-            edge: DockEdge::Bottom,
-            align: DockAlign::Center
-        }),
+        followed.bars[0].placement, bottom,
         "an open instance follows the layout another one kept"
     );
 }

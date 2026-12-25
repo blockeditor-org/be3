@@ -20,7 +20,9 @@ fn an_owner_drops_what_the_holder_dropped_without_being_told() {
         place: DockNodePlace::At(0),
         ..log
     };
-    ends.drag(vec![node(made, None, window(10.0), stack()), moved], vec![]);
+    let mut put = floating(&made, 10.0).to_vec();
+    put.push(moved);
+    ends.drag(put, vec![]);
 
     assert_eq!(ends.hear_up(), Some(Err(DockRefusal::Overtaken)));
     assert_eq!(ends.tabs(), ["log"], "no part of it is carried out");

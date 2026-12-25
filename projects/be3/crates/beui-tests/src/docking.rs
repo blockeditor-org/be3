@@ -1,8 +1,8 @@
 use beui::Direction;
 use beui::dock::Docking;
 use beui::dock::{
-    DockPane, DockSplit, DockState, DockTab, DockTree, DockTreeEntry, DockingLayout, SplitSize,
-    TabId, Tree,
+    DockPane, DockSpecEntry, DockSpecNode, DockSplit, DockState, DockTab, DockingLayout, SplitSize,
+    TabId,
 };
 use beui::dock_host::styled::DockHost;
 use beui::reactive::*;
@@ -21,31 +21,29 @@ fn name(tab: TabId) -> &'static str {
     }
 }
 
-fn describe(tree: &DockTree) -> String {
-    match tree {
-        DockTree::Tabs {
-            entries, active, ..
-        } => {
+fn describe(node: &DockSpecNode) -> String {
+    match node {
+        DockSpecNode::Pane(pane) => {
+            let entries = pane.entries.iter().enumerate();
             let tabs: Vec<String> = entries
-                .iter()
-                .enumerate()
                 .map(|(index, entry)| {
-                    let mark = if index == *active { "*" } else { "" };
+                    let mark = if index == pane.active { "*" } else { "" };
                     match entry {
-                        DockTreeEntry::Tab(tab) => format!("{}{mark}", name(*tab)),
-                        DockTreeEntry::Group(group) => {
-                            format!("{{{}}}{mark}", describe(group))
+                        DockSpecEntry::Tab(tab) => format!("{}{mark}", name(*tab)),
+                        DockSpecEntry::Group { root, .. } => {
+                            format!("{{{}}}{mark}", describe(root))
                         }
                     }
                 })
                 .collect();
             format!("[{}]", tabs.join(" "))
         }
-        DockTree::Split {
+        DockSpecNode::Split {
             direction,
             size,
             first,
             second,
+            ..
         } => {
             let between = match direction {
                 Direction::Horizontal => "|",
@@ -62,25 +60,15 @@ fn describe(tree: &DockTree) -> String {
 }
 
 fn report(state: &DockState) -> String {
-    let windows = state.windows();
-    state
-        .surfaces()
-        .into_iter()
-        .filter_map(|surface| {
-            let tree = state.tree(Tree::Surface(surface))?;
-            let described = describe(&tree);
-            Some(
-                match state
-                    .window_rect(surface)
-                    .filter(|_| windows.contains(&surface))
-                {
-                    Some(rect) => {
-                        format!("window at {:.0},{:.0} {described}", rect.min.x, rect.min.y)
-                    }
-                    None => described,
-                },
-            )
-        })
+    let spec = state.spec();
+    let windows = spec.windows.iter().filter_map(|window| {
+        let at = window.opens.rect().min;
+        let held = describe(window.root.as_ref()?);
+        Some(format!("window at {:.0},{:.0} {held}", at.x, at.y))
+    });
+    let main = spec.main.as_ref().map(describe);
+    main.into_iter()
+        .chain(windows)
         .collect::<Vec<_>>()
         .join(" + ")
 }
