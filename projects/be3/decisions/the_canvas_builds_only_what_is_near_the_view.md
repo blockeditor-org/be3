@@ -1,11 +1,10 @@
 # The canvas builds only what is near the view
 
-The infinite canvas makes nodes and signals only for the shapes near the view, and zoomed out only
-for those large enough on screen, and at most a fixed number of them. The others in view are drawn
-as stand-ins: their box, ellipse or line in their own colours, many in one drawing. What a person is
-drawing, holding or editing is always built, in the same frame, and what is built already is let go
-of for its size only where there are many: on a small board it would only be built again. Everything else reads the document through
-the grid.
+The infinite canvas makes nodes and signals only for the shapes near the view: all of them where
+they are no more than a fixed number, or at full size and closer, and otherwise the largest, none of
+them tiny on screen. The others in view are drawn as stand-ins: their box, ellipse or line in their
+own colours, many in one drawing. What a person is drawing, holding or editing is always built, in
+the same frame. Everything else reads the document through the grid.
 
 ## Why
 
@@ -17,6 +16,9 @@ the grid.
 - What a pan or a zoom brings into view is built 30 shapes a frame, its stand-ins drawn until then.
 
 - Small handwriting is still handwriting, so nothing is left as a stand-in at full size and closer.
+- One count holds for every board. With size alone as the rule, a board of a hundred things let go of
+  its small shapes and previews as it was zoomed out, and started them again, the game's app too, as
+  it was zoomed back in.
 
 ## Rejected
 

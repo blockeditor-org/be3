@@ -3,12 +3,11 @@ use be_sdk_beui::beui::{Rect, pos2};
 
 /// Lines of writing a few points high, each letter a loop and every third one dotted by a tap.
 #[test]
-fn handwriting_is_drawn_as_it_was_written_at_full_size() {
+fn handwriting_is_drawn_as_it_was_written_however_small() {
     let mut strokes = Vec::new();
     for index in 0..120u128 {
         let (column, row) = ((index % 20) as f32, (index / 20) as f32);
-        // Out of what is built as the canvas opens.
-        let at = CanvasPoint::new(1_000.0 + column * 9.0, row * 18.0 - 50.0);
+        let at = CanvasPoint::new(column * 9.0 - 90.0, row * 18.0 - 50.0);
         let turn = |step: usize| {
             let along = step as f32 / 16.0 * std::f32::consts::TAU;
             CanvasPoint::new(
@@ -30,19 +29,20 @@ fn handwriting_is_drawn_as_it_was_written_at_full_size() {
     }
     let mut editor = editor(&strokes);
     let size = editor.rect().size();
-    let mut see = |scale: f32, x: f32| {
-        let center = pos2(size.x / 2.0 - x * scale, size.y / 2.0);
+    let mut see = |scale: f32| {
+        let center = pos2(size.x / 2.0, size.y / 2.0);
         editor.set_view(Rect::from_center_size(center, size * scale), scale);
         editor.run();
         editor.settle();
         editor.snapshot(&format!(
-            "handwriting_is_drawn_as_it_was_written_at_full_size.{scale}"
+            "handwriting_is_drawn_as_it_was_written_however_small.{scale}"
         ));
         strokes
             .iter()
             .filter(|stroke| editor.shown(&format!("infinite-canvas.entity.{}", stroke.id)))
             .count()
     };
-    assert_eq!(see(0.3, 0.0), 0, "each is a pixel or two");
-    assert_eq!(see(1.0, 1_090.0), strokes.len(), "each is drawn as itself");
+    for scale in [1.0, 0.9, 0.3] {
+        assert_eq!(see(scale), strokes.len(), "each is drawn as itself");
+    }
 }

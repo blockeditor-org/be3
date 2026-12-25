@@ -165,15 +165,17 @@ row is read, filtered, sorted and counted again for each.
 
 ### 4. Opening a large canvas does not stop the app
 
-Reading 10,000 shapes, a reactive scope for each and what follows from each happen in one step of
-500–950 ms, and closing the canvas tears them all down in another. Four fifths of it is
-be-app-infinite-canvas's own: decoding the block, `Entities::new` and its signals and outline for every
-shape, a `ForEach` over all of them, then the drop.
+Only the shapes near the view are built (the decision the_canvas_builds_only_what_is_near_the_view.md),
+but opening 10,000 still takes a step of 290–400 ms, as every shape is read into the grid in it.
+Select all takes 150 ms in one step, moving them all 440, undoing it 350, and zooming out over them 140.
 
-- Keep the shapes as plain data in the grid that hit testing already has, and make the reactive
-  part (`Entities`' signals, the node) only for shapes in view or selected.
+- Draw the first screen before the rest is read into the grid, and give the thread back between rounds.
+- Copy, for a change to many shapes, only what differs of each.
+- A block that is out of view is let go of, so a game being played or a video restarts when it comes
+  back. One that a person used stays, hidden and asked for no frames: the root says which were used,
+  and be-sdk-root keeps an editor placed `ChildMode::Hidden`, as it does a program's window.
 - `./scripts/buck run //projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- open` is the
-  measure. Hold: scopes and nodes made on opening do not grow with the shapes out of view.
+  measure. Hold: shapes read in the step that opens it do not grow with the canvas.
 
 ### 5. An import and an upload do not hold the stack
 

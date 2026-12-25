@@ -20,12 +20,20 @@ fn a_stand_in_is_drawn_until_a_shape_is_built() {
             let kind = kinds[index as usize % kinds.len()];
             let mut shape = match kind {
                 CanvasShape::Path => {
-                    let mut path = CanvasEntity::path(&[
-                        CanvasPoint::new(at.x - 50.0, at.y + 30.0),
-                        CanvasPoint::new(at.x, at.y - 30.0),
-                        CanvasPoint::new(at.x + 50.0, at.y + 30.0),
-                    ]);
+                    // A corner, or a tap of the pen.
+                    let points = [
+                        at,
+                        CanvasPoint::new(at.x + 50.0, at.y - 60.0),
+                        CanvasPoint::new(at.x + 100.0, at.y),
+                    ];
+                    let tap = index % 24 == 4;
+                    let mut path = CanvasEntity::path(&points[..if tap { 1 } else { 3 }]);
                     path.id = Uuid::from_u128(index + 1);
+                    if tap {
+                        path.shape = CanvasShape::Freehand;
+                        path.pressures = vec![0.5];
+                        path.style.stroke_width = 24.0;
+                    }
                     path
                 }
                 _ => placed(index + 1, kind, at),

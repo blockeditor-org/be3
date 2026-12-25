@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
-use super::entities::{Embedding, HELD, Piece, stepped};
+use super::entities::{Embedding, LEAST_EMBEDDED, Piece, embedded_side, stepped};
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
@@ -59,15 +59,11 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
         Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
     });
+    let scale = create_memo(move || camera.get().map_or(1.0, |camera| camera.scale));
     // None at full size and closer.
-    let least = create_memo(move |previous: Option<&f32>| {
-        let scale = camera.get().map_or(1.0, |camera| camera.scale);
-        let least = |scale: f32| match scale >= 1.0 {
-            true => 0.0,
-            false => stepped(LEAST_BUILT, scale),
-        };
-        let now = least(scale);
-        previous.map_or(now, |held| held.clamp(least(scale / HELD), now))
+    let least = create_memo(move || match scale.get() {
+        scale if scale >= 1.0 => 0.0,
+        scale => stepped(LEAST_BUILT, scale),
     });
     create_effect(move || {
         let (view, least) = (viewed.get(), least.get());
@@ -93,24 +89,20 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         })
     });
     let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
-        let Some(scale) = camera.get().map(|camera| camera.scale) else {
-            return Vec::new();
-        };
+        let scale = scale.get();
         let held: HashSet<Uuid> = previous.into_iter().flatten().copied().collect();
         let focused = state.focused_editor.get();
         let large = |entity: &Embedding| {
-            let least = match held.contains(&entity.id) {
-                true => LEAST_EMBEDDED * HELD,
-                false => LEAST_EMBEDDED,
-            };
-            entity.side * scale >= least || focused == Some(entity.id)
+            entity.side * scale >= LEAST_EMBEDDED || focused == Some(entity.id)
         };
-        let near = near_ids.get();
-        state.entities.embedding().with(|embedding| {
-            let near = embedding.iter().filter(|entity| near.contains(&entity.id));
-            let few = near.clone().count() <= FEW_EMBEDDED;
-            let shown = near.filter(|entity| large(entity) || (few && held.contains(&entity.id)));
-            shown.map(|entity| entity.id).collect::<Vec<_>>()
+        near_ids.with(|near| {
+            state.entities.embedding().with(|embedding| {
+                let near = embedding.iter().filter(|entity| near.contains(&entity.id));
+                let few = near.clone().count() <= FEW_EMBEDDED;
+                let shown =
+                    near.filter(|entity| large(entity) || (few && held.contains(&entity.id)));
+                shown.map(|entity| entity.id).collect::<Vec<_>>()
+            })
         })
     });
     let inset = create_memo(move || {
@@ -174,7 +166,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             <PieceItem state piece />
                         </ForEach>
                         <ForEach value={embedding}>|id: Uuid|
-                            <EntityEmbed state id />
+                            <EntityEmbed state id scale />
                         </ForEach>
                         {(!previewing).then(|| view! {
                             <CanvasHint state={state} camera={camera} stage={seen} />
@@ -195,10 +187,6 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     });
     built
 }
-
-/// The size on screen from which a block is shown by its app, and not as its card alone, which
-/// says as much of one that small.
-const LEAST_EMBEDDED: f32 = 24.0;
 
 /// Of how many blocks in view those shown by their apps already stay so however small: an app let go
 /// of starts again when it is zoomed in on.
@@ -725,7 +713,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
 }
 
 #[component]
-fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
+fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
     let entity = entity_of(state, id);
     let bounds = create_memo(move || entity.get().map(content_bounds).unwrap_or(Rect::ZERO));
     let target = create_memo(move || {
@@ -741,11 +729,18 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             .get()
             .map_or(1.0, |entity| entity.style.opacity.clamp(0.0, 1.0))
     });
+    let large = create_memo(move || {
+        let side = entity.with(|entity| entity.as_ref().map_or(0.0, embedded_side));
+        side * scale.get() >= LEAST_EMBEDDED
+    });
     let mode = create_memo(move || match entity.get() {
         Some(entity) => match entity.shape {
             CanvasShape::Editor => match state.focused_editor.get() == Some(id) {
                 true => ChildMode::Active,
-                false => match (state.shows_preview(id), state.works_in_place(id)) {
+                false => match (
+                    state.shows_preview(id),
+                    state.works_in_place(id) && large.get(),
+                ) {
                     (true, _) => ChildMode::Preview,
                     (false, true) => ChildMode::InPlace,
                     (false, false) => ChildMode::Passive,

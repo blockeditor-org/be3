@@ -58,8 +58,6 @@ struct Slots {
     window_for: Cell<f32>,
     /// The entities that have nodes (`Entities::shown`).
     built: RefCell<HashSet<Uuid>>,
-    /// The size step from which the window's entities were last wanted built.
-    built_from: Cell<i32>,
     /// The entities edited a few at a time since the window was chosen, by anyone: what a person
     /// is making or holding, which is built whatever its size.
     edited: RefCell<HashSet<Uuid>>,
@@ -95,6 +93,15 @@ pub(crate) struct Embedding {
     pub(crate) id: Uuid,
     /// The longer of its sides, in the world's units.
     pub(crate) side: f32,
+}
+
+/// The size on screen from which a block is shown by its app, and not as its card alone, which
+/// says as much of one that small, and from which what it shows takes input.
+pub(crate) const LEAST_EMBEDDED: f32 = 24.0;
+
+/// The longer side of `entity`, which shows a block, in the world's units.
+pub(crate) fn embedded_side(entity: &CanvasEntity) -> f32 {
+    entity.transform.size.x.max(entity.transform.size.y)
 }
 
 /// What the canvas draws, in order.
@@ -223,9 +230,6 @@ const AT_ONCE: usize = 30;
 
 /// How many entities are built at most, the largest first.
 const MOST_BUILT: usize = 2_000;
-
-/// How much further what is built already goes past a limit before it is let go of.
-pub(crate) const HELD: f32 = 0.75;
 
 /// How long a view that builds in one frame is left alone first.
 const REST: Duration = Duration::from_millis(200);
@@ -458,7 +462,7 @@ impl Catalog {
             let listed = Listed {
                 frame: entity.is_frame(),
                 embeds: (entity.block.is_some() && entity.shape.embeds_block())
-                    .then(|| entity.transform.size.x.max(entity.transform.size.y)),
+                    .then(|| embedded_side(&entity)),
                 drawn: drawn_bounds(&entity),
                 targets: entity
                     .bindings
@@ -537,7 +541,6 @@ impl Entities {
             catalog: RefCell::new(Catalog::default()),
             window_for: Cell::default(),
             built: RefCell::default(),
-            built_from: Cell::new(i32::MAX),
             edited: RefCell::default(),
             sweeping: Cell::default(),
             followed: RefCell::new(Vec::new()),
@@ -790,42 +793,30 @@ impl Entities {
         let mut held: HashSet<Uuid> = pinned.get().into_iter().collect();
         held.extend(self.drafted.get());
         held.extend(slots.edited.borrow().intersection(&inside));
-        // How many there are of each size, in steps from `least` up.
-        let least = least.get();
-        let all = least == 0.0;
-        let least = size_step(least);
-        let mut sizes = BTreeMap::<i32, usize>::new();
-        let size_of = |id: &Uuid| Some(size_step(catalog.listed.get(id)?.side()).max(least - 1));
-        for size in inside.iter().filter_map(size_of) {
-            *sizes.entry(size).or_default() += 1;
-        }
-        // Those built already stay for a few more, rather than come and go with one of them.
-        let before = slots.built_from.get();
-        let mut count = 0;
-        let built_from = sizes
-            .range(least..)
-            .rev()
-            .take_while(|(size, of_size)| {
-                count += **of_size;
-                let most = match **size >= before {
-                    true => MOST_BUILT as f32 / HELD,
-                    false => MOST_BUILT as f32,
-                };
-                all || count as f32 <= most
-            })
-            .last()
-            .map_or(i32::MAX, |(size, _)| *size);
-        slots.built_from.set(built_from);
         let mut built = held.clone();
-        let large = |id: &Uuid| size_of(id).is_some_and(|size| size >= built_from);
-        built.extend(inside.iter().copied().filter(large));
+        let least = least.get();
+        if least == 0.0 || inside.len() <= MOST_BUILT {
+            built.extend(&inside);
+        } else {
+            // How many there are of each size, in steps from `least` up.
+            let least = size_step(least);
+            let step = |id: &Uuid| Some(size_step(catalog.listed.get(id)?.side()));
+            let mut sizes = BTreeMap::<i32, usize>::new();
+            for size in inside.iter().filter_map(step).filter(|size| *size >= least) {
+                *sizes.entry(size).or_default() += 1;
+            }
+            let mut count = 0;
+            let fit = sizes.iter().rev().take_while(|(_, of_size)| {
+                count += **of_size;
+                count <= MOST_BUILT
+            });
+            if let Some((from, _)) = fit.last() {
+                let large = |id: &Uuid| step(id).is_some_and(|size| size >= *from);
+                built.extend(inside.iter().copied().filter(large));
+            }
+        }
         drop(catalog);
         let mut has_nodes = slots.built.borrow_mut();
-        // Of few, the small ones that have nodes keep them, so that a zoom out over a small board,
-        // and back in, builds nothing again.
-        if inside.len() <= MOST_BUILT {
-            built.extend(has_nodes.intersection(&inside));
-        }
         let mut all = inside.clone();
         all.extend(built.iter().chain(&*has_nodes));
         // Most of them are read off the whole list faster than each is found in it.
@@ -849,10 +840,9 @@ impl Entities {
         }
     }
 
-    /// The entities to show, in the order they are drawn. Those of `least` or more in the
-    /// world's units are built, `AT_ONCE` more in each frame, `view`'s first, and those wanted no
-    /// more let go of as slowly; of more than `MOST_BUILT`, the largest, unless `least` is none.
-    /// Smaller ones stay built where there are no more than that in all.
+    /// The entities to show, in the order they are drawn. All are built where there are no more
+    /// than `MOST_BUILT`, or `least` is none; of more, those of `least` or more in the world's
+    /// units, the largest first. `AT_ONCE` are built or let go of in each frame, `view`'s first.
     /// What a zoom brings into view may be the whole canvas, which would hold a frame up and be
     /// slow to move. The others are drawn by their stand-ins. What a person is making or holding
     /// is built at once. A preview, which is drawn once, builds them all at once, and without
