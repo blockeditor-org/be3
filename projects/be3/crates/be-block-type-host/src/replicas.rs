@@ -4903,6 +4903,23 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Asks for the seal `block`'s replica owes, if it is not on its way: for what runs every pass
+    /// of the loop. Asked again meanwhile, or while it owes none (its commits wait for the
+    /// drain, its seal for a timer), its module would wake the loop every pass.
+    pub fn seal_owed(&mut self, block: Uuid) {
+        let Some((replica, open)) = self.replica_of(block) else {
+            return;
+        };
+        let sealing = open.publishing > 0
+            || self
+                .asked
+                .values()
+                .any(|(asked, ask)| *asked == replica && matches!(ask, Asked::Seal(_)));
+        if open.status.owes_seal && !sealing {
+            self.seal_later(block, false);
+        }
+    }
+
     fn ready_to_seal(&mut self, block: Uuid) -> bool {
         if let Some((replica, open)) = self.replica_of(block)
             && open.joining
@@ -7048,17 +7065,7 @@ impl<H: Host> Replicas<H> {
                 continue;
             };
             if !open.status.clean || !peer.pending_commits(block).is_empty() {
-                // This runs every pass of the loop: asked again while a seal is on its way, or
-                // while it owes none (its commits wait for the drain, its seal for a timer),
-                // its module would wake the loop every pass.
-                let sealing = open.publishing > 0
-                    || self
-                        .asked
-                        .values()
-                        .any(|(asked, ask)| *asked == replica && matches!(ask, Asked::Seal(_)));
-                if open.status.owes_seal && !sealing {
-                    self.seal_later(block, false);
-                }
+                self.seal_owed(block);
                 continue;
             }
             self.uncreated.remove(&block);
