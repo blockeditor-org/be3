@@ -50,5 +50,7 @@ fn a_block_a_few_pixels_wide_is_shown_as_its_card() {
         .collect();
     let mut seen_at = counters(&many);
     assert_eq!(seen_at(0.3), 40);
-    assert_eq!(seen_at(0.11), 0, "more than are kept");
+    assert_eq!(seen_at(0.11), 40, "a little smaller starts none again");
+    assert_eq!(seen_at(0.08), 0, "more than are kept");
+    assert_eq!(seen_at(0.11), 0, "and too small to start");
 }
