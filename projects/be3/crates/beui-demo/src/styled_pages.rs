@@ -816,7 +816,7 @@ pub(crate) fn ButtonsPage() -> NodeId {
 #[sample]
 #[component]
 fn BackToAlbums() -> NodeId {
-    let album = create_signal(true);
+    let album = create_signal(false);
     view! {
         <Show
             value={album}

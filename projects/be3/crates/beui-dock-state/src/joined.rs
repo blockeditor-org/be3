@@ -324,8 +324,12 @@ impl DockState {
     /// The joined group `leaf` is the bare stage of, and the tab the group took the place of.
     fn joined_stage(&self, leaf: LeafId) -> Option<(GroupId, TabId)> {
         let group = self.stage_group(leaf)?;
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
-        Some((group, host))
+        Some((group, self.joined_in_place_of(group)?))
+    }
+
+    /// The tab the joined group `group` took the place of.
+    pub(super) fn joined_in_place_of(&self, group: GroupId) -> Option<TabId> {
+        joined_host(self.group(group)?.key.as_deref()?)
     }
 
     /// The group `leaf` is the bare stage of: its only bare pane, or the bare pane beside its side
@@ -346,7 +350,7 @@ impl DockState {
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and
     /// close, and the host's home holds it.
     pub fn stands_for(&self, group: GroupId) -> Option<TabId> {
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
+        let host = self.joined_in_place_of(group)?;
         let [leaf] = self.tree_leaves(Tree::Group(group))[..] else {
             return None;
         };

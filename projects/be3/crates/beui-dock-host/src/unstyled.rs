@@ -1113,22 +1113,24 @@ impl State {
         self.edit(|state| state.show(tab));
     }
 
-    /// Whether going back closes the tab it leaves, however that was shown, rather than leave it
-    /// open behind the one it goes to.
-    fn closes_going_back(&self, visit: DockVisit) -> bool {
-        self.closable.call(visit.to) && self.back_closes.call(visit.to)
+    /// The tab that going back closes, however it was shown, and the tabs in it
+    /// (`DockState::left_going_back`).
+    fn closed_going_back(&self, visit: DockVisit) -> Option<(TabId, Vec<TabId>)> {
+        let left = self.state.with(|state| state.left_going_back(visit));
+        let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
+        closes.then_some(left)
     }
 
     fn go_back(&self) {
         let Some(visit) = self.state.with_untracked(DockState::back) else {
             return;
         };
-        let closes = self.closes_going_back(visit);
+        let closed = untrack(|| self.closed_going_back(visit));
         self.edit(|state| {
             state.go_back();
         });
-        if closes {
-            self.close_tab(visit.to);
+        if let Some((closed, _)) = closed {
+            self.close_tab(closed);
         }
     }
 
@@ -2250,11 +2252,11 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
             <Frame />
         };
     };
-    let closing = untrack(|| dock.closes_going_back(visit));
+    let closed = untrack(|| dock.closed_going_back(visit));
     let mut after = dock.state.get_untracked();
     after.go_back();
-    if closing {
-        after.close(visit.to);
+    for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
+        after.close(tab);
     }
     let behind = visit.from;
     let shown = create_memo(move || Some(behind));

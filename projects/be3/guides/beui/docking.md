@@ -207,7 +207,8 @@ narrowing hides the shown tab.
 ## History and the switcher
 
 Every change of the focused tab is a `DockVisit` in `DockState::history`. Back undoes the last
-visit, closing the tab it leaves, however that was shown, unless the tab says `back_closes=false` (a
+visit, closing what it leaves, however that was shown: the tab, or, going out of a document whose dock is
+joined in, that document (`DockState::left_going_back`), unless its tab says `back_closes=false` (a
 program's window, whose close ends the program). `Docking`'s `root` names the tab under every other
 where the dock is too narrow for panes and stacks its tabs (a workspace's files): back goes there from
 a tab no visit led to, as in a saved layout, and ends there, however it was reached. The switcher walks

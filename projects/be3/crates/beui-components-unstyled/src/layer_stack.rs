@@ -103,7 +103,10 @@ impl LayerStack {
             let owner = registered
                 .iter()
                 .find(|registered| registered.overlay.try_get() == Some(layer.overlay));
+            // One on its way out only shows still: what is asked goes to what is beneath it.
+            let leaving = owner.is_some_and(|owner| !owner.spec.open.get_untracked());
             let (policy, dismissable) = match owner {
+                Some(_) if leaving => (LayerPolicy::Pass, false),
                 Some(owner) => {
                     let spec = owner.spec;
                     (
@@ -115,12 +118,16 @@ impl LayerStack {
                 // nothing, and shuts out what its mechanisms say.
                 None => (LayerPolicy::of(layer.inert_below, layer.takes_input), false),
             };
+            let handler_in = |steps| match leaving {
+                true => None,
+                false => self.handler_in(Some(layer.overlay), steps),
+            };
             facts.push(LayerFacts {
                 parent: Some(parent),
                 policy,
                 dismissable,
-                back_handler: self.handler_in(Some(layer.overlay), true),
-                dismiss_handler: self.handler_in(Some(layer.overlay), false),
+                back_handler: handler_in(true),
+                dismiss_handler: handler_in(false),
             });
             overlays.push(Some(layer.overlay));
         }
@@ -365,11 +372,13 @@ pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
         }
     });
     let on_closed_with_parent = Callback::new(move |()| spec.on_dismiss.call(Dismiss::WithParent));
-    // Whether back is taken follows the layer opening, closing and changing its policy or level
-    // through the layers' revision (`stack`); whether it may close is the policy's own.
+    // Whether back is taken follows the layer opening, gone and changing its policy or level
+    // through the layers' revision (`stack`); whether it may close, and is on its way out, are the
+    // policy's own.
     let watched = stack.clone();
     create_effect(move || {
         spec.dismissable.get();
+        spec.open.get();
         untrack(|| watched.refresh_now_and_soon());
     });
     let id = registered.id;

@@ -1,14 +1,14 @@
 use super::*;
 
-/// Frames recorded after the tap's own: the first of the opening, and four more that show it has
+/// Frames recorded after the tap's own: the five of the opening, and one more that shows it has
 /// settled.
-const FRAMES: usize = 5;
+const FRAMES: usize = 6;
 
 /// On a phone, with presents late and the clock stopped, each frame of opening a document from
 /// the files under the root is recorded as it is: the first shows the Files pane's bar over its
 /// tree not yet drawn again (the file tree's present answering the tap held for the next frame,
-/// as `present late` has it), and the rest the document open with its caret in its text: in
-/// process the block stack's instance answers within the frame's rounds. Under `step on` no
+/// as `present late` has it), the next ones the document's bar, and the last the document with its caret
+/// in its text and its bar whole: going back closed it, so it opens anew. Under `step on` no
 /// frame runs between commands, and the root takes in what its apps send unasked as its next
 /// frame starts, so every run records the same frames (projects/be3/guides/running/drive.md, The clock).
 #[test]

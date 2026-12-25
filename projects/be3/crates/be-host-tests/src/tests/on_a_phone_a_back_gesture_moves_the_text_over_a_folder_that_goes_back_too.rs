@@ -44,7 +44,7 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.gone("Pane \"Text\"");
     assert_eq!(host.place("Pane \"Files\"").0, 0.0, "the files are whole");
     host.wait("#file-tree.back");
-    host.wait("Button \"No open tabs\" #dock.switch");
+    host.wait("Button \"No open tabs\"");
 
     host.run(&["back"]);
     host.pause(1000);

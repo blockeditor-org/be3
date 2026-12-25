@@ -225,7 +225,7 @@ input otherwise. Anything else registers with `use_layer`. Closing is
 requested, not done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
 overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
 its parent flashes instead). Without `on_dismiss`, or with `dismissable` false,
-a layer can't be dismissed. Each request goes to one
+a layer can't be dismissed, and one on its way out is passed over. Each request goes to one
 layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 
 - Escape nothing on the focus path took: the nearest dismissable layer from the
