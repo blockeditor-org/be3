@@ -20,6 +20,7 @@
     {"name": "backs", "file": "player/backs.js"},
     {"name": "lifts", "file": "player/lifts.js"},
     {"name": "leaves", "file": "player/leaves.js"},
+    {"name": "storeys", "file": "player/storeys.js"},
     {"name": "opening", "file": "player/opening.js"},
     {"name": "my-hands", "file": "player/hands.js"},
     {"name": "fixtures", "file": "player/fixtures.js"},
