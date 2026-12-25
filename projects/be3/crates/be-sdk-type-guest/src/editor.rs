@@ -398,7 +398,8 @@ pub enum Projected<Op> {
     Rebuilt,
 }
 
-/// An edit the editor sent, or holds (`EditorMirror::operate_held`), that the replica has not answered yet.
+/// An edit the editor sent, or holds (`EditorMirror::operate_held`), that the replica has not
+/// answered yet.
 struct Sent<Op> {
     operation: Op,
     /// The gesture it was made in.
@@ -839,8 +840,8 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         sent
     }
 
-    /// Returns the message that sends the edit held (`operate_held`), if one is. It goes before anything
-    /// else the editor sends of the content.
+    /// Returns the message that sends the edit held (`operate_held`), if one is. It goes before
+    /// anything else the editor sends of the content.
     pub fn release(&mut self) -> Option<FromEditor> {
         let held = self.pending.back().filter(|_| self.holding)?;
         let message = FromEditor::Operate {

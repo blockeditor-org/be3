@@ -39,13 +39,16 @@ impl Fixture {
         }
     }
 
-    /// A frame, `after` the one before, which writes `scrolled` if it scrolls.
+    /// A frame of two of its views, `after` the one before, which writes `scrolled` if it scrolls.
     fn frame(&mut self, after: Duration, scrolled: Option<u32>) {
         crate::clock::step(after);
+        // Once for each of its views the frame shows.
+        self.editor.begin_frame();
         self.editor.begin_frame();
         if let Some(scrolled) = scrolled {
             self.editor.set_view_state(Some(&Scrolled(scrolled)));
         }
+        self.editor.host().settle_view_state();
     }
 
     /// How many edits the host was sent since this was last asked.

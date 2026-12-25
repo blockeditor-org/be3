@@ -645,6 +645,7 @@ impl EditorSession {
         if self.hosting || self.artifact.is_some() {
             self.editor.pass();
         }
+        self.host.settle_view_state();
         self.link.exchange(instance, &self.host);
         crate::asked::asking(Some(instance), || {
             for (group, measurements) in self.host.take_performance() {

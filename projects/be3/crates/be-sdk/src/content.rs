@@ -492,7 +492,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// Makes an edit outside any gesture even where the block is not editable here: a viewer's
     /// own view state, which a read-only editor still keeps. It shows at once, but is held, folded
     /// with those held before it, until `release` or until anything else of the content is sent.
-    pub(crate) fn operate_held(&self, operation: C::Op) {
+    pub(crate) fn operate_anyway(&self, operation: C::Op) {
         let sent = self.0.mirror.borrow_mut().operate_held(operation);
         if let Some(sent) = sent {
             self.0.host.send_to_replica(self.0.block, sent);
@@ -502,7 +502,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.announce();
     }
 
-    /// Sends the edit held (`operate_held`), if one is.
+    /// Sends the edit held (`operate_anyway`), if one is.
     pub(crate) fn release(&self) {
         let held = self.0.mirror.borrow_mut().release();
         if let Some(held) = held {

@@ -296,9 +296,7 @@ impl Fixture {
         self.test.set_watched::<WindowsWatch>(&listed);
         self.settle();
         // What it keeps of the windows is sent once a frame changes none of it.
-        for _ in 0..2 {
-            self.test.run();
-        }
+        self.test.run();
     }
 
     fn raise(&mut self, window: u64) {
