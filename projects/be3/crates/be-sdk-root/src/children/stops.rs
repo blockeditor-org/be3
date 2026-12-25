@@ -19,6 +19,9 @@ const WITHIN: Duration = Duration::from_secs(10 * 60);
 struct Stopped {
     budget: FailureBudget,
     last: Duration,
+    /// The instance that stopped last: each place showing the thing in it hears that, and it is
+    /// one stop.
+    instance: Option<u64>,
     given_up: Option<String>,
 }
 
@@ -26,15 +29,25 @@ thread_local! {
     static STOPPED: RefCell<HashMap<Thing, Stopped>> = RefCell::default();
 }
 
-/// The app called `name` stopped for `why` as it ran `thing`, at the frame clock's `now`. Answers
-/// why `thing` is opened no more, once that happened too often.
-pub(super) fn stopped(thing: Thing, name: &str, why: &str, now: Duration) -> Option<String> {
+/// The app called `name` in `instance` stopped for `why` as it ran `thing`, at the frame clock's
+/// `now`. Answers why `thing` is opened no more, once that happened too often.
+pub(super) fn stopped(
+    thing: Thing,
+    instance: u64,
+    name: &str,
+    why: &str,
+    now: Duration,
+) -> Option<String> {
     STOPPED.with_borrow_mut(|stopped| {
         let stopped = stopped.entry(thing).or_insert_with(|| Stopped {
             budget: FailureBudget::new(STOPS, WITHIN),
             last: now,
+            instance: None,
             given_up: None,
         });
+        if stopped.instance.replace(instance) == Some(instance) {
+            return stopped.given_up.clone();
+        }
         stopped.last = now;
         stopped.given_up = match stopped.budget.fail(now) {
             Failed::Again => None,

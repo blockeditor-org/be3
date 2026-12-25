@@ -8,25 +8,27 @@ use super::*;
 fn what_an_app_stopped_on_runs_alone_until_it_stopped_too_often() {
     let [board, beside, other] = [1, 2, 3].map(|id| thing(&up(id, ChildMode::Live).shown));
     let at = Duration::from_secs;
-    let stopped = |thing: &stops::Thing, now| {
+    let stopped = |thing: &stops::Thing, instance, now| {
         let why = "the app ran out of memory\n(at canvas.rs:1:1)";
-        stops::stopped(thing.clone(), "Canvas", why, now)
+        stops::stopped(thing.clone(), instance, "Canvas", why, now)
     };
     assert_eq!(stops::apart(board.clone(), at(0)), None);
-    assert_eq!(stopped(&board, at(10)), None);
-    assert_eq!(stopped(&beside, at(10)), None);
+    assert_eq!(stopped(&board, 1, at(10)), None);
+    assert_eq!(stopped(&beside, 1, at(10)), None);
     assert_eq!(stops::apart(board.clone(), at(11)), Some(board.clone()));
     assert_eq!(stops::apart(beside.clone(), at(11)), Some(beside.clone()));
     assert_eq!(stops::apart(other.clone(), at(11)), None);
 
-    assert_eq!(stopped(&board, at(100)), None);
+    assert_eq!(stopped(&board, 2, at(100)), None);
+    // Heard by another place showing it in the same instance, that is one stop.
+    assert_eq!(stopped(&board, 2, at(100)), None);
     let said = "Canvas stopped 3 times showing this: the app ran out of memory";
-    assert_eq!(stopped(&board, at(200)).as_deref(), Some(said));
+    assert_eq!(stopped(&board, 3, at(200)).as_deref(), Some(said));
     assert_eq!(stops::given_up(&beside), None);
 
     assert_eq!(stops::apart(beside.clone(), at(1000)), None);
     assert_eq!(stops::given_up(&board).as_deref(), Some(said));
     stops::try_again(&board);
     assert_eq!(stops::given_up(&board), None);
-    assert_eq!(stopped(&board, at(1001)), None);
+    assert_eq!(stopped(&board, 4, at(1001)), None);
 }
