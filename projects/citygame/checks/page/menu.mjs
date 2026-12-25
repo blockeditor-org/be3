@@ -110,13 +110,15 @@ ok('the report leaves the game paused',o.paused&&o.oops);
 ok('all lines of the report could be filled in',!/failed: /.test(o.t),o.t.split('\n').filter(l=>/failed: /.test(l)));
 await p.evaluate(()=>{talkStep=was9[0]});
 // a graphics card that falls behind gets no further pictures until it has caught up, while the game goes on; one that never answers gets them anyway
-await p.evaluate(()=>{if(paused)resume(false);const g=renderer.getContext();window.sync9=g.getSyncParameter.bind(g);g.getSyncParameter=()=>g.UNSIGNALED;window.pace9=[TROUBLE.drawn,game.time,PACE.left]});
+// however slow the machine was until here, this starts afresh
+await p.evaluate(()=>{if(paused)resume(false);const g=renderer.getContext();for(const f of PACE.q)g.deleteSync(f.s);PACE.q.length=0;PACE.given=PACE.lag=0;window.sync9=g.getSyncParameter.bind(g);g.getSyncParameter=()=>g.UNSIGNALED;window.pace9=[TROUBLE.drawn,game.time,PACE.left]});
 await W(3000);
 o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],game.time-pace9[1],PACE.left-pace9[2],paceText(performance.now())]);
 ok('no more pictures for a card that is behind, and the game goes on',o[0]<=6&&o[1]>0&&o[2]>0,o);
 await p.waitForFunction(()=>PACE.given>0,null,{timeout:30000});
-await p.evaluate(()=>{renderer.getContext().getSyncParameter=sync9;pace9=[TROUBLE.drawn]});
+await p.evaluate(()=>{const g=renderer.getContext();g.getSyncParameter=(s,k)=>k===g.SYNC_STATUS?g.SIGNALED:sync9(s,k);pace9=[TROUBLE.drawn]}); // and now it answers at once
 await W(3000);
 o=await p.evaluate(()=>[TROUBLE.drawn-pace9[0],PACE.given]);
-ok('it draws again',o[0]>0&&o[1]>0&&o[1]<3/* from three on the card is not asked any more; a slow one may well be late a second time */,o);
+ok('it draws again',o[0]>0&&o[1]===1,o);
+await p.evaluate(()=>{renderer.getContext().getSyncParameter=sync9});
 };
