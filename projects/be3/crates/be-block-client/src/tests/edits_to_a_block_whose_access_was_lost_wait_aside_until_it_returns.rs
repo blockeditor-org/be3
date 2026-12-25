@@ -56,7 +56,7 @@ async fn edits_to_a_block_whose_access_was_lost_wait_aside_until_it_returns() {
     let aside = offline.unsent();
     assert_eq!(aside.len(), 1);
     assert_eq!(aside[0].commits, [unsent]);
-    assert!(!aside[0].offerable);
+    assert!(!aside[0].access.can_edit());
     assert!(
         offline.commits().try_get(unsent).unwrap().is_some(),
         "the edit made while away was deleted"
@@ -67,7 +67,7 @@ async fn edits_to_a_block_whose_access_was_lost_wait_aside_until_it_returns() {
         .await
         .unwrap();
     offline.summary(note).await.unwrap();
-    assert!(offline.unsent()[0].offerable);
+    assert!(offline.unsent()[0].access.can_edit());
     assert!(!offline.restore_unsent(note).unwrap().is_empty());
     assert!(offline.unsent().is_empty());
     // Sealed under the epoch before the revocation, which the log, read again now that the

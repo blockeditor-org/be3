@@ -1,3 +1,4 @@
+mod unrun_tests;
 mod unsafe_tags;
 
 use ra_ap_syntax::ast::{self, AstNode, HasAttrs, HasModuleItem, HasName, HasVisibility};
@@ -9,29 +10,26 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+pub use unrun_tests::TestTargets;
 pub use unsafe_tags::{UnsafeSite, unsafe_sites};
 
-/// What a project adds to the fixes: rules of its own over each Rust file, a formatter, and
-/// files it writes from the Rust files. Each defaults to nothing.
+/// What a project adds to the fixes: rules of its own over each Rust file, and a formatter.
+/// Each defaults to nothing.
 pub trait Rules: Sync {
     /// The problems in one file, `relative` being its path from the root, each a line.
     fn violations(&self, _tree: &SourceFile, _source: &str, _relative: &str) -> Vec<String> {
         Vec::new()
     }
 
+    /// What the test targets of the crate in the directory named `crate_name` are built for:
+    /// Linux alone, with no cfg of the project's own, unless said.
+    fn test_targets(&self, _crate_name: &str) -> TestTargets {
+        TestTargets::default()
+    }
+
     /// `source` formatted, or as it is.
     fn format(&self, source: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
         Ok(source.to_vec())
-    }
-
-    /// The files under `root` it would write that are not what the Rust files make them.
-    fn stale(&self, _root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
-        Ok(Vec::new())
-    }
-
-    /// Writes those files.
-    fn write(&self, _root: &Path) -> Result<(), Box<dyn Error>> {
-        Ok(())
     }
 }
 
@@ -44,7 +42,6 @@ impl Rules for NoRules {}
 /// and `rules`. With `check`, fails if anything needs fixing rather than fixing it.
 pub fn fix_repository(root: &Path, check: bool, rules: &dyn Rules) -> Result<(), Box<dyn Error>> {
     let mut violations = find_violations(root, rules)?;
-    violations.extend(rules.stale(root)?);
     violations.sort_unstable();
     violations.dedup();
 
@@ -58,7 +55,6 @@ pub fn fix_repository(root: &Path, check: bool, rules: &dyn Rules) -> Result<(),
     rename_module_files(root)?;
     fix_test_layout(root)?;
     format_repository(root, rules)?;
-    rules.write(root)?;
 
     let remaining = find_violations(root, rules)?;
     if !remaining.is_empty() {
@@ -244,6 +240,13 @@ fn find_violations(root: &Path, rules: &dyn Rules) -> Result<Vec<String>, Box<dy
     test_directories.sort_unstable();
     test_directories.dedup();
     for directory in test_directories {
+        let crate_name = directory
+            .ancestors()
+            .find(|above| above.join("src").is_dir())
+            .and_then(Path::file_name)
+            .unwrap_or_default();
+        let targets = rules.test_targets(&crate_name.to_string_lossy());
+        violations.extend(unrun_tests::unrun_tests(root, &directory, targets)?);
         let aggregator = directory.with_extension("rs");
         if !aggregator.exists() {
             continue;
@@ -1018,7 +1021,7 @@ pub fn crate_directories(root: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
         }
         for entry in fs::read_dir(&directory)? {
             let entry = entry?;
-            if entry.file_type()?.is_dir() && !skipped(&entry.file_name()) {
+            if entry.file_type()?.is_dir() && !skipped(&entry.path()) {
                 pending.push(entry.path());
             }
         }
@@ -1027,12 +1030,16 @@ pub fn crate_directories(root: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     Ok(directories)
 }
 
-fn skipped(name: &std::ffi::OsStr) -> bool {
-    let name = name.to_str().unwrap_or_default();
-    name.starts_with('.') || name == "target"
+/// Whether `directory` holds no source of ours to fix: a hidden one, build output, the cases of a
+/// `compile_fail` (their errors are matched by line), or the files laid over third-party crates.
+fn skipped(directory: &Path) -> bool {
+    let name = directory.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| {
+        name.starts_with('.') || matches!(name, "target" | "buck-out" | "compile_fail")
+    }) || directory.ends_with("third-party/rust/overlays")
 }
 
-/// Every Rust file under `directory`, but in hidden directories and `target`.
+/// Every Rust file under `directory`, but in the directories `skipped`.
 pub fn collect_rust_files(
     directory: &Path,
     paths: &mut Vec<PathBuf>,
@@ -1042,7 +1049,7 @@ pub fn collect_rust_files(
         let path = entry.path();
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
-            if skipped(&entry.file_name()) {
+            if skipped(&path) {
                 continue;
             }
             collect_rust_files(&path, paths)?;

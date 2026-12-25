@@ -29,6 +29,7 @@ mod a_root_hosts_a_childs_dock_again_after_the_child_withdraws_and_redeclares_it
 mod a_root_places_bars_of_one_kind_together_and_others_apart;
 mod a_root_shows_the_joined_tab_whose_body_the_host_focuses;
 mod a_root_takes_a_descendants_restore_once_it_hosts_its_group_and_counts_it;
+mod a_tab_shown_again_on_a_display_of_its_own_scale_is_laid_out_at_it;
 mod a_visible_editor_shows_its_user_as_active;
 mod a_window_opened_in_a_docked_tab_body_opens_over_that_tab;
 mod an_alert_in_a_view_that_opens_windows_dims_the_whole_view;
@@ -83,7 +84,7 @@ fn frame(session: &mut EditorSession, content: Option<Rect>, top_bar: TopBar) {
             docked: false,
             anchor_space: None,
             fit: false,
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }],
     );
 }
@@ -123,7 +124,7 @@ fn dock_screen(shown: View, screen: u64, docked: bool) -> (ScreenPlacement, Scre
         docked: docked && shown.is_main(),
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     };
     (placement, request)
 }
@@ -148,6 +149,8 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
         children: Vec::new(),
         window_requests: Vec::new(),
         docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
     };
     session.commit(&mut commit);
     commit.docks
@@ -155,8 +158,7 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
 
 fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_api::DockUpdate {
     use be_sdk_api::{
-        DockHosted, DockHostedView, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath,
-        DockTree, DockUpdate,
+        DockHosted, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath, DockTree, DockUpdate,
     };
     let mut items = vec![DockItem {
         depth: 0,
@@ -180,31 +182,32 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
         kind: DockItemKind::Tab(DockTabPath::own(*tab)),
     }));
     let own = |tabs: &[u64]| tabs.iter().copied().map(DockTabPath::own).collect();
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
-            layout: DockLayout {
-                tree: DockTree {
-                    items,
-                    focus: focused.map(DockTabPath::own),
-                },
-                homes: Vec::new(),
-                bars: Vec::new(),
-                outside: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
+    DockUpdate::Hosted(Some(DockHosted {
+        layout: DockLayout {
+            tree: DockTree {
+                items,
+                focus: focused.map(DockTabPath::own),
             },
-            tabs: own(tabs),
-            focused: focused.map(DockTabPath::own),
-            shown: None,
-            visible: own(visible),
-            fullscreen: None,
-            mode: be_sdk_api::DockMode::Tiled,
-            covers: Vec::new(),
-            restored: 0,
-        }),
-    })
+            homes: Vec::new(),
+            bars: Vec::new(),
+            outside: Vec::new(),
+            unlocked: Vec::new(),
+            compact: Vec::new(),
+            auto_hidden: Vec::new(),
+        },
+        tabs: own(tabs),
+        focused: focused.map(DockTabPath::own),
+        shown: None,
+        visible: own(visible),
+        fullscreen: None,
+        mode: be_sdk_api::DockMode::Tiled,
+        covers: Vec::new(),
+        restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
+    }))
 }
 
 thread_local! {
@@ -217,6 +220,8 @@ thread_local! {
     static LAYOUT: std::cell::Cell<Option<beui::dock::DockingLayout<u64>>> =
         const { std::cell::Cell::new(None) };
     static BAR: std::cell::Cell<Option<beui::dock::DockBarControl>> =
+        const { std::cell::Cell::new(None) };
+    static BAR_ASKING: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -294,8 +299,19 @@ fn BarProbe() -> beui::NodeId {
     let length = |length: f32| beui::styled::Length::Size(beui::styled::Size::Custom(length));
     let width = create_memo(move || length(if vertical.get() { 24.0 } else { 120.0 }));
     let height = create_memo(move || length(if vertical.get() { 120.0 } else { 24.0 }));
+    let asking = create_signal(false);
+    BAR_ASKING.with(|held| held.set(Some(asking)));
     view! {
-        <beui::styled::Frame width={width} height={height} />
+        <beui::styled::Frame width={width} height={height}>
+            <beui::styled::Dialog
+                open={asking}
+                title="Power off?"
+                actions={Vec::new()}
+                on_dismiss={move || asking.set(false)}
+            >
+                <beui::styled::Frame />
+            </beui::styled::Dialog>
+        </beui::styled::Frame>
     }
 }
 
@@ -502,7 +518,12 @@ fn joined_dock() -> be_sdk_api::DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
-            menu: Vec::new(),
+            group: None,
+            notice: None,
+            picture: None,
+            may_fullscreen: false,
+            may_hide: false,
+            view: Default::default(),
         }],
         dialogs: Vec::new(),
         bars: Vec::new(),

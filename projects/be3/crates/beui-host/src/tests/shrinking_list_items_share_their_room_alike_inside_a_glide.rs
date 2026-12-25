@@ -1,7 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{Glide, Scroll};
-use be_lib_motion::Spring;
+use crate::unstyled::Glide;
 
 /// Two items that shrink, each a scroll that fits its content as far as there is room, in a
 /// row too narrow for both; laid out with and without a `Glide` around each.
@@ -11,20 +10,15 @@ fn widths(glided: bool) -> [f32; 2] {
     let document = build_node(move || {
         let item = |node: NodeRef, width: f32| {
             let content = view! {
-                <Scroll
-                    @node_ref=&node
-                    direction=Direction::Horizontal
-                    fit=true
-                    style={plain_scroll()}
-                >
+                <PlainScroll @node_ref=&node direction=Direction::Horizontal fit=true>
                     <ListItem shrink=1.0>
                         <Frame width=width height=20.0 />
                     </ListItem>
-                </Scroll>
+                </PlainScroll>
             };
             match glided {
                 true => view! {
-                    <Glide spring={Spring { stiffness: 300.0, damping: 30.0 }}>{content}</Glide>
+                    <Glide>{content}</Glide>
                 },
                 false => content,
             }

@@ -16,11 +16,8 @@ fn a_restore_that_reaches_no_root_tells_a_hosted_asker_at_once() {
     unreadable.tree.items = vec![tab(3, 5)];
     docks.heard(
         "inner",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: INNER,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: INNER,
             request: DockRequest::Restore(unreadable),
         })],
     );

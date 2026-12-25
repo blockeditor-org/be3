@@ -1,24 +1,30 @@
 use std::time::Duration;
 
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::Root;
 use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DisplayMode, Motion, PreferenceLayer, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, DisplayUse, Motion, PreferenceLayer, Rotation, ThemeKind,
+};
+use be_lib_ui_preferences::{
+    DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
 };
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ScreenOff {
     After { minutes: u32 },
     Never,
 }
 
 impl ScreenOff {
-    pub const DEFAULT: Self = Self::After { minutes: 10 };
+    pub const DEFAULT: Self = Self::After {
+        minutes: DEFAULT_IDLE_MINUTES,
+    };
 
     pub fn after(self) -> Option<Duration> {
         match self {
@@ -28,7 +34,8 @@ impl ScreenOff {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum LockAfter {
     WithScreens,
     After { minutes: u32 },
@@ -47,16 +54,6 @@ impl LockAfter {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
-pub enum ScreenUse {
-    #[default]
-    Desktop,
-    Mirror {
-        of: String,
-    },
-    Off,
-}
-
 /// A screen's settings as they read (`DisplaySettings::screen`): each is kept in a map of its
 /// own, keyed by the screen, so an edit of one never puts back another written meanwhile.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,16 +61,18 @@ pub struct ScreenSettings {
     pub mode: Option<DisplayMode>,
     pub rotation: Option<Rotation>,
     pub scale_percent: Option<u32>,
-    pub used: Option<ScreenUse>,
+    pub used: Option<DisplayUse>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Arrangement {
     pub main: Option<String>,
     pub places: Vec<ScreenPlace>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ScreenPlace {
     pub id: String,
     pub x: i32,
@@ -90,6 +89,7 @@ impl Arrangement {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DisplaySettings {
     pub theme: Option<ThemeKind>,
     pub scale_percent: Option<u32>,
@@ -97,25 +97,24 @@ pub struct DisplaySettings {
     pub screen_modes: Map<String, DisplayMode>,
     pub screen_rotations: Map<String, Rotation>,
     pub screen_scale_percents: Map<String, u32>,
-    pub screen_uses: Map<String, ScreenUse>,
+    pub screen_uses: Map<String, DisplayUse>,
     pub rotate_in_bar: Option<bool>,
     pub screen_off: Option<ScreenOff>,
     pub lock_after: Option<LockAfter>,
     pub motion: Option<Motion>,
     pub canvas_touch: Option<CanvasTouch>,
-    pub canvas_pen: Option<bool>,
     pub keyboard_percent: Option<u32>,
-    pub docks: Map<String, String>,
+    pub docks: Map<String, Vec<u8>>,
     pub keyboard_in_bar: Option<bool>,
     pub arrangement: Option<Arrangement>,
 }
 
 impl DisplaySettings {
     pub const SCALES: [u32; 9] = [75, 90, 100, 110, 125, 150, 175, 200, 250];
-    pub const DEFAULT_SCALE: u32 = 100;
+    pub const DEFAULT_SCALE: u32 = DEFAULT_SCALE_PERCENT;
     pub const SCREEN_SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 275, 300];
     pub const KEYBOARD_HEIGHTS: [u32; 7] = [20, 25, 30, 35, 40, 45, 50];
-    pub const DEFAULT_KEYBOARD_HEIGHT: u32 = 35;
+    pub const DEFAULT_KEYBOARD_HEIGHT: u32 = DEFAULT_KEYBOARD_PERCENT;
 
     pub fn theme(&self) -> ThemeKind {
         self.theme.unwrap_or_default()
@@ -139,10 +138,6 @@ impl DisplaySettings {
             .unwrap_or(Self::DEFAULT_SCALE)
     }
 
-    pub fn scale(&self) -> f32 {
-        self.scale_percent() as f32 / 100.0
-    }
-
     pub fn set_scale_percent(percent: Option<u32>) -> Edit {
         Self::SCALE_PERCENT.set(ObjectId::ROOT, &percent).into()
     }
@@ -151,10 +146,6 @@ impl DisplaySettings {
         self.keyboard_percent
             .filter(|percent| *percent > 0)
             .unwrap_or(Self::DEFAULT_KEYBOARD_HEIGHT)
-    }
-
-    pub fn keyboard_share(&self) -> f32 {
-        self.keyboard_percent() as f32 / 100.0
     }
 
     pub fn screen(&self, id: &str) -> ScreenSettings {
@@ -180,7 +171,7 @@ impl DisplaySettings {
             .collect()
     }
 
-    pub fn used(&self, id: &str) -> ScreenUse {
+    pub fn used(&self, id: &str) -> DisplayUse {
         self.screen(id).used.unwrap_or_default()
     }
 
@@ -223,12 +214,6 @@ impl DisplaySettings {
         Self::KEYBOARD_IN_BAR.set(ObjectId::ROOT, &shown).into()
     }
 
-    /// Whether a pen draws on a canvas while no tool is chosen in it, where a finger or a mouse
-    /// selects.
-    pub fn canvas_pen(&self) -> bool {
-        self.canvas_pen.unwrap_or(false)
-    }
-
     pub fn screen_off(&self) -> ScreenOff {
         self.screen_off.unwrap_or(ScreenOff::DEFAULT)
     }
@@ -263,7 +248,7 @@ impl DisplaySettings {
             .into()
     }
 
-    pub fn set_used(&self, id: &str, used: Option<ScreenUse>) -> Edit {
+    pub fn set_used(&self, id: &str, used: Option<DisplayUse>) -> Edit {
         Self::SCREEN_USES
             .put(ObjectId::ROOT, &id.to_owned(), used.as_ref())
             .into()
@@ -275,17 +260,17 @@ impl DisplaySettings {
 }
 
 impl DisplaySettings {
-    pub fn dock_layout(&self, id: &str) -> Option<String> {
+    pub fn dock_layout(&self, id: &str) -> Option<Vec<u8>> {
         self.docks.get(id).cloned()
     }
 
-    pub fn set_dock_layout(id: &str, layout: Option<String>) -> Edit {
+    pub fn set_dock_layout(id: &str, layout: Option<Vec<u8>>) -> Edit {
         Self::DOCKS
             .put(ObjectId::ROOT, &id.to_owned(), layout.as_ref())
             .into()
     }
 
-    pub fn dock_layout_setting(id: &str) -> Setting<Self, String> {
+    pub fn dock_layout_setting(id: &str) -> Setting<Self, Vec<u8>> {
         let (read, write) = (id.to_owned(), id.to_owned());
         Setting::new(
             format!("dock.{id}"),
@@ -319,16 +304,6 @@ impl DisplaySettings {
         )
         .with_default(Some(CanvasTouch::default()))
         .only_on_this_device(true)
-    }
-
-    pub fn canvas_pen_setting() -> Setting<Self, bool> {
-        Setting::field(
-            "canvas-pen",
-            "Drawing with a pen",
-            Self::CANVAS_PEN,
-            |settings| settings.canvas_pen,
-        )
-        .with_default(Some(false))
     }
 
     pub fn scale_setting() -> Setting<Self, u32> {
@@ -406,7 +381,7 @@ impl DisplaySettings {
         .only_on_this_device(Self::keyed_by_connector(id))
     }
 
-    pub fn used_setting(id: &str) -> Setting<Self, ScreenUse> {
+    pub fn used_setting(id: &str) -> Setting<Self, DisplayUse> {
         let (read, write) = (id.to_owned(), id.to_owned());
         Setting::new(
             format!("screen.{id}.use"),
@@ -414,7 +389,7 @@ impl DisplaySettings {
             move |settings: &Self| settings.screen(&read).used,
             move |own: &Self, used| own.set_used(&write, used),
         )
-        .with_default(Some(ScreenUse::Desktop))
+        .with_default(Some(DisplayUse::Desktop))
         .only_on_this_device(true)
     }
 
@@ -456,7 +431,6 @@ impl Layered for DisplaySettings {
             lock_after: self.lock_after.or(lower.lock_after),
             motion: self.motion.or(lower.motion),
             canvas_touch: self.canvas_touch.or(lower.canvas_touch),
-            canvas_pen: self.canvas_pen.or(lower.canvas_pen),
             keyboard_percent: self.keyboard_percent.or(lower.keyboard_percent),
             docks: union(&self.docks, &lower.docks),
             keyboard_in_bar: self.keyboard_in_bar.or(lower.keyboard_in_bar),

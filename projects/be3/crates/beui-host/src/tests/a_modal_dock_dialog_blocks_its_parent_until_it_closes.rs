@@ -12,7 +12,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
     let corner = parent.max - vec2(12.0, 12.0);
     harness.click(corner);
     let field = harness.find("content.1");
-    assert_eq!(harness.document().focused_node(), Some(field));
+    assert_eq!(harness.document().input().focused(), Some(field));
     pressed.update(|pressed| pressed.clear());
 
     dialogs.set(vec![(10, 1, false)]);
@@ -20,7 +20,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
     harness.frame(Vec::new());
     let dialog = harness.find("dialog.10.field");
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(dialog),
         "the focus goes to the dialog"
     );
@@ -32,7 +32,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
     );
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(field),
         "and a press on the parent takes the focus there"
     );
@@ -52,7 +52,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
     dialogs.set(vec![(10, 1, true)]);
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(dialog),
         "made modal, the dialog takes the focus back"
     );
@@ -88,7 +88,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
         "it calls the modal dialog's attention instead"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(dialog),
         "a press on the parent leaves the focus in the dialog"
     );
@@ -97,7 +97,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
         document.focus_focusable(field)
     });
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(dialog),
         "the focus cannot move into the parent"
     );
@@ -112,7 +112,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(field),
         "the focus goes back to the parent when the dialog closes"
     );

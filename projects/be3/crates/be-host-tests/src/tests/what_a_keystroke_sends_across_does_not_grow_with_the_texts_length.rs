@@ -20,7 +20,7 @@ fn method_name(method: Option<be_wasm_ops::MethodId>) -> String {
         be_wasm_root_api::host::METHODS,
         be_wasm_root_api::frames::METHODS,
         be_wasm_root_api::input::METHODS,
-        be_wasm_sandbox_api::embed::METHODS,
+        be_wasm_sandbox_api::sandbox::METHODS,
     ]
     .into_iter()
     .flatten()

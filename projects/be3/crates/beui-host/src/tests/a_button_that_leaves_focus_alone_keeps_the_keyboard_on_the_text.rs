@@ -23,26 +23,19 @@ fn a_button_that_leaves_focus_alone_keeps_the_keyboard_on_the_text() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.click(harness.center(input));
-    assert!(
-        harness
-            .frame(Vec::new())
-            .main()
-            .window
-            .requests
-            .ime
-            .is_some()
-    );
+    let keyboard = |harness: &mut Harness| {
+        let shown = harness.frame(Vec::new());
+        let ime = shown.main().window.requests.ime.clone();
+        ime.map(|area| area.keyboard)
+    };
+    let shown = keyboard(&mut harness);
+    assert!(shown.is_some());
 
     harness.click(harness.center(button));
     assert_eq!(clicks.get_untracked(), 1);
-    assert!(
-        harness
-            .frame(Vec::new())
-            .main()
-            .window
-            .requests
-            .ime
-            .is_some(),
-        "the text keeps the focus and the keyboard"
+    assert_eq!(
+        keyboard(&mut harness),
+        shown,
+        "the text keeps the focus and the keyboard, which one the person closed is not opened by"
     );
 }

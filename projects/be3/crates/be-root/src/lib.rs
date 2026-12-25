@@ -3,7 +3,8 @@
 //! `frame-request` tells it of. It shows what `be3:root` carries of the host:
 //! - its notices as toasts (`TOAST_LAYER`), with the slow save's toast while changes stay unsaved
 //!   (`stack.saving`);
-//! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything;
+//! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything in
+//!   every window;
 //! - what the block stack waits for before an organization's blocks open, on its onboarding
 //!   (`ONBOARDING_LAYER`, `host.core`'s `waits-for`): the accounts, the organizations, the
 //!   sessions, the recovery phrase, unlocking, and a failure;
@@ -19,13 +20,17 @@
 //!   be-host's does: its statistics and memory graph, watched only while one shows, its menu's
 //!   rows (or a sheet on a phone), and the apps it runs, each to kill or crash.
 //!
+//! - the dock the session's editor declares, the outermost, whose windows, tabs and bars it lays
+//!   out and draws over the session's view (`DOCK_LAYER`);
 //! - the session's view (core-view's `showing`): its block's editor, which its host opens and
 //!   serves, filling the window under everything else, with a notice over it
 //!   (`SESSION_NOTICE_LAYER`) while its app loads or after it stopped; one that stopped once it
-//!   ran asks for the session picker. Its children are be-sdk-root's (`children`).
+//!   ran asks for the session picker. Its children are be-sdk-root's (`children`). A desktop's
+//!   view of each further display shows in a window the root opens there
+//!   (`frame-request.displays`).
 //!
-//! Only the guest (`guest`, wasm32 alone) needs more than the constants below, which the tests
-//! that run it read natively.
+//! Only the guest (`guest`, wasm32 alone) needs more than what is below, which the tests that run
+//! it read natively.
 
 use be_lib_layers::LayerId;
 
@@ -33,13 +38,10 @@ use be_lib_layers::LayerId;
 pub const ROOT_LAYER: LayerId = LayerId(0);
 
 /// The id of the root's own surface, which `ROOT_LAYER` shows. It and every other surface of
-/// the root's but the statistics panel's fill the host's window (`frame-request`'s `window`),
+/// the root's but the statistics panel's and the other displays' lock screens fill the host's
+/// window (`frame-request`'s `window`),
 /// at its pixels per point, and follow it as it resizes.
 pub const ROOT_SURFACE: u32 = 0;
-
-/// What the root fills its own surface with under everything, sRGB-encoded: the dark theme's
-/// background, which its documents' surfaces lie over.
-pub const ROOT_COLOR: [f64; 4] = [13.0 / 255.0, 15.0 / 255.0, 20.0 / 255.0, 1.0];
 
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);
@@ -77,12 +79,27 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
 
+/// The surface of the lock screen in `window`, by the root's id for it: the host's own is none,
+/// whose is `LOCK_SURFACE`.
+pub fn lock_surface(window: Option<u64>) -> u32 {
+    window.map_or(LOCK_SURFACE, |window| (1 << 31) + window as u32)
+}
+
+/// The layer showing `lock_surface(window)`: `LOCK_LAYER` in the host's own window.
+pub fn lock_layer(window: Option<u64>) -> LayerId {
+    window.map_or(LOCK_LAYER, |window| LayerId((1 << 33) + window))
+}
+
 /// How long its host's changes stay unsaved, by the host's frame clock, before the root shows
 /// the slow save's toast.
 pub const SLOW_SAVE: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// The slow save's toast's id among the toasts, which no notice of the host's has.
 pub const SLOW_SAVE_TOAST: u64 = u64::MAX;
+
+/// The id among the toasts of the one that says this device's clock is ahead, which no notice of
+/// the host's has.
+pub const CLOCK_AHEAD_TOAST: u64 = u64::MAX - 1;
 
 /// The slow save's toast's title.
 pub const SLOW_SAVE_TITLE: &str = "Saving changes…";
@@ -168,9 +185,30 @@ pub const MENU_BUTTON: f32 = 48.0;
 /// it stopped or could not start.
 pub const SESSION_NOTICE_LAYER: LayerId = LayerId(10);
 
+/// The layer showing `DOCK_SURFACE` over the session's views while its editor declares a dock.
+pub const DOCK_LAYER: LayerId = LayerId(12);
+
+/// A surface of the root's own over every display the session shows on that beui draws the root's
+/// dock on, whose tabs, windows and bars show the session's editor's views through it.
+pub const DOCK_SURFACE: u32 = 13;
+
+/// The surface `DOCK_SURFACE` is drawn on in `window`, by the root's id for it, none for the
+/// host's own.
+pub fn dock_surface(window: Option<u64>) -> u32 {
+    window.map_or(14, |window| (1 << 30) + window as u32)
+}
+
 /// A surface of the root's own the size of the window that beui draws the session's notice on:
 /// its app loading, or why it stopped.
 pub const SESSION_NOTICE_SURFACE: u32 = 11;
+
+/// The layer showing `CARRIED_SURFACE` while an app's editor drags something out of itself: over
+/// everything but the lock screen and the toasts, taking no input.
+pub const CARRIED_LAYER: LayerId = LayerId(11);
+
+/// A surface of the root's own that beui draws what is dragged from one app to another on, which
+/// its layer moves with the pointer.
+pub const CARRIED_SURFACE: u32 = 12;
 
 /// The first of the surfaces of the root's own that draw the host panels its apps place
 /// (`HostPanel`), one for each place, numbered on from it.
@@ -180,7 +218,7 @@ pub const PANEL_SURFACES: u32 = 64;
 pub const FIRST_PANEL_LAYER: u64 = 1 << 32;
 
 /// What the session's notice says while its editor's app starts.
-pub const LOADING_APP: &str = "Loading app…";
+pub const LOADING_APP: &str = "Loading the app";
 
 /// What the session's notice says when its host names no app for its block.
 pub const NOT_OPENED_TITLE: &str = "This block could not be opened";
@@ -188,6 +226,34 @@ pub const NOT_OPENED_TITLE: &str = "This block could not be opened";
 /// What the session's notice is titled while this device's clock reads too far past the
 /// server's for the organization's blocks to open.
 pub const CLOCK_AHEAD_TITLE: &str = "Your files could not open";
+
+const DEV_WORKSPACE: &str = "--dev-workspace";
+
+/// The server of the dev workspace `arguments` ask for, if they do (`--dev-workspace`): none is a
+/// local account. In a page, at `origin`, it is always the page's own: anyone can write a link to
+/// a page, and must not choose with it which server a person signs in to, so an argument that is
+/// anything but the flag alone is not for the root. Natively one it does not know is an error.
+pub fn dev_workspace_server(
+    arguments: &[String],
+    origin: Option<&str>,
+) -> Result<Option<Option<String>>, String> {
+    if let Some(origin) = origin {
+        let asked = arguments.iter().any(|argument| argument == DEV_WORKSPACE);
+        return Ok(asked.then(|| Some(origin.to_owned())));
+    }
+    let mut server = None;
+    for argument in arguments {
+        server = match argument.split_once('=') {
+            None if argument == DEV_WORKSPACE => Some(None),
+            Some((DEV_WORKSPACE, "")) => {
+                return Err(format!("{DEV_WORKSPACE}= names no server's address"));
+            }
+            Some((DEV_WORKSPACE, url)) => Some(Some(url.to_owned())),
+            _ => return Err(format!("unknown argument {argument}")),
+        };
+    }
+    Ok(server)
+}
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

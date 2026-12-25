@@ -1,0 +1,261 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>what the service worker keeps</title>
+<script type="module">
+    // Two builds deployed one after the other at /app/, each opened in a frame, whose page and files
+    // sw.js answers, and not this page. The server says how often it was asked for each file
+    // (`/served`), answers nothing while it is unplugged (`/unplug`), and holds an answer back
+    // (`/stall`).
+    function expect(found, wanted, what) {
+        const [one, other] = [JSON.stringify(found), JSON.stringify(wanted)];
+        if (one !== other) {
+            throw new Error(`${what}: ${one}, not ${other}`);
+        }
+    }
+
+    async function open(address) {
+        const frame = document.createElement("iframe");
+        frame.src = address;
+        const loaded = new Promise((resolve) => (frame.onload = resolve));
+        document.body.append(frame);
+        await loaded;
+        return frame;
+    }
+
+    // Opens the host's page while `name` is what is deployed.
+    async function start(name) {
+        await fetch(`/front/${name}.html`);
+        return open("/app/");
+    }
+
+    let worker;
+    async function told(message) {
+        const channel = new MessageChannel();
+        const answer = new Promise((resolve) => (channel.port1.onmessage = (event) => resolve(event.data)));
+        worker.postMessage(message, [channel.port2]);
+        return answer;
+    }
+    const base = (name) => new URL(`/data/${name}/web/`, location.href).href;
+    const title = (frame) => frame.contentDocument?.title;
+    const settle = (name) => told({ settle: base(name) });
+
+    const text = async (frame, name) => (await frame.contentWindow.fetch(name)).text();
+    const texts = (frame, names) => Promise.all(names.map((name) => text(frame, name)));
+
+    // How often the server was asked for the files of the builds since the last call.
+    let before = {};
+    async function asked() {
+        const now = await (await fetch("/served")).json();
+        const since = {};
+        for (const [path, count] of Object.entries(now)) {
+            const file = path.match(/^\/data\/(\w+\/web\/\w+)\.txt$/)?.[1];
+            if (file && count > (before[path] ?? 0)) {
+                since[file.replace("/web/", " ")] = count - (before[path] ?? 0);
+            }
+        }
+        before = now;
+        return Object.fromEntries(Object.entries(since).sort());
+    }
+
+    // What is kept: how many files, and of which builds.
+    async function kept() {
+        const cache = await caches.open("be-host");
+        const keys = (await cache.keys()).map(({ url }) => new URL(url));
+        const builds = keys.filter(({ search }) => search === "?build").map(({ pathname }) => pathname.split("/")[2] ?? "here");
+        const others = keys.filter(({ search }) => search === "").length;
+        return { others, files: keys.filter(({ search }) => search.startsWith("?file=")).length, builds: builds.sort() };
+    }
+
+    // The page opened with no network, and what it reads.
+    async function startUnplugged() {
+        await fetch("/unplug");
+        const frame = await open("/app/");
+        await fetch("/plug");
+        return frame;
+    }
+
+    // Closes every page, whose builds are no longer in use once it returns.
+    async function closeAll() {
+        for (const frame of document.querySelectorAll("iframe")) frame.remove();
+        for (const name of ["one", "two"]) {
+            await navigator.locks.request("be-host-build " + base(name), () => {});
+        }
+    }
+
+    globalThis.outcome = (async () => {
+        try {
+            // What an earlier worker kept, by address, goes with the first build that settles.
+            await (await caches.open("be-host")).put("/data/old/web/changed.txt", new Response("old"));
+
+            // The first page is here before the worker, which knows nothing of the files it had.
+            let one = await start("one");
+            await text(one, "shared.txt");
+            const controlled = new Promise((resolve) =>
+                one.contentWindow.navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
+            );
+            const registration = await navigator.serviceWorker.register("/app/sw.js");
+            await controlled;
+            worker = registration.active;
+            await text(one, "changed.txt");
+            await settle("one");
+            expect(await (await caches.open("be-host")).match("/app/?kept"), undefined, "a build kept by a page not answered");
+            one.remove();
+
+            one = await start("one");
+            expect(await texts(one, ["shared.txt", "changed.txt"]), ["the same in both\n", "as the first build has it\n"], "the first build");
+            expect(await settle("one"), null, "the first build settled");
+            expect(await kept(), { others: 0, files: 2, builds: ["one"] }, "kept of the first build");
+            await asked();
+
+            // A new build fetches what changed alone.
+            let two = await start("two");
+            expect(await texts(two, ["shared.txt", "new.txt"]), ["the same in both\n", "only in the second\n"], "the second build");
+            expect(await asked(), { "two new": 1 }, "asked for of the second build");
+            const shared = await two.contentWindow.fetch("shared.txt");
+            expect(shared.url, `${base("two")}shared.txt`, "the address of a file kept from the first build");
+
+            // Closed before it settled: with no network the first opens, whole.
+            two.remove();
+            one.remove();
+            one = await startUnplugged();
+            expect(title(one), "one", "the build opened without a network");
+            await fetch("/unplug");
+            expect(await texts(one, ["shared.txt", "changed.txt"]), ["the same in both\n", "as the first build has it\n"], "it without a network");
+            expect(await text(one, "build-info.json"), '{"id":"one"}\n', "what it says of itself without a network");
+            // Only the host's own page is answered with it.
+            expect(title(await open("/app/downloads.html")) ?? "none", "none", "another page without a network");
+            await fetch("/plug");
+
+            // Settled beside a page of the first, both stay, the second with what the first had
+            // used. It lists what the first page asked for, so that is fetched.
+            two = await start("two");
+            await text(two, "new.txt");
+            expect(await settle("two"), null, "the second build settled");
+            expect(await asked(), { "two changed": 1 }, "asked for as the second settled");
+            expect(await kept(), { others: 0, files: 4, builds: ["one", "two"] }, "kept beside an open page of the first");
+            expect(await text(one, "changed.txt"), "as the first build has it\n", "the first, still open");
+
+            // Once no page is of the first, what it alone lists goes.
+            await closeAll();
+            await settle("two");
+            expect(await kept(), { others: 0, files: 3, builds: ["two"] }, "kept once the first was closed");
+            two = await startUnplugged();
+            expect(title(two), "two", "the build opened without a network then");
+
+            // What is kept cannot be read: the network answers, and what is kept is read again after.
+            await told({ broken: true });
+            one = await start("one");
+            expect(await text(one, "changed.txt"), "as the first build has it\n", "a file while nothing kept can be read");
+            expect(await text(two, "changed.txt"), "as the second build has it\n", "one of the kept build then");
+            await told({ broken: false });
+            one.remove();
+            two.remove();
+            two = await startUnplugged();
+            expect(title(two), "two", "the build kept once it can be read again");
+
+            // A page that comes too late is not waited for, but is the next one's.
+            await fetch("/front/one.html");
+            const openLate = async () => {
+                await fetch("/stall/app/");
+                const opened = open("/app/");
+                await fetch("/stalled/app/");
+                await told({ hurry: true });
+                return opened;
+            };
+            let late = await openLate();
+            expect(title(late), "two", "the build opened as the page is late");
+            await fetch("/flow");
+            await told({ late: true });
+            late = await openLate();
+            expect(title(late), "one", "the build opened as the page is late again");
+            // It is tried once: with a network that is silent for good, what is kept starts.
+            late = await openLate();
+            expect(title(late), "two", "the build opened while the network stays silent");
+            await fetch("/flow");
+            await closeAll();
+            await settle("two");
+
+            // The page and its files do not wait for a list that is late, and are kept once it is here.
+            await fetch("/stall/data/one/web/hashes.json");
+            one = await start("one");
+            expect(title(one), "one", "a page whose list is late");
+            await fetch("/stalled/data/one/web/hashes.json");
+            await told({ hurry: true });
+            expect(await text(one, "changed.txt"), "as the first build has it\n", "a file whose list is late");
+            const settling = settle("one");
+            await fetch("/flow");
+            await settling;
+            expect(title(await startUnplugged()), "one", "the build kept once its list was here");
+            await closeAll();
+
+            // With room for one build alone, the kept one makes way for the next.
+            await told({ room: 3 });
+            two = await start("two");
+            expect(title(two), "two", "the page of a build there is little room for");
+            await texts(two, ["shared.txt", "changed.txt", "new.txt"]);
+            expect(await settle("two"), null, "a build there is little room for settled");
+            expect(await kept(), { others: 0, files: 3, builds: ["two"] }, "kept with room for one build");
+            await told({ room: null });
+            expect(title(await startUnplugged()), "two", "the build kept with room for one");
+
+            // A build that does not fit even alone is remembered: its next start asks for no more
+            // than its page does. Another build is kept again.
+            await closeAll();
+            await told({ room: 1 });
+            one = await start("one");
+            await texts(one, ["shared.txt", "changed.txt"]);
+            await settle("one");
+            await closeAll();
+            await asked();
+            one = await start("one");
+            await texts(one, ["shared.txt", "changed.txt"]);
+            await settle("one");
+            const again = Object.values(await asked()).reduce((sum, count) => sum + count, 0);
+            expect(again, 1, "files asked for again of a build that does not fit");
+            await closeAll();
+            await told({ room: null });
+            two = await start("two");
+            await texts(two, ["shared.txt", "changed.txt", "new.txt"]);
+            await settle("two");
+            expect(title(await startUnplugged()), "two", "the build kept after one that did not fit");
+
+            // A file that is not what its build lists is the page's, is never kept, and leaves
+            // the build one that is not opened without a network.
+            two = await start("two");
+            const files = (await kept()).files;
+            expect(await text(two, "mixed.txt"), "another build's\n", "a file of another build");
+            await settle("two");
+            expect((await kept()).files, files, "kept of a file of another build");
+
+            // The page reads a file as it arrives, not once the worker has kept all of it. One cut
+            // short leaves its build one that is not opened without a network, until it is whole.
+            const here = new URL("/app/", location.href).href;
+            let frame = await start("here");
+            const reader = (await frame.contentWindow.fetch("held")).body.getReader();
+            expect((await reader.read()).value.length, 4, "the bytes read of a file still arriving");
+            const cutting = told({ settle: here });
+            await fetch("/cut");
+            expect(await reader.read().then(() => "whole", () => "cut"), "cut", "the rest of it");
+            await cutting;
+            expect(title(await startUnplugged()), "two", "the build kept as another's file was cut");
+            frame = await start("here");
+            await fetch("/uncut");
+            await told({ settle: here });
+            expect(title(await startUnplugged()), "here", "the build kept once its file was whole");
+            // The browser keeps the compiled code of WebAssembly by the address it came from.
+            const { held } = await (await fetch("/app/hashes.json")).json();
+            const module = await (await caches.open("be-host")).match(`/app/?file=${held}`);
+            expect(module.url, `${here}held`, "the address of kept WebAssembly");
+
+            // The next build's worker waits until no page is left for this one to answer: a page it
+            // took over while loading could wait for good for what it had asked this one.
+            const { installing: next } = await navigator.serviceWorker.register("/app/sw.js?next");
+            await new Promise((resolve) => (next.onstatechange = () => next.state !== "installing" && resolve()));
+            await start("two");
+            expect(next.state, "installed", "the next build's worker beside open pages");
+            return { passed: true, message: "a new build fetches what changed, and what no build in use lists goes" };
+        } catch (error) {
+            return { error: String(error?.stack ?? error) };
+        }
+    })();
+</script>

@@ -1,3 +1,5 @@
+use std::cell::{Cell, RefCell};
+
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildBlock, ChildBlockHandle, ChildContent, ChildMode, ChildState,
     ChildTarget, Editor, EditorHost, OwnedEditor,
@@ -26,12 +28,14 @@ mod a_failed_paste_of_blocks_is_reported;
 mod a_failed_pick_is_reported_and_never_answers_the_editor;
 mod a_fetched_body_reaches_the_editor_in_the_chunks_it_arrived_in;
 mod a_floating_overlay_covers_only_the_children_painted_beneath_it;
-mod a_hosted_window_keeps_its_grip_off_the_band_of_its_docks_bars;
+mod a_gesture_cancelled_before_the_host_takes_it_leaves_no_edit;
 mod a_hosted_window_keeps_its_place_when_a_dock_bar_moves_the_docks_area;
 mod a_join_editors_frame_offers_nothing_on_content_it_does_not_hold;
 mod a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept;
 mod a_joined_docks_layout_is_kept_on_this_device_and_every_instance_follows_it;
 mod a_layout_kept_while_joined_comes_back_in_a_standalone_dock;
+mod a_name_the_host_refuses_goes_back_to_the_one_it_gave;
+mod a_pick_for_another_block_at_the_same_button_opens_in_the_first_ones_place;
 mod a_pick_from_a_childs_menu_points_at_the_child_in_the_host;
 mod a_placed_window_hears_its_status_and_is_asked_to_close;
 mod a_popped_out_bar_stays_above_a_window_raised_over_it_until_covered;
@@ -42,6 +46,12 @@ mod a_standalone_docks_layout_is_kept_on_this_device_and_every_instance_follows_
 mod a_watch_open_while_asked_starts_anew_each_time_it_opens;
 mod an_actions_label_and_where_the_focus_is_reach_the_host;
 mod an_app_timer_runs_on_the_tests_clock;
+mod an_artifact_waiting_on_its_source_is_made_with_newer_settings;
+mod an_editor_beside_another_is_judged_by_its_own_host;
+mod an_editor_cannot_write_in_the_log_of_another_apps_block;
+mod an_editor_closed_as_it_edits_says_so_before_it_goes;
+mod an_editor_closed_before_the_host_takes_its_edits_stays_closed;
+mod an_editor_closed_with_more_edits_than_a_window_sends_them_all;
 mod an_editor_describes_its_actions_to_the_host_and_runs_one_it_asks_for;
 mod an_editor_opens_a_link_through_its_host;
 mod an_editor_whose_dock_comes_after_it_was_docked_joins_with_it;
@@ -54,8 +64,10 @@ mod ctrl_z_undoes_the_block_through_the_frames_undo;
 mod dragging_a_popped_out_bars_grip_lifts_it_out_of_its_window_and_opens_no_menu;
 mod edits_from_elsewhere_land_in_order;
 mod every_failure_an_editor_reports_reaches_the_host_in_order;
+mod instances_whose_docks_hold_other_tabs_do_not_go_on_following_each_other;
 mod keep_hosting_is_in_the_frame_menu_while_this_device_hosts_the_block;
 mod narrowing_one_kind_of_block_watch_keeps_the_others;
+mod offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send;
 mod restores;
 mod tapping_with_two_fingers_undoes_and_three_redoes;
 mod the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked;
@@ -63,6 +75,8 @@ mod the_menu_offers_close_only_to_a_framed_child;
 mod the_menu_opens_the_command_palette;
 mod undo_at_a_session_restart_says_so_and_offers_version_history;
 mod undo_in_the_menu_asks_the_host_for_a_block_it_cannot_open;
+mod what_a_reader_of_a_block_edits_does_not_land;
+mod what_a_viewer_asks_of_a_block_is_refused;
 mod with_a_host_palette_the_menu_asks_the_host_for_it;
 
 const SLIDE: Uuid = Uuid::from_u128(0x0001);
@@ -243,7 +257,7 @@ fn standalone(
     (test, held, layout)
 }
 
-fn kept_dock<A: BeuiRoot + AppEditor>(test: &BeuiTest<A>, display: Uuid) -> (String, String) {
+fn kept_dock<A: BeuiRoot + AppEditor>(test: &BeuiTest<A>, display: Uuid) -> (String, Vec<u8>) {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .iter()

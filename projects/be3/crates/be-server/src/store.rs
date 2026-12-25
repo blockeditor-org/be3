@@ -61,7 +61,7 @@ pub use usage::{DEFAULT_ACCOUNT_QUOTA, DEFAULT_UPLOAD_GRACE, StorageLimits};
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockGraph, BlockNode, BlockParent, GraphError, ObjectRefs};
 use be_block_protocol::{Agent, ErrorCode, Organization, OrganizationKind, OrganizationRole};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -130,7 +130,7 @@ pub struct Shared {
     /// Objects a job freed inside a transaction it does not end (`forget_blocks`, from inside
     /// a grant), deleted from the object store once a job ends outside any transaction and the
     /// database agrees nothing holds them (`remove_freed_later`).
-    freed_later: std::sync::Mutex<Vec<be_block_store::Hash>>,
+    freed_later: std::sync::Mutex<Vec<be_lib_parts::Hash>>,
     /// Counts this store on the thread it was opened on while it is seeded
     /// (`outside::current`'s check).
     _seeded: crate::outside::SeededHere,
@@ -1150,40 +1150,70 @@ impl ServerStore {
     }
 }
 
-/// The database a `ServerStore::batch` holds, lent to each of its jobs in turn.
 /// The database a `ServerStore::batch` holds, lent to each of its jobs in turn: a job waits
 /// for it, and gives it back however it ends, even when the call that started it was dropped
-/// or it panicked, so the batch can always end its transaction.
+/// or it panicked, so the batch can always end its transaction. A job whose call was dropped may
+/// first ask for it once the batch has ended, and fails.
 struct Lent {
-    database: std::sync::Mutex<Option<tokio::sync::OwnedMutexGuard<Connection>>>,
+    loan: std::sync::Mutex<Loan>,
     back: std::sync::Condvar,
+}
+
+struct Loan {
+    /// The database, unless a job has it or the batch ended.
+    database: Option<tokio::sync::OwnedMutexGuard<Connection>>,
+    ended: bool,
 }
 
 type Batch = Arc<Lent>;
 
 impl Lent {
-    fn take(&self) -> tokio::sync::OwnedMutexGuard<Connection> {
-        let mut held = self
-            .database
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        loop {
-            if let Some(database) = held.take() {
-                return database;
-            }
-            held = self
-                .back
-                .wait(held)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+    fn new(database: tokio::sync::OwnedMutexGuard<Connection>) -> Self {
+        Self {
+            loan: std::sync::Mutex::new(Loan {
+                database: Some(database),
+                ended: false,
+            }),
+            back: std::sync::Condvar::new(),
         }
     }
 
+    /// The database for a job, which gives it back, or an error once the batch has ended.
+    fn take(&self) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        Self::taken(&mut self.wait())
+    }
+
+    /// The database for the batch's end, which keeps it: every job still waiting for it, or that
+    /// asks later, fails.
+    fn take_back(&self) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        let mut loan = self.wait();
+        loan.ended = true;
+        self.back.notify_all();
+        Self::taken(&mut loan)
+    }
+
+    /// Waits until no job has the database.
+    fn wait(&self) -> std::sync::MutexGuard<'_, Loan> {
+        self.back
+            .wait_while(self.loan(), |loan| loan.database.is_none() && !loan.ended)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn taken(loan: &mut Loan) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        loan.database
+            .take()
+            .ok_or_else(|| ServerError::Io(std::io::Error::other("the batch ended")))
+    }
+
     fn give(&self, database: tokio::sync::OwnedMutexGuard<Connection>) {
-        *self
-            .database
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(database);
+        self.loan().database = Some(database);
         self.back.notify_one();
+    }
+
+    fn loan(&self) -> std::sync::MutexGuard<'_, Loan> {
+        self.loan
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -1193,7 +1223,8 @@ tokio::task_local! {
 
 /// Runs `job` with the database `held` by the batch this task is in, on the blocking pool. One
 /// job runs at a time (a second waits for the first to give the database back); a job that
-/// panics fails, with the database given back.
+/// panics fails, with the database given back, and one that starts once the batch ended does not
+/// run.
 async fn in_batch<R: Send + 'static>(
     store: &ServerStore,
     held: &Batch,
@@ -1201,7 +1232,7 @@ async fn in_batch<R: Send + 'static>(
 ) -> Result<R, ServerError> {
     let held = Arc::clone(held);
     blocking(store.outside(), move || {
-        let database = held.take();
+        let database = held.take()?;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&database)));
         held.give(database);
         result.unwrap_or_else(|_| {
@@ -1237,7 +1268,7 @@ impl Ending {
     /// Commits or rolls back `held`'s transaction, and forgets what a rollback undid.
     fn end(store: &ServerStore, held: &Lent, kept: bool) -> Result<(), ServerError> {
         let _unbatching = Unbatching(store);
-        let database = held.take();
+        let database = held.take_back()?;
         let ended = match (kept, database.is_autocommit()) {
             // Nothing began (a BEGIN that failed): nothing to undo.
             (false, true) => Ok(()),
@@ -1249,10 +1280,7 @@ impl Ending {
                 let _ = database.execute_batch("ROLLBACK");
             }
             store.forget_cached();
-            match load_object_refs(&database) {
-                Ok(refs) => *store.object_refs() = refs,
-                Err(error) => tracing::error!(%error, "reading object counts again failed"),
-            }
+            store.reload_object_refs(&database);
         }
         drop(database);
         Ok(ended?)
@@ -1360,17 +1388,14 @@ pub(crate) fn uploaded(
 fn load_object_refs(connection: &Connection) -> Result<ObjectRefs, ServerError> {
     let mut statement = connection.prepare("SELECT hash, count FROM object_refs")?;
     let rows = statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
     })?;
-    let mut refs = ObjectRefs::new();
-    for row in rows {
+    rows.map(|row| {
         let (hash, count) = row?;
         let hash = Hash::from_hex(&hash).ok_or(ServerError::Corrupt)?;
-        for _ in 0..count.max(0) {
-            refs.retain(&[hash]);
-        }
-    }
-    Ok(refs)
+        Ok((hash, count))
+    })
+    .collect()
 }
 
 pub fn normalize_email(email: &str) -> Result<String, ServerError> {
@@ -1597,12 +1622,12 @@ impl ServerStore {
     ) -> Result<R, ServerError> {
         let store = self.clone();
         if let Ok(held) = BATCH.try_with(Arc::clone) {
-            return in_batch(self, &held, move |database| job(&store, database)).await;
+            return in_batch(self, &held, move |database| store.run(database, job)).await;
         }
         let database = Arc::clone(&self.database).lock_owned().await;
         blocking(self.outside(), move || {
             outside_any_transaction(&store, &database);
-            let done = job(&store, &database);
+            let done = store.run(&database, job);
             store.remove_freed_later(&database);
             done
         })
@@ -1621,10 +1646,7 @@ impl ServerStore {
         let database = Arc::clone(&self.database).lock_owned().await;
         self.batching
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let held: Batch = Arc::new(Lent {
-            database: std::sync::Mutex::new(Some(database)),
-            back: std::sync::Condvar::new(),
-        });
+        let held: Batch = Arc::new(Lent::new(database));
         let mut ending = Ending {
             store: self.clone(),
             held: Some(Arc::clone(&held)),
@@ -1637,7 +1659,7 @@ impl ServerStore {
         let store = self.clone();
         let lent = Arc::clone(&held);
         blocking(self.outside(), move || {
-            let database = lent.take();
+            let database = lent.take()?;
             outside_any_transaction(&store, &database);
             let begun = database.execute_batch("BEGIN IMMEDIATE");
             lent.give(database);
@@ -1775,26 +1797,30 @@ impl ServerStore {
         self.graph_loads.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Runs `job`, which changes the in-memory `ObjectRefs` beside a transaction of its own.
-    /// When it fails its transaction rolled back, so the counts are read again from the
-    /// database, which holds what was committed.
-    pub(crate) fn keeping_refs<R>(
+    /// Runs `job`. When one that changed the counts in memory (`object_refs`) fails, what it did
+    /// to the database is rolled back or half done, so the counts are read again.
+    fn run<R>(
         &self,
         database: &Connection,
-        job: impl FnOnce() -> Result<R, ServerError>,
+        job: impl FnOnce(&ServerStore, &Connection) -> Result<R, ServerError>,
     ) -> Result<R, ServerError> {
-        let result = job();
-        if result.is_err() {
-            match load_object_refs(database) {
-                Ok(refs) => *self.object_refs() = refs,
-                Err(error) => tracing::error!(%error, "reading object counts again failed"),
-            }
+        let changes = self.object_refs().changes();
+        let done = job(self, database);
+        if done.is_err() && self.object_refs().changes() != changes {
+            self.reload_object_refs(database);
         }
-        result
+        done
+    }
+
+    fn reload_object_refs(&self, database: &Connection) {
+        match load_object_refs(database) {
+            Ok(refs) => *self.object_refs() = refs,
+            Err(error) => tracing::error!(%error, "reading object counts again failed"),
+        }
     }
 
     /// Frees `hashes` from the object store once what freed them is kept (`freed_later`).
-    pub(crate) fn free_later(&self, hashes: Vec<be_block_store::Hash>) {
+    pub(crate) fn free_later(&self, hashes: Vec<be_lib_parts::Hash>) {
         self.freed_later
             .lock()
             .expect("the freed objects are never poisoned")
@@ -1816,7 +1842,7 @@ impl ServerStore {
         if queued.is_empty() {
             return;
         }
-        let unheld: Vec<be_block_store::Hash> = queued
+        let unheld: Vec<be_lib_parts::Hash> = queued
             .into_iter()
             .filter(|hash| {
                 database
@@ -1850,6 +1876,16 @@ impl ServerStore {
 
     pub fn server_account(&self) -> be_block_protocol::ServerAccount {
         self.server.described()
+    }
+
+    /// The database's name, made with it and anew by a restore (`backup::restore`).
+    pub async fn database(&self) -> Result<Uuid, ServerError> {
+        self.with_database(|_, database| {
+            let instance: Vec<u8> =
+                database.query_row("SELECT id FROM database_instance", [], |row| row.get(0))?;
+            Uuid::from_slice(&instance).map_err(|_| ServerError::Corrupt)
+        })
+        .await
     }
 
     pub(crate) fn policy_cache(
@@ -2467,3 +2503,6 @@ fn member_grants(graph: &BlockGraph, account: Uuid) -> Vec<(Uuid, Uuid)> {
         .map(|block| (block, account))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

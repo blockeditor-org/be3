@@ -9,7 +9,6 @@ use crate::state::{State, WindowId};
 pub(crate) struct Shortcuts {
     state: KeyboardShortcutsInhibitState,
     inhibitors: Vec<KeyboardShortcutsInhibitor>,
-    restored: Vec<KeyboardShortcutsInhibitor>,
 }
 
 impl Shortcuts {
@@ -17,7 +16,6 @@ impl Shortcuts {
         Self {
             state: KeyboardShortcutsInhibitState::new::<State>(handle),
             inhibitors: Vec::new(),
-            restored: Vec::new(),
         }
     }
 }
@@ -32,53 +30,16 @@ impl State {
     }
 
     pub fn inhibits_shortcuts(&self, id: WindowId) -> bool {
-        self.shortcuts.inhibitors.iter().any(|inhibitor| {
-            !self.shortcuts.restored.contains(inhibitor)
-                && self.inhibitor_window(inhibitor) == Some(id)
-        })
-    }
-
-    pub fn restore_shortcuts(&mut self, id: WindowId) {
-        let held: Vec<KeyboardShortcutsInhibitor> = self
-            .shortcuts
-            .inhibitors
-            .iter()
-            .filter(|inhibitor| {
-                !self.shortcuts.restored.contains(inhibitor)
-                    && self.inhibitor_window(inhibitor) == Some(id)
-            })
-            .cloned()
-            .collect();
-        if held.is_empty() {
-            return;
-        }
-        self.shortcuts.restored.extend(held);
-        self.changed(id);
-        self.settle_inhibitors();
+        self.taken_back != Some(id)
+            && (self.shortcuts.inhibitors.iter())
+                .any(|inhibitor| self.inhibitor_window(inhibitor) == Some(id))
     }
 
     pub(crate) fn settle_inhibitors(&mut self) {
         let focused = self.keyboard_window();
-        let lapsed: Vec<KeyboardShortcutsInhibitor> = self
-            .shortcuts
-            .restored
-            .iter()
-            .filter(|inhibitor| focused.is_none() || self.inhibitor_window(inhibitor) != focused)
-            .cloned()
-            .collect();
-        for inhibitor in &lapsed {
-            if let Some(id) = self.inhibitor_window(inhibitor) {
-                self.changed(id);
-            }
-        }
-        self.shortcuts
-            .restored
-            .retain(|inhibitor| !lapsed.contains(inhibitor));
         for inhibitor in self.shortcuts.inhibitors.clone() {
             let window = self.inhibitor_window(&inhibitor);
-            let active = window.is_some()
-                && window == focused
-                && !self.shortcuts.restored.contains(&inhibitor);
+            let active = window.is_some() && window == focused && window != self.taken_back;
             match (active, inhibitor.is_active()) {
                 (true, false) => inhibitor.activate(),
                 (false, true) => inhibitor.inactivate(),
@@ -106,7 +67,6 @@ impl KeyboardShortcutsInhibitHandler for State {
             self.changed(id);
         }
         self.shortcuts.inhibitors.retain(|held| *held != inhibitor);
-        self.shortcuts.restored.retain(|held| *held != inhibitor);
     }
 }
 

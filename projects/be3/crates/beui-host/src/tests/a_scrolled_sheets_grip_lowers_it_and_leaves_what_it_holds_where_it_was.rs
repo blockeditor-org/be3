@@ -13,12 +13,7 @@ fn a_scrolled_sheets_grip_lowers_it_and_leaves_what_it_holds_where_it_was() {
     let closed = create_signal(0);
     let document = build_node(move || {
         view! {
-            <ModalSheet
-                @node_ref=&sheet
-                open=true
-                rest=0.9
-                on_close={move || closed.update(|n| *n += 1)}
-            >
+            <ModalSheet @node_ref=&sheet open=true on_close={move || closed.update(|n| *n += 1)}>
                 <List spacing=0.0>
                     <Frame height=500.0 />
                     <Frame @node_ref=&row height=40.0 />

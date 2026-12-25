@@ -20,8 +20,3 @@ using it would. Each item says what "done" looks like.
 - App tokens (sessions of kind `app`) never expire; only browser sessions
   do. Done when: an expiry with sliding renewal.
 - A health endpoint and a config file in place of flags.
-
-## Web offline
-
-- The service worker (`projects/be3/crates/be-host/web/sw.js`) keeps every build's files
-  it ever served; nothing prunes the old ones.

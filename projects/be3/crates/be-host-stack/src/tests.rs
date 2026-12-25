@@ -6,7 +6,9 @@ use be_type_example_counter::{Counter, CounterContent};
 use uuid::Uuid;
 
 use super::*;
+
 use crate::search::Searching;
+use be_block_client::Event;
 
 mod a_batch_given_back_waits_for_its_index_to_move_on_or_a_growing_delay;
 mod a_batch_on_an_index_head_the_server_let_go_is_written_on_the_newer_one;
@@ -26,6 +28,7 @@ mod a_block_named_before_it_arrives_is_created_with_that_name;
 mod a_block_of_a_type_without_a_module_is_found_by_its_name_until_a_full_put;
 mod a_block_offered_to_this_account_is_listed_until_the_offer_is_withdrawn_or_accepted;
 mod a_block_offered_to_this_account_leaves_the_offers_once_its_access_ends;
+mod a_block_opened_before_the_outbox_drained_counts_each_edit_once;
 mod a_block_opened_on_a_session_journal_older_than_its_head_takes_the_head;
 mod a_block_opens_from_what_this_device_saved_before_its_session_is_joined;
 mod a_block_renamed_in_the_files_is_found_by_its_new_name;
@@ -33,25 +36,35 @@ mod a_block_shared_alone_is_left_out_of_search_as_no_bug;
 mod a_block_shared_with_a_new_agent_at_once_is_sealed_to_it;
 mod a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits;
 mod a_block_waiting_to_be_placed_leaves_a_search_complete_offline;
+mod a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
 mod a_block_whose_reads_fail_is_let_go_and_read_again_after_a_restart;
 mod a_block_whose_replica_waits_for_its_heads_objects_does_not_export;
 mod a_block_with_a_plain_form_is_read_as_a_named_file;
+mod a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard_first;
 mod a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_unverified;
 mod a_branch_is_combined_into_another;
 mod a_branch_is_made_and_combined_offline;
 mod a_branch_moved_elsewhere_while_offline_keeps_both_changes;
+mod a_branch_two_merges_resolved_differently_keeps_both_resolutions;
 mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
+mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
+mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
 mod a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat;
+mod a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_edits;
+mod a_chat_message_refused_once_the_chat_is_closed_is_told_until_it_is_let_go;
 mod a_chat_message_sent_offline_into_a_closed_chat_notifies_once_as_the_outbox_drains;
 mod a_chat_message_sent_with_two_editors_open_notifies_once;
 mod a_chat_message_still_sending_shows_as_sending_after_a_restart;
 mod a_chat_message_told_before_a_restart_is_not_told_again;
 mod a_chat_message_unsent_across_a_restart_notifies_once_after_reconnecting;
+mod a_chat_opens_with_what_the_device_kept_and_says_when_it_kept_nothing;
+mod a_chat_whose_catching_up_was_cut_off_hears_the_rest_once_it_can;
+mod a_chat_with_kept_messages_says_that_newer_ones_keep_failing_to_load;
 mod a_chats_messages_are_found_by_what_they_say_now;
 mod a_chats_unread_count_is_counted_from_its_head_and_the_accounts_reads;
 mod a_checklist_and_a_counter_are_held_by_one_peer;
@@ -61,6 +74,7 @@ mod a_child_moved_into_a_block_is_added_to_its_content;
 mod a_child_reordered_in_a_folder_is_listed_in_its_new_place;
 mod a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand;
 mod a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhile;
+mod a_command_that_asks_the_server_waits_for_an_attach_to_end;
 mod a_command_that_needs_a_running_stack_is_refused_at_once_without_one;
 mod a_commit_in_one_checkout_is_brought_into_another;
 mod a_compaction_let_go_leaves_nothing_once_the_idle_host_collects;
@@ -87,13 +101,16 @@ mod a_file_still_duplicates_and_exports_though_it_saves_in_parts;
 mod a_first_connect_that_fails_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_first_edit_refused_for_a_key_not_yet_sealed_lands_once_it_is;
 mod a_flush_answered_before_the_lease_comes_back_seals_once_it_does;
+mod a_flush_counts_a_command_that_waits_for_an_attach_to_end;
 mod a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server;
 mod a_flush_counts_what_was_unsaved_as_it_answers_not_what_was_sent_after;
 mod a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_runs;
 mod a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not;
 mod a_folder_another_device_fills_is_followed_with_only_what_is_shown_mirrored;
+mod a_folder_is_not_listed_again_for_the_blocks_made_in_it;
 mod a_folder_is_versioned_copied_and_undone_offline;
 mod a_folder_lists_a_new_child_before_its_edit_is_sealed;
+mod a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_its_notes;
 mod a_folder_versioned_the_moment_it_is_made_waits_for_it_to_be_sent;
 mod a_folder_whose_share_is_taken_back_leaves_the_mirror_with_what_is_in_it;
 mod a_folders_order_is_read_from_its_content_online_and_offline;
@@ -114,14 +131,21 @@ mod a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was;
 mod a_listing_fails_unless_another_connection_replaced_the_one_it_was_asked_on;
 mod a_local_account_finds_the_text_it_wrote;
 mod a_local_accounts_stack_saves_with_no_server;
+mod a_long_queue_the_mirror_does_not_hold_is_asked_for_a_block_at_most_twice;
 mod a_long_text_is_found_by_every_part_after_an_edit_reads_one;
 mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
+mod a_member_that_asks_faster_than_its_host_reads_is_dropped;
 mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
+mod a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
+mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
+mod a_new_name_stays_shown_until_the_server_answers;
+mod a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent;
+mod a_note_typed_in_while_its_move_waits_is_indexed_only_where_the_server_has_it;
 mod a_note_written_outside_its_session_is_taken_as_written;
 mod a_page_that_takes_nothing_is_handed_one_whole_seen_not_a_backlog;
 mod a_pairing_ends_after_as_many_wrong_answers_as_it_tries;
@@ -132,17 +156,22 @@ mod a_peers_edit_during_a_gesture_here_reaches_editors_beneath_it;
 mod a_picked_file_becomes_a_block_of_the_type_that_claims_it;
 mod a_push_opens_through_the_stack_running_in_its_organization;
 mod a_queued_block_the_mirror_cannot_place_is_dropped_and_counted;
+mod a_queued_block_two_folders_down_is_placed_and_indexed_though_the_mirror_holds_neither;
 mod a_read_answered_after_a_later_one_stored_is_not_stored;
 mod a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone;
 mod a_recheck_drops_only_the_admission_it_checked;
 mod a_reconnected_session_hears_the_edits_of_what_it_versions;
 mod a_redactions_removal_outlasts_an_edit_the_clock_estimate_lags;
+mod a_rejoin_after_a_drain_that_failed_counts_each_edit_once;
 mod a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
 mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
 mod a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once;
+mod a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_other_block_up;
 mod a_seal_the_connection_loses_is_kept_and_published_after_reconnect;
+mod a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_undone;
+mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
 mod a_search_index_is_tried_again_when_the_reason_it_failed_has_passed;
@@ -150,8 +179,10 @@ mod a_search_index_made_before_the_server_has_its_root_is_made_again_without_an_
 mod a_search_index_set_aside_is_tried_again_after_a_growing_delay;
 mod a_search_index_that_could_not_reach_the_server_is_made_on_the_next_connection;
 mod a_search_index_that_fails_every_write_waits_for_the_next_connection;
+mod a_search_index_the_server_refuses_to_make_is_no_unsent_edit;
 mod a_search_index_write_that_could_not_reach_the_server_waits_for_the_next_connection;
 mod a_search_index_write_that_fails_is_queued_again;
+mod a_search_index_write_the_server_refuses_is_no_unsent_edit;
 mod a_search_shows_its_answer_while_it_runs_again;
 mod a_second_checkout_copies_the_tree_under_the_same_local_ids;
 mod a_second_host_hears_the_players_it_inherits_join_once;
@@ -185,26 +216,34 @@ mod a_workspace_made_here_gets_its_index_once_the_peer_kept_its_creation;
 mod an_acceptance_over_the_accounts_bound_says_so_in_the_hosts_words;
 mod an_account_unlocks_with_its_recovery_phrase;
 mod an_admit_a_recheck_ran_beside_is_checked_again;
+mod an_agents_bundle_holds_a_token_only_without_a_proxy;
 mod an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator;
 mod an_edit_an_undo_and_an_edit_kept_across_a_crash_all_land;
 mod an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_not_answer;
 mod an_edit_in_a_block_opened_offline_is_lacking_until_it_is_published;
 mod an_edit_left_unsent_when_a_switch_reads_its_block_is_sent_and_written_over_once;
 mod an_edit_made_across_a_takeover_is_kept;
+mod an_edit_made_offline_after_a_crash_is_sealed_apart_from_one_the_server_ordered;
 mod an_edit_made_offline_is_lacking_until_the_drain_publishes_it;
 mod an_edit_made_offline_survives_a_restart_and_reaches_the_server_on_reconnect;
 mod an_edit_made_offline_to_a_note_changed_elsewhere_is_held_once_the_merge_publishes;
 mod an_edit_made_online_after_edits_numbered_offline_on_a_server_with_no_journal_is_heard;
 mod an_edit_made_while_a_switch_writes_its_block_is_merged_in;
+mod an_edit_numbered_offline_as_an_earlier_offline_seal_counts_is_not_taken_for_sealed;
 mod an_edit_sealed_offline_by_a_fast_clock_is_stamped_again_and_counted_once;
 mod an_edit_sealed_offline_onto_a_seal_the_server_lost_lands_once;
 mod an_edit_submitted_before_a_crash_that_reaches_the_server_after_it_is_given_again_lands_once;
 mod an_edit_submitted_just_before_a_crash_is_sent_once_and_the_next_edit_lands;
 mod an_edit_the_server_ordered_before_a_crash_lands_once_after_another_device_sealed_it;
+mod an_edit_the_server_took_is_held_though_it_refused_the_one_after;
 mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_once_across_a_crash;
+mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
 mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
+mod an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more;
+mod an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
+mod an_empty_message_reaches_the_host_on_the_open_channel;
 mod an_empty_search_request_is_not_a_change;
 mod an_error_that_is_not_about_sending_outlasts_a_device_in_step;
 mod an_idle_peer_never_wakes_its_worker;
@@ -214,7 +253,9 @@ mod an_index_over_the_merge_cap_is_left_alone_on_battery;
 mod an_invitation_code_opened_as_a_contact_link_is_refused;
 mod an_invitation_the_host_makes_opens_the_block_to_the_one_it_admits;
 mod an_invite_link_joins_the_organization_and_makes_the_two_contacts;
-mod an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_away;
+mod an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked;
+mod an_open_editor_goes_on_from_the_servers_head_after_a_refusal;
+mod an_ordered_seal_set_aside_counts_once_when_its_restore_is_accepted;
 mod an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes;
 mod an_owed_seal_keeps_only_a_hurried_driver_waiting;
 mod an_undo_made_while_the_server_is_silent_survives_a_crash;
@@ -222,12 +263,15 @@ mod an_unknown_content_type_has_no_content_in_the_new_stack;
 mod an_unread_count_that_failed_offline_is_tried_again_on_reconnecting;
 mod backing_off_waits_longer_after_each_failure_up_to_a_ceiling;
 mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
+mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
+mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_kept;
 mod edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_read;
 mod edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again;
 mod every_seal_of_the_order_made_on_the_journals_base_trims_it;
 mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
+mod many_blocks_are_indexed_in_few_writes;
 mod news_is_taken_by_number_and_an_update_carries_only_what_changed;
 mod news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported;
 mod offline_a_block_is_out_of_reach_while_this_device_lacks_every_head;
@@ -247,6 +291,7 @@ mod the_mutes_offers_and_notices_are_read_through_their_numbered_reads;
 mod the_organizations_settings_are_held_but_never_listed_at_the_root;
 mod the_search_index_queue_forgets_what_can_no_longer_be_indexed;
 mod the_search_text_cap_cuts_on_a_character;
+mod the_stack_publishes_the_platforms_preferences_as_told;
 mod the_stack_publishes_whether_the_device_shows_notifications_as_told;
 mod the_version_cache_keeps_only_the_trees_and_commits_used_last;
 mod two_accounts_become_contacts_by_a_link_and_share_a_block;
@@ -256,8 +301,12 @@ mod typing_shows_while_the_server_is_silent_and_stopping_does_not_wait_on_it;
 mod undo_leaves_the_hosts_own_edits_alone;
 mod undo_steps_back_through_what_this_peer_did;
 mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
+mod what_is_imported_is_found_by_search;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
+mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
+mod what_is_written_offline_is_found_by_search;
+mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
 #[cfg(not(target_os = "android"))]
 #[cfg(not(target_os = "android"))]
@@ -294,12 +343,7 @@ impl<C: LiveEdit + Clone + Default> Editor<C> {
     }
 
     fn send(&mut self, message: be_sdk_type_guest::editor::FromEditor) {
-        from_editor(
-            self.block,
-            self.id,
-            self.app,
-            &be_sdk_type_api::encode_frame(&message),
-        );
+        from_editor(self.block, self.id, self.app, &message.encode());
     }
 
     fn pump(&mut self) {
@@ -307,9 +351,7 @@ impl<C: LiveEdit + Clone + Default> Editor<C> {
             if block != self.block {
                 continue;
             }
-            let Some(message) = unframe(&frame)
-                .and_then(|bytes| be_sdk_type_guest::editor::ToEditor::decode(&bytes))
-            else {
+            let Some(message) = be_sdk_type_guest::editor::ToEditor::decode(&frame) else {
                 continue;
             };
             self.received.push(message.clone());
@@ -382,6 +424,40 @@ impl Editor<be_type_chat::ChatContent> {
             })
             .collect()
     }
+}
+
+fn chat_message(body: &str) -> Vec<u8> {
+    let entry = be_type_chat::ChatEntry::Message {
+        time: 0,
+        body: body.to_owned(),
+        reply_to: None,
+        attachments: Vec::new(),
+    };
+    entry.encode()
+}
+
+/// A chat this device made that the server has.
+fn made_chat() -> Uuid {
+    let chat = Uuid::new_v4();
+    create(
+        chat,
+        be_type_chat::ChatContent::CONTENT_TYPE,
+        be_block_graph::BlockParent::Root,
+        be_block_content::BlockMetadata::named("Lunch"),
+        Some(be_type_chat::ChatContent::default().written()),
+        false,
+    );
+    flush_and_send();
+    chat
+}
+
+/// An editor of `chat` that asked for its newest messages, as the chat's app does.
+fn opened_chat(chat: Uuid) -> Editor<be_type_chat::ChatContent> {
+    let mut editor = Editor::attach_as(chat, "be3.chat");
+    editor.wait("was sent the chat", |_: &be_type_chat::ChatContent| true);
+    let (_, read) = editor.mirror.read_log(None, 100);
+    editor.send(read);
+    editor
 }
 
 impl<C: LiveEdit> Drop for Editor<C> {
@@ -508,9 +584,7 @@ impl Harness {
     fn joins(&self, block: Uuid) -> tokio::sync::watch::Receiver<u64> {
         self.relay().count(move |method, args| {
             method == be_block_protocol::server::__args::SERVER_READ
-                && be_wasm_ops::wire::decode::<
-                    be_wasm_ops::wire::Schema,
-                    be_block_protocol::server::__args::ServerReadArgs,
+                && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs,
                 >(args)
                 .is_some_and(|asked| {
                     matches!(
@@ -527,6 +601,27 @@ impl Harness {
         runtime()
             .block_on(joins.wait_for(|joins| *joins > 0))
             .expect("opening the block asked to join its session");
+    }
+
+    /// Drops the connection and reconnects, up to where the device is signed in and what it asks
+    /// the server as it attaches is held back (`Relay::hold_requests`).
+    fn reconnect_unanswered(&self) {
+        self.relay().offline(true);
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+        let attaches = |method, args: &[u8]| {
+            method == be_block_protocol::server::__args::SERVER_READ
+                && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+                    .is_some_and(|asked| {
+                        matches!(asked.query, be_block_protocol::Query::ServerInfo)
+                    })
+        };
+        let mut attaching = self.relay().count(attaches);
+        self.relay().hold_requests_at(std::sync::Arc::new(attaches));
+        self.relay().offline(false);
+        retry_now();
+        runtime()
+            .block_on(attaching.wait_for(|asked| *asked > 0))
+            .expect("the device asks the server as it attaches");
     }
 
     fn miss_a_ping(&self) {
@@ -749,6 +844,23 @@ impl Outside {
     }
 }
 
+/// Whether a request publishes a commit the server's journal starts from: a seal, or a merge.
+fn seals_the_journal(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    method == be_block_protocol::server::__args::SERVER_WRITE
+        && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+            .is_some_and(|written| {
+                written.ops.iter().any(|op| {
+                    matches!(
+                        op,
+                        be_block_protocol::Op::Publish {
+                            journal: Some(_),
+                            ..
+                        }
+                    )
+                })
+            })
+}
+
 fn count_of(block: Uuid) -> Option<i64> {
     let held = content(block)?;
     (held.content_type == CounterContent::CONTENT_TYPE)
@@ -791,6 +903,32 @@ fn wait_out<T: Send + 'static>(wait: impl FnOnce() -> T + Send + 'static) -> T {
     waiting.join().expect("the wait ran")
 }
 
+/// Moves the stack's manual clock on by a type's quiet interval, once the server answered the
+/// ping the move before may have made due. The connection's limits run on the same clock and are
+/// shorter (`PONG_WAIT`, `CONNECT_TIMEOUT`): a second move while a ping or a connect waits on a
+/// server that answers in real time would give it up, and the stopped clock never reaches the
+/// moment to reconnect.
+#[track_caller]
+fn pass_a_quiet_interval() {
+    let clock = with_stack(|stack| stack.clock.clone()).expect("the stack is running");
+    let mut due = crate::wait_until("connected, with a ping due", |shared| {
+        shared
+            .connected
+            .then(|| shared.connection_due.clone())
+            .flatten()
+    });
+    // A ping yet to go is due already, and one on its way is given `PONG_WAIT`, which is longer.
+    let now = clock.now();
+    runtime()
+        .block_on(
+            due.wait_for(|due| {
+                *due > now && *due <= now + be_block_client::connection::PING_INTERVAL
+            }),
+        )
+        .expect("the server answers the connection's pings");
+    clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
 /// A flush made while the server is silent (`wait_out`).
 #[track_caller]
 fn flush_while_silent() -> usize {
@@ -816,6 +954,15 @@ fn ask_for(queries: Vec<Query>) {
     let mut wanted = with_graph(|graph| graph.wanted(owner).to_vec()).unwrap_or_default();
     wanted.extend(queries);
     want(owner, wanted);
+}
+
+/// What `block`'s Join editors have yet to hear, once `ready` holds of how many there are.
+fn channel_until(
+    what: &str,
+    block: Uuid,
+    ready: impl Fn(usize) -> bool,
+) -> Vec<be_sdk_api::blocks::ChannelEvent> {
+    take_channel_events_until(what, block, |events| ready(events.len()))
 }
 
 #[track_caller]
@@ -913,8 +1060,8 @@ fn start_versioning(text: &str) -> Versioned {
     // Made in parts, a node of which names the note, as content saved in nodes does (a model
     // document a replica published): a copy reads that reference through its checkout.
     let encoded = listing.encode();
-    let parts = be_block_store::Part::Node {
-        parts: vec![be_block_store::Part::Bytes(encoded.into())],
+    let parts = be_lib_parts::Part::Node {
+        parts: vec![be_lib_parts::Part::Bytes(encoded.into())],
         references: vec![note],
     };
     create(
@@ -922,7 +1069,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_workspace::FolderContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Notes"),
-        Some(be_block_store::WrittenContent::of(&parts).expect("the folder is written in parts")),
+        Some(be_lib_parts::WrittenContent::of(&parts).expect("the folder is written in parts")),
         false,
     );
     create(
@@ -1073,6 +1220,16 @@ impl Someone {
 }
 
 impl Harness {
+    /// Renames a table of the server's store, which then fails what needs it, or back.
+    fn rename_table(&self, from: &str, to: &str) {
+        rusqlite::Connection::open(self.server.directory().join("metadata.sqlite"))
+            .and_then(|database| {
+                database.busy_timeout(Duration::from_secs(10))?;
+                database.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+            })
+            .expect("the table is renamed");
+    }
+
     fn personal(&self) -> Uuid {
         runtime()
             .block_on(crate::accounts::organizations(
@@ -1155,6 +1312,20 @@ struct Device {
 }
 
 impl Device {
+    /// Appends a message to `chat` for each of `bodies`, which the server takes.
+    fn say(&self, chat: Uuid, bodies: impl IntoIterator<Item = String>) {
+        let peer = std::sync::Arc::clone(&self.peer.borrow());
+        for body in bodies {
+            let said = chat_message(&body);
+            let appended = peer.append(chat, "be3.chat", &said, Default::default());
+            let appended = self.runtime.block_on(appended);
+            assert!(
+                matches!(appended, Ok(be_block_client::Appended::Logged { .. })),
+                "the server took {body}: {appended:?}"
+            );
+        }
+    }
+
     fn online(harness: &Harness) -> Self {
         Self::at(harness, harness.config(PathBuf::new()).socket_url())
     }
@@ -1346,7 +1517,7 @@ impl Device {
             )
             .await
             .expect("the other device reaches the server again and signs in");
-            peer.attach(connection, signed_in.token)
+            peer.attach(connection, signed_in.token.0)
                 .await
                 .expect("the other device opens the workspace again");
             peer.drain(|_| false)
@@ -1598,7 +1769,7 @@ impl ChatRoom {
     fn editor(&self) -> Editor<be_type_chat::ChatContent> {
         let mut editor = Editor::attach_as(self.block, "be3.chat");
         editor.wait("was sent the chat", |_| true);
-        let (_, read) = editor.mirror.read_log(0, 100);
+        let (_, read) = editor.mirror.read_log(Some(0), 100);
         editor.send(read);
         editor.until("read the chat's log", |editor| {
             editor.messages().len() >= self.members.len()
@@ -1679,8 +1850,15 @@ impl ChatRoom {
 /// connection runs on.
 struct Member {
     someone: Someone,
-    runtime: tokio::runtime::Runtime,
-    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    device: testing::Member,
+}
+
+impl std::ops::Deref for Member {
+    type Target = testing::Member;
+
+    fn deref(&self) -> &Self::Target {
+        &self.device
+    }
 }
 
 impl Member {
@@ -1732,13 +1910,12 @@ impl Member {
         });
         Self {
             someone,
-            runtime,
-            peer,
+            device: testing::Member {
+                account,
+                runtime,
+                peer,
+            },
         }
-    }
-
-    fn account(&self) -> Uuid {
-        self.someone.session.account
     }
 
     /// Gets Edit on the block and reads it, which leaves its key with the member's peer.
@@ -1804,4 +1981,569 @@ impl Member {
             .expect("the logout is answered")
             .expect("the member signs out");
     }
+}
+
+/// Someone else in the personal space, who took this account as a contact: their peer, and this
+/// account's keys to share with.
+fn sharer(
+    harness: &Harness,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    tokio::runtime::Runtime,
+    be_block_keys::PublicIdentity,
+) {
+    let sharer = Someone::register(
+        harness.server.directory(),
+        &harness.url,
+        "sharer@example.com",
+        "Sharer",
+    );
+    let personal = harness.connect_personal();
+    let code = made_link(None);
+    let runtime = runtime();
+    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
+    runtime
+        .block_on(be_block_client::contacts::accept_link(
+            &peer.connection(),
+            &sharer.phrase.secret(),
+            &sharer.me().card(),
+            &code,
+            be_block_client::contacts::Expected::Contact,
+            &Default::default(),
+        ))
+        .expect("the sharer accepts the link");
+    runtime
+        .block_on(peer.refresh_contacts())
+        .expect("the sharer lists its contacts");
+    let public = peer
+        .verified_identity(harness.account)
+        .expect("the sharer verified this account through the link");
+    (peer, runtime, public)
+}
+
+/// A workspace `Someone` made and shares with this account to edit, listed here.
+struct SharedWorkspace {
+    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    runtime: tokio::runtime::Runtime,
+    account: Uuid,
+    block: Uuid,
+}
+
+impl SharedWorkspace {
+    /// With `indexed`, this device makes the workspace an index as it would; without, it makes
+    /// none until `search.off` is cleared.
+    fn new(harness: &Harness, indexed: bool) -> Self {
+        let (peer, runtime, public) = sharer(harness);
+        with_shared_mut(|shared| shared.search.off = !indexed);
+        let block = runtime.block_on(async {
+            let block = peer
+                .create::<be_type_workspace::WorkspaceContent>(be_block_graph::BlockParent::Root)
+                .await
+                .expect("the sharer makes a workspace");
+            peer.share(
+                block,
+                harness.account,
+                be_block_graph::Access::Edit,
+                &public,
+            )
+            .await
+            .expect("the sharer shares it");
+            block
+        });
+        ask_for(vec![Query::Roots, Query::Shared]);
+        let shared = Self {
+            peer,
+            runtime,
+            account: harness.account,
+            block,
+        };
+        shared.heard(be_block_graph::Access::Edit);
+        shared
+    }
+
+    /// The sharer changes what this account may do with it.
+    fn grant(&self, access: be_block_graph::Access) {
+        self.runtime
+            .block_on(self.peer.grant(self.block, self.account, access))
+            .expect("the sharer changes what this account may do");
+    }
+
+    /// Waits until this device heard that it may do `access` with it, and has its keys.
+    fn heard(&self, access: be_block_graph::Access) {
+        let block = self.block;
+        crate::wait_until("heard what it may do with the workspace", move |held| {
+            let node = held.graph.get(block)?;
+            (node.access == access && !node.locked && held.waiting == 0).then_some(())
+        });
+    }
+}
+
+/// A counter `Someone` made and shares with this account to edit, open here: their peer, the
+/// runtime it runs in, and the block.
+fn shared_counter(
+    harness: &Harness,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    tokio::runtime::Runtime,
+    Uuid,
+) {
+    let (peer, runtime, public) = sharer(harness);
+    let block = runtime.block_on(async {
+        let block = peer
+            .create::<CounterContent>(be_block_graph::BlockParent::Root)
+            .await
+            .unwrap();
+        peer.share(
+            block,
+            harness.account,
+            be_block_graph::Access::Edit,
+            &public,
+        )
+        .await
+        .unwrap();
+        block
+    });
+    ask_for(vec![Query::Shared]);
+    wait_until("listed the shared block", |held| {
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_edit())
+    });
+    open(block, CounterContent::CONTENT_TYPE);
+    (peer, runtime, block)
+}
+
+/// The commits of `block` set aside among the unsent edits.
+fn aside(shared: &Shared, block: Uuid) -> usize {
+    shared
+        .unsent
+        .iter()
+        .filter(|unsent| unsent.block == block)
+        .map(|unsent| unsent.commits.len())
+        .sum()
+}
+
+/// The commits of a block this device sends, how often it sends one, and the joins of its session, from when
+/// it was made.
+struct Sends {
+    /// A seal whose objects the server lacks is published twice, so they are told by their
+    /// commits.
+    sealed: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<be_block_commit::CommitId>>>,
+    writes: tokio::sync::watch::Receiver<u64>,
+    joins: tokio::sync::watch::Receiver<u64>,
+    /// How many commits were sent when it last stood (`Sends::stand`).
+    stood: usize,
+}
+
+impl Sends {
+    fn of(harness: &Harness, block: Uuid) -> Self {
+        let sealed = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        let writes = harness.relay().count({
+            let sealed = sealed.clone();
+            move |method, args| {
+                if method != be_block_protocol::server::__args::SERVER_WRITE {
+                    return false;
+                }
+                let written =
+                    be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args);
+                let published: Vec<_> = written
+                    .into_iter()
+                    .flat_map(|written| written.ops)
+                    .filter_map(|op| match op {
+                        be_block_protocol::Op::Publish {
+                            block: of,
+                            commit: Some(commit),
+                            ..
+                        } if of == block => Some(commit.id),
+                        _ => None,
+                    })
+                    .collect();
+                sealed.lock().unwrap().extend(published.iter().copied());
+                !published.is_empty()
+            }
+        });
+        Self {
+            sealed,
+            writes,
+            joins: harness.joins(block),
+            stood: 0,
+        }
+    }
+
+    /// Whether the stack owes a seal of `block`, its only one, or sent one since it last stood.
+    fn due(&self, shared: &Shared) -> bool {
+        shared.owing > 0 || self.sealed.lock().unwrap().len() > self.stood
+    }
+
+    /// Moves the stack's manual clock on until the server was sent something of `block` since the
+    /// last time and the person is told it does not take it, and checks that nothing of it is
+    /// sealed, sent, joined or set aside any more, whatever flushes.
+    fn stand(&mut self, block: Uuid, what: &str) {
+        let refused = |shared: &Shared| {
+            self.sealed.lock().unwrap().len() > self.stood
+                && shared
+                    .module_error
+                    .as_ref()
+                    .is_some_and(|(from, why)| *from == block && why.contains("does not take"))
+                && shared.owing == 0
+                && shared.waiting == 0
+                && !shared.draining
+        };
+        while crate::wait_until(what, |shared| match refused(shared) {
+            true => Some(false),
+            false => (shared.owing > 0).then_some(true),
+        }) {
+            let progressed = with_shared(|shared| shared.progressed).expect("the stack is running");
+            pass_a_quiet_interval();
+            wait_until(what, |shared| {
+                refused(shared) || shared.progressed != progressed
+            });
+        }
+        self.stood = self.sealed.lock().unwrap().len();
+        let (writes, joined) = (*self.writes.borrow(), *self.joins.borrow());
+        flush();
+        flush();
+        assert_eq!(unsent_commits(block), 0, "a copy was set aside");
+        assert_eq!(
+            self.sealed.lock().unwrap().len(),
+            self.stood,
+            "sealed again"
+        );
+        assert_eq!(*self.writes.borrow(), writes, "sent again");
+        assert_eq!(*self.joins.borrow(), joined, "the replica joined again");
+    }
+}
+
+/// Has another device give `block` a name that leaves its metadata room for a few letters, not
+/// for a prefix of `MAX_NAME_BYTES`: content the server takes or not by its prefix's length.
+fn name_with_little_room(harness: &Harness, block: Uuid) -> String {
+    use be_block_content::NAME;
+    runtime().block_on(async {
+        let another = harness.outside_peer().await;
+        let named = async |name: &String| {
+            another
+                .define(block, |metadata| metadata.insert(&NAME, name))
+                .await
+                .expect("the server takes the name")
+        };
+        let short = named(&"n".to_owned()).await.metadata.len();
+        let name = "n".repeat(be_server::limits::MAX_METADATA_BYTES - short - 110);
+        named(&name).await;
+        name
+    })
+}
+
+/// `name_with_little_room`, once this device's own replica of `block` holds the name.
+fn named_with_little_room(harness: &Harness, block: Uuid) {
+    let name = name_with_little_room(harness, block);
+    wait_until("heard the name", |shared| {
+        // The listing has the name before the replica is on the head that gives it.
+        let served = shared
+            .peer
+            .as_ref()
+            .and_then(|peer| peer.known_remote_head(block));
+        shared.owing == 0
+            && shared.graph.get(block).is_some_and(|node| {
+                node.metadata.name().as_ref() == Some(&name) && node.head == served
+            })
+    });
+}
+
+/// The name and the prefix of rows the server has of the database `block`.
+fn named_and_prefixed(harness: &Harness, block: Uuid) -> (Option<String>, Option<String>) {
+    runtime().block_on(async {
+        let another = harness.outside_peer().await;
+        let summary = another.summary(block).await.expect("the database is read");
+        let metadata = another.metadata(&summary).expect("its metadata opens");
+        (
+            metadata.get(&be_block_content::NAME),
+            metadata.get(&be_block_content::ROW_PREFIX),
+        )
+    })
+}
+
+fn unsent_commits(block: Uuid) -> usize {
+    crate::wait_until("read the unsent edits", |shared| Some(aside(shared, block)))
+}
+
+/// A counter of this device's holding 1 sealed online, 2 the server ordered and this device
+/// sealed only once the connection was gone, and 4 made and sealed offline above it: both seals
+/// wait in the outbox, and the server's journal is still on the commit under them.
+fn counter_with_two_seals_waiting(harness: &Harness) -> Uuid {
+    let block = counter_with_an_edit_ordered_past_its_seal();
+    harness.relay().offline(true);
+    wait_until("noticed the server was gone", |shared| !shared.connected);
+    flush();
+    wait_until("sealed the ordered edit on the device", |shared| {
+        shared.waiting > 0
+    });
+    add(block, 4);
+    wait_for_count(block, 7);
+    flush();
+    wait_until("sealed the offline edit above it", |shared| {
+        shared.waiting > 1
+    });
+    block
+}
+
+/// A counter of this device's holding 1 sealed online, and 2 the server ordered and no seal
+/// holds.
+fn counter_with_an_edit_ordered_past_its_seal() -> Uuid {
+    let block = Uuid::new_v4();
+    open(block, CounterContent::CONTENT_TYPE);
+    add(block, 1);
+    wait_for_count(block, 1);
+    flush_and_send();
+    add(block, 2);
+    wait_for_count(block, 3);
+    wait_until("owes a seal for the edit", |shared| shared.owing > 0);
+    block
+}
+
+/// Waits until `block`'s replica rejoined and the outbox drained, and checks that it, the
+/// server's head and the counter opened again each count `expected`.
+fn settles_at(harness: &Harness, block: Uuid, expected: i64) {
+    let live = |shared: &Shared| {
+        shared.connected
+            && !shared.arriving
+            && shared.blocks.contains_key(&block)
+            && !shared.previewed.contains(&block)
+    };
+    wait_until("rejoined and drained the outbox", |shared| {
+        live(shared) && shared.waiting == 0 && !shared.draining
+    });
+    flush_and_send();
+    assert_eq!(count_of(block), Some(expected), "the replica that rejoined");
+    let saved = runtime().block_on(async {
+        harness
+            .outside_peer()
+            .await
+            .open::<CounterContent>(block)
+            .await
+            .expect("the counter opens from the server")
+            .map(|counter| counter.root().value())
+    });
+    assert_eq!(saved, Some(expected), "the server's head");
+    close(block);
+    wait_until("closed the counter", |shared| {
+        !shared.blocks.contains_key(&block)
+    });
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_until("opened the counter again", live);
+    flush_and_send();
+    assert_eq!(count_of(block), Some(expected), "opened again");
+}
+
+/// A player let in to Join a block this device hosts, admitted on its host channel, on which it
+/// said "move north".
+struct HostedPlayer {
+    player: Member,
+    block: Uuid,
+    member: be_block_protocol::ClientId,
+    channel: be_block_keys::noise::Channel,
+    events: tokio::sync::broadcast::Receiver<be_block_client::Event>,
+}
+
+impl HostedPlayer {
+    fn admit(harness: &Harness, personal: Uuid) -> Self {
+        let player = Member::join(harness, personal, "player@example.com", "Player");
+        let block = Uuid::new_v4();
+        create(
+            block,
+            CounterContent::CONTENT_TYPE,
+            be_block_graph::BlockParent::Root,
+            be_block_content::BlockMetadata::named("World"),
+            None,
+            false,
+        );
+        flush();
+        open(block, CounterContent::CONTENT_TYPE);
+        set_access(
+            block,
+            player.account(),
+            be_block_graph::Access::Join,
+            |_| {},
+        );
+        flush_and_send();
+        assert_eq!(status().error, None);
+        // Its host component starts once the replica is in the session, and claims the lease.
+        wait_until("joined the world's session", |shared| {
+            shared.session_hosts.contains_key(&block)
+        });
+        restart_host(block);
+        wait_until("hosts the world", |shared| shared.hosted.contains(&block));
+
+        let peer = &player.peer;
+        let mut events = peer.connection().subscribe();
+        let organization = peer.organization();
+        let (channel, member) = player.runtime.block_on(async {
+            peer.refresh_contacts().await.expect("the contacts read");
+            let joined = peer
+                .connection()
+                .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
+                .await
+                .expect("the player joins");
+            let host = joined.host.expect("this device hosts");
+            let (joining, first) = peer
+                .join_host(block, host.account)
+                .await
+                .expect("the player checks the host");
+            peer.connection()
+                .send_host(block, None, first)
+                .await
+                .expect("the first message goes");
+            let answer = loop {
+                if let be_block_client::Event::Hosted {
+                    block: of, payload, ..
+                } = events.recv().await.expect("the events go on")
+                    && of == block
+                {
+                    break payload;
+                }
+            };
+            let mut channel = joining.finish(&answer).expect("the host answers");
+            peer.connection()
+                .send_host(block, None, channel.seal(b"move north"))
+                .await
+                .expect("the first channel message goes");
+            (channel, joined.client)
+        });
+        Self {
+            player,
+            block,
+            member,
+            channel,
+            events,
+        }
+    }
+}
+
+/// A chat shared with this device's account, open in an editor, and a message written in it
+/// offline, which the server will refuse: the sharer made the account a viewer meanwhile. The
+/// device is still offline.
+fn said_as_made_a_viewer(
+    harness: &Harness,
+) -> (
+    Uuid,
+    Editor<be_type_chat::ChatContent>,
+    be_type_chat::ChatEntry,
+) {
+    let sharer = Someone::register(
+        harness.server.directory(),
+        &harness.url,
+        "sharer@example.com",
+        "Sharer",
+    );
+    let personal = harness.connect_personal();
+    let code = made_link(None);
+    let runtime = runtime();
+    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
+    runtime
+        .block_on(be_block_client::contacts::accept_link(
+            &peer.connection(),
+            &sharer.phrase.secret(),
+            &sharer.me().card(),
+            &code,
+            be_block_client::contacts::Expected::Contact,
+            &Default::default(),
+        ))
+        .expect("the sharer accepts the link");
+    runtime
+        .block_on(peer.refresh_contacts())
+        .expect("the sharer lists its contacts");
+    let public = peer
+        .verified_identity(harness.account)
+        .expect("the sharer verified this account through the link");
+    let chat = runtime.block_on(async {
+        let chat = peer
+            .create::<be_type_chat::ChatContent>(be_block_graph::BlockParent::Root)
+            .await
+            .unwrap();
+        peer.share(chat, harness.account, be_block_graph::Access::Edit, &public)
+            .await
+            .unwrap();
+        chat
+    });
+
+    ask_for(vec![Query::Shared]);
+    wait_until("listed the shared chat", |held| {
+        held.graph
+            .get(chat)
+            .is_some_and(|node| node.access.can_edit())
+    });
+    let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
+    // Joined before the connection goes, so the refusal is the server's, not a key this device
+    // never got (`a_message_written_after_a_late_join_is_cut_off_shows_as_sending`).
+    wait_until("joined the chat's session", |held| {
+        held.joined.contains(&chat)
+    });
+    editor.wait("was sent the chat", |_| true);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
+    editor.send(read);
+
+    harness.relay().offline(true);
+    wait_until("noticed it is offline", |held| !held.connected);
+    let message = be_type_chat::ChatEntry::Message {
+        time: 0,
+        body: "Can I still write here?".to_owned(),
+        reply_to: None,
+        attachments: Vec::new(),
+    };
+    let (_, append) = editor.mirror.append(message.encode(), Default::default());
+    editor.send(append);
+    editor.until("shows the message as sending", |editor| {
+        !editor.kept().is_empty()
+    });
+    runtime
+        .block_on(peer.grant(chat, harness.account, be_block_graph::Access::View))
+        .expect("the sharer makes this account a viewer");
+    (chat, editor, message)
+}
+
+/// Gives the organization a policies block with `policy` alone, answering it with the peer that
+/// made it.
+async fn with_policy(
+    harness: &Harness,
+    policy: &be_block_content::Edit,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    Uuid,
+) {
+    use be_block::{OrganizationPolicies, OrganizationPoliciesContent, Settings, SettingsContent};
+    use be_block_content::Root;
+
+    let peer = harness.outside_peer().await;
+    let settings = peer.organization_settings();
+    let policies = peer
+        .create_with_id::<OrganizationPoliciesContent>(
+            Uuid::now_v7(),
+            be_block_graph::BlockParent::Block(settings),
+        )
+        .await
+        .expect("the policies are made");
+    let mut content = OrganizationPoliciesContent::default();
+    content.apply(policy);
+    peer.save(policies, &content, None)
+        .await
+        .expect("the policies are saved");
+    let head = peer
+        .summary(settings)
+        .await
+        .expect("the settings are read")
+        .head;
+    let mut held = peer
+        .open::<SettingsContent>(settings)
+        .await
+        .expect("the settings open")
+        .unwrap_or_default();
+    held.apply(&Settings::set_policy(
+        OrganizationPolicies::CONTENT_TYPE,
+        policies,
+    ));
+    peer.save(settings, &held, head)
+        .await
+        .expect("the settings are saved")
+        .published()
+        .expect("the settings are published");
+    (peer, policies)
 }

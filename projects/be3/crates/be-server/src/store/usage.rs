@@ -3,17 +3,22 @@
 //! kept incrementally where objects are held, released, uploaded and collected, so nothing here
 //! walks an organization.
 
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeSet, HashSet},
+    time::Duration,
+};
 
 use be_block_commit::CommitId;
 use be_block_graph::{BlockGraph, BlockParent};
 use be_block_protocol::{AccountStorage, ErrorCode};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use super::{Identity, MAX_OBJECT_BYTES, ServerStore, parse_uuid};
 use crate::ServerError;
+use crate::blocks::visibility;
 
 /// The bytes an account may keep when the server is not told otherwise
 /// (`ServerConfig::account_quota`, `--account-quota`).
@@ -65,6 +70,7 @@ impl Default for StorageLimits {
 /// rows are written, and charged by `charge_holding` after.
 pub(crate) struct Holding {
     identity: Identity,
+    block: Uuid,
     payer: Uuid,
     hashes: Vec<Hash>,
     new_to_block: Vec<Hash>,
@@ -72,6 +78,8 @@ pub(crate) struct Holding {
 }
 
 impl ServerStore {
+    /// `kept` are objects the block's head holds already, new to neither the block nor the
+    /// organization.
     pub(crate) fn before_holding(
         &self,
         connection: &Connection,
@@ -79,6 +87,7 @@ impl ServerStore {
         identity: Identity,
         block: Uuid,
         hashes: &[Hash],
+        kept: &[Hash],
     ) -> Result<Holding, ServerError> {
         let organization = identity.organization;
         if !graph.contains(block) {
@@ -86,12 +95,14 @@ impl ServerStore {
         }
         let mut holding = Holding {
             identity,
+            block,
             payer: block_payer(connection, organization, block)?,
             hashes: distinct(hashes),
             new_to_block: Vec::new(),
             new_to_organization: Vec::new(),
         };
-        for hash in &holding.hashes {
+        let kept: HashSet<&Hash> = kept.iter().collect();
+        for hash in holding.hashes.iter().filter(|hash| !kept.contains(hash)) {
             if !held_by_block(connection, organization, block, *hash)? {
                 holding.new_to_block.push(*hash);
             }
@@ -102,10 +113,31 @@ impl ServerStore {
         Ok(holding)
     }
 
+    /// The bytes the caller's organization may store at most, as far as storing more for `block`
+    /// goes: none for the policies in force, which hold that quota, where the caller may change
+    /// them, or nobody could raise it once the organization is full.
+    fn quota_for(
+        &self,
+        graph: &BlockGraph,
+        connection: &Connection,
+        identity: Identity,
+        block: Option<Uuid>,
+    ) -> Result<Option<u64>, ServerError> {
+        let organization = identity.organization;
+        let Some(quota) = self.policies(graph, connection, organization)?.quota() else {
+            return Ok(None);
+        };
+        let raises = block.is_some()
+            && self.policies_in_force(graph, connection, organization)? == block
+            && block.is_some_and(|block| visibility(identity).can_edit(graph, block));
+        Ok((!raises).then_some(quota))
+    }
+
     /// Charges what `holding` added, once its rows are written and before the transaction
     /// commits, and refuses when that takes the payer past its quota or the organization past
-    /// its policy's. A refusal leaves the caller to drop the transaction. Answers the bytes the
-    /// block grew by, for `BlockGraph::add_size`.
+    /// its policy's (`quota_for`). A refusal leaves the
+    /// caller to drop the transaction. Answers the bytes the block grew by, for
+    /// `BlockGraph::add_size`.
     pub(crate) fn charge_holding(
         &self,
         graph: &BlockGraph,
@@ -136,7 +168,8 @@ impl ServerStore {
         {
             return Err(over_account_quota(quota, after.total()));
         }
-        if let Some(quota) = self.policies(graph, connection, organization)?.quota() {
+        let block = Some(holding.block);
+        if let Some(quota) = self.quota_for(graph, connection, holding.identity, block)? {
             let organization_after = organization_bytes(connection, organization)?;
             if organization_after > organization_before && organization_after > quota {
                 return Err(over_organization_quota(quota, organization_after));
@@ -208,21 +241,14 @@ impl ServerStore {
         block: Uuid,
         commit: CommitId,
     ) -> Result<u64, ServerError> {
-        let bytes: i64 = connection
-            .prepare_cached(
-                "SELECT COALESCE(SUM(sizes.bytes), 0)
-                 FROM (SELECT DISTINCT hash FROM commit_objects
-                       WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3) held
-                 JOIN object_sizes sizes ON sizes.hash = held.hash",
-            )?
-            .query_row(
-                params![
-                    organization.to_string(),
-                    block.to_string(),
-                    commit.hash().to_hex()
-                ],
-                |row| row.get(0),
-            )?;
+        let bytes: i64 = connection.prepare_cached(COMMIT_BYTES)?.query_row(
+            params![
+                organization.to_string(),
+                block.to_string(),
+                commit.hash().to_hex()
+            ],
+            |row| row.get(0),
+        )?;
         Ok(u64::try_from(bytes).unwrap_or(0))
     }
 
@@ -251,14 +277,14 @@ impl ServerStore {
         identity: Identity,
         objects: Vec<(Hash, u64)>,
     ) -> Result<(), ServerError> {
-        self.reserve_carried(identity, objects, false).await
+        self.reserve_carried(identity, objects, None).await
     }
 
     async fn reserve_carried(
         &self,
         identity: Identity,
         objects: Vec<(Hash, u64)>,
-        carried: bool,
+        carried: Option<Uuid>,
     ) -> Result<(), ServerError> {
         if objects
             .iter()
@@ -272,7 +298,7 @@ impl ServerStore {
         if objects.is_empty() {
             return Ok(());
         }
-        if !carried {
+        if carried.is_none() {
             // Whether an object is stored decides whether uploading it proves anything
             // (`reserve`), so someone else's upload that arrived but is not used yet counts.
             let hashes = objects.iter().map(|(hash, _)| *hash).collect();
@@ -284,18 +310,20 @@ impl ServerStore {
         .await
     }
 
-    /// Stores objects a call carries itself (`publish`'s), as `reserve_uploads` and an upload
+    /// Stores objects a publish of `block` carries itself, as `reserve_uploads` and an upload
     /// would, and confirms them at once since the server wrote them.
     pub async fn put_objects(
         &self,
         identity: Identity,
+        block: Uuid,
         objects: Vec<Vec<u8>>,
     ) -> Result<Vec<Hash>, ServerError> {
         let sized: Vec<(Hash, u64)> = objects
             .iter()
             .map(|bytes| (Hash::of(bytes), bytes.len() as u64))
             .collect();
-        self.reserve_carried(identity, sized.clone(), true).await?;
+        self.reserve_carried(identity, sized.clone(), Some(block))
+            .await?;
         // Writing and syncing 8 MiB objects would stall the runtime's threads, so the files
         // are written on the blocking pool, after the quota is reserved and outside the lock.
         // Should the write fail, the reservations stay unconfirmed until they are collected.
@@ -418,7 +446,7 @@ impl ServerStore {
         database: &Connection,
         identity: Identity,
         sized: &[(Hash, u64)],
-        carried: bool,
+        carried: Option<Uuid>,
     ) -> Result<(), ServerError> {
         let transaction = be_lib_sqlite_schema::write_transaction(database)?;
         let payer = payer_of(&transaction, identity.account)?;
@@ -447,7 +475,7 @@ impl ServerStore {
                     ));
                 }
                 Some((_, confirmed)) => {
-                    carried
+                    carried.is_some()
                         || !confirmed
                         || crate::blocks::readable(graph, &transaction, identity, *hash, None)?
                 }
@@ -491,9 +519,7 @@ impl ServerStore {
             }
         }
         if new_to_organization > 0
-            && let Some(quota) = self
-                .policies(graph, &transaction, identity.organization)?
-                .quota()
+            && let Some(quota) = self.quota_for(graph, &transaction, identity, carried)?
         {
             let total =
                 organization_bytes(&transaction, identity.organization)? + new_to_organization;
@@ -684,7 +710,26 @@ impl ServerStore {
         identity: Identity,
         hashes: &[Hash],
     ) -> Result<(), ServerError> {
-        for hash in hashes {
+        // A commit of many objects has few uploaded for it, so those are asked for at once.
+        let uploads: HashSet<String> = connection
+            .prepare_cached(
+                "SELECT hash FROM object_uploads
+                 WHERE organization_id = ?1 AND account_id = ?2 LIMIT ?3",
+            )?
+            .query_map(
+                params![
+                    identity.organization.to_string(),
+                    identity.account.to_string(),
+                    to_sql(hashes.len() as u64)
+                ],
+                |row| row.get(0),
+            )?
+            .collect::<Result<_, _>>()?;
+        let all_seen = uploads.len() < hashes.len();
+        for hash in hashes
+            .iter()
+            .filter(|hash| !all_seen || uploads.contains(&hash.to_hex()))
+        {
             let payer: Option<String> = connection
                 .prepare_cached(
                     "DELETE FROM object_uploads
@@ -891,25 +936,31 @@ fn block_payer(
     parse_uuid(&payer)
 }
 
+/// The sizes of the distinct objects a commit holds. Asked for as `DISTINCT` rows, SQLite would
+/// read them in the order of `commit_objects_hash`, through every commit of the organization.
+pub(crate) const COMMIT_BYTES: &str = "SELECT COALESCE(SUM(bytes), 0) FROM object_sizes
+     WHERE hash IN (SELECT hash FROM commit_objects
+                    WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3)";
+
+/// The objects a block holds, one held twice named twice: a `UNION` of them reads through every
+/// commit of the organization, as in `COMMIT_BYTES`.
+pub(crate) const BLOCK_OBJECTS: &str =
+    "SELECT hash FROM commit_objects WHERE organization_id = ?1 AND block_id = ?2
+     UNION ALL SELECT hash FROM block_objects WHERE organization_id = ?1 AND block_id = ?2";
+
 /// The distinct objects a block holds, by any version or by `HoldObjects`.
 fn block_objects(
     connection: &Connection,
     organization: Uuid,
     block: Uuid,
-) -> Result<Vec<Hash>, ServerError> {
-    let mut statement = connection.prepare_cached(
-        "SELECT hash FROM commit_objects WHERE organization_id = ?1 AND block_id = ?2
-         UNION SELECT hash FROM block_objects WHERE organization_id = ?1 AND block_id = ?2",
-    )?;
+) -> Result<BTreeSet<Hash>, ServerError> {
+    let mut statement = connection.prepare_cached(BLOCK_OBJECTS)?;
     let rows = statement.query_map(
         params![organization.to_string(), block.to_string()],
         |row| row.get::<_, String>(0),
     )?;
-    let mut hashes = Vec::new();
-    for row in rows {
-        hashes.push(Hash::from_hex(&row?).ok_or(ServerError::Corrupt)?);
-    }
-    Ok(hashes)
+    rows.map(|row| Hash::from_hex(&row?).ok_or(ServerError::Corrupt))
+        .collect()
 }
 
 fn held_by_block(

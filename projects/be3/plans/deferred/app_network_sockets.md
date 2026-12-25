@@ -2,7 +2,7 @@
 
 Depends on: none.
 
-The rest of the `network` interface (`projects/be3/crates/be-sdk-api/wit/network.wit`,
+The rest of the `network` interface (projects/be3/crates/be-sdk-api/src/lib.rs,
 which has `fetch` and `open-url`), set aside until an app needs it.
 
 - **WebSocket**: a resource opened with a URL and subprotocols, with `send`

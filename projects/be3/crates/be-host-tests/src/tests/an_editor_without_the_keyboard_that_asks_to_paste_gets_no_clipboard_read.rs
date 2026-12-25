@@ -16,7 +16,7 @@ fn an_editor_without_the_keyboard_that_asks_to_paste_gets_no_clipboard_read() {
         read > 0,
         "the clipboard is read for the editor that has the keyboard"
     );
-    host.click("TextInput \"Filter files\"");
+    host.click("SearchInput \"Filter files\"");
     host.run(&["settle"]);
     assert_eq!(
         asked_of_host(&host, "paste"),

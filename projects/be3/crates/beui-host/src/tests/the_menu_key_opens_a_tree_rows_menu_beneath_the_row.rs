@@ -1,32 +1,29 @@
 use super::*;
-use crate::styled::{ItemMenu, Text, Tree, TreeRowFace};
-use crate::unstyled::TreeItem;
+use crate::styled::{Collection, CollectionEntryHandle, CollectionTree, ItemMenu, Text};
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
     let _root = crate::reactive::RootScope::new();
     let document = build_node(move || {
         view! {
-            <Tree
-                keys={vec![0usize, 1]}
-                item={|row: usize| TreeItem {
+            <Collection
+                item={|row: usize| CollectionItem {
                     label: format!("Row {row}"),
-                    ..TreeItem::default()
+                    ..CollectionItem::default()
                 }}
-                selected=None
-                row_test_id={|row: usize| format!("tree.{row}")}
-                menu={move |_: usize| Some(ItemMenu {
-                    items: view! {
-                        <unstyled::MenuItem
-                            label="Rename"
-                            @test_id={"tree.menu.rename".to_owned()}
-                        />
-                        <unstyled::MenuItem label="Delete" />
-                    },
-                })}
-            >|face: TreeRowFace<usize>|
-                <Text>{format!("Row {}", face.key)}</Text>
-            </Tree>
+                menu={move |_: usize| Some(ItemMenu::new(move || view! {
+                    <unstyled::MenuItem label="Rename" @test_id={"tree.menu.rename".to_owned()} />
+                    <unstyled::MenuItem label="Delete" />
+                }))}
+            >||
+                <CollectionTree
+                    keys={vec![0usize, 1]}
+                    entry_test_id={|row: usize| format!("tree.{row}")}
+                >|face: CollectionEntryHandle<usize>|
+                    <Text>{format!("Row {}", face.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
     let mut harness = Harness::new(document);

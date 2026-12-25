@@ -2,11 +2,13 @@ use super::*;
 use crate::BlockRef;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Links {
+#[schema(unfrozen)]
+struct PartedLinks {
     links: List<Link>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Link {
     label: String,
     target: BlockRef,
@@ -15,7 +17,7 @@ struct Link {
 #[test]
 fn each_part_lists_the_blocks_its_own_objects_reference() {
     let target = |index: u64| BlockRef(uuid::Uuid::from_u128(u128::from(index) + 0x1000));
-    let document = Document::new(&Links {
+    let document = Document::new(&PartedLinks {
         links: List::with_ids((0..2000).map(|index| {
             (
                 numbered(index),

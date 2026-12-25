@@ -8,7 +8,7 @@ fn a_long_sheet_fades_its_content_and_bounces_as_a_panel() {
     let document = build(move || {
         view! {
             <Root>
-                <ModalSheet open=true rest=0.5 on_close={|| ()}>
+                <ModalSheet open=true detent=Detent::Middle on_close={|| ()}>
                     <List spacing=Space::None>
                         <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                             <ActionRow label={format!("Row {row}")} />

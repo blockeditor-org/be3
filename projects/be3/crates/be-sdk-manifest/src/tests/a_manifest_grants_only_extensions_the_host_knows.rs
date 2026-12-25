@@ -1,3 +1,5 @@
+use be_sdk_descriptors::extension_of;
+
 use super::*;
 
 #[test]

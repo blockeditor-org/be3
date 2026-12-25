@@ -5,104 +5,21 @@ Depends on: none.
 The running to-do list, grouped. Every item says what "done" looks like.
 Fixed items are removed as they land.
 
-## 12. Large folders
+## 57. The outbox
 
-- **A folder listed again as each block made in it drains.** The host asks for a shown
-  folder's `Children` listing again after the drain sends each creation in it
-  (`Graph::relist_around` on `Drained::Created`), and each answer is the whole folder: the
-  server's pages, `Refs::listed` and `Graph::listed` are each linear in it, so making N
-  blocks in a shown folder reads O(N²) in all, bounded only by the relists coalescing while
-  one is under way. Measured on debug builds, a re-read of 1000 children took about 17 ms,
-  of which `Refs::listed` was 1.4 ms: the answer, not applying it, is the cost. Parked until
-  measured to hurt (an import of thousands of files into a shown folder, say). Done when: the folder is
-  brought up to date from what changed (the tree pages the graph already follows, or the
-  block's own summary) rather than listed whole, with a test bounding the listings read per
-  block made.
+- **After a restart, an edit the server took may show as not sent.** A replica opened with
+  commits waiting and nothing carried from an earlier one shows all they add over the server's
+  head as in the newest of them (`Lacking::kept_unsent`). If the server takes the older ones and
+  refuses the newest, all of it shows as not sent. Found by reading. Done when: only what the
+  refused commit adds does, with a test.
 
-## 22. Headless runtime
+## 59. The clipboard
 
-- **A deployed `be` running apps.** Reading manifests and type modules from a
-  deployed `be`'s release (checked against the `app-hashes.json` its
-  `build-info.json` pins) and `be BLOCK host` have run only against apps staged
-  beside a `be` built here, never a real deploy: only releases deployed after
-  them name their `apps`. Done when a deployed `be` has read a block type and
-  hosted a block from its release, or a test serves a release as the mirror does.
-
-## 48. The network capability's loose ends
-
-Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
-natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
-- **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
-  for its origin (the gateway's credential among them), which is fine while plugins are trusted
-  (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
-  the credential granted to an instance only for the hosts it may reach.
-
-## 49. A build that downloads only what it is asked for
-
-`./scripts/buck build` downloads every target it builds, so a wide check (`//projects/<project>/crates/X:`) costs
-gigabytes unless the caller passes `-M none` (projects/monorepo/guides/buck2.md). `materializations =
-deferred_skip_final_artifacts` in `.buckconfig` was tried and taken out: it also kept what BXL
-scripts ensure off the disk, so verify's autofixes and paintings and buckify's generated facts were
-never written. Done when: the bootstrap passes `-M none` to `build` unless the command names `-M`,
-`--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
---update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
-
-## 56. Replicas and keys
-
-- **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
-  itself offline for a while after its connection is back. Done when: the flag follows the
-  connection's state as it changes, with a test that reconnects and sees it online in the
-  same settle.
-- **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
-  and make them a conflict where they no longer apply. Today a replica that has diverged (or
-  whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
-  it closes, and reopening online passes them over because the server has a journal. Done when: on
-  close they go somewhere durable (the device journal or a kept submission); reopening offers
-  them again even online; edits that no longer apply become a conflict record
-  (projects/be3/guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
-  really diverge.
-- **An administrator's new phrase and a member's write.** A member's write that races an
-  administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
-  shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
-
-## 57. Server and test API
-
-- **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
-  answering one) has no mailbox target of its own to send to. Done when: a target for it in the
-  server's mailbox API, used by the callers that work around it today.
-- **Waiting for a take.** Tests that wait for a dragged or carried item to be taken poll the
-  editor by hand. Done when: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
-  signal, used by those tests.
-
-## 58. Dependencies and tools
-
-- **The bootstrap pin's leftovers.** `scripts/internal/pins` still holds `buck2_version`,
-  `cargo_version` and the cargo sizes, and mentions the lfs.pfg.pw mirror, though
-  projects/monorepo/crates/be-tool-bootstrap now reads buck2 and cargo from third-party/dependencies.json
-  (`deps::version`, `deps::locked`) and scripts/internal/bootstrap.sh reads only the bootstrap's
-  own lines and `bootstrap_from`. Done when: those lines and their comments go, once the pinned
-  bootstrap release is one that does not read them.
-- **The direct-download lint is easy to miss.** `direct_downloads` (projects/monorepo/crates/be-tool-bootstrap,
-  `deps.rs`) scans only `BUCK` and `*.bzl` under projects/ and third-party/, and only a
-  call on one line. Done when: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
-  matches a rule named on one line and called on the next.
-- **A key in a cloud session.** `be_lib_prompt::Saved::require` fails in a cloud session where
-  the proxy injects the real key. Done when: its message says to set the variable to any value
-  there (`BE3_DEPS_STORAGE_KEY=proxy-injected`), as projects/monorepo/guides/dependencies.md does.
-- **`~/.config/be3`'s permissions.** `save_private` writes its files 0600 but makes the
-  directory with default permissions. Done when: the directory is made 0700.
-- **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
-  upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
-
-## 59. Audits
-
-- **Crypto as small and simple as it can be.** None of the block stack's cryptography
-  (be-block-keys, sealing, signed access, escrow, pairing) has been reviewed yet; it is made as
-  small and simple as it can be before it is frozen and properly reviewed, so this is ordinary
-  simplification work. Look for parallel ways to do one thing, hand-rolled constructions where a
-  standard one fits, keys used for two purposes and missing domain separation, and fix what is
-  unsafe along the way. Done when: findings fixed or written as backlog items, and
-  projects/be3/guides/blocks/keys.md current.
+- **A copy in the root's own UI beside an editor's still rendering.** Copies are ordered among
+  the stack's editors (be-host-blocks' `Services::copying`), but the root puts its own on the
+  clipboard itself, so an editor's copy started before it and rendered after it takes its place.
+  Done when: whichever was started last is what the clipboard holds, with a test copying in the
+  root's UI while an editor's copy renders.
 
 ## 60. Flaky host tests
 
@@ -112,7 +29,7 @@ Each fails a whole `./scripts/verify` when it flakes.
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
   page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
-  in 35 fresh runs on the build server (about 2.4 GB resident at most). The cause is not known.
+  in 42 fresh runs on the build server (about 2.4 GB resident at most). The cause is not known.
   It is not two pages booting at once or a browser shared between tests: Ada's page opens once
   Dev's has settled, the sign-in portal's page is closed by then, each account has a browser
   context of its own, and each test a browser. Memory is suspected: two pages' renderers peak
@@ -127,32 +44,98 @@ Each fails a whole `./scripts/verify` when it flakes.
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
 
-## 67. Rounds
+## 61. The search index's commits
 
-Left from rounds and the root under them (projects/be3/guides/test_host.md, Rounds; be-sim,
-be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
-- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
-  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
-  under `sim` is paced, with a test.
-- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
-  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
-  reaches it, and under `sim` it fails the step rather than logging.
-- be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
-  Done when: it asserts both.
-- be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
-  to the storage format. Done when: it reads the account through the stack, as the root does.
+- **Each commit lists every object of the index again.** A publish writes a `commit_objects` row
+  for every object of its commit and deletes those of the commit it replaces in its retention slot
+  (`thin_history`), whatever it changed. For an index of 457 objects in an organization of 2,000
+  blocks that is about 4.5 ms of a publish's 20 ms, and at 20,000 blocks 7 of 27 (release build,
+  December 2026), where writing four rows takes 0.2 ms. It needs a commit to take over the rows of
+  the one it replaces, so the retention planned before anything is written, and rows keyed by
+  something both commits name. Parked until measured to hurt. Done when: a publish writes only what
+  differs between its commit and the ones it adds to and replaces, with a test that bounds the
+  rows written per publish by what the publish changed.
 
-## 70. Android under the root
+## 64. The focus ring as F6 moves the keyboard
 
-Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
-`android_activity.rs`, `MainActivity.java`):
-- `MainActivity` holds the splash screen until the root's first frame shows a layer, with no
-  ceiling: a root that loads but never shows one keeps it up for good. Done when: the hold ends
-  after a bound too, or a test shows the root always shows a layer or stops.
-- `on_activity` reads ndk_context's activity without beui-platform-android's `ACTIVITY` lock (as
-  `android_push` did before it). Done when: the platform hands out a cloned `Global` of the
-  activity under that lock, and `on_activity` takes it.
-- If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
-  activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
-  for an unrelated redraw. Done when: the release reaches the current activity.
+- **F6 into a window that starts with a bar of tools shows nothing.** The keyboard moves there, and
+  no control of it has the focus (`Document::focus_window`), so nobody sees where they are until
+  they press Tab. The app hears only that it has the keyboard (`Input::Focus(bool)`), not that a
+  key brought it there. Done when: the root says so, a window F6 moves to focuses its first control
+  with a ring, bar or not, and a press in a bar still leaves the focus alone.
 
+## 65. Frames that show nothing
+
+- **An app draws a frame for news that changes nothing it shows.** Only a frame takes what an
+  editor heard into its signals, so a text draws one that presents nothing after each key, as it
+  hears the edit was saved. Done when: a shown editor takes news in outside a frame, as a host
+  component does (`Instance::pass`), and asks for one only if its document changed.
+
+## 66. Watched listings
+
+- **Every publish works out every watched listing again.** The host derives each anew to see
+  whether it changed. Done when: a publish derives again only the listings that hold what it
+  changed.
+
+## 70. A slide's block as it opens
+
+- **A presentation may say a block could not be found while it opens.** `SlideStatus`
+  (be-app-presentation) says so of a slide's block that is not placed yet, which may show for a
+  frame. Read in the code, not seen. Done when: a test opens a deck a frame at a time, and it
+  never does.
+
+## 71. A refused rename
+
+- **A name that is refused goes back without a word.** Someone who may only view a block renames
+  it, sees the new name for a moment, then the old one. Done when: they hear why.
+
+## 72. The window's zoom in space
+
+- **The zoom makes nothing in the panels larger.** With Space over be-root, what be-root asks of
+  the windows' scale (`host.scale-windows`) zooms the host's window, which holds Space's scene, and
+  not be-root's panels. Done when: the zoom scales the compositor's windows as Space shows them.
+
+## 73. An X11 program that hangs
+
+- **Nothing says so, so End program is never offered for it.** be-host-wayland asks only Wayland
+  programs whether they answer (`State::ping`). Done when: a program that lists `_NET_WM_PING` in
+  its `WM_PROTOCOLS` is asked the same way.
+
+## 74. A drop a program reads late
+
+- **It may get nothing, or the next drop's files.** smithay's `ServerDndGrabHandler::send` does not
+  say which drag a program reads, so the compositor (be-host-wayland's `selection/files.rs`) keeps
+  the files of one drag only, and a new one replaces them. Done when: each drop's files stay
+  readable until its program says it is done with them, and a program that reads a drag still over
+  it gets no other's.
+
+## 75. A window dragged out of a snap
+
+- **It keeps the size it filled.** A snapped or maximized window dragged by its bar moves as large
+  as it was. Done when: it goes back to the size it had before, under the pointer.
+
+## 79. A folder moved to another workspace is searched only as it was listed
+
+- **What this device never listed of it is not indexed where it went** until the next start's
+  catch-up, and the index it left keeps finding it. `search::block_moved` (be-host-stack) queues the
+  block and what the mirror holds below it. Done when: everything below is found where it is now, and
+  by nothing where it was.
+
+## 80. Writing offline in a workspace whose index was never read here
+
+- **It is not found until the device connects.** `search::head_of` writes offline on the newest head
+  of the index this device holds whole; when it holds none, because others wrote parts it never read,
+  what is typed waits for the server. Done when: it is found at once, whatever this device read of
+  the index.
+
+## 81. What is typed as edit access is lost
+
+- **An edit typed into an open block after this account became a viewer, before its device hears so,
+  is gone.** The server refuses it (`Submitted::Refused`), its replica takes it out of the content
+  and says it was not sent, and it is in no unsent edits; what was sealed or typed offline before
+  is. The device can not keep it by itself: a replica in a session follows the server's order, and
+  the key to seal a commit with may be outdated. It takes a commit made of the refused edits on the
+  block's last head, sealed under a key this device holds and put straight among the unsent, which
+  is sealed again when restored (`Peer::reseal`), and so an answer the replica gives with its
+  content instead of giving the edits up (be-sdk-type-guest's `Outcome::Refused`). Done when: the
+  words are listed among the unsent edits, and Restore sends them once the account may edit again.

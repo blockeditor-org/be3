@@ -1,4 +1,5 @@
-import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
+import { prepare } from "./app.js";
+            import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
             import { bindMemory as bindEnvironmentMemory } from "./env.js";
             import { bindHostFiles, bindThreads, receiveLetters, refuseThreads } from "./threads.js";
             import init, {
@@ -88,6 +89,14 @@ import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
                 return { worker, channel };
             }
 
+            // The build this page is of. While it is open sw.js keeps that build's files, and once the
+            // host settled that build is the one opened without a network, if sw.js answered this page:
+            // of the first one it knows no files.
+            const build = new URL("./", document.baseURI).href;
+            navigator.locks?.request(`be-host-build ${build}`, { mode: "shared" }, () => new Promise(() => {}));
+            const answered = navigator.serviceWorker?.controller;
+            globalThis.beSettled = () => answered?.postMessage({ settled: build });
+
             try {
                 if (!self.crossOriginIsolated) {
                     throw new Error(
@@ -113,6 +122,9 @@ import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
                     .catch((error) => console.warn("the app cannot be kept for offline use", error));
                 await ownTheFiles();
                 navigator.storage?.persist?.().catch(() => {});
+                // What the host starts first: its root, with the libraries it is linked to, and the
+                // block stack's instance.
+                prepare(["be_root.wasm", "stack.wasm"]);
                 const files = await startFiles();
                 const module = await WebAssembly.compileStreaming(fetch("./be_host_bg.wasm"));
                 const wasm = await init({ module_or_path: module });

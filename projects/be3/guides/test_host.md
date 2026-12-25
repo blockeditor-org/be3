@@ -15,7 +15,7 @@ each instance is a web worker: a smaller set of host tests on be-host keeps test
 ## Settled, from the executor
 
 be-wasm-guest-host's `thread::spawn` runs each guest on a thread of its own, fed by an `Order`
-channel and reporting `Event`s; be-wasm-sandbox-host, be-host-runtime's backends and
+channel and reporting `Event`s; be-wasm-sandbox-host and
 be-wasm-root-host spawn every instance through it and relay the frames instances send each other.
 Together they are the executor, which knows what is left to do:
 
@@ -32,7 +32,7 @@ next frame, a socket listens for pushes. Each method says which it is (`be_wasm_
 its interface's `METHODS`), and each op's `Start` frame carries its method's (`standing`), which
 is what a relay reads, so a host tells the ops of interfaces it knows nothing of apart:
 **awaited**, the default, counts until answered; **standing**
-(`#[standing]` on an `#[interface]` method, bindgen's `standing` option for `be3:sandbox`, and every
+(`#[standing]` on an `#[interface]` method, and every
 resource's constructor and `*Watch`'s `next`, so a resource named `*Watch` that is not shaped as
 a watch is refused) never holds up settle. Settled is: no step to run or
 running, no awaited op open, no timer due, no completion held, and a frame asking for no other.
@@ -97,7 +97,7 @@ rather than waiting on wall time, and a frame's deadline passes once nothing is 
   holds within the frame (`holds within-frame`): no frame then has a deadline in rounds, and what a
   frame held is released as it ends (`Pacer::frame_done`). Seeds still reorder what lands within a
   frame, and the frames a test counts hold under every seed
-  (`a_keystroke_into_a_text_settles_in_two_frames_under_every_seed`, seeds 1 to 100).
+  (`a_keystroke_into_a_text_settles_in_one_frame_under_every_seed`, seeds 1 to 100).
 - Tests assert on settled outcomes (`paint`, `wait`), which a correct program reaches under any
   schedule. A test that counts frames or steps changes when a hop is added, which is the point of
   it; keep such tests few.
@@ -121,16 +121,25 @@ The host under test is be-host's own root path, `RootShell` (projects/be3/crates
 in process (`be_host::testing`), so drive's command set, settle, `synced`, the tree, input, paint,
 the lock, the clipboard, file dialogs and the platform calls are be-host's and beui-layer-drive's
 own code, not a copy. be-sim-host builds only the seams `RootShell` takes under `sim`
-(`testing::Seams`): the rounds, the in-memory server and its dial, a temporary directory, the
-virtual clock's origin and its pinned wall clock, the root app and the dev workspace it opens, if
-any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
+(`testing::Seams`): the rounds, the in-memory server and its dial, the other hosts a test answers
+for (`HostTest::serve_web`), a temporary directory, the virtual clock's origin and its pinned wall
+clock, the root app and the dev workspace it opens, if any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
 
 - **The clock.** Everything reads the virtual clock: the root's frames and their deadlines, the WASI
-  clock guests read, timers, the root's sleeps, and the server's tokio time. Only drive moves it
-  (`clock_moved_by_drive_alone`). Not yet: an app granted no timers reads the wall's monotonic clock;
-  WASI's `random_get` reads the system's randomness; and a socket's or fetch's call reaches the
-  polled runtime in the order the guests' threads made it, not the order they joined. A step that
+  clocks every guest reads, granted timers or not (`sandbox::Config::clock`), timers, the root's
+  sleeps, and the server's tokio time. It is held and pinned before the root starts
+  (`RootStart::clock`). Only drive moves it (`clock_moved_by_drive_alone`). A step that
   runs past `STEP_TIMEOUT` is still interrupted on wall time, which only fails the test.
+- **Randomness.** Each guest draws WASI's `random_get` from a stream of its own, seeded from
+  `Setup::seed`, its name and how many of that name were loaded before it (`Pacer::seed`), so its ids
+  and keys are the same every run and under every schedule's seed. Only a pacer gives an app such a
+  seed, and only a test has a pacer: everywhere else an app draws the operating system's randomness.
+  An app with such a seed reads no real time either, whatever it is granted (`Wasi::app`): a clock its
+  host has not held or pinned stands at zero, and its files say no times.
+- **Not yet.** A socket's or fetch's call reaches the polled runtime in the order the guests' threads
+  made it, not the order they joined; two guests that each spawn an app of one name in the same round
+  take its places and seeds in whichever order their threads get there; and the server's push key is
+  ring's, drawn from the system, so its bytes differ between runs.
 - **The server inside.** be-host-server's test `Server` with `Transport::Memory` runs be-server over
   streams in memory (`be_server::listen::memory`) on a be-sim `Polled` runtime, current-thread with
   its time paused, which the rounds poll until nothing is ready before their guests step, and whose

@@ -353,7 +353,7 @@ impl Document {
         let mut covers = self.floating_rects(window);
         covers.extend(self.kept_clear(window));
         let shown = clear_of(rects.get(&canvas)?, &covers);
-        let caret = (Some(target) == self.focused_node())
+        let caret = (Some(target) == self.input.focused)
             .then(|| self.ime_cursor_in(&rects, target))
             .flatten();
         let fits = extent.width() <= shown.width() && extent.height() <= shown.height();
@@ -468,7 +468,8 @@ impl Element for CanvasNode {
             .near(seen)
             .unwrap_or_else(|| self.items.iter().copied().collect());
         let focused = doc
-            .focused_node()
+            .input()
+            .focused()
             .and_then(|focused| item_holding(doc, host, focused))
             .filter(|item| self.index.order.contains_key(item));
         if let Some(focused) = focused
@@ -767,7 +768,7 @@ impl Document {
         }
     }
 
-    pub fn canvas_item_rect(&self, item: NodeOf<CanvasItemNode>) -> Rect {
+    pub(crate) fn canvas_item_rect(&self, item: NodeOf<CanvasItemNode>) -> Rect {
         self.arena.get_as::<CanvasItemNode>(item).rect
     }
 }

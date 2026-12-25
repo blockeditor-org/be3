@@ -11,7 +11,7 @@ use std::{collections::HashMap, ops::Range};
 
 use be_block_commit::MergeResult;
 use be_lib_search::{Batch, DocId, Error, Id, Index, PartName, Parts, PartsOut, Written};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{
@@ -55,7 +55,11 @@ const MERGES_PER_PASS: usize = 2;
 /// live in, not its inputs' bytes.
 pub const MERGE_BYTES: u64 = 8 << 20;
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+/// The header's length goes before it, as the parts follow it.
+const HEADER_LENGTH_BYTES: usize = 4;
+
+#[derive(Clone, Debug, Default, Schema)]
+#[schema(unfrozen)]
 struct Header {
     index: Vec<u8>,
     /// The length of each part `Index::parts` names, in that order.
@@ -71,7 +75,8 @@ pub struct SearchIndexContent {
 
 /// An operation: the index as a writer left it, with every part it names saved already
 /// (`part-writer`, projects/be3/guides/type_modules.md, "Parts named by hash").
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen)]
 pub struct SetIndex {
     pub header: Vec<u8>,
     pub parts: Vec<PartRef>,
@@ -225,16 +230,21 @@ impl SearchIndexContent {
     }
 
     fn header(&self) -> Vec<u8> {
-        postcard::to_allocvec(&Header {
+        let header = be_wasm_schema::encode(&Header {
             index: self.index.encode(),
             lengths: self.parts.iter().map(|(_, part)| part.length()).collect(),
         })
-        .expect("a header encodes")
+        .expect("a header encodes");
+        let length = u32::try_from(header.len()).expect("a header is under 4 GiB");
+        [&length.to_le_bytes()[..], &header].concat()
     }
 
     fn decode_header(bytes: &[u8]) -> Result<(Index, Vec<PartName>, Vec<u64>), ContentError> {
-        let (header, _): (Header, _) =
-            postcard::take_from_bytes(bytes).map_err(|_| ContentError::Truncated)?;
+        let encoded = bytes
+            .get(HEADER_LENGTH_BYTES..Self::header_length(bytes)?)
+            .ok_or(ContentError::Truncated)?;
+        let header: Header =
+            be_wasm_schema::decode(encoded).map_err(|_| ContentError::Malformed("header"))?;
         let index = Index::decode(&header.index).map_err(|_| ContentError::Truncated)?;
         let names = index.parts();
         if names.len() != header.lengths.len() {
@@ -244,9 +254,10 @@ impl SearchIndexContent {
     }
 
     fn header_length(bytes: &[u8]) -> Result<usize, ContentError> {
-        let (_, rest): (Header, _) =
-            postcard::take_from_bytes(bytes).map_err(|_| ContentError::Truncated)?;
-        Ok(bytes.len() - rest.len())
+        let length = bytes
+            .first_chunk::<HEADER_LENGTH_BYTES>()
+            .ok_or(ContentError::Truncated)?;
+        Ok((u32::from_le_bytes(*length) as usize).saturating_add(HEADER_LENGTH_BYTES))
     }
 }
 
@@ -349,6 +360,10 @@ impl BlockContent for SearchIndexContent {
     const CONTENT_TYPE: Uuid = be_block_graph::SEARCH_INDEX_TYPE;
 
     const LOADS: Loads = Loads::FirstPart;
+
+    fn schema() -> String {
+        be_wasm_schema::Descriptor::of::<Header>().to_string()
+    }
 
     /// The header and the bytes of the parts held, which is the whole stored form for content
     /// that holds every part.
@@ -481,7 +496,7 @@ impl MergeParts for SearchIndexContent {
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<MergeResult<Self>, String>>>> {
         Box::pin(async move {
             let mut origin = [0; 16];
-            let both = be_block_store::Hash::of_parts(&[&ours.header(), &theirs.header()]);
+            let both = be_lib_parts::Hash::of_parts(&[&ours.header(), &theirs.header()]);
             origin.copy_from_slice(&both.as_bytes()[..16]);
             let reader = ours.reader([&ours, &theirs], &parts);
             let (index, written) = ours

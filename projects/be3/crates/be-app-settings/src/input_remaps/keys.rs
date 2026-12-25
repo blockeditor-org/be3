@@ -92,7 +92,7 @@ fn modifier_rank(source: Source) -> u16 {
     modifier * 2 + side
 }
 
-/// The mouse buttons, for the Mouse tab.
+/// The mouse buttons, for `MouseTab`.
 pub(super) fn buttons() -> Vec<String> {
     Source::all()
         .filter(|source| matches!(source, Source::Button(_)))

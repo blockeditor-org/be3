@@ -1,8 +1,10 @@
-use crate::choice::{Collapsing, Kind, SegmentFace, Wide};
+use std::hash::Hash;
+
+use crate::choice::{ChoiceLine, SegmentFace};
 use crate::frame::{Border, Frame, Radius};
 use crate::list::List;
 use crate::tokens::Space;
-use beui_components_unstyled::{Choice, ChoiceOption};
+use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
@@ -10,40 +12,45 @@ use beui_view::types::Direction;
 const TRACK_PADDING: Space = Space::Xs2;
 const SEGMENT_SPACING: Space = Space::Xs2;
 
-/// A radio group drawn as joined segments, with `Choice`'s radio keys. Without
-/// room for every segment it becomes a `Select`, with its keys.
+/// One of a few short options, a value or which of a place's views to show: a radio group drawn as
+/// joined segments. Without room for every segment they share the width and ellipsize their labels.
 #[component]
 pub fn SegmentedControl<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
 
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     #[prop(required)] selected: Binding<T>,
     #[prop(default = String::new())] label: Prop<String>,
 ) -> NodeId
 where
-    T: Clone + PartialEq + 'static,
+    T: Clone + Eq + Hash + 'static,
 {
-    let label = create_memo(move || label.get());
+    let always_chosen = Binding::new(
+        Prop::dynamic(move || Some(selected.get())),
+        move |chosen: Option<T>| {
+            if let Some(chosen) = chosen {
+                selected.set(chosen);
+            }
+        },
+    );
     let choice = ComponentRef::new();
-    let built = view! {
-        <Collapsing options selected label>|wide: Wide<T>|
-            <List direction=Direction::Horizontal spacing=Space::None>
+    let control = view! {
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <ListItem shrink=1.0>
                 <Frame border=Border::DEFAULT radius=Radius::Md padding=TRACK_PADDING>
-                    <Choice
+                    <ChoiceLine
                         api=choice
-                        options={wide.options}
-                        selected={wide.selected}
-                        kind=Kind::Radio
-                        direction=Direction::Horizontal
-                        spacing={SEGMENT_SPACING.px()}
+                        options
+                        selected={always_chosen}
                         label
-                    >|handle|
+                        spacing=SEGMENT_SPACING
+                    >|handle: ChoiceOptionHandle|
                         <SegmentFace handle />
-                    </Choice>
+                    </ChoiceLine>
                 </Frame>
-            </List>
-        </Collapsing>
+            </ListItem>
+        </List>
     };
     api.fill(choice.get());
-    built
+    control
 }

@@ -6,15 +6,13 @@ cargo_package()
 
 cargo_library()
 
-# The apps its tests stage, as be-host stages them (be-lib-build-id's BE_BUNDLE): be-root, the
-# block stack's instance it spawns, the apps whose block types the stack's organization holds, and
-# the text app, which a test draws, with every library they link.
+# The apps its tests stage, as be-host stages them (be-lib-build-id's BE_BUNDLE): those whose
+# block types the stack's organization holds, and the text app, which a test draws. Beside them,
+# be-root and the block stack's instance it spawns, and every library any links.
 APPS = [
     "//projects/be3/crates/be-app-file-tree",
     "//projects/be3/crates/be-app-text",
     "//projects/be3/crates/be-app-workspace",
-    "//projects/be3/crates/be-host-stack-instance",
-    "//projects/be3/crates/be-root",
 ]
 
 program(
@@ -24,6 +22,10 @@ program(
     files = ["build-info.json"],
     index = True,
     libraries = "include",
+    linked = [
+        "//projects/be3/crates/be-host-stack-instance:module",
+        "//projects/be3/crates/be-root:module",
+    ],
     manifests = [app + ":manifest" for app in APPS],
     modules = [app + ":module" for app in APPS],
 )

@@ -159,21 +159,12 @@ impl Run {
         ])
         .ok_or("could not list the paintings that changed")?;
         let (before, after) = stage(changed.lines(), from, Some("HEAD"))?;
-        let numstat = git(&["diff", "--numstat", "--no-renames", from, "HEAD"])
-            .ok_or("could not count the lines that changed")?;
-        let added = git(&[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "--diff-filter=A",
-            from,
-            "HEAD",
-        ])
-        .ok_or("could not list the files that were added")?;
-        let added: Vec<&str> = added.lines().collect();
+        let mut diff = lines::DIFF.to_vec();
+        diff.extend([from, "HEAD"]);
+        let diff = git(&diff).ok_or("could not count the lines that changed")?;
         let mut comment = self.flaky();
         comment.push_str("## Lines of code\n\n");
-        comment.push_str(&lines::summary(&numstat, &added));
+        comment.push_str(&lines::summary(&diff));
         comment.push_str(&unsafe_counts::summary(
             &unsafe_at(from)?,
             &unsafe_at("HEAD")?,
@@ -201,7 +192,7 @@ fn unsafe_at(commit: &str) -> Result<unsafe_counts::Counts, String> {
         "unsafe",
         commit,
         "--",
-        ":(glob)projects/*/crates/**/*.rs",
+        ":(glob)**/crates/**/*.rs",
     ])
     .unwrap_or_default();
     let mut sources = Vec::new();

@@ -20,7 +20,7 @@ fn spaced() -> ShownView {
 }
 
 fn row(frame: &Frame, label: &str) -> Option<Rect> {
-    let tree = frame.description.as_ref()?.tree.as_ref()?;
+    let tree = &frame.description.as_ref()?.tree;
     let node = |id| {
         tree.nodes
             .iter()
@@ -56,8 +56,6 @@ fn row(frame: &Frame, label: &str) -> Option<Rect> {
 #[test]
 fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
     let _root = RootScope::new();
-    let open = create_signal(false);
-    let menu_at = create_signal(None::<Pos2>);
     let chosen = create_signal(Vec::<usize>::new());
     let mut surface = launched(
         &EditorHost::default(),
@@ -74,7 +72,7 @@ fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
                 }</ForEach>
             };
             view! {
-                <styled::ContextMenu items open at=menu_at>
+                <styled::ContextMenu items>
                     <styled::Frame />
                 </styled::ContextMenu>
             }
@@ -84,8 +82,7 @@ fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
     one(&mut surface, &shown);
     assert!(one(&mut surface, &shown).anchored.is_empty());
 
-    menu_at.set(Some(pos2(90.0, 50.0)));
-    open.set(true);
+    press_secondary(&mut surface, &shown, pos2(90.0, 50.0));
     let frame = one(&mut surface, &shown);
     let [layer] = frame.anchored.as_slice() else {
         panic!("the open menu is one layer: {:?}", frame.anchored);
@@ -151,8 +148,7 @@ fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
         "and closes the menu"
     );
 
-    menu_at.set(Some(pos2(90.0, 50.0)));
-    open.set(true);
+    press_secondary(&mut surface, &shown, pos2(90.0, 50.0));
     let opened = one(&mut surface, &shown).anchored;
     assert_eq!(opened.len(), 1);
     surface.dismiss_anchored(&shown, &[opened[0].view]);
@@ -160,5 +156,4 @@ fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
         one(&mut surface, &shown).anchored.is_empty(),
         "a dismissal from the host closes the layer"
     );
-    assert!(!open.get_untracked());
 }

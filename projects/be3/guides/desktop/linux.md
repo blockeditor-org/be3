@@ -28,8 +28,8 @@ The parts:
 ## Where the code is
 
 - `projects/be3/crates/be-host-wayland`: the compositor (smithay). `Compositor` is its face to be-host;
-  `state.rs` the protocol handlers; `windows.rs` the window list (`Windows`, `WindowInfo`);
-  `view.rs` the `WindowView`; `compositor/clipboard.rs` the clipboard; `xwayland.rs` the X11 window manager.
+  `state.rs` the protocol handlers; `windows.rs` the window list (`Windows`, `WindowInfo`) and
+  what the host does with each window (`place`, `picture`, `deliver`); `compositor/clipboard.rs` the clipboard; `xwayland.rs` the X11 window manager.
 - `projects/be3/crates/be-host-programs`: the `.desktop` entries, how to run them and their icons,
   which the compositor, the desktop host and the D-Bus services read.
 - `projects/be3/crates/be-host-desktop`: `desktop_host/linux.rs` implements `DesktopHost` over the compositor;
@@ -47,17 +47,22 @@ The parts:
 In a login session `beui-platform-drm` shows one window per display (projects/be3/guides/beui/platforms.md,
 Displays under beui-platform-drm), which be-host reads from the platform's `Displays` handle
 (`display/linux.rs`). Test ids repeat across display windows, so drive them with
-`drive click ID in WINDOW`. In a window or headless there is one display, be-host's window.
+`drive click ID in WINDOW`. In a window there is one display, be-host's window; headless too, unless
+`BEUI_HEADLESS_DISPLAYS` gives several (projects/be3/guides/running/drive.md).
 
 **Scale.** Each display's scale is the one chosen in Settings > Display
 (`DisplaySettings::screen_scale_percents`, keyed by `HostDisplay::id` like its mode and rotation, handed to
-the platform as `DisplayConfig::scales`), else `HostDisplay::default_scale`: `BEUI_SCALE` when set,
-else one from its pixel density (beui-platform-drm's `density.rs`).
+the platform as `DisplaySetup::scale`), else `HostDisplay::default_scale`, from its pixel density
+(beui-platform-drm's `density.rs`), times the "Scale" of every device (`DisplayControl::set_zoom`),
+so the shell, the arrangement and the programs' windows are all in the same points. Where the
+platform sets up no displays (in a window on any desktop, on the web, on Android), be-host has one
+window and sets that setting as its `Context::set_zoom_factor`; headless with several displays
+ignores it.
 
 **Arrangement.** With several displays, Settings > Display arranges them (`display/arrangement.rs`
 in be-app-settings; `touching::settle` snaps them edge to edge) and sets each display's use (part of
 the desktop, a mirror, or off) and the main display. These are kept per device and reach the
-platform as `DisplayConfig`'s `uses`, `main` and `places`. A changed main display or use must be
+platform as each `DisplaySetup`'s `used` and `position` and `DisplayConfig::main`. A changed main display or use must be
 kept like a new mode (`display/guard.rs`), or it reverts. The area draws the arrangement through a
 canvas camera fitted to the displays; from a display's lift until the carry ends it fits the
 displays and every place that display can be let go (`carry_places`), so a display carried past the

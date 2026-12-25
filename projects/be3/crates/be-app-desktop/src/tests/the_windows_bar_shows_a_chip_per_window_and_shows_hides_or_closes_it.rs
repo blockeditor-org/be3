@@ -38,6 +38,12 @@ fn the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it() {
         editor: None,
     });
     fixture.settle();
+    let opened = (fixture.test.every_child().iter())
+        .find(|placement| placement.content.block_id().is_some())
+        .expect("the block is placed")
+        .child;
+    fixture.test.report_child(opened, |_| {});
+    fixture.settle();
     assert!(fixture.window_rect(1).is_some(), "a window is drawn");
     assert!(
         fixture.window_rect(3).is_some(),

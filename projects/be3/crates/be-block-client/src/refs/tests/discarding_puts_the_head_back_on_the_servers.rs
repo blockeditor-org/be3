@@ -1,5 +1,5 @@
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;
@@ -31,10 +31,14 @@ fn discarding_puts_the_head_back_on_the_servers() {
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
+        numbered: Vec::new(),
     })
     .unwrap();
     assert_eq!(refs.head(block), Some(discarded));
     assert!(refs.move_to_unsent(block, 0, None).unwrap());
+    assert_eq!(refs.head(block), Some(remote), "nothing goes on it");
+    assert!(refs.left_aside(block, discarded));
     refs.push(Op::Define(Defining {
         block,
         metadata: vec![1],

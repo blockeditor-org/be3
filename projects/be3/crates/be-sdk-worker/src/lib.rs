@@ -21,12 +21,9 @@ use std::{
     rc::Rc,
 };
 
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    ops::{OpError, guest},
-    sandbox::{Config, Source, StagedModule},
-};
-use serde::{Serialize, de::DeserializeOwned};
+use be_wasm_ops::{OpError, guest};
+use be_wasm_sandbox_api::sandbox::{Config, Module, guest::Instance};
+use be_wasm_schema::{Decode, Encode};
 
 #[doc(hidden)]
 pub mod __private {
@@ -40,12 +37,12 @@ const MEMORY_LIMIT: u64 = 1 << 30;
 /// worker (`Worker::serve_for_testing`).
 pub const NO_WORKERS: &str = "this host runs no workers";
 
-fn encode<T: Serialize>(value: &T) -> Vec<u8> {
-    postcard::to_stdvec(value).expect("a job or an answer always encodes")
+fn encode<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(value).expect("a job or an answer always encodes")
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    postcard::from_bytes(bytes)
+fn decode<T: for<'de> Decode<'de>>(bytes: &[u8]) -> Result<T, String> {
+    be_wasm_schema::decode(bytes)
         .map_err(|error| format!("a {} did not decode: {error}", type_name::<T>()))
 }
 
@@ -70,7 +67,7 @@ impl<Job, Answer> Worker<Job, Answer> {
     }
 }
 
-impl<Job: Serialize, Answer: DeserializeOwned + 'static> Worker<Job, Answer> {
+impl<Job: Encode, Answer: for<'de> Decode<'de> + 'static> Worker<Job, Answer> {
     /// Runs the worker on `job`, sent at once: its answer, or why the worker stopped before giving
     /// one (it could not start, trapped or panicked).
     ///
@@ -120,16 +117,14 @@ impl Running {
         }
         let running = Rc::new(Self {
             instance: Instance::new(
-                // The sandbox an app is granted finds its own workers, so no app id names them.
-                Source::App(StagedModule {
-                    app: String::new(),
-                    module: module.to_owned(),
-                }),
+                // Its root hands an app its own workers, by the names its manifest gives them.
+                Module::Named(module.to_owned()),
                 Config {
                     name: format!("worker {module}"),
                     memory_limit: MEMORY_LIMIT,
                     grants: Vec::new(),
                     between_passes: false,
+                    pure: None,
                 },
             ),
             waiting: RefCell::default(),
@@ -176,7 +171,7 @@ thread_local! {
     static SERVED: RefCell<HashMap<&'static str, Run>> = RefCell::default();
 }
 
-impl<Job: DeserializeOwned + 'static, Answer: Serialize + 'static> Worker<Job, Answer> {
+impl<Job: for<'de> Decode<'de> + 'static, Answer: Encode + 'static> Worker<Job, Answer> {
     /// Has `run` answer this worker's calls on this thread, as each is made, in place of an
     /// instance of its module: an error is why it stopped. For be-sdk-test's
     /// `BeuiTest::serve_worker`.
@@ -194,8 +189,8 @@ impl<Job: DeserializeOwned + 'static, Answer: Serialize + 'static> Worker<Job, A
 /// A panic stops the worker, and fails the calls waiting for it with why; so does a job that does
 /// not decode.
 pub trait Work: Default + 'static {
-    type Job: DeserializeOwned;
-    type Answer: Serialize;
+    type Job: for<'de> Decode<'de>;
+    type Answer: Encode;
 
     fn run(&mut self, job: Self::Job) -> Self::Answer;
 }
@@ -212,7 +207,6 @@ impl<W: Work> be_wasm_guest_abi::Guest for Exported<W> {
     fn step(
         &mut self,
         jobs: Vec<Vec<u8>>,
-        _woken: bool,
         answers: &mut Vec<Vec<u8>>,
     ) -> Result<be_wasm_guest_abi::Flow, String> {
         for job in jobs {
@@ -222,7 +216,7 @@ impl<W: Work> be_wasm_guest_abi::Guest for Exported<W> {
     }
 }
 
-/// The entry point of a worker module: exports `$work`, a `Work`, as the module's `app_start`.
+/// The entry point of a worker module: exports `$work`, a `Work`, as the module's `start`.
 /// A worker crate calls it in its `worker.rs` alone, which buck links into the module
 /// (`worker()`), so the app and tests that depend on the crate link no second entry point
 /// (projects/be3/guides/adding_an_app.md, Workers).

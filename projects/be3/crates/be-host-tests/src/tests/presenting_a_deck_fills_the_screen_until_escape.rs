@@ -24,6 +24,14 @@ fn presenting_a_deck_fills_the_screen_until_escape() {
         fullscreen(&mut host),
         "presenting makes the window fullscreen"
     );
+    host.key("ctrl+shift+p");
+    host.run(&["settle"]);
+    host.key("Escape");
+    host.run(&["settle"]);
+    assert!(
+        host.shown("#presentation.playback"),
+        "Escape closes the palette over the presentation"
+    );
     host.key("Escape");
     host.gone("#presentation.playback");
     assert!(!fullscreen(&mut host), "stopping leaves fullscreen");

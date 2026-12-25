@@ -8,6 +8,7 @@ fn the_block_stack_crashed_after_a_while_is_spawned_again() {
     // a minute, the root says it stopped and spawns another in its place, which opens the
     // workspace again, where a block is made.
     let mut host = HostTest::start(Options::default());
+    host.expect_stops();
     host.run(&["settle"]);
     host.pause(31_000);
     host.click("#file-tree.host-menu");
@@ -17,11 +18,6 @@ fn the_block_stack_crashed_after_a_while_is_spawned_again() {
     host.click("#debug.apps.crash.be3.stack");
     host.wait(&format!("The block stack stopped: {CRASHED}"));
     host.gone("is not started again");
-    // Its toast dismissed once it slid in, which a test fails on otherwise (`check_stopped`).
-    host.pause(500);
-    host.click("Button \"Dismiss\"");
-    host.pause(500);
-    host.gone("The block stack stopped");
     host.key("Escape");
     host.wait("Pane \"Files\"");
     host.run(&["settle"]);

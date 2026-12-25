@@ -1,6 +1,6 @@
 use super::*;
 
-mod a_device_whose_clock_runs_ahead_of_its_server_says_why_it_opens_nothing;
+mod a_device_whose_clock_runs_ahead_of_its_server_says_so_over_its_files;
 mod a_drawn_be_host_shows_the_same_pixels_one_at_a_time_and_in_parallel;
 mod a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects;
 mod be_hosts_root_path_adds_an_account_by_target_alike_one_at_a_time_and_in_parallel;
@@ -16,9 +16,6 @@ mod every_interface_the_test_host_relays_is_named_by_its_methods;
 mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 mod two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart;
-
-/// be-root, the root be-host runs, staged as an app.
-const ROOT: &str = "be3.root";
 
 /// Waits until the workspace be-root opened as it started (`in_host_signed_in`) shows its files
 /// and its stack is in step.
@@ -81,25 +78,30 @@ fn in_host_at(
 ) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
     let account = signed_in.then(|| seams.server().account("Dev").id);
-    let dev_workspace = account.map(|account| {
+    let arguments = account.map(|account| {
         let server = seams.server();
-        be_wasm_root_api::DevWorkspace {
-            server: Some(server.url()),
-            token: Some(server.token(account)),
+        be_host_root::Arguments {
+            given: vec![format!("--dev-workspace={}", server.url())],
+            secret: Some(server.token(account)),
         }
     });
     let seams_of = be_host::testing::Seams {
-        app: ROOT.to_owned(),
+        over: None,
+        app: be_host_root::BE_ROOT.to_owned(),
         data_dir: seams.directory().join("host"),
         net: seams.net().clone(),
         pacer: seams.pacer(),
         advance: Box::new(seams.advance()),
         wall,
-        window: beui::vec2(WINDOW.width, WINDOW.height),
+        window: be_host::testing::WindowSize {
+            size: beui::vec2(WINDOW.width, WINDOW.height),
+            scale: 1.0,
+        },
         screen: None,
         share_sheet: false,
+        epaper: false,
         gpu,
-        dev_workspace,
+        arguments: arguments.unwrap_or_default(),
     };
     let host = match background {
         Some(asks) => be_host::testing::background(seams_of, asks),

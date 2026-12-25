@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, Run};
 use be_block_content::blob::{Blob, BlobKind};
 use be_block_content::{BlockContent, ChildChange, Landed, LiveEdit, Root};
 use be_block_model::{
@@ -9,7 +9,7 @@ use be_block_model::{
 use be_block_protocol::ClientId;
 use be_block_protocol::{JoinedParticipant, Journal, JournalBase, MembershipChange, SessionState};
 use be_block_session::{Membership, Resume, Sequencer};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
@@ -48,11 +48,13 @@ use std::rc::Rc;
 mod a_break_ends_a_burst_but_not_an_open_gesture;
 mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
+mod a_commit_refused_as_the_outbox_drains_fails_its_edit_instead_of_settling_it;
 mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
 mod a_document_hands_back_what_its_save_wrote;
 mod a_documents_parts_cross_the_type_protocol_in_their_shape;
 mod a_drag_begun_before_the_last_ones_commit_lands_leaves_that_commit_showing;
 mod a_drain_of_an_earlier_seal_leaves_an_edit_kept_after_it_sending;
+mod a_failed_merge_whose_next_try_cannot_start_is_tried_again;
 mod a_file_maps_to_a_block_and_back;
 mod a_gesture_is_one_undo_step_and_quick_edits_absorb;
 mod a_head_written_offline_merges_once_its_replica_opens;
@@ -65,6 +67,7 @@ mod a_holder_that_crashes_mid_drag_leaves_no_layer_on_its_peer;
 mod a_holder_whose_merge_cannot_read_its_parts_makes_no_due_seal_that_would_be_rejected;
 mod a_holder_whose_merge_cannot_read_its_parts_owes_no_seal_until_it_can;
 mod a_holder_whose_seal_a_peer_outpaces_restarts_and_loses_nothing;
+mod a_holder_whose_start_over_was_refused_follows_the_next_holder;
 mod a_holder_with_nothing_to_do_sets_no_timer;
 mod a_holders_edit_too_large_to_relay_goes_by_its_part_and_is_committed_at_once;
 mod a_holders_edit_too_large_to_relay_is_lacking_until_its_part_is_put_and_appended;
@@ -74,11 +77,19 @@ mod a_late_joiner_types_where_it_sees_the_caret;
 mod a_layer_too_large_for_a_peer_to_show_is_told_no_more;
 mod a_log_longer_than_a_page_is_folded_whole;
 mod a_long_drag_is_told_whole_every_few_frames;
+mod a_merge_a_replica_is_reloaded_from_counts_as_holding_its_edits;
 mod a_merge_by_parts_waits_for_the_parts_it_reads_and_never_resolves_without_them;
+mod a_merge_lost_with_its_connection_is_made_again_at_once_in_the_devices_own_session;
+mod a_merge_that_cannot_be_combined_waits_for_the_next_edit;
 mod a_merge_that_cannot_read_its_parts_is_reported_once_and_tried_again_on_a_timer;
+mod a_merge_that_could_not_be_sent_is_tried_again_on_a_timer;
 mod a_merge_that_failed_is_not_retried_by_a_replica_that_stopped_owning_the_session;
 mod a_merge_that_waits_for_something_other_than_a_part_is_reported_not_waited_for;
-mod a_merge_whose_state_is_too_large_to_go_inline_reloads_by_a_part;
+mod a_merge_the_server_cannot_take_is_made_again_on_its_newest_head;
+mod a_merge_the_server_refuses_for_good_waits_for_the_next_edit;
+mod a_merge_whose_state_is_too_large_to_go_inline_goes_by_a_part;
+mod a_merge_whose_state_part_was_not_put_before_a_rejoin_counts_each_edit_once;
+mod a_merge_with_nothing_unsealed_is_not_taken_for_a_seal_of_the_head_it_goes_over;
 mod a_missed_frame_of_a_second_drag_keeps_the_first_committing_beneath_it;
 mod a_module_answers_stateless_requests;
 mod a_new_holder_recovers_edits_from_the_journal_of_one_that_crashed;
@@ -118,10 +129,12 @@ mod a_peers_undo_beneath_a_drag_undoes_its_own_edit_alone;
 mod a_range_read_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
 mod a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_parts;
 mod a_readers_held_layer_is_dropped_by_its_peers;
-mod a_refusal_that_leaves_the_commit_in_the_outbox_fails_the_edit_instead_of_settling_it;
+mod a_refused_stash_sent_again_offline_counts_once;
 mod a_rejected_seal_merges_the_newer_head_and_publishes_again;
-mod a_reload_the_server_refuses_is_made_again_and_seals_go_on;
 mod a_replaced_file_takes_none_of_the_old_files_header;
+mod a_replacement_after_a_merge_wins_outright_and_one_before_it_is_merged;
+mod a_replacement_heard_before_the_merge_it_was_numbered_after_stands;
+mod a_replacement_in_the_journal_replaces_what_a_replica_opens_on;
 mod a_replacement_keeps_a_peers_unconfirmed_edits_in_history;
 mod a_replacement_made_while_the_holder_is_gone_reaches_every_peer;
 mod a_replacement_made_while_the_holder_is_gone_reaches_the_holder_that_takes_the_lease;
@@ -130,30 +143,44 @@ mod a_replacement_on_its_way_is_not_counted_as_held_by_the_head;
 mod a_replacement_on_the_peer_drops_the_layer_it_previews;
 mod a_replica_opened_beside_another_and_that_one_each_hear_the_other;
 mod a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost;
+mod a_replica_released_before_its_edit_is_numbered_says_the_order_lacks_it;
 mod a_replica_that_gains_the_lease_takes_a_head_it_heard_of_before;
+mod a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals;
 mod a_replica_that_loads_only_the_header_reads_the_payload_on_demand;
 mod a_replica_whose_content_does_not_decode_tells_its_editors_it_failed;
 mod a_replica_whose_opening_is_not_yet_to_be_had_runs_nothing_on_default_content;
+mod a_replica_whose_opening_is_not_yet_to_be_had_says_the_order_lacks_its_edits;
+mod a_restart_in_flight_as_a_head_moves_leaves_every_replica_in_the_same_run;
 mod a_restart_keeps_a_peers_pending_edit_and_the_peers_cursors;
 mod a_restart_on_a_seal_the_order_moved_past_keeps_what_came_after;
 mod a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike;
 mod a_restart_that_removes_the_dragged_item_ends_it;
 mod a_restart_waits_for_the_holder_to_be_alone_below_the_ceiling;
+mod a_seal_answered_as_the_session_ended_takes_none_of_this_devices_edits;
+mod a_seal_answered_before_the_host_noted_the_session_ended_takes_none_of_this_devices_edits;
 mod a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news;
 mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
 mod a_seal_that_failed_is_tried_again_on_a_timer_and_owes_nothing_meanwhile;
+mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit_and_is_told_once;
+mod a_seal_waiting_behind_a_refused_merge_is_not_made;
 mod a_seal_waiting_on_its_state_part_lets_a_reload_land_first;
 mod a_seal_whose_journal_did_not_reach_the_server_opens_as_the_seal;
 mod a_second_undo_before_the_drags_editor_hears_undoes_the_step_before;
+mod a_session_tag_changes_as_an_operation_gains_a_variant;
+mod a_session_tag_is_the_same_in_every_build;
 mod a_session_whose_state_outgrows_a_base_still_seals_by_its_part;
 mod a_small_edit_after_a_large_one_lands_in_order_when_the_holder_reads_late;
 mod a_snapshot_counts_an_editors_refused_operation;
+mod a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving;
 mod a_status_counts_the_local_edits_its_replica_took_since_it_opened;
 mod a_submission_stuck_unnumbered_says_what_its_replica_heard;
 mod a_typed_edit_during_a_held_drag_reaches_peers_at_once;
 mod an_append_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
 mod an_earlier_layer_told_after_a_newer_one_is_dropped;
+mod an_edit_a_full_journal_refused_lands_once_a_merge_trims_it;
+mod an_edit_a_full_journal_refused_lands_though_a_stash_was_refused_after_it;
+mod an_edit_a_full_journal_refused_lands_though_the_refusal_came_after_the_seal;
 mod an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash;
 mod an_edit_by_its_part_given_again_with_the_submission_that_held_it_lands_once;
 mod an_edit_carried_over_a_restart_given_again_as_typed_goes_under_its_kept_id;
@@ -164,8 +191,12 @@ mod an_edit_is_lacking_until_the_server_holds_it;
 mod an_edit_kept_across_a_stop_made_before_a_restart_since_is_told_not_sent;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
+mod an_edit_refused_after_another_was_given_up_waits_the_shortest_time;
 mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
-mod an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash;
+mod an_edit_refused_with_no_seal_to_follow_goes_again_after_a_while;
+mod an_edit_still_unsent_when_its_replicas_merge_landed_lands_after_a_crash;
+mod an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal;
+mod an_edit_waits_for_a_start_over_the_server_refused_until_it_lands;
 mod an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash;
 mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
 mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count;
@@ -204,6 +235,7 @@ mod replay_outside_a_session_refuses_a_journal_holding_a_restart;
 mod status_cuts_count_a_held_drag_once_it_commits;
 mod tentative;
 mod the_next_editor_holds_the_lease_once_its_holder_leaves;
+mod the_places_missing_between_a_logs_entries_are_told_in_order;
 mod two_drags_in_one_block_commit_as_one_step_when_the_second_ends;
 mod two_editors_of_one_block_on_one_device_each_land_what_they_type_unheard;
 mod two_editors_typing_at_once_keep_their_own_undo_steps;
@@ -221,11 +253,13 @@ mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Checklist {
     items: List<ChecklistItem>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct ChecklistItem {
     text: String,
     done: bool,
@@ -289,6 +323,7 @@ impl crate::BlobFile for Bytes {
 type FileContent = Blob<Bytes>;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Counter {
     count: Count,
 }
@@ -306,6 +341,7 @@ impl Root for Counter {
 type CounterContent = Document<Counter>;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Prose {
     body: Text,
 }
@@ -315,6 +351,16 @@ impl Root for Prose {
 }
 
 type ProseContent = Document<Prose>;
+
+/// What a reader outside the session asks to be replayed: a journal on its base.
+fn outside(journal: be_sdk_type_api::Journal) -> crate::replica::Replay {
+    crate::replica::Replay {
+        held: journal.base.sequence,
+        journal,
+        commits: Vec::new(),
+        organization: uuid::Uuid::nil(),
+    }
+}
 
 fn prose(content: &ProseContent) -> String {
     content
@@ -331,11 +377,13 @@ fn prose_of(text: &str) -> ProseContent {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Folder {
     entries: List<FolderEntry>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct FolderEntry {
     block: BlockRef,
 }
@@ -497,12 +545,27 @@ fn count(content: &CounterContent) -> i64 {
     content.root().count.get()
 }
 
+/// The run a block's order starts in on the simulated server.
+const FIRST: Run = Run {
+    order: 0,
+    number: 0,
+};
+
+/// Whether a journal holds exactly what a seal holds: its base is at or before the seal's
+/// sequence, and it reaches the seal's last entry. `entries` are each entry's sequence, in
+/// order. A journal with no entry through the seal holds nothing of it, unless its base is the
+/// seal's sequence.
+fn reaches_seal(base_sequence: u64, entries: impl IntoIterator<Item = u64>, through: u64) -> bool {
+    base_sequence <= through
+        && (base_sequence == through || entries.into_iter().any(|sequence| sequence == through))
+}
+
 struct Stored {
     parents: Vec<CommitId>,
     bytes: Vec<u8>,
     manifest: be_block_store::Manifest,
-    /// How far the order reaches, and how many restarts it holds, where a replica sealed it.
-    sealed_through: Option<(u64, u64)>,
+    /// How far the order reaches, and its run, where a replica sealed it.
+    sealed_through: Option<(u64, Run)>,
     /// Whether the order it was sealed through was numbered on its device alone.
     sealed_offline: bool,
 }
@@ -578,6 +641,8 @@ fn opening(
         head,
         session,
         journal: None,
+        starts_over: false,
+        first_run: FIRST,
         journal_kept: false,
         commits_kept: be_sdk_type_api::KeptCommits::None,
         refused_commits: Vec::new(),
@@ -588,6 +653,8 @@ fn opening(
         restart_limit: None,
     }
 }
+
+type LateSeal = (usize, CommitId, Option<CommitId>, u64, Run, Option<Vec<u8>>);
 
 struct Device {
     client: ClientId,
@@ -642,6 +709,12 @@ struct Sim<C: LiveEdit + Clone + Default> {
     load_stalled: bool,
     /// How often each device's replica asked the host to resume its session.
     resumed: Vec<usize>,
+    /// What the host answers a resumed session with is on its way until `unstall`.
+    stalled_resumes: bool,
+    held_resumes: Vec<(usize, Reply<Result<Resume, String>>, Resume)>,
+    /// The next resume is answered by a host yet to note that the session ended, though it
+    /// numbers submissions offline already.
+    end_unnoted: bool,
     /// Submissions wait until `unstall`.
     stalled_submits: bool,
     /// Holds the submissions of this device alone, as `stalled_submits` holds every device's.
@@ -697,17 +770,35 @@ struct Sim<C: LiveEdit + Clone + Default> {
     fail_reads: usize,
     /// Loads answered `LoadError::NotYet`, as a host answers one of a commit not to be had yet.
     not_yet_loads: usize,
+    /// Asks what to resume from answered with an error.
+    fail_resumes: usize,
     /// Publishes answered with an error, as a device's seal fails offline when its block's key
     /// is not on it; and how many were.
     fail_publishes: usize,
     failed_publishes: usize,
+    /// Every publish is answered as one the server will never take, counted among those that
+    /// failed.
+    refuse_publishes: bool,
+    /// The host cannot combine heads that diverged (`Resume::Uncombined`).
+    uncombined: bool,
+    /// How often it was asked how heads relate.
+    resumes: usize,
     largest_written: usize,
     written: u64,
     journal: Option<Journal>,
     /// A seal or trim leaves the journal where it was, as a server that lost its rebase does:
     /// the journal stays on an earlier seal.
     lose_rebases: bool,
+    /// Takes no trim that comes with no new commit, as the server does once the head moved.
+    refuse_trims: bool,
+    /// While some, the seals the devices are yet to be told of (`tell_late_seals`): each device,
+    /// and what `replica.sealed` tells it.
+    late_seals: Option<Vec<LateSeal>>,
+    /// The devices whose replicas asked to be opened again (`host.rejoin`).
+    rejoins: VecDeque<usize>,
     journal_tag: SessionTag,
+    /// The order's last number as the run it is in began, below which no seal of it is taken.
+    run_starts: u64,
     /// The block's signed log, as the server numbers and stamps it: each device's client is its
     /// author, and every entry verified.
     log: Vec<be_block_content::LogItem>,
@@ -763,6 +854,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             read_stalled: false,
             load_stalled: false,
             resumed: vec![0; devices],
+            stalled_resumes: false,
+            held_resumes: Vec::new(),
+            end_unnoted: false,
             stalled_submits: false,
             stalled_from: None,
             stalled_appends: false,
@@ -789,13 +883,21 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             fail_puts: 0,
             fail_reads: 0,
             not_yet_loads: 0,
+            fail_resumes: 0,
             fail_publishes: 0,
             failed_publishes: 0,
+            refuse_publishes: false,
+            uncombined: false,
+            resumes: 0,
             largest_written: 0,
             written: 0,
             journal: None,
             lose_rebases: false,
+            refuse_trims: false,
+            late_seals: None,
+            rejoins: VecDeque::new(),
             journal_tag: TAG,
+            run_starts: 0,
             log: Vec::new(),
             make,
         }
@@ -861,12 +963,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             Some((commit, parent, stored.sealed_through?))
         });
         match (journal, sealed) {
-            (Some(journal), Some((commit, parent, (through, restarts))))
+            (Some(journal), Some((commit, parent, (through, run))))
                 if journal.base.commit == parent
-                    && crate::wire::BaseState::decode(&journal.base.state)
-                        .map_or(0, |state| state.restarts)
-                        == restarts
-                    && be_block_session::reaches_seal(
+                    && journal.run == run
+                    && reaches_seal(
                         journal.base.sequence,
                         journal.entries.iter().map(|entry| entry.sequence),
                         through,
@@ -920,21 +1020,29 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.settle();
         let (journal, local, sealed_head) = self.journal_on(local);
         let settles_on = sealed_head.as_ref().map(|sealed| sealed.commit);
-        let foreign = self.journal_tag != self.devices[device].tag;
+        let starts_over = journal.is_some() && self.journal_tag != self.devices[device].tag;
         // A journal by another build comes without its entries, lost if it held any, as a
         // host hands it over.
         let tag = Hash::from_bytes(self.devices[device].tag.0);
-        let journal = journal.map(|journal| match foreign {
+        let journal = journal.map(|journal| match starts_over {
             false => journal,
             true => Journal {
                 tag,
+                run: journal.run,
                 base: JournalBase {
                     commit: local,
                     sequence: journal
                         .entries
                         .last()
                         .map_or(journal.base.sequence, |entry| entry.sequence),
-                    state: Vec::new(),
+                    state: crate::wire::BaseState::decode(&journal.base.state)
+                        .map(|state| crate::wire::BaseState {
+                            content: Vec::new(),
+                            part: None,
+                            ..state
+                        })
+                        .unwrap_or_default()
+                        .encode(),
                     parts: Vec::new(),
                 },
                 lost: journal.lost || !journal.entries.is_empty(),
@@ -946,6 +1054,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             tag: self.devices[device].tag,
             origin: self.devices[device].origin,
             journal,
+            starts_over,
             sealed_head,
             kept_restart: self.kept_opening.map_or(0, |(restart, _)| restart),
             kept_through: self.kept_opening.take().map_or(0, |(_, through)| through),
@@ -1301,34 +1410,50 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
     }
 
-    /// The journal starts from `base`, which `device` sealed, as the server trims it; the
-    /// other participants hear of a seal that names a commit (`replica.sealed`).
-    fn trim(&mut self, device: usize, base: JournalBase, new_commit: bool) {
-        let base_run = |base: &JournalBase| {
-            crate::wire::BaseState::decode(&base.state).map_or(0, |state| state.restarts)
-        };
+    /// The journal starts from `base` in `run`, which `device` sealed over `on`, as the server
+    /// trims it; every participant hears of it (`replica.sealed`).
+    fn trim(&mut self, device: usize, run: Run, base: JournalBase, on: Option<CommitId>) {
         let sealed = base.commit.map(|commit| (commit, base.sequence));
-        let run = base_run(&base);
+        let known = self.journal.as_ref().is_some_and(|journal| {
+            journal.run == run && journal.base.commit == on && !journal.base.state.is_empty()
+        });
+        let state = (!known).then(|| base.state.clone());
         if !self.lose_rebases {
-            self.rebase(device, base);
+            self.rebase(device, run, base);
         }
-        // As the server, which tells only a seal that moved the head.
-        let Some((commit, through)) = sealed.filter(|_| new_commit) else {
+        let Some((commit, through)) = sealed else {
             return;
         };
         for to in self.open_devices() {
-            if to != device && !self.deaf.contains(&to) {
-                self.with_replica(to, |replica, host| {
-                    replica.sealed(host, commit, through, run)
-                });
+            if !self.deaf.contains(&to) {
+                let state = state.clone();
+                match &mut self.late_seals {
+                    Some(late) => late.push((to, commit, on, through, run, state)),
+                    None => {
+                        self.with_replica(to, |replica, host| {
+                            replica.sealed(host, commit, on, through, run, state)
+                        });
+                    }
+                }
             }
         }
     }
 
-    /// The journal starts from `base`, which `device` sealed.
-    fn rebase(&mut self, device: usize, base: JournalBase) {
-        // Another build's entries go: the holder could not have applied them.
-        let other = self.journal_tag != self.devices[device].tag;
+    /// Tells every device the seals held back in `late_seals`.
+    fn tell_late_seals(&mut self) {
+        for (to, commit, on, through, run, state) in self.late_seals.take().unwrap_or_default() {
+            self.with_replica(to, |replica, host| {
+                replica.sealed(host, commit, on, through, run, state)
+            });
+        }
+        self.settle();
+    }
+
+    /// The journal starts from `base` in `run`, which `device` sealed.
+    fn rebase(&mut self, device: usize, run: Run, base: JournalBase) {
+        // Another order's entries go: the holder could not have applied them.
+        let other = self.other_order(device, run);
+        let before = self.journal.as_ref().map(|journal| journal.run);
         let entries: Vec<_> = self
             .journal
             .take()
@@ -1340,8 +1465,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         if other || (entries.is_empty() && base.sequence < self.order.sequence) {
             self.order = Sequencer::starting(base.sequence);
         }
+        self.run_starts = match before {
+            Some(before) if before == run => self.run_starts.min(self.order.sequence),
+            _ => self.order.sequence,
+        };
         self.journal = Some(Journal {
             tag: Hash::from_bytes(self.devices[device].tag.0),
+            run,
             base,
             entries,
             lost: false,
@@ -1349,7 +1479,26 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.journal_tag = self.devices[device].tag;
     }
 
+    /// Whether `device` counts another order in `run` than the server's journal.
+    fn other_order(&self, device: usize, run: Run) -> bool {
+        self.journal_tag != self.devices[device].tag
+            || self
+                .journal
+                .as_ref()
+                .is_some_and(|journal| journal.run.order != run.order)
+    }
+
     fn settle(&mut self) {
+        self.handle_frames();
+        // Those that asked are opened again on the journal, as the host does once it joined.
+        while let Some(device) = self.rejoins.pop_front() {
+            if self.devices[device].replica.is_some() {
+                self.reopen(device);
+            }
+        }
+    }
+
+    fn handle_frames(&mut self) {
         let mut handled = 0;
         while let Some((device, frame)) = self.queue.pop_front() {
             handled += 1;
@@ -1442,42 +1591,104 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         order
     }
 
-    fn resume(&self, local: Option<CommitId>, remote: Option<CommitId>) -> Resume {
-        match (local, remote) {
-            (None, None) => Resume::Empty,
-            (None, Some(remote)) => Resume::FastForward { to: remote },
-            (Some(local), None) => Resume::Publish { from: local },
-            (Some(local), Some(remote)) if local == remote => Resume::UpToDate,
-            (Some(local), Some(remote)) => {
-                if self.ancestors(remote).contains(&local) {
-                    // As the host: a seal of this session made on the commit the replica is
-                    // on is its news, not a head to merge.
-                    let stored = &self.commits[&remote];
-                    if stored.parents == [local]
-                        && !stored.sealed_offline
-                        && let Some((through, restarts)) = stored.sealed_through
-                    {
-                        return Resume::Sealed {
-                            commit: remote,
-                            through,
-                            restarts,
-                        };
-                    }
-                    return Resume::FastForward { to: remote };
-                }
-                let ours = self.ancestors(local);
-                if ours.contains(&remote) {
-                    return Resume::Publish { from: local };
-                }
-                Resume::Merge {
-                    base: self
-                        .ancestors(remote)
-                        .into_iter()
-                        .find(|commit| ours.contains(commit)),
-                    ours: local,
-                    theirs: remote,
-                }
-            }
+    /// The run and number a seal of the server's order holds it through.
+    fn sealed(&self, commit: CommitId) -> Option<(u64, u64)> {
+        let stored = &self.commits[&commit];
+        let (through, run) = stored.sealed_through?;
+        (!stored.sealed_offline).then_some((run.number, through))
+    }
+
+    /// The commit under the seals of the server's order `on` is the last of, or `on`
+    /// (`be_block_commit::Ordered::from`).
+    fn goes_on_from(&self, on: Option<CommitId>) -> Option<CommitId> {
+        let mut at = on;
+        while let Some(commit) = at
+            && self.sealed(commit).is_some()
+        {
+            at = self.commits[&commit].parents.first().copied();
+        }
+        at
+    }
+
+    /// How far the entries a device holds are the server's.
+    fn reach(&self) -> u64 {
+        if self.offline_order.is_none() || self.end_unnoted {
+            return u64::MAX;
+        }
+        self.journal.as_ref().map_or(0, |journal| {
+            journal
+                .entries
+                .iter()
+                .take_while(|entry| entry.received.is_some())
+                .last()
+                .map_or(journal.base.sequence, |entry| entry.sequence)
+        })
+    }
+
+    /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
+    /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
+    /// `sealed` in its run. A replica that names the head it asks of (`counted` is none) is
+    /// never answered with a seal.
+    fn resume(
+        &self,
+        local: Option<CommitId>,
+        on: Option<CommitId>,
+        remote: Option<CommitId>,
+        counted: Option<(u64, u64)>,
+    ) -> Resume {
+        let (local, remote) = match (local, remote) {
+            (None, None) => return Resume::Empty,
+            (Some(local), None) => return Resume::Publish { from: local },
+            (local, Some(remote)) => (local, remote),
+        };
+        if local == Some(remote) {
+            return Resume::UpToDate;
+        }
+        let theirs = self.ancestors(remote);
+        let Some(local) = local.filter(|local| !theirs.contains(local)) else {
+            let Some((sealed, run)) = counted else {
+                return Resume::FastForward { to: remote };
+            };
+            let reach = self.reach();
+            let from = self.goes_on_from(on);
+            let seal = theirs
+                .into_iter()
+                .filter(|commit| self.goes_on_from(Some(*commit)) == from)
+                .filter_map(|commit| Some((self.sealed(commit)?, commit)))
+                .filter(|((of, through), _)| *of == run && *through > sealed && *through <= reach)
+                .max();
+            return match seal {
+                Some(((_, through), commit)) => Resume::Sealed {
+                    commit,
+                    through,
+                    numbered_here: false,
+                },
+                None => Resume::FastForward { to: remote },
+            };
+        };
+        let ours = self.ancestors(local);
+        if ours.contains(&remote) {
+            return Resume::Publish { from: local };
+        }
+        let nearest = |of: &[CommitId], held: &[CommitId]| {
+            let order = held.iter().filter_map(|commit| self.sealed(*commit)).max();
+            of.iter().copied().find(|commit| {
+                held.contains(commit)
+                    || (self.sealed(*commit).is_some()
+                        && self.sealed(*commit) <= order
+                        && self
+                            .goes_on_from(Some(*commit))
+                            .is_none_or(|from| held.contains(&from)))
+            })
+        };
+        let base = match (nearest(&ours, &theirs), nearest(&theirs, &ours)) {
+            (Some(ours), Some(theirs)) if self.sealed(theirs) > self.sealed(ours) => Some(theirs),
+            (ours, theirs) => ours.or(theirs),
+        };
+        Resume::Merge {
+            base,
+            ours: local,
+            theirs: remote,
         }
     }
 
@@ -1550,16 +1761,18 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 expected,
                 merging,
                 content,
-                sealed_through,
-                journal_state,
-                journal_parts,
-                restarts,
+                journal: start,
+                counts,
                 ..
             } if !self.stalled => {
-                if journal_state
-                    .as_ref()
-                    .is_some_and(|state| state.len() > self.largest_base_state)
-                {
+                let (run, base_parts) = (start.run, start.parts);
+                let journal = JournalBase {
+                    commit: start.commit,
+                    sequence: start.sequence,
+                    state: start.state,
+                    parts: Vec::new(),
+                };
+                if journal.state.len() > self.largest_base_state {
                     self.failed_publishes += 1;
                     return self.to(device, |host| {
                         reply.send(host, &Err("a journal's base is too large".to_owned()))
@@ -1572,7 +1785,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         reply.send(host, &Err("the connection is gone".to_owned()))
                     });
                 }
-                if expected != self.head {
+                // As the server, which takes no seal from before a barrier its order holds, of an
+                // earlier run, or short of what the order held as its run began.
+                let kept_run = self.journal.as_ref().map_or(0, |kept| kept.run.number);
+                let behind = self.offline_order.is_none()
+                    && !self.other_order(device, run)
+                    && (journal.sequence < self.order.barrier
+                        || run.number < kept_run
+                        || (run.number == kept_run && journal.sequence < self.run_starts));
+                if expected != self.head || behind {
                     self.rejections += 1;
                     let head = self.head;
                     return self.to(device, |host| {
@@ -1581,8 +1802,16 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         reply.send(host, &Ok(Publication { outcome, saved }))
                     });
                 }
+                if self.refuse_publishes {
+                    self.failed_publishes += 1;
+                    return self.to(device, |host| {
+                        let outcome = PublishOutcome::Refused("too large".to_owned());
+                        let saved = Vec::new();
+                        reply.send(host, &Ok(Publication { outcome, saved }))
+                    });
+                }
                 self.largest_written = self.largest_written.max(content.bytes.len());
-                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
+                let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 // What the content was saved as, as the host reads it from the commit.
                 let saved = self
@@ -1590,31 +1819,23 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .outline(&manifest)
                     .unwrap()
                     .and_then(|outline| {
-                        be_block_store::written_parts(&content.bytes, &content.parts)
+                        be_lib_parts::written_parts(&content.bytes, &content.parts)
                             .saved_as(&outline)
                     })
                     .unwrap_or_default();
                 // As the server takes a seal's base as it wins the head, and as the host trims
                 // with no new commit when there is nothing to commit.
-                let base = |commit| {
-                    sealed_through
-                        .zip(journal_state.clone())
-                        .map(|(sequence, state)| JournalBase {
-                            commit: Some(commit),
-                            sequence,
-                            state,
-                            parts: Vec::new(),
-                        })
+                let base = |commit| JournalBase {
+                    commit: Some(commit),
+                    ..journal.clone()
                 };
                 if let Some(head) = expected
                     && merging.is_none()
                     && self.commits[&head].manifest == manifest
                 {
-                    if let Some(base) = base(head)
-                        && self.lease.is_holder(client)
-                    {
-                        self.base_parts = journal_parts.clone();
-                        self.trim(device, base, false);
+                    if self.lease.is_holder(client) {
+                        self.base_parts = base_parts.clone();
+                        self.trim(device, run, base(head), Some(head));
                     }
                     let kept = self.kept_publishes;
                     return self.to(device, |host| {
@@ -1631,16 +1852,17 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .collect();
                 let head = self.commit(manifest, parents);
                 if let Some(stored) = self.commits.get_mut(&head) {
-                    stored.sealed_through = sealed_through.map(|through| (through, restarts));
+                    stored.sealed_through = counts.then_some((journal.sequence, run));
                     stored.sealed_offline = self.offline_order.is_some();
                 }
                 self.head = Some(head);
                 self.publishes += 1;
-                if let Some(base) = base(head) {
+                // As the server, whose journal starts from no publish that counts another order.
+                if !self.other_order(device, run) {
                     if !self.lose_rebases {
-                        self.base_parts = journal_parts;
+                        self.base_parts = base_parts;
                     }
-                    self.trim(device, base, true);
+                    self.trim(device, run, base(head), expected);
                 }
                 let kept = self.kept_publishes;
                 self.to(device, |host| {
@@ -1659,10 +1881,17 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 reply,
                 parent,
                 content,
+                sealed_through,
+                run,
             } => {
-                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
+                let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
+                let offline = sealed_through.is_some_and(|through| through > self.reach());
+                if let Some(stored) = self.commits.get_mut(&commit) {
+                    stored.sealed_through = sealed_through.map(|through| (through, run));
+                    stored.sealed_offline = offline;
+                }
                 self.to(device, |host| reply.send(host, &Ok(commit)));
             }
             call @ Call::Load { .. } if self.load_stalled => self.held.push((device, call)),
@@ -1747,11 +1976,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             Call::KeepCarried { reply, .. } => self.to(device, |host| reply.send(host, &())),
             Call::ReadLog { reply, from, limit } => {
                 let page = be_block_content::LogPage {
-                    size: self.log.len() as u64,
+                    size: Some(self.log.len() as u64),
                     items: self
                         .log
                         .iter()
-                        .skip(from as usize)
+                        .skip(
+                            from.map_or(self.log.len().saturating_sub(limit as usize), |from| {
+                                from as usize
+                            }),
+                        )
                         .take(limit as usize)
                         .cloned()
                         .collect(),
@@ -1794,10 +2027,35 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .and_then(|manifest| manifest.root.ok_or_else(|| "no bytes".to_owned()));
                 self.to(device, |host| reply.send(host, &result));
             }
-            Call::ResumeSession { reply, local } => {
+            Call::ResumeSession {
+                reply,
+                local,
+                on,
+                sealed,
+                run,
+                remote: named,
+            } => {
                 self.resumed[device] += 1;
-                let resume = self.resume(local, self.head);
-                self.to(device, |host| reply.send(host, &Ok(resume)));
+                if self.fail_resumes > 0 {
+                    self.fail_resumes -= 1;
+                    let result: Result<Resume, String> =
+                        Err("the server is unreachable".to_owned());
+                    return self.to(device, |host| reply.send(host, &result));
+                }
+                let remote = named.or(self.head);
+                let counted = named.is_none().then_some((sealed, run.number));
+                self.resumes += 1;
+                let resume = match self.resume(local, on, remote, counted) {
+                    Resume::Merge { theirs, .. } if self.uncombined => {
+                        Resume::Uncombined { theirs }
+                    }
+                    resume => resume,
+                };
+                self.end_unnoted = false;
+                match self.stalled_resumes {
+                    true => self.held_resumes.push((device, reply, resume)),
+                    false => self.to(device, |host| reply.send(host, &Ok(resume))),
+                }
             }
             Call::Claim { reply } => {
                 self.to(device, |host| reply.send(host, &()));
@@ -1823,11 +2081,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if !self.lease.speaks(client) {
-                    let refused = be_sdk_type_api::host::Submitted::Failed("refused".into());
+                    let refused = be_sdk_type_api::host::Submitted::NotTaken("refused".into());
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if submission.payload.len() > self.largest_submission {
-                    let refused = be_sdk_type_api::host::Submitted::Failed("too large".into());
+                    let refused = be_sdk_type_api::host::Submitted::NotTaken("too large".into());
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if self.offline_submits {
@@ -1863,17 +2121,24 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     reply.send(host, &be_sdk_type_api::host::Submitted::Held)
                 });
             }
-            Call::RebaseJournal {
-                reply, base, parts, ..
-            } => {
+            Call::RebaseJournal { reply, journal, .. } => {
                 self.to(device, |host| reply.send(host, &()));
-                if self.lease.is_holder(client) && base.commit == self.head {
-                    self.base_parts = parts;
-                }
+                let base = JournalBase {
+                    commit: journal.commit,
+                    sequence: journal.sequence,
+                    state: journal.state,
+                    parts: Vec::new(),
+                };
                 // As the server: a trim with no new commit is the holder's, on the head.
-                if self.lease.is_holder(client) && base.commit == self.head {
-                    self.trim(device, base, false);
+                if self.lease.is_holder(client) && base.commit == self.head && !self.refuse_trims {
+                    self.base_parts = journal.parts;
+                    let head = base.commit;
+                    self.trim(device, journal.run, base, head);
                 }
+            }
+            Call::Rejoin { reply, .. } => {
+                self.to(device, |host| reply.send(host, &()));
+                self.rejoins.push_back(device);
             }
             Call::ReportStatus { reply, status } => {
                 self.to(device, |host| reply.send(host, &()));
@@ -1903,19 +2168,19 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
     }
 
-    /// As the server: numbers `submission` from `device` (unless the journal holds its id),
-    /// keeps it in the journal and hands it to every participant, `device` too.
     /// Takes `item` into the block's log, as the server would, and tells every open device's
     /// replica.
     fn log_item(&mut self, item: be_block_content::LogItem) {
         self.log.push(item.clone());
         for device in self.open_devices() {
             self.with_replica(device, |replica, host| {
-                replica.logged(host, vec![item.clone()])
+                replica.logged(host, Some(item.seq + 1), vec![item.clone()])
             });
         }
     }
 
+    /// As the server: numbers `submission` from `device` (unless the journal holds its id),
+    /// keeps it in the journal and hands it to every participant, `device` too.
     fn number(&mut self, device: usize, submission: be_sdk_type_api::Submission) {
         self.largest_relay = self.largest_relay.max(submission.payload.len());
         let held = self.journal.as_ref().is_some_and(|journal| {
@@ -1955,6 +2220,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.journal
             .get_or_insert_with(|| Journal {
                 tag,
+                run: FIRST,
                 base: JournalBase {
                     commit: head,
                     sequence: 0,
@@ -2014,6 +2280,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.load_stalled = false;
         self.stalled_submits = false;
         self.stalled_appends = false;
+        self.stalled_resumes = false;
+        for (device, reply, resume) in std::mem::take(&mut self.held_resumes) {
+            self.to(device, |host| reply.send(host, &Ok(resume)));
+        }
         for (device, call) in std::mem::take(&mut self.held) {
             self.act(device, call);
         }

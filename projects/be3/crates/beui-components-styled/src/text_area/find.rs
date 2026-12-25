@@ -4,7 +4,6 @@ use beui_components_unstyled::on_back;
 use beui_text_editor_core::FindDirection;
 
 use crate::Button;
-use crate::ButtonVariant;
 use crate::Icon;
 use crate::TextInput;
 use crate::ToggleButton;
@@ -18,6 +17,7 @@ use beui_view::types::icons::{
 };
 
 use crate::list::List;
+use crate::place::Place;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -28,6 +28,7 @@ const QUERY_WIDTH: Size = Size::Custom(180.0);
 
 #[component]
 pub fn FindBar(state: TextAreaState, #[prop(default = false)] read_only: Prop<bool>) -> NodeId {
+    Place::Line.provide();
     let open = state.find_open();
     let read_only = create_memo(move || read_only.get());
     let bar = view! {
@@ -130,14 +131,12 @@ fn ReplaceRow(state: TextAreaState, no_current: Memo<bool>, no_matches: Memo<boo
                 </Frame>
                 <Button
                     label="Replace"
-                    variant=ButtonVariant::Secondary
                     disabled={no_current}
                     @test_id={"text.find.replace"}
                     on_click={move || state.replace_match()}
                 />
                 <Button
                     label="Replace All"
-                    variant=ButtonVariant::Secondary
                     disabled={no_matches}
                     @test_id={"text.find.replace-all"}
                     on_click={move || state.replace_all_matches()}

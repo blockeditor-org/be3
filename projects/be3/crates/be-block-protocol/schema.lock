@@ -291,6 +291,7 @@ struct Journal
   2 base
   3 entries
   4 lost
+  5 run
 
 struct JournalBase
   1 commit
@@ -654,6 +655,7 @@ struct Op#SetRecoveryKey
   3 sealed
   4 changes
   5 retirements
+  6 unopened
 
 struct Organization
   1 id
@@ -739,6 +741,12 @@ enum PushEndpointChange
   1 Register
   2 Forget
 
+struct PushMessage
+  1 organization
+  2 block
+  3 sender
+  4 sealed
+
 enum PushService
   1 WebPush
   2 Fcm
@@ -751,6 +759,10 @@ enum PutKeys
 
 struct PutKeys#Escrow
   1 escrow
+  2 keys
+
+struct PutKeys#Reseal
+  1 to
   2 keys
 
 struct PutKeys#Rotate
@@ -849,6 +861,7 @@ struct RecoveryKeyPart
   2 signing
   3 sealed
   4 retirements
+  5 unopened
 
 struct Redacted
   1 organization
@@ -874,6 +887,9 @@ struct SealedKey
   2 key
   3 sender
   4 sealed
+  5 sealed_by
+
+newtype Secret
 
 struct ServerAccount
   1 account
@@ -889,6 +905,7 @@ struct ServerInfo
   2 push_key
   3 offers_fcm
   4 time
+  5 database
 
 struct ServerPingArgs
 
@@ -933,6 +950,9 @@ struct SessionEvent#Sealed
   1 commit
   2 through
   3 run
+  4 on
+  5 state
+  6 head
 
 struct SessionHost
   1 client
@@ -1032,6 +1052,8 @@ struct WrappedKey
   2 wrapped_by
   3 sender
   4 sealed
+  5 sealed_by
+  6 sealed_to
 
 struct WriteError
   1 index

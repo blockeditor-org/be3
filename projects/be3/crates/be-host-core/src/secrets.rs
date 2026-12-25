@@ -101,9 +101,7 @@ impl Secrets {
                 return Err(link.map(|link| CoreSecret::Link(Password::from(link))));
             }
             SecretCommand::RecoveryPhrase => {
-                let words = stack.keys.recovery_view().words;
-                return Err((!words.is_empty())
-                    .then(|| CoreSecret::Phrase(Password::from(words.join(" ")))));
+                return Err(stack.keys.recovery_phrase().map(CoreSecret::Phrase));
             }
             SecretCommand::InviteMember => {
                 stack.invite_member();
@@ -150,8 +148,8 @@ fn made(stack: &mut StackState, making: Making) -> Option<Option<CoreSecret>> {
             if let Some((_, created)) = stack.agent_created.take() {
                 return Some(Some(CoreSecret::Agent(AgentCredentials {
                     name: created.name.clone(),
-                    bundle: Password::from(created.bundle(false)),
-                    proxy_bundle: Password::from(created.bundle(true)),
+                    bundle: created.bundle(false),
+                    proxy_bundle: created.bundle(true),
                     proxy_header: Password::from(format!("Bearer {}", created.token)),
                 })));
             }

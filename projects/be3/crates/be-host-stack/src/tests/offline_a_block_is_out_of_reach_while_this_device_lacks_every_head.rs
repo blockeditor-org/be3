@@ -5,11 +5,11 @@ fn listed_under(parent: Uuid, nodes: Vec<Node>, revision: u64) {
         shared
             .graph
             .want(Owner::Editor(u64::MAX - 2), vec![Query::Children(parent)]);
-        shared.graph.listed(
+        shared.graph.listed([(
             crate::graph::Listing::Children(be_block_graph::BlockParent::Block(parent)),
             nodes,
             revision,
-        );
+        )]);
     });
 }
 
@@ -34,7 +34,7 @@ fn offline_a_block_is_out_of_reach_while_this_device_lacks_every_head() {
     );
 
     let (parent, elsewhere) = (Uuid::new_v4(), Uuid::new_v4());
-    let lacked = be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"elsewhere"));
+    let lacked = be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"elsewhere"));
     listed_under(
         parent,
         vec![Node {

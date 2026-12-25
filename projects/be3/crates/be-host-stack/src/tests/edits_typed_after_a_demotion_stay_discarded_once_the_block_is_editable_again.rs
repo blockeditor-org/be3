@@ -96,6 +96,10 @@ fn edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again(
                     .error
                     .as_ref()
                     .is_some_and(|error| error.contains("not editable"))
+                || held
+                    .sync_error
+                    .as_ref()
+                    .is_some_and(|error| error.contains("may no longer edit this"))
         },
     );
     // Discarded before anything seals it: the replica holds it as the discard closes it.

@@ -64,11 +64,19 @@ export async function launch({ args = [], temporary }) {
 // that sends back each binary message it hears (a page test's network; echo), with how many such
 // sockets opened and closed so far at `/echo-sockets`, as JSON { opened, closed }. A request to
 // `/silent` is never answered, and `/silent-requests` says how many such requests came and how
-// many of their connections closed, as JSON { opened, closed }. It answers { origin, close }, the
+// many of their connections closed, as JSON { opened, closed }. `/served` says how often each file
+// was asked for so far, as JSON by its path. It answers { origin, close }, the
 // origin without its trailing slash.
 export async function serve(directory) {
     const sockets = { opened: 0, closed: 0 };
     const silent = { opened: 0, closed: 0 };
+    const served = {};
+    const held = [];
+    let reach = "half";
+    let unplugged = false;
+    let front = "index.html";
+    const stalled = new Map();
+    let flowing = Promise.withResolvers();
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
         if (path === "/echo-sockets") {
@@ -81,16 +89,75 @@ export async function serve(directory) {
             response.end(JSON.stringify(silent));
             return;
         }
+        if (path === "/served") {
+            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+            response.end(JSON.stringify(served));
+            return;
+        }
         if (path === "/silent") {
             silent.opened += 1;
             response.on("close", () => (silent.closed += 1));
             return;
         }
-        const file = join(directory, path === "/" ? "index.html" : path);
+        // `/app/held` sends the first half of its file and no more, until `/cut` drops its connection. From
+        // then on it is cut there at once, until `/uncut`, after which it is whole.
+        if (path === "/app/held") {
+            response.writeHead(200, { "Content-Type": "application/wasm", "Content-Length": 8, "Cache-Control": "no-store" });
+            if (reach === "whole") return void response.end("\0asm\x01\0\0\0");
+            response.write("\0asm", () => reach === "cut" && response.destroy());
+            held.push(response);
+            return;
+        }
+        if (path === "/cut" || path === "/uncut") {
+            reach = path === "/cut" ? "cut" : "whole";
+            for (const partial of held.splice(0)) partial.destroy();
+            response.writeHead(204).end();
+            return;
+        }
+        // Nothing is answered from `/unplug` until `/plug`.
+        if (path === "/unplug" || path === "/plug") {
+            unplugged = path === "/unplug";
+            response.writeHead(204).end();
+            return;
+        }
+        if (unplugged) {
+            response.destroy();
+            return;
+        }
+        // `/front/FILE` has `/app/` answer with that file, as a deploy does. `/stall/PATH` holds the
+        // requests for PATH until `/flow`; `/stalled/PATH` answers once one is held.
+        if (path.startsWith("/front/")) {
+            front = path.slice("/front/".length);
+            response.writeHead(204).end();
+            return;
+        }
+        if (path.startsWith("/stall/")) {
+            stalled.set(path.slice("/stall".length), Promise.withResolvers());
+            response.writeHead(204).end();
+            return;
+        }
+        if (path.startsWith("/stalled/")) {
+            await stalled.get(path.slice("/stalled".length)).promise;
+            response.writeHead(204).end();
+            return;
+        }
+        if (path === "/flow") {
+            flowing.resolve();
+            flowing = Promise.withResolvers();
+            stalled.clear();
+            response.writeHead(204).end();
+            return;
+        }
+        if (stalled.has(path)) {
+            stalled.get(path).resolve();
+            await flowing.promise;
+        }
+        const file = join(directory, path === "/" ? "index.html" : path === "/app/" ? front : path);
         if (!file.startsWith(directory)) {
             response.writeHead(403).end();
             return;
         }
+        served[path] = (served[path] ?? 0) + 1;
         try {
             const body = await readFile(file);
             response.writeHead(200, {

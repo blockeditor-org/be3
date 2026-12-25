@@ -2,7 +2,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use crate::damage::WindowRegions;
+use crate::damage::{WindowRegions, with_edge};
 use crate::display::{Display, Group, Part, bounds_of};
 use crate::document::Document;
 use crate::fade::Fade;
@@ -597,7 +597,7 @@ impl PaintCache {
             if previous.offset == scroll.offset && previous.scale == scroll.scale {
                 continue;
             }
-            let viewport = absolute(scroll.viewport, now);
+            let viewport = now.to_screen(scroll.viewport.intersect(now.space_clip));
             match still && previous.viewport == scroll.viewport && previous.scale == scroll.scale {
                 true => self.moves.push(Move {
                     window: self.window,
@@ -1092,18 +1092,16 @@ impl Fixed {
         if !bounds.intersects(self.viewport) {
             return;
         }
-        if covers(shape, self.viewport) {
+        if let Some(even) = even(shape)
+            && bounds.contains_rect(self.viewport)
+        {
+            // What lies under an opaque fill does not show, where the fill is even.
             if self.faded == 0
-                && matches!(shape, Shape::Rect { color, .. } if color.alpha() == u8::MAX)
+                && matches!(shape, Shape::Rect { color, stroke_width: 0.0, .. } if color.alpha() == u8::MAX)
             {
                 self.damage = Region::NOTHING;
             }
-            return;
-        }
-        if let Some(interior) = rim(shape)
-            && bounds.contains_rect(self.viewport)
-        {
-            self.inner = self.inner.intersect(interior);
+            self.inner = self.inner.intersect(even);
             return;
         }
         for rect in painted(shape, bounds) {
@@ -1112,7 +1110,9 @@ impl Fixed {
     }
 }
 
-fn rim(shape: &Shape) -> Option<Rect> {
+/// Where `shape`, a filled or an outlined rectangle, looks the same all over: inside its outline,
+/// over the heights its round corners leave.
+fn even(shape: &Shape) -> Option<Rect> {
     match shape {
         Shape::Rect {
             rect,
@@ -1120,40 +1120,36 @@ fn rim(shape: &Shape) -> Option<Rect> {
             stroke_width,
             rotation,
             ..
-        } if *stroke_width > 0.0 && !rotation.turns() => {
-            Some(rect.shrink(stroke_width + corner_radius.largest() + 1.0))
+        } if !rotation.turns() => {
+            let outline = if *stroke_width > 0.0 {
+                stroke_width + 1.0
+            } else {
+                0.0
+            };
+            Some(rect.expand2(-Vec2::new(outline, outline + corner_radius.largest())))
         }
         _ => None,
     }
 }
 
 pub fn painted(shape: &Shape, bounds: Rect) -> Vec<Rect> {
-    match rim(shape) {
-        Some(interior) => uncovered(bounds, interior),
-        None => vec![bounds],
+    match (shape, even(shape)) {
+        (Shape::Rect { stroke_width, .. }, Some(inside)) if *stroke_width > 0.0 => {
+            uncovered(bounds, inside)
+        }
+        _ => vec![bounds],
     }
 }
 
-pub fn covers(shape: &Shape, viewport: Rect) -> bool {
-    let Shape::Rect {
-        rect,
-        corner_radius,
-        stroke_width,
-        rotation,
-        clip,
-        ..
-    } = shape
-    else {
-        return false;
-    };
-    *stroke_width == 0.0
-        && !rotation.turns()
-        && clip.contains_rect(viewport)
-        && rect.shrink(corner_radius.largest()).contains_rect(viewport)
+/// Whether `shape` is a fill that looks the same all over `area`.
+pub fn covers(shape: &Shape, area: Rect) -> bool {
+    matches!(shape, Shape::Rect { stroke_width: 0.0, clip, .. } if clip.contains_rect(area))
+        && even(shape).is_some_and(|even| even.contains_rect(area))
 }
 
 fn absolute(rect: Rect, state: PainterState) -> Rect {
-    state.to_screen(rect.intersect(state.space_clip))
+    let placed = state.to_screen(rect.intersect(state.space_clip));
+    with_edge(placed, state.scale)
 }
 
 fn contains(roots: &[(NodeId, Rect)], id: NodeId) -> bool {
@@ -1234,6 +1230,10 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
             ctx.measure_paint(|| {
                 for (child, state) in children {
                     if rects.contains_key(&child) {
+                        // A replica redrawn for a change below it lets its lent node through.
+                        if doc.paint_cache.borrow().replica_of(child) == Some(id) {
+                            doc.replicating.set(Some(child));
+                        }
                         paint(doc, &Painter::resumed(ctx.clone(), state), rects, child);
                     }
                 }

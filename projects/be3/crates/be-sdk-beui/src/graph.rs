@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use be_block_content::{BlockMetadata, Definition};
 use be_sdk::{
-    AccessLevel, BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockWatch, EditorHost,
-    Subscription,
+    AccessLevel, BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize, BlockWatch, EditorHost,
+    SizesWatch, Subscription,
 };
 use beui::reactive::*;
 use uuid::Uuid;
@@ -59,7 +59,7 @@ impl Blocks {
     pub fn create_with(
         &self,
         block_type: Uuid,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
     ) -> Uuid {
@@ -71,7 +71,7 @@ impl Blocks {
         &self,
         id: Uuid,
         block_type: Uuid,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
         owner_only: bool,
@@ -127,6 +127,15 @@ impl Blocks {
             answered,
             watch,
         }
+    }
+
+    /// The sizes of the blocks `query` lists, which change with every edit in one or below it:
+    /// watch them only while something shows or sorts by them.
+    pub fn watch_sizes(&self, query: BlockQuery) -> BlockSizes {
+        BlockSizes(Rc::new(Followed {
+            changes: RefCell::default(),
+            watch: self.graph.watch_sizes(query),
+        }))
     }
 
     pub fn info(&self, id: Uuid) -> Option<BlockInfo> {
@@ -187,5 +196,40 @@ impl BlockList {
 
     pub fn query(&self) -> BlockQuery {
         self.watch.query()
+    }
+}
+
+/// The sizes of the blocks a query lists, for as long as it is held (`Blocks::watch_sizes`).
+#[derive(Clone)]
+pub struct BlockSizes(Rc<Followed>);
+
+struct Followed {
+    changes: RefCell<HashMap<Uuid, (Subscription, OwnedTrigger)>>,
+    watch: SizesWatch,
+}
+
+impl BlockSizes {
+    /// The size of block `id`: loading until the host answers, and none of a block the query does
+    /// not list or one whose size the host cannot say. A reader runs again only when it changes.
+    pub fn of(&self, id: Uuid) -> Ready<Option<BlockSize>> {
+        let Followed { changes, watch } = &*self.0;
+        let changed = changes
+            .borrow_mut()
+            .entry(id)
+            .or_insert_with(|| {
+                let changed = OwnedTrigger::new();
+                let change = changed.handle();
+                (watch.on_change(id, move || change.notify()), changed)
+            })
+            .1
+            .handle();
+        changed.track();
+        ready(watch.of(id))
+    }
+}
+
+impl PartialEq for BlockSizes {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }

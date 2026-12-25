@@ -5,6 +5,7 @@
 //! content that this document cannot see (a child editor's) counts too, told by
 //! `DockTabControl::content_focused`.
 
+use beui_dock_state::joined_key;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Pos2;
@@ -13,9 +14,12 @@ use super::{DockState, Entry, LeafId, State, TabId};
 
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
-        let (active, tab) = self
-            .state
-            .with_untracked(|state| (state.active_index(leaf), state.active_tab(leaf)));
+        let shown = |state: &DockState, entry: Entry| super::entry_shown_tab(state, entry);
+        let (active, tab) = self.state.with_untracked(|state| {
+            let entry = state.active_entry(leaf);
+            let tab = entry.and_then(|entry| shown(state, entry));
+            (state.active_index(leaf), tab)
+        });
         let switching_to = pos.and_then(|pos| {
             self.tab_rects(leaf)
                 .iter()
@@ -35,26 +39,46 @@ impl State {
         let joined = self.state.with_untracked(|state| {
             let entry = state.entries(leaf).get(index).copied()?;
             entry.group()?;
-            super::entry_shown_tab(state, entry)
+            shown(state, entry)
         });
         if let Some(tab) = joined {
             self.give_keyboard(tab);
         }
     }
 
+    /// Hands the keyboard to the tab of a window that opens or is brought forward. A tab opened in
+    /// the window already in front takes none, as in a dock with no windows: the keyboard may be
+    /// in another of its panes. A dock that joins there shows a tab of its own where the one
+    /// hosting it was, and takes the keyboard that one had.
     pub(super) fn bring_forward_when_shown(&self) {
         let dock = *self;
         let shown = create_memo(move || {
-            dock.state
-                .with(|state| (state.shows(), state.focused_tab()))
+            dock.state.with(|state| {
+                let tab = state.focused_tab();
+                let surface = tab.and_then(|tab| state.find(tab)).map(|at| at.surface);
+                (state.shows(), surface, tab)
+            })
         });
         create_effect_on_change(
             move || shown.get(),
-            move |&(_, tab), _| {
-                let Some(tab) = tab else {
+            move |&(shows, surface, tab), &(shows_before, surface_before, before)| {
+                let Some(tab) = tab.filter(|tab| dock.state.with(|state| state.in_window(*tab)))
+                else {
                     return;
                 };
-                if dock.state.with(|state| state.in_window(tab)) {
+                let forward = shows != shows_before || surface != surface_before;
+                let inherited = || {
+                    before.is_some_and(|host| {
+                        dock.content_keyboard.get() == Some(host)
+                            && dock.state.with(|state| {
+                                state
+                                    .find_group(&joined_key(host))
+                                    .is_some_and(|group| state.group_tabs(group).contains(&tab))
+                            })
+                    })
+                };
+                if forward || inherited() {
+                    dock.content_keyboard.set(Some(tab));
                     dock.forward.update(|(count, target)| {
                         *count += 1;
                         *target = Some(tab);

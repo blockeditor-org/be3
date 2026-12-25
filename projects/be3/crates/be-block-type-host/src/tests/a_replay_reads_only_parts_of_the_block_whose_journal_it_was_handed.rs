@@ -1,5 +1,4 @@
 use be_sdk_type_api::Failure;
-use be_sdk_type_api::replicas::embed as module;
 
 use super::*;
 use crate::{OUTSIDE_REQUEST, Scope};
@@ -19,14 +18,15 @@ fn a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed() {
             .modules
             .module_of(Sections::CONTENT_TYPE)
             .expect("the sections have a module");
-        let tag = replicas.modules.tag(module);
+        let tag = replicas
+            .modules
+            .tag(Sections::CONTENT_TYPE)
+            .expect("the module described the type");
         let read = peer.current(read_block).await.expect("the block reads");
         let head = read.summary.head;
         let ask = |part| {
             let journal = journal_by(tag, head, part);
-            move |connection: &mut be_sdk_type_api::ops::Connection| {
-                module::replay(connection, Sections::CONTENT_TYPE, None, journal)
-            }
+            move |connection: &mut be_sdk_type_api::ops::Connection| replaying(connection, journal)
         };
 
         let mut scope = Scope::of_block(read_block);
@@ -50,11 +50,12 @@ fn a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed() {
             .await;
         assert_eq!(scope.read(), [own], "a part of its own block is read");
 
-        let mut replayed = read.clone();
-        replayed.journal = Some(journal_by(tag, head, foreign));
+        let stored = read.stored.as_ref().map(|stored| stored.bytes.clone());
+        let mut replayed = read;
+        replayed.journal = Ok(Some(journal_by(tag, head, foreign)));
         assert_eq!(
-            replicas.modules.readable(&*peer, replayed).await,
-            read.stored.map(|stored| stored.bytes),
+            replicas.modules.readable(&*peer, replayed).await.unwrap(),
+            stored,
             "the reader reads the head alone"
         );
     });

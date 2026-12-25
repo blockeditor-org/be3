@@ -34,6 +34,7 @@ fn creation_children_round_trip() {
             keyboard_ask: 0,
         }],
         occluders: Vec::new(),
+        after: None,
     });
     round_trips(&message);
 }

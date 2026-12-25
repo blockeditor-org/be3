@@ -3,8 +3,8 @@ use be_block_protocol::JournalBase;
 use super::*;
 
 /// A trim with no new commit is the holder's alone, by the server's derivation at the order's
-/// tip: another participant's publish goes through and trims nothing, and once that
-/// participant claims the lease the old holder's trims nothing in turn.
+/// tip: another participant's is refused, and once that participant claims the lease the
+/// old holder's is in turn.
 #[tokio::test]
 async fn a_trim_from_other_than_the_holder_is_not_kept() {
     let harness = Harness::start().await;
@@ -35,7 +35,10 @@ async fn a_trim_from_other_than_the_holder_is_not_kept() {
     let answered = laptop
         .trim(&author, block, first.clone(), of_build(base.clone()))
         .await;
-    assert!(answered.is_ok(), "{answered:?}");
+    assert!(
+        matches!(answered, Ok(be_block_protocol::PublishOutcome::Rejected(_))),
+        "{answered:?}"
+    );
     let entries =
         |journal: Option<be_block_protocol::Journal>| journal.map(|journal| journal.entries.len());
     assert_eq!(entries(laptop.journal_of(block).await), Some(1));
@@ -44,11 +47,20 @@ async fn a_trim_from_other_than_the_holder_is_not_kept() {
     let answered = phone
         .trim(&author, block, first.clone(), of_build(base.clone()))
         .await;
-    assert!(answered.is_ok(), "{answered:?}");
+    assert!(
+        matches!(answered, Ok(be_block_protocol::PublishOutcome::Rejected(_))),
+        "{answered:?}"
+    );
     assert_eq!(entries(laptop.journal_of(block).await), Some(1));
 
     let answered = laptop.trim(&author, block, first, of_build(base)).await;
-    assert!(answered.is_ok(), "the claimant trims: {answered:?}");
+    assert!(
+        matches!(
+            answered,
+            Ok(be_block_protocol::PublishOutcome::Published(_))
+        ),
+        "the claimant trims: {answered:?}"
+    );
     assert_eq!(
         entries(laptop.journal_of(block).await).unwrap_or(0),
         0,

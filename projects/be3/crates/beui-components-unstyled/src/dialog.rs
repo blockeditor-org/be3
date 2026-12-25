@@ -1,13 +1,15 @@
+use crate::layer_stack::Beak;
 use accesskit::{Node, Role};
 
 use crate::presence::{Modality, use_modal};
+use crate::registered::Registered;
+use crate::sheet::SheetRoom;
 use crate::window::{Window, WindowAnchor};
 use beui_view::components::portal::Portal;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::Key;
 use beui_view::types::KeyPhase;
 use beui_view::types::text::Phrase;
@@ -179,15 +181,14 @@ pub fn footer_order(actions: &[DialogAction], narrow: bool) -> FooterOrder {
     }
 }
 
-/// Whether the dialog around a `DialogBody` is open: its body stays while the
+/// Whether the dialog around a `DialogContent` is open: its panel stays while the
 /// dialog leaves, and lets go of the focus it asked for as it closes.
 #[derive(Clone, Copy)]
 struct DialogOpen(Memo<bool>);
 
 #[derive(Clone, Copy)]
-pub struct DialogBodyHandle {
+pub struct DialogContentHandle {
     pub kind: DialogKind,
-    pub title: Memo<Phrase>,
     pub narrow: Memo<bool>,
     pub actions: Stored<Vec<DialogAction>>,
     pub footer: Memo<FooterOrder>,
@@ -196,32 +197,84 @@ pub struct DialogBodyHandle {
     pub run: Callback<usize>,
 }
 
-impl DialogBodyHandle {
+impl DialogContentHandle {
     pub fn action(&self, index: usize) -> DialogAction {
         self.actions.with(|actions| actions[index])
     }
 }
 
+#[derive(Clone, Copy)]
+struct DialogContentRoot {
+    title: Registered<Memo<Phrase>>,
+    description: Registered<Memo<Phrase>>,
+}
+
+impl DialogContentRoot {
+    fn of(part: &str) -> Self {
+        use_context().unwrap_or_else(|| panic!("a `{part}` is placed in a `DialogContent`"))
+    }
+}
+
+/// What the parts placed in `texts` say, one after another.
+fn said(texts: Registered<Memo<Phrase>>) -> String {
+    texts
+        .all()
+        .iter()
+        .map(|text| text.with(Phrase::to_string))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The title a dialog's panel shows, which names the dialog.
+#[component]
+pub fn DialogTitle(
+    text: Prop<Phrase>,
+    #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
+) -> NodeId {
+    let text = create_memo(move || text.get());
+    DialogContentRoot::of("DialogTitle").title.add(text);
+    face.call(text)
+}
+
+/// What a dialog's panel says about the dialog as a whole, which describes it: an alert's
+/// question. A description of several paragraphs is a part for each.
+#[component]
+pub fn DialogDescription(
+    text: Prop<Phrase>,
+    #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
+) -> NodeId {
+    let text = create_memo(move || text.get());
+    DialogContentRoot::of("DialogDescription")
+        .description
+        .add(text);
+    face.call(text)
+}
+
+/// What a dialog holds, in whichever surface shows it: the node a screen reader finds as the
+/// dialog, named by its `DialogTitle`, with its actions in their order.
+///
 /// Enter (without modifiers) that the focused control leaves unused runs the
 /// primary action, unless it is disabled or the main action is destructive; a
 /// focused button still answers Enter itself.
 #[component]
-pub fn DialogBody(
+pub fn DialogContent(
     kind: DialogKind,
-    title: Prop<Phrase>,
     actions: Vec<DialogAction>,
     #[prop(default = false)] narrow: Prop<bool>,
-    #[prop(default = true)] focuses: Prop<bool>,
     on_dismiss: Callback<()>,
-    face: Render<DialogBodyHandle, NodeId>,
+    #[prop(children)] face: Render<DialogContentHandle, NodeId>,
 ) -> NodeId {
     let actions = store(actions);
-    let title = create_memo(move || title.get());
+    let names = DialogContentRoot {
+        title: Registered::new(),
+        description: Registered::new(),
+    };
+    provide_context(names);
     let narrow = create_memo(move || narrow.get());
     let footer = create_memo(move || actions.with(|actions| footer_order(actions, narrow.get())));
     let shown_now = use_context::<DialogOpen>().map(|open| open.0);
     let focus = create_memo(move || {
-        if kind != DialogKind::Alert || !focuses.get() {
+        if kind != DialogKind::Alert {
             return None;
         }
         // The body stays while the dialog leaves, so the request falls as it
@@ -240,7 +293,7 @@ pub fn DialogBody(
         }
     });
     if let Some(dismissal) = use_context::<DialogDismissal>() {
-        dismissal.claim(on_dismiss);
+        dismissal.0.add(on_dismiss);
     }
     let run = Callback::new(move |index: usize| {
         let Some(action) = actions.with(|actions| actions.get(index).copied()) else {
@@ -257,9 +310,13 @@ pub fn DialogBody(
             DialogKind::Alert => Role::AlertDialog,
             DialogKind::Dialog => Role::Dialog,
         });
-        let title = title.with(Phrase::to_string);
+        let title = said(names.title);
         if !title.is_empty() {
             node.set_label(title);
+        }
+        let description = said(names.description);
+        if !description.is_empty() {
+            node.set_description(description);
         }
         if modal.get() {
             node.set_modal();
@@ -282,9 +339,8 @@ pub fn DialogBody(
             })
         },
     );
-    face.call(DialogBodyHandle {
+    face.call(DialogContentHandle {
         kind,
-        title,
         narrow,
         actions,
         footer,
@@ -315,52 +371,28 @@ pub struct DialogLayout {
 }
 
 /// Lets an outer part in another document (an app dialog's host) dismiss the
-/// [`DialogBody`] inside, which claims it while it lives, so a form with
+/// [`DialogContent`] inside, which claims it while it lives, so a form with
 /// unsaved changes can ask before closing.
 #[derive(Clone, Copy)]
-pub struct DialogDismissal {
-    claimed: Signal<Option<u64>>,
-    body: StoredCell<Option<Callback<()>>>,
-    next: StoredCell<u64>,
-}
+pub struct DialogDismissal(Registered<Callback<()>>);
 
 impl DialogDismissal {
     pub fn new() -> Self {
-        Self {
-            claimed: create_signal(None),
-            body: StoredCell::new(None),
-            next: StoredCell::new(0),
-        }
+        Self(Registered::new())
     }
 
     pub fn handled(&self) -> bool {
-        self.claimed.with(Option::is_some)
+        self.0.any()
     }
 
     pub fn dismiss(&self) -> bool {
-        match self.body.get() {
+        match untrack(|| self.0.last()) {
             Some(dismiss) => {
                 dismiss.call(());
                 true
             }
             None => false,
         }
-    }
-
-    fn claim(self, dismiss: Callback<()>) {
-        let key = self.next.get();
-        self.next.set(key + 1);
-        self.body.set(Some(dismiss));
-        self.claimed.set(Some(key));
-        on_cleanup(move || {
-            if self.claimed.is_alive()
-                && self.body.is_alive()
-                && self.claimed.get_untracked() == Some(key)
-            {
-                self.body.set(None);
-                self.claimed.set(None);
-            }
-        });
     }
 }
 
@@ -370,20 +402,23 @@ impl Default for DialogDismissal {
     }
 }
 
-pub struct DialogSheetHandle {
+/// What a dialog hands its face for each form it opens in.
+#[derive(Clone, Copy)]
+pub struct DialogHandle {
+    /// Whether this form is a sheet, a `ModalSheet` the face builds, or the card in the
+    /// dialog's window.
+    pub sheet: bool,
     pub open: Memo<bool>,
     pub close: Callback<()>,
-    /// What a press on the sheet's scrim does: `close`, unless the dialog stays on one
+    /// What a press on a sheet's scrim does: `close`, unless the dialog stays on one
     /// (`dismiss_on_outside_press`).
     pub outside: Callback<()>,
-    pub tall: bool,
-    /// Builds what shows the body in the sheet: call it in the sheet's content.
+    /// What a card's beak points from.
+    pub pointer: Beak,
+    /// The room a sheet has, for its `ModalSheet` to say.
+    pub room: SheetRoom,
+    /// Builds what shows the dialog's body: place it once, in the card or the sheet.
     pub body: BuildFn<NodeId>,
-}
-
-pub struct DialogCardHandle {
-    pub pointer: NodeRef,
-    pub body: NodeId,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -434,7 +469,7 @@ pub fn use_frame_anchor() -> Memo<Option<Rect>> {
 }
 
 /// The one rule for how a dialog shows. A narrow `Dialog` (or one a finger
-/// opened, which the caller folds into `narrow`) is a sheet. An anchored one
+/// opened) is a sheet. An anchored one
 /// with a lost control falls back to `frame`, and with nothing visible to
 /// point at opens at the top centre with no beak.
 fn dialog_presentation(
@@ -465,6 +500,9 @@ fn dialog_presentation(
     }
 }
 
+/// The width a screen narrower than shows a dialog as a sheet.
+const SHEET_BELOW: f32 = 400.0;
+
 /// The floor of a dialog window's bound, before its card is measured.
 const OPENED_AT: Vec2 = Vec2::new(360.0, 200.0);
 
@@ -472,12 +510,8 @@ const OPENED_AT: Vec2 = Vec2::new(360.0, 200.0);
 pub fn Dialog(
     open: Prop<bool>,
     kind: DialogKind,
-    scrim: Prop<Color>,
-    sheet_below: f32,
-    #[prop(default = false)] narrow: Prop<bool>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
-    #[prop(default = 0.0)] beak: f32,
     /// Its layer's level, and where it is a window of its own, the window's: above Normal, it
     /// stays above the document's other windows (`WindowLevel::Above`), for a dialog about the
     /// whole session (the desktop's notices) that must not go under the programs' windows.
@@ -488,15 +522,15 @@ pub fn Dialog(
     #[prop(default = true)]
     dismiss_on_outside_press: Prop<bool>,
     on_dismiss: Callback<()>,
-    card: RenderFn<DialogCardHandle, NodeId>,
-    sheet: Render<DialogSheetHandle, NodeId>,
-    body: RenderFn<DialogLayout, NodeId>,
+    /// What it holds, moved between the card and the sheet if the form changes while open.
+    body: BuildFn<NodeId>,
+    #[prop(children)] face: RenderFn<DialogHandle, NodeId>,
 ) -> NodeId {
     let open = create_memo(move || open.get());
     let viewport = use_viewport_size();
     let narrow_screen = create_memo(move || {
         let width = viewport.get().x;
-        width > 0.0 && width < sheet_below
+        width > 0.0 && width < SHEET_BELOW
     });
     let touched = create_signal(false);
     let opener = create_signal(None::<NodeId>);
@@ -514,7 +548,7 @@ pub fn Dialog(
             });
         }
     });
-    let narrow = create_memo(move || narrow.get() || narrow_screen.get() || touched.get());
+    let narrow = create_memo(move || narrow_screen.get() || touched.get());
     let frame_anchor = use_frame_anchor();
     let presentation = create_memo(move || {
         dialog_presentation(
@@ -525,78 +559,6 @@ pub fn Dialog(
             frame_anchor.get(),
             narrow.get(),
         )
-    });
-    let sheeted =
-        create_memo(move || matches!(presentation.get(), DialogPresentation::Sheet { .. }));
-    let layout = DialogLayout {
-        narrow,
-        sheet: sheeted,
-        bottom_inset: create_memo(|| 0.0),
-    };
-    provide_context(layout);
-    provide_context(Modality(create_memo(|| true)));
-    provide_context(DialogOpen(open));
-    let built = create_signal(None::<NodeId>);
-    let card_built = create_signal(None::<NodeId>);
-    let in_sheet = create_memo(move || sheeted.get().then(|| built.get()).flatten());
-    let in_card = create_memo(move || (!sheeted.get()).then(|| built.get()).flatten());
-    let pointer = NodeRef::new();
-    // The body is built each time the dialog opens, and dropped once it is closed and no
-    // surface shows it any more (each counts itself in `showing` while it does). Reopened
-    // while its close still lingers, it builds a fresh body and drops the leaving one, so it
-    // never shows what was left in the last.
-    let showing = create_signal(0_usize);
-    let held = store(std::cell::RefCell::new(None::<Scope>));
-    let was_open = std::cell::Cell::new(false);
-    let scope = owner_scope().expect("a dialog is built inside a scope");
-    create_binding(move || {
-        let now = open.get();
-        let shown = showing.get() > 0;
-        let opened = !was_open.replace(now) && now;
-        if opened {
-            let fresh = scope.run(Scope::detached);
-            let (node, card) = untrack(|| {
-                fresh.context().run(|| {
-                    let node = body.call(layout);
-                    let card = card.call(DialogCardHandle {
-                        pointer,
-                        body: view! {
-                            <Portal node={in_card} />
-                        },
-                    });
-                    (node, card)
-                })
-            });
-            let old = held.value().borrow_mut().replace(fresh);
-            drop(old);
-            built.set(Some(node));
-            card_built.set(Some(card));
-        } else if !now && !shown && held.value().borrow().is_some() {
-            built.set(None);
-            card_built.set(None);
-            let old = held.value().borrow_mut().take();
-            drop(old);
-        }
-    });
-    let windowed_card = create_memo(move || (!sheeted.get()).then(|| card_built.get()).flatten());
-    let ready = create_memo(move || open.get() && built.with(Option::is_some));
-    let as_sheet = create_memo(move || ready.get() && sheeted.get());
-    let as_window = create_memo(move || ready.get() && !sheeted.get());
-    let dismisses = create_memo(move || dismiss_on_outside_press.get());
-    let sheet = sheet.call(DialogSheetHandle {
-        open: as_sheet,
-        close: on_dismiss,
-        outside: Callback::new(move |()| {
-            if dismisses.get_untracked() {
-                on_dismiss.call(());
-            }
-        }),
-        tall: size == DialogSize::Large,
-        body: BuildFn::new(move || {
-            view! {
-                <Shows node={in_sheet} showing />
-            }
-        }),
     });
     let held = NodeRef::new();
     let placed = create_memo(move || match presentation.get() {
@@ -614,6 +576,68 @@ pub fn Dialog(
         | DialogPresentation::OverFrame
         | DialogPresentation::Sheet { .. } => (WindowAnchor::Centre, true),
     });
+    let sheeted =
+        create_memo(move || matches!(presentation.get(), DialogPresentation::Sheet { .. }));
+    let layout = DialogLayout {
+        narrow,
+        sheet: sheeted,
+        bottom_inset: create_memo(|| 0.0),
+    };
+    provide_context(layout);
+    provide_context(Modality(create_memo(|| true)));
+    provide_context(DialogOpen(open));
+    let room = SheetRoom::new();
+    provide_context(room);
+    let dismisses = create_memo(move || dismiss_on_outside_press.get());
+    let outside = Callback::new(move |()| {
+        if dismisses.get_untracked() {
+            on_dismiss.call(());
+        }
+    });
+    let built = create_signal(None::<NodeId>);
+    let in_sheet = create_memo(move || sheeted.get().then(|| built.get()).flatten());
+    let in_card = create_memo(move || (!sheeted.get()).then(|| built.get()).flatten());
+    let pointer = Beak::new();
+    // The body is built each time the dialog opens, and dropped once it is closed and no
+    // surface shows it any more (each counts itself in `showing` while it does). Reopened
+    // while its close still lingers, it builds a fresh body and drops the leaving one, so it
+    // never shows what was left in the last.
+    let showing = create_signal(0_usize);
+    let held = store(std::cell::RefCell::new(None::<Scope>));
+    let was_open = std::cell::Cell::new(false);
+    let scope = owner_scope().expect("a dialog is built inside a scope");
+    create_binding(move || {
+        let now = open.get();
+        let shown = showing.get() > 0;
+        let opened = !was_open.replace(now) && now;
+        if opened {
+            let fresh = scope.run(Scope::detached);
+            let node = untrack(|| fresh.context().run(|| body.call()));
+            let old = held.value().borrow_mut().replace(fresh);
+            drop(old);
+            built.set(Some(node));
+        } else if !now && !shown && held.value().borrow().is_some() {
+            built.set(None);
+            let old = held.value().borrow_mut().take();
+            drop(old);
+        }
+    });
+    let ready = create_memo(move || open.get() && built.with(Option::is_some));
+    let as_sheet = create_memo(move || ready.get() && sheeted.get());
+    let as_window = create_memo(move || ready.get() && !sheeted.get());
+    let sheet = face.call(DialogHandle {
+        sheet: true,
+        open: as_sheet,
+        close: on_dismiss,
+        outside,
+        pointer,
+        room,
+        body: BuildFn::new(move || {
+            view! {
+                <Shows node={in_sheet} showing />
+            }
+        }),
+    });
     let anchor = create_memo(move || Some(placed.get().0));
     // Where a host opens windows (a desktop, space) the dialog is a window of its own over its
     // window, measured to its card before the host is asked to open it, unless it shows as a
@@ -622,11 +646,6 @@ pub fn Dialog(
     let hosting = opens_windows();
     let own_window = create_memo(move || hosting.get() && !sheeted.get());
     let fits = create_memo(move || Some(viewport.get().max(OPENED_AT)));
-    let dims = create_memo(move || match placed.get().1 {
-        true => scrim.get(),
-        false => Color::TRANSPARENT,
-    });
-    let shown = create_memo(move || as_window.get());
     view! {
         <List spacing=0.0>
             <Window
@@ -635,19 +654,28 @@ pub fn Dialog(
                 own_window={own_window}
                 anchor={anchor}
                 blocks=true
-                scrim={dims}
+                dims={move || placed.get().1}
                 level
                 pointer={pointer}
-                beak={beak}
-                open={shown}
+                open={as_window}
                 on_dismiss={move |reason: Dismiss| {
                     if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
                         on_dismiss.call(());
                     }
                 }}
-            >|_: WindowHandle|
-                <Shows node={windowed_card} showing />
-            </Window>
+            >|_: WindowHandle| {
+                face.call(DialogHandle {
+                    sheet: false,
+                    open: as_window,
+                    close: on_dismiss,
+                    outside,
+                    pointer,
+                    room,
+                    body: BuildFn::new(move || view! {
+                        <Shows node={in_card} showing />
+                    }),
+                })
+            }</Window>
             {sheet}
         </List>
     }

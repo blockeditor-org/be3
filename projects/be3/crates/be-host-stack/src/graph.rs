@@ -12,11 +12,14 @@ use uuid::Uuid;
 
 use crate::diff::Diff;
 
+mod held;
+
+use held::{Listings, Nodes};
+
 /// What the mirror reads from the server: a listing (`be_block_protocol::Listing`), or one
 /// block's own summary.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Listing {
     Children(BlockParent),
     Deleted,
@@ -26,6 +29,9 @@ pub enum Listing {
     References(Uuid),
     OpenSettings(Uuid),
 }
+
+/// What answered a listing, read at the organization's sequence.
+pub type Answer = (Listing, Vec<Node>, u64);
 
 impl Listing {
     /// The server's listing this reads, or none for a block's own summary.
@@ -42,7 +48,8 @@ impl Listing {
     }
 }
 
-#[derive(Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 #[cfg_attr(not(test), derive(Clone))]
 pub struct Node {
     pub id: Uuid,
@@ -79,6 +86,8 @@ thread_local! {
     /// How many nodes this thread copied, for a test to tell that a change copies what it
     /// changes, not the graph a `Seen` handed over shares. Per thread: tests run side by side.
     pub(crate) static NODES_COPIED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// How many references this thread made sets of to tell what is deleted (`Deletions`).
+    pub(crate) static REFERENCES_GATHERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -147,7 +156,8 @@ pub struct Scope {
     pub mask: u128,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Query {
     Roots,
     Detached,
@@ -164,9 +174,8 @@ pub enum Query {
     OwnerOffers,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Owner {
     Host,
     Open,
@@ -179,7 +188,8 @@ pub enum Owner {
     Root,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 enum Fetch {
     #[default]
     Wanted,
@@ -188,8 +198,25 @@ enum Fetch {
     Failed(String),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+/// A listing's members as they travel.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct Members(Vec<Uuid>);
+
+impl be_wasm_schema::Via<imbl::OrdSet<Uuid>> for Members {
+    fn to(members: &imbl::OrdSet<Uuid>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Self(members.iter().copied().collect()))
+    }
+
+    fn into_value(self) -> Result<imbl::OrdSet<Uuid>, be_wasm_schema::Error> {
+        Ok(self.0.into_iter().collect())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 struct Listed {
+    #[schema(with = Members)]
     members: imbl::OrdSet<Uuid>,
     fetch: Fetch,
     /// Asked for again while a fetch was under way, whose answer may be from before the change
@@ -222,7 +249,7 @@ struct Follow {
 /// What `member` reads of the graph: borrowed field by field, so a listing can be changed while
 /// its members are worked out.
 struct Known<'a> {
-    nodes: &'a imbl::OrdMap<Uuid, Arc<Node>>,
+    nodes: &'a Nodes,
     referenced: &'a imbl::OrdMap<Uuid, Vec<Uuid>>,
     read: &'a imbl::OrdMap<Uuid, (CommitId, Vec<Uuid>)>,
     organization_settings: Option<Uuid>,
@@ -255,47 +282,40 @@ impl Known<'_> {
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Graph {
     /// Counts the changes to the mirror, for the stack's own work to tell whether it moved;
     /// the host hears of each one as a change notice (`Changes::graph`).
     pub revision: u64,
     /// Persistent maps of shared nodes, so a change copies the path to what it changes rather
     /// than the whole graph a `Seen` handed over shares.
-    nodes: imbl::OrdMap<Uuid, Arc<Node>>,
+    nodes: Nodes,
     wants: HashMap<Owner, Vec<Query>>,
-    listings: imbl::OrdMap<Listing, Listed>,
+    listings: Listings,
     /// The newest `changed` heard of each block, so an older answer never undoes a newer one.
     heard: imbl::OrdMap<Uuid, u64>,
     pending: imbl::OrdMap<Uuid, u32>,
     /// The entry points followed, which only the worker reads.
-    #[serde(skip)]
     follows: imbl::OrdMap<Uuid, Follow>,
     /// Entry points no node lies in any more, to unfollow.
-    #[serde(skip)]
     unfollowed: Vec<Uuid>,
     /// The blocks held that this account may only know exist, each followed as a block it
     /// knows of (`Peer::follow_known`), since no tree tells of them; true once the follow was
     /// asked on this connection.
-    #[serde(skip)]
     known: imbl::OrdMap<Uuid, bool>,
     /// Blocks followed as known that no longer are (viewable now, or gone), to unfollow.
-    #[serde(skip)]
     unknown: Vec<Uuid>,
     /// Blocks made here that the drain has not sent yet (`made`): no listing the server answers
     /// can hold one, so it stays a member of the listings it belongs in until the drain sends
     /// its creation (`relist_around`), and they are asked for again.
     unpublished: imbl::OrdSet<Uuid>,
     /// Nodes added, changed or removed since the worker last took them (`take_nodes_moved`).
-    #[serde(skip)]
     nodes_moved: imbl::OrdSet<Uuid>,
     /// The same, since the unread counts last took them (`take_to_count`).
-    #[serde(skip)]
     to_count: imbl::OrdSet<Uuid>,
     /// Nodes a change copied because a `Seen` handed over still shared them (`node_mut`), for a
     /// test to count.
     #[cfg(test)]
-    #[serde(skip)]
     pub(crate) copied_on_write: u64,
     derived: imbl::OrdMap<Uuid, Entries>,
     referenced: imbl::OrdMap<Uuid, Vec<Uuid>>,
@@ -304,16 +324,13 @@ pub struct Graph {
     /// head takes them, since no summary names them.
     read: imbl::OrdMap<Uuid, (CommitId, Vec<Uuid>)>,
     /// Blocks whose head's references the worker is reading (`take_to_read`).
-    #[serde(skip)]
     reading: imbl::OrdSet<Uuid>,
     /// Whether a node, a want or a read changed since `take_to_read` last looked, so a pass of
     /// the worker with nothing new to read does not scan the nodes.
-    #[serde(skip)]
     to_read_changed: bool,
     /// Reads of a head that failed for a reason that may pass (a fetch cut off, a timeout), with
     /// how many times, and whether it waits for the next answer from the server (a listing or a
     /// tree's page) before it is tried again: at `READ_ATTEMPTS` it is `unreadable`.
-    #[serde(skip)]
     retrying: HashMap<Uuid, Retry>,
     /// Heads whose references could not be read (offline and not kept on this device, or not
     /// opened by a key yet): not read again at that head until a new connection (`relist_all`)
@@ -328,16 +345,13 @@ pub struct Graph {
     /// The last children whose parent's references took them in (`placed`), with that parent,
     /// so a child that drops out of them again while it still names the parent is noticed
     /// (`dropped`): a block that then reads as deleted.
-    #[serde(skip)]
     placed_recently: std::collections::VecDeque<(Uuid, Uuid)>,
     /// Children that dropped out of their parent's references after they were placed there, for
     /// the worker to log with what it knows of the parent (`take_dropped`).
-    #[serde(skip)]
     dropped: Vec<Dropped>,
     /// Blocks a listing's answer left out while this device held them as belonging there, for
     /// the worker to log (`take_unlisted_held`): what makes a list show one entry fewer than it
     /// should.
-    #[serde(skip)]
     unlisted_held: Vec<UnlistedHeld>,
     /// The open organization's settings block (`be_block::organization_settings`), which lies
     /// at the root but is no root block: the server's `Children(Root)` leaves it out, and so do
@@ -351,12 +365,13 @@ pub struct Graph {
 
 /// What the page reads of the graph, by what changed (`diff::Diff`). What only the worker
 /// reads, the moved nodes it works reach out again for and what it logs, stays behind.
-#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[derive(Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct GraphDelta {
     revision: Option<u64>,
-    nodes: Option<<imbl::OrdMap<Uuid, Arc<Node>> as Diff>::Delta>,
+    nodes: Option<<Nodes as Diff>::Delta>,
     wants: Option<HashMap<Owner, Vec<Query>>>,
-    listings: Option<<imbl::OrdMap<Listing, Listed> as Diff>::Delta>,
+    listings: Option<<Listings as Diff>::Delta>,
     heard: Option<<imbl::OrdMap<Uuid, u64> as Diff>::Delta>,
     pending: Option<<imbl::OrdMap<Uuid, u32> as Diff>::Delta>,
     unpublished: Option<<imbl::OrdSet<Uuid> as Diff>::Delta>,
@@ -604,7 +619,8 @@ const PLACED_REMEMBERED: usize = 64;
 
 /// A child that dropped out of its parent's references after they had taken it in, while it
 /// still names that parent: it reads as deleted (`Graph::dropped`).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Dropped {
     pub child: Uuid,
     pub parent: Uuid,
@@ -615,12 +631,68 @@ pub struct Dropped {
 /// Blocks the server's answer to a listing left out while this device held each as belonging
 /// in it, with the sequence the answer was read at and whether it answered a request made
 /// before a change asked for the listing again.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct UnlistedHeld {
     pub listing: Listing,
     pub blocks: Vec<Uuid>,
     pub sequence: u64,
     pub stale: bool,
+}
+
+/// Which blocks of a [`Graph`] are deleted. The references of each parent asked about are made a set
+/// once, so asking of every child of a folder of many is not quadratic.
+pub struct Deletions<'a> {
+    graph: &'a Graph,
+    sets: HashMap<Uuid, std::collections::HashSet<Uuid>>,
+}
+
+impl Deletions<'_> {
+    /// The block whose deletion took `block` along, itself or one it is beneath, if it is deleted.
+    pub fn root(&mut self, block: Uuid) -> Option<Uuid> {
+        let mut current = block;
+        for _ in 0..=self.graph.nodes.len() {
+            let node = self.graph.nodes.get(&current)?;
+            if !self.holds(node) {
+                return Some(current);
+            }
+            match node.parent? {
+                BlockParent::Block(parent) => current = parent,
+                BlockParent::Root | BlockParent::Detached => return None,
+            }
+        }
+        None
+    }
+
+    /// Whether `node`'s parent holds it: its parent's content references it; or, while the
+    /// parent's content is not read, as the server says (`held`).
+    fn holds(&mut self, node: &Node) -> bool {
+        let graph = self.graph;
+        if graph.placing.contains(&node.id) {
+            return true;
+        }
+        match node.parent {
+            Some(BlockParent::Root) | None => true,
+            Some(BlockParent::Detached) => false,
+            Some(BlockParent::Block(parent)) => match graph.nodes.get(&parent) {
+                // From an earlier head, what the server says holds too: a child another device
+                // added since is not taken for deleted until the new head is read.
+                Some(parent) if parent.access.can_view() => match &parent.references {
+                    _ if parent.unfiled() => true,
+                    Some(references) => {
+                        let set = self.sets.entry(parent.id).or_insert_with(|| {
+                            #[cfg(test)]
+                            REFERENCES_GATHERED.set(REFERENCES_GATHERED.get() + references.len());
+                            references.iter().copied().collect()
+                        });
+                        set.contains(&node.id) || (node.held && !graph.references_current(parent))
+                    }
+                    None => node.held,
+                },
+                _ => node.held,
+            },
+        }
+    }
 }
 
 impl Graph {
@@ -671,7 +743,7 @@ impl Graph {
             .copied()
             .collect();
         for listing in dropped {
-            self.listings.remove(&listing);
+            self.listings.remove(listing);
         }
         let mut changed = self.listings.len() != before;
         for listing in desired {
@@ -680,7 +752,7 @@ impl Graph {
             }
             let members = self
                 .nodes
-                .values()
+                .listable(listing)
                 .filter(|node| member(listing, node, &known!(self)) == Some(true))
                 .map(|node| node.id)
                 .collect();
@@ -778,7 +850,7 @@ impl Graph {
 
     pub fn take_wanted(&mut self) -> Vec<Listing> {
         let mut found = Vec::new();
-        for (listing, listed) in &self.listings {
+        for (listing, listed) in self.listings.iter() {
             if listed.fetch == Fetch::Wanted {
                 found.push(*listing);
             }
@@ -803,16 +875,33 @@ impl Graph {
     /// at `sequence`: it holds that until the server's answer (`listed`), and queries answer
     /// from it meanwhile (`ready`), as they do offline, while the server's answer is awaited as
     /// a listing read again is (`refreshing`).
-    pub fn kept(&mut self, listing: Listing, nodes: Vec<Node>, sequence: u64) {
-        if self.unanswered(listing) {
-            self.answer(listing, nodes, sequence, true);
+    pub fn kept(&mut self, answers: impl IntoIterator<Item = Answer>) {
+        let mut any = false;
+        for (listing, nodes, sequence) in answers {
+            if self.unanswered(listing) {
+                self.answer(listing, nodes, sequence, true);
+                any = true;
+            }
+        }
+        if any {
+            self.answered();
         }
     }
 
-    /// A listing's answer, read at the organization's `sequence`.
-    pub fn listed(&mut self, listing: Listing, nodes: Vec<Node>, sequence: u64) {
+    /// Listings' answers. What they make wanted is worked out once they are all taken, so
+    /// asking for many blocks at once costs what they hold, not that times how many there are.
+    pub fn listed(&mut self, answers: impl IntoIterator<Item = Answer>) {
         self.retry_reads();
-        self.answer(listing, nodes, sequence, false);
+        for (listing, nodes, sequence) in answers {
+            self.answer(listing, nodes, sequence, false);
+        }
+        self.answered();
+    }
+
+    fn answered(&mut self) {
+        self.prune();
+        self.moved();
+        self.refresh_listings();
     }
 
     /// `listed`, or with `here` what this device kept of it before the server answered.
@@ -837,12 +926,10 @@ impl Graph {
         // cannot know of what that change added: what was listed stays until the answer
         // to the request after it, so a block made or moved here does not leave the
         // graph between its change settling and that answer.
-        let before = std::mem::replace(
-            &mut listed.members,
-            nodes.iter().map(|node| node.id).collect(),
-        );
+        let before = listed.members.clone();
+        let mut members: imbl::OrdSet<Uuid> = nodes.iter().map(|node| node.id).collect();
         let kept = before.iter().filter(|_| stale);
-        listed.members.extend(
+        members.extend(
             kept.chain(self.unpublished.iter())
                 .copied()
                 .filter(|block| {
@@ -862,9 +949,9 @@ impl Graph {
             Listing::Backrefs(_) => true,
             _ => false,
         };
-        listed.members.extend(
+        members.extend(
             self.nodes
-                .values()
+                .listable(listing)
                 .filter(|node| {
                     described
                         || self.pending.contains_key(&node.id)
@@ -878,13 +965,14 @@ impl Graph {
         );
         let unlisted: Vec<Uuid> = before
             .into_iter()
-            .filter(|block| !listed.members.contains(block))
+            .filter(|block| !members.contains(block))
             .filter(|block| {
                 self.nodes
                     .get(block)
                     .is_some_and(|node| member(listing, node, &known!(self)) == Some(true))
             })
             .collect();
+        self.listings.hand(listing, members);
         if !unlisted.is_empty() && !here {
             self.unlisted_held.push(UnlistedHeld {
                 listing,
@@ -898,9 +986,6 @@ impl Graph {
                 self.insert(node, sequence);
             }
         }
-        self.prune();
-        self.moved();
-        self.refresh_listings();
     }
 
     pub fn failed(&mut self, listing: Listing, error: String) {
@@ -935,6 +1020,26 @@ impl Graph {
             Fetch::Fetching => listed.again = true,
             Fetch::Wanted => {}
         }
+    }
+
+    /// The drain sent the creation of a block and the server answered with `node`: that is what
+    /// a listing of its parent would say of it, so the parent is listed again only where its
+    /// listing does not hold the block yet, or is being answered from before the creation.
+    pub fn created(&mut self, node: Node) {
+        let (block, parent, changed) = (node.id, node.parent, node.changed);
+        self.put(node, changed);
+        // One the server had already (its first answer lost) is known only as this device made it,
+        // changed at nothing.
+        let parent = parent.filter(|parent| {
+            changed == 0
+                || self
+                    .listings
+                    .get(&Listing::Children(*parent))
+                    .is_some_and(|listed| {
+                        listed.fetch != Fetch::Loaded || !listed.members.contains(&block)
+                    })
+        });
+        self.relist_around(block, parent);
     }
 
     /// What the server answers of `block`'s place changed (the drain sent its creation or its
@@ -1101,22 +1206,15 @@ impl Graph {
     pub fn covers(&self, block: Uuid) -> bool {
         self.pending.contains_key(&block)
             || self.placing.contains(&block)
-            || self
-                .listings
-                .values()
-                .any(|listed| listed.members.contains(&block))
+            || self.listings.holding(block).next().is_some()
     }
 
+    /// Lets go of the nodes nothing covers any more.
     fn prune(&mut self) {
-        let kept: Vec<Uuid> = self
-            .nodes
-            .keys()
-            .copied()
-            .filter(|block| !self.covers(*block))
-            .collect();
-        for block in kept {
-            self.remove_node(block);
-            self.moved();
+        for block in self.listings.take_to_check() {
+            if !self.covers(block) && self.remove_node(block) {
+                self.moved();
+            }
         }
     }
 
@@ -1249,10 +1347,8 @@ impl Graph {
             (true, false) => {
                 self.known.insert(block, false);
             }
-            (false, true) => {
-                if self.known.remove(&block) == Some(true) {
-                    self.unknown.push(block);
-                }
+            (false, true) if self.known.remove(&block) == Some(true) => {
+                self.unknown.push(block);
             }
             _ => {}
         }
@@ -1430,8 +1526,6 @@ impl Graph {
         self.follows.keys().copied().collect()
     }
 
-    /// A block made here, kept until the drain sends it: what the server lists before then
-    /// cannot hold it (`unpublished`).
     /// The organization the mirror is of: its settings block is never a root block.
     /// A root listing made before this took the settings in as it took any block at the root:
     /// they leave it, and the mirror, unless something else holds them.
@@ -1441,13 +1535,14 @@ impl Graph {
             return;
         }
         self.organization_settings = Some(settings);
-        if let Some(listed) = self.listings.get_mut(&Listing::Children(BlockParent::Root)) {
-            listed.members.remove(&settings);
-        }
+        self.listings
+            .leave(Listing::Children(BlockParent::Root), settings);
         self.prune();
         self.moved();
     }
 
+    /// A block made here, kept until the drain sends it: what the server lists before then
+    /// cannot hold it (`unpublished`).
     pub fn made(&mut self, block: Uuid) {
         self.unpublished.insert(block);
     }
@@ -1458,11 +1553,9 @@ impl Graph {
         self.insert(node, changed);
     }
 
-    /// A node to change, copied first if a `Seen` handed over shares it: the persistent map
-    /// copies the path to it, and the node itself only when shared.
     /// Removes a node, answering whether it was there.
     fn remove_node(&mut self, block: Uuid) -> bool {
-        let Some(removed) = self.nodes.remove(&block) else {
+        let Some(removed) = self.nodes.remove(block) else {
             return false;
         };
         self.track_known(block, false);
@@ -1494,18 +1587,19 @@ impl Graph {
         std::mem::take(&mut self.to_count)
     }
 
-    fn node_mut(&mut self, block: Uuid) -> Option<&mut Node> {
+    /// Changes a node, copied first if a `Seen` handed over shares it: the persistent map
+    /// copies the path to it, and the node itself only when shared.
+    fn change_node(&mut self, block: Uuid, change: impl FnOnce(&mut Node)) {
         if !self.nodes.contains_key(&block) {
-            return None;
+            return;
+        }
+        #[cfg(test)]
+        if Arc::strong_count(&self.nodes[&block]) > 1 {
+            self.copied_on_write += 1;
         }
         self.nodes_moved.insert(block);
         self.to_count.insert(block);
-        let node = self.nodes.get_mut(&block)?;
-        #[cfg(test)]
-        if Arc::strong_count(node) > 1 {
-            self.copied_on_write += 1;
-        }
-        Some(Arc::make_mut(node))
+        self.nodes.change(block, change);
     }
 
     /// Sets how many things in `block`'s content the account has not read (`crate::unread`),
@@ -1515,9 +1609,8 @@ impl Graph {
             .nodes
             .get(&block)
             .is_some_and(|node| node.unread != unread)
-            && let Some(node) = self.node_mut(block)
         {
-            node.unread = unread;
+            self.change_node(block, |node| node.unread = unread);
             self.moved();
         }
     }
@@ -1525,9 +1618,7 @@ impl Graph {
     pub fn update(&mut self, block: Uuid, change: impl FnOnce(&mut Node)) {
         if self.nodes.contains_key(&block) {
             *self.pending.entry(block).or_default() += 1;
-            if let Some(node) = self.node_mut(block) {
-                change(node);
-            }
+            self.change_node(block, change);
             self.moved();
         }
     }
@@ -1567,9 +1658,8 @@ impl Graph {
             .nodes
             .get(&block)
             .is_some_and(|node| node.metadata.derived != derived)
-            && let Some(node) = self.node_mut(block)
         {
-            node.metadata.derived.clone_from(&derived);
+            self.change_node(block, |node| node.metadata.derived.clone_from(&derived));
             self.moved();
         }
         self.derived.insert(block, derived);
@@ -1610,21 +1700,16 @@ impl Graph {
                     .get(&block)
                     .is_some_and(|node| node.references.as_ref() != Some(all))
             });
-        if let Some(all) = all
-            && let Some(node) = self.node_mut(block)
-        {
-            node.references = Some(all);
+        if let Some(all) = all {
+            self.change_node(block, |node| node.references = Some(all));
             self.moved();
             self.relist(Listing::References(block));
             self.check_dropped(block, "its open replica's report");
         }
-        if let Some(listed) = self.listings.get_mut(&Listing::References(block)) {
-            listed.members.extend(
-                references
-                    .iter()
-                    .copied()
-                    .filter(|reference| self.nodes.contains_key(reference)),
-            );
+        for reference in &references {
+            if self.nodes.contains_key(reference) {
+                self.listings.join(Listing::References(block), *reference);
+            }
         }
         self.placed(block, &references);
         self.referenced.insert(block, references);
@@ -1644,6 +1729,7 @@ impl Graph {
             !placed
         });
         for child in taken {
+            self.listings.check(child);
             if self.placed_recently.len() == PLACED_REMEMBERED {
                 self.placed_recently.pop_front();
             }
@@ -1847,8 +1933,8 @@ impl Graph {
         let at_head = self.nodes.get(&block).is_some_and(|node| {
             node.head == Some(head) && node.references.as_ref() != Some(&references)
         });
-        if at_head && let Some(node) = self.node_mut(block) {
-            node.references = Some(references.clone());
+        if at_head {
+            self.change_node(block, |node| node.references = Some(references.clone()));
             self.placed(block, &references);
             // The server's listing is read again only for a block it names that is not held.
             if references
@@ -1943,18 +2029,17 @@ impl Graph {
         // it writes while a `Seen` handed over shares it.
         let moved: Vec<(Listing, bool)> = self
             .listings
-            .iter()
+            .of(&node)
+            .into_iter()
             .filter_map(|(listing, listed)| {
-                let member = member(*listing, &node, &known!(self))?;
-                (member != listed.members.contains(&node.id)).then_some((*listing, member))
+                let member = member(listing, &node, &known!(self))?;
+                (member != listed.members.contains(&node.id)).then_some((listing, member))
             })
             .collect();
         for (listing, member) in moved {
-            if let Some(listed) = self.listings.get_mut(&listing) {
-                match member {
-                    true => listed.members.insert(node.id),
-                    false => listed.members.remove(&node.id),
-                };
+            match member {
+                true => self.listings.join(listing, node.id),
+                false => self.listings.leave(listing, node.id),
             }
         }
         if !self.covers(node.id) {
@@ -1973,7 +2058,7 @@ impl Graph {
             let entry = node.entry;
             self.nodes_moved.insert(node.id);
             self.to_count.insert(node.id);
-            self.nodes.insert(node.id, Arc::new(node));
+            self.nodes.insert(Arc::new(node));
             if before != Some(entry) {
                 if let Some(before) = before {
                     self.count_entry(before, at, false);
@@ -2036,27 +2121,17 @@ impl Graph {
         {
             self.reported.insert(block, head);
         }
-        if head.is_some()
-            && self.nodes.get(&block).is_some_and(|node| node.head != head)
-            && let Some(node) = self.node_mut(block)
-        {
-            node.head = head;
+        if head.is_some() && self.nodes.get(&block).is_some_and(|node| node.head != head) {
+            self.change_node(block, |node| node.head = head);
             self.moved();
         }
     }
 
     pub fn forget(&mut self, block: Uuid) {
         self.unpublished.remove(&block);
-        let holding: Vec<Listing> = self
-            .listings
-            .iter()
-            .filter(|(_, listed)| listed.members.contains(&block))
-            .map(|(listing, _)| *listing)
-            .collect();
+        let holding: Vec<Listing> = self.listings.holding(block).collect();
         for listing in holding {
-            if let Some(listed) = self.listings.get_mut(&listing) {
-                listed.members.remove(&block);
-            }
+            self.listings.leave(listing, block);
         }
         if self.remove_node(block) {
             self.moved();
@@ -2071,14 +2146,19 @@ impl Graph {
     /// way to hold the mirror back).
     #[cfg(test)]
     pub(crate) fn forget_name(&mut self, block: Uuid) {
-        if let Some(node) = self.node_mut(block) {
+        self.change_node(block, |node| {
             node.metadata.remove(&be_block_content::NAME);
-        }
+        });
     }
 
     /// Every block the host has loaded, in no order.
     pub fn nodes(&self) -> impl Iterator<Item = &Node> {
         self.nodes.values().map(|node| &**node)
+    }
+
+    /// The blocks held whose parent is `parent`.
+    pub fn below(&self, parent: BlockParent) -> impl Iterator<Item = &Node> {
+        self.nodes.below(parent).map(|node| &**node)
     }
 
     pub fn query(&self, query: Query) -> Vec<Node> {
@@ -2089,10 +2169,10 @@ impl Graph {
                 roots
             }
             Query::Detached => {
-                let mut sets = HashMap::new();
+                let mut deletions = self.deletions();
                 self.nodes
                     .values()
-                    .filter(|node| node.parent.is_some() && !self.holds_in(node, &mut sets))
+                    .filter(|node| node.parent.is_some() && !deletions.holds(node))
                     .map(|node| Node::clone(node))
                     .collect()
             }
@@ -2221,12 +2301,6 @@ impl Graph {
     }
 
     pub fn subtree(&self, root: Uuid) -> Vec<Uuid> {
-        let mut children: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        for node in self.nodes.values() {
-            if let Some(BlockParent::Block(parent)) = node.parent {
-                children.entry(parent).or_default().push(node.id);
-            }
-        }
         let mut found = Vec::new();
         if !self.nodes.contains_key(&root) {
             return found;
@@ -2238,9 +2312,8 @@ impl Graph {
                 continue;
             }
             found.push(block);
-            if let Some(below) = children.get(&block) {
-                stack.extend(below.iter().copied());
-            }
+            let below = self.nodes.below(BlockParent::Block(block));
+            stack.extend(below.map(|node| node.id));
         }
         found
     }
@@ -2248,53 +2321,27 @@ impl Graph {
     pub fn placing(&mut self, block: Uuid, placing: bool) {
         let changed = match placing {
             true => self.placing.insert(block),
-            false => self.placing.remove(&block),
+            false => {
+                self.listings.check(block);
+                self.placing.remove(&block)
+            }
         };
         if changed {
             self.moved();
         }
     }
 
-    fn holds(&self, node: &Node) -> bool {
-        self.holds_in(node, &mut HashMap::new())
-    }
-
-    /// Whether `node`'s parent holds it: its parent's content references it, with each parent's
-    /// references made a set once in `sets`, so asking of every child of a folder of many is not
-    /// quadratic; or, while the parent's content is not read, as the server says (`held`).
-    fn holds_in(
-        &self,
-        node: &Node,
-        sets: &mut HashMap<Uuid, std::collections::HashSet<Uuid>>,
-    ) -> bool {
-        if self.placing.contains(&node.id) {
-            return true;
-        }
-        match node.parent {
-            Some(BlockParent::Root) | None => true,
-            Some(BlockParent::Detached) => false,
-            Some(BlockParent::Block(parent)) => match self.nodes.get(&parent) {
-                // From an earlier head, what the server says holds too: a child another device
-                // added since is not taken for deleted until the new head is read.
-                Some(parent) if parent.access.can_view() => match &parent.references {
-                    _ if parent.unfiled() => true,
-                    Some(references) => {
-                        sets.entry(parent.id)
-                            .or_insert_with(|| references.iter().copied().collect())
-                            .contains(&node.id)
-                            || (node.held && !self.references_current(parent))
-                    }
-                    None => node.held,
-                },
-                _ => node.held,
-            },
+    /// Tells which blocks are deleted: one for all that are asked about together.
+    pub fn deletions(&self) -> Deletions<'_> {
+        Deletions {
+            graph: self,
+            sets: HashMap::new(),
         }
     }
 
     /// Whether any block the mirror knows has `block` as its parent.
     pub fn has_children(&self, block: Uuid) -> bool {
-        let parent = BlockParent::Block(block);
-        self.nodes.values().any(|node| node.parent == Some(parent))
+        self.nodes.below(BlockParent::Block(block)).next().is_some()
     }
 
     /// Whether `block` is `root` or below it, as far as the mirror knows its parents.
@@ -2312,25 +2359,9 @@ impl Graph {
         false
     }
 
-    pub fn deleted_root(&self, block: Uuid) -> Option<Uuid> {
-        let mut current = block;
-        for _ in 0..=self.nodes.len() {
-            let node = self.nodes.get(&current)?;
-            if !self.holds(node) {
-                return Some(current);
-            }
-            match node.parent? {
-                BlockParent::Block(parent) => current = parent,
-                BlockParent::Root | BlockParent::Detached => return None,
-            }
-        }
-        None
-    }
-
     fn with_parent(&self, parent: BlockParent) -> Vec<Node> {
         self.nodes
-            .values()
-            .filter(|node| node.parent == Some(parent))
+            .below(parent)
             .map(|node| Node::clone(node))
             .collect()
     }

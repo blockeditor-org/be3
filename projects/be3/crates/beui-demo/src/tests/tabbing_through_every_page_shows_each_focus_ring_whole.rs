@@ -35,7 +35,7 @@ fn tabbing_through_every_page_shows_each_focus_ring_whole() {
         let mut visited = Vec::new();
         for _ in 0..MOST_STOPS {
             tab(&mut test);
-            let Some(focused) = test.document().focused_node() else {
+            let Some(focused) = test.document().input().focused() else {
                 break;
             };
             if visited.contains(&focused) {
@@ -54,7 +54,7 @@ fn tabbing_through_every_page_shows_each_focus_ring_whole() {
     cut.dedup();
     assert!(
         cut.is_empty(),
-        "{} focus ring(s) are cut off with their control in view; put the padding inside the scroll around its content, or give a scroll inside a padded surface `bleed`:\n  {}",
+        "{} focus ring(s) are cut off with their control in view; put the padding inside the scroll around its content, or around the scroll, which takes it as insets:\n  {}",
         cut.len(),
         cut.join("\n  ")
     );

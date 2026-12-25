@@ -1,11 +1,14 @@
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use std::rc::Rc;
 
+use be_sdk_beui::Arrival;
+use be_sdk_beui::beui::drag;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, CursorIcon, Key, KeyPress, NodeId, PointerPress, Pos2, Rect, TextAlign, Vec2,
 };
-use be_type_map::MapPoint;
+use be_type_map::{MapColor, MapCoordinate, MapPoint};
 use uuid::Uuid;
 
 use crate::geo::MapView;
@@ -55,13 +58,14 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
     });
 
     let measures = Rc::new(labels::Measures::default());
+    let device = pixels_per_point();
     let candidates = create_memo(move || {
         tiles_changed.track();
         let covering = covering.get();
-        let world = world.get();
+        let (world, device) = (world.get(), device.get());
         state.with_tiles(|held| {
             let sources = labels::sources(held, &covering);
-            Rc::new(labels::candidates(held, &sources, world, &measures))
+            Rc::new(labels::candidates(held, &sources, world, &measures, device))
         })
     });
     let decluttered =
@@ -128,6 +132,7 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
                                 <PointMarker state id selected world scale />
                             }
                         }</ForEach>
+                        <ArrivingMarker state canvas world scale />
                     </Canvas>
                 </MapSurface>
             </ListItem>
@@ -181,6 +186,42 @@ fn PointMarker(
     });
     view! {
         <Marker tip={tip} scale={scale} color={color} selected={selected} label={label} />
+    }
+}
+
+/// Takes what is dragged onto the map from elsewhere at the point under the pointer, where it
+/// shows the marker it would add.
+#[component]
+fn ArrivingMarker(
+    state: MapState,
+    canvas: NodeRef,
+    world: Memo<MapView>,
+    scale: Memo<f32>,
+) -> DynamicSegment<CanvasItem> {
+    let site = use_drop_site(
+        Func::new(move |arrival: Arrival| state.takes(&arrival)),
+        Func::new(move |_: Arrival| {
+            drag::custom(canvas, move |_, at| Some(state.place_at(at.pos)))
+        }),
+        Callback::new(move |(arrival, at): (Arrival, MapCoordinate)| {
+            state.take_arrival(&arrival, at);
+        }),
+    );
+    let tip = create_memo(move || {
+        let over = site.over.get();
+        over.map_or(Pos2::ZERO, |at| world.get().position(at))
+    });
+    view! {
+        <Show value={move || site.over.with(Option::is_some)}>
+            <Marker
+                tip={tip}
+                scale={scale}
+                color={points::marker_color(MapColor::Default)}
+                selected=true
+                label={String::new()}
+                @test_id={"map.arriving"}
+            />
+        </Show>
     }
 }
 

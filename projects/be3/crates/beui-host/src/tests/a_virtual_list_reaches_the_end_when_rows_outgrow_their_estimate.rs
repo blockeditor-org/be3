@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const ROWS: usize = 100;
 const ESTIMATE: f32 = 20.0;
@@ -17,7 +16,7 @@ fn a_virtual_list_reaches_the_end_when_rows_outgrow_their_estimate() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <VirtualList
                             @node_ref=&list
                             value={indices(ROWS)}
@@ -33,7 +32,7 @@ fn a_virtual_list_reaches_the_end_when_rows_outgrow_their_estimate() {
                                 </Frame>
                             }
                         }</VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

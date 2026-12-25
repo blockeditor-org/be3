@@ -16,7 +16,7 @@ fn a_peer_layer_committing_as_an_entry_no_replica_reads_leaves_with_it() {
     );
     assert_eq!(texts(sim.mirror(1, 1)), ["moved", "b"]);
 
-    let part = be_block_store::PartRef::Chunks(be_block_store::NodeRef {
+    let part = be_lib_parts::PartRef::Chunks(be_lib_parts::NodeRef {
         hash: Hash::of(b"never stored"),
         length: 1 << 40,
     });

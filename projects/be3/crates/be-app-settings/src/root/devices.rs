@@ -115,7 +115,6 @@ fn described(screens: &BTreeSet<String>) -> Vec<Described> {
         display(DisplaySettings::keyboard_setting(), |percent| {
             format!("{percent}%")
         }),
-        display(DisplaySettings::canvas_pen_setting(), on_off),
         display(DisplaySettings::rotate_in_bar_setting(), on_off),
         display(DisplaySettings::keyboard_in_bar_setting(), on_off),
         display(DisplaySettings::screen_off_setting(), |off| {
@@ -361,7 +360,7 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
                     .unwrap_or_default()
             }}
             @test_id={row_id}
-        >
+        >||
             <TableCell
                 text={every}
                 color={move || match every.with(|every| every == NOT_SET) {
@@ -399,13 +398,14 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
 pub(super) fn DevicesPage(editor: Editor) -> NodeId {
     let settings = editor.block_content::<SettingsContent>();
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Compare devices"
                 description="What each profile keeps for itself, beside what applies on all devices. Each profile is listed under Devices in Settings."
             >
                 <DevicesTable editor={editor} settings={settings} />
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }

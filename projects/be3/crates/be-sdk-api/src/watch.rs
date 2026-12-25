@@ -1,4 +1,4 @@
-use crate::ops::{Connection, OpError, OpId, Outcome, Reply, wire};
+use crate::ops::{Connection, OpError, OpId, Outcome, Reply, ZeroedBytes, encode};
 
 pub struct Watch<T> {
     open: Option<OpId>,
@@ -6,7 +6,9 @@ pub struct Watch<T> {
     held: Option<T>,
 }
 
-pub struct Encoded(pub Vec<u8>);
+/// A value already encoded, zeroed when a newer one replaces it before it is read, as it may hold
+/// a secret.
+pub struct Encoded(ZeroedBytes);
 
 impl<T> Default for Watch<T> {
     fn default() -> Self {
@@ -72,34 +74,47 @@ impl<T> Watch<T> {
 impl<T: be_wasm_schema::Encode> Watch<T> {
     pub fn change(&mut self, connection: &mut Connection, change: impl FnOnce(Option<T>) -> T) {
         self.held = Some(change(self.held.take()));
-        self.answer(connection, |value| {
-            Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into())
-        });
+        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
     }
 
-    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T, wire::Schema>) {
+    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T>) {
         self.wait(connection, reply.into_op());
-        self.answer(connection, |value| {
-            Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into())
-        });
+        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
     }
 }
 
 impl Watch<Encoded> {
     pub fn set(&mut self, connection: &mut Connection, value: Vec<u8>) {
-        self.held = Some(Encoded(value));
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
+        self.held = Some(Encoded(value.into()));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
     }
 
     pub fn next_encoded(&mut self, connection: &mut Connection, next: OpId) {
         self.wait(connection, next);
-        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes.into()));
+        self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
     }
 
     pub fn end(&mut self, connection: &mut Connection) {
         if let Some(next) = self.waiting.take() {
             connection.complete(next, Outcome::Err(OpError::Canceled));
         }
+    }
+}
+
+impl crate::shell_types::EditorEvent {
+    /// Adds `event` to the `events` an editor has yet to take. Of a kind where only the latest
+    /// matters (the place revealed, the settings an artifact is made again with) the one waiting
+    /// goes, and any other is kept once, at its latest place; only what a host channel carried is
+    /// never replaced. The stack keeps a channel's news back while any
+    /// waits here.
+    pub fn queue(events: &mut Vec<Self>, event: Self) {
+        events.retain(|waiting| match (waiting, &event) {
+            (Self::Reveal(_), Self::Reveal(_))
+            | (Self::RegenerateArtifact(_), Self::RegenerateArtifact(_)) => false,
+            (Self::Member(_) | Self::Channel(_), _) => true,
+            (waiting, event) => waiting != event,
+        });
+        events.push(event);
     }
 }
 

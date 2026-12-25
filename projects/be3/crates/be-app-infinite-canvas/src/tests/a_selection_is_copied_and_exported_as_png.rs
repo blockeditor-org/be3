@@ -20,11 +20,11 @@ fn a_selection_is_copied_and_exported_as_png() {
         be_sdk_beui::beui::clipboard::formats::PNG,
     );
     let copied = pixels(png);
-    let side = |world: f32| ((world + 2.0 * (2.0 + 2.0 + 16.0)) * 2.0).ceil() as u32;
+    let side = |world: f32| ((world + 2.0 * (1.0 + 16.0)) * 2.0).ceil() as u32;
     assert_eq!(
         copied.dimensions(),
         (side(180.0), side(120.0)),
-        "the selection and its padding are drawn at twice their size"
+        "the selection, its stroke and its padding are drawn at twice their size"
     );
     let (width, height) = copied.dimensions();
     assert_eq!(

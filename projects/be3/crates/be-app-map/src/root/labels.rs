@@ -1,5 +1,6 @@
+use be_sdk_beui::beui::canvas::CanvasItem;
 use beui::Overflow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -58,17 +59,29 @@ pub(crate) fn sources(held: &HashMap<TileId, TileState>, covering: &[TileId]) ->
     sources
 }
 
+/// Labels' sizes as laid out at one scale, the last asked for.
 #[derive(Default)]
-pub(crate) struct Measures(RefCell<HashMap<(String, u32), Vec2>>);
+pub(crate) struct Measures {
+    scale: Cell<f32>,
+    sizes: RefCell<HashMap<(String, u32), Vec2>>,
+}
 
 impl Measures {
-    fn size(&self, text: &str, font_size: f32) -> Vec2 {
+    fn size(&self, text: &str, font_size: f32, scale: f32) -> Vec2 {
+        if self.scale.replace(scale) != scale {
+            self.sizes.borrow_mut().clear();
+        }
         let key = (text.to_owned(), font_size.to_bits());
-        if let Some(size) = self.0.borrow().get(&key) {
+        if let Some(size) = self.sizes.borrow().get(&key) {
             return *size;
         }
-        let measured = lay_out_text(text, FontId::proportional(font_size), TextLayout::DEFAULT)
-            .map(|block| block.size());
+        let measured = lay_out_text(
+            text,
+            FontId::proportional(font_size),
+            TextLayout::DEFAULT,
+            scale,
+        )
+        .map(|block| block.size());
         let size = measured.unwrap_or_else(|| {
             Vec2::new(
                 text.chars().count() as f32 * font_size * 0.55,
@@ -77,7 +90,7 @@ impl Measures {
         });
         let size = size + Vec2::new(HALO_PADDING.px() * 2.0, 0.0);
         if measured.is_some() {
-            self.0.borrow_mut().insert(key, size);
+            self.sizes.borrow_mut().insert(key, size);
         }
         size
     }
@@ -88,6 +101,7 @@ pub(crate) fn candidates(
     sources: &[TileId],
     view: MapView,
     measures: &Measures,
+    pixels_per_point: f32,
 ) -> Vec<Label> {
     let mut found = Vec::new();
     for source in sources {
@@ -121,7 +135,7 @@ pub(crate) fn candidates(
                     occurrence: *occurrence,
                 },
                 at,
-                size: measures.size(&label.text, label.font_size),
+                size: measures.size(&label.text, label.font_size, pixels_per_point),
                 font_size: label.font_size,
                 color: Color32::from_rgb(label.color[0], label.color[1], label.color[2]),
             }

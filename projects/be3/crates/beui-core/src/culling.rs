@@ -1,6 +1,7 @@
 //! What layout never culls, however far scrolled out of sight: a node an open overlay lies
-//! within, since an overlay shows wherever what holds it was scrolled, and a node on the focused
-//! node's line, which keeps its focus. That line stops at a scroll within the focused node: a
+//! within, since an overlay shows wherever what holds it was scrolled, one that what a scroll is
+//! asked to reveal lies within, since it goes where that is laid out, and a node on the focused node's
+//! line, which keeps its focus. That line stops at a scroll within the focused node: a
 //! scroll that holds the focus still lays out only what of its content is near the view. Each
 //! line is walked once a layout pass and kept.
 
@@ -11,13 +12,13 @@ use crate::node::{ANCESTOR_LIMIT, Arena, NodeMap};
 
 #[derive(Default)]
 pub(crate) struct Culling {
-    overlay: OverlayLine,
+    kept: KeptLine,
     focus: FocusLine,
 }
 
-/// The nodes an open overlay lies within, as of a layout pass.
+/// The nodes an open overlay or what is to be revealed lies within, as of a layout pass.
 #[derive(Default)]
-struct OverlayLine {
+struct KeptLine {
     pass: Option<u64>,
     ancestors: NodeMap<u64>,
 }
@@ -33,18 +34,19 @@ struct FocusLine {
 }
 
 impl Culling {
-    /// Whether the open overlays' line was walked in layout pass `pass`.
-    pub(crate) fn walked_overlays(&self, pass: u64) -> bool {
-        self.overlay.pass == Some(pass)
+    /// Whether the lines of `walk_kept` were walked in layout pass `pass`.
+    pub(crate) fn walked_kept(&self, pass: u64) -> bool {
+        self.kept.pass == Some(pass)
     }
 
-    /// Walks the line of each of the open `overlays` up to the root, for layout pass `pass`.
-    pub(crate) fn walk_overlays(&mut self, arena: &Arena, pass: u64, overlays: Vec<NodeId>) {
-        let line = &mut self.overlay;
+    /// Walks the line of each of `kept`, the open overlays and what is to be revealed, up to the
+    /// root, for layout pass `pass`.
+    pub(crate) fn walk_kept(&mut self, arena: &Arena, pass: u64, kept: Vec<NodeId>) {
+        let line = &mut self.kept;
         line.pass = Some(pass);
         line.ancestors.clear();
-        for overlay in overlays {
-            let mut current = Some(overlay);
+        for node in kept {
+            let mut current = Some(node);
             for _ in 0..ANCESTOR_LIMIT {
                 let Some(node) = current else { break };
                 if line.ancestors.insert(node, pass) == Some(pass) {
@@ -55,9 +57,9 @@ impl Culling {
         }
     }
 
-    /// Whether an open overlay lies within `id`, as of the walk in layout pass `pass`.
-    pub(crate) fn holds_open_overlay(&self, pass: u64, id: NodeId) -> bool {
-        self.overlay.ancestors.get(&id) == Some(&pass)
+    /// Whether one of those lies within `id`, as of the walk in layout pass `pass`.
+    pub(crate) fn holds_kept(&self, pass: u64, id: NodeId) -> bool {
+        self.kept.ancestors.get(&id) == Some(&pass)
     }
 
     /// Whether `id` lies on `focused`'s line in layout pass `pass`: an ancestor of it, or

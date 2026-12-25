@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+use be_wasm_guest_host::canonical::exports::program;
 use wasmparser::{ExternalKind, Parser, Payload, TypeRef, Validator, WasmFeatures};
 
 /// V8 keeps this many frames of a trap's stack, which is the backtrace an app's failure shows.
@@ -346,17 +347,10 @@ pub(crate) struct Import {
     pub(crate) kind: Kind,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Export {
-    pub(crate) name: String,
-    pub(crate) kind: Kind,
-}
-
-/// What a module imports and exports, in its order.
+/// What a module imports, in its order, and what it is made of.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shape {
     pub(crate) imports: Vec<Import>,
-    pub(crate) exports: Vec<Export>,
     /// The tables it defines.
     pub(crate) tables: usize,
     /// Whether it declares garbage-collected types (structs, arrays).
@@ -365,6 +359,8 @@ pub(crate) struct Shape {
     pub(crate) functions: usize,
     /// Whether a memory it imports or defines is shared.
     pub(crate) shared: bool,
+    /// How it is linked to its libraries, if it is to any.
+    pub(crate) plan: Option<Arc<be_wasm_dylink::Plan>>,
 }
 
 impl Shape {
@@ -372,7 +368,6 @@ impl Shape {
         let invalid =
             |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
         let mut shape = Self::default();
-        let mut memories = Vec::new();
         for payload in Parser::new(0).parse_all(bytes) {
             match payload.map_err(invalid)? {
                 Payload::TypeSection(reader) => {
@@ -416,39 +411,13 @@ impl Shape {
                 }
                 Payload::MemorySection(reader) => {
                     for memory in reader {
-                        let memory = memory.map_err(invalid)?;
-                        shape.shared |= memory.shared;
-                        memories.push(Memory {
-                            initial: memory.initial,
-                            maximum: memory.maximum,
-                            shared: memory.shared,
-                        });
+                        shape.shared |= memory.map_err(invalid)?.shared;
                     }
                 }
-                Payload::ExportSection(reader) => {
-                    for export in reader {
-                        let export = export.map_err(invalid)?;
-                        let kind = match export.kind {
-                            ExternalKind::Func | ExternalKind::FuncExact => Kind::Function,
-                            ExternalKind::Table => Kind::Table,
-                            ExternalKind::Memory => Kind::Memory(
-                                memories
-                                    .get(export.index as usize)
-                                    .cloned()
-                                    .unwrap_or(Memory {
-                                        initial: 0,
-                                        maximum: None,
-                                        shared: false,
-                                    }),
-                            ),
-                            ExternalKind::Global => Kind::Global,
-                            ExternalKind::Tag => Kind::Tag,
-                        };
-                        shape.exports.push(Export {
-                            name: export.name.to_owned(),
-                            kind,
-                        });
-                    }
+                Payload::CustomSection(section)
+                    if section.name() == be_wasm_dylink::PLAN_SECTION =>
+                {
+                    shape.plan = Some(Arc::new(be_wasm_dylink::Plan::read(section.data())?));
                 }
                 _ => {}
             }
@@ -603,6 +572,15 @@ static KEPT_PURE: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Option<usize>, Vec<u8>
     OnceLock::new();
 
 fn pure_now(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
+    check_pure(bytes)?;
+    match limit {
+        Some(limit) => capped(bytes, pages(limit)),
+        None => Ok(bytes.to_vec()),
+    }
+}
+
+/// Checks a module for what a pure guest may not use (`pure`).
+pub(crate) fn check_pure(bytes: &[u8]) -> Result<(), String> {
     // No garbage-collected objects or strings either, which live on V8's heap where the memory cap
     // does not reach, and one 32-bit memory, so the cap is the guest's whole memory.
     let features = WasmFeatures::default()
@@ -615,10 +593,7 @@ fn pure_now(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
     Validator::new_with_features(features)
         .validate_all(bytes)
         .map_err(|error| format!("the guest uses what a pure guest may not: {error}"))?;
-    match limit {
-        Some(limit) => capped(bytes, pages(limit)),
-        None => Ok(bytes.to_vec()),
-    }
+    Ok(())
 }
 
 pub(crate) fn pages(limit: usize) -> u64 {
@@ -634,6 +609,20 @@ pub(crate) fn capped_maximum(memory: &Memory, cap: u64) -> Result<u64, String> {
         ));
     }
     Ok(memory.maximum.map_or(cap, |maximum| maximum.min(cap)))
+}
+
+/// `bytes` with the memory the module defines, if any, held to `limit` bytes. One it imports is
+/// held to it as it is made (`capped_maximum`).
+pub(crate) fn limited(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
+    for payload in Parser::new(0).parse_all(&bytes) {
+        match payload.map_err(|error| format!("the module is not valid: {error}"))? {
+            Payload::MemorySection(_) => return capped(&bytes, pages(limit)),
+            // The memories come before the exports, and those before the code.
+            Payload::ExportSection(_) | Payload::CodeSectionStart { .. } => break,
+            _ => {}
+        }
+    }
+    Ok(bytes)
 }
 
 fn capped(bytes: &[u8], cap: u64) -> Result<Vec<u8>, String> {
@@ -706,33 +695,18 @@ pub(crate) fn function<'s>(
     Ok(())
 }
 
-/// The names the module whose start `bytes` is imports, once `bytes` reaches past its imports.
-pub(crate) fn imports_in(bytes: &[u8]) -> Option<Vec<String>> {
-    for payload in Parser::new(0).parse_all(bytes) {
-        match payload.ok()? {
-            Payload::ImportSection(reader) => {
-                return reader
-                    .into_imports()
-                    .map(|import| import.map(|import| import.name.to_owned()).ok())
-                    .collect();
-            }
-            Payload::FunctionSection(_) | Payload::CodeSectionStart { .. } | Payload::End(_) => {
-                return Some(Vec::new());
-            }
-            _ => {}
-        }
-    }
-    None
-}
+/// The canonical ABI's export that finds room in the guest for a result's lists.
+pub(crate) const REALLOC: &str = "cabi_realloc";
 
 /// The exports the host itself calls, which no module imports.
-const HOST_ENTRIES: [&str; 6] = [
+const HOST_ENTRIES: [&str; 7] = [
+    REALLOC,
     "_initialize",
     "_start",
     "wasi_thread_start",
-    "app_start",
-    "app_step",
-    "app_shutdown",
+    program::START,
+    program::STEP,
+    program::SHUTDOWN,
 ];
 
 /// A library's module with only the function and global exports `kept` names, and every export

@@ -15,10 +15,14 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     edit the editor makes.
   - `root/entities.rs`: `Entities`, one set of memos per entity, handed out by
     `watch(id)` and dropped when nothing watches it, plus a grid of 256-unit
-    world cells for hit testing and the canvas's extent. It also holds the
-    draft (below), listed last.
-  - `root/canvas.rs` the stage, one node per entity; `root/input.rs` pointer
-    and keys; `root/overlay.rs` handles, guides and peers.
+    world cells for hit testing, for the entities the stage shows (`shown`)
+    and for the canvas's extent. Read an entity once with `get_untracked`,
+    `near_untracked` or `among_untracked`, which make no memos, and never
+    every entity in a gesture. It also holds the draft (below), listed last.
+  - `root/canvas.rs` the stage: a node for each entity near the view or
+    edited, built over several frames when there are many, and
+    `root/stand_in.rs` what is drawn for those not built, too small or too
+    many to be (`Entities::shown`); `root/input.rs` pointer and keys; `root/overlay.rs` handles, guides and peers.
   - `root/sketch.rs` and `rough.rs` what an entity draws; `freehand.rs`
     strokes; `root/text.rs` text and labels; `root/export.rs` copy and export;
     `root/raster.rs` and `raster.rs` the Raster tools.
@@ -175,23 +179,26 @@ deletes or reselects what is carried. The
 canvas is a `free(..).unbounded()` site whose place is the world point under the
 pointer, applied to the move through the hold; the board's drop commits it, and
 a put-down (Escape, a cancelled press) drops it. While the board carries a move
-the release leaves it to the board, and `gesture_ended` puts the carry down. The
+the release leaves it to the board, and `gesture_ended` puts the carry down. Out
+of the canvas's view it leaves as the `be3/canvas-items` a copy makes, and shows
+at home meanwhile. Another canvas shows the room it takes under the pointer
+(`root/arrival.rs`) and takes a drop as a paste there (`paste_items`); a plain
+drop then removes the items from the first canvas, if that one may be edited. The
 surface is an edge scroller: a carry held in its band pans the camera, and the
 site chooses again as the camera moves. The carried move goes through the hold
 like any other, so peers preview it from their replicas, as they do a resize.
 
 ## Input
 
-- Pen: in the pen tool the pen draws and, once a pen has been seen, a finger
-  selects (`tool_for`). The canvas opens on Select with no tool chosen
-  (`CanvasState::chosen`), and while none is, the display setting `canvas_pen`
-  (on for an E-paper tablet) has a pen draw, with the pencil in the raster
-  profile, and a finger or a mouse select (`pen_draws`). A tool the person
-  chose, Select too, is what every press uses, and settings leave it alone. The
-  eraser end erases; the barrel button opens the context menu. The surface's
-  `every_sample` is on while a pen that draws waits for a press and through a
-  stroke (off for any other gesture), so the host already keeps every sample in
-  the frame a stroke starts in.
+- Pen: a canvas opens on Select with no tool chosen (`CanvasState::chosen`).
+  While none is, a pen draws, with the pencil in the raster profile, and a
+  finger or a mouse selects (`tool_for`); in a canvas that is only read, a pen
+  selects too. A tool the person chose, Select too,
+  is what every press uses, except that in the pen tool a finger selects once a
+  pen has been seen. The eraser end erases; the barrel button opens the context
+  menu. The surface's `every_sample` is on while a pen that draws waits for a
+  press (with no tool chosen, while the last pointer over the canvas is a pen) and through a stroke (off for any other gesture), so the host already
+  keeps every sample in the frame a stroke starts in.
 - Touch: the dock's Ignore touch button is the this-device display setting
   `canvas_touch` (projects/be3/decisions/touch_off_toggle_instead_of_palm_rejection.md). A
   long press opens the context menu.
@@ -234,7 +241,9 @@ samples bilinearly.
   blurred, since beui-paint-raster draws a mesh's texture bilinearly.
 - Tests that a pan, zoom, drag or pen move repaints no other entity
   (`panning_and_zooming_paints_no_entity_again`,
-  `dragging_one_entity_wakes_only_that_entity`) guard the per-entity memos.
+  `dragging_one_entity_wakes_only_that_entity`) guard the per-entity memos, and
+  `opening_and_selecting_build_nothing_for_what_is_out_of_view` that there are
+  none for what is out of view.
 - be-host's canvas tests (dock bars, menus, a canvas inside a canvas) are in
   `projects/be3/crates/be-host-tests`.
 - `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench` times open, pan,

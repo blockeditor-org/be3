@@ -35,7 +35,7 @@ async fn a_block_the_server_refused_to_make_is_not_listed_offline() {
         .unwrap();
     laptop.drain(|_| false).await.unwrap();
     assert_eq!(
-        laptop.refusal(refused),
+        laptop.refused_creation(refused),
         Some(crate::Aside::Refused(
             be_block_protocol::ErrorCode::InvalidRequest
         ))

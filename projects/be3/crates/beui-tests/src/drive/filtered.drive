@@ -1,0 +1,10 @@
+# What a list reveals as its rows go and come is shown, over what it held in place, in both cores.
+#web css '* { overflow-anchor: none !important; }'
+clock stop
+wait 'Row 30 at 80, offset 520'
+click '#filtered.few'
+wait 'Row 55 at 0, offset 0'
+click '#filtered.last'
+wait 'Row 0 at 80, offset 140'
+click '#filtered.all'
+wait 'Row 30 at 80, offset 520'

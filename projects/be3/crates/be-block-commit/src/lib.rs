@@ -8,14 +8,14 @@ pub mod retention;
 #[cfg(feature = "store")]
 mod store;
 
-pub use commit::{ChangeId, Commit, CommitId, CommitKind, LogThrough, SealedThrough};
+pub use commit::{ChangeId, Commit, CommitId, CommitKind, LogThrough, Ordered, Run, SealedThrough};
 pub use merge::{
     Conflict, Merge, MergeOutcome, MergeResult, merge_lines, merge_slices, render_conflicts,
 };
 #[cfg(feature = "store")]
 pub use retention::{CommitSummary, RetentionPlan, RetentionPolicy, plan as plan_retention};
 #[cfg(feature = "store")]
-pub use store::{CommitStore, Descent, MergeBase, MergeBaseWalk};
+pub use store::{CommitStore, Descent, MergeBase, MergeBaseWalk, SharedEntries};
 
 /// Spans of commit time, in milliseconds.
 pub const MINUTE: i64 = 60 * 1000;

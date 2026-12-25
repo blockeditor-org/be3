@@ -13,21 +13,18 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
     let selected = create_signal(Some(1usize));
     let document = build_node(move || {
         view! {
-            <unstyled::Choice
-                options={view! {
+            <unstyled::Choice values selected={selected} kind=ChoiceKind::Radio>
+                <List spacing=4.0>
                     <ForEach value={values}>|value: usize|
                         <ChoiceOption
                             @test_id={format!("radio.{value}")}
                             value
                             label={format!("Option {value}")}
-                        />
+                        >|_: ChoiceOptionHandle|
+                            <Frame width=80.0 height=24.0 />
+                        </ChoiceOption>
                     </ForEach>
-                }}
-                selected={selected}
-                kind=ChoiceKind::Radio
-                spacing=4.0
-            >|_: ChoiceOptionHandle<usize>|
-                <Frame width=80.0 height=24.0 />
+                </List>
             </unstyled::Choice>
         }
     });
@@ -36,7 +33,7 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
     harness.key(Key::Tab, Modifiers::NONE);
     let holds = |harness: &Harness, id: &str| {
         let node = harness.document().find_test_id(id);
-        node.is_some() && harness.document().focused_node() == node
+        node.is_some() && harness.document().input().focused() == node
     };
     assert!(
         holds(&harness, "radio.1"),

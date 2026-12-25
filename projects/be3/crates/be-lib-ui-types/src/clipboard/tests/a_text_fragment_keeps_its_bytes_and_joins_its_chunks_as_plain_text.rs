@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_text_fragment_keeps_its_bytes_and_joins_its_chunks_as_plain_text() {
     let chars = TextFragment::plain([b"one".to_vec(), vec![b't', 0xff, b'o']], TextShape::Chars);
-    let item = chars.encode();
+    let item = chars.to_item();
     assert_eq!(item.format, formats::TEXT_FRAGMENT);
     assert_eq!(
         item.decode::<TextFragment>(),

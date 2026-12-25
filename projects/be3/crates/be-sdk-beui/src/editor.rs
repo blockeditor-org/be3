@@ -10,6 +10,7 @@ use be_sdk_api::{
 use be_sdk_ui::BlockCatalog;
 use beui::native::Document;
 use beui::native::EmbedSlot;
+use beui::native::WindowFit;
 use beui::native::try_with_document;
 use beui::reactive::*;
 use beui::{CanvasView, Pos2, Rect, Vec2};
@@ -17,12 +18,12 @@ use uuid::Uuid;
 
 use crate::{
     ArtifactsCore, BlockFilter, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
-    ContentCache, ContentProjection, CreationCore, Drag, EditorCore, EditorHost,
-    OwnedContentProjection, PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent,
-    Subscription, Task, Waker,
+    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
+    PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
-use crate::{BlockHistory, FileDrop, FocusedBlock, Pushed};
+use crate::{BlockHistory, FocusedBlock, Pushed};
 use be_sdk_api::FitArea;
+use be_sdk_beui_dock::{Placed, stacked};
 
 #[derive(Clone)]
 pub struct Artifacts(Rc<ArtifactSignals>);
@@ -266,13 +267,11 @@ pub struct OwnedEditor {
 
 #[derive(Clone, Copy)]
 struct ShownSignals {
-    files: Signal<Option<FileDrop>>,
     chrome: Signal<bool>,
     placed_content: Signal<Option<Rect>>,
     frame_anchor: Signal<Option<Rect>>,
     editable: Signal<bool>,
     presenting: Signal<bool>,
-    drag: Signal<Option<Drag>>,
     placed: Signal<Rect>,
     canvas: Signal<Option<CanvasView>>,
     canvas_rect: Signal<Rect>,
@@ -287,13 +286,11 @@ struct ShownSignals {
 impl ShownSignals {
     fn new(shown: &ShownEditor) -> Self {
         Self {
-            files: create_signal(shown.files.clone()),
             chrome: create_signal(shown.chrome),
             placed_content: create_signal(shown.placed_content),
             frame_anchor: create_signal(shown.frame_anchor),
             editable: create_signal(shown.editable),
             presenting: create_signal(shown.presenting),
-            drag: create_signal(shown.drag),
             placed: create_signal(shown.placed),
             canvas: create_signal(shown.canvas),
             canvas_rect: create_signal(Rect::ZERO),
@@ -307,13 +304,11 @@ impl ShownSignals {
     }
 
     fn set(&self, shown: &ShownEditor) {
-        self.files.set(shown.files.clone());
         self.chrome.set(shown.chrome);
         self.placed_content.set(shown.placed_content);
         self.frame_anchor.set(shown.frame_anchor);
         self.editable.set(shown.editable);
         self.presenting.set(shown.presenting);
-        self.drag.set(shown.drag);
         self.placed.set(shown.placed);
         self.canvas.set(shown.canvas);
         self.world.set(shown.world);
@@ -354,6 +349,8 @@ impl OwnedEditor {
         let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
         let picking = create_signal(None::<crate::picking::Picking>);
         let popped = create_signal(None::<crate::popover::Popped>);
+        let on_displays = create_signal(None);
+        let fitted = create_signal(WindowFit::Content);
         let zoom = create_signal(None);
         let fit = create_signal(None);
         let notices = create_signal(Vec::new());
@@ -382,13 +379,14 @@ impl OwnedEditor {
             popped,
             next_pick: Cell::new(0),
             picker_size: Cell::new(None),
-            fitted: Cell::new(None),
+            fitted,
             pushed,
             frame_children,
             zoom,
             fit,
             notices,
             reads_another: Cell::new(false),
+            on_displays,
             exporters: RefCell::new(Rc::from([])),
         });
         Self {
@@ -414,6 +412,27 @@ impl std::ops::Deref for OwnedEditor {
     }
 }
 
+/// What fits an editor whose content wants `size`.
+fn sized_to(size: Option<Vec2>) -> WindowFit {
+    size.map_or(WindowFit::Content, WindowFit::Size)
+}
+
+/// What `Editor::show_on_displays` was given, equal to itself.
+#[derive(Clone)]
+pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
+
+impl OnDisplays {
+    pub(crate) fn on(&self, display: u32) -> NodeId {
+        self.0.call(display)
+    }
+}
+
+impl PartialEq for OnDisplays {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 struct EditorState {
     _scope: Scope,
     /// Where what its views read in common is made, on the first read (the settings it
@@ -436,7 +455,8 @@ struct EditorState {
     popped: Signal<Option<crate::popover::Popped>>,
     next_pick: Cell<u64>,
     picker_size: Cell<Option<Vec2>>,
-    fitted: Cell<Option<NodeRef>>,
+    /// What its view is sized to where it is placed to fit its content.
+    fitted: Signal<WindowFit>,
     pushed: Rc<Mirror>,
     frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
     /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
@@ -448,6 +468,8 @@ struct EditorState {
     notices: Signal<Vec<beui::styled::Toast>>,
     /// The block is not the instance's own (`OwnedEditor::reading`).
     reads_another: Cell<bool>,
+    /// What it shows on the displays its main view is not on (`show_on_displays`).
+    on_displays: Signal<Option<OnDisplays>>,
     /// What the editor exports its block as (`BeuiRoot::exporters`).
     exporters: RefCell<Rc<[crate::Exporter]>>,
 }
@@ -592,8 +614,9 @@ impl Editor {
     /// The head stored for `block`, loading until the host answers.
     pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
         let host = self.host();
-        host.watch_head(block);
+        let watch = host.watch_head(block);
         answered(self.pushed(Pushed::Heads), move || {
+            let _held = &watch;
             host.head(block).ok_or(Pending::Loading)
         })
     }
@@ -612,9 +635,7 @@ impl Editor {
             let Some(asked) = search.get() else {
                 return;
             };
-            let host = watching.clone();
-            host.watch_search(asked.clone());
-            on_cleanup(move || host.unwatch_search(&asked));
+            crate::content::keep(watching.watch_search(asked));
         });
         create_memo(move || {
             changed.track();
@@ -678,11 +699,13 @@ impl Editor {
         (waker, woken)
     }
 
-    pub fn history(&self, block: Uuid) -> Memo<BlockHistory> {
+    /// The undo history of `block`, None until the host answers.
+    pub fn history(&self, block: Uuid) -> Memo<Option<BlockHistory>> {
         let host = self.host();
-        host.watch_history([block]);
+        let watch = host.watch_history(block);
         let changed = self.pushed(Pushed::Histories);
         create_memo(move || {
+            let _held = &watch;
             changed.track();
             host.history(block)
         })
@@ -775,7 +798,7 @@ impl Editor {
             .join("\n");
         copy(
             be_lib_window_system::clip::Clip::new()
-                .with(beui::clipboard::ClipFormat::encode(&clip))
+                .with(beui::clipboard::ClipFormat::to_item(&clip))
                 .with(beui::ClipItem::text(text)),
         );
     }
@@ -839,10 +862,6 @@ impl Editor {
 
     pub fn act(&self, call: impl FnOnce() + 'static) {
         self.state().core.host().act(call);
-    }
-
-    pub fn files(&self) -> ReadSignal<Option<FileDrop>> {
-        self.state().shown.files.read_only()
     }
 
     /// The host's camera in the points of the canvas `name_canvas` named: hand it to that
@@ -915,15 +934,22 @@ impl Editor {
     }
 
     pub fn fit_to(&self, node: Option<NodeRef>) {
-        self.state().fitted.set(node);
+        let fit = match node {
+            Some(node) => WindowFit::Node(node),
+            None => sized_to(self.intrinsic_size()),
+        };
+        self.state().fitted.set(fit);
     }
 
-    pub(crate) fn fitted_node(&self) -> Option<beui::NodeId> {
-        self.state().fitted.get().and_then(|node| node.try_get())
+    pub(crate) fn fitted(&self) -> WindowFit {
+        self.state().fitted.get()
     }
 
     pub(crate) fn fit_intrinsic(&self, document: &mut Document, context: &beui::native::Context) {
-        let Some(node) = self.state().fitted.get().and_then(|node| node.try_get()) else {
+        let WindowFit::Node(node) = self.state().fitted.get_untracked() else {
+            return;
+        };
+        let Some(node) = node.try_get() else {
             return;
         };
         let node = document.content_of_overlay(node).unwrap_or(node);
@@ -938,7 +964,11 @@ impl Editor {
     }
 
     pub fn set_intrinsic_size(&self, size: Option<Vec2>) {
-        self.state().core.set_intrinsic_size(size);
+        let state = self.state();
+        state.core.set_intrinsic_size(size);
+        if !matches!(state.fitted.get_untracked(), WindowFit::Node(_)) {
+            state.fitted.set(sized_to(size));
+        }
     }
 
     pub fn intrinsic_size(&self) -> Option<Vec2> {
@@ -957,14 +987,6 @@ impl Editor {
     ) {
         let state = self.state();
         let anchor = anchor.into();
-        if let Some(open) = state.picking.get_untracked() {
-            self.finish_pick(open.serial(), Ok(None));
-            if anchor.reopens(open.anchor()) && open.places_like(&filter) {
-                return;
-            }
-        }
-        let serial = state.next_pick.get() + 1;
-        state.next_pick.set(serial);
         let mut filter = filter;
         let parent = match self.block_id() {
             own if own.is_nil() => BlockParent::Unfiled,
@@ -975,6 +997,14 @@ impl Editor {
                 BlockParent::Block(own)
             }
         };
+        if let Some(open) = state.picking.get_untracked() {
+            self.finish_pick(open.serial(), Ok(None));
+            if anchor.reopens(open.anchor()) && open.asks_for(&filter) {
+                return;
+            }
+        }
+        let serial = state.next_pick.get() + 1;
+        state.next_pick.set(serial);
         let touch =
             beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
         state.picking.set(Some(crate::picking::Picking::new(
@@ -1207,6 +1237,19 @@ impl Editor {
         *self.state().content.borrow_mut() = Some((*node, document_zone()));
     }
 
+    /// Shows `content` on each display but the first, which the editor's view is on, for as long
+    /// as the scope this is called in lasts: a transparent view over the whole of the display,
+    /// given its number, which goes over the windows there.
+    pub fn show_on_displays(&self, content: RenderFn<u32, NodeId>) {
+        let shown = self.state().on_displays;
+        shown.set(Some(OnDisplays(Rc::new(content))));
+        on_cleanup(move || shown.set(None));
+    }
+
+    pub(crate) fn shown_on_displays(&self) -> ReadSignal<Option<OnDisplays>> {
+        self.state().on_displays.read_only()
+    }
+
     /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that
     /// node's own points, which is what the `Canvas` takes: the framework follows where the
     /// node is laid out, so a canvas beside a sidebar or below a bar gets the view that puts
@@ -1317,6 +1360,7 @@ impl Editor {
     /// For a host component (`BeuiRoot::host`): calls `receive` with each member of the
     /// block's host channel that comes, speaks or goes (projects/be3/guides/blocks/hosted.md, "Hosting"), in
     /// order. A member is known by the number the host gives it while it stays.
+    /// `Joined` means to send it the block's state, and may come more than once.
     pub fn on_member(&self, receive: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static) {
         let core = self.core();
         let changed = self.pushed(Pushed::MemberEvents);
@@ -1346,7 +1390,8 @@ impl Editor {
     }
 
     /// For a Join member: calls `receive` with each change of the block's host channel, in
-    /// order: opened to the account that hosts, closed, or what the host said.
+    /// order: opened to the account that hosts, closed, or what the host said. The host's state may come
+    /// at any time, after changes to it too, and replaces what the editor had.
     pub fn on_channel(&self, receive: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
         let core = self.core();
         let changed = self.pushed(Pushed::Channel);
@@ -1362,7 +1407,7 @@ impl Editor {
     }
 
     /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while
-    /// the channel is not open.
+    /// the channel is not open, and refused when empty.
     pub fn tell_host(&self, payload: Vec<u8>) {
         self.core().host().tell_host(self.block_id(), payload);
     }
@@ -1397,14 +1442,6 @@ impl Editor {
 
     pub fn report_reveal(&self, client_id: u64) {
         self.state().core.report_reveal(client_id);
-    }
-
-    pub fn drag(&self) -> ReadSignal<Option<Drag>> {
-        self.state().shown.drag.read_only()
-    }
-
-    pub fn accept_drag(&self, accepted: bool) {
-        self.state().core.host().accept_drag(accepted);
     }
 
     pub fn pan(&self, delta: Vec2) {
@@ -1442,36 +1479,17 @@ impl Editor {
     pub fn end_frame(&self, document: &Document, window: beui::WindowId) {
         let state = self.state();
         let zone = document.zone();
-        let mut records: Vec<(Vec<usize>, Rc<ChildRecord>)> = self
+        let records = self
             .records()
             .into_iter()
             .filter(|record| record.zone == 0 || record.zone == zone)
-            .filter(|record| {
-                record
-                    .slot
-                    .node()
-                    .is_none_or(|node| document.window_of(node) == window)
-            })
-            .map(|record| {
-                let order = record
-                    .slot
-                    .node()
-                    .map(|node| document.paint_order(node))
-                    .unwrap_or_default();
-                (order, record)
-            })
-            .collect();
-        records.sort_by(|(left, _), (right, _)| left.cmp(right));
-        let overlays = document.overlay_layers(window);
-        let mut overlays = overlays.iter().peekable();
-        for (order, record) in records {
-            while let Some((_, rect)) = overlays.next_if(|(layer, _)| *layer < order) {
-                state.core.occlude(*rect);
+            .map(|record| (record.slot.node(), record))
+            .filter(|(node, _)| node.is_none_or(|node| document.window_of(node) == window));
+        for placed in stacked(document, window, records) {
+            match placed {
+                Placed::Child(record) => record.placed.place(self.place_child(document, &record)),
+                Placed::Cover(rect) => state.core.occlude(rect),
             }
-            record.placed.place(self.place_child(document, &record));
-        }
-        for (_, rect) in overlays {
-            state.core.occlude(*rect);
         }
         let node = state
             .content
@@ -1692,7 +1710,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         self.blocks().create_at(
             block,
             block_type,
-            Some(be_block_store::WrittenContent::whole(content)),
+            Some(be_lib_parts::WrittenContent::whole(content)),
             parent,
             be_block_content::BlockMetadata::default(),
             owner_only,
@@ -1716,7 +1734,7 @@ impl crate::root_settings::SettingsGraph for Editor {
     }
 }
 
-pub fn node_anchor(node: &NodeRef) -> Option<Rect> {
+pub(crate) fn node_anchor(node: &NodeRef) -> Option<Rect> {
     let node = node.try_get()?;
     try_with_document(|document| document.node_rect(node)).flatten()
 }

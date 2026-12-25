@@ -7,7 +7,9 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
-use be_lib_window_system::platform::WindowHandle;
+#[cfg(not(target_arch = "wasm32"))]
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::platform::{Changed, Lost, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_types::Color32;
@@ -118,7 +120,7 @@ pub struct GpuSetup {
     pub queue: wgpu::Queue,
     pub format: wgpu::TextureFormat,
     /// Set once `device` is lost; a renderer made on it is given it (`Resources::new`).
-    pub lost: crate::Lost,
+    pub lost: Lost,
 }
 
 pub struct Gpu {
@@ -129,14 +131,27 @@ pub struct Gpu {
     pub format: wgpu::TextureFormat,
     pub renderer: Renderer,
     open_device: OpenDevice,
-    lost: crate::Lost,
+    lost: Lost,
 }
 
 struct Opened {
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    lost: crate::Lost,
+    lost: Lost,
+}
+
+impl Opened {
+    fn new(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let lost = crate::watch_loss(&device);
+        crate::panic_on_errors(&device, &lost);
+        Self {
+            adapter,
+            device,
+            queue,
+            lost,
+        }
+    }
 }
 
 async fn open(
@@ -158,26 +173,23 @@ async fn open(
                 .await?
         }
     };
-    let descriptor = wgpu::DeviceDescriptor {
-        label: Some("beui device"),
-        required_features: browser_features(&adapter),
-        required_limits: adapter.limits(),
-        experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        memory_hints: wgpu::MemoryHints::Performance,
-        trace: wgpu::Trace::Off,
-    };
+    let descriptor = descriptor(&adapter);
     let (device, queue) = match open_device.open(&adapter, &descriptor)? {
         Some(opened) => opened,
         None => adapter.request_device(&descriptor).await?,
     };
-    let lost = crate::Lost::watch(&device);
-    lost.panic_on_errors(&device);
-    Ok(Opened {
-        adapter,
-        device,
-        queue,
-        lost,
-    })
+    Ok(Opened::new(adapter, device, queue))
+}
+
+fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    wgpu::DeviceDescriptor {
+        label: Some("beui device"),
+        required_features: browser_features(adapter),
+        required_limits: adapter.limits(),
+        experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        memory_hints: wgpu::MemoryHints::Performance,
+        trace: wgpu::Trace::Off,
+    }
 }
 
 pub async fn create_offscreen(
@@ -186,6 +198,23 @@ pub async fn create_offscreen(
 ) -> Result<Gpu, Box<dyn Error>> {
     let (instance, adapter) = open_device.instance()?;
     let opened = open(&instance, adapter, None, &open_device).await?;
+    Ok(Gpu::assemble(instance, opened, format, open_device))
+}
+
+/// A device on `adapter` to draw pictures on in `format` (`OffscreenSurface::pictured`). It fails
+/// where a device with `extensions` cannot be opened: without them no display could show one.
+pub fn create_pictured(
+    (instance, adapter): (wgpu::Instance, wgpu::Adapter),
+    extensions: &'static [&'static CStr],
+    format: wgpu::TextureFormat,
+) -> Result<Gpu, Box<dyn Error>> {
+    let (device, queue) = open_vulkan_device(&adapter, &descriptor(&adapter), extensions)
+        .ok_or("a Vulkan device could not be opened with the extensions displays need")?;
+    let opened = Opened::new(adapter, device, queue);
+    let open_device = OpenDevice {
+        extensions,
+        gpu: None,
+    };
     Ok(Gpu::assemble(instance, opened, format, open_device))
 }
 
@@ -209,9 +238,7 @@ impl Gpu {
         format: wgpu::TextureFormat,
         open_device: OpenDevice,
     ) -> Self {
-        let mut renderer =
-            Renderer::new(&crate::Resources::new(&opened.device, format, &opened.lost));
-        renderer.set_window(true);
+        let renderer = Renderer::new(&crate::Resources::new(&opened.device, format, &opened.lost));
         Self {
             renderer,
             instance,
@@ -221,6 +248,21 @@ impl Gpu {
             format,
             open_device,
             lost: opened.lost,
+        }
+    }
+
+    /// This device for another window, drawn by a renderer of its own over the same `Resources`.
+    pub fn beside(&self) -> Self {
+        let renderer = Renderer::new(self.renderer.resources());
+        Self {
+            instance: self.instance.clone(),
+            adapter: self.adapter.clone(),
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            format: self.format,
+            renderer,
+            open_device: self.open_device.clone(),
+            lost: self.lost.clone(),
         }
     }
 
@@ -257,6 +299,24 @@ impl Gpu {
 
     pub fn info(&self) -> RendererInfo {
         renderer_info(&self.adapter.get_info(), self.format)
+    }
+
+    /// Hands the window's program the device, whose loss then wakes the window: with nothing else
+    /// to draw, no frame would come to open another.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn provide(&self, setup: &mut Setup) {
+        self.lost.wakes(setup.waker.clone());
+        setup.provide(self.setup());
+    }
+
+    /// Destroys the device, which is then lost. The poll waits for its last submission, and what
+    /// marks it lost is the callback that poll runs, or another thread's poll of it a moment later:
+    /// it is lost by the time this returns either way.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn lose(&self) {
+        self.device.destroy();
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        self.lost.set();
     }
 
     pub fn setup(&self) -> GpuSetup {
@@ -326,6 +386,8 @@ pub struct Target {
     presented_size: Option<(u32, u32)>,
     presented: bool,
     offscreen: bool,
+    /// What the last frame presented drew on the retained copy, until it is taken.
+    drawn: Option<Changed>,
 }
 
 struct Unpainted {
@@ -363,6 +425,7 @@ impl Target {
             presented_size: None,
             presented: false,
             offscreen: false,
+            drawn: None,
         }
     }
 
@@ -379,6 +442,13 @@ impl Target {
     pub fn capture(&self, gpu: &Gpu) -> Option<beui_runner::renderer::Capture> {
         let retained = self.retained.as_ref().filter(|_| self.presented)?;
         read_texture(&gpu.device, &gpu.queue, &retained.texture)
+    }
+
+    /// The picture as last presented, and where that changed it since this was last asked: none
+    /// where nothing did.
+    pub fn take_drawn(&mut self) -> Option<(&wgpu::Texture, Changed)> {
+        let changed = self.drawn.take()?;
+        Some((&self.retained.as_ref()?.texture, changed))
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -493,7 +563,8 @@ impl Target {
                 format: self.config.format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::COPY_DST,
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: crate::view_formats(self.config.format),
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -571,7 +642,7 @@ impl Target {
         };
         if !unpainted.encoded {
             let physical = vec2(self.config.width as f32, self.config.height as f32);
-            let effective = gpu.renderer.prepare(
+            gpu.renderer.prepare(
                 &gpu.device,
                 &gpu.queue,
                 output,
@@ -579,10 +650,6 @@ impl Target {
                 scale,
                 unpainted.repaint,
             );
-            if matches!(effective, Repaint::Everything) {
-                unpainted.moved = None;
-            }
-            unpainted.repaint = effective;
             unpainted.encoded = true;
         }
         true
@@ -626,12 +693,22 @@ impl Target {
         };
         let size = (self.config.width, self.config.height);
         let retained = self.retained.as_ref();
+        let mut landed = None;
         if let (Some((moved, scale)), Some(retained), Some(Repaint::Region { .. })) =
             (moved, retained, pending)
         {
-            gpu.renderer
+            landed = gpu
+                .renderer
                 .shift(&gpu.device, &mut encoder, &retained.texture, moved, scale);
         }
+        self.drawn = pending.and_then(|pending| match (pending, gpu.renderer.scissors()) {
+            // What the copy moved changed where it landed too.
+            (Repaint::Region { .. }, Some(parts)) => {
+                let parts = apart(parts.iter().copied().chain(landed));
+                (!parts.is_empty()).then_some(Changed::Parts(parts))
+            }
+            _ => Some(Changed::Everything),
+        });
         let (target, load) = match retained {
             Some(retained) => (
                 &retained.view,
@@ -700,4 +777,30 @@ pub fn read_texture(
         height: pixels.height,
         rgba: pixels.rgba,
     })
+}
+
+/// `parts` with the empty ones left out and those that overlap made one.
+fn apart(parts: impl Iterator<Item = [u32; 4]>) -> Vec<[u32; 4]> {
+    let mut apart: Vec<[u32; 4]> = Vec::new();
+    for mut part in parts.filter(|[.., width, height]| *width > 0 && *height > 0) {
+        // One grown over another may reach a third.
+        while let Some(index) = apart.iter().position(|held| overlap(*held, part)) {
+            part = around(apart.swap_remove(index), part);
+        }
+        apart.push(part);
+    }
+    apart
+}
+
+fn overlap(one: [u32; 4], other: [u32; 4]) -> bool {
+    let along = |axis: usize| {
+        one[axis] < other[axis] + other[axis + 2] && other[axis] < one[axis] + one[axis + 2]
+    };
+    along(0) && along(1)
+}
+
+fn around(one: [u32; 4], other: [u32; 4]) -> [u32; 4] {
+    let from = |axis: usize| one[axis].min(other[axis]);
+    let to = |axis: usize| (one[axis] + one[axis + 2]).max(other[axis] + other[axis + 2]);
+    [from(0), from(1), to(0) - from(0), to(1) - from(1)]
 }

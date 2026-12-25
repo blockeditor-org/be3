@@ -16,6 +16,7 @@ be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-session = { path = "../be-block-session", default-features = false }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-net = { path = "../be-lib-net" }
 futures-util = { workspace = true, features = ["default"] }

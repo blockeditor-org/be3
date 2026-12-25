@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use be_sdk_beui::reactive::{Get, untrack};
+use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
 };
@@ -9,6 +9,7 @@ use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
+use super::entities::{LEAST_EMBEDDED, embedded_side};
 use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool};
 
 impl CanvasState {
@@ -21,7 +22,7 @@ impl CanvasState {
     }
 
     fn select_cursor(&self) -> CursorIcon {
-        let Some(world) = self.pointer.get() else {
+        let Some(world) = self.pointer.get().map(|pointer| pointer.at) else {
             return CursorIcon::Default;
         };
         if let Some(path) = self.selected_path() {
@@ -54,20 +55,18 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn hover(&self, at: Option<CanvasPoint>) {
-        self.note_pointer(at);
-    }
-
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
+        let scale = self.scale();
         self.entities
-            .embedding_untracked()
+            .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
-            .filter_map(|id| self.entities.get_untracked(id))
             .find_map(|entity| {
                 (entity.shape == CanvasShape::Editor
                     && !entity.hidden
+                    && self.embeds(entity.id)
                     && !self.shows_preview(entity.id)
+                    && embedded_side(&entity) * scale >= LEAST_EMBEDDED
                     && direct_editor_layout(&entity)
                         .is_some_and(|layout| layout.content.contains(world)))
                 .then_some(entity.id)
@@ -79,13 +78,14 @@ impl CanvasState {
             return;
         }
         self.note_touch(press.touch);
+        self.pen_near.set(press.pen.is_some());
         if press.pen.is_some() {
             self.note_pen();
         }
         let Some(world) = self.world_at(press.pos) else {
             return;
         };
-        self.hover(Some(world));
+        self.note_pointer(world, press.pointer);
         if let Some(child) = self.live_child_at(world) {
             if self.takes_frame(child) {
                 self.focus_editor(Some(child));
@@ -180,7 +180,7 @@ impl CanvasState {
 
     fn tool_for(&self, press: PointerPress) -> Tool {
         match self.tool.get_untracked() {
-            _ if press.pen.is_some() && self.pen_draws.get_untracked() => {
+            _ if press.pen.is_some() && untrack(|| self.pen_draws()) => {
                 match self.profile.get_untracked() {
                     CanvasProfile::Raster => Tool::Pixel(PixelTool::Pencil),
                     _ => Tool::Pen,
@@ -374,7 +374,7 @@ impl CanvasState {
         let Some(world) = self.world_at(press.pos) else {
             return;
         };
-        self.hover(Some(world));
+        self.note_pointer(world, press.pointer);
         let modifiers = press.modifiers;
         match self.gesture.get_untracked() {
             Some(Gesture::Erase { .. }) => {
@@ -510,7 +510,7 @@ impl CanvasState {
 
     pub(crate) fn release(&self) {
         if self.touching() {
-            self.hover(None);
+            self.pointer.set(None);
         }
         self.hold_pointer(false);
         let retapped = self.take_retap();

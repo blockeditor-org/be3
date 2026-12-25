@@ -21,11 +21,11 @@ fn walks_tell_a_thinned_gap_from_a_root() {
     assert_eq!(store.is_ancestor(ours, theirs).unwrap(), Descent::Unreached);
     assert_eq!(store.is_ancestor(root, ours).unwrap(), Descent::Yes);
     assert_eq!(
-        store.common_ancestor(ours, theirs).unwrap(),
+        store.common_ancestor(ours, theirs, None).unwrap(),
         MergeBase::Unreached
     );
     assert_eq!(
-        store.common_ancestor(theirs, ours).unwrap(),
+        store.common_ancestor(theirs, ours, None).unwrap(),
         MergeBase::Unreached
     );
 
@@ -33,7 +33,7 @@ fn walks_tell_a_thinned_gap_from_a_root() {
     let unrelated = commit(&store, "elsewhere\n", 5_000, None);
     assert_eq!(store.is_ancestor(unrelated, ours).unwrap(), Descent::No);
     assert_eq!(
-        store.common_ancestor(ours, unrelated).unwrap(),
+        store.common_ancestor(ours, unrelated, None).unwrap(),
         MergeBase::Unrelated
     );
 }

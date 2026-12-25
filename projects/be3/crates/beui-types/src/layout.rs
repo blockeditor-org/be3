@@ -1,4 +1,4 @@
-use be_lib_geometry::{Rect, Vec2, vec2};
+use be_lib_geometry::{Rect, Vec2, pos2, vec2};
 use beui_tree::reactive::into_prop_via;
 use beui_tree::reactive::{Get, IntoProp, Memo, Prop, ReadSignal, Signal};
 
@@ -49,6 +49,9 @@ pub struct Sizing {
     /// Stays at the start edge of what is visible of its list (the scroll around it) once
     /// scrolled to it, within the list, as CSS `position: sticky` does.
     pub sticky: bool,
+    /// Rows are missing here, which come in before the item after it: a scroll that shows it
+    /// keeps what it shows after it in place, rather than it or what is before it.
+    pub rows_missing: bool,
 }
 
 impl Default for Sizing {
@@ -61,6 +64,7 @@ impl Default for Sizing {
             align: None,
             gap: None,
             sticky: false,
+            rows_missing: false,
         }
     }
 }
@@ -236,6 +240,19 @@ impl std::ops::Neg for Sides {
     }
 }
 
+impl std::ops::Add for Sides {
+    type Output = Sides;
+
+    fn add(self, other: Sides) -> Sides {
+        Sides::new(
+            self.left + other.left,
+            self.top + other.top,
+            self.right + other.right,
+            self.bottom + other.bottom,
+        )
+    }
+}
+
 impl Sides {
     pub const ZERO: Sides = Sides::all(0.0);
 
@@ -280,12 +297,34 @@ impl Sides {
         Self { bottom, ..self }
     }
 
+    /// The one before and the one after along `direction`.
+    pub fn along(self, direction: Direction) -> (f32, f32) {
+        match direction {
+            Direction::Horizontal => (self.left, self.right),
+            Direction::Vertical => (self.top, self.bottom),
+        }
+    }
+
     pub fn start(self) -> Vec2 {
         vec2(self.left, self.top)
     }
 
     pub fn amount(self) -> Vec2 {
         vec2(self.left + self.right, self.top + self.bottom)
+    }
+
+    /// `rect` reaching out by these.
+    pub fn around(self, rect: Rect) -> Rect {
+        Rect::from_min_max(
+            rect.min - self.start(),
+            rect.max + vec2(self.right, self.bottom),
+        )
+    }
+
+    /// What these leave of `rect`, which may be nothing.
+    pub fn inside(self, rect: Rect) -> Rect {
+        let Rect { min, max } = (-self).around(rect);
+        Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
     }
 }
 
@@ -341,6 +380,11 @@ impl Extent {
         }
     }
 
+    /// Whether it is as long as its place, or as what it holds: no length of its own.
+    pub fn fills(self) -> bool {
+        self.exact.is_none() && self.fraction.is_none_or(|fraction| fraction >= 1.0)
+    }
+
     pub fn scales_with(self, available: f32) -> bool {
         self.exact.is_none() && self.fraction.is_some() && available.is_finite()
     }
@@ -386,6 +430,9 @@ pub struct ScrollPosition {
     pub offset: f32,
     pub content: f32,
     pub viewport: f32,
+    /// How much of the viewport something covers at its start and at its end: the insets its
+    /// scroll took along it, so the bars and the keyboard at the window's edges.
+    pub covered: (f32, f32),
 }
 
 impl ScrollPosition {
@@ -393,7 +440,13 @@ impl ScrollPosition {
         offset: 0.0,
         content: 0.0,
         viewport: 0.0,
+        covered: (0.0, 0.0),
     };
+
+    /// How much of the viewport is clear: a page of the scroll.
+    pub fn clear(&self) -> f32 {
+        (self.viewport - self.covered.0 - self.covered.1).max(0.0)
+    }
 
     pub fn max_offset(&self) -> f32 {
         (self.content - self.viewport).max(0.0)
@@ -542,4 +595,14 @@ pub use be_lib_geometry::CanvasView;
 pub struct Measured {
     pub rect: Rect,
     pub size: Vec2,
+}
+
+impl Measured {
+    /// How much larger the node is shown than its own units: 1 where nothing zooms it.
+    pub fn scale(&self) -> f32 {
+        match self.size.x > 0.0 {
+            true => self.rect.width() / self.size.x,
+            false => 1.0,
+        }
+    }
 }

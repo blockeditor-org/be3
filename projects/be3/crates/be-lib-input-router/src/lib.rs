@@ -19,8 +19,8 @@ use std::fmt::Debug;
 
 use be_lib_geometry::Pos2;
 use be_lib_ui_types::input::{
-    Input, Key, KeyChord, KeyPress, Modifiers, PenPhase, PointerButton, ScrollDelta, TouchId,
-    TouchPhase, TouchpadGesture,
+    Input, Key, KeyChord, KeyPress, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
+    ScrollDelta, TouchId, TouchPhase,
 };
 
 pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
@@ -51,9 +51,9 @@ pub trait HitTest {
         false
     }
 
-    /// Whether a press on `target` gives it the keyboard (popups and the on-screen keyboard
-    /// never take it).
-    fn takes_focus(&self, target: Self::Target) -> bool;
+    /// Whether a press on `target` at `at` gives it the keyboard, which `focused` has now (popups
+    /// and the on-screen keyboard never take it, and a tool bar leaves it with what it is of).
+    fn takes_focus(&self, target: Self::Target, at: Pos2, focused: Option<Self::Target>) -> bool;
 
     /// Whether a press at `at` pans the camera there rather than pressing anything: it goes to
     /// no surface, even one the pointer holds. beui answers it for a middle press over a gesture
@@ -87,19 +87,18 @@ fn scaled_deltas(mut input: Input, scale: f32) -> Input {
 pub enum Routed<T> {
     /// Input for `target`, with its positions in `target`'s own coordinates.
     Input { target: T, input: Input },
-    /// A drag the host carries between surfaces (`Router::start_drag`).
-    Drag { target: T, drag: Drag<T> },
+    /// A drag the host carries between surfaces (`Router::start_drag`, `Router::carry_in`).
+    Drag { target: T, drag: Drag },
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Drag<T> {
+pub enum Drag {
     /// The carry is over `target` at this point, in its coordinates.
     Over(Pos2),
     /// The carry left `target`, or ended elsewhere.
     Left,
-    /// The carry was let go over `target` at this point: the host hands it the payload `from`
-    /// started the drag with.
-    Dropped { at: Pos2, from: T },
+    /// The carry was let go over `target` at this point: the host hands it what was carried.
+    Dropped(Pos2),
 }
 
 /// Which pointer an event is of: each holds its own presses.
@@ -144,12 +143,18 @@ struct Press<T> {
     pointer: Pointer,
     button: PointerButton,
     target: Option<T>,
+    /// Where it went down, and where its pointer is.
+    began: Pos2,
     at: Pos2,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Carry<T> {
-    from: T,
+    /// The pointer that carries, whose moves and release are the carry's.
+    pointer: Pointer,
+    /// The surface it came from; none for what came from outside the window, which no press of
+    /// the window's holds and no release of its drops.
+    from: Option<T>,
     over: Option<T>,
 }
 
@@ -167,16 +172,24 @@ pub struct Router<T> {
     intercepted: Vec<KeyChord>,
     modifiers: Modifiers,
     pointer: Option<Pos2>,
+    /// Where the mouse is, unless a pen or a finger came since.
+    mouse: Option<Pos2>,
+    /// The surface that heard the mouse over it last, and where in it (`rest`).
+    rests: Option<(T, Pos2)>,
     under: Option<T>,
     entered: Vec<T>,
+    /// Those of `entered` that the event routed last brought in (`unheard`).
+    entering: Vec<T>,
     presses: Vec<Press<T>>,
     /// A held gesture's surface (`None`: no surface's), and where the pointer was when it began.
     gesture: Option<(Option<T>, Pos2)>,
+    /// What ends that gesture where it is cancelled (`let_go`).
+    gesture_end: Option<Input>,
     focused: Option<T>,
     locked: Option<T>,
     /// Each key held down, and the surface its press went to (`None`: none), which hears its
     /// release wherever the focus has gone since.
-    keys: Vec<(Key, Option<T>)>,
+    keys: Vec<(Keystroke, Option<T>)>,
     carry: Option<Carry<T>>,
     /// The modifiers each surface last heard held, as beui's `Replay` keeps them for a program
     /// (`Heard`): one not listed heard none, and one listed with `None` forgot them as it lost
@@ -197,10 +210,14 @@ impl<T> Default for Router<T> {
             intercepted: Vec::new(),
             modifiers: Modifiers::NONE,
             pointer: None,
+            mouse: None,
+            rests: None,
             under: None,
             entered: Vec::new(),
+            entering: Vec::new(),
             presses: Vec::new(),
             gesture: None,
+            gesture_end: None,
             focused: None,
             locked: None,
             keys: Vec::new(),
@@ -220,7 +237,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     }
 
     /// The chords the compositor takes before the focus hears them
-    /// (`WindowRequests::intercepted_keys` today).
+    /// (`WindowRequests::intercepted_keys`).
     pub fn intercept(&mut self, chords: Vec<KeyChord>) {
         self.intercepted = chords;
     }
@@ -243,6 +260,32 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// put down.
     pub fn carrying(&self) -> bool {
         self.carry.is_some()
+    }
+
+    /// Puts down what is carried between surfaces, as Escape does: what carried it lets go of
+    /// it (it is gone where it came from), and the surface it was over hears it left.
+    pub fn put_down(&mut self) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        self.end_carry(&mut out);
+        out
+    }
+
+    /// Whether `pointer` carries something between surfaces.
+    fn carries(&self, pointer: Pointer) -> bool {
+        self.carry.is_some_and(|carry| carry.pointer == pointer)
+    }
+
+    /// Where the pointer that carries something between surfaces was last, in the window.
+    pub fn carried_at(&self) -> Option<Pos2> {
+        let pointer = self.carry?.pointer;
+        match pointer {
+            Pointer::Touch(_) => self
+                .presses
+                .iter()
+                .find(|press| press.pointer == pointer)
+                .map(|press| press.at),
+            _ => self.pointer,
+        }
     }
 
     /// The surface the mouse's press is held for, until every button lifts.
@@ -308,6 +351,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             pointer,
             button,
             target,
+            began: at,
             at,
         });
         target
@@ -408,6 +452,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     pub fn entered(&mut self, target: T) {
         if !self.entered.contains(&target) {
             self.entered.push(target);
+            self.entering.push(target);
         }
     }
 
@@ -427,12 +472,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             stays
         });
+        self.entering.retain(|target| !left.contains(target));
         left
     }
 
     /// Routes one event of the window's raw input.
     pub fn route<H: HitTest<Target = T>>(&mut self, test: &H, input: Input) -> Vec<Routed<T>> {
         let mut out = Vec::new();
+        self.entering.clear();
         match input {
             Input::Focus(focused) => {
                 if !focused {
@@ -480,8 +527,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
             {
                 self.end_carry(&mut out);
                 // Its release goes nowhere either.
-                self.keys.retain(|(held, _)| *held != Key::Escape);
-                self.keys.push((Key::Escape, None));
+                self.keys.retain(|(held, _)| held.key != stroke.key);
+                self.keys.push((stroke, None));
             }
             Input::Key(stroke) => {
                 let target = match (stroke.key, stroke.pressed) {
@@ -492,7 +539,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                             repeat: stroke.repeat,
                             modifiers: self.modifiers,
                         };
-                        let held = self.keys.iter().find(|(held, _)| *held == key);
+                        let held = self.keys.iter().find(|(held, _)| held.key == stroke.key);
                         match (stroke.repeat, held) {
                             // A repeat goes where its press went, which keeps holding the key,
                             // wherever the focus has moved since.
@@ -504,8 +551,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
                                         true => self.compositor,
                                         false => self.focused,
                                     };
-                                self.keys.retain(|(held, _)| *held != key);
-                                self.keys.push((key, target));
+                                self.keys.retain(|(held, _)| held.key != stroke.key);
+                                self.keys.push((stroke.clone(), target));
                                 target
                             }
                         }
@@ -514,7 +561,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     // the release of a key that moved the focus (an Escape that closed a dialog,
                     // a Tab) never reaches the surface the focus went to. A release whose press
                     // the router never saw goes to the focus.
-                    (Some(key), false) => match self.keys.iter().position(|(held, _)| *held == key)
+                    (Some(_), false) => match self
+                        .keys
+                        .iter()
+                        .position(|(held, _)| held.key == stroke.key)
                     {
                         Some(index) => self.keys.remove(index).1,
                         None => self.focused,
@@ -538,13 +588,24 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             Input::PointerMoved(at) | Input::PointerRested(at) | Input::Predicted(at) => {
                 self.pointer = Some(at);
-                if self.carry.is_some() {
+                // One predicted may be a finger's or a pen's, and is no place the mouse is yet.
+                let mouse = !matches!(input, Input::Predicted(_));
+                if mouse {
+                    self.mouse = Some(at);
+                }
+                if self.carries(Pointer::Mouse) {
                     self.carry_over(test, at, &mut out);
                     return out;
                 }
                 let under = test.hit(at);
                 self.left_into(under, &mut out);
-                if let Some(target) = self.moved(test, Pointer::Mouse, at) {
+                let target = self.moved(test, Pointer::Mouse, at);
+                if mouse {
+                    self.rests = target
+                        .filter(|_| target == under)
+                        .and_then(|target| Some((target, test.local(target, at)?)));
+                }
+                if let Some(target) = target {
                     self.entered(target);
                     deliver(test, target, input, at, &mut out);
                 }
@@ -561,9 +622,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             Input::PointerLeft => {
                 self.pointer = None;
+                self.mouse = None;
+                self.rests = None;
                 self.end_gesture();
-                if let Some(carry) = &mut self.carry
-                    && let Some(over) = carry.over.take()
+                if self.carries(Pointer::Mouse)
+                    && let Some(over) = self.carry.as_mut().and_then(|carry| carry.over.take())
                 {
                     out.push(Routed::Drag {
                         target: over,
@@ -578,6 +641,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 pressed,
             } => {
                 self.pointer = Some(pos);
+                self.mouse = Some(pos);
                 self.button(test, pos, button, pressed, input, &mut out);
             }
             Input::PointersCancelled => {
@@ -612,6 +676,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     Input::ScrollEnded => Phase::Ended,
                     _ => Phase::Moved,
                 };
+                if phase == Phase::Began {
+                    self.gesture_end = Some(Input::ScrollEnded);
+                }
                 let target = match self.pointer {
                     Some(at) => self.gesture(test, at, phase),
                     None => match phase {
@@ -627,14 +694,13 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 }
             }
             Input::Touchpad(gesture) => {
-                let phase = match gesture {
-                    TouchpadGesture::SwipeBegan(_)
-                    | TouchpadGesture::PinchBegan(_)
-                    | TouchpadGesture::HoldBegan(_) => Phase::Began,
-                    TouchpadGesture::SwipeEnded(_)
-                    | TouchpadGesture::PinchEnded(_)
-                    | TouchpadGesture::HoldEnded(_) => Phase::Ended,
-                    _ => Phase::Moved,
+                let phase = match gesture.cancelled() {
+                    Some(end) => {
+                        self.gesture_end = Some(Input::Touchpad(end));
+                        Phase::Began
+                    }
+                    None if gesture.ends() => Phase::Ended,
+                    None => Phase::Moved,
                 };
                 let target = self.pointer.and_then(|at| self.gesture(test, at, phase));
                 if let Some(target) = target {
@@ -649,14 +715,35 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 phase,
                 pos,
                 force,
-            } => self.touch(test, id, phase, pos, force, &mut out),
+            } => {
+                self.mouse = None;
+                self.touch(test, id, phase, pos, force, &mut out);
+            }
             Input::Pen { phase, pos, pen } => {
                 self.pointer = Some(pos);
+                self.mouse = None;
+                if self.carries(Pointer::Pen) {
+                    match phase {
+                        PenPhase::Up(button) => {
+                            self.release(Pointer::Pen, button);
+                            if !self.pressing(Pointer::Pen) {
+                                self.drop_carry(test, pos, &mut out);
+                            }
+                        }
+                        PenPhase::Gone => {
+                            self.cancel(Pointer::Pen);
+                            self.end_carry(&mut out);
+                        }
+                        PenPhase::Move => self.carry_over(test, pos, &mut out),
+                        PenPhase::Down(_) => {}
+                    }
+                    return out;
+                }
                 let target = match phase {
                     PenPhase::Down(button) => {
                         let target = self.press(test, Pointer::Pen, button, pos);
                         if let Some(target) = target {
-                            self.press_focus(test, target, &mut out);
+                            self.press_focus(test, target, pos, &mut out);
                         }
                         target
                     }
@@ -675,6 +762,53 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
         }
         out
+    }
+
+    /// The surfaces changed under a mouse that may rest: the one under it now hears where it is
+    /// (`PointerRested`), if it came there or moved under it, and those it is no longer over that
+    /// it left. A surface in `shut` hears no mouse, as if none were there. Nothing while a button
+    /// is held, which holds its surface, or the pointer is locked; what is carried is over what is
+    /// under it now.
+    pub fn rest<H: HitTest<Target = T>>(&mut self, test: &H, shut: &[T]) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        let Some(at) = self.mouse else {
+            return out;
+        };
+        let under = test.hit(at);
+        if let Some(carry) = self.carry.filter(|carry| carry.pointer == Pointer::Mouse) {
+            if carry.over != under {
+                self.carry_over(test, at, &mut out);
+            }
+            return out;
+        }
+        let under = under.filter(|target| !shut.contains(target));
+        if self.pressing(Pointer::Mouse) || self.locked.is_some() {
+            return out;
+        }
+        self.left_into(under, &mut out);
+        let rests = under.and_then(|target| Some((target, test.local(target, at)?)));
+        if self.rests != rests
+            && let Some((target, local)) = rests
+        {
+            self.entered(target);
+            out.push(Routed::Input {
+                target,
+                input: Input::PointerRested(local),
+            });
+        }
+        self.rests = rests;
+        out
+    }
+
+    /// `target` did not hear the event routed last (`rest`'s `shut`): if that brought the mouse
+    /// into it, no mouse came. One that heard the mouse before still hears that it left.
+    pub fn unheard(&mut self, target: T) {
+        if self.entering.contains(&target) {
+            self.entered.retain(|entered| *entered != target);
+        }
+        if self.rests.is_some_and(|(rested, _)| rested == target) {
+            self.rests = None;
+        }
     }
 
     /// Moves the keyboard to `target` (Tab leaving an app's last field, the palette closing),
@@ -702,14 +836,19 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a press, hands it to its placer (`pan_drag()`): the press ends cancelled in
-    /// `from`, and the rest of it, fingers too, goes to the placer.
-    pub fn hand_over<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
+    /// `from`, holding a primary press, hands it to `to`, its placer or one that placer is in:
+    /// every press ends cancelled in `from`, and the primary ones go on in `to` from where they
+    /// went down, fingers and the pen too.
+    pub fn hand_over<H: HitTest<Target = T>>(
+        &mut self,
+        test: &H,
+        from: T,
+        to: T,
+    ) -> Vec<Routed<T>> {
         let mut out = Vec::new();
-        let Some(placer) = test.placer(from) else {
-            return out;
-        };
-        if !self.presses.iter().any(|press| press.target == Some(from)) {
+        let handed =
+            |press: &Press<T>| press.target == Some(from) && press.button == PointerButton::Primary;
+        if !self.presses.iter().any(handed) {
             return out;
         }
         out.push(Routed::Input {
@@ -717,25 +856,50 @@ impl<T: Copy + Eq + Debug> Router<T> {
             input: Input::PointersCancelled,
         });
         for press in &mut self.presses {
-            if press.target != Some(from) {
+            if !handed(press) {
                 continue;
             }
-            press.target = Some(placer);
-            let input = match press.pointer {
-                Pointer::Mouse => Input::PointerButton {
-                    pos: press.at,
-                    button: press.button,
-                    pressed: true,
-                },
-                Pointer::Touch(id) => Input::Touch {
-                    id,
-                    phase: TouchPhase::Start,
-                    pos: press.at,
-                    force: None,
-                },
-                Pointer::Pen | Pointer::Keyboard | Pointer::Relayed => continue,
+            press.target = Some(to);
+            let (began, at) = (press.began, press.at);
+            let (down, moved) = match press.pointer {
+                Pointer::Mouse => (
+                    Input::PointerButton {
+                        pos: began,
+                        button: press.button,
+                        pressed: true,
+                    },
+                    Input::PointerMoved(at),
+                ),
+                Pointer::Touch(id) => {
+                    let touch = |phase, pos| Input::Touch {
+                        id,
+                        phase,
+                        pos,
+                        force: None,
+                    };
+                    (touch(TouchPhase::Start, began), touch(TouchPhase::Move, at))
+                }
+                Pointer::Pen => {
+                    let pen = Pen::default();
+                    (
+                        Input::Pen {
+                            phase: PenPhase::Down(press.button),
+                            pos: began,
+                            pen,
+                        },
+                        Input::Pen {
+                            phase: PenPhase::Move,
+                            pos: at,
+                            pen,
+                        },
+                    )
+                }
+                Pointer::Keyboard | Pointer::Relayed => continue,
             };
-            deliver(test, placer, input, press.at, &mut out);
+            deliver(test, to, down, began, &mut out);
+            if at != began {
+                deliver(test, to, moved, at, &mut out);
+            }
         }
         out
     }
@@ -760,26 +924,125 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a press, starts carrying something between surfaces: its press ends
-    /// cancelled, and until every button lifts the surface under the pointer hears the carry
-    /// over it, and the one under the release hears the drop.
-    pub fn start_drag<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
+    /// `pointer`, which holds a press, starts carrying something between surfaces: its press
+    /// ends cancelled where it is held, and until it lifts the surface under it hears the carry over it, and the
+    /// one under the release hears the drop. A finger that carries leaves the others to their
+    /// gesture. Nothing where no surface holds its press, or something is carried already.
+    pub fn start_drag<H: HitTest<Target = T>>(
+        &mut self,
+        test: &H,
+        pointer: Pointer,
+    ) -> Vec<Routed<T>> {
         let mut out = Vec::new();
-        if self.pressed() != Some(from) {
+        let Some(from) = self.held(pointer).filter(|_| self.carry.is_none()) else {
             return out;
+        };
+        match pointer {
+            Pointer::Touch(id) => {
+                let press = self.presses.iter().find(|press| press.pointer == pointer);
+                let at = press.map_or(Pos2::ZERO, |press| press.at);
+                let cancel = Input::Touch {
+                    id,
+                    phase: TouchPhase::Cancel,
+                    pos: at,
+                    force: None,
+                };
+                deliver(test, from, cancel, at, &mut out);
+            }
+            _ => out.push(Routed::Input {
+                target: from,
+                input: Input::PointersCancelled,
+            }),
         }
-        out.push(Routed::Input {
-            target: from,
-            input: Input::PointersCancelled,
-        });
         for press in &mut self.presses {
-            if press.pointer == Pointer::Mouse {
+            if press.pointer == pointer {
                 press.target = None;
             }
         }
-        self.carry = Some(Carry { from, over: None });
-        if let Some(at) = self.pointer {
+        self.carry = Some(Carry {
+            pointer,
+            from: Some(from),
+            over: None,
+        });
+        if let Some(at) = self.carried_at() {
             self.carry_over(test, at, &mut out);
+        }
+        out
+    }
+
+    /// Something is carried over the window from outside it, where the mouse is: until it is
+    /// let go of (`drop_carried`) or put down, the surface under the mouse hears it over it and
+    /// no surface the mouse. Nothing while something is carried already.
+    pub fn carry_in<H: HitTest<Target = T>>(&mut self, test: &H) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        if self.carry.is_none() {
+            self.carry = Some(Carry {
+                pointer: Pointer::Mouse,
+                from: None,
+                over: None,
+            });
+            if let Some(at) = self.pointer {
+                self.carry_over(test, at, &mut out);
+            }
+        }
+        out
+    }
+
+    /// What is carried is let go of where its pointer is: the surface there hears the drop.
+    pub fn drop_carried<H: HitTest<Target = T>>(&mut self, test: &H) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        match self.carried_at() {
+            Some(at) => self.drop_carry(test, at, &mut out),
+            None => self.end_carry(&mut out),
+        }
+        out
+    }
+
+    /// Something opened over the surfaces `keeps` refuses: what they hold ends, a key as though
+    /// it was let go, a gesture as though it was over and a press or a carry cancelled, and until
+    /// it lifts it reaches no surface.
+    pub fn let_go(&mut self, keeps: impl Fn(T) -> bool) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        let covered = |target: &T| !keeps(*target);
+        for (stroke, holder) in &mut self.keys {
+            if holder.as_ref().is_some_and(covered)
+                && let Some(target) = holder.take()
+            {
+                out.push(Routed::Input {
+                    target,
+                    input: Input::Key(Keystroke {
+                        pressed: false,
+                        repeat: false,
+                        text: None,
+                        ..stroke.clone()
+                    }),
+                });
+            }
+        }
+        if self
+            .carry
+            .is_some_and(|carry| carry.from.as_ref().is_some_and(covered))
+        {
+            self.end_carry(&mut out);
+        }
+        let mut told = Vec::new();
+        for press in &mut self.presses {
+            if press.target.as_ref().is_some_and(covered)
+                && let Some(target) = press.target.take()
+                && !told.contains(&target)
+            {
+                told.push(target);
+                out.push(Routed::Input {
+                    target,
+                    input: Input::PointersCancelled,
+                });
+            }
+        }
+        if let Some((latched, _)) = &mut self.gesture
+            && latched.as_ref().is_some_and(covered)
+            && let (Some(target), Some(input)) = (latched.take(), self.gesture_end.take())
+        {
+            out.push(Routed::Input { target, input });
         }
         out
     }
@@ -805,13 +1068,16 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 *held = None;
             }
         };
+        self.entered.retain(|entered| *entered != target);
+        if self.rests.is_some_and(|(rested, _)| rested == target) {
+            self.rests = None;
+        }
         gone(&mut self.under);
         gone(&mut self.focused);
         gone(&mut self.locked);
         if self.latched() == Some(Some(target)) {
             self.end_gesture();
         }
-        self.entered.retain(|entered| *entered != target);
         self.heard.retain(|(held, _)| *held != target);
         self.presses.retain(|press| press.target != Some(target));
         for (_, holder) in &mut self.keys {
@@ -820,9 +1086,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
         }
         if let Some(carry) = &mut self.carry {
-            if carry.from == target {
+            if carry.from == Some(target) {
+                let pointer = carry.pointer;
                 self.carry = None;
-                self.presses.retain(|press| press.pointer != Pointer::Mouse);
+                self.presses.retain(|press| press.pointer != pointer);
             } else if carry.over == Some(target) {
                 carry.over = None;
             }
@@ -839,13 +1106,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out: &mut Vec<Routed<T>>,
     ) {
         if pressed {
-            if self.carry.is_some() {
+            if self.carries(Pointer::Mouse) {
                 self.presses
                     .retain(|press| !(press.pointer == Pointer::Mouse && press.button == button));
                 self.presses.push(Press {
                     pointer: Pointer::Mouse,
                     button,
                     target: None,
+                    began: at,
                     at,
                 });
                 return;
@@ -857,7 +1125,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             let target = self.press(test, Pointer::Mouse, button, at);
             if let Some(target) = target {
                 if fresh {
-                    self.press_focus(test, target, out);
+                    self.press_focus(test, target, at, out);
                 }
                 self.entered(target);
                 self.restate(target, out);
@@ -865,32 +1133,12 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             return;
         }
-        if let Some(carry) = self.carry {
-            self.presses
-                .retain(|press| !(press.pointer == Pointer::Mouse && press.button == button));
-            if !self.pressing(Pointer::Mouse) {
-                let under = test.hit(at);
-                if let Some(over) = carry.over
-                    && Some(over) != under
-                {
-                    out.push(Routed::Drag {
-                        target: over,
-                        drag: Drag::Left,
-                    });
-                }
-                if let Some(target) = under
-                    && let Some(local) = test.local(target, at)
-                {
-                    out.push(Routed::Drag {
-                        target,
-                        drag: Drag::Dropped {
-                            at: local,
-                            from: carry.from,
-                        },
-                    });
-                }
-                self.carry = None;
-                self.left_into(under, out);
+        if self.carries(Pointer::Mouse) {
+            self.release(Pointer::Mouse, button);
+            let held = self.carry.is_some_and(|carry| carry.from.is_some());
+            if held && !self.pressing(Pointer::Mouse) {
+                self.drop_carry(test, at, out);
+                self.left_into(test.hit(at), out);
             }
             return;
         }
@@ -924,12 +1172,33 @@ impl<T: Copy + Eq + Debug> Router<T> {
             force,
         };
         let finger = Pointer::Touch(id);
+        if self.carries(finger) {
+            self.moved(test, finger, at);
+            match phase {
+                TouchPhase::Start => {}
+                TouchPhase::Move => self.carry_over(test, at, out),
+                TouchPhase::End => {
+                    self.cancel(finger);
+                    self.drop_carry(test, at, out);
+                }
+                TouchPhase::Cancel => {
+                    self.cancel(finger);
+                    self.end_carry(out);
+                }
+            }
+            return;
+        }
+        // The fingers of a gesture: one that carries something is on its own.
+        let carrying = self.carry.map(|carry| carry.pointer);
+        let gestures = |press: &Press<T>| {
+            matches!(press.pointer, Pointer::Touch(_)) && Some(press.pointer) != carrying
+        };
         let fingers = |router: &Self| -> Vec<Press<T>> {
             router
                 .presses
                 .iter()
                 .copied()
-                .filter(|press| matches!(press.pointer, Pointer::Touch(_)))
+                .filter(|press| gestures(press))
                 .collect()
         };
         match phase {
@@ -964,7 +1233,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                         deliver(test, held, cancel, press.at, out);
                     }
                 }
-                for press in &mut self.presses {
+                for press in self.presses.iter_mut().filter(|press| gestures(press)) {
                     if let Pointer::Touch(id) = press.pointer
                         && press.target != Some(target)
                     {
@@ -979,13 +1248,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     }
                 }
                 if earlier.is_empty() {
-                    self.press_focus(test, target, out);
+                    self.press_focus(test, target, at, out);
                 }
                 self.presses.retain(|press| press.pointer != finger);
                 self.presses.push(Press {
                     pointer: finger,
                     button: PointerButton::Primary,
                     target: Some(target),
+                    began: at,
                     at,
                 });
                 deliver(test, target, input, at, out);
@@ -1021,9 +1291,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
         &mut self,
         test: &H,
         target: T,
+        at: Pos2,
         out: &mut Vec<Routed<T>>,
     ) {
-        if test.takes_focus(target) {
+        if test.takes_focus(target, at, self.focused) {
             self.move_focus(Some(target), out);
         }
     }
@@ -1121,6 +1392,29 @@ impl<T: Copy + Eq + Debug> Router<T> {
             out.push(Routed::Drag {
                 target,
                 drag: Drag::Over(local),
+            });
+        }
+    }
+
+    /// The pointer that carries something let go at `at`: the surface there hears the drop, and
+    /// another it was over last that it left.
+    fn drop_carry<H: HitTest<Target = T>>(&mut self, test: &H, at: Pos2, out: &mut Vec<Routed<T>>) {
+        let Some(carry) = self.carry.take() else {
+            return;
+        };
+        let under = test.hit(at);
+        if let Some(over) = carry.over.filter(|over| Some(*over) != under) {
+            out.push(Routed::Drag {
+                target: over,
+                drag: Drag::Left,
+            });
+        }
+        if let Some(target) = under
+            && let Some(local) = test.local(target, at)
+        {
+            out.push(Routed::Drag {
+                target,
+                drag: Drag::Dropped(local),
             });
         }
     }

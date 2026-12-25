@@ -7,9 +7,10 @@ in `projects/be3/decisions/` ("Ideas set aside", below).
 ## Benchmarks
 
 `//projects/be3/crates/be-tool-bench:suite` is every benchmark in one directory, built in release whatever
-the command asks, with be-host and its apps for the end-to-end ones:
+the command asks, with be-host and its apps for the end-to-end ones (`list` needs only the program
+that runs them, so it builds none of them):
 
-    ./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- list
+    ./scripts/buck run //projects/be3/crates/be-tool-bench:bin -- list
     ./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- run [--rounds=N] [NAME...]
     ./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- compare BASE [--rounds=N] [NAME...]
 
@@ -36,12 +37,48 @@ while working on it.
 - The pen stroke (`drive pen draw`) sends its first and last 400 samples at 4 a frame, as a
   stylus does, and the rest at 1,000 a frame, so `canvas.line-draw` measures the work the samples
   cause rather than 10,000 frames. Each slow stretch reports its longest host frame and canvas
-  app step (`drive frames`) and how long the ink takes to catch up with the pen (`-catch-up`). A
+  app step (`drive frames`, the step in CPU time) and how long the ink takes to catch up with the pen (`-catch-up`). A
   host frame waits for apps only until its deadline (projects/be3/guides/apps/runtime.md, Settling), so the canvas's share shows on the app's
   line. The export must hold exactly the samples the canvas keeps (667 of 10,001,
   `canvas.line-points`).
 - It does not measure GPU drawing, frame pacing, TLS setup, bandwidth, a large organization, a
   warm relaunch, or two devices editing at once.
+
+The suite's `app-gestures` (`host-bench gestures [LATENCY]`, milliseconds there
+and back, 30 unless given) does what a person does in a small and a large
+block of each kind, and around them: opening, typing, scrolling, dragging, undo, menus, resizing,
+starting again. It imports one file of them all (`documents.rs`; `host-bench documents FILE ITEMS`
+writes it, to import by hand) and does each gesture twice, so
+`first` is with cold code and `again` with warm. For each it reports when what shows first changed
+(`answered`, and after how many frames), when what was asked for was on screen (`shown`), when the
+host settled, and the longest step of any app (`longest-app-step`, in CPU time). `drive frames`
+gives the same for a gesture made by hand: ask it once before, as it starts counting anew.
+It also reports what the gesture cost until a second after it settled, so that a list still
+gliding and an edit being kept count: the frames the window drew (`frames`), the longest of them
+(`longest-frame`) and the CPU time of
+every thread of be-host (`cpu`), its answering drive included. With no display the window is drawn
+at 60 Hz at most (be-lib-window-dummy), so an answer that takes a second frame takes up to 17 ms more, as it does
+on a screen.
+
+`left_alone` (`measured.rs`) reports a minute in which nobody does anything: how often the host's
+threads woke (`alone.wakeups`, their voluntary context switches, by thread on stderr, of those still there at the end), the frames
+and the CPU time. Judge a change to timers, retries or animations by it.
+
+`app-notes-on-a-phone` (`host-bench phone`) reports the same at a phone's size and by
+touch: starting, scrolling and opening notes, typing with the space the keyboard leaves, going
+back, searching, put away and brought back, and with the server gone (`Server::reachable`). A
+scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `twice` and
+`left_alone`, with its name in `main.rs` and an entry in the suite. It stands for the work a phone
+does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
+opened alone for a minute, and goes through no session of a person.
+
+The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
+only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
+pictures, notes and chess games among them): opening it first and again, panning and zooming near
+and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for a
+minute, closing. Besides what `app-gestures` reports it says what be-host and each app hold.
+`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for
+each gesture, in every scenario.
 
 ### beui
 
@@ -77,10 +114,16 @@ while working on it.
 
 ### Apps and the server
 
-- `//projects/be3/crates/be-wasm-host:example-gpu-calls` times an app's per-draw wasi:webgpu calls through
-  V8 into wgpu's noop device: about 50 ns a call in release in November 2026. Each call looks
+- `//projects/be3/crates/be-wasm-host:example-gpu-calls` times each of an app's per-draw wasi:webgpu calls
+  (be-wasm-guest-webgpu's) through V8 into wgpu's noop device: about 50 to 65 ns a call in
+  release, and 100 for `set-bind-group`, whose error could hold a string. Each call looks
   up its pass, which keeps its device, and records into it in place (`Gpu::recorded`); moving
   a pass out of its table and back each call, with a lock and an owner lookup, cost about 125.
+- `//projects/be3/crates/be-block-model:example-document-bench` (the suite's `document`) times encoding,
+  decoding, editing a copy of, undoing in and merging realistic documents (a checklist, canvases, a
+  database, texts, a drawing), and prints their sizes, how they split into parts and what a save after
+  a small edit rewrites: run it when changing the part sizes in parts.rs or what an object holds. A
+  document's copies share the fields neither changed (`Fields`), so a copy costs its map of objects.
 - `//projects/be3/crates/be-block-model:example-text-snapshot-bench` (the suite's `text-snapshot`) times an
   editor decoding a 1 MB text's snapshot and adopting its session state. The target is under
   1 ms in release.
@@ -132,7 +175,18 @@ What keeps a gesture's cost independent of the document's size:
   (`Model::reread`), and `freehand::LiveStroke` recomputes only the stroke's end, painting the
   settled part as kept pieces joined on seams (`PathPaint::with_seams`), which the renderer
   fills as one path so the seams do not show.
-- Opening still builds an item for every shape (projects/be3/decisions/canvas_builds_every_item_on_open.md).
+- Only the shapes near the view have signals and nodes (`Entities::shown`): those in the view and
+  half its size around it. All of them do where there are no more than 2,000, and at full size and
+  closer; of more, zoomed out, the largest do, and none under 8 to 6 pixels on screen. The others
+  are drawn by their stand-ins (`root/stand_in.rs`), a run of them that follow one another in one
+  drawing, kept through a pan or zoom. A block under 24 pixels is its card alone, unless its app
+  shows it already and there are no more than 32 of them, and takes no press. What a person draws,
+  holds or edits is built in the same frame; of what a pan or a zoom brings, 30 at most are built or
+  let go of in a frame, the view's own first, their stand-ins drawn until then, so that zooming out
+  over the whole canvas holds up no frame. Without motion, as on e-paper, they are built in one
+  frame once the view rests. Hit tests, bindings, the selection box and the lasso read the rest from
+  the content, through the grid (`opening_and_selecting_build_nothing_for_what_is_out_of_view`,
+  `what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes`).
 
 ## Comparing two builds
 
@@ -204,9 +258,10 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   without waiting for the server's organization list (`resume_organization` in
   projects/be3/crates/be-host/src/main.rs), falling back to the list if it is gone.
 - V8 compiles each module as it
-  loads (Liftoff, then TurboFan on hot code), with no code cache on disk; a library is compiled
-  once per process and shared by every app that links it. Tests run on Liftoff alone
-  (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
+  loads (Liftoff, a function as it is first called, then TurboFan on hot code). What TurboFan made
+  is kept on the device (`be_wasm_host::cache_code_in`) and spares the next start its compiles. A
+  library is compiled once per process and shared by every app that links it. Tests run on
+  Liftoff alone (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
 - be-host starts the root before it opens its window and steps it once (`RootShell::start_before_window`,
   `Root::prepare`, which the in-process test host takes too): the root's `begin` spawns the
@@ -217,6 +272,13 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   reports the apps in use in `frame-done.apps-in-use`, be-host keeps them in its state
   (`warm_apps`) and hands them back at the next start (`host.warm-apps`). What an app sends the
   stack before the root reaches it waits until it does (`Embedded::forward`).
+- The page fetches and compiles its root, the libraries that is linked to and the block stack's
+  module while it does the host's own (`prepare` in `web/app.js`, called by host.js), and hands them
+  on as they are asked for (`be_wasm_guest_host::web::ahead`).
+- On the page the root starts those apps too, once it linked. Chromium keeps the compiled code of a
+  module fetched from the bundle only if it compiled as it streamed (`WebAssembly.compileStreaming`),
+  so the host, the root, the libraries and every app are compiled so. The service worker (`web/sw.js`)
+  hands the page each file as it arrives and keeps it meanwhile, under its hash.
 - An app with no editors open idles in the root's pool, wanting no frames, and stops after
   `IDLE_TIMEOUT` (30 s, `be_sdk_root::stop_idle_apps`); an editor of it opened meanwhile finds it
   running. Apps it idles count as in use until they stop. While the system is short of memory
@@ -228,7 +290,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
   so a query making several listing requests holds up everything behind it: a block's
   references come in one `ListReferences`.
-- On the web, app manifests are fetched together before the first frame. workspace-ui keeps
+- The root learns of every app from one file, `apps.json`, which it reads before it spawns any. workspace-ui keeps
   tab titles in the view state, so a restored tab is named before its block loads.
 
 ## Memory
@@ -244,7 +306,9 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
 - An app's wasm memory never shrinks, so it is that app's peak heap
   (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
-  while nothing leaks, the allocator is fragmenting, not leaking.
+  while nothing leaks, the allocator is fragmenting, not leaking. The code cache's thread hands
+  it back after each write (`give_back_freed_memory` in be-wasm-host's `cache.rs`), as compiling
+  frees buffers of tens of megabytes on V8's threads: about 370 MB after a cold start.
 - A leak shows as a line that keeps rising while the computer is idle, or that steps up at each
   screen lock or terminal switch and never comes back down.
 
@@ -296,7 +360,7 @@ faster by more threads is no cheaper there, and one that waits idle costs little
 - **Other actions.** buck2's event log keeps only wall time, and a cached action's
   `execution_time_us` is the wall time of the run that filled the cache, under that run's load.
   For CPU, run the action here: `./scripts/buck aquery 'all_actions("//projects/be3/crates/x:test[run]")'
-  --output-attribute cmd` gives its command, `./scripts/buck build` of its inputs fetches them,
+  --output-attribute cmd` gives its command, `./scripts/buck build -M all` of its inputs fetches them,
   and the difference in the busy columns of `/proc/stat` around a run counts everything it
   started. bash's `time` misses a browser's processes, which are reparented and never reaped.
 - **Per test in a crate:** run its `:test-harness` here with `RUSTC_BOOTSTRAP=1 HARNESS -Z
@@ -393,7 +457,7 @@ be-host-stack's 290 parts spent 213 execution seconds, of which the launcher, th
 (about 10 ms) and the worker's setup of each action (about 0.01 s, inputs hardlinked) were
 almost nothing; 30 of its tests run one process each and all in one process cost the same CPU
 here. The rest was 120 CPU s of the tests' own work (in debug: the stack's `seen` handover's
-postcard round trips, SQLite) and about 90 s of waiting, most of it in a few tests that waited
+round trips, SQLite) and about 90 s of waiting, most of it in a few tests that waited
 out a real-time limit: grouping parts into fewer processes would save nothing there.
 `flushes_give_up_sooner` in be-host-stack's tests took 29 s of that waiting off seven of them.
 

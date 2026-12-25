@@ -68,7 +68,10 @@ Tests live in the editor's crate, one test per file under `src/tests/`
 over a be-wasm-ops connection encoded as on the wire, so a key the protocol cannot carry never
 reaches the editor and a call the app refuses fails the test. It holds each block's content
 (`hold`), applies the editor's operations and sends them back as the host would, and keeps what
-else the app sent (the `take_*` methods). Give it host-side state (view, chrome, a drag) through
+else the app sent (the `take_*` methods). It drops what an editor that may only view a block sends,
+as the host does: whether it may edit is the `EditorHost`'s `set_editable` for its own block, and
+for another the access it was added with (`add_block`). Why it is a fake, and what it costs less
+than the real host: projects/be3/decisions/editor_tests_run_on_a_fake_host.md. Give it host-side state (view, chrome, a drag) through
 its own calls (`set_view`, `set_chrome`, `drag_block`): setting it on the `EditorHost` directly
 skips the protocol, and the session overwrites it on the next frame. `drag_files` drags files
 over the editor as files dragged in from outside the window, each a name and its bytes, at a
@@ -82,8 +85,7 @@ member, with no content. `hear_member` and `hear_channel` speak to each as be-ho
 use both.
 
 `BeuiTest` has no hosted or floated window for an editor's main view (`module.window(view.id)` is
-none), so `ModuleProgram::update`'s fit-window path (`fit_window_to`, and the repaint when the fit
-changed during the frame) cannot be unit tested there. Cover it with a host test that opens the
+none), so sizing a view to its content (`ViewWindow`'s `fit_window_to`) cannot be unit tested there. Cover it with a host test that opens the
 window, and with `stress`.
 
 ### Gestures
@@ -130,6 +132,19 @@ says `impl Wraps for Fixture {}` to be one too.
 - The date and time of day are pinned too, to `beui_core::timer::TEST_WALL_CLOCK`: editors
   read `be_sdk_beui::wall_clock()` and beui `beui::reactive::wall_clock()`, never
   `SystemTime::now()`, which would paint differently every run.
+
+### What a panel would flash
+
+`HostTest::settles_at_once(GESTURE, |host| …)` does a gesture under a stopped clock and `step on`,
+and fails on anything `drive epaper` reports of it (projects/be3/guides/running/drive.md): a place
+drawn twice, a state drawn and replaced, ink behind the pen or missing; and on a gesture that
+changes nothing. It runs on the e-paper tablet
+(`Options::epaper` and `Options::gpu`; `epaper(seed)` in projects/be3/crates/be-host-tests), which
+animates nothing: elsewhere every frame of an animation is a report. The failure names the gesture,
+the frames and the areas, and `stress NAME --repeat 1 --apart` keeps a picture of each under
+target/stress. Add a gesture to the test of the work it belongs to (`work_in_a_text` and its
+neighbours in projects/be3/crates/be-host-tests/src/tests.rs), which a thorough test repeats under
+several seeds.
 
 ### The region
 
@@ -184,8 +199,8 @@ its frame shows whole. A clip is checked moved by the `translate` of the frames 
 the node, so something sliding under a clip (a swiped toast, a page going back) is in motion,
 not cut off. Each line names the node, its nearest ancestor with a test id and both
 rectangles. Fix the layout, not the test: wrap or ellipsize the text, let the row shrink
-(`<ListItem shrink=1.0>`), scroll it, put padding inside the scroll, or give a scroll
-in a padded surface `bleed` so a ring at its edge has room. beui-demo's
+(`<ListItem shrink=1.0>`), scroll it, or put padding inside the scroll or around it
+(which it takes as insets) so a ring at its edge has room. beui-demo's
 `tabbing_through_every_page_shows_each_focus_ring_whole` checks every page's focus rings.
 
 ### Accepting and reviewing paintings
@@ -263,8 +278,8 @@ An app's tests are compiled to wasm32-wasip1, single-threaded as the app is, and
 the same V8 runtime (be-wasm-host) be-host opens apps with, against the libraries the app ships with
 (projects/be3/guides/app_libraries.md, Tests), so what they paint is what the shipped app paints
 (projects/be3/decisions/app_tests_run_as_wasm_guests.md). A native build or test of an editor package
-checks something that never ships. The host's own crates (be-host and its desktop and
-accounts crates, beui-layer-space) paint natively with `cargo_test(snapshots = True)`. Each crate's
+checks something that never ships. The host's own crates (be-host and its desktop crates,
+beui-layer-space) paint natively with `cargo_test(snapshots = True)`. Each crate's
 tests run in exactly one of these places.
 
     ./scripts/test //projects/be3/crates/be-app-checklist:test               # compare
@@ -287,9 +302,10 @@ whole crate each time (a test that fails only beside others often fails only und
   compiled, not the environment it runs in: read such a value with `option_env!`, never
   `std::env::var`, and set it from `read_config` to let `./scripts/buck test -c section.key=value`
   change it.
-- A panic aborts the wasm guest. The runner then reruns each test in its own instance and lists
-  every failure with its panic message and call stack (function names, no line numbers: wasm
-  has no Rust backtraces).
+- A panic aborts the wasm guest. The runner then runs the tests after the one that panicked in
+  another instance, and at the end lists every test that panicked with its message and call stack
+  (function names, no line numbers: wasm has no Rust backtraces). Its one `test result:` line then
+  says `FAILED` and how many panicked.
 - A `#[should_panic]` test in a crate tested as wasm is reported as ignored and never runs, since
   a panic aborts the guest: assert on what the code returns instead (a read that fails, an
   error) rather than on a panic.
@@ -338,9 +354,9 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
   textures) asks for lavapipe with `Options::gpu`. `HostTest::signed_out()` starts it with no
-  workspace, on its onboarding, and `HostTest::root(APP)` with another root guest
-  (`--root=APP`), with no workspace, for what be-host owes any root: be-wasm-root-testing
-  (`be3.root-testing`), which opens windows and misbehaves as its keys ask. A snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
+  workspace, on its onboarding, and `HostTest::root(MODULE)` with another root guest, with no
+  workspace, for what be-host owes any root: be-wasm-root-testing
+  (`root_testing.wasm`), which opens windows and misbehaves as its keys ask. A snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
   (`Embedded::paintings`). Every test's host stages be-root
@@ -370,6 +386,8 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   `./scripts/test` adds as a filter runs nothing else.
 - Use them for what only the host shows; test an editor's own behaviour in its crate. A change
   to be-host or to any app a test names reruns it (projects/be3/guides/performance.md, Keeping verify cheap).
+  One to what every guest links or is linked by (its boundary, the libraries, be-wasm-link)
+  rebuilds every app first, which takes over ten minutes: run it in the background.
 
 ### Shared starts
 
@@ -576,10 +594,10 @@ Writing a test that does not flake (projects/be3/decisions/host_tests_stay_flake
   runs in a hundred then time out at the very first `wait` (the Files pane still showing
   "Loading the files" after 30 seconds, nothing wrong): they pass at `--parallel` equal to
   the cores. Count such a timeout as load, not as the test's flake, and raise nothing.
-- A `wait` still unmet after 5 seconds looks at the tree, and fails at once with what it finds:
-  a block type no staged editor edits, or an app's stop toast (`NAME stopped: REASON`, projects/be3/guides/apps/runtime.md,
-  When an app stops). "The app stopped responding" is a step that ran past `STEP_TIMEOUT`; a
-  test whose CPU (the `run-test` line) is mostly system time was starved by its machine, which
+- A test fails when an app stops in it, named with why: as its host closes or restarts, or once a
+  `wait` is unmet for 5 seconds. A test about stopping says so first (`HostTest::expect_stops`).
+  Such a `wait` also fails at once on a block type no staged editor edits. "The app stopped
+  responding" is a step that ran past `STEP_TIMEOUT`; a test whose CPU (the `run-test` line) is mostly system time was starved by its machine, which
   is load, not the test's flake.
 - A hang: `gdb -p PID -batch -ex 'thread apply all bt'` on its be-host. Every thread parked with
   the window waiting on data means something changed without `host::wake()`: a lost wake, not a

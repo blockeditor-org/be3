@@ -4,7 +4,8 @@
 //! size they were laid out at until the drop commits, and the carried item is drawn the shape
 //! of where it would rest, gliding there on release. `DockState` is untouched until then.
 
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
+use beui_components_unstyled::{Settle, use_settle};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -126,7 +127,7 @@ impl State {
                 let area = dock.rect.get_untracked();
                 let origin = pos - area.min.to_vec2() - GRAB_OFFSET;
                 let origin =
-                    dock.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE), area.size());
+                    untrack(|| dock.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE)));
                 let state = dock.state.get_untracked();
                 dock.place(&state, dragged, DockDrop::Window { pos: origin }, None)
             })
@@ -545,10 +546,10 @@ impl Moving {
         self
     }
 
-    fn step(&mut self, spring: Spring, seconds: f32) -> bool {
+    fn step(&mut self, settle: Settle, seconds: f32) -> bool {
         let mut moving = false;
         for side in &mut self.sides {
-            moving |= side.advance(spring, seconds);
+            moving |= settle.advance(side, seconds);
         }
         moving
     }
@@ -573,13 +574,14 @@ pub(super) struct Parting {
 }
 
 impl Parting {
-    pub(super) fn new(spring: Spring) -> Self {
+    pub(super) fn new() -> Self {
+        let settle = use_settle();
         let moving = create_signal(Rc::new(HashMap::<u64, Moving>::default()));
         let frames = create_animation(
             move |frame| {
                 let seconds = frame.delta.as_secs_f32();
                 let mut next = (*moving.get_untracked()).clone();
-                next.retain(|_, moved| moved.step(spring, seconds));
+                next.retain(|_, moved| moved.step(settle, seconds));
                 let more = !next.is_empty();
                 moving.set(Rc::new(next));
                 more
@@ -831,11 +833,11 @@ pub(super) fn DockGhost(
     });
     // A drop glides from where the ghost was drawn into its rest.
     let glide = create_signal(Moving::default());
-    let spring = dock.curves.settle;
+    let settle = use_settle();
     let frames = create_animation(
         move |frame| {
             let mut moved = glide.get_untracked();
-            let more = moved.step(spring, frame.delta.as_secs_f32());
+            let more = moved.step(settle, frame.delta.as_secs_f32());
             glide.set(moved);
             more
         },

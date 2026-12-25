@@ -6,8 +6,8 @@ fn rewritten(document: &Document<Everything>, key: u32, value: &str) -> Document
     let objects = document.tree.objects().iter().map(|(id, object)| {
         let mut object = object.clone();
         if *id == ObjectId::ROOT
-            && let crate::Value::Latest(entries) =
-                &mut object.fields[usize::from(Everything::SEEN.index())]
+            && let Some(crate::Value::Latest(entries)) =
+                object.fields.get_mut(usize::from(Everything::SEEN.index()))
         {
             let entry = entries
                 .get_mut(&crate::stored::encode(&key))

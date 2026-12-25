@@ -1,8 +1,8 @@
 use super::*;
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{
-    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, DockWindow, Docking,
-    DockingLayout,
+    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, DockWindow,
+    DockWindowOpening, Docking, DockingLayout,
 };
 use beui::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -21,7 +21,7 @@ impl BeuiRoot for LiftedRoot {
                 <Docking layout>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(200.0, 80.0), vec2(400.0, 300.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(200.0, 80.0), vec2(400.0, 300.0)))}
                     >
                         <DockPane id="window">
                             <DockTab id=4u64 title="Window">
@@ -33,7 +33,7 @@ impl BeuiRoot for LiftedRoot {
                         id=9u64
                         placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                     >
-                        <DockBarSurface @test_id={"bar"}>
+                        <DockBarSurface label="Tools" @test_id={"bar"}>||
                             <DockBarGrip />
                             <Button label="Bar" />
                         </DockBarSurface>

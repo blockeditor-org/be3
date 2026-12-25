@@ -1,4 +1,11 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use be_block_graph::BlockParent;
+use be_sdk_api::ops::guest::{Executor, spawn, with_parent};
+use be_sdk_api::shell::guest::{self as shell, EditorEventsWatch};
+use be_sdk_api::shell_types::EditorEvent;
+use be_wasm_sandbox_api::held::guest::Held;
 
 use crate::artifacts::{ArtifactSession, Artifacts, set_artifact};
 
@@ -6,7 +13,7 @@ use super::*;
 
 fn manifest() -> Arc<be_sdk_manifest::AppManifest> {
     Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.chart".to_owned(),
             name: "Chart".to_owned(),
             version: "0.1.0".to_owned(),
@@ -20,8 +27,6 @@ fn manifest() -> Arc<be_sdk_manifest::AppManifest> {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     })
 }
 
@@ -51,17 +56,48 @@ fn artifact() -> Uuid {
     block
 }
 
+/// An exporter's app: each time its editor is asked to make its artifact again it counts in
+/// `remade`, and answers that it did.
+fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
+    let app = Executor::new(Box::new(|_, _| {
+        panic!("the stack asks its editors nothing")
+    }));
+    app.enter(|| {
+        spawn(async move {
+            let held = Held::new("editor".to_owned());
+            let editor = held.op();
+            let watch = with_parent(editor, EditorEventsWatch::new);
+            while let Ok(events) = watch.next().await {
+                for event in events {
+                    if let EditorEvent::RegenerateArtifact(settings) = event {
+                        remade.set(remade.get() + 1);
+                        let done =
+                            with_parent(editor, || shell::artifact_regenerated(settings, Ok(())));
+                        let _ = done.await;
+                    }
+                }
+            }
+        });
+    });
+    app
+}
+
 /// The instance as it serves its artifacts' exporters (`serve_exporters`), with the root's
 /// instance 9 running the exporters' app.
 struct Instance {
     artifacts: Artifacts<InstanceArtifact>,
     headless: Headless,
-    served: be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    served: be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
+    app: Executor,
+    remade: Rc<Cell<usize>>,
 }
 
 impl Instance {
     fn new() -> Self {
+        let remade = Rc::default();
         Self {
+            app: exporter_app(Rc::clone(&remade)),
+            remade,
             artifacts: Artifacts::default(),
             headless: Headless::default(),
             served: be_lib_stable_hash::HashMap::default(),
@@ -95,10 +131,9 @@ impl Instance {
 
     /// The root opens the exporter `key` in its instance 9.
     fn open(&mut self, key: u64) {
-        let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
         self.headless
-            .open(&mut self.served, 9, key, Uuid::nil(), &catalog, |app| {
-                Forwarded::with_host(
+            .open(&mut self.served, 9, key, Device::default(), |app| {
+                ServedApp::with_host(
                     app,
                     InstanceHost::new(
                         0,
@@ -115,14 +150,30 @@ impl Instance {
     fn running(&self, key: u64) -> bool {
         self.served
             .get(&9)
-            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(key)))
+            .is_some_and(|app| app.serves(EditorInstanceId(key)))
     }
 
-    /// The frames the root's instance 9 is sent since this was last asked.
-    fn sent(&mut self) -> usize {
-        self.served
-            .get_mut(&9)
-            .map_or(0, |forwarded| forwarded.step().len())
+    /// Passes frames between the app and the editor 7 the stack serves it until nothing moves:
+    /// how often the app was asked to make an artifact again since the last time.
+    fn asked(&mut self) -> usize {
+        let served = self.served.get_mut(&9).expect("the app is served");
+        loop {
+            let frames = served.step();
+            let answered = !frames.is_empty();
+            let mut sent = Vec::new();
+            self.app
+                .step(
+                    frames.into_iter().flat_map(|(_, frames)| frames).collect(),
+                    &mut sent,
+                )
+                .expect("the host's frames decode");
+            if !answered && sent.is_empty() {
+                return self.remade.take();
+            }
+            served
+                .receive(EditorInstanceId(7), sent)
+                .expect("the app keeps the protocol");
+        }
     }
 }
 
@@ -149,15 +200,15 @@ fn an_exporter_is_handed_what_its_session_asks_and_goes_with_it() {
         "its exporter is wanted"
     );
     instance.open(7);
-    let _ = instance.sent();
+    assert_eq!(instance.asked(), 0);
     instance.serve();
-    assert!(
-        instance.sent() > 0,
+    assert_eq!(
+        instance.asked(),
+        1,
         "making it again, asked before its exporter opened, is handed on once it did"
     );
-    assert_eq!(instance.sent(), 0);
     instance.serve();
-    assert_eq!(instance.sent(), 0, "and handed on once");
+    assert_eq!(instance.asked(), 0, "and handed on once");
 
     instance
         .artifacts

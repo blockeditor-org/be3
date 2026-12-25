@@ -12,6 +12,7 @@ fn host_window_messages_round_trip() {
             program: Some("foot.desktop".into()),
             command: vec!["foot".into(), "--server".into()],
             launch: Some(9),
+            foreign: true,
         },
         size: Some(Vec2::new(640.0, 480.0)),
         maximized: true,
@@ -43,6 +44,7 @@ fn host_window_messages_round_trip() {
                 keyboard_ask: 0,
             }],
             occluders: Vec::new(),
+            after: None,
         });
         round_trips(&message);
     }

@@ -6,7 +6,9 @@ use std::cell::{Cell, RefCell};
 
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
-use beui_types::{CursorIcon, HostPlacement, Pos2, Vec2, WindowId, WindowReport, WindowRequest};
+use beui_types::{
+    CursorIcon, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport, WindowRequest,
+};
 
 use crate::display::Layer;
 use crate::frame_output::{EscapedOutput, Moved};
@@ -17,7 +19,8 @@ use be_lib_window_system::window::{Appearance, WindowState};
 pub(crate) struct KnownWindow {
     pub(crate) size: Option<Vec2>,
     pub(crate) placement: Option<HostPlacement>,
-    pub(crate) pixels_per_point: Option<f32>,
+    pub(crate) scale: Option<f32>,
+    pub(crate) raster: Option<f32>,
     pub(crate) origin: Option<Pos2>,
 }
 
@@ -42,6 +45,8 @@ pub(crate) struct WindowsState {
     pub(crate) shown_windows: RefCell<Vec<ShownWindow>>,
     pub(crate) drawing_into: Cell<WindowId>,
     pub(crate) keyboard_window: Cell<WindowId>,
+    /// The window the pointer is in, as a program that takes its input says (`Windows::direct`).
+    pub(crate) pointer_window: Cell<Option<WindowId>>,
     pub(crate) every_sample: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
     pub(crate) shows_main: Cell<bool>,
@@ -51,6 +56,10 @@ pub(crate) struct WindowsState {
     pub(crate) escaped: RefCell<Vec<EscapedOutput>>,
     pub(crate) escaped_targets: RefCell<Vec<(u64, WindowId, HostTransform)>>,
     pub(crate) keyboard_in_a_window: Cell<bool>,
+    /// How far in from each side the program's own window is kept clear, and the window and what
+    /// is clear of it as its document was last shown there (`Windows::show_in`).
+    pub(crate) safe_area: Cell<Sides>,
+    pub(crate) cleared: Cell<(Rect, Rect)>,
     pub(crate) fullscreen: Cell<Option<bool>>,
     pub(crate) fullscreen_shown: Cell<bool>,
     pub(crate) close_requested: Cell<bool>,
@@ -107,6 +116,7 @@ impl WindowsState {
             shown_windows: RefCell::new(Vec::new()),
             drawing_into: Cell::new(WindowId::MAIN),
             keyboard_window: Cell::new(WindowId::MAIN),
+            pointer_window: Cell::new(None),
             every_sample: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
             shows_main: Cell::new(true),
@@ -116,6 +126,8 @@ impl WindowsState {
             escaped: RefCell::new(Vec::new()),
             escaped_targets: RefCell::new(Vec::new()),
             keyboard_in_a_window: Cell::new(false),
+            safe_area: Cell::default(),
+            cleared: Cell::new((Rect::NOTHING, Rect::NOTHING)),
             fullscreen: Cell::new(None),
             fullscreen_shown: Cell::new(false),
             close_requested: Cell::new(false),
@@ -126,9 +138,10 @@ impl WindowsState {
     pub(crate) fn states(
         &self,
         mut main: WindowState,
-        pointer: WindowId,
+        heard: WindowId,
     ) -> (WindowState, Vec<WindowState>) {
         let keyboard = self.keyboard_window.get();
+        let pointer = self.pointer_window.get().unwrap_or(heard);
         let shown = self.shown_windows.borrow();
         let mut others = Vec::with_capacity(shown.len());
         for window in shown.iter() {
@@ -155,6 +168,7 @@ impl WindowsState {
         if shown.iter().any(|window| window.id == pointer) {
             main.requests.cursor = CursorIcon::default();
             main.cursor_image = None;
+            main.requests.pointer_locked = false;
         }
         (main, others)
     }
@@ -194,12 +208,21 @@ impl WindowsState {
                 let known = &mut windows.entry(*window).or_default().placement;
                 known.replace(placement.clone()).as_ref() != Some(placement)
             }
+            WindowReport::Scaled {
+                window,
+                pixels_per_point,
+            } => {
+                let known = &mut windows.entry(*window).or_default().scale;
+                known.replace(*pixels_per_point) != Some(*pixels_per_point)
+            }
             WindowReport::Rastered {
                 window,
                 pixels_per_point,
             } => {
-                let known = &mut windows.entry(*window).or_default().pixels_per_point;
-                known.replace(*pixels_per_point) != Some(*pixels_per_point)
+                let known = windows.entry(*window).or_default();
+                let drawn = known.raster.or(known.scale);
+                known.raster = Some(*pixels_per_point);
+                drawn != Some(*pixels_per_point)
             }
             WindowReport::Moved { window, origin } => {
                 let known = &mut windows.entry(*window).or_default().origin;
@@ -214,6 +237,17 @@ impl WindowsState {
         if changed {
             self.window_reports.borrow_mut().push(report);
         }
+    }
+
+    pub(crate) fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
+        let mut windows = self.known.borrow_mut();
+        let known = windows.entry(window).or_default();
+        known.size = Some(size);
+        known.scale = Some(pixels_per_point);
+    }
+
+    pub(crate) fn forget(&self, window: WindowId) {
+        self.known.borrow_mut().remove(&window);
     }
 
     pub(crate) fn take_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
@@ -246,13 +280,25 @@ impl WindowsState {
             .and_then(|known| known.origin)
     }
 
-    /// The density the platform reports `window` drawn at, when it reported a usable one.
-    pub(crate) fn known_pixels_per_point(&self, window: WindowId) -> Option<f32> {
-        self.known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.pixels_per_point)
-            .filter(|scale| *scale > 0.0 && scale.is_finite())
+    /// The pixels per point the platform reports `window` to be laid out at, when it reported
+    /// usable ones.
+    pub(crate) fn known_scale(&self, window: WindowId) -> Option<f32> {
+        self.known_density(window, |known| known.scale)
+    }
+
+    /// The pixels per point the platform reports `window` drawn at where it is not what it is
+    /// laid out at, when it reported usable ones.
+    pub(crate) fn known_raster(&self, window: WindowId) -> Option<f32> {
+        self.known_density(window, |known| known.raster)
+    }
+
+    fn known_density(
+        &self,
+        window: WindowId,
+        of: impl Fn(&KnownWindow) -> Option<f32>,
+    ) -> Option<f32> {
+        let known = self.known.borrow();
+        of(known.get(&window)?).filter(|density| *density > 0.0 && density.is_finite())
     }
 
     pub(crate) fn dismiss(&self, id: u64) {

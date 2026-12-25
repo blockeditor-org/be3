@@ -5,6 +5,7 @@ use be_sdk_beui::beui::Modifiers;
 fn a_duplicating_move_writes_its_copies_as_it_goes() {
     let shape = card();
     let mut mover = editor(std::slice::from_ref(&shape));
+    mover.click("infinite-canvas.dock.tool.Select");
     let mut watcher = editor(std::slice::from_ref(&shape));
     let from = mover
         .rect_of(&format!("infinite-canvas.entity.{}", shape.id))

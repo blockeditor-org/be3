@@ -45,6 +45,7 @@ web-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-motion = { path = "../be-lib-motion" }
@@ -56,6 +57,9 @@ raw-window-handle.workspace = true
 beui-reactive = { path = "../beui-reactive" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 wgpu.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+be-lib-dmabuf = { path = "../be-lib-dmabuf" }
 
 [lints]
 workspace = true

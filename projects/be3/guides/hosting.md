@@ -107,7 +107,9 @@ build, and a browser sent anywhere else without it is sent to that page and back
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
 as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
 exact origin with credentials and let preflights through without the cookie; any HTTP fetch
-added for API access must include credentials. The S3 endpoint, `/api/be/storage/*`
+added for API access must include credentials, and carry the token this device holds for the
+gateway (be-block-client's `gateway_header`), which a refusal then names: Caddy looks at no cookie
+beside a token. The S3 endpoint, `/api/be/storage/*`
 (projects/be3/guides/blocks/server.md, "Objects over S3"), is the exception: its presigned URLs are fetched
 without credentials, so the proxy must pass it through without the gateway check, keeping its
 path, `Host` and query (the signature covers them) and adding no CORS headers of its own. The
@@ -209,7 +211,7 @@ code and polls with it, one short post at a time (every ten seconds, or as soon 
 allows when the user presses Check now), holding no connection meanwhile; only that secret
 redeems the approval, once, and be-host then connects its websocket with the token. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
-cookie and need no preflight. The portal authenticates the account; unlocking encryption and
+cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and
 pairing stay in be-host.
 
 Each account may store 10 GiB by default, counting every version its blocks keep and uploads
@@ -265,9 +267,9 @@ platform, the web too. Having nothing to sign out of, the account picker offers 
 account…" instead of "Log out", and what needs a server (sharing, members, contacts, agents,
 invitations) answers that a local account has none. On the web it lives only in that origin's
 browser storage, which clearing site data or a private window loses with no phrase to recover
-it; making one there says so. Each time one starts there, the host asks the browser to keep
-the origin's storage rather than evict it, unless it already does (`platform::keep_storage`,
-`navigator.storage.persisted()` then `persist()`), with a notice when it will not as the account
+it; making one there says so. Each time one starts there, be-root has its host ask the browser to
+keep the origin's storage rather than evict it, unless it already does (`host.keep-storage`:
+`navigator.storage.persisted()` then `persist()`), with a toast when it will not as the account
 is made. Its editors offer no Share and no viewing access (`opening.offers-share`,
 `EditorHost::offers_share`), its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a
@@ -304,7 +306,7 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    Android APK, id `com.be3.host`) to `data/BUILD/app/` with an index page, and the unpacked
    web bundle to `data/BUILD/web/`, whose apps are also where a deployed `be` downloads the
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
-   and the SHA-256 of its `app-hashes.json` (`apps`), which `be` checks the apps against
+   and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
 3. copies `be-server` and `build-info.json` to the VPS, stops the units, swaps the files and
    starts them;

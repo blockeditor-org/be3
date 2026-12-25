@@ -1,10 +1,10 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::base::interactive::{InteractiveNode, local_in, press_at};
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::document::{Acted, Document};
-use crate::input::FINGER_TAP_TIME;
+use crate::input::{FINGER_TAP_TIME, LONG_PRESS_DELAY};
 use crate::node::{NodeOf, Rects};
 use beui_types::Direction;
 use beui_types::NodeId;
@@ -71,9 +71,11 @@ impl Pointers {
                     session.pos - session.shift,
                     session.origin - session.shift,
                 )),
-                PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed => {
-                    None
-                }
+                PointerId::Mouse
+                | PointerId::Pen
+                | PointerId::Keyboard
+                | PointerId::Relayed
+                | PointerId::Arriving => None,
             })
     }
 
@@ -151,9 +153,11 @@ impl Kind {
 
     fn of(pointer: PointerId) -> Kind {
         match pointer {
-            PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed => {
-                Kind::MOUSE
-            }
+            PointerId::Mouse
+            | PointerId::Pen
+            | PointerId::Keyboard
+            | PointerId::Relayed
+            | PointerId::Arriving => Kind::MOUSE,
             PointerId::Touch(_) => Kind::FINGER,
         }
     }
@@ -182,7 +186,8 @@ struct Session {
     owners: Vec<NodeId>,
     listeners: Vec<NodeId>,
     claimed: bool,
-    focus: Option<NodeId>,
+    /// What the press gives the focus to: `None` leaves it where it is.
+    focus: Option<Option<NodeId>>,
     pressed_focus: Option<NodeId>,
     modifiers: Modifiers,
     clicks: u32,
@@ -293,7 +298,7 @@ fn tell(doc: &Document, rects: &Rects, session: &Session, stage: PointerStage, p
 
 /// Hands `id` its press's sample at `pos`, when it owns the press and hears it
 /// (`InteractiveNode::hears_presses`, projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md):
-/// `inside` says whether the press is over it in the window it began in.
+/// `inside` says whether the press is over it in the window it began in. Answers what it does.
 fn own(
     doc: &Document,
     rects: &Rects,
@@ -301,7 +306,7 @@ fn own(
     id: NodeId,
     stage: PointerStage,
     pos: Pos2,
-) {
+) -> bool {
     let hears =
         match session.role {
             Role::Press => interactive(doc, id).is_some_and(InteractiveNode::hears_presses),
@@ -312,7 +317,7 @@ fn own(
             Role::Finger | Role::Other => false,
         };
     let Some(rect) = rect_of(doc, rects, id).filter(|_| hears) else {
-        return;
+        return false;
     };
     let input = session.input(rects, id, stage, pos);
     hear(
@@ -323,7 +328,7 @@ fn own(
             press: Some(session.press(rect, pos)),
             ..input
         },
-    );
+    )
 }
 
 #[derive(Default)]
@@ -345,7 +350,6 @@ pub(crate) struct Frame<'a> {
     ctx: &'a Context,
     rects: &'a Rects,
     now: Instant,
-    long_press: Duration,
 }
 
 impl<'a> Frame<'a> {
@@ -353,8 +357,7 @@ impl<'a> Frame<'a> {
         Self {
             ctx,
             rects,
-            now: ctx.now(),
-            long_press: ctx.input(|input| input.long_press_delay),
+            now: ctx.clock().now(),
         }
     }
 }
@@ -433,7 +436,7 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
     if let Some(fingers) = doc.pointers.finger_tap
         && doc.layers().blocking() == 0
     {
-        doc.finger_tap(fingers);
+        doc.input.finger_tap(fingers);
     }
     cursor(doc, frame);
     track(doc, frame);
@@ -523,7 +526,7 @@ fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
     let held = doc.pointers.kept_off.contains(&id);
     match event.phase {
         PointerPhase::Down(_) => {
-            let off = !frame.ctx.preferences().canvas_touch.reaches()
+            let off = !frame.ctx.preferences().current().canvas_touch.reaches()
                 && find(doc, event.pointer, None).is_none()
                 && on_drawing(doc, frame, event.window, event.pos);
             if off && !held {
@@ -606,6 +609,7 @@ fn down(
     }
     doc.set_touched(event.pointer != PointerId::Mouse);
     doc.input.finger_pressed = event.pointer.is_touch();
+    doc.input.keys_at_hand = event.pointer == PointerId::Mouse;
     let kind = Kind::of(event.pointer);
     let role = match button {
         _ if kind.finger && primary_touch(doc, event.window).is_some() => Role::Finger,
@@ -767,12 +771,24 @@ fn reached(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> (Vec<No
     (reached, false)
 }
 
-fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) -> Option<NodeId> {
+/// What a press at `pos` on `reached`, innermost first, gives the focus to. Inside a node with
+/// `press_focus` off it stays where it is (`None`), unless the press is on something typed into.
+fn focus_target(
+    doc: &Document,
+    rects: &Rects,
+    reached: &[NodeId],
+    pos: Pos2,
+) -> Option<Option<NodeId>> {
+    let typed_into = |id: &NodeId| {
+        over(rects, *id, pos)
+            && interactive(doc, *id).is_some_and(|node| node.press_focus && node.takes_text())
+    };
     if reached
         .iter()
+        .take_while(|id| !typed_into(id))
         .any(|id| interactive(doc, *id).is_some_and(|node| !node.press_focus))
     {
-        return doc.focused_node();
+        return None;
     }
     let target = reached.iter().copied().find(|id| {
         interactive(doc, *id).is_some_and(|node| node.focus.is_some()) && over(rects, *id, pos)
@@ -782,9 +798,32 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
         .and_then(|node| node.focus.as_ref())
         .is_some_and(|focus| focus.yields_tab_stop && !focus.tab_stop);
     match yields {
-        true => doc.focused_node(),
-        false => target,
+        true => None,
+        false => Some(target),
     }
+}
+
+/// The nodes of `path`, innermost first, that a press on what is inside them reaches: not those
+/// that leave it to the control it is on (`InteractiveNode::leaves_controls`).
+fn unless_left(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> Vec<NodeId> {
+    let mut on_control = false;
+    path.iter()
+        .copied()
+        .filter(|id| {
+            let Some(node) = interactive(doc, *id) else {
+                return true;
+            };
+            if node.leaves_controls {
+                return !on_control;
+            }
+            let control = node
+                .focus
+                .as_ref()
+                .is_some_and(|focus| !focus.yields_tab_stop);
+            on_control |= control && over(rects, *id, pos);
+            true
+        })
+        .collect()
 }
 
 fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Option<NodeId>) {
@@ -793,34 +832,35 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
         Some(claimant) => (vec![claimant], true),
         None => reached(doc, frame.rects, &session.path, pos),
     };
-    session.owners = reached
-        .iter()
-        .copied()
+    session.owners = unless_left(doc, frame.rects, &reached, pos)
+        .into_iter()
         .filter(|id| interactive(doc, *id).is_some_and(InteractiveNode::holds_presses))
         .collect();
     let target = focus_target(doc, frame.rects, &reached, pos);
     session.focus = match captured {
-        true => target.or_else(|| doc.focused_node()),
+        true => target.filter(Option::is_some),
         false => target,
     };
-    let focused = doc.focused_node();
+    let focused = doc.input().focused();
     doc.set_focus_visible(false);
     for owner in session.owners.clone().into_iter().rev() {
         own(doc, frame.rects, session, owner, PointerStage::Down, pos);
     }
     session.pressed_focus = focused;
     if session.kind.settles {
-        session.long_press = Some(frame.now + frame.long_press);
-        frame.ctx.request_repaint_after(frame.long_press);
-    } else if doc.focused_node() == focused {
-        doc.press_focus(session.focus);
+        session.long_press = Some(frame.now + LONG_PRESS_DELAY);
+        frame.ctx.request_repaint_after(LONG_PRESS_DELAY);
+    } else if doc.input().focused() == focused
+        && let Some(target) = session.focus
+    {
+        doc.press_focus(target);
     }
 }
 
 fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Option<NodeId>) {
     let pos = session.pos;
     doc.set_focus_visible(false);
-    session.owners = match claimant {
+    let owners = match claimant {
         Some(claimant) => vec![claimant],
         None => session
             .path
@@ -832,8 +872,12 @@ fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant:
             })
             .collect(),
     };
-    for owner in session.owners.clone().into_iter().rev() {
-        own(doc, frame.rects, session, owner, PointerStage::Down, pos);
+    session.owners.clear();
+    for owner in owners {
+        session.owners.push(owner);
+        if own(doc, frame.rects, session, owner, PointerStage::Down, pos) {
+            break;
+        }
     }
 }
 
@@ -875,10 +919,8 @@ fn middle(
     };
     session.listeners = taker.into_iter().collect();
     // The innermost node that takes middle presses owns one, as the HTML core stops it there.
-    session.owners = session
-        .path
-        .iter()
-        .copied()
+    session.owners = unless_left(doc, frame.rects, &session.path, pos)
+        .into_iter()
         .find(|id| {
             over(frame.rects, *id, pos)
                 && interactive(doc, *id).is_some_and(InteractiveNode::takes_middle)
@@ -1108,7 +1150,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
     let cancelled = lost || session.cancelled;
     match session.role {
         Role::Press => {
-            let focused = doc.focused_node();
+            let focused = doc.input().focused();
             let owners = std::mem::take(&mut session.owners);
             if !cancelled
                 && doc.dragging()
@@ -1136,10 +1178,14 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             if session.kind.settles
                 && !session.dragged
                 && !cancelled
-                && doc.focused_node() == focused
-                && focused == session.pressed_focus
+                && doc.input().focused() == focused
+                // The focus stays where it moved since the press began, which presses what it
+                // landed on if that is where it is: a view handed the keyboard by a tap focuses
+                // its field before the finger lifts.
+                && (focused == session.pressed_focus || Some(focused) == session.focus)
+                && let Some(target) = session.focus
             {
-                doc.press_focus(session.focus);
+                doc.press_focus(target);
             }
             if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged
@@ -1233,8 +1279,9 @@ fn keeps_hold(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> bool {
 /// keeps a held finger takes it: the others lose the press, nothing it deferred to its release
 /// (a press outside) happens, and it hears `PointerStage::Held` with the primary button, after
 /// which every movement of the finger is its. With no such owner, the hold is a secondary
-/// press, as a secondary button's is: every owner loses the press, and every node under the
-/// finger that takes secondary presses hears `Held` with the secondary button.
+/// press, as a secondary button's is: every owner loses the press, and the nodes under the
+/// finger that take secondary presses hear `Held` with the secondary button, innermost first
+/// until one answers that it took it.
 fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     let session = &doc.pointers.sessions[index];
     let (origin, pos, window) = (session.origin, session.pos, session.window);
@@ -1276,7 +1323,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     });
     let held = |doc: &Document, id: NodeId, button: PointerButton| {
         let Some(rect) = rect_of(doc, frame.rects, id) else {
-            return;
+            return false;
         };
         let session = &doc.pointers.sessions[index];
         let input = PointerInput {
@@ -1284,10 +1331,12 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
             press: Some(session.press(rect, pos)),
             ..session.input(frame.rects, id, PointerStage::Held, pos)
         };
-        hear(doc, id, input);
+        hear(doc, id, input)
     };
     match keeper {
-        Some(keeper) => held(doc, keeper, PointerButton::Primary),
+        Some(keeper) => {
+            held(doc, keeper, PointerButton::Primary);
+        }
         None => {
             // A hold that is a secondary press reports a press outside as a secondary press does.
             doc.input.acted = Acted::Pointer(pos);
@@ -1300,8 +1349,10 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
                 pos,
                 false,
             );
-            for id in secondary.into_iter().rev() {
-                held(doc, id, PointerButton::Secondary);
+            for id in secondary {
+                if held(doc, id, PointerButton::Secondary) {
+                    break;
+                }
             }
         }
     }
@@ -1675,7 +1726,9 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
             node.on_pointed_change.clone().call(false);
         }
     }
-    let rested = frame.ctx.input(|input| input.pointer.rested());
+    let (rested, pen) = frame
+        .ctx
+        .input(|input| (input.pointer.rested(), input.pointer.pen()));
     let moved = pointer != doc.pointers.hovered_at && !rested;
     doc.pointers.hovered_at = pointer;
     if let Some((_, pos)) = pointer {
@@ -1702,7 +1755,7 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
             };
             if node.hover_pos != Some(pos) {
                 node.hover_pos = Some(pos);
-                let press = press_at(
+                let mut press = press_at(
                     rect,
                     scale,
                     pos,
@@ -1711,6 +1764,10 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
                     false,
                     frame.now,
                 );
+                if pen.is_some() {
+                    press.pen = pen;
+                    press.pointer = PointerId::Pen;
+                }
                 node.on_hover_move.clone().call(press);
             }
         }
@@ -1734,8 +1791,8 @@ fn cursor(doc: &Document, frame: &Frame) {
             .find_map(|id| shown(*id))
     };
     if let Some(node) = grabbed.or_else(held) {
-        frame.ctx.set_cursor_icon(node.cursor.unwrap_or_default());
-        frame.ctx.set_cursor_image(node.cursor_image.clone());
+        frame.ctx.cursor().set_icon(node.cursor.unwrap_or_default());
+        frame.ctx.cursor().set_image(node.cursor_image.clone());
     }
 }
 

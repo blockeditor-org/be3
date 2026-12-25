@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::primitives::*;
 use crate::reactive::*;
 
@@ -38,7 +38,7 @@ fn a_fullscreen_dock_tab_comes_back_over_a_window_raised_above_it() {
                         />
                         <DockWindow
                             id="program"
-                            rect={Rect::from_min_size(pos2(40.0, 40.0), vec2(360.0, 240.0))}
+                            opens={DockWindowOpening::At(Rect::from_min_size(pos2(40.0, 40.0), vec2(360.0, 240.0)))}
                         >
                             <DockPane id="program">
                                 <DockTab
@@ -52,7 +52,7 @@ fn a_fullscreen_dock_tab_comes_back_over_a_window_raised_above_it() {
                         </DockWindow>
                         <DockWindow
                             id="other"
-                            rect={Rect::from_min_size(pos2(300.0, 200.0), vec2(360.0, 240.0))}
+                            opens={DockWindowOpening::At(Rect::from_min_size(pos2(300.0, 200.0), vec2(360.0, 240.0)))}
                         >
                             <DockPane id="other">
                                 <DockTab
@@ -74,7 +74,7 @@ fn a_fullscreen_dock_tab_comes_back_over_a_window_raised_above_it() {
     let over_other = harness.center(harness.find("other"));
 
     layout.show(&1);
-    layout.enter_fullscreen(&1, None);
+    layout.enter_fullscreen(&1);
     harness.settle();
     hover(&mut harness, over_other);
     assert!(program.get(), "the fullscreen tab covers the other window");

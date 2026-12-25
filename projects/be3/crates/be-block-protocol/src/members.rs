@@ -1,11 +1,10 @@
 //! The members and agents of the organization this connection opened, or of the one named.
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
-use crate::{AccountId, BlockId, OrganizationRole};
+use crate::{AccountId, BlockId, OrganizationRole, Secret};
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Member {
     pub account: AccountId,
@@ -32,7 +31,7 @@ pub struct Agent {
 #[schema(unfrozen)]
 pub struct CreatedAgent {
     pub agent: Agent,
-    pub token: String,
+    pub token: Secret,
 }
 
 /// A block's agent's block, and the grant of Edit on it to the agent that its creator signed

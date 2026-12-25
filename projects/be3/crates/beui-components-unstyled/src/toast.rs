@@ -1,10 +1,11 @@
 use crate::layer_policy::LayerPolicy;
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use crate::layer_stack::Overlay;
+use crate::settle::{Settle, use_settle};
 use accesskit::{Live, Node, Role};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -16,9 +17,8 @@ use beui_view::types::Placement;
 
 use crate::floating::Edge;
 use crate::gestures;
-use crate::scroll::{Scroll, ScrollStyle};
+use beui_view::types::vec2;
 use beui_view::types::{Direction, DragGesture, PointerPress, Velocity};
-use beui_view::types::{Extent, Sides, vec2};
 
 pub const TOAST_DURATION: Duration = Duration::from_secs(8);
 pub const TOAST_LIMIT: usize = 3;
@@ -66,9 +66,41 @@ impl Hash for Toast {
     }
 }
 
-#[derive(Clone)]
+/// What a [`Toasts`] stack tells its face, which lays out a [`ToastEntry`] for each toast shown
+/// in a [`ToastLog`].
+#[derive(Clone, Copy)]
+pub struct ToastsHandle {
+    pub shown: ReadSignal<Vec<Toast>>,
+    /// How many older toasts do not show.
+    pub hidden: Memo<usize>,
+    /// Whether the newest lies at the bottom, by the edge, for a scroll to keep to its end.
+    pub from_bottom: Memo<bool>,
+}
+
+/// What the parts of a stack share, found through context.
+#[derive(Clone, Copy)]
+struct ToastsRoot {
+    toasts: Memo<Vec<Toast>>,
+    shown: Signal<Vec<Toast>>,
+    off: Stored<RefCell<Vec<u64>>>,
+    swipe: Swipe,
+    label: Memo<String>,
+    on_dismiss: Callback<u64>,
+    on_action: Callback<(u64, String)>,
+    on_activate: Callback<u64>,
+}
+
+impl ToastsRoot {
+    fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in `Toasts`"))
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ToastHandle {
-    pub toast: Toast,
+    pub toast: ReadSignal<Toast>,
+    /// Whether the person may put it away without answering it.
+    pub dismissable: bool,
     pub dismiss: Callback<()>,
     pub activate: Callback<()>,
     pub act: Callback<String>,
@@ -76,39 +108,35 @@ pub struct ToastHandle {
 
 /// The toast stack: a `Pass` overlay at `LayerLevel::Top`, so toasts stay
 /// pressable over a dialog, with a live region (an error is an assertive
-/// alert).
+/// alert). One whose owner changes it under the same `id` changes in place, its
+/// time beginning again.
 ///
-/// Only the newest `limit` show, with `more` drawing the count of the rest; a
+/// Only the newest `limit` show, the rest counted in `ToastsHandle::hidden`; a
 /// hidden toast's timer, on the frame clock, starts once it shows. A toast that
 /// is `sticky` or `danger` stays until dismissed.
 ///
 /// A toast comes in from the side of the stack's `edge` (the right but for a
-/// `*Start` edge) and goes back out that way on `spring`, and a drag across it
+/// `*Start` edge) and goes back out that way as `provide_settle` says, and a drag across it
 /// carries it: let go past `TOAST_SWIPE_SHARE` of its width or faster than
 /// `TOAST_SWIPE_SPEED` away from its rest, it flies off the way it was going at
 /// the speed it was let go at, and `on_dismiss` hears it once it is off;
 /// otherwise it springs back from that speed. A dismiss (its handle's or its
 /// time running out) sends it off from rest, or, while it is held, once it is
 /// let go, at the speed it is let go at. A toast taken out of `toasts` slides
-/// off the same way before it goes; one dismissed and kept collapses.
+/// off the same way before it goes; one dismissed and kept collapses, and one changed before it
+/// is off comes back. Without `on_dismiss` the toasts ask something only their own actions
+/// answer: none is swiped, and their face offers no other way out (`ToastHandle::dismissable`).
 #[component]
 pub fn Toasts(
     anchor: Prop<OverlayAnchor>,
     toasts: Prop<Vec<Toast>>,
-    #[prop(default = Some(TOAST_DURATION))] duration: Prop<Option<Duration>>,
     edge: Prop<Edge>,
-    width: Prop<f32>,
-    margin: Prop<f32>,
-    spacing: Prop<f32>,
-    spring: Spring,
     #[prop(default = String::from("Notifications"))] label: Prop<String>,
     #[prop(default = TOAST_LIMIT)] limit: Prop<usize>,
-    scroll: ScrollStyle,
     on_dismiss: Callback<u64>,
     on_action: Callback<(u64, String)>,
     on_activate: Callback<u64>,
-    more: RenderFn<Memo<usize>, NodeId>,
-    #[prop(children)] card: RenderFn<ToastHandle, NodeId>,
+    #[prop(children)] face: RenderFn<ToastsHandle, NodeId>,
 ) -> NodeId {
     let all = create_memo(move || toasts.get());
     let hidden = create_memo(move || all.with(|toasts| toasts.len().saturating_sub(limit.get())));
@@ -122,8 +150,12 @@ pub fn Toasts(
         shown.set(next);
     });
     let open = create_memo(move || shown.with(|shown| !shown.is_empty()));
-    let bottom =
-        edge.map(|edge| matches!(edge, Edge::Bottom | Edge::BottomStart | Edge::BottomEnd));
+    let from_bottom = create_memo(move || {
+        matches!(
+            edge.get(),
+            Edge::Bottom | Edge::BottomStart | Edge::BottomEnd
+        )
+    });
     let placement = edge.map(|edge| match edge {
         Edge::Top => Placement::InsideTop,
         Edge::TopStart => Placement::InsideTopStart,
@@ -133,12 +165,23 @@ pub fn Toasts(
         Edge::BottomEnd => Placement::InsideBottomEnd,
     });
     let label = create_memo(move || label.get());
-    let padding = create_memo(move || Sides::all(margin.get()));
     let side = create_memo(move || match edge.get() {
         Edge::TopStart | Edge::BottomStart => -1.0,
         Edge::Top | Edge::TopEnd | Edge::Bottom | Edge::BottomEnd => 1.0,
     });
-    let travel = create_memo(move || width.get() + margin.get());
+    provide_context(ToastsRoot {
+        toasts,
+        shown,
+        off,
+        swipe: Swipe {
+            settle: use_settle(),
+            side,
+        },
+        label,
+        on_dismiss,
+        on_action,
+        on_activate,
+    });
     view! {
         <Overlay
             anchor
@@ -147,31 +190,13 @@ pub fn Toasts(
             level=LayerLevel::Top
             contains_focus=false
             open={open}
-        >
-            <Frame width={move || Extent::at_most(width.get() + 2.0 * margin.get())}>
-                <Scroll fit=true follow_end={bottom} style={scroll}>
-                    <Frame padding={padding}>
-                        <ToastStack
-                            toasts={toasts}
-                            shown={shown}
-                            off={off}
-                            hidden={hidden}
-                            duration
-                            spacing
-                            spring
-                            side={side}
-                            travel={travel}
-                            label={label}
-                            on_dismiss
-                            on_action
-                            on_activate
-                            more
-                            card
-                        />
-                    </Frame>
-                </Scroll>
-            </Frame>
-        </Overlay>
+        >|| {
+            face.call(ToastsHandle {
+                shown: shown.read_only(),
+                hidden,
+                from_bottom,
+            })
+        }</Overlay>
     }
 }
 
@@ -198,24 +223,10 @@ fn keep_leaving(shown: &[Toast], wanted: Vec<Toast>, off: &mut Vec<u64>) -> Vec<
     next
 }
 
+/// The live region a stack's toasts are read from as they come, around the list of them.
 #[component]
-fn ToastStack(
-    toasts: Memo<Vec<Toast>>,
-    shown: Signal<Vec<Toast>>,
-    off: Stored<RefCell<Vec<u64>>>,
-    hidden: Memo<usize>,
-    duration: Prop<Option<Duration>>,
-    spacing: Prop<f32>,
-    spring: Spring,
-    side: Memo<f32>,
-    travel: Memo<f32>,
-    label: Prop<String>,
-    on_dismiss: Callback<u64>,
-    on_action: Callback<(u64, String)>,
-    on_activate: Callback<u64>,
-    more: RenderFn<Memo<usize>, NodeId>,
-    card: RenderFn<ToastHandle, NodeId>,
-) -> NodeId {
+pub fn ToastLog(children: Child) -> NodeId {
+    let label = ToastsRoot::of("ToastLog").label;
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Log);
         node.set_label(label.get());
@@ -223,44 +234,15 @@ fn ToastStack(
         node
     }));
     view! {
-        <List spacing>
-            <Show value={move || hidden.get() > 0}>|| { more.call(hidden) }</Show>
-            <ForEach value={shown}>|toast: Toast| {
-                let id = toast.id;
-                let lasts = match toast.expires() {
-                    true => duration.get_untracked(),
-                    false => None,
-                };
-                let swipe = Swipe {
-                    spring,
-                    side,
-                    travel,
-                };
-                let taken = create_memo(move || toasts.with(|toasts| !toasts.iter().any(|toast| toast.id == id)));
-                // Off: one its owner took away goes; one dismissed is told and kept
-                // collapsed until its owner takes it away.
-                let on_off = Callback::new(move |()| match taken.get_untracked() {
-                    true => shown.update(|shown| shown.retain(|toast| toast.id != id)),
-                    false => {
-                        off.with(|off| off.borrow_mut().push(id));
-                        on_dismiss.call(id);
-                    }
-                });
-                view! {
-                    <ToastItem toast lasts swipe taken on_off on_action on_activate card />
-                }
-            }</ForEach>
-        </List>
+        <Frame>{children}</Frame>
     }
 }
 
 #[derive(Clone, Copy)]
 struct Swipe {
-    spring: Spring,
+    settle: Settle,
     /// The side a toast comes in from and is sent off to: 1 the right, -1 the left.
     side: Memo<f32>,
-    /// How far a toast moves to be off its stack.
-    travel: Memo<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -280,6 +262,8 @@ struct Held {
     finger: bool,
     /// Dismissed, or taken away by its owner: it goes once let go, whatever way.
     dismissed: bool,
+    /// It goes because its time ran out, and nobody sent it off.
+    expired: bool,
     gone: bool,
 }
 
@@ -296,6 +280,8 @@ struct Grip {
 struct Motion {
     swipe: Swipe,
     offset: Signal<f32>,
+    /// Its laid out width, how far it moves to be off its stack: 0 until it is laid out.
+    width: Signal<f32>,
     held: RefCell<Held>,
     animation: Cell<Option<Animation>>,
     gone: Signal<bool>,
@@ -303,14 +289,25 @@ struct Motion {
 }
 
 impl Motion {
-    fn travel(&self) -> f32 {
-        self.swipe.travel.get_untracked().max(1.0)
+    /// Hears its laid out width: the first puts it off its stack, to come in from there.
+    fn laid_out(&self, width: f32) {
+        let was = self.width.get_untracked();
+        if width <= 0.0 || width == was {
+            return;
+        }
+        self.width.set(width);
+        if was == 0.0 {
+            self.offset.set(self.swipe.side.get_untracked() * width);
+            if let Some(animation) = self.animation.get() {
+                animation.start();
+            }
+        }
     }
 
     fn target(&self, heading: Heading) -> f32 {
         match heading {
             Heading::Rest => 0.0,
-            Heading::Off(side) => side * self.travel(),
+            Heading::Off(side) => side * self.width.get_untracked(),
         }
     }
 
@@ -337,6 +334,7 @@ impl Motion {
         let heading = {
             let mut held = self.held.borrow_mut();
             held.dismissed = true;
+            held.expired = false;
             held.heading
         };
         // One already on its way off keeps going.
@@ -346,10 +344,27 @@ impl Motion {
         }
     }
 
+    /// Its time ran out.
+    fn expire(&self) {
+        let leaving = {
+            let held = self.held.borrow();
+            held.dismissed || held.heading != Heading::Rest
+        };
+        if !leaving {
+            self.dismiss();
+            self.held.borrow_mut().expired = true;
+        }
+    }
+
+    /// Brings back one on its way off, unless its owner took it away.
     fn recall(&self) {
         let velocity = {
             let mut held = self.held.borrow_mut();
+            if held.heading == Heading::Rest && !held.dismissed {
+                return;
+            }
             held.dismissed = false;
+            held.expired = false;
             held.motion.velocity
         };
         self.head(Heading::Rest, velocity);
@@ -370,7 +385,7 @@ impl Motion {
     /// One dismissed while held goes whatever way it is let go.
     fn release(&self, velocity: f32) {
         let offset = self.offset.get_untracked();
-        let width = self.swipe.travel.get_untracked();
+        let width = self.width.get_untracked();
         let away = match offset == 0.0 {
             true => velocity.signum(),
             false => offset.signum(),
@@ -382,7 +397,10 @@ impl Motion {
             (far || thrown) && velocity * away > -TOAST_SWIPE_SPEED,
             dismissed,
         ) {
-            (true, _) => Heading::Off(away),
+            (true, _) => {
+                self.held.borrow_mut().expired = false;
+                Heading::Off(away)
+            }
             (false, true) => Heading::Off(match (velocity == 0.0, offset == 0.0) {
                 (false, _) => velocity.signum(),
                 (true, false) => away,
@@ -434,7 +452,7 @@ impl Motion {
             (true, _, _) => {}
             (false, _, false) => self.head(heading, 0.0),
             (false, true, true) => self.head(Heading::Rest, 0.0),
-            (false, false, true) => self.release(grip.velocity.get().x),
+            (false, false, true) => self.release(grip.velocity.at(now()).x),
         }
     }
 
@@ -463,11 +481,14 @@ impl Motion {
         };
         let target = self.target(heading);
         motion.displacement = self.offset.get_untracked() - target;
-        let moving = motion.advance(self.swipe.spring, frame.delta.as_secs_f32());
+        let moving = self
+            .swipe
+            .settle
+            .advance(&mut motion, frame.delta.as_secs_f32());
         self.held.borrow_mut().motion = motion;
         let offset = target + motion.displacement;
         let off = match heading {
-            Heading::Off(side) => offset * side >= self.travel(),
+            Heading::Off(side) => offset * side >= self.width.get_untracked(),
             Heading::Rest => false,
         };
         if off || !moving {
@@ -491,31 +512,49 @@ impl Motion {
     }
 }
 
+/// One toast of the stack: it slides in and off, is swiped, and goes when its time is up.
 #[component]
-fn ToastItem(
-    toast: Toast,
-    lasts: Option<Duration>,
-    swipe: Swipe,
-    /// Whether its owner took it away, which sends it off.
-    taken: Memo<bool>,
-    /// Once it is off.
-    on_off: Callback<()>,
-    on_action: Callback<(u64, String)>,
-    on_activate: Callback<u64>,
-    card: RenderFn<ToastHandle, NodeId>,
+pub fn ToastEntry(
+    toast: ReadSignal<Toast>,
+    #[prop(children)] face: Render<ToastHandle, NodeId>,
 ) -> NodeId {
-    let id = toast.id;
-    let offset = create_signal(swipe.side.get_untracked() * swipe.travel.get_untracked());
+    let ToastsRoot {
+        toasts,
+        shown,
+        off,
+        swipe,
+        on_dismiss,
+        on_action,
+        on_activate,
+        ..
+    } = ToastsRoot::of("ToastEntry");
+    let id = toast.with_untracked(|toast| toast.id);
+    // Whether its owner took it away, which sends it off.
+    let taken =
+        create_memo(move || toasts.with(|toasts| !toasts.iter().any(|toast| toast.id == id)));
+    // Off: one its owner took away goes; one dismissed is told and kept collapsed until its
+    // owner takes it away.
+    let on_off = Callback::new(move |()| match taken.get_untracked() {
+        true => shown.update(|shown| shown.retain(|toast| toast.id != id)),
+        false => {
+            off.with(|off| off.borrow_mut().push(id));
+            on_dismiss.call(id);
+        }
+    });
+    let offset = create_signal(0.0_f32);
+    let width = create_signal(0.0_f32);
     let gone = create_signal(false);
     let motion = store(Motion {
         swipe,
         offset,
+        width,
         held: RefCell::new(Held {
             heading: Heading::Rest,
             motion: SpringMotion::default(),
             mouse: None,
             finger: false,
             dismissed: false,
+            expired: false,
             gone: false,
         }),
         animation: Cell::new(None),
@@ -527,14 +566,24 @@ fn ToastItem(
         move || motion.value().finish(),
     );
     motion.with(|motion| motion.animation.set(Some(animation)));
-    animation.start();
     let expiry = create_timer(move || {
-        motion.value().dismiss();
+        motion.value().expire();
         None
     });
-    if let Some(lasts) = lasts {
-        expiry.start(lasts);
-    }
+    create_effect_on(
+        move || toast.with(Toast::expires),
+        move |&expires, was| {
+            match expires {
+                true => expiry.restart(TOAST_DURATION),
+                false => expiry.stop(),
+            }
+            // What it says now is new to a person who let its time run out, not to one who
+            // sent it off.
+            if was.is_some() && motion.value().held.borrow().expired {
+                motion.value().recall();
+            }
+        },
+    );
     create_effect_on(
         move || taken.get(),
         move |&taken, was| match (taken, was.copied().unwrap_or(false)) {
@@ -544,60 +593,76 @@ fn ToastItem(
             (false, false) => {}
         },
     );
-    let mut node = match toast.danger {
-        true => Node::new(Role::Alert),
-        false => Node::new(Role::Status),
-    };
-    node.set_live(match toast.danger {
-        true => Live::Assertive,
-        false => Live::Polite,
-    });
-    node.set_label(spoken(&toast));
-    component_accessibility(node);
-    let activate = match toast.activates {
-        true => Callback::new(move |()| on_activate.call(id)),
-        false => Callback::empty(),
-    };
+    component_accessibility(create_memo(move || {
+        toast.with(|toast| {
+            let (role, live) = match toast.danger {
+                true => (Role::Alert, Live::Assertive),
+                false => (Role::Status, Live::Polite),
+            };
+            let mut node = Node::new(role);
+            node.set_live(live);
+            node.set_label(spoken(toast));
+            node
+        })
+    }));
+    let dismissable = !on_dismiss.is_empty();
     let handle = ToastHandle {
         toast,
+        dismissable,
         dismiss: Callback::new(move |()| motion.value().dismiss()),
-        activate,
+        activate: Callback::new(move |()| on_activate.call(id)),
         act: Callback::new(move |key: String| on_action.call((id, key))),
     };
     let translate = create_memo(move || vec2(offset.get(), 0.0));
     let opacity = create_memo(move || {
-        let travel = swipe.travel.get().max(1.0);
-        1.0 - (offset.get().abs() / travel).clamp(0.0, 1.0)
+        let width = width.get();
+        match width > 0.0 {
+            true => 1.0 - (offset.get().abs() / width).clamp(0.0, 1.0),
+            false => 0.0,
+        }
     });
+    let gesture = match dismissable {
+        true => swipes(motion),
+        false => crate::Drag::new(),
+    };
+    let item = view! {
+        <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
+            press_focus=false
+            children={Some(view! {
+                <Frame translate={translate} opacity={opacity}>{face.call(handle)}</Frame>
+            })}
+        />
+    };
+    let measured = measure(item);
+    create_effect(move || {
+        if let Some(measured) = measured.get() {
+            untrack(|| motion.value().laid_out(measured.size.x));
+        }
+    });
+    view! {
+        <Frame collapsed={gone}>{item}</Frame>
+    }
+}
+
+/// A drag across a toast carries it.
+fn swipes(motion: Stored<Motion>) -> crate::Drag {
     let press = crate::Press::new()
         .on_press(move |press: PointerPress| motion.value().press(press))
         .listening(gestures::scroll_drag(
             Some(Direction::Horizontal),
             move |gesture: DragGesture| motion.value().finger(gesture),
-        ));
-    let gesture = crate::Drag::new()
+        ))
+        .on_pressed_change(move |active: bool| {
+            if !active {
+                motion.value().let_go(false);
+            }
+        })
+        .on_cancel(move || motion.value().let_go(true));
+    crate::Drag::new()
         .on_drag(move |press: PointerPress| motion.value().drag(press))
-        .press(
-            press
-                .on_pressed_change(move |active: bool| {
-                    if !active {
-                        motion.value().let_go(false);
-                    }
-                })
-                .on_cancel(move || motion.value().let_go(true)),
-        );
-    view! {
-        <Frame collapsed={gone}>
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-                press_focus=false
-                children={Some(view! {
-                    <Frame translate={translate} opacity={opacity}>{card.call(handle)}</Frame>
-                })}
-            />
-        </Frame>
-    }
+        .press(press)
 }
 
 fn spoken(toast: &Toast) -> String {

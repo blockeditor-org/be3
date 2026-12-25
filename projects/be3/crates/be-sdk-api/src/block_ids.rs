@@ -1,7 +1,7 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, ChildContent,
-    ChildPlacements, EditorInstanceId, LayoutCommit, Opening, OpeningKind, SearchResults,
-    VersionCommand, blocks::OpenRequest,
+    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, BlockSize, ChildContent,
+    ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
+    OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -16,6 +16,12 @@ impl LayoutCommit {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         for placements in &mut self.children {
             placements.visit_block_ids(visit);
+        }
+        for editor in &mut self.editors {
+            let instance = editor.instance;
+            editor
+                .state
+                .visit_block_ids(&mut |id| visit(instance, BlockIdRole::Existing, id));
         }
     }
 }
@@ -62,12 +68,14 @@ impl Opening {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let instance = self.instance;
         let mut existing = |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+        self.context.visit_block_ids(&mut existing);
+        (self.settings.iter_mut()).for_each(|(block, _)| existing(block));
         match &mut self.kind {
             OpeningKind::Block(open) => {
                 existing(&mut open.block_id);
                 open.view_block.iter_mut().for_each(existing);
             }
-            OpeningKind::Artifact(open) => {
+            OpeningKind::Artifact(open) | OpeningKind::ArtifactSettings(open) => {
                 existing(&mut open.block_id);
                 existing(&mut open.source);
             }
@@ -85,6 +93,27 @@ impl Opening {
             OpeningKind::Creation(_) => {}
         }
     }
+}
+
+impl EditorContext {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+        self.focus
+            .iter_mut()
+            .for_each(|focus| focused(focus, visit));
+    }
+}
+
+impl EditorState {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+        self.focus
+            .iter_mut()
+            .for_each(|focus| focused(focus, visit));
+    }
+}
+
+fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut [u8; 16])) {
+    focus.block_id.iter_mut().for_each(&mut *visit);
+    focus.via.iter_mut().for_each(visit);
 }
 
 fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut [u8; 16])) {
@@ -173,6 +202,12 @@ impl BlockInfo {
         for reference in &mut self.references {
             visit(BlockIdRole::Existing, reference);
         }
+    }
+}
+
+impl BlockSize {
+    pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
+        visit(BlockIdRole::Existing, &mut self.block_id);
     }
 }
 
@@ -338,7 +373,8 @@ impl crate::blocks::embed::Call {
             }
             Self::OpenBlock { request, .. } => request.visit_block_ids(visit),
             Self::BlockWatchNew { subject, .. } => match subject {
-                crate::blocks::BlockSubject::Blocks(query) => query.visit_block_ids(visit),
+                crate::blocks::BlockSubject::Blocks(query)
+                | crate::blocks::BlockSubject::Sizes(query) => query.visit_block_ids(visit),
                 crate::blocks::BlockSubject::History(block)
                 | crate::blocks::BlockSubject::Head(block)
                 | crate::blocks::BlockSubject::Artifact(block) => visit(existing, block),
@@ -370,7 +406,8 @@ impl crate::blocks::embed::Call {
             }
             Self::Act { command, .. } => command.may_be_made_by_a_host(),
             Self::BlockWatchNew { subject, .. } => match subject {
-                crate::blocks::BlockSubject::Blocks(query) => match query {
+                crate::blocks::BlockSubject::Blocks(query)
+                | crate::blocks::BlockSubject::Sizes(query) => match query {
                     BlockQuery::Children(_)
                     | BlockQuery::References(_)
                     | BlockQuery::Backrefs(_)
@@ -408,6 +445,7 @@ impl crate::blocks::embed::Call {
         matches!(
             self,
             Self::CreateBlock { .. }
+                | Self::CreateBlockOfFile { .. }
                 | Self::WriteContent { .. }
                 | Self::Act { .. }
                 | Self::OpenBlock { .. }

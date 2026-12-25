@@ -69,12 +69,13 @@ pub struct Layer {
     pub hangs_from: Option<NodeId>,
     pub content: Option<NodeId>,
     pub kind: LayerKind,
+    /// The node that still shuts presses out of what is beneath it in an `Inert` one.
+    pub(crate) shuts_out: Option<NodeId>,
     pub level: LayerLevel,
     pub traps: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
     /// being asked to close.
     pub reports_outside: bool,
-    pub locks: bool,
     pub modal: bool,
     pub window: WindowId,
     pub escapes: bool,
@@ -123,10 +124,6 @@ impl Layers {
 
     pub fn blocking(&self) -> usize {
         self.0.iter().rposition(Layer::blocks_all).unwrap_or(0)
-    }
-
-    pub fn locked(&self) -> bool {
-        self.0.iter().any(|layer| layer.locks)
     }
 
     pub fn reachable(&self, index: usize) -> bool {
@@ -213,15 +210,6 @@ impl Document {
     pub(crate) fn layers_changed(&mut self) {
         self.layer_state.generation += 1;
         self.input.focus_dirty = true;
-        // Published as a lock layer opens or closes, so a window of its own closes in the frame
-        // the lock screen shows.
-        let locked = self.layer_state.open.iter().any(|opened| {
-            self.contains(opened.overlay) && {
-                let node = self.arena.get_as::<OverlayNode>(opened.overlay);
-                node.open && node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock
-            }
-        });
-        self.publish_locked(locked);
         self.publish_layers();
         for overlay in self.open_overlays() {
             self.arena.invalidate_node(overlay);
@@ -350,10 +338,10 @@ impl Document {
             hangs_from: None,
             content: self.root,
             kind: LayerKind::Pass,
+            shuts_out: None,
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
-            locks: false,
             modal: false,
             window: WindowId::MAIN,
             escapes: false,
@@ -361,18 +349,17 @@ impl Document {
         for ((level, _), index) in &keyed {
             let (overlay, _, hangs_from) = entries[*index];
             let node = self.arena.get_as::<OverlayNode>(overlay);
-            let locks = node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock;
             layers.push(Layer {
                 overlay: Some(overlay),
                 parent: None,
                 hangs_from,
                 content: node.content,
                 kind: node.kind(),
+                shuts_out: node.shuts_out(),
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
-                locks,
-                modal: node.kind() == LayerKind::BlocksAll && (node.dims() || locks),
+                modal: node.kind() == LayerKind::BlocksAll && node.dims(),
                 window: self
                     .real_window(overlay)
                     .or_else(|| self.shown_in(overlay))
@@ -423,16 +410,12 @@ impl Document {
         None
     }
 
-    pub fn locked(&self) -> bool {
-        self.layers().locked()
-    }
-
     pub fn open_overlay(&mut self, overlay: NodeOf<OverlayNode>) {
         if self.arena.get_as::<OverlayNode>(overlay).open {
             return;
         }
         let traps = self.arena.get_as::<OverlayNode>(overlay).contains_focus;
-        self.push_layer_scope(overlay.id(), traps);
+        self.push_scope(overlay.id(), traps);
         let node = self.arena.get_mut_as::<OverlayNode>(overlay);
         node.open = true;
         self.layer_state
@@ -536,21 +519,25 @@ impl Document {
             if Some(id) == self.root {
                 return true;
             }
-            let element = self.arena.get(id);
-            if element
-                .as_any()
-                .downcast_ref::<OverlayNode>()
-                .is_some_and(|overlay| !overlay.open)
-            {
+            // A virtual list building its rows as it is laid out is out of the arena: it is no
+            // overlay, and shows them.
+            let closed = self.arena.try_get(id).is_some_and(|element| {
+                element
+                    .as_any()
+                    .downcast_ref::<OverlayNode>()
+                    .is_some_and(|overlay| !overlay.open)
+            });
+            if closed {
                 return false;
             }
             let Some(parent) = self.arena.parent(id) else {
                 return false;
             };
-            let mut listed = false;
-            self.arena
-                .get(parent)
-                .for_each_child(&mut |child| listed |= child == id);
+            let listed = self.arena.try_get(parent).is_none_or(|parent| {
+                let mut listed = false;
+                parent.for_each_child(&mut |child| listed |= child == id);
+                listed
+            });
             if !listed {
                 return false;
             }
@@ -654,7 +641,7 @@ impl Document {
                     parent,
                     window: layer.window,
                     inert_below: node.inert_below,
-                    takes_input: node.takes_input,
+                    takes_input: node.takes_input(),
                 })
             })
             .collect()
@@ -679,7 +666,7 @@ impl Document {
         })
     }
 
-    pub fn inert(&self, node: NodeId) -> bool {
+    pub(crate) fn inert(&self, node: NodeId) -> bool {
         let reachable = self
             .window_layers(self.window_of(node))
             .is_some_and(|layers| {
@@ -693,7 +680,11 @@ impl Document {
         self.focus_blocker(layers, node).is_some()
     }
 
-    pub fn blocked_focus_redirect(&self, layers: &Layers, node: NodeId) -> Option<Option<NodeId>> {
+    pub(crate) fn blocked_focus_redirect(
+        &self,
+        layers: &Layers,
+        node: NodeId,
+    ) -> Option<Option<NodeId>> {
         let mut node = node;
         let mut visited = Vec::new();
         loop {
@@ -738,7 +729,13 @@ impl Document {
         }
     }
 
+    /// Where `layer` keeps input from what is beneath it: an `Inert` one only at the node that
+    /// shuts presses out.
     pub fn layer_covers(&self, layer: &Layer) -> Vec<Rect> {
+        if layer.kind == LayerKind::Inert {
+            let panel = layer.shuts_out.and_then(|node| self.node_rect(node));
+            return panel.into_iter().filter(Rect::is_positive).collect();
+        }
         let Some(content) = layer.content.and_then(|content| self.node_rect(content)) else {
             return Vec::new();
         };
@@ -793,7 +790,7 @@ impl Document {
         let rect = self.node_rect(self.overlay_scrim(overlay))?;
         (node.dims() && rect.is_positive()).then(|| Scrim {
             rect,
-            color: self.resolve_color(node.scrim_color()),
+            color: self.preferences().resolve_color(node.scrim_color()),
             radius: node.scrim_radius(),
         })
     }
@@ -823,7 +820,7 @@ impl Document {
     }
 
     /// Only what the window's overlays paint (their content, and a scrim that dims unless
-    /// the host draws scrims), plus nodes marked `Paints` or `Raised`. `overlay_rects` is
+    /// the host draws scrims), plus nodes marked `Paints`. `overlay_rects` is
     /// where they take input. Escaped layers are in neither.
     pub fn overlay_painted_rects(&self, window: WindowId) -> Vec<Rect> {
         let over = self.windows_over(window);
@@ -849,7 +846,6 @@ impl Document {
 
     fn marks_in(&self, window: WindowId, painted: bool) -> Vec<Rect> {
         self.above_embeds_in(window, painted)
-            .filter(|(node, _)| self.above_embeds.get(node) != Some(&AboveEmbeds::Raised))
             .map(|(_, rect)| rect)
             .collect()
     }
@@ -936,6 +932,7 @@ impl Document {
         layers
     }
 
+    /// Where `node` is drawn among all the document draws: later is over earlier.
     pub fn paint_order(&self, node: NodeId) -> Vec<usize> {
         let layers = self.layers();
         let mut path = Vec::new();
@@ -950,7 +947,7 @@ impl Document {
                 break 0;
             };
             let index = self
-                .children(parent)
+                .children_as_drawn(parent)
                 .iter()
                 .position(|child| *child == current)
                 .unwrap_or_default();
@@ -962,7 +959,7 @@ impl Document {
         path
     }
 
-    pub fn in_blocked(
+    pub(crate) fn in_blocked(
         &self,
         layers: &Layers,
         at: usize,

@@ -2,10 +2,12 @@
 //! halves, so the server that sends a push and a device that receives one without a browser (a
 //! UnifiedPush or FCM receiver) share one implementation. Knows nothing of blocks.
 
+use hkdf::Hkdf;
 use ring::{
-    aead, agreement, hmac,
+    aead, agreement,
     rand::{SecureRandom, SystemRandom},
 };
+use sha2::Sha256;
 
 /// The record size every push declares (RFC 8188): one record holds the whole payload.
 const RECORD_SIZE: u32 = 4096;
@@ -225,25 +227,18 @@ fn derive(
     auth: &[u8],
     salt: &[u8; 16],
 ) -> (aead::LessSafeKey, aead::Nonce) {
-    let mac = |key: &[u8], parts: &[&[u8]]| {
-        let mut context = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key));
-        for part in parts {
-            context.update(part);
-        }
-        context.sign()
+    let expand = |salt: &[u8], input: &[u8], info: &[&[u8]], out: &mut [u8]| {
+        Hkdf::<Sha256>::new(Some(salt), input)
+            .expand_multi_info(info, out)
+            .expect("at most 32 bytes is a valid HKDF-SHA256 length");
     };
-    let prk_key = mac(auth, &[ecdh_secret]);
-    let ikm = mac(
-        prk_key.as_ref(),
-        &[b"WebPush: info\0", ua_public, as_public, &[1]],
-    );
-    let prk = mac(salt, &[ikm.as_ref()]);
-    let cek = mac(prk.as_ref(), &[b"Content-Encoding: aes128gcm\0", &[1]]);
-    let nonce = mac(prk.as_ref(), &[b"Content-Encoding: nonce\0", &[1]]);
-    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &cek.as_ref()[..16])
-        .expect("16 bytes is an AES-128 key");
-    let nonce = aead::Nonce::try_assume_unique_for_key(&nonce.as_ref()[..12])
-        .expect("12 bytes is a GCM nonce");
+    let (mut input, mut key, mut nonce) = ([0; 32], [0; 16], [0; 12]);
+    let info = [&b"WebPush: info\0"[..], ua_public, as_public];
+    expand(auth, ecdh_secret, &info, &mut input);
+    expand(salt, &input, &[b"Content-Encoding: aes128gcm\0"], &mut key);
+    expand(salt, &input, &[b"Content-Encoding: nonce\0"], &mut nonce);
+    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &key).expect("16 bytes is an AES-128 key");
+    let nonce = aead::Nonce::assume_unique_for_key(nonce);
     (aead::LessSafeKey::new(key), nonce)
 }
 

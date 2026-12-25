@@ -9,24 +9,29 @@ use be_block_store::ObjectStore;
 use be_sdk_type_api::{Description, EditorId, Status};
 use uuid::Uuid;
 
+mod merge_base;
 pub mod modules;
+mod outbox;
 pub mod replicas;
 pub mod transfer;
 
 pub use be_sdk_type_api::{Plain, PlainFile};
 pub use modules::{
     Checked, Kind, Modules, OUTSIDE_REQUEST, PartRead, Scope, Source, Unchecked, Under, in_process,
-    is_known, kind_of, known, known_revision, plain_of, started, tag_of,
+    is_known, kind_of, known, known_revision, plain_of, started,
 };
+pub use outbox::Sent;
 pub use replicas::{
     Ctx, DroppedChunk, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged,
     NotSearched, Owing, Replicas, Searched,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Conflict {
     pub ours: CommitId,
     pub theirs: CommitId,
+    #[schema(with = u64)]
     pub count: usize,
 }
 

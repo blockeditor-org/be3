@@ -1,0 +1,32 @@
+[package]
+name = "be-space"
+description = "Space as a root of its own: shows another root's windows as panels in a 3D scene, the VR simulator's, over be3:root/compositor"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-layers = { path = "../be-lib-layers" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-sdk-root = { path = "../be-sdk-root" }
+be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+beui = { path = "../beui" }
+beui-core = { path = "../beui-core" }
+beui-font-skrifa = { path = "../beui-font-skrifa" }
+beui-layer-space = { path = "../beui-layer-space" }
+beui-paint-format = { path = "../beui-paint-format" }
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+beui-runner = { path = "../beui-runner" }
+beui-types = { path = "../beui-types" }
+wgpu.workspace = true
+
+[lints]
+workspace = true

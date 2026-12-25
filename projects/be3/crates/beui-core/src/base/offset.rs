@@ -1,20 +1,37 @@
 use std::any::Any;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::Direction;
-use beui_types::{Rect, Vec2, pos2, vec2};
+use beui_types::{Rect, Sides, Vec2, pos2, vec2};
 
 use crate::base::canvas::CanvasNode;
 use crate::document::Document;
-use crate::node::{Element, NodeOf, Rects, SpaceId};
+use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
 use beui_tree::callback::Callback;
 use beui_types::NodeId;
 
 use beui_types::ScrollPosition;
 
-#[derive(Clone)]
+/// What a frame keeps in place through its layouts, which settle as it is chosen once: nothing is
+/// taken back up once it is let go.
+enum Kept {
+    /// The first thing shown, after all that it is in, outermost first, and how far the frame has
+    /// moved it on. The innermost still there is held, as a row may be laid out anew for those that
+    /// come in above it.
+    Shown {
+        anchors: Vec<OffsetAnchor>,
+        applied: f32,
+    },
+    /// The node revealed in the frame, which stays in view. A part of one does not: it is where
+    /// the node's length put it as it was asked for, which a list's estimates of its rows change.
+    Revealed(NodeId),
+}
+
 struct OffsetAnchor {
     id: NodeId,
+    /// Where it starts in the content, but for the translations of the frames it is in, which
+    /// move what is drawn and not where the reader is.
     start: f32,
 }
 
@@ -29,8 +46,11 @@ pub struct OffsetNode {
     pub fits: bool,
     pub position: Option<ScrollPosition>,
     anchored: bool,
-    kept: Option<(u64, Option<OffsetAnchor>)>,
-    applied: f32,
+    /// What the frame whose number it has keeps in place through its layouts.
+    kept: Option<(u64, Kept)>,
+    /// The item the last layout showed first after where rows are missing (`Sizing::rows_missing`),
+    /// which is held once they come in, even if what stood in for them went as they did.
+    past_missing: Option<NodeId>,
     pub on_change: Callback<ScrollPosition>,
     pub on_steer: Callback<()>,
     pub reported: Option<ScrollPosition>,
@@ -55,7 +75,7 @@ impl OffsetNode {
             position: None,
             anchored: false,
             kept: None,
-            applied: 0.0,
+            past_missing: None,
             on_change: Callback::empty(),
             on_steer: Callback::empty(),
             reported: None,
@@ -103,7 +123,6 @@ impl OffsetNode {
     fn moved_to(&mut self, value: f32) {
         let back = value < self.offset;
         self.offset = value;
-        self.unanchor();
         self.to_end = false;
         self.pinned = self.position.is_none_or(|position| {
             let end = position.max_offset();
@@ -111,11 +130,12 @@ impl OffsetNode {
         });
     }
 
-    fn settled(&self, main: f32, content: f32) -> ScrollPosition {
+    fn settled(&self, main: f32, content: f32, covered: (f32, f32)) -> ScrollPosition {
         ScrollPosition {
             offset: self.offset,
             content,
             viewport: main,
+            covered,
         }
     }
 
@@ -163,49 +183,83 @@ impl OffsetNode {
         self.kept = None;
     }
 
-    fn frame_anchor(
-        &mut self,
-        doc: &Document,
-        out: &Rects,
-        host: NodeId,
-        snapping: bool,
-    ) -> Option<OffsetAnchor> {
+    /// Picks what this frame keeps in place, in its first layout.
+    fn keep(&mut self, doc: &Document, out: &Rects, host: NodeId, snapping: bool) {
         let frame = doc.layout_frame();
-        if let Some((kept, anchor)) = &self.kept
-            && *kept == frame
-        {
-            return anchor.clone();
+        if self.kept.as_ref().is_some_and(|(kept, _)| *kept == frame) {
+            return;
         }
-        let anchor = match snapping {
-            true => None,
-            false => self.anchor(doc, out, host),
+        let anchors = match snapping {
+            true => Vec::new(),
+            false => self.anchor(doc, out, host).0,
         };
-        self.kept = Some((frame, anchor.clone()));
-        self.applied = 0.0;
-        anchor
+        let applied = 0.0;
+        self.kept = Some((frame, Kept::Shown { anchors, applied }));
     }
 
-    fn drift(
+    /// How far what was shown has moved since the frame's last layout.
+    fn drift(&mut self, doc: &Document, out: &Rects, host: NodeId) -> f32 {
+        let mut kept = self.kept.take();
+        let mut moved = 0.0;
+        if let Some((_, Kept::Shown { anchors, applied })) = &mut kept {
+            while let Some(anchor) = anchors.last() {
+                let start = self.content_start(out, host, anchor.id);
+                if let Some(start) = start.filter(|_| doc.contains(anchor.id)) {
+                    let within = self.moved_within(doc, host, anchor.id);
+                    let drift = start - within - anchor.start;
+                    moved = drift - std::mem::replace(applied, drift);
+                    break;
+                }
+                anchors.pop();
+            }
+        }
+        self.kept = kept;
+        moved
+    }
+
+    /// How far what `node` is in, up to `host`, moves it along: each frame's translation, and the
+    /// padding it is laid in.
+    fn moved_within(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
+        let mut moved = 0.0;
+        let mut above = doc.arena.parent(node);
+        for _ in 0..ANCHOR_DEPTH {
+            let Some(node) = above.filter(|above| *above != host) else {
+                break;
+            };
+            let element = doc.arena.get(node);
+            let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
+            moved += self.direction.main(by + element.scroll_anchor_inset());
+            above = doc.arena.parent(node);
+        }
+        moved
+    }
+
+    /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
+    /// layouts keep that in view instead of keeping in place what was shown.
+    fn revealed(
         &mut self,
-        doc: &Document,
+        doc: &mut Document,
         out: &Rects,
         host: NodeId,
-        anchor: Option<OffsetAnchor>,
+        main: f32,
+        offset: f32,
+        snapping: bool,
     ) -> f32 {
-        let Some(anchor) = anchor.filter(|anchor| doc.contains(anchor.id)) else {
+        let kept = match &self.kept {
+            Some((_, Kept::Revealed(target))) => Some((*target, None)),
+            _ => None,
+        };
+        let Some((target, part)) = doc.take_reveal(host).or(kept) else {
             return 0.0;
         };
-        let Some(start) = self.content_start(out, host, anchor.id) else {
-            return 0.0;
+        let keeps = match part {
+            None => Kept::Revealed(target),
+            Some(_) => Kept::Shown {
+                anchors: Vec::new(),
+                applied: 0.0,
+            },
         };
-        let drift = start - anchor.start;
-        drift - std::mem::replace(&mut self.applied, drift)
-    }
-
-    fn revealed(&mut self, doc: &mut Document, out: &Rects, host: NodeId, main: f32) -> f32 {
-        let Some((target, part)) = doc.take_reveal(host) else {
-            return 0.0;
-        };
+        self.kept = Some((doc.layout_frame(), keeps));
         let mut shown = Some(target);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             match shown {
@@ -236,41 +290,91 @@ impl OffsetNode {
                 start + self.direction.main(extent.max - rect.min) / scale,
             ),
         };
-        let Some(revealed) = revealed_offset(start, end, self.offset, main) else {
+        let (before, after) = doc.offset_insets(host).along(self.direction);
+        let shown = revealed_offset(start - before, end + after, offset, main);
+        // At the end it is snapped to, what is as near as counts as the end is shown, or the next
+        // layout would snap it back.
+        let near = if snapping { END_SLACK } else { 0.0 };
+        let Some(revealed) = shown.filter(|shown| (shown - offset).abs() > near) else {
             return 0.0;
         };
         if !self.on_steer.is_empty() {
             let on_steer = self.on_steer;
             doc.report_after_layout(move || on_steer.call(()));
         }
-        revealed - self.offset
+        revealed - offset
     }
 
-    fn anchor(&self, doc: &Document, out: &Rects, host: NodeId) -> Option<OffsetAnchor> {
-        if !self.anchored {
-            return None;
-        }
-        let mut anchor = self.child?;
+    /// What was shown first by the last layout, wherever it has been moved since, after all that it
+    /// is in, outermost first, and the item it is in if that is one shown after where rows are
+    /// missing.
+    fn anchor(
+        &self,
+        doc: &Document,
+        out: &Rects,
+        host: NodeId,
+    ) -> (Vec<OffsetAnchor>, Option<NodeId>) {
+        let (mut anchors, mut past_missing) = (Vec::new(), None);
+        let (Some(mut anchor), true, Some(shown)) = (self.child, self.anchored, self.position)
+        else {
+            return (anchors, past_missing);
+        };
+        let (mut shift, mut insets) = (0.0, 0.0);
+        let end = shown.offset + shown.viewport;
         for _ in 0..ANCHOR_DEPTH {
-            if doc.is_culled(anchor) || !doc.arena.get(anchor).passes_scroll_anchor() {
+            anchors.extend(
+                self.content_start(out, host, anchor)
+                    .map(|start| OffsetAnchor {
+                        id: anchor,
+                        start: start - shift - insets,
+                    }),
+            );
+            if doc.is_culled(anchor) {
                 break;
             }
             let element = doc.arena.get(anchor);
-            let next = element.children().into_iter().find(|child| {
-                !element.sticks(*child)
-                    && out.get(child).is_some_and(|rect| {
-                        self.content_start(out, host, *child).is_some_and(|start| {
-                            start + self.direction.main(rect.size()) > self.offset
-                        })
-                    })
+            let Some(by) = element.scroll_anchor_shift() else {
+                break;
+            };
+            let within = shift + self.direction.main(by);
+            let mut next = None;
+            let mut rows_missing = false;
+            element.for_each_scroll_anchor(&mut |child, takes| {
+                let Some((start, rect)) = self.content_start(out, host, child).zip(out.get(&child))
+                else {
+                    return ControlFlow::Continue(());
+                };
+                let start = start - within;
+                if start + self.direction.main(rect.size()) <= shown.offset {
+                    return ControlFlow::Continue(());
+                }
+                if next.is_some() && start >= end {
+                    return ControlFlow::Break(());
+                }
+                match takes {
+                    ScrollAnchor::Sticks => {}
+                    ScrollAnchor::RowsMissing => rows_missing = true,
+                    ScrollAnchor::Holds => {
+                        let past = rows_missing || self.past_missing == Some(child);
+                        if past {
+                            (past_missing, rows_missing) = (Some(child), false);
+                        }
+                        if past || next.is_none() {
+                            next = Some(child);
+                        }
+                    }
+                }
+                ControlFlow::Continue(())
             });
             match next {
-                Some(next) => anchor = next,
+                Some(next) => {
+                    insets += self.direction.main(element.scroll_anchor_inset());
+                    (anchor, shift) = (next, within);
+                }
                 None => break,
             }
         }
-        self.content_start(out, host, anchor)
-            .map(|start| OffsetAnchor { id: anchor, start })
+        (anchors, past_missing)
     }
 }
 
@@ -335,26 +439,28 @@ impl Element for OffsetNode {
             self.to_end = false;
         }
         let snapping = self.snaps_to_end();
-        let anchor = self.frame_anchor(doc, out, host, snapping);
+        self.keep(doc, out, host, snapping);
         self.anchored = true;
         let content = self.content_length(doc, painter, main, cross);
         if snapping {
             self.offset = self.end(main, content);
         }
-        let position = self.settled(main, content);
+        let covered = doc.offset_insets(host).along(self.direction);
+        let position = self.settled(main, content, covered);
         let outer = doc.take_anchor_shift();
         let invalidated = doc.invalidated_after_layout();
         let pinned = doc.replace_pinned_to_end(snapping.then_some(self.direction));
         self.place(doc, painter, rect, out, position, host);
         doc.replace_pinned_to_end(pinned);
         let settling = doc.invalidated_after_layout() != invalidated;
-        let shift = doc.take_anchor_shift() + self.drift(doc, out, host, anchor);
-        let revealed = self.revealed(doc, out, host, main);
-        doc.report_anchor_shift(outer);
-        let shift = match snapping {
-            true => revealed,
-            false => shift + revealed,
+        let reported = doc.take_anchor_shift();
+        let held = match snapping {
+            true => 0.0,
+            false => reported + self.drift(doc, out, host),
         };
+        let revealed = self.revealed(doc, out, host, main, self.offset + held, snapping);
+        doc.report_anchor_shift(outer);
+        let shift = held + revealed;
         if shift != 0.0 {
             self.offset += shift;
             self.anchored = false;
@@ -368,6 +474,10 @@ impl Element for OffsetNode {
             self.reached_end = Some(frame);
         }
         self.position = Some(position);
+        if shift == 0.0 && doc.has_rows_missing() {
+            self.past_missing = None;
+            self.past_missing = self.anchor(doc, out, host).1;
+        }
         // A layout that shifted the offset lays the content out again in this frame: the
         // position is reported from that one, where the offset and the content's places agree.
         // Reported from this one, it would pair the rows the shift has yet to move with the
@@ -470,6 +580,10 @@ impl Document {
         }
     }
 
+    pub fn set_offset_insets(&mut self, offset: NodeOf<OffsetNode>, insets: Sides) {
+        self.cover_offset(offset.id(), insets);
+    }
+
     pub fn offset_value(&self, offset: NodeOf<OffsetNode>) -> f32 {
         self.arena.get_as::<OffsetNode>(offset).offset
     }
@@ -482,9 +596,9 @@ impl Document {
         let node = self.arena.get_as::<OffsetNode>(offset);
         let on_steer = node.on_steer;
         if node.offset != value || node.anchored {
-            self.arena
-                .relayout_alone_mut_as::<OffsetNode>(offset)
-                .moved_to(value);
+            let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+            node.moved_to(value);
+            node.unanchor();
         }
         if on_steer.is_empty() {
             return;
@@ -495,13 +609,18 @@ impl Document {
         }
     }
 
-    pub fn drive_offset(&mut self, offset: NodeOf<OffsetNode>, value: f32) {
+    /// Moves it to `value` without telling `on_steer`. With `holds`, along with what the next layout
+    /// moves it by to hold what is shown in place, so rows that land in the frame of a fling, a wheel
+    /// or a drag push nothing; without, to that place in what is then laid out.
+    pub fn drive_offset(&mut self, offset: NodeOf<OffsetNode>, value: f32, holds: bool) {
         if self.arena.get_as::<OffsetNode>(offset).offset == value {
             return;
         }
-        self.arena
-            .relayout_alone_mut_as::<OffsetNode>(offset)
-            .moved_to(value);
+        let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+        node.moved_to(value);
+        if !holds {
+            node.unanchor();
+        }
     }
 
     pub fn set_offset_follows_end(&mut self, offset: NodeOf<OffsetNode>, follows: bool) {
@@ -569,19 +688,6 @@ impl Document {
         if let Some(node) = self.first_offset_within(scroll) {
             self.set_offset_value(node, offset);
         }
-    }
-
-    pub fn scroll_overscroll(&self, scroll: NodeId) -> f32 {
-        self.first_offset_within(scroll).map_or(0.0, |offset| {
-            let node = self.arena.get_as::<OffsetNode>(offset);
-            node.position.map_or(0.0, |position| {
-                ScrollPosition {
-                    offset: node.offset,
-                    ..position
-                }
-                .overscroll()
-            })
-        })
     }
 
     pub fn set_offset_on_change(
@@ -653,6 +759,22 @@ impl Document {
         })
     }
 
+    /// What of the window the `Offset`s around `node` leave clear, if any is covered
+    /// (`set_offset_insets`). They are placed before what they hold is laid out.
+    pub(crate) fn clear_around(&self, node: NodeId) -> Option<Rect> {
+        if !self.covers_offsets() {
+            return None;
+        }
+        let viewers = self.enclosing_viewers(node).into_iter();
+        viewers
+            .filter_map(|viewer| {
+                let insets = self.offset_insets(viewer);
+                let covered = insets != Sides::ZERO;
+                Some(insets.inside(self.node_rect(viewer).filter(|_| covered)?))
+            })
+            .reduce(|clear, shown| clear.intersect(shown))
+    }
+
     /// Leaves a request on each enclosing `Offset`, which resolves it inside its own layout.
     /// A `Canvas` cannot move its own view, so it answers through its `on_reveal` callback
     /// with the pan to make.
@@ -678,7 +800,7 @@ impl Document {
         }
     }
 
-    pub fn reveal_focus(&mut self) {
+    pub(crate) fn reveal_focus(&mut self) {
         if let Some(focused) = self.input.focused {
             self.reveal_node(focused);
         }

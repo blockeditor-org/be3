@@ -4,7 +4,7 @@ use super::*;
 fn hands_a_programs_window_its_input() {
     // A press on a program window the desktop shows reaches its program, and gives it the keyboard,
     // whose keys reach it then: the root's router delivers what lands on the window's layer, which
-    // be-host hands the compositor as the window's view would. The test program turns green once
+    // be-host hands the compositor. The test program turns green once
     // pressed, red once a key reached it and grey once the keyboard left it, and says so in its app
     // id, which names its chip.
     let mut host = HostTest::start(Options {

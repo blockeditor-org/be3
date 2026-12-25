@@ -1,5 +1,5 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{CoreCommand, Shown, ShownBlock, StagedApp, StartConfig};
+use be_wasm_stack_api::{CoreCommand, StagedApp, StartConfig};
 
 use super::*;
 
@@ -21,30 +21,27 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);
     let block = uuid::Uuid::new_v4();
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
-    let shown = Shown::Block(ShownBlock {
-        block: block.into_bytes(),
-        editor: None,
-        view_block: None,
-    });
-    let opening = stack::open_editor(&mut served.connection, INSTANCE, shown);
-    served.answer(opening).expect("the editor opens");
+    let _app = served.open(block);
 
     let asked = stack::headless(&mut served.connection, 0);
     let headless = served.answer(asked);
     assert_ne!(headless.generation, 0);
     assert_eq!(headless.editors, Vec::new(), "nothing to host");
-    let asked = stack::open_headless(&mut served.connection, INSTANCE + 1, 1);
+    let asked = stack::open_headless(
+        &mut served.connection,
+        INSTANCE + 1,
+        1,
+        "headless".to_owned(),
+    );
     assert!(served.answer(asked).is_err(), "nothing unlisted opens");
 
     let stop = stack::ask_core(

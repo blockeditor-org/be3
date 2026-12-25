@@ -181,6 +181,7 @@ impl Net for Native {
             });
             done(match exchanged {
                 Ok((status, headers, body)) => Ok(Response {
+                    url: request.url,
                     status,
                     headers: headers
                         .into_iter()

@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::{ItemMenu, Text, Tree, TreeRowFace};
-use crate::unstyled::TreeItem;
+use crate::styled::{Collection, CollectionEntryHandle, CollectionTree, ItemMenu, Text};
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_it_too() {
@@ -9,27 +9,27 @@ fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_i
     let chosen = create_signal(Vec::<usize>::new());
     let document = build_node(move || {
         view! {
-            <Tree
-                keys={vec![0usize, 1]}
-                item={|row: usize| TreeItem {
+            <Collection
+                item={|row: usize| CollectionItem {
                     label: format!("Row {row}"),
-                    ..TreeItem::default()
+                    ..CollectionItem::default()
                 }}
-                selected=None
-                row_test_id={|row: usize| format!("tree.{row}")}
-                menu={move |row: usize| Some(ItemMenu {
-                    items: view! {
-                        <unstyled::MenuItem
-                            label="Rename"
-                            @test_id={"tree.menu.rename".to_owned()}
-                            on_click={move || chosen.update(|chosen| chosen.push(row))}
-                        />
-                        <unstyled::MenuItem label="Delete" />
-                    },
-                })}
-            >|face: TreeRowFace<usize>|
-                <Text>{format!("Row {}", face.key)}</Text>
-            </Tree>
+                menu={move |row: usize| Some(ItemMenu::new(move || view! {
+                    <unstyled::MenuItem
+                        label="Rename"
+                        @test_id={"tree.menu.rename".to_owned()}
+                        on_click={move || chosen.update(|chosen| chosen.push(row))}
+                    />
+                    <unstyled::MenuItem label="Delete" />
+                }))}
+            >||
+                <CollectionTree
+                    keys={vec![0usize, 1]}
+                    entry_test_id={|row: usize| format!("tree.{row}")}
+                >|face: CollectionEntryHandle<usize>|
+                    <Text>{format!("Row {}", face.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
     let mut harness = Harness::new(document);

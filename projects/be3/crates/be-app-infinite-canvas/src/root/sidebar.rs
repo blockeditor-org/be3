@@ -128,7 +128,7 @@ fn FrameSection(state: CanvasState) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={shown}>
-                <Accordion title="Frame" open={open}>
+                <Disclosure title="Frame" open={open}>
                     <List spacing=Space::Sm>
                         <TextInput
                             label="Name"
@@ -143,7 +143,7 @@ fn FrameSection(state: CanvasState) -> NodeId {
                         </Show>
                         <FrameBackground frame={frame} locked={locked} state={state} />
                     </List>
-                </Accordion>
+                </Disclosure>
             </Show>
         </List>
     }
@@ -277,7 +277,7 @@ fn TransformSection(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     let single = create_memo(move || state.selected_entities().len() == 1);
     view! {
-        <Accordion title="Transform" open={open}>
+        <Disclosure title="Transform" open={open}>
             <List spacing=Space::Sm>
                 <Show
                     value={single}
@@ -290,13 +290,13 @@ fn TransformSection(state: CanvasState) -> NodeId {
                     <TransformFields state={state} />
                 </Show>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
 #[component]
 fn TransformFields(state: CanvasState) -> NodeId {
-    let entity = create_memo(move || state.selected_entities().pop());
+    let entity = create_memo(move || state.selected_entities().last().cloned());
     let locked = create_memo(move || entity.get().is_none_or(|entity| entity.locked));
     let resize = create_memo(move || match entity.get() {
         Some(entity) => state.resize_mode(&entity),
@@ -438,20 +438,19 @@ fn BlockSection(state: CanvasState) -> NodeId {
         !direct.get()
             && entity
                 .get()
-                .is_none_or(|entity| state.child_state(entity.id).intrinsic_size.is_none())
+                .is_none_or(|entity| state.child_state(entity.id).said.intrinsic.is_none())
     });
     let toggled = move || state.toggle_selected_block_mode();
     view! {
         <List spacing=Space::None>
             <Show value={shown}>
-                <Accordion title="Block" open={open}>
+                <Disclosure title="Block" open={open}>
                     <List spacing=Space::Sm>
                         <Button
                             label={move || match direct.get() {
                                 true => "Show preview only".to_owned(),
                                 false => "Use direct editor".to_owned(),
                             }}
-                            variant=ButtonVariant::Secondary
                             disabled={unavailable}
                             @test_id={"infinite-canvas.block-mode"}
                             on_click={toggled}
@@ -460,7 +459,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
                             <EditorScale state={state} />
                         </Show>
                     </List>
-                </Accordion>
+                </Disclosure>
             </Show>
         </List>
     }
@@ -468,7 +467,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
 
 #[component]
 fn EditorScale(state: CanvasState) -> NodeId {
-    let entity = create_memo(move || state.selected_entities().pop());
+    let entity = create_memo(move || state.selected_entities().last().cloned());
     let scale = create_memo(move || match entity.get() {
         Some(entity) if entity.shape == CanvasShape::Editor => entity.scale as f64 * 100.0,
         _ => 100.0,
@@ -536,7 +535,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
     let lock = move || state.run(CanvasCommand::Lock);
     let unlock = move || state.run(CanvasCommand::Unlock);
     view! {
-        <Accordion title="Arrange" open={open}>
+        <Disclosure title="Arrange" open={open}>
             <List spacing=Space::Sm>
                 <List
                     direction=Direction::Horizontal
@@ -549,7 +548,6 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                         view! {
                             <Button
                                 label={label}
-                                variant=ButtonVariant::Secondary
                                 disabled={cannot_align}
                                 @test_id={format!("infinite-canvas.align.{label}")}
                                 on_click={move || state.align_selection(alignment)}
@@ -565,14 +563,12 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                 >
                     <Button
                         label="Distribute horizontally"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-horizontally"}
                         on_click={horizontal}
                     />
                     <Button
                         label="Distribute vertically"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-vertically"}
                         on_click={vertical}
@@ -592,7 +588,6 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                         view! {
                             <Button
                                 label={label}
-                                variant=ButtonVariant::Secondary
                                 disabled={blocked}
                                 @test_id={format!("infinite-canvas.layer.{label}")}
                                 on_click={move || state.reorder(movement)}
@@ -608,35 +603,31 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                 >
                     <Button
                         label="Group"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_group}
                         @test_id={"infinite-canvas.group"}
                         on_click={group}
                     />
                     <Button
                         label="Ungroup"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_ungroup}
                         @test_id={"infinite-canvas.ungroup"}
                         on_click={ungroup}
                     />
                     <Button
                         label="Lock"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_lock}
                         @test_id={"infinite-canvas.lock"}
                         on_click={lock}
                     />
                     <Button
                         label="Unlock"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_unlock}
                         @test_id={"infinite-canvas.unlock"}
                         on_click={unlock}
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -644,7 +635,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
 fn AppearanceSection(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     view! {
-        <Accordion title="Appearance" open={open}>
+        <Disclosure title="Appearance" open={open}>
             <List spacing=SPACING>
                 <ForegroundRow state={state} />
                 <LineWidthRow state={state} />
@@ -653,15 +644,16 @@ fn AppearanceSection(state: CanvasState) -> NodeId {
                 <TextOptions state={state} />
                 <OpacityRow state={state} />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
 pub(crate) fn styled_entities(state: CanvasState) -> Vec<CanvasEntity> {
     state
         .selected_entities()
-        .into_iter()
-        .filter(colored)
+        .iter()
+        .filter(|entity| colored(entity))
+        .cloned()
         .collect()
 }
 
@@ -799,8 +791,9 @@ fn LineOptions(state: CanvasState) -> NodeId {
     let lines = create_memo(move || {
         state
             .selected_entities()
-            .into_iter()
+            .iter()
             .filter(|entity| entity.shape == CanvasShape::Path)
+            .cloned()
             .collect::<Vec<_>>()
     });
     let shown = create_memo(move || !lines.with(Vec::is_empty));
@@ -883,8 +876,9 @@ fn RectangleOptions(state: CanvasState) -> NodeId {
     let rectangles = create_memo(move || {
         state
             .selected_entities()
-            .into_iter()
-            .filter(closed)
+            .iter()
+            .filter(|entity| closed(entity))
+            .cloned()
             .collect::<Vec<_>>()
     });
     let shown = create_memo(move || !rectangles.with(Vec::is_empty));
@@ -1257,7 +1251,7 @@ pub(crate) fn ShortcutsSection(#[prop(default = false)] raster: bool) -> NodeId 
     };
     let count = tools.len();
     view! {
-        <Accordion title="Shortcuts" open={open}>
+        <Disclosure title="Shortcuts" open={open}>
             <List spacing=Space::Xs>
                 <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
                     let action = tools[index].clone();
@@ -1278,7 +1272,7 @@ pub(crate) fn ShortcutsSection(#[prop(default = false)] raster: bool) -> NodeId 
                     }
                 }</ForEach>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 

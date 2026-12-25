@@ -37,12 +37,15 @@ pub(crate) struct Link {
     watches: BTreeMap<Subject, Rc<blocks::BlockWatch>>,
     searches: BTreeMap<crate::Search, Rc<blocks::SearchWatch>>,
     shows: Option<Rc<blocks::ShowRequests>>,
+    /// Whether its editor closes, so what is left goes now, however far past the window.
+    closing: bool,
 }
 
 /// What one `block-watch` follows (`block-subject`).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Subject {
     Blocks(BlockQuery),
+    Sizes(BlockQuery),
     History(Uuid),
     Head(Uuid),
     Artifact(Uuid),
@@ -54,6 +57,7 @@ impl Subject {
     fn encode(self) -> BlockSubject {
         match self {
             Self::Blocks(query) => BlockSubject::Blocks(query.encode()),
+            Self::Sizes(query) => BlockSubject::Sizes(query.encode()),
             Self::History(block) => BlockSubject::History(block.into_bytes()),
             Self::Head(block) => BlockSubject::Head(block.into_bytes()),
             Self::Artifact(block) => BlockSubject::Artifact(block.into_bytes()),
@@ -72,6 +76,13 @@ impl Subject {
             (Self::Blocks(query), BlockValue::Blocks(Err(error))) => {
                 host.fail_blocks(query, error.to_string());
             }
+            (Self::Sizes(query), BlockValue::Sizes(sizes)) => host.set_sizes(
+                query,
+                sizes
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|size| (Uuid::from_bytes(size.block_id), size.into())),
+            ),
             (Self::History(block), BlockValue::History(history)) => host.set_history(
                 block,
                 BlockHistory {
@@ -119,7 +130,7 @@ impl Subject {
 fn follow<W: 'static, T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
     waker: crate::Waker,
     watch: &Rc<W>,
-    next: fn(&W) -> Pending<T, be_sdk_api::ops::wire::Schema>,
+    next: fn(&W) -> Pending<T>,
     mut deliver: impl FnMut(T) + 'static,
 ) {
     let watch: Weak<W> = Rc::downgrade(watch);
@@ -163,6 +174,11 @@ impl Link {
 
     fn under<R>(&self, run: impl FnOnce() -> R) -> R {
         under(self.instance, run)
+    }
+
+    /// Its editor closes: `exchange` holds nothing back for a window that opens again.
+    pub(crate) fn close(&mut self) {
+        self.closing = true;
     }
 
     pub(crate) fn exchange(&mut self, instance: EditorInstanceId, host: &EditorHost) {
@@ -284,7 +300,7 @@ impl Link {
         let shown = (self.own.map(|(own, _)| own) != Some(block)).then_some(block);
         spawn(async move {
             while let Some(frame) = frames.recv().await {
-                if let Some(message) = ToEditor::from_frame(&frame) {
+                if let Some(message) = ToEditor::decode(&frame) {
                     host.receive_from_replica(shown, message);
                     host.waker().wake();
                 }
@@ -317,10 +333,10 @@ impl Link {
             self.hold(host, own, block_type);
         }
         let held = self.replicas.get(&target)?;
-        if !held.window.get().open() {
+        if !self.closing && !held.window.get().open() {
             return Some(message);
         }
-        let frame = message.frame();
+        let frame = message.encode();
         let bytes = frame.len();
         let mut window = held.window.get();
         window.take(bytes);
@@ -353,7 +369,7 @@ impl Link {
 /// (`EditorHost::ask`), so the host hears of a block made before a call about it.
 pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) {
     for command in host.take_graph_commands() {
-        under(instance, || match command {
+        let made = match command {
             GraphCommand::Create {
                 id,
                 block_type,
@@ -361,38 +377,58 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 defined,
                 content,
                 owner_only,
-            } => blocks::create_block(
-                id.into_bytes(),
-                block_type.into_bytes(),
-                parent.encode(),
-                crate::graph::wire_entries(&defined),
-                content,
-                owner_only,
-            )
-            .detach(),
+            } => under(instance, || {
+                blocks::create_block(
+                    id.into_bytes(),
+                    block_type.into_bytes(),
+                    parent.encode(),
+                    crate::graph::wire_entries(&defined),
+                    content,
+                    owner_only,
+                )
+            }),
             GraphCommand::CreateOfFile {
                 id,
                 parent,
                 name,
                 stored,
-            } => blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
-                .detach(),
+            } => under(instance, || {
+                blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
+            }),
             GraphCommand::SetParent { id, parent } => {
-                blocks::act(id.into_bytes(), BlockCommand::SetParent(parent.encode())).detach();
+                act(instance, id, BlockCommand::SetParent(parent.encode()));
+                continue;
             }
-            GraphCommand::Define { id, key, value } => blocks::act(
-                id.into_bytes(),
-                BlockCommand::Define {
-                    key: key.into_bytes(),
-                    value,
-                },
-            )
-            .detach(),
+            GraphCommand::Define { id, key, value } => {
+                let key = key.into_bytes();
+                let defined = under(instance, || {
+                    blocks::act(id.into_bytes(), BlockCommand::Define { key, value })
+                });
+                let host = host.clone();
+                spawn(async move {
+                    if defined.await.is_err() {
+                        host.definition_refused(id);
+                        host.waker().wake();
+                    }
+                });
+                continue;
+            }
             GraphCommand::Act { id, command } => {
-                blocks::act(id.into_bytes(), command).detach();
+                act(instance, id, command);
+                continue;
             }
-        });
+        };
+        if let Some(instance) = instance {
+            crate::asked::made(instance, made.op());
+        }
+        made.detach();
     }
+}
+
+fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
+    under(instance, || {
+        blocks::act(block.into_bytes(), command).detach()
+    });
 }
 
 fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {

@@ -124,6 +124,11 @@ impl Member {
     }
 }
 
+/// Which encoding every value is written in. Raise it when the bytes of any value change without
+/// its type changing (how a key is packed, a length written, a map ordered): a descriptor's text
+/// begins with it, so whatever tells by that text whether another build's bytes are its own does.
+pub(crate) const FORMAT: u32 = 1;
+
 /// A type's shape and the definitions of every named type it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Descriptor {
@@ -474,20 +479,31 @@ impl Parser<'_> {
 /// Collects the definitions a type's descriptor needs, each once.
 #[derive(Default)]
 pub struct Describer {
-    definitions: BTreeMap<String, Definition>,
+    pub(crate) definitions: BTreeMap<String, Definition>,
     /// Being defined: a type that holds itself names itself.
     pending: BTreeSet<String>,
 }
 
 impl Describer {
-    /// `Shape::Named(path)`, defined by `define` unless it is already (or is being).
+    /// `Shape::Named(path)`, defined by `define` unless it is already (or is being). Members are
+    /// kept in the order of their ids, so a descriptor says nothing of the order the source
+    /// declares them in, which their encoding does not depend on.
     pub fn define(
         &mut self,
         path: String,
         define: impl FnOnce(&mut Describer) -> Definition,
     ) -> Shape {
         if !self.definitions.contains_key(&path) && self.pending.insert(path.clone()) {
-            let definition = define(self);
+            let mut definition = define(self);
+            if let Definition::Struct {
+                fields: members, ..
+            }
+            | Definition::Enum {
+                variants: members, ..
+            } = &mut definition
+            {
+                members.sort_by_key(|member| member.id);
+            }
             self.pending.remove(&path);
             self.definitions.insert(path.clone(), definition);
         }

@@ -18,6 +18,8 @@ pub struct View {
     pub spec: FrameSpec,
     pub docked: bool,
     pub fit: bool,
+    /// Nothing shows its editor (`editor-shown.hidden`).
+    pub hidden: bool,
 }
 
 impl View {
@@ -26,6 +28,11 @@ impl View {
             id: self.id.view,
             placement: self.placement,
         }
+    }
+
+    /// The pixels per point it is laid out at.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.scale_factor / self.ratio
     }
 
     pub fn chrome_drawn(&self) -> bool {
@@ -44,7 +51,8 @@ pub struct Report {
     pub scrims: Vec<beui::layer::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
-    pub work_area: Option<Rect>,
+    /// Where a press leaves the keyboard with the app's view that has it.
+    pub keeps_focus: Vec<Rect>,
     pub fitted: Option<Vec2>,
     /// The view leaves holes that show what is behind it (an editor that took its placer's frame
     /// shows the placer's world around its content), so the host must not back it with its

@@ -44,15 +44,15 @@ fn tab_is_trapped_inside_an_open_context_menu() {
         .menu();
     let root_focusable = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .root_focusable();
 
-    assert_eq!(harness.document().focused_node(), Some(root_focusable));
+    assert_eq!(harness.document().input().focused(), Some(root_focusable));
 
     for _ in 0..3 {
         harness.key(Key::Tab, Modifiers::NONE);
         harness.frame(Vec::new());
-        assert_eq!(harness.document().focused_node(), Some(root_focusable));
+        assert_eq!(harness.document().input().focused(), Some(root_focusable));
         assert!(!harness.document().focus_is_within(before));
         assert!(!harness.document().focus_is_within(after));
     }

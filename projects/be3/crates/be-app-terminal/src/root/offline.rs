@@ -6,8 +6,6 @@ use be_sdk_beui::beui::{NodeId, icons::*};
 use beui::{Align, Direction};
 use uuid::Uuid;
 
-const PADDING: Space = Space::Xl3;
-
 pub fn setup_command(block: Uuid) -> String {
     format!("BE3_AGENT_CREDENTIALS='<the agent's credentials>' be {block} terminal-host")
 }
@@ -15,24 +13,12 @@ pub fn setup_command(block: Uuid) -> String {
 #[component]
 pub(crate) fn Offline(editor: Editor) -> NodeId {
     view! {
-        <Scroll>
-            <Frame padding=PADDING>
-                <List spacing=Space::Xl>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Text size=TextSize::Xl2>
-                            <Icon glyph={ICON_UNPLUG.to_owned()} />
-                        </Text>
-                        <Text style=TextStyle::TITLE @test_id={"terminal.offline"}>
-                            "No machine is running this terminal"
-                        </Text>
-                    </List>
-                    <SetupSteps editor={editor} />
-                    <Text style=TextStyle::CAPTION>
-                        "This page changes to the terminal as soon as the machine connects."
-                    </Text>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title="No machine is running this terminal">
+            <SetupSteps editor={editor} />
+            <Text style=TextStyle::CAPTION>
+                "This page changes to the terminal as soon as the machine connects."
+            </Text>
+        </Page>
     }
 }
 
@@ -42,7 +28,7 @@ pub(crate) fn SetupSteps(editor: Editor) -> NodeId {
     let copied = command.clone();
     view! {
         <List spacing=Space::Xl>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A terminal block's shell runs on a machine you choose, which stays connected through the server. Nothing is running it now. To start one:"
             </Text>
             <List spacing=Space::Md>
@@ -61,14 +47,15 @@ pub(crate) fn SetupSteps(editor: Editor) -> NodeId {
                             <Text family=Family::Mono @test_id={"terminal.command"}>{command}</Text>
                         </SelectableText>
                     </ListItem>
-                    <Button
-                        icon_only=true
-                        label="Copy command"
-                        glyph={ICON_COPY.to_owned()}
-                        variant=ButtonVariant::Ghost
-                        @test_id={"terminal.copy-command"}
-                        on_click={move || copy(Clip::text(copied.clone()))}
-                    />
+                    <Toolbar>||
+                        <Button
+                            icon_only=true
+                            label="Copy command"
+                            glyph={ICON_COPY.to_owned()}
+                            @test_id={"terminal.copy-command"}
+                            on_click={move || copy(Clip::text(copied.clone()))}
+                        />
+                    </Toolbar>
                 </List>
             </Card>
             <Text style=TextStyle::CAPTION>

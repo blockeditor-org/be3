@@ -7,8 +7,6 @@ use crate::{BlockContent, ChildChange, ContentError, LiveEdit, Merge, Undo};
 pub trait Root: Model + Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
-    const FROZEN: bool = false;
-
     fn undoable(change: &Change) -> bool {
         let _ = change;
         true
@@ -100,10 +98,10 @@ pub trait Root: Model + Send + Sync + 'static {
 impl<R: Root> BlockContent for Document<R> {
     const CONTENT_TYPE: Uuid = R::CONTENT_TYPE;
 
-    const FROZEN: bool = R::FROZEN;
+    const FROZEN: bool = <R as be_wasm_schema::Encode>::FROZEN;
 
     fn schema() -> String {
-        R::kind().describe()
+        be_wasm_schema::Descriptor::of::<R>().to_string()
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -118,7 +116,7 @@ impl<R: Root> BlockContent for Document<R> {
         self.vault_parts()
     }
 
-    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+    fn saved(&mut self, saved: &[be_lib_parts::SavedPart]) {
         Document::saved(self, saved);
     }
 
@@ -126,8 +124,9 @@ impl<R: Root> BlockContent for Document<R> {
         Document::from_stored(stored).map_err(|_| ContentError::Malformed("model document"))
     }
 
+    /// Cut to what a block's name may be (`metadata::clip_name`), whatever the content holds.
     fn name(&self) -> Option<String> {
-        R::name_in(self)
+        R::name_in(self).map(|name| crate::metadata::clip_name(&name).to_owned())
     }
 
     fn references(&self) -> Vec<Uuid> {
@@ -265,6 +264,10 @@ impl<R: Root> LiveEdit for Document<R> {
 
     fn session_state(&self) -> Vec<u8> {
         Document::session_state(self)
+    }
+
+    fn session_schema() -> String {
+        Document::<R>::session_schema()
     }
 
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {

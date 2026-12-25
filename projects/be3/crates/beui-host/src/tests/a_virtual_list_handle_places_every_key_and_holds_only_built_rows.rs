@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_virtual_list_handle_places_every_key_and_holds_only_built_rows() {
@@ -12,7 +11,7 @@ fn a_virtual_list_handle_places_every_key_and_holds_only_built_rows() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll style={plain_scroll()}>
+                    <PlainScroll>
                         <VirtualList
                             value={keys}
                             handle={rows}
@@ -27,7 +26,7 @@ fn a_virtual_list_handle_places_every_key_and_holds_only_built_rows() {
                                 })}
                             />
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

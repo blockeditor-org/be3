@@ -17,18 +17,22 @@ fn the_launcher_sample_narrows_its_programs_as_a_name_is_typed() {
     assert!(!test.shown("launcher.item.files"));
     test.snapshot("launcher_filtered");
 
-    test.frame(
-        [true, false]
-            .into_iter()
-            .map(|pressed| {
-                Input::Key(beui::Keystroke {
-                    key: Some(Key::Enter),
-                    pressed,
-                    ..Default::default()
-                })
+    let press = |key: Key| {
+        [true, false].map(|pressed| {
+            Input::Key(beui::Keystroke {
+                key: Some(key),
+                pressed,
+                ..Default::default()
             })
-            .collect(),
-    );
+        })
+    };
+    test.frame(vec![Input::Text("zz".to_owned())]);
     test.frame(Vec::new());
+    test.snapshot("launcher_matching_nothing");
+
+    for key in [Key::Backspace, Key::Backspace, Key::Enter] {
+        test.frame(press(key).to_vec());
+        test.frame(Vec::new());
+    }
     assert!(!test.shown("launcher"), "launching closes the launcher");
 }

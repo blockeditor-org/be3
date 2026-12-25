@@ -1,5 +1,5 @@
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;
@@ -54,14 +54,15 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
+        numbered: Vec::new(),
     }))
     .unwrap();
     assert!(refs.move_to_unsent(block, 0, None).unwrap());
     let gone: HashSet<Uuid> = [block].into();
     assert_eq!(refs.forget(&gone).unwrap(), 0, "kept for what it holds");
 
-    let unsent = refs.discard_unsent(block).unwrap().expect("set aside");
-    assert_eq!(unsent.refused, None, "for lost access");
+    assert!(refs.discard_unsent(block).unwrap().is_some(), "set aside");
     assert!(refs.discarded(block), "its local edits went with them");
     assert!(
         refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true)

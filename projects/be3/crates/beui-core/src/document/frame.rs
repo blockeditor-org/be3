@@ -5,8 +5,8 @@ use super::*;
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
-        self.now = ctx.now();
-        self.follow_preferences(ctx.preference_layers());
+        self.now = ctx.clock().now();
+        self.follow_preferences(ctx.preferences().layers());
         if std::mem::take(&mut self.hidden) {
             ctx.report_damage(rect);
             self.conceal_embeds(false);
@@ -37,10 +37,11 @@ impl Document {
             embed.release();
         }
         self.place_after_layout(ctx);
-        let (window_damage, window_moves) = self.paint_frame(ctx, rect, &mut measurement);
+        let reach = self.with_insets(rect);
+        let (window_damage, window_moves) = self.paint_frame(ctx, reach, &mut measurement);
         self.publish_frame(
             ctx,
-            rect,
+            reach,
             measurement,
             window_damage.as_ref(),
             &window_moves,
@@ -126,7 +127,7 @@ impl Document {
         }
         self.dismiss_layers(ctx);
         if self.wants_back {
-            ctx.handle_back();
+            ctx.requests().handle_back();
         }
         if let Some(end) = self.tabbed_past.take() {
             ctx.tabbed_past(end);
@@ -138,7 +139,7 @@ impl Document {
             .and_then(|focused| self.layer_of(&layers, focused))
             .is_some_and(|layer| layer > 0 && layers[layer].kind != crate::layer::LayerKind::Pass);
         if layers.takes_keyboard() || focused_modal {
-            ctx.want_keyboard();
+            ctx.text_input().want_keyboard();
         }
         self.input
             .intercepted_keys
@@ -146,7 +147,7 @@ impl Document {
             .with_untracked(|chords| ctx.intercept_keys(chords));
 
         self.requests.send_clipboard(ctx);
-        ctx.accept_pastes(&self.paste_formats());
+        ctx.requests().accept_pastes(&self.paste_formats());
         ctx.take_clipboard_keys(self.clipboard_keys());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);
         if (resized || window_resized) && self.focus_takes_text() {
@@ -187,10 +188,10 @@ impl Document {
         if self.input().has_keyboard()
             && let Some(area) = self.focused_ime_area()
         {
-            ctx.set_ime_area(Some(area));
+            ctx.text_input().set_ime_area(Some(area));
         }
         for window in self.every_sample_windows() {
-            ctx.want_every_sample(window);
+            ctx.windows().want_every_sample(window);
         }
     }
 
@@ -368,19 +369,11 @@ impl Document {
             }
             ctx.report_overflows(self.out_of_bounds.as_deref().unwrap_or_default());
         }
-        self.send_file_dialogs(ctx);
-        let regrouped = self.escapes.take_regrouped();
+        self.requests.send_file_dialogs(ctx);
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
-            if !ctx.accessibility().active() {
-                let mut tree = self.accessibility_tree.borrow_mut();
-                match tree.take_inspected() {
-                    true => tree.discard_changes(),
-                    false => tree.reset(),
-                }
-                return;
-            }
-            let full = !ctx.accessibility().known(self.accessibility_id) || regrouped;
-            if let Some(fragment) = self.accessibility_update(full) {
+            let full = !ctx.accessibility().known(self.accessibility_id);
+            let asked = ctx.accessibility().asked();
+            if let Some(fragment) = self.accessibility_update(full, &asked) {
                 ctx.accessibility().publish(self.accessibility_id, fragment);
             }
         });

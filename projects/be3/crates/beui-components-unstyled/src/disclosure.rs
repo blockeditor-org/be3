@@ -6,7 +6,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
-pub struct DisclosureHandle {
+pub struct DisclosureTriggerHandle {
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
     pub focused: ReadSignal<bool>,
@@ -14,52 +14,69 @@ pub struct DisclosureHandle {
 }
 
 #[derive(Clone, Copy)]
-struct State {
+struct DisclosureRoot {
     open: Binding<bool>,
 }
 
+impl DisclosureRoot {
+    fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Disclosure`"))
+    }
+}
+
+/// Content its header shows and hides: the caller places a [`DisclosureTrigger`] and a
+/// [`DisclosureContent`].
 #[component]
 pub fn Disclosure(
     #[prop(default = ComponentRef::new())] api: ComponentRef<DisclosureApi>,
-    spacing: Prop<f32>,
-    header: Render<DisclosureHandle, NodeId>,
-    children: NodeId,
     open: Binding<bool>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    api.fill(DisclosureApi(State { open }));
+    let state = DisclosureRoot { open };
+    api.fill(DisclosureApi(state));
+    provide_context(state);
+    content.call()
+}
 
+/// The header a press or the keyboard opens and closes the [`Disclosure`] it is placed in with.
+#[component]
+pub fn DisclosureTrigger(
+    #[prop(children)] face: Render<DisclosureTriggerHandle, NodeId>,
+) -> NodeId {
+    let DisclosureRoot { open } = DisclosureRoot::of("DisclosureTrigger");
     view! {
-        <List spacing=0.0>
-            <unstyled::Button
-                role=Role::DisclosureTriangle
-                expanded={open}
-                on_click={move || {
-                    open.update(|open| *open = !*open);
-                }}
-            >|handle: ButtonHandle| {
-                header.call(DisclosureHandle {
-                    hovered: handle.hovered,
-                    active: handle.active,
-                    focused: handle.focused,
-                    open,
-                })
-            }</unstyled::Button>
-            <KeepAlive>
-                <Show value={open}>
-                    <Kept>
-                        <List spacing>
-                            <Frame />
-                            {children}
-                        </List>
-                    </Kept>
-                </Show>
-            </KeepAlive>
-        </List>
+        <unstyled::Button
+            role=Role::DisclosureTriangle
+            expanded={open}
+            on_click={move || {
+                open.update(|open| *open = !*open);
+            }}
+        >|handle: ButtonHandle| {
+            face.call(DisclosureTriggerHandle {
+                hovered: handle.hovered,
+                active: handle.active,
+                focused: handle.focused,
+                open,
+            })
+        }</unstyled::Button>
+    }
+}
+
+/// What the [`Disclosure`] it is placed in shows while open, and keeps while closed.
+#[component]
+pub fn DisclosureContent(children: NodeId) -> DynamicSegment<ListItem> {
+    let DisclosureRoot { open } = DisclosureRoot::of("DisclosureContent");
+    view! {
+        <KeepAlive>
+            <Show value={open}>
+                <Kept>{children}</Kept>
+            </Show>
+        </KeepAlive>
     }
 }
 
 #[derive(Clone, Copy)]
-pub struct DisclosureApi(State);
+pub struct DisclosureApi(DisclosureRoot);
 
 impl DisclosureApi {
     pub fn open(&self) -> bool {

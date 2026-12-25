@@ -1,4 +1,5 @@
 use be_sdk_beui::Fit;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
@@ -146,7 +147,7 @@ pub fn PanZoom(editor: Editor) -> NodeId {
 fn ReopenBar(open: Signal<bool>) -> NodeId {
     let show = move || open.set(true);
     view! {
-        <DockBarSurface>
+        <DockBarSurface label="Zoom">||
             <DockBarGrip />
             <Button
                 icon_only=true
@@ -188,12 +189,7 @@ fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> No
         editor.reveal(card.rect());
     };
     view! {
-        <Button
-            label={card.name}
-            variant=ButtonVariant::Secondary
-            on_click={focus}
-            @test_id={format!("pan_zoom.focus.{index}")}
-        />
+        <Button label={card.name} on_click={focus} @test_id={format!("pan_zoom.focus.{index}")} />
     }
 }
 

@@ -11,7 +11,10 @@ they choose the nonce:
 - `be_block_keys`' seals to accounts, own seals, invitations and pairing: their
   context, with any ephemeral public key that precedes the ciphertext; a random
   nonce;
-- be-server's backups: their magic; a random nonce.
+- be-server's backups: their magic and the snapshot's name; a random nonce.
+
+A seal is its nonce, then the ciphertext (`aead::seal`), but on a hosted block's channel, whose
+two sides count the nonce (`be_block_keys::noise`).
 
 ## Why
 

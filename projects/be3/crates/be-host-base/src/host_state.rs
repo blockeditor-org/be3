@@ -3,7 +3,7 @@ use std::fmt;
 mod kept;
 mod store;
 
-pub use kept::{Keeper, Write, open_or_clear, parse_uuid, settings};
+pub use kept::{Keeper, Kept, Write, open_or_clear, settings};
 pub use store::{Held, HostStateStore};
 
 /// The file the host's own state is kept in, in the device's data directory.
@@ -23,6 +23,12 @@ impl std::error::Error for HostStateError {}
 impl From<String> for HostStateError {
     fn from(message: String) -> Self {
         Self(message)
+    }
+}
+
+impl From<be_wasm_schema::Error> for HostStateError {
+    fn from(error: be_wasm_schema::Error) -> Self {
+        Self(error.to_string())
     }
 }
 

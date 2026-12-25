@@ -36,11 +36,11 @@ app_types = rule(
     impl = _app_types_impl,
 )
 
-# The SHA-256 of every file of a program's directory, as app-hashes.json
-# (projects/be3/crates/be-tool-package's hashes): what a release publishes beside its apps, so
-# `be` can check each app file it downloads from it.
+# The SHA-256 of every file of a program's directory, as hashes.json
+# (projects/be3/crates/be-tool-package's hashes), as a web bundle carries of its own (program's
+# `hashes`).
 def _bundle_hashes_impl(ctx: AnalysisContext) -> list[Provider]:
-    out = ctx.actions.declare_output("app-hashes.json")
+    out = ctx.actions.declare_output("hashes.json")
     ctx.actions.run(
         cmd_args(ctx.attrs._tools[RunInfo], "hashes", out.as_output(), ctx.attrs.dir[DefaultInfo].default_outputs[0]),
         category = "bundle_hashes",
@@ -76,8 +76,19 @@ _native_core_transition = transition(
 # does with every command), copied; every other file a symlink to the artifact
 # an argument gave, or to the file within it for a --tree or --data directory.
 # `packed` is what the archive packs: the same, every file a symlink, without the
-# arguments numbered in `beside`.
-def _lay_out(ctx: AnalysisContext, layout: list, arguments: list, beside: list, generated: Artifact, executable: [str, None], out: Artifact, packed: Artifact):
+# arguments numbered in `beside`. `hasher` adds hashes.json, the SHA-256 of every file
+# (projects/be3/crates/be-tool-package's hashes).
+def _lay_out(
+    ctx: AnalysisContext,
+    layout: list,
+    arguments: list,
+    beside: list,
+    generated: Artifact,
+    executable: [str, None],
+    out: Artifact,
+    packed: Artifact,
+    hasher: [RunInfo, None],
+):
     contents = {}
     packed_contents = {}
     for entry in layout:
@@ -93,6 +104,13 @@ def _lay_out(ctx: AnalysisContext, layout: list, arguments: list, beside: list, 
         contents[path] = assembled_dir.copy(artifact) if copied else assembled_dir.symlink(artifact)
         if entry["argument"] not in beside:
             packed_contents[path] = assembled_dir.symlink(artifact)
+    if hasher:
+        listed = ctx.actions.declare_output("listed", dir = True)
+        ctx.actions.assembled_dir(listed, contents = packed_contents)
+        hashes = ctx.actions.declare_output("hashes.json")
+        ctx.actions.run(cmd_args(hasher, "hashes", hashes.as_output(), listed), category = "program_hashes")
+        contents["hashes.json"] = assembled_dir.symlink(hashes)
+        packed_contents = packed_contents | {"hashes.json": assembled_dir.symlink(hashes)}
     ctx.actions.assembled_dir(out, contents = contents, has_content_based_path = False)
     ctx.actions.assembled_dir(packed, contents = packed_contents)
 
@@ -101,7 +119,7 @@ def _lay_out(ctx: AnalysisContext, layout: list, arguments: list, beside: list, 
 # their closures
 # (projects/be3/guides/app_libraries.md) and the type modules. With no binary it
 # is the apps alone. `index` writes the apps.json the app finds the
-# apps through. The web bundle is this rule too: `bindgen` runs
+# apps through, each with its manifest. The web bundle is this rule too: `bindgen` runs
 # wasm-bindgen over each module. The stage writes only the files it makes
 # and where everything goes; the directory is then laid out from that
 # (_lay_out), each file a symlink to the artifact it is, so programs that
@@ -152,7 +170,7 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
         add(cmd_args("--library=", library, delimiter = ""), [library])
     for module in ctx.attrs.linked:
         wasm = module[DefaultInfo].default_outputs[0]
-        add("--file=" + wasm.basename, [wasm])
+        add(cmd_args("--module=", wasm, delimiter = ""), [wasm])
     data = ctx.attrs.data or [None] * len(ctx.attrs.manifests)
     app_types = ctx.attrs.app_types or [None] * len(ctx.attrs.manifests)
     for manifest, module, files, types in zip(ctx.attrs.manifests, ctx.attrs.modules, data, app_types):
@@ -160,7 +178,7 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
             break
         if module:
             wasm = module[DefaultInfo].default_outputs[0]
-            add(cmd_args(manifest, wasm.basename, delimiter = "="), [manifest, wasm])
+            add(cmd_args(manifest, wasm, delimiter = "="), [manifest, wasm])
             workers = module.get(AppWorkersInfo)
             for worker in workers.modules if workers else []:
                 add(cmd_args("--worker=", worker, delimiter = ""), [worker])
@@ -200,9 +218,12 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
     # named for its hash, so the executable, the one file copied, would take twice the space.
     out = ctx.actions.declare_output(ctx.label.name, dir = True, has_content_based_path = False)
     packed = ctx.actions.declare_output(ctx.label.name + "-packed", dir = True)
+    hasher = ctx.attrs._tools[RunInfo] if ctx.attrs.hashes else None
     ctx.actions.dynamic_output(
         dynamic = [layout],
-        f = lambda ctx, artifacts, outputs: _lay_out(ctx, artifacts[layout].read_json(), arguments, beside, generated, name, outputs[out], outputs[packed]),
+        f = lambda ctx, artifacts, outputs: _lay_out(
+            ctx, artifacts[layout].read_json(), arguments, beside, generated, name, outputs[out], outputs[packed], hasher
+        ),
         inputs = [],
         outputs = [out.as_output(), packed.as_output()],
     )
@@ -228,8 +249,8 @@ program = rule(
     attrs = {
         # Each app's type module (app_types), in the order of manifests:
         # staged beside its editor module under the name its manifest's
-        # block_types give it.
-        "app_types": attrs.list(attrs.dep(), default = []),
+        # block_types give it, or None for an app staged without it.
+        "app_types": attrs.list(attrs.option(attrs.dep()), default = []),
         "binary": attrs.option(attrs.dep(), default = None),
         "bindgen": attrs.list(attrs.dep(), default = []),
         # Each app's read-only data (app_data), in the order of manifests, or
@@ -237,15 +258,17 @@ program = rule(
         "data": attrs.list(attrs.option(attrs.source()), default = []),
         "executable_name": attrs.string(default = ""),
         "files": attrs.list(attrs.source(), default = []),
+        # Whether it carries hashes.json, the SHA-256 of each of its files, by which a page's service
+        # worker keeps them (be-host's web/sw.js) and `be` checks each app file it downloads.
+        "hashes": attrs.bool(default = False),
         "index": attrs.bool(default = False),
         # Which libraries the program holds: "include" every one the modules
         # need, "exclude" them, for a program run with the BE_BUNDLE path list
         # (be-lib-build-id) that has them in another, or "only" them and none of
         # the apps, which is that other directory.
         "libraries": attrs.enum(["include", "exclude", "only"], default = "include"),
-        # Modules staged as they are, like files, with every library they
-        # need: a linked module that is not an app with a manifest, such as
-        # a test's.
+        # Modules that are no app, staged under their own names with every
+        # library they need: the root, the block stack's instance, a test's.
         "linked": attrs.list(attrs.dep(), default = []),
         "manifests": attrs.list(attrs.source()),
         # Each app's module, in the order of manifests, or None to stage the

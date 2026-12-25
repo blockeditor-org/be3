@@ -28,7 +28,7 @@ pub fn ComboBoxTrigger(
     #[prop(default = false)] disabled: Prop<bool>,
     on_click: Callback<()>,
     on_step: Callback<Key>,
-    #[prop(children)] content: Render<ComboBoxTriggerHandle, NodeId>,
+    #[prop(children)] face: Render<ComboBoxTriggerHandle, NodeId>,
 ) -> NodeId {
     let hovered = create_signal(false);
     let active = create_signal(false);
@@ -56,7 +56,7 @@ pub fn ComboBoxTrigger(
         hovered: hovered.read_only(),
         focused: focused.read_only(),
     });
-    let face = content.call(ComboBoxTriggerHandle {
+    let face = face.call(ComboBoxTriggerHandle {
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: focused.read_only(),

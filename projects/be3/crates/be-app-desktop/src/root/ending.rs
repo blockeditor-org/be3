@@ -1,16 +1,12 @@
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{LayerLevel, NodeId, OverlayAnchor, Placement, Rect};
+use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{EndingAnswer, PowerWatch, SessionEnd};
 use be_sdk_shell::Workspace;
-use beui::{Align, Direction};
 
-const MARGIN: Space = Space::Lg;
-const PADDING: Padding = Padding::symmetric(Space::Lg, Space::Md);
-const SPACING: Space = Space::Md;
-const TEXT_SPACING: Space = Space::Xs2;
+const CANCEL: &str = "cancel";
+const NOW: &str = "now";
 const NAMED: usize = 3;
 
 fn title(end: SessionEnd) -> &'static str {
@@ -55,63 +51,45 @@ pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
     });
 }
 
+/// Asks whether to go on ending the session while programs are still open, until it can no longer
+/// be stopped.
 #[component]
-pub(crate) fn EndingBar(workspace: Workspace, area: Memo<Rect>) -> NodeId {
+pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
     let editor = workspace.editor();
     let power = editor.watch::<PowerWatch>();
-    let ending = create_memo(move || power.with(|power| power.ending));
+    let ending = create_memo(move || power.with(|power| power.ending.filter(|_| !power.too_late)));
     let names = create_memo(move || workspace.running_names());
-    let heading = create_memo(move || ending.get().map(title).unwrap_or_default().to_owned());
-    let detail = create_memo(move || names.with(|names| said(names)));
+    let toasts = create_memo(move || {
+        let ending = ending.get()?;
+        Some(Toast {
+            title: title(ending).to_owned(),
+            message: names.with(|names| said(names)),
+            actions: vec![
+                ToastAction {
+                    key: CANCEL.to_owned(),
+                    label: "Cancel".to_owned(),
+                },
+                ToastAction {
+                    key: NOW.to_owned(),
+                    label: now_label(ending).to_owned(),
+                },
+            ],
+            sticky: true,
+            ..Toast::default()
+        })
+    });
     let answer = move |answer: EndingAnswer| {
         editor.act(move || desktop::power::guest::answer_ending(answer).detach());
     };
     view! {
-        <Overlay
+        <Toasts
             anchor={move || OverlayAnchor::Rect(area.get())}
-            placement=Placement::InsideTop
-            policy=LayerPolicy::Pass
-            level=LayerLevel::Top
-            contains_focus=false
-            open={move || ending.get().is_some()}
-            content={move || view! {
-                <Frame padding={Padding::all(MARGIN)}>
-                    <Frame
-                        width=Size::Dialog
-                        fill=ColorRole::Surface
-                        border={Border::DEFAULT}
-                        radius=Radius::Lg
-                        padding=PADDING
-                        @test_id={"desktop.ending"}
-                    >
-                        <List spacing=SPACING>
-                            <List spacing=TEXT_SPACING>
-                                <Text weight=Weight::Bold>{heading}</Text>
-                                <Text size=TextSize::Sm color=TextColor::Muted>{detail}</Text>
-                            </List>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=SPACING
-                            >
-                                <Spacer />
-                                <Button
-                                    label="Cancel"
-                                    variant=ButtonVariant::Secondary
-                                    @test_id={"desktop.ending.cancel"}
-                                    on_click={move || answer(EndingAnswer::Cancel)}
-                                />
-                                <Button
-                                    label={move || ending.get().map(now_label).unwrap_or_default().to_owned()}
-                                    variant=ButtonVariant::Danger
-                                    @test_id={"desktop.ending.now"}
-                                    on_click={move || answer(EndingAnswer::EndNow)}
-                                />
-                            </List>
-                        </List>
-                    </Frame>
-                </Frame>
-            }}
+            edge=Edge::Top
+            toasts={move || toasts.get().into_iter().collect::<Vec<_>>()}
+            on_action={move |(_, key): (u64, String)| answer(match key == NOW {
+                true => EndingAnswer::EndNow,
+                false => EndingAnswer::Cancel,
+            })}
         />
     }
 }

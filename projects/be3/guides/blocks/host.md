@@ -9,14 +9,13 @@ handed content and graph answers and hands back operations and graph commands
 
 The host's peer names no content type. Every type runs in a type module
 (projects/be3/guides/type_modules.md): an app's own, named by its manifest's `block_types`,
-staged beside the app as `NAME.wasm` with `NAME.sha256` (the
-tag of its sessions), one instance per app; and the host's own types
+staged beside the app as `NAME.wasm`, one instance per app; and the host's own types
 (`be_sdk_type_host`'s `be_block_types!`: settings, repository, checkout), run
 in process as its `BlockTypes`.
 
 A type's name, icon, color, child edits and press come from the declaring
 manifest (or `be_host_stack::apps::host_block_types`), held by the stack's apps
-(be-host-stack's `apps.rs`, over the manifests be-host-staged's `discovery` reads), so a
+(be-host-stack's `apps.rs`, over the apps the root found, or be-host-staged for `be`), so a
 type is known before its module starts; an app that declares a taken type or edits an
 undeclared one is refused there, while be-host, which links no stack, takes every staged
 manifest that parses. The
@@ -30,25 +29,26 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 ## Blocks saved by another build
 
-Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()`
-(a hash of `BlockContent::schema()`: the model's `Kind::describe`, or `blob N`
-from `BlobKind::SCHEMA`). `be_host_stack::staleness` calls an unfrozen block (every block, for now)
-stale when its replica could not read it (`Status::unreadable`) or its stamp is
-another schema's; no stamp is not stale. A stale block's frame shows
-`StaleNotice` (`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the
-type's default content), Delete, and Try anyway (`try_anyway`, for the
-session). A block the host holds itself is reset without asking, with a notice.
-Only content that was had and does not read is unreadable (`load-error.unreadable`). A load
-whose objects are not to be had now answers `load-error.not-yet`: the commit is a head another
-device replaced, which the server drops at once (it keeps no history the organization did not
-ask for, so a device that heard of a head can find it gone), or the connection is down. The
-replica is opened again (`Replicas::not_yet`): at once when what it loaded is no longer the
-head, once the head moves on or its join answers when it loaded the head it knew while joining,
-and once the connection comes back for a lost one. The same commit missing again after it opened,
-once a join has answered (or after a few openings while it still joins), is unreadable
-(`Replicas::retried`), so the wait is bounded, and nothing is reset for a head another device
-replaced. A replica that waits stays unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one asked to close
-closes.
+Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()` (a hash of
+`BlockContent::schema()`: the be-wasm-schema descriptor of its root, or of a blob's header, which
+begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every
+block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
+another schema's; no stamp is not stale. A stale block's frame shows `StaleNotice`
+(`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the type's default content), Delete,
+and Try anyway (`try_anyway`, for the session). A block the host holds itself is reset without
+asking, with a notice, but never for a commit gone for good (below). Only content that was had and
+does not read is unreadable (`load-error.unreadable`). A load whose objects are not to be had now
+answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
+at once (it keeps no history the organization did not ask for, so a device that heard of a head can
+find it gone), or the connection is down. The replica is opened again (`Replicas::not_yet`): at once
+when what it loaded is no longer the head, once the head moves on or its join answers when it loaded
+the head it knew while joining, and once the connection comes back for a lost one. The same commit
+missing again after it opened, once a join has answered (or after a few openings while it still
+joins), is unreadable (`Replicas::retried`), so the wait is bounded, and nothing is reset for it
+(`Replicas::gone`): a journal that rests on that commit, or names it, is opened without its entries
+on the head, and the replica tells its edits were lost (`openable`). A replica that waits stays
+unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one
+asked to close closes.
 
 The host keeps `be-objects/` and the refs database across builds.
 
@@ -90,8 +90,8 @@ The worker's state is `Shared` (`worker.rs`); the part of it the host's synchron
 `lib.rs` read (the graph mirror, open blocks' content, histories and descriptions, version
 statuses, status counts, contacts, pairing, conflicts, search answers, editors' frames) is its
 `seen: Seen` (`seen.rs`), and `Shared` derefs to it. The host never locks `Shared`: the
-worker hands `Seen` over in bytes (postcard), the whole of it first and then each time what
-changed since the last (`seen::Update`, `diff.rs`), onto a lock-free stack (`Handover`) the
+worker hands `Seen` over in bytes (be-wasm-schema's), the whole of it first (as what changed from an
+empty one) and then each time what changed since the last (`seen::Update`, `diff.rs`), onto a lock-free stack (`Handover`) the
 host takes every update from at once (`take_updates`), and applies in order to its copy.
 Past 64 updates or 4 MiB the host has not taken (a hidden tab runs no frames), the worker
 swaps its whole `Seen` in for them (`Handover::replace`). Neither side waits on the other, as the web's page must not (projects/be3/decisions/the_web_page_never_waits.md). The large
@@ -127,8 +127,8 @@ take applies). So within a frame an editor can hold a frame whose effects (a new
 moved head) its host's reads don't show until the next frame's take: frames and reads agree
 only from the next frame. Answers that land after the stack stopped are lost with it. A test that runs
 no frames has a thread take each update as it lands under `testing` (`start`), until a frame takes them;
-that thread tells the watchers only after it applied the update, so a test that runs passes
-takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). In a
+that thread tells the watchers only after it applied the update, so a test that steps an editor
+takes the updates as each step starts (`take_updates_in_frame`). In a
 guest (the root's stack instance) a task takes each update as it is handed over, since no frame
 does. What must block on the worker natively (a flush as a host closes) takes updates as it
 waits (`wait_for_answer`). `wait_until`, and a
@@ -142,7 +142,7 @@ a `Seen` says the worker applied it (`edits_applied`), the host lays it over eac
 takes, quietly (`changes::quietly`): the host heard of it when it made it.
 Everything else the host asks for is a command;
 `Seen::done` against the commands sent is what is pending. A command is data: the host sends
-it as its bytes (`worker::CommandPost`, postcard) and the worker decodes it as it takes it
+it as its bytes (`worker::CommandPost`) and the worker decodes it as it takes it
 (`worker::Commands`), so nothing in one is a pointer or a callback. A reply is a number
 (`replies::Reply`): the host keeps what it calls back in its stack (`replies::expect`,
 `Stack::waiting`), and the worker answers with the answer's bytes in an update, or drops it
@@ -150,7 +150,7 @@ unanswered, which drops what waits on it; what still waits when the stack stops 
 With no stack running, a command with a reply is answered at once with its refusal
 (`replies::Refusal`: "Open an organization first." for a `Result`), so nothing waits on a stack
 that is not there. A
-`Seen` encodes the same way (`Seen::encode`). What only the worker's `Peer`
+`Seen` crosses as bytes too. What only the worker's `Peer`
 can say is worked out into `Seen` too: offline, which blocks are out of reach
 (`Seen::out_of_reach`, worked out again only for the nodes that moved and the blocks the worker let go of, `Shared::refresh_reach`), so the host holds neither
 the `Peer` nor the connection; stopping drops a oneshot (`Inbox::stopped`) on which the
@@ -174,8 +174,7 @@ clock (`Clock::driven`, which be-host-testing's harness uses) also has its
 waits move the clock on to the stack's next reconnect, and all the stack's
 time with it, so a failed connect never strands on a clock nobody moves. A
 test that moves its clock itself uses `Clock::manual`, which no wait moves.
-A test whose stack frames take (`take_updates_in_frame`, as be-host-runtime's
-`next_screens` does) and that waits on a reply's callback (a served command's
+A test whose stack frames take (`take_updates_in_frame`) and that waits on a reply's callback (a served command's
 answer, which `wait_until` does not see as progress) steps with
 `take_updates_or_wait(what, done)`: it takes the updates and, unless `done`
 holds, waits for the worker's next hand-over and takes that.
@@ -184,13 +183,12 @@ test pins with `pin_now` to step history a minute at a time (be-host pins it to
 its wall clock while that is pinned, so `drive pause` moves it).
 
 The host refuses an `Operate`, a replacing `write-content` and graph commands
-for a block the account may only read (`Instances::editable` asks
+for a block the account may only read (be-host-blocks' `editable` asks
 `be_host_stack::access`); it does not rely on the app's `editable()`.
 `be_host_stack::access` is the one answer to whether a block's content may be
 edited now: the mirror's access, but at most `View` while the block is marked
 (`Seen::marked`, below, "discarded"). Editors are attached with it and an app
-is opened with it (`OpenBlock::editable`) and told when it changes
-(`EditorEvent::SetEditable`).
+is told it, as it opens and when it changes (`EditorContext::editable`).
 
 ## Connections
 
@@ -257,15 +255,15 @@ or answered and not yet reported, since its head is moving past the reported
 one, and while a submission of it is unanswered (`Open::submitting`), and
 when, after a seal was asked of it (by `reconnect` as the join began, or once
 by the join itself), the order holds journaled edits no seal holds and no seal
-would take them (`rejoin_held`: a reload of its own is on its way, its seal
+would take them (`rejoin_held`: a restart of its own is on its way, its seal
 failed and backs off, or a merge cannot read its parts), until a status says
 one would. A block closed or reopened
 meanwhile lets go of that join instead (`Replicas::let_go_if_held`): its
 replica ends in its made-up session, sealing there as it closes, and one
 reopened opens afresh. A seal in a made-up session goes to the outbox without
 merging (`merge_diverged` merges it after a drain), and a made-up session speaks
-the replica's own build, so a replica's journaled edits reach a commit before it
-joins a session of another build and diverges
+the replica's own formats, so a replica's journaled edits reach a commit before it
+joins a session of other formats and diverges
 (projects/be3/decisions/journaled_edits_reach_the_outbox_before_a_join.md). What the
 order numbered while the join was on its way reaches the replica it opens
 before its edits are given again, so one the order took meanwhile is not
@@ -290,9 +288,7 @@ the connection a stopping stack closed.
   further down the head's seals: every seal of the server's order made on the
   journal's base trims it as it, or a merge over it, wins the head
   (projects/be3/guides/blocks/client.md, "The journal"), so above the base are only seals
-  made offline, which count the device's own order and are merged in (a seal
-  whose rebase is stale, of an earlier run or another holder's tag, wins the
-  head untrimmed: `journal::rebase` leaves the journal as it was);
+  made offline, which count the device's own order and are merged in;
   offline, on this device's journal when
   it is on the head, entries included, `journal-kept` when this device numbered
   them. This device's journal keeps the server's as joining answered it. A
@@ -314,13 +310,13 @@ the connection a stopping stack closed.
   was lost is never made twice. The same holds across a stop or crash: the host
   keeps each open block's origin, `given_up`, the last edit it submitted online
   (`Open::submitted_through`), the editors' frames in `replay`, and each
-  operation submitted online that holds some of them, with its counter, `through`
-  and payload (`Open::submissions`) (`refs::OpenEdits`, sealed, written as they
+  operation submitted online, or carried over a restart to be, that holds some of them, with its
+  counter, `through` and payload (`Open::submissions`) (`refs::OpenEdits`, sealed, written as they
   change by `Replicas::keep_edits`, and before any submission that holds an edit
   past the `submitted_through` last written, or names a submission not kept yet
   (`Open::unkept_submissions`), goes out; a write that fails fails the
-  submission, except for a block's key not on the device yet, when the
-  submission waits and is written ahead when it goes again), and a replica
+  submission, which its replica sends again (`Submitted::NotTaken`), except for a block's key
+  not on the device yet, when the submission waits and is written ahead when it goes again), and a replica
   opened later is given them under that origin.
 
   Once joined, a replica submits the edits a kept submission holds as exactly
@@ -387,7 +383,11 @@ the connection a stopping stack closed.
   which in the same step drops its kept edits, its journal and the commits it
   sealed still in the outbox, and puts its local head back on the server's;
   the unsent list shows how many kept edits it holds,
-  `UnsentBlock::kept_edits`). Its open replica closes
+  `UnsentBlock::kept_edits`). The list has the blocks with log entries that were
+  not sent too (`UnsentBlock::entries`): their app sends them again while the
+  account may write there, restoring does not, and discarding lets go of them. A company's
+  Delete setting discards them too, its grace after, once the account may not read the block
+  (`Peer::expire_unsent`). Its open replica closes
   (`Replicas::stop_keeping`), and one opened next starts under a fresh origin.
   Until the discard no replica that joined shows the edits set aside, though the
   local head stays on them: one that lost edit access follows the server's
@@ -410,7 +410,7 @@ the connection a stopping stack closed.
   marks as it attaches its peer, so a restart keeps it before any replica
   opens; the page reads it as `Seen::marked`, which caps
   `be_host_stack::access` at `View` and so caps graph commands
-  (`Instances::editable`) as well as editors, so app editors are told they are
+  (be-host-blocks' `editable`) as well as editors, so app editors are told they are
   read-only and then editable again (a test of the stack waits for `access`
   rather than for a snapshot, which a reopened replica does not send again); keeping
   its edits fails (`ClientError::Discarded`), so a submission waits rather
@@ -469,7 +469,12 @@ the connection a stopping stack closed.
   flush and stop). Online, `Resume` reconciles with `Peer::newest_head`: the
   local head while the block has outbox commits (a definition the worker wrote
   beside an open replica), so the replica seals on top of them, not beside them
-  where the server would refuse one side.
+  where the server would refuse one side. An operation that went to the server
+  (`Open::went`) is never numbered offline, though the server may have refused it: it is
+  answered `Submitted::Unanswered` and waits, and is given again once the replica joins, on what the
+  order holds then (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`). One
+  carried over a restart (`host.keep-carried`) that never went is numbered as any other, as is one
+  that failed before it was sent. `Replicas::submit` says for each answer who sends the edits next.
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the
@@ -512,6 +517,16 @@ the connection a stopping stack closed.
   server's journal would take it twice. A change's answer waits until the
   change is given. A rejoin that fails, or the device going offline, gives
   them then, as an offline restart does.
+- **A join that fails while connected** (`Replicas::join_failed`) is made
+  again when the replica asks, after 5 s doubling to 60 s, as no reconnect
+  comes to make it. One refused because this account lost the block goes on in
+  a made-up session and is made again once this device hears that the account
+  may view it (`created`), and one that lacks a key once keys arrive
+  (`unlocked`). A block this device holds nothing of has no replica to ask:
+  the worker opens it again on the same waits (`Replicas::take_openings_due`),
+  its editors loading meanwhile, and told why from the third failure on
+  (`ToEditor::Failed`, which the snapshot clears once it opens). One this
+  account may not view is opened again once it may.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.
@@ -688,6 +703,9 @@ of, which wait until the stack read their listing).
   once and are pending for that block: the mirror ignores the server's echoes
   until the change is settled, then refreshes. An open block's references come
   from its session's content, so a new child is listed before it is sealed.
+  Once the drain sends a creation, the server's answer to it, the block's
+  summary, joins the mirror (`Graph::created`): its folder is listed again only
+  if an answer from before the creation is on its way.
 
 ## Metadata
 
@@ -799,7 +817,11 @@ index and search it locally.
   makes); it is registered with the host's own types (`be-sdk-type-host`).
 - **Indexing.** A head this device's session moves (`Host::status` with
   `owner`) queues the block (`Searching::sealed`), as does a block made here
-  (`Command::Create`); one whose workspace has no index yet waits for it
+  (`Command::Create`), one imported, and one moved under another root with what the
+  mirror holds below it, once the move is taken (`search::block_moved`); one under a
+  detached block, or under one whose move to another root the server has not taken, waits
+  until that is placed (`Searching::held_back`), so no text reaches an index the block
+  may never belong to, and one whose workspace has no index yet waits for it
   (`will_want_index`), so no search is complete without it. Each round of the worker's
   loop takes the queued blocks whose root it may edit, reads each one's name
   from the mirror and its documents' text at its head with `search-text`
@@ -820,7 +842,10 @@ index and search it locally.
   (`text_of`). It hands each index one batch in a task, which applies it to the index's
   newest head and seals the commit into the outbox: it is saved offline-first,
   published by the next drain, and two devices' batches meet as a diverged
-  block that merges by parts. A workspace (`WORKSPACE_TYPE` at the top) with no
+  block that merges by parts. Offline it goes on the newest head this device holds whole
+  (`head_of`). A batch the server refuses is no unsent edit of a person's: it is let go
+  of (`let_index_writes_go`), and the root is caught up again once this account may
+  edit it. A workspace (`WORKSPACE_TYPE` at the top) with no
   index gets one as soon as a device that may edit it sees it in the mirror,
   and the mirror has no change made here to it still waiting for the peer
   (`Graph::changing`): My files is in the mirror before the peer keeps its
@@ -829,9 +854,13 @@ index and search it locally.
   change moves the graph on, which looks again. The index is
   made in a task, then named in the root's metadata from the loop once the
   root's open replica has sealed its edits, as a define command is, so the
-  define never lands under a moving session. The loop takes one block a round
-  and asks only a type whose module already runs: starting one, or retrying a
-  define each round, would stall the opens and edits behind it. A document's
+  define never lands under a moving session, and, for a root the server has, once the
+  server took the index. One refused is let go of like a batch. The loop reads one block a round,
+  passing over those the index holds as they are, and gathers what it read
+  (`Gathered`) while more waits for that index, up to 64 blocks or 1 MiB of text,
+  since each write is a commit of the index whatever it holds. It asks only a
+  type whose module already runs: starting one, or retrying a define each
+  round, would stall the opens and edits behind it. A document's
   text is indexed up to `MAX_TEXT` (1 MiB) bytes. Blocks whose index has no
   head on this device yet are parked until it has one, not queued each round.
   The host is busy (`Searching::busy`, which tests settle on) while a workspace
@@ -901,7 +930,9 @@ index and search it locally.
   a row it is let go, so the watermark moves past it, and kept in the refs database
   (`Peer::let_go`, this device's own state, never in the index) to be read again when
   each later catch-up starts, after a restart too, until it is read or is no longer
-  indexed. A block sealed here whose read fails is not retried at once: it waits
+  indexed. The watermark moves only as a catch-up settles, so the next one lists
+  again what this device indexed since: a block the index holds at its listed head
+  is read, not written. A block sealed here whose read fails is not retried at once: it waits
   for its next change or a catch-up that lists it. A block listed before its
   content was published is caught by the next catch-up, which is after the next
   connection. The host is busy while one is due or running. A search that is
@@ -976,8 +1007,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   never synced. A read takes a current shared thumbnail over it.
 - **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
   (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
-  offer the picture kept (`host.offer-png`, be-host's `serve_thumbnails`), or draws it live
-  where no picture passes between instances (the web): a current one of
+  offer the picture kept (`host.offer-png`, be-host's `serve_pictures`), or draws it live
+  on a host that draws nothing (`surface.render` false): a current one of
   its place's shape is offered to the placer's app as its picture; otherwise its editor draws
   it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order
   asked (a place that goes takes its queued render with it), giving up after `RENDER_TIMEOUT`
@@ -988,10 +1019,14 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   placed live while it draws keeps its editor. A render that fails (its editor does not open,
   it times out, or its picture is not kept) is remembered per block and `source`
   (`MOST_FAILED` at most) and not run again for that content. A block whose editor draws no
-  preview gets none, and on the web, where no picture passes between apps yet, every preview is
-  drawn live (projects/be3/plans/file_tree_thumbnails.md). A block
+  preview gets none. A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
-  live too, since its edits would outdate any kept picture (`Settling::live`).
+  live too, since its edits would outdate any kept picture (`Settling::live`), until it no
+  longer does (`Thumb::Beside`). While a preview shows its picture, a head of its block other
+  than the one the picture was read at (`be3:stack`'s `previewed-heads`, the graph's heads of the
+  blocks shown as previews) has it read again, the picture staying until the next is drawn, so an
+  edit sealed as its tab closes, or made on another device, shows without the preview being
+  placed again.
 
 ## Artifacts
 
@@ -1162,6 +1197,6 @@ drops every step, since none applies to the reloaded content: `block-history`
 says `restarted-at`, and the frame answers an undo with nothing left by saying
 "Can't undo past here" with a button that sends `block-command::history` to
 show version history at that commit (the shell gets `show-request::history`).
-`lost-edits` says edits of the block made with another build were lost (its
+`lost-edits` says edits of the block were lost (its
 journal held some this build cannot replay, or the server marked them lost since
 the last commit); the frame says so.

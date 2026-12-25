@@ -2,7 +2,6 @@ use std::fmt;
 use std::time::Duration;
 
 use be_wasm_schema::{Decode, Encode, Schema};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Silence after which a client's connection calls `ping` ahead of anything queued
@@ -123,7 +122,7 @@ pub const MAX_SUMMARIES_ASKED: usize = 4096;
 pub const FRAME_ENVELOPE_BYTES: usize = 64 * 1024;
 /// The blocks one block references, which its server refuses past (`Op::CreateBlock`,
 /// `Op::Publish`) and a client before it sends them. A publish adding as many still fits a frame:
-/// each is at most 26 bytes (`PlacedReference`). No summary lists them (a reader takes them from
+/// each is at most 27 bytes (`PlacedReference`). No summary lists them (a reader takes them from
 /// the block's content).
 pub const MAX_REFERENCES: usize = 250_000;
 /// The most bytes `value` takes as an item of an answer's list, its length before it: what a
@@ -147,8 +146,8 @@ pub const MAX_TOLD_KEYS: usize = 256;
 
 /// What `notify` names of an announcement's `key` about `block`: a digest, so the server
 /// keeps opaque bytes of a fixed size rather than anything a type wrote.
-pub fn told_key(block: Uuid, key: &str) -> be_block_store::Hash {
-    be_block_store::Hash::of_parts(&[block.as_bytes(), key.as_bytes()])
+pub fn told_key(block: Uuid, key: &str) -> be_lib_parts::Hash {
+    be_lib_parts::Hash::of_parts(&[block.as_bytes(), key.as_bytes()])
 }
 
 /// What one push carries to a device, encrypted to it (RFC 8291): the block's organization and
@@ -158,7 +157,8 @@ pub fn told_key(block: Uuid, key: &str) -> be_block_store::Hash {
 /// sender and the block itself, from its own contacts and graph: the sealed part holds only
 /// the text, bound to the organization, block, sender and time it was sent
 /// (`be_block_client::Notification`).
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct PushMessage {
     pub organization: Uuid,
     pub block: Uuid,
@@ -188,7 +188,7 @@ impl PushMessage {
 
 impl ObjectChange {
     /// What turns the objects `before` holds into those `after` holds.
-    pub fn between(before: &[be_block_store::Hash], after: &[be_block_store::Hash]) -> Self {
+    pub fn between(before: &[be_lib_parts::Hash], after: &[be_lib_parts::Hash]) -> Self {
         let had: std::collections::HashSet<_> = before.iter().collect();
         let has: std::collections::HashSet<_> = after.iter().collect();
         let mut seen = std::collections::HashSet::new();
@@ -208,7 +208,7 @@ impl ObjectChange {
 
     /// `before` without what was removed, then what was added, each object once. Removing an
     /// object `before` lacks or adding one it has changes nothing.
-    pub fn apply(&self, before: &[be_block_store::Hash]) -> Vec<be_block_store::Hash> {
+    pub fn apply(&self, before: &[be_lib_parts::Hash]) -> Vec<be_lib_parts::Hash> {
         let removed: std::collections::HashSet<_> = self.removed.iter().collect();
         let mut seen = std::collections::HashSet::new();
         before
@@ -429,7 +429,7 @@ impl BlockSummary {
 /// (`EscrowKey::chained`): a device takes it only from an administrator its checked organization
 /// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
 /// key, an invitation's or a link's).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct EscrowKey {
     pub id: Uuid,
@@ -513,19 +513,21 @@ const HELLO: &[u8] = b"be3 hello\n";
 /// What a client's greeting says after its build: the token it signs in with. None signs in
 /// with the request's Authorization header instead (`be` behind a proxy that injects it), and
 /// is what a one-shot call, which signs nothing in, says.
-#[derive(Clone, Default, Schema)]
+#[derive(Clone, Debug, Default, Schema)]
 #[schema(unfrozen)]
 pub struct Greeting {
-    pub token: Option<String>,
+    pub token: Option<Secret>,
 }
 
-/// Leaves out the token, so no log ever holds it.
-impl std::fmt::Debug for Greeting {
+/// What signs in whoever holds it: a token, or a browser sign-in's secret. Its `Debug` leaves it
+/// out, so no log ever holds it.
+#[derive(Clone, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Greeting")
-            .field("token", &self.token.as_ref().map(|_| ".."))
-            .finish()
+        formatter.write_str("Secret(..)")
     }
 }
 
@@ -575,15 +577,16 @@ pub const MAX_LOG_ENTRY_BYTES: usize = 64 * 1024;
 pub const MAX_LOG_REDACTIONS_ASKED: usize = 256;
 
 /// What an entry's author signs (`sign_authored`, which binds it to its block): the entry's id
-/// and `said`, the hash of a random salt sealed with the payload, then the payload as the app
-/// wrote it framed by the app's id (`be_block_client::Said::hash`), not the sealed bytes: so it
+/// and `said`, the hash of a byte that says it wrote this rather than imported it, a random salt
+/// sealed with the payload, then the payload as the app wrote it framed by the app's id
+/// (`be_block_client::Said::hash`), not the sealed bytes: so it
 /// verifies wherever its plaintext and salt go (an export), only in the app that wrote it, and
 /// the server can neither move it to another id nor replay it under a new one (an id the log
 /// holds is answered, not appended again). The salt keeps a signature from confirming a guessed
 /// payload to anyone without the block's key, the server included, before or after the entry
 /// is redacted. The leaf commits to the sealed bytes, so who wrote a redacted entry is still the
 /// log's word.
-pub fn log_signed(id: Uuid, said: be_block_store::Hash) -> Vec<u8> {
+pub fn log_signed(id: Uuid, said: be_lib_parts::Hash) -> Vec<u8> {
     let mut signed = Vec::with_capacity(LOG_SIGNED_DOMAIN.len() + 16 + 32);
     signed.extend_from_slice(LOG_SIGNED_DOMAIN);
     signed.extend_from_slice(id.as_bytes());
@@ -607,7 +610,7 @@ impl LogEntry {
         data.extend_from_slice(&self.signature);
         // RFC 6962's leaf hash, `be_block_keys::merkle::leaf_hash`, which this crate does not
         // depend on so that apps' wasm need not build the key crate.
-        *be_block_store::Hash::of_parts(&[&[0], &data]).as_bytes()
+        *be_lib_parts::Hash::of_parts(&[&[0], &data]).as_bytes()
     }
 }
 
@@ -673,7 +676,7 @@ answers!(FromDone, from_done, Done {
     Uploads => Vec<Option<UploadUrl>>,
     Organization => Organization,
     Agent => CreatedAgent,
-    Token => String,
+    Token => Secret,
     Logged => Vec<Logged>,
 });
 

@@ -2,9 +2,12 @@ use crate::measured_rect;
 use beui::primitives::Interactive;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{place_on, use_drop_site};
+use beui::unstyled::{
+    self, CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    ScrollHandle, place_on, use_drop_site,
+};
 use beui::{Align, Direction, FingerClaim, ScrollPosition};
-use beui::{PointerPress, Pos2, Rect, Vec2};
+use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 
 #[component]
 pub fn RowsFixture() -> NodeId {
@@ -16,7 +19,7 @@ pub fn RowsFixture() -> NodeId {
             <Banner message={banner} on_dismiss={move || banner.set(None)} />
             <Frame width=Size::Custom(320.0)>
                 <List spacing=Space::Xs2>
-                    <ListRow
+                    <ActionRow
                         label="Wi-Fi"
                         detail="Home network"
                         trailing=RowTrailing::Chevron
@@ -30,9 +33,9 @@ pub fn RowsFixture() -> NodeId {
             </Frame>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
-                <SplitButton
+                <Button
                     label="Export"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="As PDF"
                             on_click={move || chosen.set("As PDF".to_owned())}
@@ -129,6 +132,117 @@ pub fn VirtualAnchorFixture() -> NodeId {
             <Button label="Grow" @test_id="anchor.grow" on_click={move || grown.set(true)} />
             <Text>{report}</Text>
         </List>
+    }
+}
+
+/// A scroll in a padded card, reaching its edges: what it is scrolled to stops clear of the
+/// padding it took.
+#[component]
+pub fn RevealFixture() -> NodeId {
+    const ROW: f32 = 30.0;
+    let card = NodeRef::new();
+    let [third, seventh] = [(); 2].map(|()| NodeRef::new());
+    view! {
+        <List spacing=Space::Md>
+            <Frame
+                @node_ref=&card
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                padding=Space::Lg
+            >
+                <Scroll>
+                    <Frame height=Size::Custom(ROW * 2.0) />
+                    <Frame @node_ref=&third height=Size::Custom(ROW) />
+                    <Frame height=Size::Custom(ROW * 3.0) />
+                    <Frame @node_ref=&seventh height=Size::Custom(ROW) />
+                    <Frame height=Size::Custom(ROW * 5.0) />
+                </Scroll>
+            </Frame>
+            <Button label="Row 7" @test_id="reveal.7" on_click={move || seventh.get().reveal()} />
+            <Button label="Row 3" @test_id="reveal.3" on_click={move || third.get().reveal()} />
+            <RevealReport card third seventh />
+        </List>
+    }
+}
+
+/// A scroll in a card padded by 12, 96 of its 120 points clear of that: a sticky header over
+/// options paged through from the keyboard.
+#[component]
+pub fn CoveredScrollFixture() -> NodeId {
+    const ROW: f32 = 24.0;
+    let [card, header] = [(); 2].map(|()| NodeRef::new());
+    let items = create_memo(|| (0..20usize).collect::<Vec<_>>());
+    let options = Roving::new(items, create_memo(|| None), RovingOptions::default());
+    view! {
+        <List spacing=Space::Md>
+            <Frame
+                @node_ref=&card
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                padding=Space::Lg
+            >
+                <Scroll>
+                    <List spacing=Space::None>
+                        <ListItem sticky=true>
+                            <Frame @node_ref=&header height=Size::Custom(ROW) />
+                        </ListItem>
+                        <ForEach value={items}>|item: usize|
+                            <CompositeEntry
+                                roving={options}
+                                item_key=item
+                                role=beui::accesskit::Role::ListBoxOption
+                                label={format!("Option {item}")}
+                                @test_id={format!("covered.{item}")}
+                                on_key={move |press: KeyPress| {
+                                    let column = Navigation::new(RovingLayout::Column);
+                                    options.navigate(&item, &press, column)
+                                }}
+                            >|_: CompositeEntryHandle|
+                                <Frame height=Size::Custom(ROW) />
+                            </CompositeEntry>
+                        </ForEach>
+                    </List>
+                </Scroll>
+            </Frame>
+            <CoveredReport card header options />
+        </List>
+    }
+}
+
+#[component]
+fn CoveredReport(card: NodeRef, header: NodeRef, options: Roving<usize>) -> NodeId {
+    let [card, header] = [card, header].map(|node| measured_rect(node.get()));
+    let report = create_memo(move || {
+        let focused = match options.focused() {
+            Some(option) => option.to_string(),
+            None => "none".to_owned(),
+        };
+        match (card.get(), header.get()) {
+            (Some(card), Some(header)) => format!(
+                "Header {:.0} in, option {focused} focused",
+                header.top() - card.top()
+            ),
+            _ => "Unmeasured".to_owned(),
+        }
+    });
+    view! {
+        <Text>{report}</Text>
+    }
+}
+
+#[component]
+fn RevealReport(card: NodeRef, third: NodeRef, seventh: NodeRef) -> NodeId {
+    let [card, third, seventh] = [card, third, seventh].map(|node| measured_rect(node.get()));
+    let report = create_memo(move || match (card.get(), third.get(), seventh.get()) {
+        (Some(card), Some(third), Some(seventh)) => format!(
+            "Row 3 starts {:.0} in, row 7 ends {:.0} in",
+            third.top() - card.top(),
+            card.bottom() - seventh.bottom()
+        ),
+        _ => "Unmeasured".to_owned(),
+    });
+    view! {
+        <Text>{report}</Text>
     }
 }
 
@@ -241,28 +355,34 @@ pub fn WheelLatchFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame @test_id="latch.outer" width=Size::Custom(240.0) height=Size::Custom(200.0)>
-                <Scroll
-                    snaps={vec![0.0]}
-                    on_change={move |at: ScrollPosition| outer.set(at.offset)}
-                >
+                <LatchScroll on_change={move |at: ScrollPosition| outer.set(at.offset)}>
                     <Frame height=Size::Custom(110.0) />
                     <Frame height=Size::Custom(120.0)>
-                        <Scroll
-                            snaps={vec![0.0]}
-                            on_change={move |at: ScrollPosition| inner.set(at.offset)}
-                        >
+                        <LatchScroll on_change={move |at: ScrollPosition| inner.set(at.offset)}>
                             <ForEach value={(1..=20).collect::<Vec<u32>>()}>|row: u32|
                                 <Button label={format!("Inner {row}")} />
                             </ForEach>
-                        </Scroll>
+                        </LatchScroll>
                     </Frame>
                     <ForEach value={(1..=10).collect::<Vec<u32>>()}>|row: u32|
                         <Button label={format!("Outer {row}")} />
                     </ForEach>
-                </Scroll>
+                </LatchScroll>
             </Frame>
             <Text>{report}</Text>
         </List>
+    }
+}
+
+#[component]
+fn LatchScroll(on_change: Callback<ScrollPosition>, children: Children<ListItem>) -> NodeId {
+    let content = view! {
+        <List spacing=Space::None>{children}</List>
+    };
+    view! {
+        <unstyled::Scroll snaps={vec![0.0]} on_change>|_: ScrollHandle|
+            <unstyled::ScrollViewport>{content}</unstyled::ScrollViewport>
+        </unstyled::Scroll>
     }
 }
 
@@ -458,11 +578,11 @@ pub fn ReorderFixture() -> NodeId {
                 >|reorder: ReorderHandle<&'static str, &'static str>|
                     <List spacing=Space::Xs>
                         <ForEach value={reorder.order} handle={reorder.rows}>|fruit: &'static str|
-                            <ReorderItem reorder item=fruit>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=fruit>|_: ReorderEntryHandle|
                                 <Card @test_id={format!("reorder.{fruit}")}>
                                     <Text>{fruit}</Text>
                                 </Card>
-                            </ReorderItem>
+                            </ReorderEntry>
                         </ForEach>
                     </List>
                 </Reorder>
@@ -513,7 +633,7 @@ pub fn HeldReorderFixture() -> NodeId {
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=SHELF_GAP>
                             <ForEach value={reorder.order} handle={reorder.rows}>|row: u32|
-                                <ReorderItem reorder item=row>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item=row>|_: ReorderEntryHandle|
                                     <Frame
                                         height=Size::Custom(SHELF_ROW)
                                         fill=ColorRole::Surface
@@ -521,7 +641,7 @@ pub fn HeldReorderFixture() -> NodeId {
                                     >
                                         <Text>{format!("Row {row}")}</Text>
                                     </Frame>
-                                </ReorderItem>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Reorder>
@@ -571,7 +691,7 @@ fn LongList() -> NodeId {
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=SHELF_GAP>
                             <ForEach value={reorder.order} handle={reorder.rows}>|row: u32|
-                                <ReorderItem reorder item=row>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item=row>|_: ReorderEntryHandle|
                                     <Frame
                                         height=Size::Custom(SHELF_ROW)
                                         fill=ColorRole::Surface
@@ -579,7 +699,7 @@ fn LongList() -> NodeId {
                                     >
                                         <Text>{format!("Row {row}")}</Text>
                                     </Frame>
-                                </ReorderItem>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Reorder>
@@ -643,7 +763,7 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
             >|reorder: ReorderHandle<Vegetable, Vegetable>|
                 <List spacing=SHELF_GAP>
                     <ForEach value={reorder.order} handle={reorder.rows}>|vegetable: Vegetable|
-                        <ReorderItem reorder item=vegetable>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=vegetable>|_: ReorderEntryHandle|
                             <Interactive focusable=true>
                                 <Frame
                                     height=Size::Custom(SHELF_ROW)
@@ -653,10 +773,44 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
                                     <Text>{vegetable.0}</Text>
                                 </Frame>
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
         </Frame>
+    }
+}
+
+/// Rows a finger selects by holding one and tapping others, more than fit.
+#[component]
+pub fn HeldSelectionFixture() -> NodeId {
+    let selected = create_signal(Vec::<u32>::new());
+    let report = create_memo(move || {
+        let rows: Vec<String> = selected.with(|rows| rows.iter().map(u32::to_string).collect());
+        match rows.is_empty() {
+            true => "Selected nothing".to_owned(),
+            false => format!("Selected {}", rows.join(" ")),
+        }
+    });
+    view! {
+        <List spacing=Space::Xs>
+            <Frame width=Size::Custom(280.0) height=Size::Custom(230.0)>
+                <Collection
+                    item={|row: u32| CollectionItem {
+                        label: format!("Row {row}"),
+                        ..CollectionItem::default()
+                    }}
+                    on_select={selected}
+                >||
+                    <Scroll>
+                        <CollectionList
+                            keys={(1..=8).collect::<Vec<u32>>()}
+                            entry_test_id={|row: u32| format!("held.{row}")}
+                        />
+                    </Scroll>
+                </Collection>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
     }
 }

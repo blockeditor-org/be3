@@ -1,5 +1,4 @@
 use be_sdk_type_api::Failure;
-use be_sdk_type_api::replicas::embed as module;
 
 use be_block_store::ObjectStore;
 
@@ -35,7 +34,7 @@ fn a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks
             .refresh_keys(Some(vec![read_block]))
             .await
             .expect("the keys are read");
-        let held = |part: be_block_store::PartRef| {
+        let held = |part: be_lib_parts::PartRef| {
             phone
                 .commits()
                 .vault()
@@ -51,13 +50,14 @@ fn a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks
             .modules
             .module_of(Sections::CONTENT_TYPE)
             .expect("the sections have a module");
-        let tag = replicas.modules.tag(module);
+        let tag = replicas
+            .modules
+            .tag(Sections::CONTENT_TYPE)
+            .expect("the module described the type");
         let head = summary.head;
         let ask = |part| {
             let journal = journal_by(tag, head, part);
-            move |connection: &mut be_sdk_type_api::ops::Connection| {
-                module::replay(connection, Sections::CONTENT_TYPE, None, journal)
-            }
+            move |connection: &mut be_sdk_type_api::ops::Connection| replaying(connection, journal)
         };
 
         let mut scope = Scope::of_block(read_block);

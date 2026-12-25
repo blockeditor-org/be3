@@ -34,12 +34,15 @@ pub(crate) struct TriangleViews {
     /// once it loses the keyboard: a host test sees the clipboard read for the first ask and not
     /// for the second.
     module: be_sdk::Module,
-    /// The views it described to its host since they were asked to describe themselves, which
-    /// later frames describe nothing new of.
+    /// The tree each view described to its host (`ShownView::describe`), which later frames
+    /// describe nothing new of.
     described: HashMap<ViewRef, u64>,
     /// An update to its tree that is not one, which a view describes on its next frame once a
     /// digit key asked for it: what a host's tests check a host refuses, stopping the app.
     broken: HashMap<ViewRef, Broken>,
+    /// The views that draw every frame, since a press of A: what a
+    /// host's tests check it asks a hidden tab's editor for no frame with.
+    animated: std::collections::HashSet<ViewRef>,
 }
 
 /// An update to the triangle's tree that AccessKit would reject, which keys 1 to 4 ask for.
@@ -162,6 +165,9 @@ impl ViewHandler for TriangleViews {
                 if stroke.key == Some(be_sdk::Key::P) {
                     paste();
                 }
+                if stroke.key == Some(be_sdk::Key::A) {
+                    self.animated.insert(region.id());
+                }
                 if let Some(broken) = stroke.key.and_then(Broken::of) {
                     self.broken.insert(region.id(), broken);
                 }
@@ -181,8 +187,12 @@ impl ViewHandler for TriangleViews {
         regions
             .iter()
             .map(|region| {
+                let animating = self.animated.contains(&region.id());
                 let mut frame = Frame {
-                    changed: !self.painted.get(&region.id()).copied().unwrap_or_default(),
+                    repaint_after: animating.then_some(std::time::Duration::ZERO),
+                    animating,
+                    changed: animating
+                        || !self.painted.get(&region.id()).copied().unwrap_or_default(),
                     painted: vec![region.rect],
                     description: self.describe(region),
                     ..Frame::default()
@@ -200,22 +210,18 @@ impl ViewHandler for TriangleViews {
 }
 
 impl TriangleViews {
-    /// What a view describes of its tree this frame while its host asks (`ShownView::describe`):
-    /// all of it once asked anew, then nothing, unless a key asked for an update that is not a
-    /// tree.
+    /// What a view describes of its tree this frame: all of it when its host holds none of it
+    /// (`ShownView::describe`), then nothing, unless a key asked for an update that is not a tree.
     fn describe(&mut self, region: &ShownView) -> Option<be_sdk::Description> {
-        let Some(asked) = region.describe else {
-            self.described.remove(&region.id());
-            return None;
-        };
+        let held = region.describe?;
         let tree = match self.broken.remove(&region.id()) {
-            Some(kind) => Some(broken(kind)),
-            None => (self.described.insert(region.id(), asked) != Some(asked))
-                .then(|| tree(region.rect.size())),
+            Some(kind) => broken(kind),
+            None if self.described.insert(region.id(), held) == Some(held) => return None,
+            None => tree(region.rect.size()),
         };
         Some(be_sdk::Description {
             tree,
-            ..be_sdk::Description::default()
+            kept: Vec::new(),
         })
     }
 

@@ -1,0 +1,28 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct GrownText
+  1 language
+  2 indentation
+  3 body
+  4 wrap
+
+struct TextBlock
+  1 language
+  2 indentation
+  3 body
+
+enum TextIndentation
+  1 Tabs
+  2 Spaces
+
+struct TextIndentation#Spaces
+  1 width
+
+enum TextLanguage
+  1 Markdown
+  2 PlainText
+  3 Rust
+  4 Zig
+  5 Toml

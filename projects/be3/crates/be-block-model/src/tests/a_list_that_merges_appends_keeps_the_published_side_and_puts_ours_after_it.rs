@@ -1,6 +1,7 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Log {
     #[model(merge_appends)]
     lines: List<Card>,

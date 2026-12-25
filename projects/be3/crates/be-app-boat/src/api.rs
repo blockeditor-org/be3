@@ -6,8 +6,9 @@ use std::future::Future;
 
 use be_sdk_beui::EditorHost;
 use be_sdk_beui::network::Request;
+use be_wasm_schema::Schema;
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 pub(crate) const API: &str = "https://boat.dev/api/v1";
 /// The dashboard's API Keys tab, where a person makes a key.
@@ -39,7 +40,8 @@ pub(crate) fn create_command() -> String {
 
 /// A sandbox as `GET /sandboxes` lists it, as much of it as the editor shows. Also what the
 /// viewer's view state keeps of it.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Sandbox {
     pub id: String,

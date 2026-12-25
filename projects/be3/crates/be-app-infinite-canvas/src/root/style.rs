@@ -180,15 +180,14 @@ fn style_value<T: Copy + PartialEq + 'static>(
 #[component]
 pub(crate) fn StylePopover(state: CanvasState) -> NodeId {
     view! {
-        <Popover
+        <Button
             label="Style"
             glyph=ICON_PALETTE
             icon_only=true
-            variant=ButtonVariant::Ghost
             @test_id={"infinite-canvas.style"}
         >|_|
             <StyleControls state={state} />
-        </Popover>
+        </Button>
     }
 }
 

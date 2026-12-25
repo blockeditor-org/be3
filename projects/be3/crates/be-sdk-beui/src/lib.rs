@@ -1,3 +1,4 @@
+pub use be_sdk_beui_dock::picture_image;
 pub use beui;
 pub use beui::{FileFilter, PickedFile};
 #[cfg(test)]
@@ -15,6 +16,7 @@ mod chrome;
 mod content;
 mod dialog;
 mod docked;
+mod drags;
 mod editor;
 mod export;
 mod file_chooser;
@@ -37,22 +39,23 @@ mod zoom;
 pub use beui_frame::phone_layout;
 pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
-pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, Toolbar, narrow_chrome};
+pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload};
 pub use docked::SavedDockLayout;
+pub use drags::Arrival;
 pub use editor::{
     Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnedEditor, SetKind,
-    ViewStateHandle, node_anchor,
+    ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};
 pub use fitting::Fitting;
-pub use graph::{BlockList, Blocks};
+pub use graph::{BlockList, BlockSizes, Blocks};
 pub use instance::BeuiApp;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
 };
-pub use loading::{FailedPane, Loaded, LoadingPane, answer};
+pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer};
 pub use picking::PickAnchor;
 pub use related_content::RelatedContent;
 pub use rotation::RotationPicker;
@@ -75,13 +78,6 @@ pub trait BeuiRoot: 'static {
     #[beui::reactive::component]
     fn Preview(editor: Editor) -> beui::NodeId {
         let _ = editor;
-        beui::reactive::view! {
-            <beui::styled::Frame />
-        }
-    }
-    #[beui::reactive::component]
-    fn Display(editor: Editor, display: u32) -> beui::NodeId {
-        let _ = (editor, display);
         beui::reactive::view! {
             <beui::styled::Frame />
         }

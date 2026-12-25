@@ -203,7 +203,7 @@ pub fn ColorWheel(
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<ColorWheelHandle, NodeId>,
+    #[prop(children)] face: Render<ColorWheelHandle, NodeId>,
     on_drag_change: Callback<ValueDrag>,
     accessibility: Option<Prop<Node>>,
 ) -> NodeId {
@@ -320,7 +320,7 @@ pub fn ColorWheel(
             false => CursorIcon::Crosshair,
         }
     });
-    let content_node = content.call(ColorWheelHandle {
+    let face = face.call(ColorWheelHandle {
         point,
         dragging,
         hovered: hovered.read_only(),
@@ -382,7 +382,7 @@ pub fn ColorWheel(
             cursor
             on_hover_change={hovered}
             on_hover_move={move |press: PointerPress| pointer.set(Some(press))}
-            children={Some(drag_source.face(content_node))}
+            children={Some(drag_source.face(face))}
         />
     }
 }

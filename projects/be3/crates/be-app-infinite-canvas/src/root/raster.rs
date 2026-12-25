@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Drawing;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -17,7 +18,7 @@ use be_type_infinite_canvas::{
 };
 use uuid::Uuid;
 
-use crate::geometry::entity_bounds;
+use crate::geometry::{WorldRect, entity_bounds};
 use crate::raster::{
     ActiveDrawing, Brush, BrushShape, MAX_BRUSH_SIZE, PixelTool, format_hex_color, parse_hex_color,
     rasterize_drawing, stamp,
@@ -218,7 +219,7 @@ impl CanvasState {
 
     pub(crate) fn raster_at(&self, world: CanvasPoint, editable: bool) -> Option<CanvasEntity> {
         self.entities
-            .all_untracked()
+            .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
             .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
@@ -578,7 +579,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
     let square = create_memo(move || shape.get() == BrushShape::Square);
     let circle = create_memo(move || shape.get() == BrushShape::Circle);
     view! {
-        <Accordion title="Brush" open={open}>
+        <Disclosure title="Brush" open={open}>
             <List spacing=Space::Sm>
                 <NumberInput
                     value={Binding::new(size_value, move |value: f64| {
@@ -622,7 +623,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -648,7 +649,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
     let cannot_remove =
         create_memo(move || palette.with(|palette| !palette.contains(&color.get())));
     view! {
-        <Accordion title="Colour" open={open}>
+        <Disclosure title="Colour" open={open}>
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     <SwatchButton
@@ -700,7 +701,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -711,7 +712,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
     let layer = create_memo(move || state.selected_raster());
     let size = create_memo(move || {
         let layer = layer.get()?;
-        state.entities.raster(layer.id).with(|raster| {
+        state.entities.watch(layer.id).raster().with(|raster| {
             raster
                 .as_ref()
                 .map(|raster| (raster.width(), raster.height()))
@@ -723,7 +724,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
     });
     let locked = create_memo(move || layer.get().is_none_or(|layer| layer.locked));
     view! {
-        <Accordion title="Raster layer" open={open}>
+        <Disclosure title="Raster layer" open={open}>
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <ListItem grow=1.0>
@@ -749,7 +750,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
                 </List>
                 <OpacityRow state={state} />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -758,7 +759,7 @@ fn PixelSection() -> NodeId {
     let open = create_signal(true);
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
     view! {
-        <Accordion title="Pixels" open={open}>
+        <Disclosure title="Pixels" open={open}>
             <List spacing=Space::Sm>
                 <ToggleButton
                     action={actions.raster.grid.clone()}
@@ -769,7 +770,7 @@ fn PixelSection() -> NodeId {
                     @test_id={"infinite-canvas.raster.snap"}
                 />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -785,7 +786,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     let height_value = create_memo(move || f64::from(height.get()));
     let held = create_memo(move || match dialog.get() {
         RasterDialog::Resize(id) | RasterDialog::Clear(id) => {
-            state.entities.raster(id).with(|raster| {
+            state.entities.watch(id).raster().with(|raster| {
                 raster
                     .as_ref()
                     .map(|raster| (raster.width(), raster.height()))
@@ -881,9 +882,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
                 ]}
                 on_dismiss={dismiss}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "This makes every pixel of the layer transparent."
-                </Text>
+                <DialogMessage text="This makes every pixel of the layer transparent." />
             </Dialog>
         </List>
     }

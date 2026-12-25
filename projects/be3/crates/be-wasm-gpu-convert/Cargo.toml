@@ -10,7 +10,3 @@ wgpu.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-be-wasm-ops = { path = "../be-wasm-ops" }
-serde.workspace = true

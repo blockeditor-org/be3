@@ -32,11 +32,13 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   whatever the server's row says (`KeyBook::opened` drops a key whose row or
   block differs: a server cannot serve a wrap of an old key as a new epoch),
   may pin the root, and seals it on only as far as the logs reach those heads.
-- **Public keys are checked as they are used**: a seal to or from an X25519
-  key whose result is not contributory (a low-order point, which makes it the
+- **Public keys are checked as they are used** (`agree`): a seal to or from an
+  X25519 key, or a hosted channel's handshake with one, whose result is not contributory (a low-order point, which makes it the
   same whatever the secret) is refused (`KeyError::Public`), so a contact or
   an administrator who publishes one gets nothing sealed to it and nothing
-  taken from it.
+  taken from it. One identity key serves both the seals and the handshake: each
+  derives its keys under a salt or protocol name of its own, so nothing made for
+  one opens as the other, and an account has one key to publish and check.
 - **Data keys (DEKs)**: one per block, made at creation (`Op::CreateBlock` names
   it and a `Op::PutKeys(PutKeys::Rows)` in the same write stores it, which the server
   checks at the write's end; `BlockSummary::key` is the current one). A block keeps every epoch, so its
@@ -171,8 +173,9 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   destination's scope, and each block listed below the moved one), making a
   block a scope of its own, and rotating (the top's scope or parent, and each
   block listed below, one log each, `Peer::placed_under`); a block whose
-  creation waits in the outbox lies where this device's own record placed it,
-  and nothing inside a block whose owner-only key it holds counts as under a
+  creation waits in the outbox lies where this device's own record placed it
+  (a rotation leaves it out, as the server takes no keys of a block it does not
+  have), and nothing inside a block whose owner-only key it holds counts as under a
   scope above it. Otherwise it fails with
   `ClientError::Forged`, wrapping nothing: the server's tree alone never puts
   a block's keys where someone else reads them. Where the logs cannot be read
@@ -214,7 +217,8 @@ A creation the server answers `BlockAlreadyExists`, online, from the outbox or
 imported, stands when the served log starts at the root made with it (another
 device of the account made it first); a log this account may not read is
 someone else's. One made by someone else (a block opened offline with no
-summary of it) is set aside as refused. A device that
+summary of it) is let go, and what was written in it set aside as refused; a creation in it
+is signed again under their root (`Peer::creation_now`). A device that
 holds anything of a block's log (a root, or how far it checked the log) never
 makes a root for it: making it again is refused as `BlockAlreadyExists` before
 anything is pinned (`KeyBook::holds_log`), as a second root would conflict with
@@ -627,9 +631,9 @@ names the organization's head in its signed record (`EscrowKey::head`).
   logs of the scope and of every scope above it the key was opened through,
   and the organization's (`KeyBook::logs_to_read`, `Roots::through`, at most `keys::MAX_PATH` deep,
   longer counting as outdated), as it last checked them (key work, sealing, a
-  contact's seal or a rotation reads them; one it never read since starting,
-  it reads first, each once per key in a run, one that failed asked for again
-  at the next seal). A lowering this device appended
+  contact's seal or a rotation reads them; one it never read since it connected,
+  it reads first, each until it answers once per key on that connection, so nothing is
+  judged by what was kept while a read of it is on its way). A lowering this device appended
   itself (a revocation, a downgrade, a closing, a sign-out: `Peer::appended`,
   `KeyBook::appended`) outdates the epochs before it here at once: until a log
   checked here holds it, every epoch that log judges is outdated, the log is
@@ -731,8 +735,13 @@ names the organization's head in its signed record (`EscrowKey::head`).
   server fails it as unreachable. Offline, a person's edit
   for the outbox is never refused (`sealing_key_kept`, for a commit and the
   content it holds): it is sealed under the epoch at hand and kept, and judged
-  again before it is sent (`Peer::send_pending`, `KeyBook::shown_outdated`).
-  When the logs show its key outdated, the drain seals every commit of the
+  again before it is sent (`Peer::send_pending`), by the one rule everything that
+  leaves the device goes by (`Peer::key_outdated`): with the scope untold, or a
+  log unread only for now (`ClientError::is_for_now`: out of reach, or the
+  server's store or a rate limit in the way), nothing is sent and it waits,
+  the block told as `Drained::Failed` and the drain going on. A
+  log's entries are judged batch by batch (`Peer::send_appends`).
+  When its key is outdated, the drain seals every commit of the
   block waiting in the outbox again (`Peer::reseal`, `Drained::Resealed`):
   content, commit, metadata and journal state, under the key `sealing_key`
   gives now (a new epoch, which it makes first), each on the commits it went
@@ -746,11 +755,16 @@ names the organization's head in its signed record (`EscrowKey::head`).
   epoch the logs do not outdate; otherwise, or when no epoch can be made, the
   edit is set aside among the unsent (`refs::Aside::KeyOutdated`). Whatever
   path uploads (an outbox commit, a snapshot or a fork through `Peer::hold`),
-  an object the server lacks that is sealed under a key the logs show outdated
+  an object the server lacks that is sealed under an outdated key
   is not uploaded (`ClientError::Outdated`), so what was first sealed never
-  leaves the device. `write_content`, public, is strict; only the outbox's own
-  writes keep. As for an edit the server refuses, what is made of the block
-  after one set aside waits with it until it is discarded. An object whose block's scope cannot be told
+  leaves the device. A creation is compared with its place as it goes: where its
+  parent, the root of it, the scope there or its epoch is another than it was made
+  with, its keys are made again for there and its name sealed again
+  (`Peer::creation_now`, kept in the outbox first, as its answer may be lost), and the keys the server did not get are noted unmade
+  (`Peer::made_as`). A name given offline is sealed again as it goes too
+  (`Peer::drain_define`). `write_content`, public, is strict; only the outbox's own
+  writes keep. As for an edit the server refuses, only what goes on one set
+  aside is set aside with it. An object whose block's scope cannot be told
   counts as outdated. A log answer older
   than one this run already took is stale, not withheld (`keys::Served`). A
   local account judges nothing (there is no server). An escrow epoch the organization's log outdates
@@ -790,7 +804,8 @@ scope keys not yet escrowed. `Peer::tend` does all of it; the worker calls it
 on connect, `MailboxChanged`, each `KeyWorkChanged` and after its own changes.
 
 `Peer::rotate` sends one `Op::PutKeys(PutKeys::Rotate)` for a subtree: new epochs of every scope
-key, every data key rewrapped, a new data key per block. The server takes it only whole. The
+key, every data key rewrapped, a new data key per block. The server takes it only whole, so it goes
+by the tree and the keys the server has, not by what this device's outbox makes of them. The
 rotating device then reads key work and seals the new epochs to whom it lists (`Peer::seals`, as
 `tend` seals), so a viewer kept through the lowering that outdated the old epoch reads what is
 written under the new one at once, not after some editor's next `tend`. Each block it lists must be
@@ -838,11 +853,6 @@ that history stays closed to the new scope.
 The server may withhold at once, but never adds access a device did not sign.
 Where it acts first, a device signs after:
 
-- **A contact link's grant.** Its maker does not know who will accept, so no
-  grant can name them: accepting applies the server row at once, the scope key
-  reaches the accepter sealed with the link's code, and the maker's device
-  signs the grant when it finishes the link (`finish_links`). Until then no
-  other device seals the accepter a later epoch.
 - **Removals the server makes on its own** (agents collected or deleted,
   `Op::RemoveContact` in another organization) revoke the server rows at once and
   wait in key work (`unsigned_revocations`) for a manager's device to sign
@@ -996,9 +1006,55 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   device that holds an account's secret, told by a remote server that the
   account has no key, makes no new phrase, which would replace the secret it
   keeps, and says so (`KeyState::loaded`, `SERVER_LOST_KEY`).
-- **A new phrase** (`contacts::set_recovery_key`) must reseal every row the
-  account sealed for itself, which the server checks, so only a device with the
-  old secret can make one; it reseals too every row a contact sealed to it that its
+- **A key sealed as its reader or its sender takes a new phrase.** Each wrap sealed to an
+  account names the keys it was sealed with, the sender's (`WrappedKey::sealed_by`) and the
+  account's (`sealed_to`), and only one that opens by the keys the two hold now counts (`opens`
+  in be-server's keys.rs): key work lists the key for the account until there is one, whether
+  the wrap was stored before the move or after it, and a move tells every member of the
+  account's organizations that key work changed. Another wrap is stored only where there is none,
+  and gives way to one that counts from its own sender or from an editor of the key's block. What
+  opens a wrap depends on its sender:
+  - **A contact's** opens with the reader's retired secret while the contact may not have followed
+    the reader's move (`OwnContact::holds`), and by the contact's old key until the reader follows
+    the contact's; the reader's device seals it again to its own new key, as from the contact's
+    (`PutKeys::Reseal`). So one the contact sealed with a key it replaced still counts only while
+    its key change waits in the reader's mailbox: followed, or its chain broken and the two linked
+    again, there is nothing left to open it by, and the contact or an editor seals the key again. The escrow key and the settings'
+    data keys are sealed only between contacts, so an administrator's new phrase always reads
+    those.
+  - **Anyone else's** opens with neither: a retired secret would open what whoever took the old
+    phrase made up. Strangers seal, and open each other's seals, by the keys a log names, which a
+    move's retirement changes in the same write, so the next `tend` of anyone who may seal does
+    it with the new ones. One whose server withholds the retirement seals to the old key again,
+    which changes nothing and tells no one, until its log names the new one.
+
+  Both keys are the sender's word, and a false one hands no one a key. Calling a wrap that does
+  not open current leaves the reader without the key until the scope rotates or, as the reader
+  takes a new phrase, it is listed again; sealing garbage does that too, with no claim, and no
+  server can tell. Three can: an editor of the block; for a kind open to anyone inside, a viewer
+  of it who is the reader's contact, before anyone else seals it the key; and whoever holds the
+  reader's sign-in, over any wrap sealed to the reader (`PutKeys::Reseal`). An editor can do it
+  over a contact's wrap to a key the reader replaced, which the reader's device may yet have opened
+  with the retired secret and sealed again: the server cannot read whether it still would
+  (`OwnContact::holds`), and an honest editor's is what lets in a reader whose device would not. The
+  reader then loses that epoch, which a rotation does not take away.
+  Calling one that opens stale only has it sealed again. The reader's device never reads either:
+  what opens a wrap, and whether its sender may hand the key over, it judges as for any other.
+- **What an account seals for itself** (a new scope's or epoch's key) the server takes only sealed
+  to its phrase now: a device on a replaced one is refused a rotation, which stays due for a device
+  on the new one, rather than make an epoch that opens for none of the others. Nor does a device
+  that does not open the scope key of a block that is a scope make it another to share it with
+  (`Locked`). A block that was a scope before and is not now gets a new key where the device does not
+  open the one it had, which those who can share the block may never have been sealed.
+- **A new phrase** (`contacts::set_recovery_key`) must answer for every row the
+  account sealed for itself, which the server checks, so a key another device
+  sealed meanwhile is not left behind. The device seals each again, and names apart one
+  that does not open with the account's phrase, as it read it (`RecoveryKeyPart::unopened`):
+  anyone with the account's sign-in could make one up, and it must not hold the account to a
+  phrase that leaked. The server never writes that one back; it answers for the row only while the
+  row still holds it, so what an editor sealed there as the move is written stays. What an
+  editor seals while the move is still being staged, or another of the account's devices at any
+  time, refuses the move, which the person makes again. It reseals too every row a contact sealed to it that its
   records in the account's block reach, which the server cannot check. A
   contact's row stays the contact's: the device seals it again to itself as
   from the contact (`RecoverySecret::seal_as_from`, which the seal's
@@ -1123,7 +1179,10 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
 - **Adding a device**: the new device shows an eight-character code, typed on a
   device of the same account; the two run SPAKE2 over the server's relay
   (`Pair`, `Paired`), and the open device seals the identity secret under the
-  agreed key. A wrong code ends the request, so the server gets one guess.
+  agreed key. A wrong code hands over nothing the new device opens: it asks again with
+  the same code, and ends the pairing after `PAIRING_ATTEMPTS` answers that do not open
+  (`be_host_stack::accounts`). Each answer, and each code typed, is one guess for whoever
+  is in between.
 
 ### Signing what a person writes
 
@@ -1142,7 +1201,9 @@ so nobody with Edit can write as someone else.
   changes and invitations use other keys or domains). The host signs what a
   type module appends as the module's app, its manifest id framed ahead of the
   app's bytes (`by_app`), and only that app's editors may append, so an entry
-  one app wrote never verifies as another's. What it signs commits to a random
+  one app wrote never verifies as another's. What it signs of a log's entry
+  starts with whether the account said it or imported it (`SAID`, `IMPORTED`),
+  so an import's signature is never a message's; and it commits to a random
   salt sealed with the payload (`Said::hash`), so neither the server nor anyone
   else without the block's key can confirm a guessed entry against its
   signature, before or after a redaction.
@@ -1621,8 +1682,10 @@ keeps, so it can also withhold or drop them, or put one there that does not
 open: the device then finds the contact's chain broken and lists them as not
 confirmed, sealing nothing to them and taking what their verified keys sign as
 a replaced key's, until a new link. That is a downgrade to unverified, which
-the server could already cause by withholding; it cannot forge a change, nor
-hide one beyond withholding it.
+the server could already cause by withholding; it cannot forge a change. If it
+withholds every change of a contact's, a device learns of none: it keeps the
+key it verified, so whoever stole that key still passes for the contact, and
+what they seal with it still opens, within that contact's access.
 
 It still decides, and devices trust it for: which held key is a block's current
 data key and which epoch is newest, among the rows its keys name, since a wrap

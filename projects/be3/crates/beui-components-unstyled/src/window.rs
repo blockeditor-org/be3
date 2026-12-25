@@ -5,7 +5,7 @@
 use beui_view::components::frame::Frame;
 use beui_view::components::layers::Layers;
 use beui_view::measure::measure;
-use beui_view::primitives::{Backdrop, Overlay, WindowLayer};
+use beui_view::primitives::{Backdrop, Overlay, OverlayScrim, WindowLayer, use_overlay_scrim};
 use beui_view::reactive::{
     Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
     create_memo, create_signal, node_ref, on_cleanup, untrack, use_context, use_viewport_size,
@@ -16,12 +16,12 @@ use beui_view::types::window::{
 };
 use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 use beui_view::window::{
-    WindowHandle, clear_window, forget_window, locked as window_locked, opens_windows,
-    placed_windows, provide_window, use_window, window_origin,
+    WindowHandle, clear_window, forget_window, opens_windows, placed_windows, provide_window,
+    use_window, window_origin, window_pixels_per_point,
 };
 
 use crate::layer_policy::LayerPolicy;
-use crate::layer_stack::{LayerReports, LayerSpec, use_layer};
+use crate::layer_stack::{Beak, LayerReports, LayerSpec, use_layer};
 use crate::presence::{OverlayPresence, OverlaysWithin};
 use beui_view::types::Dismiss;
 
@@ -45,6 +45,9 @@ pub enum WindowAnchor {
 #[component]
 pub fn Window(
     id: Option<WindowId>,
+    /// The view it is a part of for the keyboard, with every window of that group.
+    #[prop(default = None)]
+    group: Option<u64>,
     size: Prop<Vec2>,
     #[prop(default = WindowPlacement::AtPointer)] placement: Prop<WindowPlacement>,
     #[prop(default = Pos2::ZERO)] at: Prop<Pos2>,
@@ -64,17 +67,17 @@ pub fn Window(
     /// (an overlay) or at `placement` (a window of its own).
     #[prop(default = None)]
     anchor: Prop<Option<WindowAnchor>>,
-    /// How far the beak reaches from the frame bound to `pointer` towards a `Beside` anchor.
-    #[prop(default = 0.0)]
-    beak: Prop<f32>,
-    pointer: Option<NodeRef>,
+    /// The frame a beak points from, towards a `Beside` anchor; without one there is no beak.
+    pointer: Option<Beak>,
     /// Blocks its owner (with no owner, its whole window) while open: no presses reach it,
-    /// `scrim` covers it, focus is trapped in the window, and a press there is reported as a
-    /// press outside the window (`on_press_outside`).
+    /// the `Backdrop` around its content dims it, focus is trapped in the window, and a press
+    /// there is reported as a press outside the window (`on_press_outside`).
     #[prop(default = false)]
     blocks: Prop<bool>,
-    #[prop(default = Color::TRANSPARENT)] scrim: Prop<Color>,
-    #[prop(default = 0.0)] scrim_radius: Prop<f32>,
+    /// Whether what it `blocks` is dimmed: a window pointing at what it is about leaves that
+    /// bright.
+    #[prop(default = true)]
+    dims: Prop<bool>,
     /// Whether a host that opens windows opens this one as a window of its own; when false it
     /// is always an overlay in its window, sized to its content (`size` unused).
     #[prop(default = true)]
@@ -89,7 +92,7 @@ pub fn Window(
     #[prop(default = Callback::default())]
     on_dismiss: Callback<Dismiss>,
     #[prop(default = Callback::default())] on_report: Callback<WindowReport>,
-    #[prop(children)] content: RenderFn<WindowHandle, NodeId>,
+    #[prop(children)] face: RenderFn<WindowHandle, NodeId>,
 ) -> NodeId {
     // An id of its own, made here, is never shown again once this window goes: the document
     // forgets what it kept for it then (`forget_window`). One given is its giver's to forget.
@@ -123,10 +126,20 @@ pub fn Window(
         (true, Some(reported)) => reported,
         _ => size.get(),
     });
-    let handle = WindowHandle::new(id, shown, hosted, real);
+    // A window opened again under the id it had is reported nothing it was told before.
+    let scaled = create_signal(window_pixels_per_point(id));
+    let pixels_per_point = create_memo(move || match hosted.get() {
+        true => scaled.get(),
+        false => outer.and_then(|outer| outer.pixels_per_point.get()),
+    });
+    let handle = WindowHandle::new(id, shown, pixels_per_point, hosted, real);
     let heard = Callback::new(move |report: WindowReport| {
-        if let WindowReport::Resized { size, .. } = report {
-            reported.set(Some(size));
+        match report {
+            WindowReport::Resized { size, .. } => reported.set(Some(size)),
+            WindowReport::Scaled {
+                pixels_per_point, ..
+            } => scaled.set(Some(pixels_per_point)),
+            _ => {}
         }
         on_report.call(report);
     });
@@ -200,9 +213,9 @@ pub fn Window(
     let anchored = create_memo(move || placed.get().0);
     let placement_of = create_memo(move || placed.get().1);
     // A window of its own draws no beak: what it points at is in another window.
-    let reach = create_memo(move || match placed.get().2 && !hosted.get() {
-        true => beak.get(),
-        false => 0.0,
+    let reach = create_memo(move || {
+        let points = placed.get().2 && !hosted.get();
+        pointer.map_or(0.0, |pointer| pointer.reach(points))
     });
     let blocking = blocks;
     // With no owner, its whole window is what it blocks.
@@ -233,12 +246,9 @@ pub fn Window(
         },
         layer,
     );
+    let dims = create_memo(move || dims.get());
     let blocking = blocks;
-    let dimming = scrim;
-    let dims = create_memo(move || match blocking.get() && !hosted.get() {
-        true => dimming.get(),
-        false => Color::TRANSPARENT,
-    });
+    let dims_here = create_memo(move || blocking.get() && dims.get() && !hosted.get());
     let blocking = blocks;
     let traps = create_memo(move || blocking.get());
     // A window of its own opens over the window its owner is in (else the one it is built in),
@@ -319,16 +329,7 @@ pub fn Window(
             }
         },
     );
-    // A dialog's window of its own (one that points at an anchor or blocks its owner) is not
-    // under the lock layer of its owner's window, so it closes while the document is locked.
-    // Other windows of their own (a dock's) are the host's to keep under its lock.
-    let locked = window_locked();
-    let opened = open.clone();
-    let blocking = blocks;
-    let shows = create_memo(move || {
-        let dialog = anchor.get().is_some() || blocking.get();
-        opened.get() && !(hosted.get() && dialog && locked.get())
-    });
+    let shows = create_memo(move || open.get());
     // A dialog's window of its own shows only its card, so it clears to nothing rather than to
     // the colour of the window it is opened from, which a window with no `Root` of its own takes:
     // a host backs a view with the colour it clears to (`FrameReport::backdrop`).
@@ -340,7 +341,8 @@ pub fn Window(
         }
     });
     // A window of its own that blocks covers its owner (its parent window, with no owner) in
-    // the owner's window, as an overlay that takes the presses there and draws the scrim.
+    // the owner's window, as an overlay that takes the presses there, under the scrim its
+    // content placed.
     let covering = create_memo(move || shows.get() && hosted.get() && blocks.get());
     let cover_anchor = create_memo(move || match owner.get() {
         Some(_) => OverlayAnchor::Node(hangs_from),
@@ -359,6 +361,7 @@ pub fn Window(
         }
         Some(WindowSpec {
             id,
+            group,
             size: size.get(),
             placement: placement.get(),
             title: title.get(),
@@ -367,17 +370,14 @@ pub fn Window(
             level: match (fullscreen.get(), leveled.get()) {
                 (true, _) => WindowLevel::Fullscreen,
                 (false, LayerLevel::Normal) => WindowLevel::Normal,
-                (false, LayerLevel::Raised | LayerLevel::Top | LayerLevel::Lock) => {
-                    WindowLevel::Above
-                }
+                (false, LayerLevel::Raised | LayerLevel::Top) => WindowLevel::Above,
             },
             fit: fit.get(),
-            on_report: heard,
         })
     });
     // The cover is built in the window's content, a layer beneath it moved into the owner's
     // window (`shown_in`), so the window's overlay stays the root its callers name.
-    let cover = move || {
+    let cover = move |scrim: OverlayScrim| {
         view! {
             <Overlay
                 anchor={cover_anchor}
@@ -387,8 +387,14 @@ pub fn Window(
                 contains_focus=false
                 open={covering}
                 on_press_outside={on_press_outside}
-            >
-                <Backdrop color={scrim} radius={scrim_radius.clone()}>
+            >||
+                <Backdrop
+                    color={move || match dims.get() {
+                        true => scrim.color.get(),
+                        false => Color::TRANSPARENT,
+                    }}
+                    radius={scrim.radius}
+                >
                     <Frame />
                 </Backdrop>
             </Overlay>
@@ -396,12 +402,15 @@ pub fn Window(
     };
     let provided = move || {
         provide_window(handle);
-        content.call(handle)
+        face.call(handle)
     };
     let inside = move || match may_block {
-        true => view! {
-            <Layers>{provided()}{cover()}</Layers>
-        },
+        true => {
+            let scrim = use_overlay_scrim();
+            view! {
+                <Layers>{provided()}{cover(scrim)}</Layers>
+            }
+        }
         false => provided(),
     };
     // Its presence, as an overlay's: modal while it blocks its whole window, counted in the
@@ -424,11 +433,13 @@ pub fn Window(
             anchor={anchored}
             placement={placement_of}
             inert_below={policy}
-            pointer={pointer}
+            pointer={pointer.map(Beak::node)}
             beak={reach}
             level={level}
             shown_in={shown_in}
             window={spec}
+            on_report={heard}
+            dims={dims_here}
             contains_focus={traps}
             open={present}
             on_escape={on_escape}
@@ -437,9 +448,7 @@ pub fn Window(
             content={move || {
                 presence.provide();
                 view! {
-                    <Backdrop color={dims} radius={scrim_radius.clone()}>
-                        <Frame width=width height=height>{inside()}</Frame>
-                    </Backdrop>
+                    <Frame width=width height=height>{inside()}</Frame>
                 }
             }}
         />

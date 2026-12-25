@@ -1,8 +1,11 @@
+use beui::canvas::{Interactive, PanZoom, PanZoomHandle, PanZoomView};
 use beui::datetime::Time;
 use beui::reactive::*;
+use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
-use beui::unstyled::TimeOptionHandle;
+use beui::unstyled::{TimeListHandle, TimeListOptionHandle};
 use beui::{Align, Direction, Rect};
+use beui_components_styled::state_shade::StateShade;
 
 fn placed(node: NodeId) -> Memo<Option<Rect>> {
     let measured = measure(node);
@@ -50,26 +53,22 @@ pub fn TimeListFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(160.0) height=Size::Custom(200.0)>
-                <beui::unstyled::TimeList
-                    value={chosen}
-                    step_minutes=30
-                    row_height=28.0
-                    scroll={beui::unstyled::ScrollStyle::new(Movement::Rubber.spring())}
-                    label="Start"
-                    option={|option: TimeOptionHandle| {
-                        let TimeOptionHandle { label, selected, focused, .. } = option;
-                        let fill = create_memo(move || match (selected.get(), focused.get()) {
-                            (true, _) => ColorRole::Accent,
-                            (false, true) => ColorRole::Hover,
-                            (false, false) => ColorRole::Surface,
-                        });
-                        view! {
-                            <Frame height=Size::Custom(28.0) fill>
-                                <Text>{label}</Text>
-                            </Frame>
-                        }
-                    }}
-                />
+                <beui::unstyled::TimeList value={chosen} label="Start">|times: TimeListHandle| {
+                    let offset = move || times.first.get() as f32 * 28.0;
+                    view! {
+                        <Scroll offset>
+                            <ForEach value={times.rows}>|row: usize|
+                                <ForEach value={times.times_in(row)}>|time: Time|
+                                    <beui::unstyled::TimeListOption
+                                        time
+                                    >|option: TimeListOptionHandle|
+                                        <TimeFace option />
+                                    </beui::unstyled::TimeListOption>
+                                </ForEach>
+                            </ForEach>
+                        </Scroll>
+                    }
+                }</beui::unstyled::TimeList>
             </Frame>
             <Text>{report}</Text>
         </List>
@@ -77,22 +76,33 @@ pub fn TimeListFixture() -> NodeId {
 }
 
 #[component]
+fn TimeFace(option: TimeListOptionHandle) -> NodeId {
+    let TimeListOptionHandle {
+        label,
+        selected,
+        focused,
+        ..
+    } = option;
+    let fill = create_memo(move || match (selected.get(), focused.get()) {
+        (true, _) => ColorRole::Accent,
+        (false, true) => ColorRole::State(StateShade::Hover),
+        (false, false) => ColorRole::Surface,
+    });
+    view! {
+        <Frame height=Size::Custom(28.0) fill>
+            <Text>{label}</Text>
+        </Frame>
+    }
+}
+
+#[component]
 pub fn BackSlideFixture() -> NodeId {
-    let open = create_signal(true);
-    let gone = create_signal(0_u32);
-    let report = create_memo(move || format!("Open {} gone {}", open.get(), gone.get()));
+    let backs = create_signal(0_u32);
+    let report = create_memo(move || format!("Back {}", backs.get()));
     view! {
         <List spacing=Space::Md>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button label="Close" on_click={move || open.set(false)} />
-                <Button label="Reopen" on_click={move || open.set(true)} />
-            </List>
             <Frame width=Size::Custom(300.0) height=Size::Custom(120.0)>
-                <BackSlide
-                    open={open}
-                    enters=false
-                    on_gone={move || gone.update(|gone| *gone += 1)}
-                >
+                <BackSlide on_back={move || backs.update(|backs| *backs += 1)}>
                     <Card @test_id="back_slide.page">
                         <Text>"A folder"</Text>
                     </Card>
@@ -223,7 +233,7 @@ fn StackBody() -> NodeId {
     });
     view! {
         <List spacing=Space::Md>
-            <Stack spacing=Space::Md>{first}{second}</Stack>
+            <Stack spacing=Space::Md narrow={narrower_than(NARROW_WIDTH)}>{first}{second}</Stack>
             <Text>{report}</Text>
         </List>
     }
@@ -256,7 +266,7 @@ pub fn PointerLockFixture() -> NodeId {
 }
 
 #[component]
-pub fn ActionBarFixture() -> NodeId {
+pub fn ToolbarFixture() -> NodeId {
     let ran = create_signal(String::from("nothing"));
     let action = move |id: &str, label: &'static str| {
         Action::new(id, label, move || ran.set(label.to_owned()))
@@ -264,6 +274,7 @@ pub fn ActionBarFixture() -> NodeId {
     let undo = action("bar.undo", "Undo")
         .glyph(beui::icons::ICON_UNDO_2)
         .pin(Pin::Icon)
+        .enabled(create_memo(move || ran.with(|ran| ran != "Undo")))
         .detached();
     let share = action("bar.share", "Share").pin(Pin::Label).detached();
     let rename = action("bar.rename", "Rename").detached();
@@ -276,7 +287,7 @@ pub fn ActionBarFixture() -> NodeId {
     let report = create_memo(move || format!("Ran {}", ran.get()));
     view! {
         <List spacing=Space::Md>
-            <ActionBar menu test_prefix={"bar".to_owned()} />
+            <Toolbar actions={menu} test_prefix={"bar".to_owned()} />
             <Text>{report}</Text>
         </List>
     }
@@ -304,14 +315,25 @@ pub fn ProgressFixture() -> NodeId {
 pub fn SheetFixture() -> NodeId {
     let open = create_signal(false);
     let closed = create_signal(0_u32);
+    let beneath = create_signal(0_u32);
     let report = create_memo(move || format!("Sheet open {} closed {}", open.get(), closed.get()));
+    let beneath_report = create_memo(move || format!("Beneath {}", beneath.get()));
+    let press = Press::new().on_click(move || beneath.update(|beneath| *beneath += 1));
     view! {
         <List spacing=Space::Md>
             <Button label="Pick" on_click={move || open.set(true)} />
             <Text>{report}</Text>
+            <Text>{beneath_report}</Text>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Frame
+                    @test_id="sheet.beneath"
+                    width=Size::Custom(600.0)
+                    height=Size::Custom(600.0)
+                />
+            </Interactive>
             <ModalSheet
                 open={open}
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || {
                     closed.update(|closed| *closed += 1);
                     open.set(false);

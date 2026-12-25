@@ -1,7 +1,7 @@
 use super::*;
 
 fn commit(name: &[u8]) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name))
+    CommitId::from_hash(be_lib_parts::Hash::of(name))
 }
 
 /// No summary names what a block references: the mirror reads it from the block's head once it
@@ -26,12 +26,12 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::References(folder)]);
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::References(folder),
         vec![child(first), child(second)],
         1,
-    );
+    )]);
     assert_eq!(
         graph.get(folder).and_then(|node| node.references.clone()),
         None
@@ -40,7 +40,11 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
         !graph.ready(Query::References(folder)),
         "its order waits for its content"
     );
-    assert_eq!(graph.deleted_root(first), None, "held as the server says");
+    assert_eq!(
+        graph.deletions().root(first),
+        None,
+        "held as the server says"
+    );
     assert_eq!(graph.take_to_read(), [(folder, one)]);
     assert!(graph.take_to_read().is_empty(), "read once at a time");
 
@@ -52,11 +56,11 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
             graph.take_to_read().is_empty(),
             "waits for the server's next answer"
         );
-        graph.listed(
+        graph.listed([(
             Listing::References(folder),
             vec![child(first), child(second)],
             1,
-        );
+        )]);
         assert_eq!(graph.take_to_read(), [(folder, one)], "tried again");
     }
 
@@ -74,12 +78,12 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
         "a new connection tries again"
     );
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::References(folder),
         vec![child(first), child(second)],
         1,
-    );
+    )]);
 
     graph.read_references(folder, one, vec![second, first]);
     assert!(graph.ready(Query::References(folder)));
@@ -87,19 +91,19 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
     assert_eq!(ids(graph.query(Query::Backrefs(first))), [folder]);
 
     // Listed again at the same head: what was read stays.
-    graph.listed(Listing::Block(folder), vec![changed_at(at(one), 2)], 2);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(one), 2)], 2)]);
     assert_eq!(ids(graph.query(Query::References(folder))), [second, first]);
     assert!(graph.take_to_read().is_empty());
 
     // At a new head, what was read before shows until the new head is read.
-    graph.listed(Listing::Block(folder), vec![changed_at(at(two), 3)], 3);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(two), 3)], 3)]);
     assert!(graph.ready(Query::References(folder)));
     assert_eq!(ids(graph.query(Query::References(folder))), [second, first]);
     assert_eq!(graph.take_to_read(), [(folder, two)]);
     graph.read_references(folder, two, vec![first]);
     assert_eq!(ids(graph.query(Query::References(folder))), [first]);
     assert_eq!(
-        graph.deleted_root(second),
+        graph.deletions().root(second),
         Some(second),
         "a child its parent's content no longer holds is deleted"
     );

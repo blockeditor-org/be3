@@ -22,10 +22,18 @@ fn a_popup_reaching_past_its_window_keeps_its_size_and_is_shown_outside_it() {
         "the screen, not the window, is what the popup must fit in"
     );
 
-    let popups = harness.rect(&format!("wayland.popups.{}", id.0));
+    let picture = harness.compositor().windows().picture(id);
+    let picture = picture.expect("the window is pictured");
+    let popups: Vec<_> = picture
+        .surfaces()
+        .filter_map(|surface| surface.popup.then_some(surface.rect))
+        .collect();
     assert_eq!(
         popups,
-        Rect::from_min_size(shown.min + Vec2::new(10.0, 280.0), Vec2::new(150.0, 200.0)),
+        [Rect::from_min_size(
+            pos2(10.0, 280.0),
+            Vec2::new(150.0, 200.0)
+        )],
         "the popup is shown where it is, past the window's edge"
     );
 

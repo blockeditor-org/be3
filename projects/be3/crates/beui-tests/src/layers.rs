@@ -34,7 +34,7 @@ pub fn DialogsFixture() -> NodeId {
             >
                 <TextInput value={name} label="Name" @test_id="dialogs.name" />
             </Dialog>
-            <ModalSheet open={sheet} rest=0.5 on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=3).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow
@@ -146,11 +146,11 @@ pub fn ToastsFixture() -> NodeId {
     }
 }
 
-fn program(key: &str, title: &str) -> PaletteItem {
-    PaletteItem {
+fn program(key: &str, title: &str) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -172,11 +172,11 @@ pub fn PaletteFixture() -> NodeId {
             <Text>{report}</Text>
             <CommandPalette
                 open={open}
-                items={PaletteItems::list(items)}
+                items={CommandPaletteItems::list(items)}
                 placeholder="Search programs"
                 label="Search programs"
                 id="palette"
-                on_choose={move |key: String| outcome.set(key)}
+                on_select={move |key: String| outcome.set(key)}
             />
         </List>
     }

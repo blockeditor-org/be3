@@ -1,91 +1,8 @@
 use super::*;
 
-use be_block_client::{Admitted, Event};
+use crate::testing::next_hosted;
+
 use be_sdk_api::blocks::ChannelEvent;
-
-/// What `block`'s Join editors have yet to hear, once `ready` holds of how many there are.
-fn channel_until(what: &str, block: Uuid, ready: impl Fn(usize) -> bool) -> Vec<ChannelEvent> {
-    take_channel_events_until(what, block, |events| ready(events.len()))
-}
-
-/// The next message on `block`'s host channel that `events` hear.
-async fn next_hosted(
-    events: &mut tokio::sync::broadcast::Receiver<Event>,
-    block: Uuid,
-) -> (u64, Vec<u8>) {
-    loop {
-        match events.recv().await {
-            Ok(Event::Hosted {
-                block: of,
-                from,
-                payload,
-                ..
-            }) if of == block => return (from, payload),
-            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-            Err(closed) => panic!("the events ended: {closed}"),
-        }
-    }
-}
-
-/// Joins `block`'s session as `host`, an editor, claiming its lease if `claim`, and answers
-/// what it hears there.
-fn join_as_editor(
-    host: &Member,
-    block: Uuid,
-    claim: bool,
-) -> tokio::sync::broadcast::Receiver<Event> {
-    let peer = &host.peer;
-    let organization = peer.organization();
-    host.runtime.block_on(async {
-        let events = peer.connection().subscribe();
-        peer.refresh_keys(None)
-            .await
-            .expect("the host's keys arrive");
-        peer.connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
-            .await
-            .expect("the host joins");
-        if claim {
-            peer.connection()
-                .claim(block)
-                .await
-                .expect("the host claims the lease");
-        }
-        events
-    })
-}
-
-/// Admits, as `host`, which holds `block`'s lease, the member that handshakes with it: the
-/// member's client and the channel to it.
-fn admit(
-    host: &Member,
-    events: &mut tokio::sync::broadcast::Receiver<Event>,
-    block: Uuid,
-) -> (u64, Admitted) {
-    let peer = &host.peer;
-    host.runtime.block_on(async {
-        let (member, first) = next_hosted(events, block).await;
-        let (admitting, answer) = peer.admit(block, &first).await.expect("the member checks");
-        peer.connection()
-            .send_host(block, Some(member), answer)
-            .await
-            .expect("the answer goes");
-        let (from, confirming) = next_hosted(events, block).await;
-        assert_eq!(from, member);
-        let (admitted, said) = admitting
-            .confirm(&confirming)
-            .expect("the member's first message opens");
-        assert!(
-            said.is_empty(),
-            "the first message only confirms the channel"
-        );
-        (member, admitted)
-    })
-}
 
 /// An editor here that joins a hosted block as a Join member (`want_channel`;
 /// projects/be3/guides/blocks/hosted.md, "Hosting") handshakes with whoever holds its lease: it hears the
@@ -117,11 +34,11 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
 
     // The first claims the lease and hosts, and the second stands by: a device hosts only by a
     // claim, as its host component starts (projects/be3/guides/blocks/hosted.md, "Who hosts").
-    let mut first_events = join_as_editor(&first, block, true);
-    let mut second_events = join_as_editor(&second, block, false);
+    let mut first_events = first.join_as_editor(block, true);
+    let mut second_events = second.join_as_editor(block, false);
     let joiner = Owner::Editor(1);
     want_channel(joiner, Some(block));
-    let (member, mut admitted) = admit(&first, &mut first_events, block);
+    let (member, mut admitted) = first.admit(&mut first_events, block);
     first.runtime.block_on(async {
         first
             .peer
@@ -240,7 +157,7 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
             .await
             .expect("the second host claims the lease");
     });
-    admit(&second, &mut second_events, block);
+    second.admit(&mut second_events, block);
     let heard = channel_until("heard the second host", block, |count| count >= 1);
     assert_eq!(
         heard,

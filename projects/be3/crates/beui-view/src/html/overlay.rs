@@ -27,6 +27,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         scrim_radius,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -34,13 +35,14 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
         open,
         content,
     } = props;
-    let _ = (shown_in, window, scrim_radius, bounds);
+    let _ = (shown_in, window, on_report, scrim_radius, bounds);
     let host = create("Overlay", "div");
     let dialog = create("OverlayLayer", "dialog");
     let proxy = create("OverlayAnchor", "div");
@@ -77,6 +79,8 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     bind(takes_input, move |takes_input| {
         held.set_takes_input(takes_input)
     });
+    let held = layer.clone();
+    bind(shuts_out, move |shuts_out| held.set_shuts_out(shuts_out));
     let held = layer.clone();
     bind(level, move |level| held.set_level(level));
     let held = layer.clone();

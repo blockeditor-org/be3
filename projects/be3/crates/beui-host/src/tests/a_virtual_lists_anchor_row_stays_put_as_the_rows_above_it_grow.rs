@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const ROW: f32 = 24.0;
 const ANCHOR: usize = 30;
@@ -18,7 +17,7 @@ fn anchor_and_scroll_tops(anchor: Option<usize>) -> (f32, f32) {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="scroll" style={plain_scroll()} offset={ROW * ANCHOR as f32}>
+                    <PlainScroll @test_id="scroll" offset={ROW * ANCHOR as f32}>
                         <VirtualList
                             value={(0..200).collect::<Vec<usize>>()}
                             item_size=ROW
@@ -36,7 +35,7 @@ fn anchor_and_scroll_tops(anchor: Option<usize>) -> (f32, f32) {
                                 })}
                             />
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

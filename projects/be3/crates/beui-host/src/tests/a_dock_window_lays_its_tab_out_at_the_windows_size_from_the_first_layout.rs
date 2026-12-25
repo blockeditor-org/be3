@@ -27,7 +27,7 @@ fn a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout() {
                     />
                     <dock::DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="window">
                             <dock::DockTab id={1u64} title="Program">{content}</dock::DockTab>

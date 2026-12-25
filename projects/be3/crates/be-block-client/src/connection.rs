@@ -9,10 +9,10 @@ use std::{
 use be_block_commit::CommitId;
 use be_block_protocol::{
     Authenticated, ClientId, Greeting, JoinedSession, Journal, JournalEntry, MembershipEntry,
-    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, hello,
-    read_hello, server,
+    PairingMessage, Query, Secret, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome,
+    hello, read_hello, server,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_ops::{
     Method, MethodId, OpId, Side,
     net::{Arrival, Caller, Peer},
@@ -118,13 +118,17 @@ pub enum Event {
         block: Uuid,
         entry: MembershipEntry,
     },
-    /// A seal moved a block's head to `commit`, holding its session's order through `through`
-    /// in its `run` (`SessionEvent::Sealed`).
+    /// A block's journal starts from `commit` now, under its head `head`, sealed on `on` and
+    /// holding its session's order through `through` in its `run`, with its base's sealed `state`
+    /// when that is news to whoever is on `on` (`SessionEvent::Sealed`).
     Sealed {
         block: Uuid,
         commit: CommitId,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
+        head: CommitId,
+        on: Option<CommitId>,
+        state: Option<Vec<u8>>,
     },
     Relayed {
         block: Uuid,
@@ -274,9 +278,9 @@ pub enum Credentials {
 }
 
 impl Credentials {
-    fn token(&self) -> Option<String> {
+    fn token(&self) -> Option<Secret> {
         match self {
-            Self::Token(token) => Some(token.clone()),
+            Self::Token(token) => Some(Secret(token.clone())),
             Self::Header => None,
         }
     }
@@ -334,10 +338,6 @@ impl Caller for Connection {
     fn forget(&self, op: OpId) {
         self.awaited().remove(&op);
         self.peer.forget(op);
-    }
-
-    fn request_cancel(&self, op: OpId) {
-        self.peer.request_cancel(op);
     }
 }
 
@@ -556,11 +556,17 @@ impl Connection {
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     } => Event::Sealed {
                         block,
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     },
                     SessionEvent::Relayed {
                         from,
@@ -887,8 +893,8 @@ async fn next_binary(
 fn is_ping(frame: &[u8]) -> bool {
     frame.len() <= PING_FRAME_BYTES
         && matches!(
-            be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
+            be_wasm_ops::FrameHead::of(frame),
+            Ok(be_wasm_ops::FrameHead::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
         )
 }
 
@@ -962,7 +968,7 @@ async fn carry(
     }: Carried,
 ) {
     let mut running: FuturesUnordered<Pump> = FuturesUnordered::new();
-    let mut ping: Option<be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>> = None;
+    let mut ping: Option<be_wasm_ops::net::Pending<()>> = None;
     let mut writer = Some(writer);
     let mut sending: Option<(Sending, Duration)> = None;
     let mut queued: VecDeque<(Out, bool)> = VecDeque::new();
@@ -1106,7 +1112,7 @@ async fn carry(
     }
 }
 
-fn answered(ping: &mut be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>) -> bool {
+fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
     let mut context = Context::from_waker(std::task::Waker::noop());
     Pin::new(ping).poll(&mut context).is_ready()
 }

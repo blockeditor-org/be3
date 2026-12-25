@@ -1,6 +1,6 @@
 use be_block_commit::CommitId;
 use be_block_protocol::{JournalBase, JournalEntry};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 use super::*;
 
@@ -33,6 +33,7 @@ fn a_rebased_journal_reads_back_on_its_base_with_what_came_after() {
     refs.rebase_journal(
         block,
         tag,
+        refs.first_run(),
         JournalBase {
             commit: Some(seal),
             sequence: 2,

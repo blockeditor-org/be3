@@ -9,10 +9,12 @@ use beui_types::{Input, Key, KeyPress, Keystroke, Modifiers, PointerButton, Touc
 use beui_types::{Pos2, Vec2};
 use beui_types::{WindowId, WindowReport};
 
+use beui_core::software_keyboard::Route;
+
 use be_lib_ui_types::input::scrolled;
 
-/// The units an `Incoming` input is in. Logical input is converted with the zoom the frame
-/// lays out at; physical with the frame's whole scale.
+/// The units an `Incoming` input is in. Logical input is converted by how much a simulated
+/// screen's density scales the window's; physical with the frame's whole scale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
     Physical,
@@ -37,7 +39,11 @@ pub enum Incoming {
         /// When it happened, as `Input`'s.
         at: Option<Instant>,
     },
-    FileDrag(FileDrag),
+    /// Files dragged over `window` from outside the windows.
+    FileDrag {
+        window: WindowId,
+        drag: FileDrag,
+    },
     Window(WindowReport),
     Controller(be_lib_window_system::controller::Controller),
 }
@@ -83,7 +89,7 @@ impl Incoming {
     }
 
     pub fn in_window(mut self, id: WindowId) -> Self {
-        if let Self::Input { window, .. } = &mut self {
+        if let Self::Input { window, .. } | Self::FileDrag { window, .. } = &mut self {
             *window = id;
         }
         self
@@ -146,7 +152,7 @@ impl From<be_lib_window_system::event::Event> for Incoming {
                 },
                 at: Some(at),
             },
-            Event::FileDrag(drag) => Self::FileDrag(drag),
+            Event::FileDrag { window, drag } => Self::FileDrag { window, drag },
             Event::Window(report) => Self::Window(report),
             Event::Controller(controller) => Self::Controller(controller),
         }
@@ -162,12 +168,6 @@ impl From<WindowReport> for Incoming {
 impl From<be_lib_window_system::controller::Controller> for Incoming {
     fn from(controller: be_lib_window_system::controller::Controller) -> Self {
         Self::Controller(controller)
-    }
-}
-
-impl From<FileDrag> for Incoming {
-    fn from(drag: FileDrag) -> Self {
-        Self::FileDrag(drag)
     }
 }
 
@@ -216,6 +216,8 @@ pub(crate) struct Drain<'a> {
     /// Whether the program takes an input itself (`Program::input`), in its window's physical
     /// pixels at the scale it is handed with, with when the platform sampled it, if it said.
     pub take: &'a mut dyn FnMut(Taken<'_>) -> bool,
+    /// Who hears an input in a window's points (`SoftwareKeyboard::route`).
+    pub route: &'a dyn Fn(WindowId, &Input) -> Route,
 }
 
 /// What the intake offers the program to take itself (`Drain::take`).
@@ -223,20 +225,33 @@ pub(crate) enum Taken<'a> {
     /// An input in `window`, in physical pixels at the scale after it (physical pixels per
     /// point), with when it was sampled (`Program::input`).
     Input(WindowId, &'a Input, f32, Option<Instant>),
-    /// Files dragged over the windows from outside them (`Program::file_drag`).
-    Files(&'a FileDrag),
+    /// Files dragged over a window from outside it (`Program::file_drag`).
+    Files(WindowId, &'a FileDrag),
 }
 
 /// Offers the program `input`, in `window`'s points, as the window's physical pixels at their
 /// scale: what a program that routes input itself takes is in the window contract's terms
 /// (be_lib_window_system::event::Event::Input), whether the platform or a layer made it.
+///
+/// What lands on the on-screen keyboard is the keyboard's, which shows over the program.
 fn take(drain: &mut Drain<'_>, window: WindowId, input: &Input, time: Option<Instant>) -> bool {
+    let route = (drain.route)(window, input);
+    let input = match (route, input) {
+        (Route::Keyboard, _) => return false,
+        (Route::Entered, Input::Pen { pos, pen, .. }) => Input::Pen {
+            phase: PenPhase::Gone,
+            pos: *pos,
+            pen: *pen,
+        },
+        (Route::Entered, _) => Input::PointerLeft,
+        (Route::Program | Route::Both, input) => input.clone(),
+    };
     let scale = drain.pixels_per_point;
     let physical = match scale {
-        1.0 => input.clone(),
-        scale => input.clone().scaled(scale),
+        1.0 => input,
+        scale => input.scaled(scale),
     };
-    (drain.take)(Taken::Input(window, &physical, scale, time))
+    (drain.take)(Taken::Input(window, &physical, scale, time)) && route == Route::Program
 }
 
 impl Intake {
@@ -251,8 +266,8 @@ impl Intake {
         let mut queue = Vec::new();
         for incoming in std::mem::take(&mut self.incoming) {
             match incoming {
-                Incoming::FileDrag(drag) => queue.push(Queued {
-                    entry: Entry::FileDrag(drag),
+                Incoming::FileDrag { window, drag } => queue.push(Queued {
+                    entry: Entry::FileDrag { window, drag },
                     time: None,
                 }),
                 Incoming::Window(report) => self.reports.push(report),
@@ -279,25 +294,31 @@ impl Intake {
                     window,
                     input,
                     at,
-                } => enqueue(
-                    &mut queue,
-                    Queued {
+                } => {
+                    let queued = |input| Queued {
                         entry: Entry::Input {
                             units,
                             window,
                             input,
                         },
                         time: at,
-                    },
-                    self.every_sample.contains(&window),
-                ),
+                    };
+                    let every_sample = self.every_sample.contains(&window);
+                    // A key held as its window loses the keyboard is let go of where nobody here
+                    // hears it, so whoever takes the input hears that nothing is held.
+                    if input == Input::Focus(false) {
+                        let none = queued(Input::Modifiers(Modifiers::NONE));
+                        enqueue(&mut queue, none, every_sample);
+                    }
+                    enqueue(&mut queue, queued(input), every_sample);
+                }
             }
         }
         for Queued { entry, time } in queue {
             let before = events.len();
             match entry {
-                Entry::FileDrag(drag) => {
-                    if (drain.take)(Taken::Files(&drag)) {
+                Entry::FileDrag { window, drag } => {
+                    if (drain.take)(Taken::Files(window, &drag)) {
                         continue;
                     }
                     events.push(match drag {
@@ -368,7 +389,6 @@ impl Intake {
         let drain = &drain;
         match input {
             Input::Modifiers(_)
-            | Input::Focus(false)
             | Input::PointerMoved(_)
             | Input::PointerRested(_)
             | Input::PointerButton { .. }
@@ -467,11 +487,7 @@ impl Intake {
                 }
                 events.push(Event::PointersCancelled);
             }
-            Input::Focus(false) => {
-                self.set_modifiers(Modifiers::NONE, events);
-                events.push(Event::Focus(false));
-            }
-            Input::Focus(true) => events.push(Event::Focus(true)),
+            Input::Focus(focused) => events.push(Event::Focus(focused)),
             Input::PointerUnlocked => events.push(Event::PointerUnlocked),
             Input::InterceptedKey {
                 key,
@@ -584,21 +600,24 @@ enum Entry {
         window: WindowId,
         input: Input,
     },
-    FileDrag(FileDrag),
+    FileDrag {
+        window: WindowId,
+        drag: FileDrag,
+    },
 }
 
 impl beui_types::input::Queued for Queued {
     fn input(&self) -> Option<&Input> {
         match &self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag(_) => None,
+            Entry::FileDrag { .. } => None,
         }
     }
 
     fn input_mut(&mut self) -> Option<&mut Input> {
         match &mut self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag(_) => None,
+            Entry::FileDrag { .. } => None,
         }
     }
 
@@ -626,7 +645,7 @@ impl beui_types::input::Queued for Queued {
 pub(crate) fn ends_something(incoming: &Incoming) -> bool {
     match incoming {
         Incoming::Input { input, .. } | Incoming::Layer { input, .. } => input_ends(input),
-        Incoming::FileDrag(drag) => !matches!(drag, FileDrag::Hovered),
+        Incoming::FileDrag { drag, .. } => !matches!(drag, FileDrag::Hovered),
         Incoming::Window(_) => true,
         Incoming::Controller(_) => false,
     }

@@ -1,21 +1,22 @@
 pub use accesskit;
-use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// What the host and an app share.
 pub mod types {
     pub use super::accessibility::Color;
-    pub use super::accessibility::DescribedAction;
     pub use super::accessibility::Description;
+    pub use super::blocks::HostingHere;
+    pub use super::shell_types::ArtifactDescription;
     pub use be_lib_ui_preferences::types::Preferences;
     pub use be_lib_ui_types::types::Fonts;
     pub use be_lib_ui_types::types::Input;
     pub use be_lib_ui_types::types::KeyChord;
     pub use be_lib_ui_types::types::Modifiers;
+    pub use be_lib_ui_types::types::WindowEdge;
     pub use be_lib_ui_types::types::WindowLevel;
     pub use be_lib_ui_types::types::WindowRequests;
-    pub use be_sdk_manifest::types::AppIdentity;
-    pub use be_sdk_manifest::types::ParentView;
+    pub use be_sdk_descriptors::AppIdentity;
+    pub use be_sdk_descriptors::ParentView;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
@@ -26,19 +27,7 @@ pub mod types {
 
     /// What the host's command palette lists: the actions of the instance
     /// and those around it, or blocks to open.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PaletteMode {
         Actions,
@@ -46,20 +35,7 @@ pub mod types {
     }
 
     /// Where a command shows outside its menu.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum MenuPin {
         #[default]
@@ -69,71 +45,58 @@ pub mod types {
         Title,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum MenuCheck {
-        #[default]
-        None,
-        Checkbox(bool),
-        Radio(bool),
-    }
-
-    /// `glyph` is an icon's name as the icon library names it (Lucide's),
-    /// empty for none.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    /// A command an editor offers in one of its views: what its menus name, the
+    /// host's command palette and a driver list and a screen reader offers,
+    /// and `app.run-action` runs.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct MenuCommand {
+    pub struct Action {
         pub id: String,
         pub label: String,
+        /// Its icon's name as the icon library names it (Lucide's), empty for
+        /// none.
         pub glyph: String,
-        pub enabled: bool,
-        pub check: MenuCheck,
         pub shortcut: Option<KeyChord>,
+        pub enabled: bool,
+        /// Whether it is ticked, for one that is switched on and off.
+        pub checked: Option<bool>,
+        /// Whether it answers where the focus is now; the host's palette
+        /// lists only these, a driver all of them.
+        pub live: bool,
+    }
+
+    /// Where a menu names an action.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct MenuAction {
+        /// One of the view's `actions`.
+        pub id: String,
+        /// What the menu calls it, where that is not the action's own label.
+        pub label: Option<String>,
+        /// Whether it is one of several of which one is ticked.
+        pub radio: bool,
+        /// Whether it loses something that cannot be brought back, so the menu marks it.
+        pub danger: bool,
+        /// Where it also shows outside the menu.
         pub pin: MenuPin,
     }
 
-    /// A submenu's own fields, `glyph` named as `menu-command`'s; its entries
-    /// follow it.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    /// A menu within a menu, `glyph` named as an `action`'s.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct MenuHeading {
+    pub struct MenuSubmenu {
         pub id: String,
         pub label: String,
         pub glyph: String,
+        pub entries: Vec<MenuEntry>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum MenuItemKind {
-        Command(MenuCommand),
-        Submenu(MenuHeading),
+    pub enum MenuEntry {
+        Action(MenuAction),
+        Submenu(MenuSubmenu),
         Separator,
-    }
-
-    /// One entry of a menu flattened in order: the entries of a submenu
-    /// follow it one level deeper.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuItem {
-        pub depth: u32,
-        pub kind: MenuItemKind,
     }
 
     /// An editor an app's manifest declares.
@@ -144,7 +107,7 @@ pub mod types {
 
     /// Why one side did not do what the other asked of it: the host, a call an
     /// editor made, or an editor, a call of the host's.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Failure {
         /// The asker may not see or change what it asked about.
@@ -160,19 +123,7 @@ pub mod types {
     /// (`window-request.open`), or a further display of a host that shows the
     /// main view on its first display, numbered from 1 in the order the host
     /// lists its displays.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostView {
         Window,
@@ -185,19 +136,7 @@ pub mod types {
     /// with no `via` names it by its view), the host, or the view itself,
     /// `anchored` against its parent view (`frame-report.anchored`), which
     /// the host never asks for: the instance creates it.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewPlacement {
         Parent(ParentView),
@@ -207,9 +146,7 @@ pub mod types {
     }
 
     /// A picture as rows of rgba pixels, `width * height * 4` bytes.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Picture {
         pub width: u32,
@@ -217,30 +154,7 @@ pub mod types {
         pub rgba: Vec<u8>,
     }
 
-    /// A child's ask for its tab's menu.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuAsk {
-        /// Counts up each time the child asks, so a placer tells a new ask
-        /// from the one it already answered.
-        pub asked: u64,
-        /// Where to open the menu, in the child's points.
-        pub at: be_lib_geometry::Pos2,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum SurfaceSupport {
         None,
@@ -250,52 +164,28 @@ pub mod types {
     /// The format a host asks an app's surfaces to be: a canvas format, never sRGB. An app
     /// writes sRGB-encoded values into it (beui's renderers encode themselves), and the host
     /// composites them unchanged.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum SurfaceFormat {
         Rgba8Unorm,
         Bgra8Unorm,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct SurfaceSpec {
         pub format: SurfaceFormat,
         pub render: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Hello {
         pub app: AppIdentity,
         pub surface: SurfaceSupport,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HelloAccepted {
         pub host_name: String,
@@ -303,20 +193,7 @@ pub mod types {
         pub preferences: Preferences,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum FrameChrome {
         #[default]
@@ -324,20 +201,7 @@ pub mod types {
         Drawn,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TopBar {
         #[default]
@@ -348,9 +212,7 @@ pub mod types {
     /// How a frame shown as a dialog is laid out. The editor draws the
     /// dialog's whole inside, its title, content and actions, with nothing of
     /// the host's around it but the card or sheet.
-    #[derive(
-        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DialogFrame {
         /// Laid out for a narrow screen or for touch: the footer's buttons
@@ -366,9 +228,7 @@ pub mod types {
         pub modal: bool,
     }
 
-    #[derive(
-        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FrameSpec {
         pub chrome: FrameChrome,
@@ -388,7 +248,7 @@ pub mod types {
         pub phone: bool,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ViewportMetrics {
         pub logical: be_lib_geometry::Vec2,
@@ -420,7 +280,7 @@ pub mod types {
     /// and views in (a desktop's points), for a window and for each view its
     /// windows open from; `none` where the host does not say. The host asks
     /// again when it changes, as when the user has moved a window.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenRequest {
         pub screen: crate::ScreenId,
@@ -439,19 +299,36 @@ pub mod types {
         /// content, lists its screen at that size and reports it as the view's
         /// `view-size`.
         pub fit: bool,
-        /// For an editor that pans and zooms through its host's camera, the
-        /// part of its world it shows and at what scale, which it lays its
-        /// views out against: on its views' requests, so the view and the
-        /// frame content it is drawn in come in one call. Every request of
-        /// one editor carries the same; of two that differ the first wins.
-        /// `none` where the host keeps no camera of it, and after a view,
-        /// `none` keeps the last one.
+        /// How its editor is shown. Every request of one editor carries the
+        /// same; of two that differ the first wins.
+        pub shown: EditorShown,
+    }
+
+    /// How the host shows an editor, whichever of its views it shows.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorShown {
+        /// Of an editor that pans and zooms through its host's camera, the part
+        /// of its world it shows and at what scale, which it lays its views out
+        /// against: on its views' requests, so the view and the frame content
+        /// it is drawn in come in one call. `none` where the host keeps no
+        /// camera of it, and after a view, `none` keeps the last one.
         pub view_frame: Option<ViewFrame>,
+        /// Whether it is presented full screen, itself or within an editor that
+        /// is.
+        pub presenting: bool,
+        /// Placed with a size of its own, the size it is laid out at, once the
+        /// person or its placer sized it.
+        pub size: Option<be_lib_geometry::Vec2>,
+        /// Nothing shows it, as in a dock tab that is hidden: its views stay as they are, and
+        /// it hears what is new, but nothing of them moves and none is painted until it is
+        /// shown again.
+        pub hidden: bool,
     }
 
     /// Maps a view's logical points to the host window's (host
     /// coordinates): `host = origin + point * scale`, per axis.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostTransform {
         pub origin: be_lib_geometry::Pos2,
@@ -463,26 +340,14 @@ pub mod types {
     /// `bounds`, in host coordinates, is where its anchored views may go: the
     /// host window for a trusted app, the app's own box for a confined
     /// one, and never more than the bounds of the view that placed this one.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AnchorSpace {
         pub to_host: HostTransform,
         pub bounds: be_lib_geometry::Rect,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenPlacement {
         pub screen: crate::ScreenId,
@@ -495,9 +360,7 @@ pub mod types {
         pub raster_millis: u32,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenLayout {
         pub screens: Vec<ScreenPlacement>,
@@ -508,7 +371,7 @@ pub mod types {
     /// screen's coordinates. While a press holds it and the pointer is over none
     /// of the app's screens, the host sends `pointer-left` and goes on with
     /// positions in this screen's coordinates.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TimedInput {
         pub input: Input,
@@ -526,7 +389,7 @@ pub mod types {
     /// (`anchored-placement.dismiss-on-outside-press`), each heard before
     /// the batch's events;
     /// a batch that dismisses any never merges into the one before it.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct InputBatch {
         pub screen: crate::ScreenId,
@@ -535,14 +398,18 @@ pub mod types {
         pub dismissed: Vec<crate::ViewId>,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ViewSize {
         pub screen: crate::ScreenId,
         pub logical: be_lib_geometry::Vec2,
+        /// Opened as a picker, whether what is this large is a card, which the
+        /// editor that placed it frames, rather than a menu that draws its own
+        /// surface.
+        pub card: bool,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PressClaim {
         pub modifiers: Modifiers,
@@ -550,19 +417,7 @@ pub mod types {
     }
 
     /// A panel of the host's own that an editor can show or place.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostPanel {
         BlockStack,
@@ -573,20 +428,7 @@ pub mod types {
         Menu,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildLayer {
         /// Composited under the placer's surface, with the child's space cut
@@ -598,20 +440,7 @@ pub mod types {
         Above,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildMode {
         /// Runs the child but keeps every click for the placer until it is
@@ -645,18 +474,7 @@ pub mod types {
     /// Which exporter of a block's editor to run, and the settings it starts
     /// from (empty for the exporter's own defaults; projects/be3/guides/apps/editor.md,
     /// "Exporting").
-    #[derive(
-        Clone,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ExportRequest {
         pub exporter: String,
@@ -668,19 +486,7 @@ pub mod types {
     /// to the account's own and where everything made without a place the
     /// person chose goes. A block in Unfiled reads back as `unfiled`, so an
     /// editor never learns Unfiled's id.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockLocation {
         Root,
@@ -692,19 +498,7 @@ pub mod types {
     /// Which blocks a pick offers: of these types (any when empty), never the
     /// excluded ones, with templates to make new ones from or not, and placed
     /// in `place` once chosen.
-    #[derive(
-        Clone,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
         pub name: String,
@@ -717,19 +511,7 @@ pub mod types {
     /// A block chosen in a pick, and whether it was linked or placed. `named`
     /// is set when the block has its name already (linked, or imported from a
     /// file), so the editor that asked does not start renaming it.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PickedBlock {
         pub block_id: BlockId,
@@ -743,18 +525,7 @@ pub mod types {
     pub type BlockPick = Result<Option<PickedBlock>, Failure>;
 
     /// What a child an editor placed shows.
-    #[derive(
-        Clone,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildContent {
         Block {
@@ -783,7 +554,7 @@ pub mod types {
         /// A form renaming a block: the host runs it in the editor whose
         /// manifest accepts `rename` (opened with `opening-kind.rename`), which an
         /// editor places in a view it anchored. The form says it is done with
-        /// `close-dialog`, which arrives as the child's `child-status.dialog`.
+        /// `close-dialog`, which arrives as the child's `child-status.answer`.
         Rename(BlockId),
         Export {
             block_id: BlockId,
@@ -791,7 +562,7 @@ pub mod types {
         },
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ChildPlacement {
         pub child: crate::ChildId,
@@ -846,7 +617,7 @@ pub mod types {
     }
 
     /// A rectangle that hides the children placed before it.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Occluder {
         pub after: u32,
@@ -854,17 +625,22 @@ pub mod types {
     }
 
     /// The children an instance placed in a view.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ChildPlacements {
         pub instance: crate::EditorInstanceId,
         pub view: crate::ViewId,
+        /// The op of the last call the app made for the editor before this that makes a block
+        /// (`blocks.create-block`, `create-block-of-file`), `none` before the first. The commit
+        /// and that call reach their hosts by ways of their own, so the children open only once
+        /// the block stack took a call of the editor's of that op or a later one.
+        pub after: Option<u64>,
         pub children: Vec<ChildPlacement>,
         pub occluders: Vec<Occluder>,
     }
 
     /// A dimming scrim of one of a view's overlays, for the host to draw.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Scrim {
         pub rect: be_lib_geometry::Rect,
@@ -874,9 +650,7 @@ pub mod types {
     }
 
     /// How far a rectangle sits inside a view, from each of its edges.
-    #[derive(
-        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Insets {
         pub left: f32,
@@ -886,19 +660,7 @@ pub mod types {
     }
 
     /// An edge of an anchor space's bounds.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewEdge {
         Top,
@@ -912,7 +674,7 @@ pub mod types {
     /// coordinates when the parent is itself anchored), as a menu hangs from
     /// its button, or attached to an edge of the anchor space's bounds, as a
     /// sheet is.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewAnchor {
         Rect(be_lib_geometry::Rect),
@@ -936,7 +698,7 @@ pub mod types {
     /// keyboard while the view is open, or the first child the view places
     /// when it places one; `blocks-owner` keeps presses on the view the
     /// chain hangs from from reaching its content.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AnchoredPlacement {
         pub parent: crate::ViewId,
@@ -949,14 +711,14 @@ pub mod types {
     }
 
     /// The part of an editor's world its frame shows, and at what scale.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ViewFrame {
         pub view: be_lib_geometry::Rect,
         pub scale: f32,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FrameReport {
         pub screen: crate::ScreenId,
@@ -990,25 +752,16 @@ pub mod types {
         pub scrims: Vec<Scrim>,
         pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<PressClaim>,
-        /// Only while the host asks the app to `describe`.
+        /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
+        /// of its own, beside the text it is for).
+        pub keeps_focus: Vec<be_lib_geometry::Rect>,
+        /// What changed of its accessibility tree since its last report: none when nothing did.
         pub description: Option<Description>,
-        /// The actions the view offers (`described-action`), sent whenever
-        /// the list or a field of it changed, whether or not the host asks
-        /// the app to describe; `none` when they did not change since the
-        /// view's last report.
-        pub actions: Option<Vec<DescribedAction>>,
         /// Set on the report of a screen the app opened for a view it
         /// anchored: how that view hangs, which every report of it repeats.
         /// The view closes when the app's layout no longer lists its
         /// screen.
         pub anchored: Option<AnchoredPlacement>,
-        /// Where the windows the app opens from this view are kept, as
-        /// insets from the view's edges: the view less the bars it keeps
-        /// along them. The host keeps each window it shows for the app
-        /// wholly inside the work area of the display the window is on,
-        /// on the edges where that area is inset. `none` when the view
-        /// keeps no such area.
-        pub work_area: Option<Insets>,
         /// The opaque color the view is cleared to, when it is opaque: the
         /// host fills the view's rect with it under the view's children, so
         /// space the view leaves for a child shows it, never what is behind
@@ -1017,7 +770,7 @@ pub mod types {
         /// canvas, a bar, a translucent window).
         pub backdrop: Option<Color>,
         /// The view the editor was handed when it laid this frame out
-        /// (`screen-request.view-frame`), for a view showing its content:
+        /// (`editor-shown.view-frame`), for a view showing its content:
         /// a placer whose host keeps its camera elsewhere (a root) maps the
         /// children it places that follow its view
         /// (`child-placement.follows-view`) from it to the view it hands the
@@ -1025,26 +778,14 @@ pub mod types {
         pub laid_view: Option<ViewFrame>,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenWindow {
         pub screen: crate::ScreenId,
         pub window: WindowRequests,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct SurfaceRect {
         pub x: u32,
@@ -1053,19 +794,7 @@ pub mod types {
         pub height: u32,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenDamage {
         pub screen: crate::ScreenId,
@@ -1077,7 +806,7 @@ pub mod types {
     /// which the host shows at that size whatever size the layout has asked for
     /// since, so a layout that lands before the present of its size never
     /// stretches the last one.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PresentedFrame {
         pub sequence: u64,
@@ -1091,26 +820,14 @@ pub mod types {
     }
 
     /// A view of the app: an instance and one of its views.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ViewRef {
         pub instance: crate::EditorInstanceId,
         pub view: crate::ViewId,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WindowOver {
         pub view: ViewRef,
@@ -1119,7 +836,7 @@ pub mod types {
 
     /// Where a window opens: at the pointer, with its corner at `at` in a
     /// view's points, or where a `host-place` the host gave says.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowPlacement {
         AtPointer,
@@ -1134,7 +851,7 @@ pub mod types {
     /// what points back to where it came from (a menu, a picker, a popover)
     /// is an anchored view. `level` keeps a window such as a bar in front of
     /// the app's normal windows; opening the view again changes it.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WindowOpen {
         pub view: crate::ViewId,
@@ -1145,51 +862,14 @@ pub mod types {
         pub level: WindowLevel,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum WindowEdge {
-        Top,
-        Bottom,
-        Left,
-        Right,
-        TopLeft,
-        TopRight,
-        BottomLeft,
-        BottomRight,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct WindowResizeBegin {
         pub view: crate::ViewId,
         pub edge: WindowEdge,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WindowResize {
         pub view: crate::ViewId,
@@ -1198,7 +878,7 @@ pub mod types {
 
     /// Moves an open window, keeping its size, to where `placement` says, as
     /// `open` would have put it there.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WindowPlace {
         pub view: crate::ViewId,
@@ -1213,7 +893,7 @@ pub mod types {
     /// somewhere else, or close it.
     /// The host answers through the window's screen: its size and scale, its
     /// `host-place`, focus as input, and closing as the screen going.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowRequest {
         Open(WindowOpen),
@@ -1228,7 +908,7 @@ pub mod types {
     /// What a frame laid out, sent before the app paints it: the size
     /// each view used, what each screen asks of its window and the children
     /// it placed, against the host state at `serial`.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct LayoutCommit {
         pub serial: u64,
@@ -1239,11 +919,118 @@ pub mod types {
         pub window_requests: Vec<WindowRequest>,
         /// What the app's docks say to the host, in order.
         pub docks: Vec<DockMessage>,
+        /// Each editor whose state changed since the last commit, as it is now,
+        /// one with no screen included.
+        pub editors: Vec<EditorReport>,
+        /// Each view whose state changed since the last commit, as it is now.
+        pub views: Vec<ViewReport>,
+    }
+
+    /// What an editor says of itself, as it is now: its host acts on it, and
+    /// an editor that placed it reads it in its status (`child-status.state`).
+    /// The app sends it in a layout commit (`layout-commit.editors`) once the
+    /// editor opened, and when any of it changed; an editor that has sent none
+    /// is as its default says. What belongs to one of its views is that view's
+    /// (`view-state`).
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorState {
+        /// The size its content wants, when it has one: a hint to a placer that
+        /// chooses the child's size, such as a canvas card. A child placed sized
+        /// to its content (`child-placement.fit`) reports the size it took as its
+        /// view's `view-size` instead, which its placer reads here.
+        pub intrinsic: Option<be_lib_geometry::Vec2>,
+        /// Whether it takes the block dragged over it; false once the drag left
+        /// it or was dropped.
+        pub accepts_drag: bool,
+        /// Where its focus is.
+        pub focus: Option<Focus>,
+        /// Shown as a dialog, whether it answers a dismissal itself
+        /// (`surface-event.dismiss`) by asking to close with `close-dialog`.
+        /// Until it says so, the host answers a `dismiss-child` for it at once,
+        /// with `dismissed`.
+        pub handles_dismiss: bool,
+        /// Whether it asks to be shown full screen; false once the person ended
+        /// it (`surface-event.stop-presenting`). An editor that then asks anew
+        /// before it said so sends both, in order: the host shows it full screen
+        /// again only once it heard the end.
+        pub presents: bool,
+        /// Opened on an artifact, what its settings say it is made from.
+        pub artifact: Option<ArtifactDescription>,
+        /// Why the artifact it makes could not be made again as its source last
+        /// changed; none once it was.
+        pub artifact_failure: Option<String>,
+    }
+
+    /// The state of one editor (`layout-commit.editors`).
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorReport {
+        pub instance: crate::EditorInstanceId,
+        /// Whether it is the first since the editor opened, which every editor
+        /// sends: what the host heard of it and of its views before was of an
+        /// earlier opening of the same instance, and is forgotten.
+        pub opened: bool,
+        pub state: EditorState,
+    }
+
+    /// What an editor says of one of its views, as it is now.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewState {
+        /// The commands it offers: every one it registered, its menu's included,
+        /// whether or not the host asks the app to `describe`. In what a placer
+        /// reads (`child-status.frame`, `dock-tab.view`), only its menu's.
+        pub actions: Vec<Action>,
+        /// Its menu, whose entries name its `actions`. That of the view that
+        /// holds the editor's content is its frame's (a placer reads it in
+        /// `child-status.frame`); a dock view's is its tab's, which the host
+        /// gives the root as that tab's `dock-tab.view`.
+        pub menu: Vec<MenuEntry>,
+    }
+
+    /// The state of one view (`layout-commit.views`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewReport {
+        pub instance: crate::EditorInstanceId,
+        pub view: crate::ViewId,
+        pub state: ViewState,
+    }
+
+    /// What the host says of an editor, as it is now: an editor opens with it
+    /// (`opening.context`) and watches it as a whole (`shell`'s
+    /// `editor-context-watch`).
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorContext {
+        /// Whether the person may edit what it shows.
+        pub editable: bool,
+        /// Whether it shows its user's presence to others.
+        pub presence: bool,
+        /// Where the focus of the host is.
+        pub focus: Option<Focus>,
+        /// Whether this device hosts its block, and keeps hosting it.
+        pub hosting: HostingHere,
+        /// Opened on an artifact, its settings as saved; empty for any other.
+        pub artifact: Vec<u8>,
+    }
+
+    /// The block an editor's focus is in, and the blocks it is shown through.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Focus {
+        pub block_id: Option<BlockId>,
+        pub block_type: BlockTypeId,
+        /// The editor the block is shown with when one was asked for by id
+        /// (`open-block-with`); none for its default editor.
+        pub editor: Option<EditorId>,
+        pub via: Vec<BlockId>,
     }
 
     /// What a frame painted, once it is painted: the answer to `draw`, with
     /// the serial of the layout commit it painted.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PresentCommit {
         pub serial: u64,
@@ -1255,13 +1042,12 @@ pub mod types {
         pub input_waiting: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenBlock {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
         pub view_block: Option<BlockId>,
-        pub editable: bool,
         /// The origin of the web page the host runs in (`https://be3.example`),
         /// empty where the host is not a web page. On the web `fetch` is the
         /// browser's, so a server answers only if its CORS allows this origin.
@@ -1272,13 +1058,13 @@ pub mod types {
         pub host_palette: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenCreation {
         pub template: String,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenArtifact {
         pub block_id: BlockId,
@@ -1287,12 +1073,11 @@ pub mod types {
         pub source: BlockId,
         /// The exporter of the source's editor that makes it.
         pub exporter: String,
-        pub data: Vec<u8>,
     }
 
     /// The Export dialog of a block another editor placed as a child
     /// (`child-content.export`), in the app of the block's editor.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenExport {
         pub block_id: BlockId,
@@ -1302,7 +1087,7 @@ pub mod types {
 
     /// A picker another editor placed as a child, which answers with
     /// `shell-message.picked`.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenPicker {
         pub filter: BlockFilter,
@@ -1314,19 +1099,7 @@ pub mod types {
 
     /// A form renaming a block another editor placed as a child
     /// (`child-content.rename`).
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct OpenRename {
         pub block_id: BlockId,
@@ -1339,24 +1112,11 @@ pub mod types {
     /// no view and no input, attached to the block's replica as an editor is.
     /// Host services that need a person or a screen (a picker, a dialog, the
     /// clipboard) refuse it, and it gets no gpu.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct OpenHost {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
-        pub editable: bool,
     }
 
     /// An editor opening on a block its account may only join
@@ -1365,7 +1125,7 @@ pub mod types {
     /// `block-command.tell-host`). An editor open on a block whose access
     /// falls to Join, or rises from it, is closed and opened again as the
     /// other kind.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenJoin {
         pub block_id: BlockId,
@@ -1374,16 +1134,17 @@ pub mod types {
         pub host_palette: bool,
     }
 
-    /// How an editor instance opens: on a block, as a creation dialog, on an
-    /// artifact's settings, as a picker, as a form renaming a block, as the
+    /// How an editor instance opens: on a block, as a creation dialog, to keep
+    /// an artifact made, as the dialog of an artifact's settings, as a picker, as a form renaming a block, as the
     /// Export dialog of a block, as a host
     /// component, which has no frame, or on a block it may only join.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum OpeningKind {
         Block(OpenBlock),
         Creation(OpenCreation),
         Artifact(OpenArtifact),
+        ArtifactSettings(OpenArtifact),
         Picker(OpenPicker),
         Rename(OpenRename),
         Export(OpenExport),
@@ -1396,7 +1157,7 @@ pub mod types {
     /// editor whose block's access crosses between Join and View is closed and
     /// opened as the other kind (`open-join`). Each opening follows a close;
     /// an instance is never opened twice without one.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Opening {
         pub instance: crate::EditorInstanceId,
@@ -1404,6 +1165,10 @@ pub mod types {
         pub account_id: AccountId,
         pub organization_id: OrganizationId,
         pub client_id: InstallationId,
+        /// The blocks the account's settings on this device are read from, with their types: an
+        /// editor that reads settings holds those it reads by at once, where reading each to
+        /// learn of the next would have it wait for one after the other.
+        pub settings: Vec<(BlockId, BlockTypeId)>,
         /// Whether editors offer sharing at all (Share, and the access a block
         /// is viewed at): false for a local account, which has no server to
         /// share through (projects/be3/guides/hosting.md, Local accounts). Whether the
@@ -1411,6 +1176,8 @@ pub mod types {
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
         pub kind: OpeningKind,
+        /// The editor's context as it opens.
+        pub context: EditorContext,
     }
 
     // Docking across apps. A docked view declares its own tree; the
@@ -1429,18 +1196,7 @@ pub mod types {
     /// child is numbered by the instance before it (the first by the instance
     /// that names the path), and `tab` by the owner: the id of the view
     /// (`view-id`) that is the tab's body.
-    #[derive(
-        Clone,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct DockTabPath {
         pub via: Vec<crate::ChildId>,
@@ -1448,19 +1204,7 @@ pub mod types {
     }
 
     /// `horizontal` puts the halves side by side, the first on the left.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockDirection {
         Horizontal,
@@ -1472,7 +1216,7 @@ pub mod types {
     /// height) in points, which it keeps when the dock is resized, the other
     /// half taking the rest. Dragging the splitter changes the share or the
     /// points, never which of the three it is.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockSplitSize {
         Fraction(f32),
@@ -1481,7 +1225,7 @@ pub mod types {
     }
 
     /// Two halves, which follow it one level deeper, first then second.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockSplit {
         pub key: String,
@@ -1498,7 +1242,7 @@ pub mod types {
     /// owner draws in the pane while the pane holds no tab. A
     /// `bare` pane shows its one tab with no tab bar and takes no other. A
     /// `hide-empty-bar` pane draws no bar while it holds no tab.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockPane {
         pub key: String,
@@ -1515,37 +1259,51 @@ pub mod types {
 
     /// A group of tabs shown as one entry of a pane, whose root (a split or
     /// a pane) follows it one level deeper. A `pinned` group's tabs stay in
-    /// it. `child` says the host spliced a docked child's declaration in as
-    /// the group; an app declares none of its own.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// it. `host` is the tab the group took the place of, for the dock joined
+    /// in that tab: the declaration still describes the tab, and a group of
+    /// one bare pane shows as it. `child` says the host spliced a docked
+    /// child's declaration in as the group; an app declares none of its own.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockGroup {
         pub key: String,
         pub pinned: bool,
+        pub host: Option<DockTabPath>,
         pub child: Option<crate::ChildId>,
-        /// What the group is called in its pane's bar: for a child's dock spliced in place of
-        /// a tab, that tab's title. Empty names it after the tabs inside.
+        /// What the group is called in its pane's bar. Empty names it after its `host`, or the
+        /// tabs inside.
         pub title: String,
     }
 
     /// A floating window of the dock, in the points of the view that
     /// declares it; its root, if any, follows it one level deeper. `placed`
     /// is, for a window the host shows on its own, the `host-place` it last
-    /// reported: where it was put, which `rect` may not be while the host
+    /// reported: where it was put, which `opens` may not say while the host
     /// keeps the window on smaller displays, and where it opens again.
     /// `hidden` opens the window hidden and unfocused the first time it is
     /// added, as a hidden window keeps its place and shows when one of its
     /// tabs is shown; a window already there keeps its state.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockWindow {
         pub key: String,
-        pub rect: be_lib_geometry::Rect,
+        pub opens: DockWindowOpening,
         pub placed: Option<String>,
         pub hidden: bool,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// Where a window opens the first time it is added: at a rect, at a
+    /// size where the host puts new windows, or filling its display's area,
+    /// to go back to a size.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockWindowOpening {
+        At(be_lib_geometry::Rect),
+        Sized(be_lib_geometry::Vec2),
+        Filling(be_lib_geometry::Vec2),
+    }
+
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockItemKind {
         Split(DockSplit),
@@ -1557,7 +1315,7 @@ pub mod types {
 
     /// One node of a dock tree flattened in order, its children following
     /// it one level deeper.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockItem {
         pub depth: u32,
@@ -1567,18 +1325,28 @@ pub mod types {
     /// A dock's tree: at depth 0, at most one split or pane (the main area)
     /// and the floating windows. A declaration names every key; a layout
     /// leaves a key empty for a node the user made.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockTree {
         pub items: Vec<DockItem>,
         pub focus: Option<DockTabPath>,
     }
 
+    /// A picture a tab shows. `name` is made of what it shows, so the same
+    /// picture has the same name everywhere. `pixels` are left out where the
+    /// declaration the dock made before this one has a picture of that name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPicture {
+        pub name: u64,
+        pub pixels: Option<super::types::Picture>,
+    }
+
     /// How a declared tab looks. `key` names it for good, across runs, in
     /// the declaring instance: what a layout is saved under, which the host
     /// prefixes when it splices. `glyph` is a glyph of the host's icon font,
     /// as a menu's, or empty.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockTab {
         pub tab: DockTabPath,
@@ -1593,11 +1361,25 @@ pub mod types {
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
-        /// The menu of the tab's view (`shell-message.menu` of that view), which the
+        /// Names the tabs whose windows belong together, such as one
+        /// program's, which the user steps through apart from the others.
+        pub group: Option<String>,
+        /// Shown in place of the title while there is one, such as how to
+        /// come back from what the tab does with the pointer.
+        pub notice: Option<String>,
+        /// Shown in place of the glyph.
+        pub picture: Option<DockPicture>,
+        /// Whether the tab's menu offers full screen.
+        pub may_fullscreen: bool,
+        /// Whether its floating window can be hidden, by the tab's menu, the
+        /// window keys or its content: set by an instance that lists hidden
+        /// windows, so each can be found again.
+        pub may_hide: bool,
+        /// The menu of the tab's view, with the actions it names, which the
         /// root shows on the tab's bar. The host fills it in as it splices a
-        /// declaration; a declaring instance leaves it empty. A pick reaches
-        /// the owner as its `menu-pick` of that view.
-        pub menu: Vec<MenuItem>,
+        /// declaration; a declaring instance leaves it empty. The root runs one
+        /// with `shell-message.run-action`.
+        pub view: ViewState,
     }
 
     /// A dialog of the dock, which the root presents as it presents its own,
@@ -1606,12 +1388,14 @@ pub mod types {
     /// a tab) is no dock dialog: its owner draws it as an anchored view of
     /// its own. Its body is the owner's view `tab`, which is no tab of
     /// the tree; closing it reaches the owner as a `close` of `tab`.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDialog {
         pub tab: DockTabPath,
         pub parent: DockTabPath,
         pub title: String,
+        /// Shown in place of the title, as a tab's.
+        pub notice: Option<String>,
         pub glyph: String,
         pub size: be_lib_geometry::Vec2,
         pub modal: bool,
@@ -1620,19 +1404,7 @@ pub mod types {
     }
 
     /// An edge of a pane's body.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockEdge {
         Top,
@@ -1643,7 +1415,7 @@ pub mod types {
 
     /// A bar popped out into a window of the dock, its top-left corner at
     /// `origin` in the points of the root's dock, laid out as if along `edge`.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarWindow {
         pub edge: DockEdge,
@@ -1652,19 +1424,7 @@ pub mod types {
 
     /// Where along its edge a bar sits: at the edge's start (its
     /// left, or its top), its centre or its end.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockAlign {
         Start,
@@ -1676,19 +1436,7 @@ pub mod types {
     /// bars at one edge and alignment line up (floating over it they stack
     /// away from the edge, docked beside it they sit along it), and bars at
     /// different alignments sit side by side.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarEdge {
         pub edge: DockEdge,
@@ -1698,7 +1446,7 @@ pub mod types {
     /// Where a bar sits: floating `over` an edge of its owner's body, in the
     /// band `beside` the body inside its pane along that edge, which every
     /// bar docked there shares, or in a window.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockBarPlacement {
         Over(DockBarEdge),
@@ -1720,8 +1468,11 @@ pub mod types {
     /// bar's own key (`{block type}/{key}`), which the host passes on
     /// unchanged. The root places every bar of one kind the same way and
     /// shows the popped-out ones in one window. `pane`, as in
-    /// `dock-placed-bar`, is the pane it starts on.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
+    /// from it shows, which keeps a band that hides out from under it.
+    /// `display` is the display a dock's own bar is on until it is moved, by the
+    /// `name` its holder tells (`dock-hosted-area`), `none` for the first.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBar {
         pub tab: DockTabPath,
@@ -1730,14 +1481,16 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub size: be_lib_geometry::Vec2,
+        pub open: bool,
         pub pane: Option<DockTabPath>,
+        pub display: Option<String>,
     }
 
     /// The dock a view declares, which its holder shows in place of the
     /// tab the view's instance was placed in, as a pinned group. Every tab
     /// of the tree is described in `tabs`, and only those. An app declares
     /// only its own tabs; the root hears declarations the host spliced.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDeclaration {
         pub tree: DockTree,
@@ -1748,14 +1501,14 @@ pub mod types {
 
     /// Where a tab moved out of its area belongs: a locked area, by its
     /// key, or a pinned group, by its key.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockPlace {
         Area(String),
         Group(String),
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockHome {
         pub tab: DockTabPath,
@@ -1765,8 +1518,10 @@ pub mod types {
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
     /// A `hidden` bar takes no room and is not drawn until it is shown
     /// again. A bar of a tab hosting a joined dock shows on the pane of
-    /// that dock holding the tab `pane`, else on its first pane.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// that dock holding the tab `pane`, else on its first pane. A dock's own
+    /// bar shows on the display `display` it was moved to while that is there,
+    /// else on its `home` (`dock-bar.display`), and nowhere while neither is.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockPlacedBar {
         pub bar: DockTabPath,
@@ -1774,18 +1529,29 @@ pub mod types {
         pub placement: DockBarPlacement,
         pub hidden: bool,
         pub pane: Option<DockTabPath>,
+        pub home: Option<String>,
+        pub display: Option<String>,
+    }
+
+    /// A band of a dock's own bars, along `edge` of `display`, which is `none`
+    /// for the first.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockBand {
+        pub display: Option<String>,
+        pub edge: DockEdge,
     }
 
     /// A pane of the root's outside the declaration's group, by its key, and
     /// the index among its entries.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockOutsidePane {
         pub key: String,
         pub index: u32,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockOutsidePlace {
         Pane(DockOutsidePane),
@@ -1795,7 +1561,7 @@ pub mod types {
 
     /// A tab of the layout the user moved out of the declaration's group,
     /// and where it went, so a `restore` moves it back there.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockOutside {
         pub tab: DockTabPath,
@@ -1805,9 +1571,9 @@ pub mod types {
     /// A dock as its holder holds it, which it hands back to `restore`.
     /// `unlocked` names the areas and pinned groups the user unlocked: their
     /// tabs may leave and, for an area, other tabs may come in.
-    /// `auto-hidden` names the edges whose band of the dock's own bars hides
-    /// until it is revealed, where the dock offers that.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// `auto-hidden` names the bands that hide until they are revealed, where
+    /// the dock offers that.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockLayout {
         pub tree: DockTree,
@@ -1816,7 +1582,7 @@ pub mod types {
         pub outside: Vec<DockOutside>,
         pub unlocked: Vec<DockPlace>,
         pub compact: Vec<DockCompact>,
-        pub auto_hidden: Vec<DockEdge>,
+        pub auto_hidden: Vec<DockBand>,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -1824,7 +1590,7 @@ pub mod types {
     /// `shown`, takes `portrait` points below the stage or `landscape`
     /// points beside it once the user drags its splitter, and is `folded`
     /// to its tab strip.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockCompact {
         pub stage: DockTabPath,
@@ -1838,19 +1604,7 @@ pub mod types {
     /// narrow or short dock, which gathers the panes of a tree with a bare
     /// stage beside the stage (`dock-compact`); `stacked` shows one tab or
     /// gathered tree at a time.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockMode {
         Tiled,
@@ -1865,7 +1619,7 @@ pub mod types {
     /// views the host shows; `shown` the tab a stacked dock shows. The
     /// host splits what the root hosts into each instance's own part, where
     /// a spliced child's group is the tab it was placed in again.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockHosted {
         pub layout: DockLayout,
@@ -1885,45 +1639,99 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
+        /// The displays it is on, the first first, empty for a dock joined in place
+        /// of a tab of another app's.
+        pub areas: Vec<DockHostedArea>,
+        /// Where the floating window of each tab in one is, empty for a dock
+        /// joined in place of a tab of another app's.
+        pub windows: Vec<DockPlacedWindow>,
+        /// The number of the display the pointer is on, over whatever is shown there. `none` for
+        /// a dock joined in place of a tab of another app's.
+        pub pointed: Option<u32>,
+        /// The tab the user was last called back to, such as a modal dialog
+        /// by a press on what it blocks.
+        pub called: Option<DockCalled>,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// A display a dock is on: `display` counts the host's displays as in
+    /// `dock-snapped`, and `name` is what the display is known by whatever its
+    /// number. `rect` is what the dock's own docked bars leave of it, in points
+    /// from its corner, empty until it is laid out.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockHostedArea {
+        pub display: u32,
+        pub name: String,
+        pub rect: be_lib_geometry::Rect,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockCover {
         pub tab: DockTabPath,
         pub rect: be_lib_geometry::Rect,
     }
 
-    /// `area` is the rectangle the tab covers, in the points of the view
-    /// that shows the tab's body; `none` covers the whole dock.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// `count` goes up with every call, of this tab or another.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockFullscreen {
+    pub struct DockCalled {
         pub tab: DockTabPath,
-        pub area: Option<be_lib_geometry::Rect>,
+        pub count: u64,
+    }
+
+    /// The part of what a display's bars leave that a window fills.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockSnap {
+        Left,
+        Right,
+        Fill,
+    }
+
+    /// `display` counts the host's displays from 0, in the order it lists them.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockSnapped {
+        pub snap: DockSnap,
+        pub display: u32,
+    }
+
+    /// `rect` is in points from the corner of the display, which `display`
+    /// names as in `dock-snapped`.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockWindowAt {
+        pub rect: be_lib_geometry::Rect,
+        pub display: u32,
+    }
+
+    /// Where a floating window is, or is to go.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockWindowPlace {
+        Hidden,
+        Snapped(DockSnapped),
+        At(DockWindowAt),
+    }
+
+    /// The floating window holding `tab`, at `place`.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPlacedWindow {
+        pub tab: DockTabPath,
+        pub place: DockWindowPlace,
     }
 
     /// `none` pops the bar out into a window where it now is.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarPlace {
         pub bar: DockTabPath,
         pub placement: Option<DockBarPlacement>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockDragStage {
         Move,
@@ -1935,7 +1743,7 @@ pub mod types {
     /// pointer in the points of the view showing the body. The first
     /// `move` begins the drag, which the root carries, showing where the bar
     /// would go; `drop` puts it there and `cancel` leaves it.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarMove {
         pub bar: DockTabPath,
@@ -1944,56 +1752,46 @@ pub mod types {
     }
 
     /// Hides bar `bar` (`hidden`) or shows it again.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarHide {
         pub bar: DockTabPath,
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab, to replace the
-    /// group with a layout (restoring one saved, or a fresh one to reset),
-    /// to show a tab full screen (`none` leaves full screen), or to place,
-    /// move, hide or show one of its bars.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// What a hosted dock asks of its holder: to show a tab, to replace the group with a layout
+    /// (restoring one saved, or a fresh one to reset), to show a tab full screen, covering the
+    /// display it is on (`none` leaves full screen), or to place, move, hide or show one of its
+    /// bars. `place-window` puts the floating window holding a tab somewhere, showing it unless
+    /// that is `hidden`; the root keeps it inside what the display's bars leave.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
         Restore(DockLayout),
-        Fullscreen(Option<DockFullscreen>),
+        Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
+        PlaceWindow(DockPlacedWindow),
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDeclare {
-        pub view: ViewRef,
+        pub instance: crate::EditorInstanceId,
         pub declaration: Option<DockDeclaration>,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockViewRequest {
-        pub view: ViewRef,
+    pub struct DockInstanceRequest {
+        pub instance: crate::EditorInstanceId,
         pub request: DockRequest,
     }
 
     /// A docked child an instance placed.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct DockChild {
         pub instance: crate::EditorInstanceId,
@@ -2001,23 +1799,24 @@ pub mod types {
     }
 
     /// What the root does with a docked child's tab.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockHold {
         /// It hosts the child's dock in place of the tab: what it holds of
         /// it, replacing the last.
         Hosted(DockHosted),
-        /// It stopped hosting the dock and shows the tab's body again, where
-        /// it places the child: the child stays docked until it is placed.
+        /// It shows the tab's body itself, where it places the child, hosting
+        /// no dock of the child's: the child stays open while the tab is
+        /// hidden and it is not placed.
         Placing,
-        /// It let the tab go.
+        /// It let the tab go, or shows another child in it.
         Released,
     }
 
     /// `seen` is the `epoch` of the last `dock-declared-child` the instance
     /// heard for the child, 0 for none. It sends one again whenever that
     /// changes, even with the same hold: its answer to that declaration.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockChildHosted {
         pub child: DockChild,
@@ -2026,40 +1825,64 @@ pub mod types {
     }
 
     /// `tab` is in the child's paths; the host closes it at its owner.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockChildClose {
         pub child: DockChild,
         pub tab: DockTabPath,
     }
 
-    /// The user picked command `id` of the menu `tab` carries; `tab` is in
-    /// the child's paths, and the host hands the pick to its owner, with
-    /// `anchor`, the tab's rect in host coordinates (`none` while it is not
-    /// shown, as in a fullscreen tab), as its `menu-pick` anchor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockChildPick {
-        pub child: DockChild,
-        pub tab: DockTabPath,
-        pub id: String,
-        pub anchor: Option<be_lib_geometry::Rect>,
-    }
-
-    /// What an app's docks say, in a frame. A docked view (one whose
-    /// screen request is `docked`) declares its dock, replacing the last
+    /// What an app's docks say, in a frame. An instance whose main view is
+    /// `docked` (its screen request) declares its dock, replacing the last
     /// declaration, `none` withdrawing it, and asks of the root. The root
     /// hosts each docked child's spliced declaration: it says what it does
     /// with the child's tab (`dock-hold`); and it passes on the user closing
-    /// a tab or picking from a tab's menu.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// a tab.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockMessage {
         Declare(DockDeclare),
-        Request(DockViewRequest),
+        Request(DockInstanceRequest),
         Host(DockChildHosted),
         Close(DockChildClose),
-        Pick(DockChildPick),
+    }
+
+    /// A docked child's dock, or its withdrawal. `epoch` grows with every
+    /// one the host sends for the child, and the instance names the last it
+    /// heard in each `dock-child-hosted` for the child, so the host can tell
+    /// an answer to this one from one sent before it arrived.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockDeclaredChild {
+        pub child: crate::ChildId,
+        pub declaration: Option<DockDeclaration>,
+        pub epoch: u64,
+    }
+
+    /// `owner` leads from the child to the instance that asked, whose
+    /// spliced group a `restore` replaces; the request's paths and keys are
+    /// the child's.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockChildRequest {
+        pub child: crate::ChildId,
+        pub owner: Vec<crate::ChildId>,
+        pub request: DockRequest,
+    }
+
+    /// For a docked instance: what the root shows of its own
+    /// tabs (`none` until the root hosts it, and again once it lets go) and
+    /// the user closing one of them. For the root, of each docked child it
+    /// placed: the child's latest declaration with its descendants' spliced
+    /// in (`none` once it withdrew it or closed), and what the child or a
+    /// descendant asks of the dock.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockUpdate {
+        Hosted(Option<DockHosted>),
+        Close(DockTabPath),
+        Child(DockDeclaredChild),
+        ChildRequest(DockChildRequest),
     }
 }
 
@@ -2076,21 +1899,9 @@ pub mod accessibility {
     /// A node of a tree, numbered by the app that describes it.
     pub type NodeId = u64;
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum Action {
+    pub enum NodeAction {
         Click,
         Focus,
         Blur,
@@ -2115,38 +1926,14 @@ pub mod accessibility {
         ShowContextMenu,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ScrollUnit {
         Item,
         Page,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ScrollHint {
         TopLeft,
@@ -2157,52 +1944,28 @@ pub mod accessibility {
         RightEdge,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Point {
         pub x: f64,
         pub y: f64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct TextPosition {
         pub node: NodeId,
         pub character_index: u64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct TextSelection {
         pub anchor: TextPosition,
         pub focus: TextPosition,
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ActionData {
         CustomAction(i32),
@@ -2216,28 +1979,16 @@ pub mod accessibility {
     }
 
     /// An action assistive technology asks of a described node.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ActionRequest {
-        pub action: Action,
+        pub action: NodeAction,
         pub target_tree: TreeId,
         pub target_node: NodeId,
         pub data: Option<ActionData>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Role {
         Unknown,
@@ -2424,19 +2175,7 @@ pub mod accessibility {
         Terminal,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NodeFlag {
         Hidden,
@@ -2459,19 +2198,7 @@ pub mod accessibility {
         IsSuggestion,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Invalid {
         True,
@@ -2479,19 +2206,7 @@ pub mod accessibility {
         Spelling,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Toggled {
         False,
@@ -2499,19 +2214,7 @@ pub mod accessibility {
         Mixed,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Live {
         Off,
@@ -2519,19 +2222,7 @@ pub mod accessibility {
         Assertive,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TextDirection {
         LeftToRight,
@@ -2540,38 +2231,14 @@ pub mod accessibility {
         BottomToTop,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Orientation {
         Horizontal,
         Vertical,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum SortDirection {
         Ascending,
@@ -2579,19 +2246,7 @@ pub mod accessibility {
         Other,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum AriaCurrent {
         False,
@@ -2603,19 +2258,7 @@ pub mod accessibility {
         Time,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum AutoComplete {
         Inline,
@@ -2623,19 +2266,7 @@ pub mod accessibility {
         Both,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HasPopup {
         Menu,
@@ -2645,19 +2276,7 @@ pub mod accessibility {
         Dialog,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ListStyle {
         Circle,
@@ -2668,19 +2287,7 @@ pub mod accessibility {
         Other,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TextAlign {
         Left,
@@ -2689,38 +2296,14 @@ pub mod accessibility {
         Justify,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum VerticalOffset {
         Subscript,
         Superscript,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TextDecorationStyle {
         Solid,
@@ -2730,19 +2313,7 @@ pub mod accessibility {
         Wavy,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Color {
         pub red: u8,
@@ -2751,26 +2322,14 @@ pub mod accessibility {
         pub alpha: u8,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct TextDecoration {
         pub style: TextDecorationStyle,
         pub color: Color,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct NodeRect {
         pub x0: f64,
@@ -2779,7 +2338,7 @@ pub mod accessibility {
         pub y1: f64,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CustomAction {
         pub id: i32,
@@ -2787,7 +2346,7 @@ pub mod accessibility {
     }
 
     /// One property of a node AccessKit describes.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NodeProperty {
         Children(Vec<NodeId>),
@@ -2878,17 +2437,17 @@ pub mod accessibility {
         CustomActions(Vec<CustomAction>),
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Node {
         pub id: NodeId,
         pub role: Role,
-        pub actions: Vec<Action>,
+        pub actions: Vec<NodeAction>,
         pub flags: Vec<NodeFlag>,
         pub properties: Vec<NodeProperty>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Tree {
         pub root: NodeId,
@@ -2897,7 +2456,7 @@ pub mod accessibility {
     }
 
     /// A change of the tree a screen describes, as AccessKit's tree update.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TreeUpdate {
         pub nodes: Vec<Node>,
@@ -2906,29 +2465,11 @@ pub mod accessibility {
         pub focus: NodeId,
     }
 
-    /// An action a screen offers outside its tree, such as a menu command:
-    /// what the host lists in its command palette, a driver lists and a
-    /// screen reader offers, and runs with `app.run-action`.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DescribedAction {
-        pub id: String,
-        pub label: String,
-        /// The icon's name, as the icon library names it.
-        pub glyph: Option<String>,
-        pub shortcut: Option<KeyChord>,
-        pub enabled: bool,
-        pub checked: Option<bool>,
-        /// Whether it answers where the focus is now; the host's palette
-        /// lists only these, a driver all of them.
-        pub live: bool,
-    }
-
-    /// What a screen describes to assistive technology.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// What changed of what a screen describes to assistive technology.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Description {
-        pub tree: Option<TreeUpdate>,
+        pub tree: TreeUpdate,
         /// Nodes of `tree` sent without what the host already holds of them from earlier
         /// descriptions: a node that changed sends its long list of children only when the
         /// list did, and a long value (a text's) as its edit (`Graft::update`).
@@ -2936,7 +2477,7 @@ pub mod accessibility {
     }
 
     /// What a node sent in a description leaves out, which the host holds.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct KeptNode {
         pub node: NodeId,
@@ -2948,7 +2489,7 @@ pub mod accessibility {
     }
 
     /// An edit of a node's value: `removed` bytes at byte `at` replaced by `inserted`.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ValueSplice {
         pub at: u64,
@@ -2960,52 +2501,35 @@ pub mod accessibility {
 /// What the shell around an editor and the editor share: its menus, the
 /// actions of its bar and the children it places.
 pub mod shell_types {
+    pub use super::blocks::ChannelEvent;
+    pub use super::blocks::MemberEvent;
+    pub use super::blocks::SearchLocation;
     pub use super::types::BlockLocation;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
-    pub use super::types::MenuAsk;
-    pub use super::types::MenuItem;
+    pub use super::types::EditorState;
+    pub use super::types::ExportRequest;
     pub use super::types::PaletteMode;
     pub use super::types::Picture;
+    pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
-    pub use be_sdk_manifest::types::BlockTypeDescriptor;
-    pub use be_sdk_manifest::types::EditorCapabilities;
-    pub use be_sdk_manifest::types::Edits;
-    pub use be_sdk_manifest::types::InteractionMode;
-    pub use be_sdk_manifest::types::ResizeMode;
-    pub use be_sdk_manifest::types::TemplateCategory;
+    pub use be_sdk_descriptors::BlockTypeDescriptor;
+    pub use be_sdk_descriptors::EditorCapabilities;
+    pub use be_sdk_descriptors::Edits;
+    pub use be_sdk_descriptors::InteractionMode;
+    pub use be_sdk_descriptors::ResizeMode;
+    pub use be_sdk_descriptors::TemplateCategory;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::ImageId;
     use be_wasm_schema::Schema;
 
-    /// A representation an editor copies: its data and the blocks it names,
-    /// or none when it renders it on request.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct OfferedClipItem {
-        pub format: String,
-        pub body: Option<ClipBody>,
-    }
-
     /// How a drop places what is dragged. The host picks it from what is
     /// dragged and the modifiers held: a block moves by default, Ctrl (or
     /// Option) copies it and Ctrl+Shift adds a reference; files from
     /// outside are always copied in.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DropAction {
         Move,
@@ -3014,27 +2538,39 @@ pub mod shell_types {
     }
 
     /// Something dragged over the editor, where, and whether it was dropped
-    /// there. What is dragged is a clip like a paste's, richest first:
-    /// `be3/blocks` for blocks from the host, `be3/files` for files from
-    /// outside it, whose data comes only with the drop.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// there.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DragOver {
         pub view: crate::ViewId,
         pub pos: be_lib_geometry::Pos2,
-        pub items: Vec<ClipItem>,
+        /// What is dragged, as a clip like a paste's, richest first: what the
+        /// editor it comes from gave (`drag-start.items`), or `be3/files` for
+        /// files from outside the host, which are named only with the drop. Said
+        /// as it comes over the view and when it changes; none while it is what
+        /// was said last.
+        pub items: Option<Vec<ClipItem>>,
+        /// What the drop does, as the keys held pick. The editor that takes it
+        /// does all of it: it asks the host to move a block out of where it is,
+        /// or writes an editor's own items in its block and then removes them
+        /// from theirs, and the editor they come from removes nothing. So a
+        /// move lands whole even when that editor is gone, and one cut short
+        /// leaves a copy, never nothing.
         pub action: DropAction,
         pub dropped: bool,
+        /// Whether the editor started the drag itself, which needs no clip to
+        /// know what it is: `items` is none. It answers the drop all the same.
+        pub own: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Stopped {
         Closed,
         Failed(String),
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum FitArea {
         World,
@@ -3042,7 +2578,7 @@ pub mod shell_types {
         Rect(be_lib_geometry::Rect),
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ViewChange {
         Pan(be_lib_geometry::Vec2),
@@ -3056,7 +2592,7 @@ pub mod shell_types {
     }
 
     /// What an artifact's settings say it is made from, or why they cannot be read.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ArtifactDescription {
         Described(String),
@@ -3065,7 +2601,7 @@ pub mod shell_types {
 
     /// How far a creation dialog shown as a child got: still asking, since
     /// its editor accepts it itself (`close-dialog`), or making its block.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CreationProgress {
         Options,
@@ -3075,19 +2611,7 @@ pub mod shell_types {
     }
 
     /// A picture of a child the host painted, offered to the app as a texture.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PreviewImage {
         pub image: ImageId,
@@ -3095,20 +2619,7 @@ pub mod shell_types {
         pub height: u32,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildPreview {
         #[default]
@@ -3119,19 +2630,7 @@ pub mod shell_types {
     }
 
     /// How an editor shown as a dialog asks to be closed.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DialogAnswer {
         /// Without doing anything: Cancel, the close button, or a dismissal.
@@ -3141,52 +2640,44 @@ pub mod shell_types {
         Accepted,
     }
 
-    /// What a child shown as a dialog says about closing.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen)]
-    pub struct DialogStatus {
-        /// Whether the child answers a dismissal itself. Until it says so, the
-        /// host answers a `dismiss-child` for it at once, with `dismissed`.
-        pub handles_dismiss: bool,
-        /// How the child asked to be closed, once it has.
-        pub answer: Option<DialogAnswer>,
-    }
-
-    /// What the host knows of a child an editor placed.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// How a child an editor placed is: what its editor says of itself, and
+    /// beside it what only the host knows.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ChildStatus {
         pub instance: crate::EditorInstanceId,
         pub view: crate::ViewId,
         pub child: crate::ChildId,
+        /// What its editor says of itself. For a program window, the host says
+        /// it for its program: the size it wants, and whether it asks to be
+        /// shown full screen (`presents`), which its placer shows its tab in.
+        pub state: EditorState,
+        /// Whether it is a picker showing a card the size it wants
+        /// (`view-size.card`), which its placer frames.
+        pub card: bool,
+        /// For a child that takes its placer's frame, the state of the view
+        /// whose chrome is drawn there, whose menu the placer may show: the
+        /// child's own, or that of the innermost child taking the frame in turn.
+        pub frame: ViewState,
+        /// Whether it is shown. While it is not, `error` says why; without one its editor is
+        /// still opening.
         pub available: bool,
-        pub intrinsic: Option<be_lib_geometry::Vec2>,
         pub active: bool,
         pub interaction: InteractionMode,
         pub capabilities: EditorCapabilities,
         pub resize: ResizeMode,
         pub error: Option<String>,
-        pub menu: Vec<MenuItem>,
+        /// Whether its app stopped too often on what it shows for the host to
+        /// open it again, until its placer asks to (`reopen-child`): `error`
+        /// says why.
+        pub reopens: bool,
         pub creation: Option<CreationProgress>,
         pub preview: ChildPreview,
-        pub dialog: DialogStatus,
-        /// What a picker child answered, once it has.
+        /// How a child shown as a dialog asked to be closed (`close-dialog`),
+        /// once it has.
+        pub answer: Option<DialogAnswer>,
+        /// What a picker child answered (`picked`), once it has.
         pub picked: Option<BlockPick>,
-        /// Whether a picker child shows a card its placer frames.
-        pub card: bool,
         /// The child's own name for its tab, chip and header. For a program
         /// window, the host's name for it.
         pub title: Option<String>,
@@ -3202,21 +2693,15 @@ pub mod shell_types {
         /// Counts up each time the child asks for attention (a program's
         /// bell). The placer flashes its tab and chip.
         pub rung: u64,
-        /// Counts up each time the child asks to be hidden (a program
-        /// minimizing its window). The placer hides the child's window.
-        pub minimized: u64,
-        /// Whether the child asks to be shown full screen. The placer shows
-        /// its tab full screen while it is set.
-        pub fullscreen: bool,
+        /// For a program window, whether its program stopped answering. The
+        /// placer says so with the tab's title, before `notice`.
+        pub unresponsive: bool,
         /// What the host wants said about the child right now; the placer
         /// shows it with the tab's title.
         pub notice: Option<String>,
-        /// The child's last ask for its tab's menu. The placer opens the
-        /// tab's menu there.
-        pub menu_asked: Option<MenuAsk>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TemplateDescriptor {
         pub editor: EditorId,
@@ -3228,7 +2713,7 @@ pub mod shell_types {
         pub dialog: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct EditorDescriptor {
         pub editor: EditorId,
@@ -3244,7 +2729,7 @@ pub mod shell_types {
 
     /// An exporter an editor's manifest declares: the name its code registers
     /// it under, and what menus call it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ExporterDescriptor {
         pub name: String,
@@ -3252,9 +2737,7 @@ pub mod shell_types {
     }
 
     /// The block types, templates and editors the host has.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Catalog {
         pub types: Vec<BlockTypeDescriptor>,
@@ -3262,63 +2745,65 @@ pub mod shell_types {
         pub editors: Vec<EditorDescriptor>,
     }
 
-    /// The menu of one of the editor's views, replacing the one it sent for
-    /// that view before. The menu of the view that holds the editor's
-    /// content is its frame's (a placer reads it as `child-status.menu`);
-    /// a dock view's is its tab's, which the host gives the root as that
-    /// tab's `dock-tab.menu`. A pick from any of them arrives as the
-    /// editor's `menu-pick` of that view.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// The user ran a command of what the editor placed, from a menu it shows
+    /// for it: the host runs it (`app.run-action`) in the view whose menu that
+    /// is, with `anchor`.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct MenuSet {
-        pub view: crate::ViewId,
-        pub items: Vec<MenuItem>,
-    }
-
-    /// The editor picked a command of a child's menu. `anchor`, in host
-    /// coordinates, is what the menu belongs to (the child's tab, or the
-    /// child), which the host passes on as the child's `menu-pick` anchor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct ChildMenuChoice {
-        pub child: crate::ChildId,
+    pub struct ActionRun {
+        pub of: ActionOf,
         pub id: String,
         pub anchor: Option<be_lib_geometry::Rect>,
     }
 
-    /// The editor copied: representations of the same content, richest
-    /// first. One without a body the editor renders only when a paste asks for
-    /// it (`editor.render-clip` with this `serial`); those end with the
-    /// instance, while the host keeps the rest as long as the clip.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct ClipOffer {
-        pub serial: u64,
-        pub items: Vec<OfferedClipItem>,
+    /// Whose command runs.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ActionOf {
+        /// A child's, of the view whose state the placer reads as its
+        /// `child-status.frame`.
+        Child(crate::ChildId),
+        /// A tab's of a docked child's dock (`dock-tab.view`).
+        DockTab(DockedTab),
     }
 
-    /// The editor starts dragging a block out of itself.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockedTab {
+        pub child: crate::ChildId,
+        /// In the child's paths.
+        pub tab: crate::DockTabPath,
+    }
+
+    /// Which pointer a drag begins with.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DragPointer {
+        Mouse,
+        Pen,
+        Touch(crate::TouchId),
+    }
+
+    /// The editor starts dragging something out of itself: from here its host
+    /// carries it, over any editor, until `pointer` lifts. The press ends
+    /// cancelled in the editor, which hears the drag over its own views
+    /// (`drag-over.own`) and how it ended (`surface-event.drag-ended`).
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DragStart {
-        pub block_id: BlockId,
-        pub block_type: BlockTypeId,
+        /// The view `pointer` pressed.
+        pub view: crate::ViewId,
+        pub pointer: DragPointer,
+        /// What another editor hears is dragged, as a clip, richest first.
+        pub items: Vec<ClipItem>,
+        /// What the host names it as while it carries it.
+        pub label: String,
+        /// Where it is in the view, which it goes back to when nothing takes it.
+        pub rect: be_lib_geometry::Rect,
     }
 
     /// The editor stopped drawing a view, closed or failed.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ViewEnd {
         pub view: crate::ViewId,
@@ -3326,7 +2811,7 @@ pub mod shell_types {
     }
 
     /// The user created the block of a creation dialog the editor placed as a child.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ChildCreation {
         pub child: crate::ChildId,
@@ -3334,45 +2819,55 @@ pub mod shell_types {
         pub name: Option<String>,
     }
 
+    /// What the copy an editor numbered `copy` (`shell-message.copying`) holds,
+    /// richest first.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CopiedItems {
+        pub copy: u64,
+        pub items: Vec<ClipItem>,
+    }
+
     /// What an editor tells the shell around it. One `tell` carries a pass's
     /// messages in the order the editor made them in.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShellMessage {
-        /// The menu of one view, replacing its last.
-        Menu(MenuSet),
         /// The editor asks to show the details of what it shows, as the
         /// details action of the bar the host draws above its frame.
         Details,
-        ChildMenuPick(ChildMenuChoice),
-        Copy(ClipOffer),
+        RunAction(ActionRun),
+        /// The editor copies something, which `copy` carries once each
+        /// representation is rendered: it takes the place of every copy started
+        /// before it, whoever's. The editor numbers each.
+        Copying(u64),
+        /// What a copy the editor started holds: nothing comes of it once
+        /// another was started since.
+        Copy(CopiedItems),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
-        DragBlock(DragStart),
-        /// Whether the editor takes the block dragged over it.
-        DragAccepted(bool),
-        /// The size the editor's content wants, when it has one: a hint to a
-        /// placer that chooses the child's size, such as a canvas card. A child
-        /// placed sized to its content (`child-placement.fit`) reports the size it
-        /// took as its view's `view-size` instead, and the host ignores this.
-        IntrinsicSize(Option<be_lib_geometry::Vec2>),
+        /// The editor began to drag something out of itself, held by a pointer
+        /// pressing one of its views, or takes it back: what it dragged is gone.
+        /// The host answers each it began with `surface-event.drag-ended`.
+        Drag(Option<DragStart>),
+        /// Where the editor put what was just dropped on it (`drag-over.dropped`),
+        /// in the view it was dropped on; none when it did not take it. Every
+        /// drop is answered, in the frame it is heard in: until then what was
+        /// dropped stays shown where it was let go, or until the next press.
+        Dropped(Option<be_lib_geometry::Rect>),
         /// The editor asks to leave the frame it is shown in.
         LeaveFrame,
         ViewStopped(ViewEnd),
-        /// The editor asks to be presented full screen, or no longer.
-        Present(bool),
         /// The editor asks the host to move its view.
         ChangeView(ViewChange),
-        /// Where the editor's focus is now.
-        Focused(Focus),
-        /// Whether the editor, shown as a dialog, answers a dismissal itself
-        /// (the app's `dismiss`) by asking to close with `close-dialog`.
-        HandlesDismiss(bool),
         /// The editor, shown as a dialog, asks to be closed.
         CloseDialog(DialogAnswer),
+        /// The editor, shown as an artifact's settings, asks to be closed
+        /// accepted, with the settings to store on the artifact.
+        ApplySettings(Vec<u8>),
         /// The user asked to dismiss a child the editor shows as a dialog: pressed
         /// Escape or back, or outside it. The host passes it to the child, whose
-        /// answer arrives as its `dialog-status`, and answers at once for a child
+        /// answer arrives as its `child-status.answer`, and answers at once for a child
         /// that does not handle dismissal.
         DismissChild(crate::ChildId),
         /// The person asked to close a child the editor placed, as closing its
@@ -3380,6 +2875,9 @@ pub mod shell_types {
         /// force-closes one that does not respond); the window leaves the list
         /// when it closes. For any other child it does nothing yet.
         CloseChild(crate::ChildId),
+        /// The person asked to try a child again that its app stopped on too
+        /// often for the host to open it by itself (`child-status.reopens`).
+        ReopenChild(crate::ChildId),
         CommitChild(ChildCreation),
         /// The editor, opened as a picker, answers its pick: the block chosen, or
         /// none when the user cancelled.
@@ -3388,32 +2886,81 @@ pub mod shell_types {
         /// instance's actions and those of the instances around it, or on
         /// blocks to open.
         OpenPalette(PaletteMode),
-        /// The editor, opened as a picker, says whether it shows a card, which the
-        /// editor that placed it frames, rather than a menu that draws its own
-        /// surface. It arrives as the child's `child-status.card`.
-        ShowCard(bool),
-        /// What the artifact settings the editor was opened on say.
-        ArtifactDescribed(ArtifactDescription),
-        /// The user changed the artifact settings the editor shows.
-        ArtifactEdited(Vec<u8>),
-        /// Why the artifact the editor makes could not be made again as its
-        /// source last changed, or none once it was: said each time it changes.
-        ArtifactFailed(Option<String>),
         /// Something the user asked the editor for failed, and why, said for
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),
     }
 
-    /// The block an editor's focus is in, and the blocks it is shown through.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// What the instance that draws the window does for a block it shows:
+    /// shows its sharing dialog, shows its Export dialog (placing a
+    /// `child-content.export`), or closes it (the editor showing the block
+    /// asked to close itself).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ShellDialog {
+        Share,
+        Export(ExportRequest),
+        Close,
+    }
+
+    /// A dialog the instance that draws the window draws.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct Focus {
-        pub block_id: Option<BlockId>,
-        pub block_type: BlockTypeId,
-        /// The editor the block is shown with when one was asked for by id
-        /// (`open-block-with`); none for its default editor.
-        pub editor: Option<EditorId>,
-        pub via: Vec<BlockId>,
+    pub struct DialogRequest {
+        pub block: BlockId,
+        pub dialog: ShellDialog,
+    }
+
+    /// Something that happened to an editor where the host shows it
+    /// (`app.surface-event`).
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SurfaceEvent {
+        /// The user asked for the details of a child the editor placed, from
+        /// the child's bar.
+        ChildDetails(crate::ChildId),
+        /// The user focused a child the editor placed.
+        ChildFocused(crate::ChildId),
+        /// Something is dragged over the editor, or dropped on it; none when what
+        /// was dragged over it left without being dropped.
+        Drag(Option<DragOver>),
+        /// What the editor dragged out of itself (`shell-message.drag`) is carried
+        /// no more: an editor took it (`taken`), or it was put down.
+        DragEnded { taken: bool },
+        /// The user asked to dismiss the dialog the editor is shown as: pressed
+        /// Escape or back, or outside it. Sent only once the editor said it
+        /// handles dismissal; it answers with `close-dialog`.
+        Dismiss,
+        /// The user ended the full screen the editor asked for: pressed Escape
+        /// or back. The editor asks for it no longer (`editor-state.presents`).
+        StopPresenting,
+        /// What the root's docks have for the editor, in order: of the docks it declares, and of
+        /// the docks of the children it placed. What it says back travels in its frames, as
+        /// `dock-message`s.
+        Docks(Vec<crate::DockUpdate>),
+    }
+
+    /// Something that happened to what an editor edits.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum EditorEvent {
+        /// Shows one of the dialogs the instance that draws the window draws.
+        ShowDialog(DialogRequest),
+        /// The block the editor shows was opened at a place in it: the editor
+        /// selects it and brings it into view, where it supports a location.
+        Reveal(SearchLocation),
+        /// To a host component only: a member of its block's host channel came,
+        /// spoke or went (projects/be3/guides/blocks/hosted.md, "Hosting").
+        Member(MemberEvent),
+        /// To an editor opened as a Join member only: its block's host channel
+        /// opened, closed, or carried what the host said.
+        Channel(ChannelEvent),
+        /// Makes the block of the creation dialog the editor shows: it answers
+        /// with `creation-committed`.
+        CommitCreation,
+        /// Generates the artifact these settings describe again: the editor
+        /// answers with `artifact-regenerated`.
+        RegenerateArtifact(Vec<u8>),
     }
 }
 
@@ -3422,15 +2969,44 @@ pub mod shell_types {
 pub mod shell {
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
+    pub use super::shell_types::EditorEvent;
     pub use super::shell_types::ShellMessage;
+    pub use super::types::EditorContext;
+    pub use super::types::Failure;
+    pub use super::types::Opening;
+    pub use be_wasm_ops::ids::BlockId;
 
     /// The statuses of the children an editor placed. `next` answers with every
     /// status that changed since the last answer, the latest of each child.
     #[resource]
     pub trait ChildStatusesWatch {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId);
+        fn new();
         async fn next(&self) -> Vec<ChildStatus>;
+    }
+
+    /// What the host says of an editor (`editor-context`). `next` answers with
+    /// it once it differs from what the editor last heard, the context it
+    /// opened with first.
+    #[resource]
+    pub trait EditorContextWatch {
+        #[constructor]
+        fn new();
+        async fn next(&self) -> EditorContext;
+    }
+
+    /// What happens around an editor. `next` answers with everything that
+    /// happened since the last answer, in order, but for what a later event
+    /// replaces while it waits (`editor-event.queue`). An editor asked to do
+    /// something (`commit-creation`, `regenerate-artifact`) answers with a call
+    /// once it did, and may read on meanwhile: only closing, or dropping this,
+    /// refuses it. Settings to regenerate an artifact with take the place of
+    /// any before them, which are answered no more.
+    #[resource]
+    pub trait EditorEventsWatch {
+        #[constructor]
+        fn new();
+        async fn next(&self) -> Vec<EditorEvent>;
     }
 
     /// The host's catalog of block types, templates and editors, watched like
@@ -3443,9 +3019,21 @@ pub mod shell {
     }
 
     pub trait Shell {
+        /// What the editor opens as, asked first under each `held` made of its grant. The
+        /// block stack ends a `held` to open the editor anew, as when its access came to be to
+        /// join its block or stopped being so: another `held`, asked this, says as what. It
+        /// fails `denied` once the editor is closed.
+        async fn opening() -> Opening;
         /// What the editor tells the shell: one pass's messages, in the order the
         /// guest sends them. The host answers once the whole list is taken.
         async fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
+        /// The block an editor asked to make it (`editor-event.commit-creation`)
+        /// made, or why it made none.
+        async fn creation_committed(created: Result<BlockId, Failure>);
+        /// How an editor asked to generate its artifact again
+        /// (`editor-event.regenerate-artifact`) with `settings` did, once it is
+        /// done.
+        async fn artifact_regenerated(settings: Vec<u8>, outcome: Result<(), Failure>);
     }
 }
 
@@ -3467,19 +3055,7 @@ pub mod blocks {
     pub use be_wasm_ops::ids::Uuid;
     use be_wasm_schema::Schema;
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockQuery {
         Roots,
@@ -3505,16 +3081,14 @@ pub mod blocks {
     /// Metadata keyed by the uuid of its kind, each value its encoded bytes.
     pub type MetadataEntries = Vec<(Uuid, Vec<u8>)>;
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockMetadata {
         pub defined: MetadataEntries,
         pub derived: MetadataEntries,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockInfo {
         pub block_id: BlockId,
@@ -3528,10 +3102,6 @@ pub mod blocks {
         pub deleted: bool,
         /// The block has a grant of its own to an account.
         pub sets_access: bool,
-        /// Bytes the server keeps for this block alone, history included.
-        pub size: u64,
-        /// `size` plus each child's `tree-size`, as the server counts them.
-        pub tree_size: u64,
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
@@ -3540,28 +3110,27 @@ pub mod blocks {
         pub unread: u32,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    /// What a block takes on the server. Apart from its `block-info`, as an edit in a block
+    /// changes its size and the tree size of every block above it, which a listing of them need
+    /// not hear.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct BlockSize {
+        pub block_id: BlockId,
+        /// Bytes the server keeps for this block alone, history included.
+        pub own: u64,
+        /// `own` plus each child's `tree`, as the server counts them.
+        pub tree: u64,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ArtifactAction {
         Regenerate,
         Unlink,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ArtifactState {
         pub block_id: BlockId,
@@ -3572,7 +3141,7 @@ pub mod blocks {
         pub regenerating: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StoredHead {
         pub commit: CommitId,
@@ -3592,7 +3161,7 @@ pub mod blocks {
     /// editor already holds in content of its own. An editor renames a block
     /// or shows the host's menu by placing a `child-content.rename` or
     /// `host(menu)` child in a view it anchored.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockCommand {
         Undo,
@@ -3618,6 +3187,8 @@ pub mod blocks {
             parent: BlockId,
             after: Option<BlockId>,
         },
+        /// Puts the block in `parent`: out of the block it is in, if it is in
+        /// one, or as a link beside it (`linked`).
         Place {
             block_type: BlockTypeId,
             parent: BlockId,
@@ -3645,6 +3216,8 @@ pub mod blocks {
         /// it (projects/be3/guides/blocks/hosted.md, "Hosting"). Only an editor opened as a
         /// Join member (`opening-kind.join`), and only while the channel is
         /// open (`channel-event.open`): what is told while it is not is lost.
+        /// An empty payload is refused: the platform's own asks the host for the
+        /// block's state (`member-event.joined`).
         TellHost(Vec<u8>),
         /// Keeps this device hosting the block after its last editor here
         /// closes (`true`), or no longer (projects/be3/guides/blocks/hosted.md, "Hosting"):
@@ -3656,21 +3229,10 @@ pub mod blocks {
     /// Whether this device hosts an editor's block: runs its host component
     /// (projects/be3/guides/blocks/hosted.md, "Hosting"), and whether it keeps hosting it
     /// once its editors here close (`block-command.keep-hosting`).
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostingHere {
+        #[default]
         No,
         Yes,
         Kept,
@@ -3679,16 +3241,20 @@ pub mod blocks {
     /// The host channel of the block an editor opened as a Join member
     /// (`opening-kind.join`; projects/be3/guides/blocks/hosted.md, "Hosting"): what the host
     /// says on it, and whether it is open.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChannelEvent {
         /// A host answered: the channel is open to the account that hosts.
         /// Told again, after `closed`, when another account's device takes the
-        /// lease or the channel is made again.
+        /// lease or the channel is made again. The host then sends the block's
+        /// state, which replaces what the editor had; what it says meanwhile
+        /// may come before it.
         Open(AccountId),
         /// No host is online, or the channel broke and is being made again:
         /// what was told on it and not answered may be lost.
         Closed,
+        /// The block's state among it, whenever another editor of the block on
+        /// this device had the host send it.
         Said(Vec<u8>),
     }
 
@@ -3696,9 +3262,12 @@ pub mod blocks {
     /// spoke or went (projects/be3/guides/blocks/hosted.md, "Hosting"). The host admits a
     /// member once the signed logs give its account Join or above and it proves
     /// its key; one whose access ends, or that leaves, goes.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum MemberEvent {
+        /// Send this member the block's state. Told as the member is admitted,
+        /// and again whenever it asks, as another editor of it comes, with no
+        /// `left` between: a host must not count members by it.
         Joined(JoinedMember),
         Said(MemberSaid),
         Left(u64),
@@ -3707,19 +3276,7 @@ pub mod blocks {
     /// A member admitted to the channel: the number the host calls it by while
     /// it stays, its account, and the level the signed logs give it, as the host
     /// checked them.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct JoinedMember {
         pub member: u64,
@@ -3728,26 +3285,14 @@ pub mod blocks {
     }
 
     /// What a member said, or what is said to it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct MemberSaid {
         pub member: u64,
         pub payload: Vec<u8>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ConflictSide {
         Base,
@@ -3758,7 +3303,7 @@ pub mod blocks {
 
     /// What a version control editor asks of the checkout or repository it
     /// shows.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum VersionCommand {
         Adopt {
@@ -3792,7 +3337,7 @@ pub mod blocks {
         PushUpstream,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct VersionOperation {
         pub id: Uuid,
@@ -3802,26 +3347,14 @@ pub mod blocks {
         pub undone: bool,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct VersionBranch {
         pub name: String,
         pub head: CommitId,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum VersionChangeKind {
         Added,
@@ -3830,7 +3363,7 @@ pub mod blocks {
         Moved,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct VersionChange {
         pub block_id: BlockId,
@@ -3839,7 +3372,7 @@ pub mod blocks {
         pub kind: VersionChangeKind,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct VersionCommit {
         pub id: CommitId,
@@ -3851,9 +3384,7 @@ pub mod blocks {
         pub conflicted: bool,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct VersionStatus {
         pub busy: bool,
@@ -3866,20 +3397,7 @@ pub mod blocks {
         pub operations: Vec<VersionOperation>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockHistory {
         pub head: Option<CommitId>,
@@ -3888,7 +3406,7 @@ pub mod blocks {
         /// Undo stopped at the session restart that committed this: steps made
         /// before it no longer apply, and version history holds what they did.
         pub restarted_at: Option<CommitId>,
-        /// Edits made with another build of the block's type were lost when
+        /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
         pub lost_edits: bool,
     }
@@ -3901,7 +3419,7 @@ pub mod blocks {
     /// The words alone are enough: the first match is the first place in the
     /// text the query matches, so no earlier place holds the same words in text
     /// the editor shows as the index read it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchLocation {
         pub key: String,
@@ -3910,7 +3428,7 @@ pub mod blocks {
 
     /// A block to open or show, through which block and with which editor
     /// when the request names them, and where in it when it names that.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenRequest {
         pub block_id: BlockId,
@@ -3921,19 +3439,7 @@ pub mod blocks {
     }
 
     /// A block's version history, at a commit when named.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct HistoryRequest {
         pub block_id: BlockId,
@@ -3941,7 +3447,7 @@ pub mod blocks {
     }
 
     /// What the host asks a shell editor to show.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShowRequest {
         Block(OpenRequest),
@@ -3972,7 +3478,7 @@ pub mod blocks {
     /// verified, or the signed-in account's own; otherwise it is the name the
     /// account gave the server, which the server could have changed, and the
     /// editor marks it as unverified.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockMember {
         pub account: AccountId,
@@ -3980,26 +3486,15 @@ pub mod blocks {
         pub verified: bool,
     }
 
-    /// What a `block-watch` follows: the blocks a query lists, a block's undo
+    /// What a `block-watch` follows: the blocks a query lists, the sizes of those, a block's undo
     /// history, the content stored at its head, an artifact block's state, or,
     /// of the editor's own block, its version control status (for a block that
     /// has one) or its members.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockSubject {
         Blocks(BlockQuery),
+        Sizes(BlockQuery),
         History(BlockId),
         Head(BlockId),
         Artifact(BlockId),
@@ -4012,10 +3507,11 @@ pub mod blocks {
     /// host knows no state for it. `members` is answered again as who may view
     /// the block or the contacts' names change; it fails while the host cannot
     /// ask the server (offline, or a host with none).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockValue {
         Blocks(Result<Vec<BlockInfo>, Failure>),
+        Sizes(Result<Vec<BlockSize>, Failure>),
         History(BlockHistory),
         Head(Result<Option<StoredHead>, Failure>),
         Artifact(Option<ArtifactState>),
@@ -4034,9 +3530,7 @@ pub mod blocks {
     }
 
     /// A document full-text search found (projects/be3/guides/blocks/host.md, "Search").
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchHit {
         pub block_id: BlockId,
@@ -4050,9 +3544,7 @@ pub mod blocks {
         pub matches: Vec<(u32, u32)>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
         /// The best first.
@@ -4098,7 +3590,7 @@ pub mod blocks {
             block_type: BlockTypeId,
             parent: BlockLocation,
             defined: MetadataEntries,
-            content: Option<be_block_store::WrittenContent>,
+            content: Option<be_lib_parts::WrittenContent>,
             owner_only: bool,
         );
         /// Makes a block, named after it, of a file named `name` the host stored for
@@ -4119,7 +3611,7 @@ pub mod blocks {
         async fn write_content(
             block: BlockId,
             content_type: ContentTypeId,
-            content: be_block_store::WrittenContent,
+            content: be_lib_parts::WrittenContent,
             replace: bool,
         );
     }
@@ -4188,8 +3680,11 @@ pub mod host {
         #[standing]
         async fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
-        /// The host answers input, `run-action`, `node-action` and `editor.hear`
-        /// with a `draw` of its own, so the app need not ask for one for them.
+        /// The host answers input, `run-action` and `node-action` with a `draw` of
+        /// its own, so the app need not ask for one for them. One the host hears
+        /// after it sent a `draw` and before that draw's `laid-out` is met by that
+        /// frame: an app that needs another after it, such as one whose framework
+        /// asks for a repaint as it lays out, sends it after `laid-out`.
         /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
         /// and nothing in the app waits on the ack.
         #[standing]
@@ -4206,128 +3701,41 @@ pub mod host {
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
     pub use super::accessibility::ActionRequest;
-    pub use super::blocks::ChannelEvent;
-    pub use super::blocks::HostingHere;
-    pub use super::blocks::MemberEvent;
-    pub use super::blocks::SearchLocation;
-    pub use super::shell_types::DragOver;
-    pub use super::shell_types::Focus;
-    pub use super::types::ExportRequest;
-    pub use super::types::Failure;
-    pub use super::types::Opening;
+    pub use super::shell_types::SurfaceEvent;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
-    pub use be_lib_ui_types::types::ClipBody;
-    pub use be_wasm_ops::ids::BlockId;
-    use be_wasm_schema::Schema;
 
-    /// The user picked command `id` of the menu of the editor's view `view`
-    /// (`shell-message.menu`), wherever the menu was shown. `anchor`, in host
-    /// coordinates, is what the menu belongs to: the tab that shows the view,
-    /// or the rect a parent placed the editor at when it has no tab; `none`
-    /// when nothing of it is visible. A dialog the command opens points at it.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuChoice {
-        pub view: crate::ViewId,
-        pub id: String,
-        pub anchor: Option<be_lib_geometry::Rect>,
-    }
-
-    /// What the instance that draws the window does for a block it shows:
-    /// shows its sharing dialog, shows its Export dialog (placing a
-    /// `child-content.export`), or closes it (the editor showing the block
-    /// asked to close itself).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum ShellDialog {
-        Share,
-        Export(ExportRequest),
-        Close,
-    }
-
-    /// A dialog the instance that draws the window draws.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DialogRequest {
-        pub block: BlockId,
-        pub dialog: ShellDialog,
-    }
-
-    /// Something that happened around an editor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum EditorEvent {
-        MenuPick(MenuChoice),
-        /// The user asked for the details of a child the editor placed, from
-        /// the child's bar.
-        ChildDetails(crate::ChildId),
-        /// The user focused a child the editor placed.
-        ChildFocused(crate::ChildId),
-        /// Whether the user may edit what the editor shows.
-        SetEditable(bool),
-        /// Whether the editor is presented full screen.
-        PresentingChanged(bool),
-        /// Whether the editor shows its user's presence to others.
-        Presence(bool),
-        /// Where the focus of the host is.
-        FocusChanged(Focus),
-        /// The user resized the editor.
-        Resized(be_lib_geometry::Vec2),
-        /// A block or files are dragged over the editor, or dropped on it; none
-        /// when what was dragged over it left without being dropped.
-        Drag(Option<DragOver>),
-        /// The artifact settings the editor shows, saved.
-        ArtifactSettings(Vec<u8>),
-        /// The user asked to dismiss the dialog the editor is shown as: pressed
-        /// Escape or back, or outside it. Sent only once the editor said it
-        /// handles dismissal; it answers with `close-dialog`.
-        Dismiss,
-        /// Shows one of the dialogs the instance that draws the window draws.
-        ShowDialog(DialogRequest),
-        /// The block the editor shows was opened at a place in it: the editor
-        /// selects it and brings it into view, where it supports a location.
-        Reveal(SearchLocation),
-        /// To a host component only: a member of its block's host channel came,
-        /// spoke or went (projects/be3/guides/blocks/hosted.md, "Hosting").
-        Member(MemberEvent),
-        /// To an editor opened as a Join member only: its block's host channel
-        /// opened, closed, or carried what the host said.
-        Channel(ChannelEvent),
-        /// Whether this device hosts the editor's block, and keeps hosting it;
-        /// told when it changes, `no` included.
-        Hosting(HostingHere),
-    }
-
-    /// An editor instance. Dropping it closes it.
+    /// An editor instance, whose content the block stack serves the app through the grant
+    /// `grant` (`be3:sandbox`'s `held`): the app holds it, asks what to open (`shell.opening`)
+    /// and makes every call about the editor's content under it. Dropping this closes the
+    /// editor, which it answers once the editor sent the last of what it had to say.
     #[resource]
     pub trait Editor {
         #[constructor]
-        fn new(opening: Opening);
-        /// What happened around the editor, in the order it happened. Nothing
-        /// answers: the editor takes each in turn. The host follows it with a
-        /// `draw`, so the app need not call `frame-needed` for it.
-        async fn hear(&self, events: Vec<EditorEvent>);
-        /// Creates the block of the creation dialog the editor shows.
-        async fn commit_creation(&self) -> Result<BlockId, Failure>;
-        /// Generates the artifact the settings describe again.
-        async fn regenerate_artifact(&self, data: Vec<u8>) -> Result<(), Failure>;
-        /// Renders representation `format` of the editor's copy `serial`
-        /// (`shell-message.copy`), which a paste asked for; none once the editor
-        /// copied something else or cannot.
-        async fn render_clip(&self, serial: u64, format: String) -> Option<ClipBody>;
+        fn new(instance: crate::EditorInstanceId, grant: String);
     }
 
     pub trait App {
-        /// Whether the host wants screens described to assistive technology.
-        async fn describe(on: bool);
-        /// Runs an action a screen described. The host follows it with a `draw`, so
-        /// the app need not call `frame-needed` for it.
-        async fn run_action(screen: crate::ScreenId, id: String);
+        /// Runs the action `id` of the view `view` (`view-state.actions`), from
+        /// whatever listed it: a menu shown anywhere, the command palette, a
+        /// driver. `anchor`, in host coordinates, is what the menu it was picked
+        /// from belongs to: the tab that shows the view, or the rect a parent
+        /// placed the editor at when it has no tab; `none` when nothing of it is
+        /// visible, or it was not run from a menu. A dialog the command opens
+        /// points at it. The host follows it with a `draw`, so the app need not
+        /// call `frame-needed` for it.
+        async fn run_action(
+            view: crate::ViewRef,
+            id: String,
+            anchor: Option<be_lib_geometry::Rect>,
+        );
         /// Runs an action assistive technology asks of a node a screen described.
         /// The host follows it with a `draw`, so the app need not call
         /// `frame-needed` for it.
         async fn node_action(screen: crate::ScreenId, request: ActionRequest);
+        /// Tells an editor the host shows what happened to it there. A `draw` that follows is
+        /// laid out with it.
+        async fn surface_event(instance: crate::EditorInstanceId, event: SurfaceEvent);
         /// The screens the host shows, replacing the ones it showed before.
         async fn screens(screens: Vec<ScreenRequest>);
         /// Numbers the screens and views sent since the last configure; the frame
@@ -4337,8 +3745,12 @@ pub mod app {
         /// its `laid-out` commit, paints it, and answers with what it presented.
         /// `wall-micros` is the host's wall clock at `now-micros`, in
         /// microseconds since the Unix epoch: the app's wall clock, so a host
-        /// that pins its own (a test) pins every app's too.
-        async fn draw(now_micros: u64, wall_micros: u64, seen: bool) -> PresentCommit;
+        /// that pins its own (a test) pins every app's too. A draw that finds no
+        /// screens left (the host took them away after asking) is answered all
+        /// the same, with nothing `presented`; its `laid-out` commit, if it sends
+        /// one, says only what its editors say of themselves. So is one asked of
+        /// an app given no screen, whose editors still say that.
+        async fn draw(now_micros: u64, wall_micros: u64) -> PresentCommit;
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
     }
@@ -4367,19 +3779,7 @@ pub mod host_services {
 
     /// A saved revision of a block: its commit, when it was saved in
     /// milliseconds since the epoch, and whether it is the block's head.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Revision {
         pub commit: CommitId,
@@ -4391,7 +3791,7 @@ pub mod host_services {
     /// every one of them, or else what changed since the listing it named:
     /// the revisions new or changed, and the commits no longer listed. An
     /// editor names `sequence` to be told what changes after it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct RevisionsPage {
         pub sequence: u64,
@@ -4402,7 +3802,7 @@ pub mod host_services {
 
     /// Who has access to a block: what they were granted, if anything, and
     /// what they may do once their organization and the block's parents count.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AccessGrant {
         pub account: AccountId,
@@ -4424,19 +3824,7 @@ pub mod host_services {
     }
 
     /// Who a share link admits.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum LinkAdmits {
         /// Members of the block's organization.
@@ -4450,7 +3838,7 @@ pub mod host_services {
     }
 
     /// A share link open on a block, as its managers see it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ShareLink {
         /// The link's id, which revoking it names.
@@ -4469,7 +3857,7 @@ pub mod host_services {
 
     /// Who has access to a block, whether its organization is a company, and
     /// how many blocks inside it set access of their own.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AccessListing {
         pub grants: Vec<AccessGrant>,
@@ -4493,7 +3881,7 @@ pub mod host_services {
 
     /// A level a hosted type offers in the share dialog, with its name and
     /// one line saying what it means.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OfferedLevel {
         pub access: AccessLevel,
@@ -4502,19 +3890,7 @@ pub mod host_services {
     }
 
     /// A block a file was imported into.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ImportedBlock {
         pub block_id: BlockId,
@@ -4532,19 +3908,7 @@ pub mod host_services {
     }
 
     /// A block a paste of `be3/blocks` placed (`paste-blocks`).
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PastedBlock {
         pub block_id: BlockId,
@@ -4562,7 +3926,7 @@ pub mod host_services {
     /// An agent bound to one block (`create-block-agent`): its account, and
     /// the credentials `be` signs in as it with, the JSON object
     /// `BE3_AGENT_CREDENTIALS` holds, recovery phrase and token included.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockAgent {
         pub agent: AccountId,
@@ -4570,7 +3934,7 @@ pub mod host_services {
     }
 
     /// Where a `be` of the host's own build comes from (`terminal-host-binary`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TerminalHostDownload {
         /// The deployment's copy of `be`, under its `data/{build}/be-{triple}/be`.
@@ -4580,7 +3944,7 @@ pub mod host_services {
     }
 
     /// One file of a development build's `be`, built on this machine.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TerminalHostFile {
         /// Its name beside `be`, a plain file name: `be` itself, or the
@@ -4592,7 +3956,7 @@ pub mod host_services {
     /// A deployed build's `be` is downloaded, and reads its apps from its
     /// release; a development build's is its files, built on this machine:
     /// `be` and the apps' manifests and type modules to put beside it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TerminalHostSource {
         Download(TerminalHostDownload),
@@ -4602,7 +3966,7 @@ pub mod host_services {
     /// The `be` of the host's own build for one architecture, and the
     /// `build-info.json` to put beside it, which names the build to the
     /// server.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TerminalHostBe {
         pub source: TerminalHostSource,
@@ -4752,7 +4116,7 @@ pub mod network {
     use be_wasm_schema::Schema;
 
     /// One header of a request or response. Names are compared without case.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Header {
         pub name: String,
@@ -4763,7 +4127,7 @@ pub mod network {
     /// an `https://` URL the manifest's `network` reaches, and the body, empty
     /// for none. The host adds no credentials of its own; in a browser CORS
     /// applies as it does to the page.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Request {
         pub method: String,
@@ -4774,7 +4138,7 @@ pub mod network {
 
     /// The status and headers of a response, whatever the status: a 404 or a
     /// 500 is a response, not a failure.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ResponseHead {
         pub status: u16,
@@ -4817,20 +4181,7 @@ pub mod account {
 
     /// Where the preferences an editor is drawn with come from, below the
     /// user's own: the system's and the developer's.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct HostPreferenceSources {
         pub system: PreferenceLayer,
@@ -4840,20 +4191,7 @@ pub mod account {
     /// What the account is in the organization open: an administrator of a
     /// company, a guest (it reaches only what share links gave it, and keeps
     /// nothing of its own there but its settings), or a member.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum AccountRole {
         #[default]
@@ -4889,19 +4227,7 @@ pub mod account {
     }
 
     /// What the server keeps for the account against its quota, in bytes.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct AccountStorage {
         /// Held by the blocks the account pays for.
@@ -4922,19 +4248,7 @@ pub mod account {
     }
 
     /// Which notifications about a block reach the signed-in account.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NotifyMode {
         All,
@@ -4944,19 +4258,7 @@ pub mod account {
     }
 
     /// A block the account muted: its notifications set to other than `all`.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockMute {
         pub block: BlockId,
@@ -4964,19 +4266,7 @@ pub mod account {
     }
 
     /// Whether this device shows notifications pushed to it.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PushDevice {
         Off,
@@ -5013,9 +4303,7 @@ pub mod contacts {
     pub use be_wasm_ops::ids::AccountId;
     use be_wasm_schema::Schema;
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostContact {
         pub account: AccountId,
@@ -5029,81 +4317,6 @@ pub mod contacts {
         #[constructor]
         fn new();
         async fn next(&self) -> Vec<HostContact>;
-    }
-}
-
-/// What the host tells an editor instance about the docks it declares and
-/// the docks of the children it placed. What the instance says back travels
-/// in its frames, as `dock-message`s.
-#[be_wasm_ops::interface(package = "be3:app")]
-pub mod dock {
-    pub use super::types::DockDeclaration;
-    pub use super::types::DockHosted;
-    pub use super::types::DockRequest;
-    pub use super::types::DockTabPath;
-    use be_wasm_schema::Schema;
-
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockHostedView {
-        pub view: crate::ViewId,
-        pub hosted: Option<DockHosted>,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockClosedTab {
-        pub view: crate::ViewId,
-        pub tab: DockTabPath,
-    }
-
-    /// A docked child's dock, or its withdrawal. `epoch` grows with every
-    /// one the host sends for the child, and the instance names the last it
-    /// heard in each `dock-child-hosted` for the child, so the host can tell
-    /// an answer to this one from one sent before it arrived.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockDeclaredChild {
-        pub child: crate::ChildId,
-        pub declaration: Option<DockDeclaration>,
-        pub epoch: u64,
-    }
-
-    /// `owner` leads from the child to the instance that asked, whose
-    /// spliced group a `restore` replaces; the request's paths and keys are
-    /// the child's.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockChildRequest {
-        pub child: crate::ChildId,
-        pub owner: Vec<crate::ChildId>,
-        pub request: DockRequest,
-    }
-
-    /// For a docked view of the instance: what the root shows of its own
-    /// tabs (`none` until the root hosts it, and again once it lets go) and
-    /// the user closing one of them. A pick from a tab's menu arrives as the
-    /// editor's `menu-pick` of the tab's view. For the root, of each docked child it
-    /// placed: the child's latest declaration with its descendants' spliced
-    /// in (`none` once it withdrew it or closed), and what the child or a
-    /// descendant asks of the dock.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum DockUpdate {
-        Hosted(DockHostedView),
-        Close(DockClosedTab),
-        Child(DockDeclaredChild),
-        ChildRequest(DockChildRequest),
-    }
-
-    /// The dock updates of an instance. `next` answers with every update
-    /// since the last answer, in order, except that a `hosted` for a view
-    /// or a `child` for a child replaces one still waiting, at the end.
-    #[resource]
-    pub trait DockWatch {
-        #[constructor]
-        fn new(instance: crate::EditorInstanceId);
-        async fn next(&self) -> Vec<DockUpdate>;
     }
 }
 
@@ -5122,9 +4335,7 @@ pub mod desktop {
         use be_wasm_schema::Schema;
 
         /// An image a program gave the host, as rows of rgba pixels.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostImage {
             pub width: u32,
@@ -5137,7 +4348,7 @@ pub mod desktop {
     ///
     /// A shell places each window as a `window` child (`child-content.window`) and
     /// hears the rest from that child's `child-status`: its title, icon, group,
-    /// raises, bell, full screen ask, notice and menu ask. It closes one with
+    /// raises, bell, full screen ask, whether its program answers, notice and menu ask. It closes one with
     /// `close-child` and gives it the keyboard by asking in its placement
     /// (`keyboard-ask`); a window placed nowhere is suspended.
     #[be_wasm_ops::interface(package = "be3:desktop")]
@@ -5146,31 +4357,19 @@ pub mod desktop {
 
         /// Where a window came from: the program the desktop launched, the command
         /// it ran and the launch it answers.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct WindowOrigin {
             pub program: Option<String>,
             pub command: Vec<String>,
             pub launch: Option<u64>,
+            /// Whether something else started the program, so that ending it (`end-program`)
+            /// only closes its windows and it may run on.
+            pub foreign: bool,
         }
 
         /// What an entry is: a program's window, or one whole display.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum WindowKind {
             #[default]
@@ -5180,7 +4379,7 @@ pub mod desktop {
 
         /// What a shell needs to place a window and match it to a tab it keeps
         /// for a program that is not running.
-        #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostWindow {
             pub id: crate::HostWindowId,
@@ -5209,7 +4408,7 @@ pub mod desktop {
 
         /// A program with a window open, without the window, which only the shell
         /// sees: what an app that names programs (the input remaps) offers to pick.
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct OpenProgram {
             pub program_id: String,
@@ -5236,7 +4435,7 @@ pub mod desktop {
         }
 
         /// A window or display the host could show, in `pickable-windows-watch`.
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct PickableWindow {
             /// The host's number for it while the watch is open.
@@ -5259,15 +4458,6 @@ pub mod desktop {
             async fn next(&self) -> Vec<PickableWindow>;
         }
 
-        /// Whether the system keeps Super's chords for itself, as Windows does, so the
-        /// shell's window keys use Ctrl+Alt in their place; answered only where it does.
-        #[resource]
-        pub trait SuperKeptWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
-        }
-
         pub trait Windows {
             /// Shows the window or display numbered `id` in the open `pickable-windows-watch`, listing
             /// it in `windows-watch`. A window answers `launch` as its `origin.launch`, so it fills the
@@ -5276,49 +4466,22 @@ pub mod desktop {
             /// Stops showing `window`, a window or display the host shows because it was picked or
             /// its program was launched from the shell: it leaves `windows-watch`, with its dialogs.
             async fn unpick(window: crate::HostWindowId);
+            /// Ends the program of `window`, whose `child-status` says it is `unresponsive`: its
+            /// own process alone, with all its windows and whatever it had not saved, so a shell
+            /// asks the person first. A program that answered meanwhile goes on.
+            async fn end_program(window: crate::HostWindowId);
         }
     }
 
     /// The pointing devices and the input remaps of the session.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod input {
-        pub use be_lib_ui_preferences::types::InputDevice;
-        pub use be_lib_ui_preferences::types::PointerSettings;
+        pub use be_lib_ui_types::types::PointerDevice;
+        pub use be_lib_ui_types::types::Pointing;
         use be_wasm_schema::Schema;
 
-        #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-        #[schema(unfrozen)]
-        pub struct HostInputDevice {
-            pub device: InputDevice,
-            /// What the device does before the user changes it.
-            pub defaults: PointerSettings,
-            /// Set for a touchscreen or a pen, whose touches land on a display.
-            pub pointing: Option<Pointing>,
-        }
-
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-        #[schema(unfrozen)]
-        pub struct Pointing {
-            /// The id of the display the device lands on until the user chooses one;
-            /// none while it spans every display, as a tablet with no screen does.
-            pub automatic: Option<String>,
-        }
-
         /// Whether the session remaps input, and whether the remapping stopped.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum RemapState {
             #[default]
@@ -5331,7 +4494,7 @@ pub mod desktop {
         pub trait InputDevicesWatch {
             #[constructor]
             fn new();
-            async fn next(&self) -> Vec<HostInputDevice>;
+            async fn next(&self) -> Vec<PointerDevice>;
         }
 
         /// Answered only where the session filters input before programs see it: the Linux login
@@ -5344,19 +4507,7 @@ pub mod desktop {
         }
 
         /// A wheel notch, by the way it turned.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum WheelTurn {
             Up,
@@ -5365,19 +4516,7 @@ pub mod desktop {
             Right,
         }
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum CapturedTrigger {
             /// A key or button, by Linux input code (buttons from 0x100).
@@ -5386,7 +4525,7 @@ pub mod desktop {
         }
 
         /// A chord the session caught for a remap editor.
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct CapturedChord {
             /// Keys and buttons held when it was caught, by Linux input code, in the order pressed.
@@ -5395,9 +4534,7 @@ pub mod desktop {
         }
 
         /// What an input capture has seen so far.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct InputCapture {
             /// Keys and buttons held now, in the order pressed, for the editor to show while it waits.
@@ -5428,20 +4565,7 @@ pub mod desktop {
         }
 
         /// Which of the input settings that are not a device's own take effect in the session.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen)]
         pub struct InputReach {
             /// The keymap and key repeat: for the keyboards the session reads, and the programs it hosts.
@@ -5460,9 +4584,7 @@ pub mod desktop {
         }
 
         /// One of the layouts the keymap holds.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct KeyboardLayout {
             /// Its name, as the keymap gives it: "English (US)", "German".
@@ -5472,9 +4594,7 @@ pub mod desktop {
         }
 
         /// The keymap's layouts and the one keys type in.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct KeyboardLayouts {
             /// In the order the keymap's settings list them.
@@ -5507,7 +4627,7 @@ pub mod desktop {
 
         /// `rect` is where the display shows the desktop, in points, and `scale` its pixels per point;
         /// `default-scale` is the scale it has until one is chosen, which suits its size and resolution.
-        #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostDisplay {
             pub id: String,
@@ -5537,117 +4657,6 @@ pub mod desktop {
             fn new();
             async fn next(&self) -> bool;
         }
-
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
-        #[schema(unfrozen, closed)]
-        pub enum ScreenSide {
-            Top,
-            Bottom,
-            Left,
-            Right,
-        }
-
-        /// A stretch of `side` of `display`, from `start` to `end` along it, all in desktop points,
-        /// that relative pointer motion cannot cross, whether the desktop ends there or another
-        /// display begins. Absolute pointers (tablets) and a locked pointer pass it.
-        #[derive(
-            Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
-        #[schema(unfrozen)]
-        pub struct ScreenWall {
-            pub id: u32,
-            pub display: be_lib_geometry::Rect,
-            pub side: ScreenSide,
-            pub start: f32,
-            pub end: f32,
-        }
-
-        /// A rect of the desktop, in desktop points, where the shell hears the pointer and fingers.
-        /// With `captures-touch`, a finger landing in it is the shell's until it lifts and never
-        /// reaches what is under it.
-        #[derive(
-            Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
-        #[schema(unfrozen)]
-        pub struct ScreenRegion {
-            pub id: u32,
-            pub rect: be_lib_geometry::Rect,
-            pub captures_touch: bool,
-        }
-
-        /// Everything the shell watches the pointer and fingers at, set as one.
-        #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-        #[schema(unfrozen)]
-        pub struct ScreenInput {
-            pub walls: Vec<ScreenWall>,
-            pub regions: Vec<ScreenRegion>,
-        }
-
-        /// `against`: the pointer rests against the wall. `pushed`: how far relative motion that
-        /// began with the pointer against it has run on past it, in all, in points; it only grows, so
-        /// a reader that misses changes still sees all of it.
-        #[derive(
-            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
-        #[schema(unfrozen)]
-        pub struct ScreenWallState {
-            pub id: u32,
-            pub against: bool,
-            pub pushed: f32,
-        }
-
-        /// `pointer`: the pointer is in the region. `touch-downs` counts fingers that landed in it.
-        /// `touch` is where the finger it captured is, while one is down; when that finger lifts,
-        /// `lifts` counts one more and `lifted` is where it lifted (nothing when it was cancelled).
-        #[derive(
-            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
-        #[schema(unfrozen)]
-        pub struct ScreenRegionState {
-            pub id: u32,
-            pub pointer: bool,
-            pub touch_downs: u32,
-            pub touch: Option<be_lib_geometry::Pos2>,
-            pub lifts: u32,
-            pub lifted: Option<be_lib_geometry::Pos2>,
-        }
-
-        /// Each wall and region as it stands, and `touch-downs`, every finger that landed on a
-        /// display. A wall or region keeps its counts while its `id` stays.
-        #[derive(
-            Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
-        #[schema(unfrozen)]
-        pub struct ScreenInputState {
-            pub walls: Vec<ScreenWallState>,
-            pub regions: Vec<ScreenRegionState>,
-            pub touch_downs: u32,
-        }
-
-        /// Answered only where the host moves the pointer itself (a login session).
-        #[resource]
-        pub trait ScreenInputWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> ScreenInputState;
-        }
-
-        pub trait Displays {
-            /// Replaces the walls and regions the shell watches.
-            async fn set_screen_input(input: ScreenInput);
-        }
     }
 
     /// Locking the screen and ending the session.
@@ -5655,19 +4664,7 @@ pub mod desktop {
     pub mod power {
         use be_wasm_schema::Schema;
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum PowerAction {
             Lock,
@@ -5678,19 +4675,7 @@ pub mod desktop {
         }
 
         /// How the session is ending: be-host's window or the shell closing, or a power action.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum SessionEnd {
             Close,
@@ -5700,19 +4685,7 @@ pub mod desktop {
         }
 
         /// What the person chose while the session waits for its programs to close.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum EndingAnswer {
             /// Stop ending: the programs still open stay open.
@@ -5723,21 +4696,8 @@ pub mod desktop {
 
         /// Which power actions the session may take now, whether the host runs
         /// the login session (without it only locking is possible), and how the
-        /// session is ending, if it is.
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        /// session is ending, if it is, and whether it can no longer be stopped.
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen)]
         pub struct PowerAvailability {
             pub lock: bool,
@@ -5747,6 +4707,7 @@ pub mod desktop {
             pub log_out: bool,
             pub session: bool,
             pub ending: Option<SessionEnd>,
+            pub too_late: bool,
         }
 
         #[resource]
@@ -5770,27 +4731,21 @@ pub mod desktop {
 
         /// A level from 0 to 1, where 1 is full; an output's volume may be louder
         /// than full, up to 1.5 (`MediaLevel::LOUDEST`).
-        #[derive(
-            Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct MediaLevel {
             pub level: f32,
             pub muted: bool,
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct AudioOutput {
             pub id: String,
             pub name: String,
         }
 
-        #[derive(
-            Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct MediaLevels {
             pub output: Option<MediaLevel>,
@@ -5800,19 +4755,7 @@ pub mod desktop {
             pub default_output: Option<String>,
         }
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum PlayerCommand {
             PlayPause,
@@ -5821,7 +4764,7 @@ pub mod desktop {
             Stop,
         }
 
-        #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum MediaRequest {
             StepVolume(f32),
@@ -5851,20 +4794,7 @@ pub mod desktop {
     pub mod wifi {
         use be_wasm_schema::Schema;
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum WifiSecurity {
             #[default]
@@ -5877,9 +4807,7 @@ pub mod desktop {
             Enterprise,
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct WifiNetwork {
             pub ssid: String,
@@ -5889,9 +4817,7 @@ pub mod desktop {
             pub saved: bool,
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum WifiLink {
             #[default]
@@ -5900,9 +4826,7 @@ pub mod desktop {
             Connected(String),
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct WifiStatus {
             pub available: bool,
@@ -5912,7 +4836,7 @@ pub mod desktop {
             pub failed: Option<String>,
         }
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum WifiRequest {
             SetEnabled(bool),
@@ -5964,26 +4888,14 @@ pub mod desktop {
         pub use super::types::HostImage;
         use be_wasm_schema::Schema;
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostNotificationAction {
             pub key: String,
             pub label: String,
         }
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum NotificationUrgency {
             Low,
@@ -5991,9 +4903,7 @@ pub mod desktop {
             Critical,
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct IncomingNotification {
             pub id: u32,
@@ -6011,7 +4921,7 @@ pub mod desktop {
             pub received: u64,
         }
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum NotificationRequest {
             Notify(IncomingNotification),
@@ -6019,27 +4929,13 @@ pub mod desktop {
         }
 
         /// The requests the desktop has not reported it received, by serial.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct NotificationInbox {
             pub requests: Vec<(u64, NotificationRequest)>,
         }
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum NotificationCloseReason {
             Expired,
@@ -6047,7 +4943,7 @@ pub mod desktop {
             Closed,
         }
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum NotificationSignal {
             Closed {
@@ -6062,9 +4958,7 @@ pub mod desktop {
 
         /// The last request the desktop received, what happened to its
         /// notifications and which of them it still shows.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct NotificationReport {
             pub received: Option<u64>,
@@ -6101,9 +4995,7 @@ pub mod desktop {
         pub use super::types::HostImage;
         use be_wasm_schema::Schema;
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostProgram {
             pub id: String,
@@ -6125,9 +5017,7 @@ pub mod desktop {
         /// line goes after it as one more argument of an `exec`. A host may run an
         /// `exec` that starts with its `shell` its own way (Windows runs the line as
         /// its Run dialog does).
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct ProgramCatalog {
             pub listed: bool,
@@ -6135,7 +5025,7 @@ pub mod desktop {
             pub shell: Vec<String>,
         }
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum ProgramAction {
             /// Lists the programs, answered through the watch.
@@ -6172,19 +5062,7 @@ pub mod desktop {
         pub use super::types::HostImage;
         use be_wasm_schema::Schema;
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum TrayStatus {
             Passive,
@@ -6192,20 +5070,7 @@ pub mod desktop {
             NeedsAttention,
         }
 
-        #[derive(
-            Clone,
-            Copy,
-            Debug,
-            Default,
-            Eq,
-            Hash,
-            Ord,
-            PartialEq,
-            PartialOrd,
-            Schema,
-            ::serde::Serialize,
-            ::serde::Deserialize,
-        )]
+        #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen, closed)]
         pub enum TrayToggle {
             #[default]
@@ -6216,9 +5081,7 @@ pub mod desktop {
 
         /// An entry of an item's menu, after its parent: one deeper than the
         /// submenu it is in.
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct TrayMenuItem {
             pub depth: u32,
@@ -6229,9 +5092,7 @@ pub mod desktop {
             pub toggle: TrayToggle,
         }
 
-        #[derive(
-            Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-        )]
+        #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct HostTrayItem {
             pub id: String,
@@ -6247,7 +5108,7 @@ pub mod desktop {
 
         /// A click on an item, `x` and `y` where it was in desktop points: the
         /// compositor's global coordinates, which X11 programs see as the screen's.
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct TrayClick {
             pub item: String,
@@ -6255,7 +5116,7 @@ pub mod desktop {
             pub y: i32,
         }
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum TrayRequest {
             Activate(TrayClick),
@@ -6300,7 +5161,7 @@ pub mod debug {
         pub use be_wasm_ops::ids::Uuid;
         use be_wasm_schema::Schema;
 
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
         pub enum PerformanceMeasurement {
             Duration { name: String, nanoseconds: u64 },
@@ -6309,7 +5170,7 @@ pub mod debug {
 
         /// A template of a debugging editor, which a picker lists apart: the
         /// editor that declares it and the template's id.
-        #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct DebugTemplate {
             pub editor: Uuid,
@@ -6362,7 +5223,6 @@ pub mod editor_app {
         Network(network::embed::Call),
         Account(account::embed::Call),
         Contacts(contacts::embed::Call),
-        Dock(dock::embed::Call),
         Windows(desktop::windows::embed::Call),
         Input(desktop::input::embed::Call),
         Displays(desktop::displays::embed::Call),
@@ -6387,7 +5247,6 @@ pub mod editor_app {
                 Network network,
                 Account account,
                 Contacts contacts,
-                Dock dock,
                 Windows desktop::windows,
                 Input desktop::input,
                 Displays desktop::displays,
@@ -6477,23 +5336,17 @@ pub mod editor_app {
     }
 }
 
-pub use accessibility::DescribedAction;
-pub use app::ShellDialog;
-/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
-pub use be_block_store::WrittenContent;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
 pub use be_wasm_ops::access::AccessLevel;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
+    BlockSize, ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
     VersionChange, VersionChangeKind, VersionCommand, VersionCommit, VersionOperation,
     VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
-pub use dock::guest::DockWatch;
-pub use dock::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
 pub use host_services::{
     AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
     Revision, RevisionsPage, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
@@ -6501,39 +5354,39 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DialogStatus,
-    DropAction, EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage,
-    Stopped, TemplateDescriptor, ViewChange,
+    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
+    EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
+    TemplateDescriptor, ViewChange,
 };
+pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
-    ChildPlacements, DialogFrame, Failure, FrameChrome, FrameReport, FrameSpec, Hello,
-    HelloAccepted, HostPanel, HostTransform, HostView, InputBatch, Insets, LayoutCommit, MenuAsk,
-    Occluder, OpenArtifact, OpenBlock, OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind,
-    Picture, PresentCommit, PresentedFrame, PressClaim, ScreenDamage, ScreenLayout,
-    ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect, SurfaceSpec,
-    SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame, ViewPlacement, ViewSize,
-    ViewportMetrics,
+    ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
+    Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
+    HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
+    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
+    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
     BlockFilter, BlockLocation, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
-    DockBarWindow, DockChild, DockChildClose, DockChildHosted, DockChildPick, DockCompact,
-    DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
-    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
-    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
-    DockPlacedBar, DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree,
-    DockViewRequest, DockWindow,
+    DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
+    DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
+    DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
+    DockEdge, DockGroup, DockHold, DockHome, DockHosted, DockHostedArea, DockItem, DockItemKind,
+    DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane,
+    DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped,
+    DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt,
+    DockWindowOpening, DockWindowPlace,
 };
+pub use types::{DockChildRequest, DockDeclaredChild, DockInstanceRequest, DockUpdate};
 pub use types::{
-    MenuCheck, MenuCommand, MenuHeading, MenuItem, MenuItemKind, MenuPin, PaletteMode,
-};
-pub use types::{
-    ViewRef, WindowEdge, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest,
-    WindowResize, WindowResizeBegin,
+    ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
+    WindowResizeBegin,
 };
 
 pub use account::AccountStorage;
@@ -6547,30 +5400,10 @@ pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;
 pub use desktop::{
-    displays::guest::{DesktopBarWatch, DisplaysWatch, ScreenInputWatch},
-    epaper::guest::EpaperWatch,
-    input::guest::{
-        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
-    },
-    media::guest::MediaWatch,
-    notifications::guest::NotificationsWatch,
-    power::guest::PowerWatch,
-    programs::guest::ProgramsWatch,
-    screen_lock::guest::ScreenLockedWatch,
-    tray::guest::TrayWatch,
-    wifi::guest::WifiWatch,
-    windows::guest::{
-        OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, SuperKeptWatch, WindowsWatch,
-    },
-};
-pub use desktop::{
-    displays::{
-        HostDisplay, ScreenInput, ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide,
-        ScreenWall, ScreenWallState,
-    },
+    displays::HostDisplay,
     input::{
-        CapturedChord, CapturedTrigger, HostInputDevice, InputCapture, InputReach, KeyboardLayout,
-        KeyboardLayouts, Pointing, RemapState, WheelTurn,
+        CapturedChord, CapturedTrigger, InputCapture, InputReach, KeyboardLayout, KeyboardLayouts,
+        PointerDevice, Pointing, RemapState, WheelTurn,
     },
     media::{AudioOutput, MediaLevel, MediaLevels, MediaRequest, PlayerCommand},
     notifications::{
@@ -6583,6 +5416,21 @@ pub use desktop::{
     types::HostImage,
     wifi::{WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus},
     windows::{HostWindow, OpenProgram, PickableWindow, WindowKind, WindowOrigin},
+};
+pub use desktop::{
+    displays::guest::{DesktopBarWatch, DisplaysWatch},
+    epaper::guest::EpaperWatch,
+    input::guest::{
+        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
+    },
+    media::guest::MediaWatch,
+    notifications::guest::NotificationsWatch,
+    power::guest::PowerWatch,
+    programs::guest::ProgramsWatch,
+    screen_lock::guest::ScreenLockedWatch,
+    tray::guest::TrayWatch,
+    wifi::guest::WifiWatch,
+    windows::guest::{OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, WindowsWatch},
 };
 pub use desktop_types::TrayMenuEntry;
 
@@ -6606,16 +5454,16 @@ pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, InputDevice, Motion, PointerSettings, PointerSpeed, PreferenceLayer,
     Preferences, Rotation, ThemeKind,
 };
-pub use be_lib_ui_types::{ImeArea, WindowLevel, WindowRequests};
-use be_sdk_manifest::extension_of;
-pub use be_sdk_manifest::{
+pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
+use be_sdk_descriptors::extension_of;
+pub use be_sdk_descriptors::{
     AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
     MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory,
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
-    DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,
-    dock_prefix_block,
+    ChildDocks, DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING,
+    dock_prefix, dock_prefix_block,
 };
 pub use watch::{Encoded, Watch};
 
@@ -6657,35 +5505,11 @@ impl From<ops::OpError> for Failure {
     }
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct EditorInstanceId(pub u64);
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct ScreenId(pub u64);
 
@@ -6701,19 +5525,7 @@ impl ScreenId {
     }
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct HostWindowId(pub u64);
 
@@ -6723,88 +5535,50 @@ impl TopBar {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MenuEntry {
-    Command(MenuCommand),
-    Submenu(MenuSubmenu),
-    Separator,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MenuSubmenu {
-    pub id: String,
-    pub label: String,
-    pub glyph: String,
-    pub entries: Vec<MenuEntry>,
-}
-
 impl MenuEntry {
-    pub fn command(entries: &[MenuEntry], id: &str) -> Option<MenuCommand> {
+    /// The entry of `entries` naming the action `id`, at any depth.
+    pub fn action<'a>(entries: &'a [MenuEntry], id: &str) -> Option<&'a MenuAction> {
         entries.iter().find_map(|entry| match entry {
-            MenuEntry::Command(command) => (command.id == id).then(|| command.clone()),
-            MenuEntry::Submenu(submenu) => MenuEntry::command(&submenu.entries, id),
+            MenuEntry::Action(action) => (action.id == id).then_some(action),
+            MenuEntry::Submenu(submenu) => MenuEntry::action(&submenu.entries, id),
             MenuEntry::Separator => None,
         })
     }
 
-    pub fn flatten(entries: &[MenuEntry]) -> Vec<MenuItem> {
-        nesting::flatten(
-            entries,
-            |entry| match entry {
-                MenuEntry::Submenu(submenu) => &submenu.entries,
-                MenuEntry::Command(_) | MenuEntry::Separator => &[],
-            },
-            |entry, depth| MenuItem {
-                depth,
-                kind: match entry {
-                    MenuEntry::Command(command) => MenuItemKind::Command(command.clone()),
-                    MenuEntry::Separator => MenuItemKind::Separator,
-                    MenuEntry::Submenu(submenu) => MenuItemKind::Submenu(MenuHeading {
-                        id: submenu.id.clone(),
-                        label: submenu.label.clone(),
-                        glyph: submenu.glyph.clone(),
-                    }),
-                },
-            },
-        )
-    }
-
-    pub fn nest(items: Vec<MenuItem>) -> Result<Vec<MenuEntry>, DecodeError> {
-        for item in &items {
-            let opens = matches!(item.kind, MenuItemKind::Submenu(_)) as usize;
-            if item.depth as usize + opens > MAX_MENU_DEPTH {
-                return Err(DecodeError::LimitExceeded("menu depth"));
+    /// Adds to `named` every action `entries` name, at any depth.
+    fn names<'a>(entries: &'a [MenuEntry], named: &mut be_lib_stable_hash::HashSet<&'a str>) {
+        for entry in entries {
+            match entry {
+                MenuEntry::Action(action) => {
+                    named.insert(&action.id);
+                }
+                MenuEntry::Submenu(submenu) => MenuEntry::names(&submenu.entries, named),
+                MenuEntry::Separator => {}
             }
         }
-        nesting::nest(
-            items,
-            |item| item.depth,
-            |item, entries| match item.kind {
-                MenuItemKind::Command(command) if entries.is_empty() => {
-                    strings([&command.id, &command.label, &command.glyph])?;
-                    Ok(MenuEntry::Command(command))
-                }
-                MenuItemKind::Separator if entries.is_empty() => Ok(MenuEntry::Separator),
-                MenuItemKind::Submenu(heading) => {
-                    strings([&heading.id, &heading.label, &heading.glyph])?;
-                    Ok(MenuEntry::Submenu(MenuSubmenu {
-                        id: heading.id,
-                        label: heading.label,
-                        glyph: heading.glyph,
-                        entries,
-                    }))
-                }
-                MenuItemKind::Command(_) | MenuItemKind::Separator => {
-                    Err(DecodeError::MalformedPayload)
-                }
-            },
-        )
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+impl ViewState {
+    /// Its menu, with the actions that names: what a placer reads of it.
+    pub fn of_menu(&self) -> ViewState {
+        let mut named = be_lib_stable_hash::HashSet::default();
+        MenuEntry::names(&self.menu, &mut named);
+        ViewState {
+            actions: self
+                .actions
+                .iter()
+                .filter(|action| named.contains(action.id.as_str()))
+                .cloned()
+                .collect(),
+            menu: self.menu.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Description {
-    pub tree: Option<accesskit::TreeUpdate>,
+    pub tree: accesskit::TreeUpdate,
     /// What nodes of `tree` leave out, which the host holds (`accessibility::Description::kept`).
     pub kept: Vec<accessibility::KeptNode>,
 }
@@ -6818,7 +5592,13 @@ pub struct Description {
 #[derive(Default)]
 pub struct SentTree {
     nodes: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::Node>,
+    /// The node that last listed each node as a child.
+    parents: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::NodeId>,
     root: Option<accesskit::NodeId>,
+    focus: Option<accesskit::NodeId>,
+    /// How many nodes were looked at to see what an update cut off.
+    #[cfg(test)]
+    looked_at: usize,
 }
 
 impl SentTree {
@@ -6826,46 +5606,60 @@ impl SentTree {
     const LONG_VALUE: usize = 256;
 
     /// `tree`, an update of the tree (AccessKit's, of what changed, or all of it), less what
-    /// the host holds.
-    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Description {
+    /// the host holds: none when it holds all of it.
+    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Option<Description> {
+        let mut changed = self.focus.replace(tree.focus) != Some(tree.focus);
+        // Nodes that may be cut off from the root, each with the parent it has if it is.
+        let mut cut_off = Vec::new();
         if let Some(described) = &tree.tree {
-            self.root = Some(described.root);
+            let before = self.root.replace(described.root);
+            changed |= before != Some(described.root);
+            cut_off.extend(before.map(|root| (root, None)));
         }
         let mut kept = Vec::new();
-        let mut restructured = false;
         for (id, node) in std::mem::take(&mut tree.nodes) {
-            match self.nodes.get(&id) {
-                Some(held) if *held == node => continue,
+            let held = self.nodes.get(&id);
+            if held == Some(&node) {
+                continue;
+            }
+            if held.map(accesskit::Node::children) != Some(node.children()) {
+                let before = held.into_iter().flat_map(|held| held.children());
+                for child in before {
+                    // Listed again below, unless it is gone or another node has it.
+                    if self.parents.get(child) == Some(&id) {
+                        self.parents.remove(child);
+                        cut_off.push((*child, None));
+                    }
+                }
+                for child in node.children() {
+                    self.parents.insert(*child, id);
+                }
+            }
+            match held {
                 Some(held) => {
-                    restructured |= held.children() != node.children();
                     let (changed, left_out) = Self::left_out(id, held, &node);
                     tree.nodes.push((id, changed));
                     kept.extend(left_out);
                 }
-                None => {
-                    restructured = true;
-                    tree.nodes.push((id, node.clone()));
-                }
+                None => tree.nodes.push((id, node.clone())),
             }
             self.nodes.insert(id, node);
         }
         // What an update cuts off from the root the host lets go of, and so does this.
-        if restructured && let Some(root) = self.root {
-            let mut reached = be_lib_stable_hash::HashSet::default();
-            let mut walk = vec![root];
-            while let Some(at) = walk.pop() {
-                if reached.insert(at)
-                    && let Some(node) = self.nodes.get(&at)
-                {
-                    walk.extend(node.children().iter().copied());
-                }
+        while let Some((id, parent)) = cut_off.pop() {
+            #[cfg(test)]
+            {
+                self.looked_at += 1;
             }
-            self.nodes.retain(|id, _| reached.contains(id));
+            if Some(id) == self.root || self.parents.get(&id).copied() != parent {
+                continue;
+            }
+            self.parents.remove(&id);
+            if let Some(node) = self.nodes.remove(&id) {
+                cut_off.extend(node.children().iter().map(|child| (*child, Some(id))));
+            }
         }
-        Description {
-            tree: Some(tree),
-            kept,
-        }
+        (changed || !tree.nodes.is_empty()).then_some(Description { tree, kept })
     }
 
     /// `node`, which changed since the host was sent `held`, less what the host holds of it.
@@ -7020,35 +5814,12 @@ impl ScreenLayout {
     }
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct ChildId(pub u64);
 
 #[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct ViewId(pub u64);
@@ -7425,14 +6196,7 @@ fn paste_pieces(item: ClipItem, limit: usize) -> Vec<Input> {
         .collect()
 }
 
-fn strings<'a>(values: impl IntoIterator<Item = &'a String>) -> Result<(), DecodeError> {
-    for value in values {
-        string(value)?;
-    }
-    Ok(())
-}
-
-fn written(content: &WrittenContent) -> Result<(), DecodeError> {
+fn written(content: &be_lib_parts::WrittenContent) -> Result<(), DecodeError> {
     blob(&content.bytes)?;
     collection(content.parts.len())
 }

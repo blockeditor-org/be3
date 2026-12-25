@@ -18,12 +18,15 @@ mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
+mod a_frame_drawn_again_asks_its_apps_in_the_rounds_it_has_left;
+mod a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app;
 mod a_joined_docks_body_is_its_owners_dock_view_framed_where_it_holds_the_content;
 mod a_keyboard_ask_ends_while_a_layer_of_its_editors_traps_the_keyboard;
 mod a_keyboard_ask_for_a_child_not_up_takes_the_keyboard_out_and_gives_it_once_up;
 mod a_keyboard_ask_for_a_host_panel_moves_the_keyboard_into_the_surface_drawing_it;
 mod a_keyboard_ask_for_a_host_panel_waits_in_its_placers_layer_until_it_is_drawn;
 mod a_keyboard_ask_for_a_host_panel_withdrawn_before_it_is_drawn_ends;
+mod a_keyboard_ask_for_a_program_window_moves_the_keyboard_into_it;
 mod a_keyboard_ask_never_takes_the_keyboard_from_outside_its_editor;
 mod a_keyboard_ask_whose_layer_goes_moves_the_keyboard_into_the_layer_the_child_shows_in_now;
 mod a_new_keyboard_ask_moves_the_keyboard_into_a_child_that_shows;
@@ -36,16 +39,24 @@ mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
 mod a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor;
 mod a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted;
 mod a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place;
+mod a_slow_opening_holds_the_frame_it_began_in_and_none_after;
 mod a_thumbnail_is_asked_for_at_most_its_pixels_along_a_side;
 mod a_turned_child_is_drawn_turned_about_the_middle_of_its_place;
 mod a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it;
 mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
 mod a_view_settled_with_nothing_filling_it_hands_the_keyboard_on_to_nothing_after;
 mod an_active_child_that_gave_its_frame_back_reads_inactive_to_its_placer;
+mod an_app_whose_editor_has_yet_to_close_is_kept_under_memory_pressure;
+mod an_opening_not_answered_by_the_deadline_holds_up_no_frame;
 mod at_most_renders_at_once_thumbnails_are_drawn_at_a_time;
+mod children_stack_in_the_order_they_were_placed_whatever_they_show;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
+mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
+mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
+mod what_an_app_stopped_on_runs_alone_until_it_stopped_too_often;
+mod what_was_given_up_on_is_forgotten_in_time_once_no_place_shows_it;
 
 /// A block child placed at `rect` in its placer's view, `mode`, under it.
 fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
@@ -84,8 +95,8 @@ fn wanted(placement: ChildPlacement) -> Child {
         ViewId::MAIN,
         1.0,
         placement,
-        Vec::new(),
         false,
+        None,
     )
     .expect("a block child placed to run its editor is shown")
 }
@@ -157,7 +168,7 @@ fn screen() -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 

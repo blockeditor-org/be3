@@ -50,6 +50,18 @@ pub trait Renderer {
 
     fn detach(&mut self) {}
 
+    /// A renderer on this one's device, sharing what it uploaded, that draws another window of
+    /// the program into `surface`, `width` by `height` pixels. It never recovers: once this
+    /// one's device is lost and replaced, the runner makes another.
+    fn beside(
+        &self,
+        _surface: Surface,
+        _width: u32,
+        _height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        Err("this renderer draws one window".into())
+    }
+
     fn resize(&mut self, width: u32, height: u32);
 
     fn physical(&self) -> Option<Vec2>;
@@ -99,6 +111,15 @@ impl Renderer for NoRenderer {
                 "none: frames are painted but not drawn".to_owned(),
             )],
         }
+    }
+
+    fn beside(
+        &self,
+        _surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        Ok(Box::new(Self::new(width, height)))
     }
 
     fn resize(&mut self, width: u32, height: u32) {
@@ -184,6 +205,15 @@ impl Rendering {
         self.renderer.detach();
     }
 
+    pub fn beside(
+        &self,
+        surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        self.renderer.beside(surface, width, height)
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         self.renderer.resize(width, height);
     }
@@ -249,11 +279,12 @@ impl Attaching {
 
 impl Leased {
     pub fn new(inner: Box<dyn Renderer>, lease: Arc<SurfaceLease>) -> (Self, Attaching) {
-        let attaching = Arc::new(std::sync::atomic::AtomicU64::new(lease.current()));
+        // Not `lease.current()`, which would wait for ever on the load that holds the lease now.
+        let attaching = Arc::default();
         let leased = Self {
             inner,
             lease,
-            attaching: attaching.clone(),
+            attaching: Arc::clone(&attaching),
             held: None,
         };
         (leased, Attaching(attaching))

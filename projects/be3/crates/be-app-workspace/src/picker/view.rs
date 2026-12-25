@@ -8,29 +8,21 @@ use beui::Overflow;
 use beui::styled::on_back;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
-use be_sdk_beui::beui::styled::LayerPolicy;
-use be_sdk_beui::beui::{
-    BackGesture, Dismiss, NodeId, OverlayAnchor, Placement, Pos2, TextAlign, Vec2,
-};
+use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
 use be_sdk_beui::{
     BlockParent, ChildMode, ChildState, Subregion, SubregionContent, block_icon_color, label_glyph,
 };
 use uuid::Uuid;
 
 use super::model::{
-    Creating, Pick, PickAction, PickError, PickTree, Stage, TreeKey, TreeRow, TypeGroup, common,
-    groups, link_rows, place_rows, slides, tile_key,
+    Creating, Pick, PickAction, PickError, PickTree, Stage, TreeKey, TreeRow, common, link_rows,
+    listed, place_rows, slides, tile_key,
 };
 use super::picking::Picker;
 use beui::{Align, Direction};
 
-const MENU_WIDTH: Size = Size::Custom(256.0);
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
-const DIALOG_HEIGHT: Size = Size::Custom(460.0);
-const SIDE_BLEED: Bleed = Bleed::DIALOG.top(false).bottom(false);
 const HEADER_SPACING: Space = Space::Md;
-const ROW_SPACING: Space = Space::Md;
-const GROUP_SPACING: Space = Space::Xs;
 const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
 
@@ -54,32 +46,39 @@ pub fn PickerView(picker: Picker) -> NodeId {
     if !picker.sheet {
         fit(picker, held, menu, failure);
         let host = picker.host();
-        create_effect(move || host.show_card(surface.get()));
+        create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
     }
     let view = view! {
         <List spacing=Space::None>
             <PickerMenu picker held act templates placing overlay=menu />
-            <PickerCard picker held />
             <CreationChild picker held />
-            <PickerError picker error act node=failure />
+            {match picker.sheet {
+                true => view! {
+                    <ListItem>
+                        <PickerSheet picker held error act />
+                    </ListItem>
+                },
+                false => view! {
+                    <ListItem grow=1.0>
+                        <PickerCard picker held error act failure />
+                    </ListItem>
+                },
+            }}
         </List>
     };
-    on_back(surface, move |gesture| {
-        if gesture == BackGesture::Invoked {
-            close_surface(picker);
-        }
-    });
     view
 }
 
 fn fit(picker: Picker, held: Memo<Option<Pick>>, menu: NodeRef, failure: NodeRef) {
+    let menu_open = picker.menu_open();
     let shown = create_memo(move || {
+        let menu_open = menu_open.get();
         held.with(|held| match held {
             Some(held) if held.error.is_some() => Fit::Node(failure),
             Some(held) if held.surface_open() => {
                 Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held)))
             }
-            Some(held) if held.menu_open() => Fit::Node(menu),
+            Some(_) if menu_open => Fit::Node(menu),
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
         })
     });
@@ -133,7 +132,7 @@ fn PickerMenu(
     placing: bool,
     overlay: NodeRef,
 ) -> NodeId {
-    let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::menu_open)));
+    let open = picker.menu_open();
     let sheet = picker.sheet;
     let items = match templates {
         true => view! {
@@ -146,8 +145,6 @@ fn PickerMenu(
     view! {
         <MenuPopup
             items
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Fill
             open={Binding::new(open, move |open: bool| {
                 if !open {
                     act.call(PickAction::Close);
@@ -155,35 +152,72 @@ fn PickerMenu(
             })}
             sheet
             overlay
-            min_width=MENU_WIDTH
         />
     }
 }
 
+/// The picker's page or its error, in the card its host draws around it.
 #[component]
-fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
-    let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
-    if picker.sheet {
-        return view! {
-            <CentredSurface picker held />
-        };
-    }
+fn PickerCard(
+    picker: Picker,
+    held: Memo<Option<Pick>>,
+    error: Memo<Option<PickError>>,
+    act: Act,
+    failure: NodeRef,
+) -> NodeId {
+    let failed = create_memo(move || error.with(Option::is_some));
+    let surface = create_memo(move || {
+        !failed.get() && held.with(|held| held.as_ref().is_some_and(Pick::surface_open))
+    });
+    let leave = move || match failed.get_untracked() {
+        true => act.call(PickAction::DismissError),
+        false => close_surface(picker),
+    };
+    let open = create_memo(move || failed.get() || surface.get());
+    on_back(open, move |gesture| {
+        if gesture == BackGesture::Invoked {
+            leave();
+        }
+    });
+    on_key(
+        KeyAt::Root,
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let escaped = open.get_untracked()
+                && event
+                    .press()
+                    .is_some_and(|press| press.pressed && press.key == Key::Escape);
+            if escaped {
+                leave();
+            }
+            escaped
+        },
+    );
     view! {
-        <beui::styled::Overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Fill
-            policy=LayerPolicy::BlocksAll
-            open
-            on_dismiss={move |why: Dismiss| {
-                if matches!(why, Dismiss::Escape | Dismiss::Back) {
-                    close_surface(picker);
-                }
-            }}
-        >
-            <Frame fill=ColorRole::Surface>
-                <PickerSurface picker />
-            </Frame>
-        </beui::styled::Overlay>
+        <List spacing=Space::None>
+            <Show value={failed}>
+                <ListItem>
+                    <Frame @node_ref={&failure} width={Size::Popover} fill=ColorRole::Surface>
+                        <DialogBody
+                            kind=DialogKind::Alert
+                            title={error_title(error)}
+                            actions={vec![DialogAction::cancel("Dismiss")]}
+                            on_dismiss={leave}
+                        >
+                            <ErrorMessage error />
+                        </DialogBody>
+                    </Frame>
+                </ListItem>
+            </Show>
+            <Show value={surface}>
+                <ListItem grow=1.0>
+                    <Frame fill=ColorRole::Surface>
+                        <PickerSurface picker />
+                    </Frame>
+                </ListItem>
+            </Show>
+        </List>
     }
 }
 
@@ -256,7 +290,7 @@ fn SlideItems(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> Children<Me
     });
     view! {
         <MenuCaption label={caption} />
-        <MenuGrid columns=2 @test_id="picker.slides">
+        <MenuGrid @test_id="picker.slides">
             <ForEach value={slides} key={tile_key}>|entry: ReadSignal<TemplateEntry>|
                 <TypeItem act entry />
             </ForEach>
@@ -460,34 +494,48 @@ fn PlaceItem(
     }
 }
 
+/// The picker's page on a phone, a sheet over the whole of its frame however wide that is, and its
+/// error in a dialog.
 #[component]
-fn CentredSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
+fn PickerSheet(
+    picker: Picker,
+    held: Memo<Option<Pick>>,
+    error: Memo<Option<PickError>>,
+    act: Act,
+) -> NodeId {
     let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
-    let close = move || close_surface(picker);
+    let creating = create_memo(move || {
+        held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some()))
+    });
+    let room = SheetRoom::new();
+    let sheeted = create_memo(|| true);
+    provide_context(DialogLayout {
+        narrow: sheeted,
+        sheet: sheeted,
+        bottom_inset: create_memo(|| 0.0),
+    });
     view! {
-        <DialogFrame
-            open={open}
-            width={Size::Custom(SURFACE_SIZE.x)}
-            narrow=true
-            size=DialogSize::Large
-            on_dismiss={close}
-        >|| {
-            let layout = use_context::<DialogLayout>();
-            let creating = create_memo(move || held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some())));
-            let viewport = use_viewport_size();
-            let sheet = move || layout.is_some_and(|layout| layout.sheet.get());
-            view! {
+        <Layers>
+            <ModalSheet open detent=Detent::Full room on_close={move || close_surface(picker)}>||
                 <Frame
-                    height={move || match (creating.get(), sheet()) {
-                        (true, _) => Length::INTRINSIC,
-                        (false, true) => Length::Size(Size::Custom(modal_sheet_room(viewport.get().y))),
-                        (false, false) => Length::Size(DIALOG_HEIGHT),
+                    height={move || match creating.get() {
+                        true => Length::INTRINSIC,
+                        false => Length::Size(Size::Custom(room.at(Detent::High.share()))),
                     }}
                 >
                     <PickerSurface picker />
                 </Frame>
-            }
-        }</DialogFrame>
+            </ModalSheet>
+            <Dialog
+                open={move || error.with(Option::is_some)}
+                title={error_title(error)}
+                kind=DialogKind::Alert
+                actions={vec![DialogAction::cancel("Dismiss")]}
+                on_dismiss={move || act.call(PickAction::DismissError)}
+            >
+                <ErrorMessage error />
+            </Dialog>
+        </Layers>
     }
 }
 
@@ -546,42 +594,23 @@ fn target_name(picker: Picker, held: &Pick) -> Option<String> {
 }
 
 #[component]
-fn SurfaceHeader(
-    title: Memo<String>,
-    search: Memo<String>,
-    placeholder: &'static str,
-    act: Act,
-) -> NodeId {
-    let field = NodeRef::new();
-    let built = view! {
-        <List spacing=HEADER_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
+fn SurfaceHeader(title: Memo<String>, act: Act) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
+            <Toolbar>||
                 <Button
                     icon_only=true
                     @test_id={"picker.back"}
                     glyph=ICON_ARROW_LEFT
                     label="Back to the menu"
-                    variant=ButtonVariant::Ghost
                     on_click={move || act.call(PickAction::Stage(Stage::Menu))}
                 />
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::TITLE>{title}</Text>
-                </ListItem>
-            </List>
-            <TextInput
-                @node_ref={&field}
-                value={Binding::new(search, move |value: String| act.call(PickAction::Search(value)))}
-                placeholder
-                label="Search"
-                glyph=ICON_SEARCH
-                @test_id={"picker.search"}
-            />
+            </Toolbar>
+            <ListItem grow=1.0>
+                <Text style=TextStyle::TITLE>{title}</Text>
+            </ListItem>
         </List>
-    };
-    if let Some(node) = field.try_get() {
-        node.focus_into();
     }
-    built
 }
 
 fn search_of(held: Memo<Option<Pick>>) -> Memo<String> {
@@ -603,14 +632,39 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 |name| format!("Add a block to {name}"),
             )
     });
-    let groups = create_memo(move || {
+    let theme = use_theme();
+    let offered = create_memo(move || {
         let types = picker.types();
         held.with(|held| {
             held.as_ref()
-                .map(|held| groups(&types, held))
+                .map(|held| listed(&types, held))
                 .unwrap_or_default()
         })
     });
+    let items = create_memo(move || {
+        offered.with(|offered| {
+            let item = |(group, entry): &(&str, TemplateEntry)| CommandPaletteItem {
+                key: tile_key(entry),
+                title: entry.name.clone(),
+                group: (*group).to_owned(),
+                glyph: entry.icon,
+                glyph_color: entry
+                    .color
+                    .map(|color| block_icon_color(&theme, Some(color)).resolve(&theme)),
+                ..CommandPaletteItem::default()
+            };
+            offered.iter().map(item).collect::<Vec<_>>()
+        })
+    });
+    let make = move |key: String| {
+        let entry = offered.with_untracked(|offered| {
+            let named = offered.iter().find(|(_, entry)| tile_key(entry) == key);
+            named.map(|(_, entry)| entry.clone())
+        });
+        if let Some(entry) = entry {
+            act.call(PickAction::Make(entry));
+        }
+    };
     view! {
         <DialogBody
             id="picker"
@@ -618,57 +672,19 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             actions={vec![DialogAction::cancel("Cancel")]}
             on_dismiss={move || act.call(PickAction::Close)}
         >
-            <SurfaceHeader title search={search_of(held)} placeholder="Search block types" act />
+            <SurfaceHeader title act />
             <ListItem grow=1.0>
-                <Scroll bleed=SIDE_BLEED>
-                    <List spacing=ROW_SPACING>
-                        <ForEach
-                            value={groups}
-                            key={|group: &TypeGroup| group.title.clone()}
-                            fallback={|| view! {
-                                <Text style=TextStyle::CAPTION>"No block types match."</Text>
-                            }}
-                        >|group: ReadSignal<TypeGroup>|
-                            <TypeGroupView act group />
-                        </ForEach>
-                    </List>
-                </Scroll>
+                <SearchList
+                    items
+                    focused=true
+                    list_height={Length::INTRINSIC}
+                    placeholder="Search block types"
+                    label="Search block types"
+                    id="picker"
+                    on_select={make}
+                />
             </ListItem>
         </DialogBody>
-    }
-}
-
-#[component]
-fn TypeGroupView(act: Act, group: ReadSignal<TypeGroup>) -> NodeId {
-    let title = create_memo(move || group.with(|group| group.title.clone()));
-    view! {
-        <List spacing=GROUP_SPACING>
-            <Text style=TextStyle::CAPTION>{title}</Text>
-            <ForEach
-                value={move || group.with(|group| group.types.clone())}
-                key={tile_key}
-            >|entry: ReadSignal<TemplateEntry>|
-                <TypeRow act entry />
-            </ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn TypeRow(act: Act, entry: ReadSignal<TemplateEntry>) -> NodeId {
-    let key = entry.with_untracked(tile_key);
-    let theme = use_theme();
-    view! {
-        <ListRow
-            @test_id={format!("picker.more.{key}")}
-            label={move || entry.with(|entry| entry.name.clone())}
-            glyph={move || entry.with(|entry| entry.icon)}
-            glyph_color={move || {
-                Some(block_icon_color(&theme, entry.with(|entry| entry.color)))
-            }}
-            size=RowSize::Regular
-            on_click={move || act.call(PickAction::Make(entry.get_untracked()))}
-        />
     }
 }
 
@@ -710,19 +726,17 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
     };
     let item = move |key: TreeKey| {
         rows.with(|rows| {
-            rows.iter().find(|row| row.key == key).map(|row| TreeItem {
-                label: row.name.clone(),
-                depth: row.depth,
-                expandable: row.expandable,
-                expanded: row.expanded,
-            })
+            rows.iter()
+                .find(|row| row.key == key)
+                .map(|row| CollectionItem {
+                    label: row.name.clone(),
+                    depth: row.depth,
+                    expandable: row.expandable,
+                    expanded: row.expanded,
+                    ..CollectionItem::default()
+                })
         })
-        .unwrap_or(TreeItem {
-            label: String::new(),
-            depth: 0,
-            expandable: false,
-            expanded: false,
-        })
+        .unwrap_or_default()
     };
     let selected_key =
         create_memo(move || held.with(|held| held.as_ref().and_then(|held| held.selected.clone())));
@@ -735,7 +749,8 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             false => "No matching blocks.".to_owned(),
         }
     });
-    view! {
+    let field = NodeRef::new();
+    let built = view! {
         <DialogBody
             id="picker"
             scrolls=false
@@ -750,40 +765,51 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             ]}
             on_dismiss={move || act.call(PickAction::Close)}
         >
-            <SurfaceHeader
-                title
-                search={search_of(held)}
+            <SurfaceHeader title act />
+            <TextInput
+                @node_ref={&field}
+                value={Binding::new(search_of(held), move |value: String| {
+                    act.call(PickAction::Search(value));
+                })}
                 placeholder="Search by name or UUID"
-                act
+                label="Search"
+                keyboard_on_focus=false
+                glyph=ICON_SEARCH
+                @test_id={"picker.search"}
             />
             <Show value={move || keys.with(Vec::is_empty)}>
-                <Text style=TextStyle::CAPTION>{empty_text}</Text>
+                <EmptyState title={empty_text} />
             </Show>
             <ListItem grow=1.0>
-                <Tree
-                    keys
+                <Collection
                     item
-                    selected={selected_key}
-                    spacing=Space::Xs2
-                    bleed=SIDE_BLEED
-                    row_test_id={move |key: TreeKey| match key.id() {
-                        Some(id) => format!("picker.link.{id}"),
-                        None => "picker.link.shared".to_owned(),
-                    }}
-                    on_select={move |key: TreeKey| act.call(PickAction::Select(key))}
-                    on_open={move |key: TreeKey| {
-                        if let Some(row) = rows.with_untracked(|rows| rows.iter().find(|row| row.key == key).cloned()) {
+                    current={selected_key}
+                    on_open={move |CollectionOpen { key, clicks, .. }: CollectionOpen<TreeKey>| {
+                        act.call(PickAction::Select(key.clone()));
+                        let row = rows.with_untracked(|rows| {
+                            rows.iter().find(|row| row.key == key).cloned()
+                        });
+                        if let Some(row) = row.filter(|_| clicks >= 2) {
                             link(row);
                         }
                     }}
-                    on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
-                >|face: TreeRowFace<TreeKey>| {
-                    let key = face.key.clone();
-                    let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
-                    view! {
-                        <LinkRowFace tree_key={key} row />
-                    }
-                }</Tree>
+                >||
+                    <CollectionTree
+                        keys
+                        spacing=Space::Xs2
+                        entry_test_id={move |key: TreeKey| match key.id() {
+                            Some(id) => format!("picker.link.{id}"),
+                            None => "picker.link.shared".to_owned(),
+                        }}
+                        on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
+                    >|item: beui::styled::CollectionEntryHandle<TreeKey>| {
+                        let key = item.key.clone();
+                        let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
+                        view! {
+                            <LinkRowFace tree_key={key} row />
+                        }
+                    }</CollectionTree>
+                </Collection>
             </ListItem>
             <Show value={move || name.with(|name| !name.is_empty())}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
@@ -799,7 +825,11 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 </List>
             </Show>
         </DialogBody>
+    };
+    if let Some(node) = field.try_get() {
+        node.focus_into();
     }
+    built
 }
 
 #[component]
@@ -913,57 +943,16 @@ fn creation_height(held: Option<&Pick>) -> f32 {
         .unwrap_or(CREATION_HEIGHT)
 }
 
+fn error_title(error: Memo<Option<PickError>>) -> Memo<String> {
+    create_memo(move || error.get().map(|error| error.title).unwrap_or_default())
+}
+
 #[component]
-fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: NodeRef) -> NodeId {
-    let open = move || error.with(Option::is_some);
-    let title = create_memo(move || error.get().map(|error| error.title).unwrap_or_default());
+fn ErrorMessage(error: Memo<Option<PickError>>) -> NodeId {
     let text = create_memo(move || error.get().map(|error| error.message).unwrap_or_default());
-    let color = move || match error.with(|error| error.as_ref().is_some_and(|error| error.failed)) {
-        true => TextColor::Danger,
-        false => TextColor::Default,
-    };
-    if picker.sheet {
-        return view! {
-            <Dialog
-                open={open}
-                title={title}
-                width=Size::Popover
-                kind=DialogKind::Alert
-                actions={vec![DialogAction::cancel("Dismiss")]}
-                on_dismiss={move || act.call(PickAction::DismissError)}
-            >
-                <Text style=TextStyle::CAPTION color={color}>{text}</Text>
-            </Dialog>
-        };
-    }
+    let failed =
+        create_memo(move || error.with(|error| error.as_ref().is_some_and(|error| error.failed)));
     view! {
-        <beui::styled::Overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::At
-            policy=LayerPolicy::BlocksAll
-            open={open}
-            on_dismiss={move |why: Dismiss| {
-                if matches!(why, Dismiss::Escape | Dismiss::Back) {
-                    act.call(PickAction::DismissError);
-                }
-            }}
-        >
-            <Frame
-                @node_ref={&node}
-                width={Size::Popover}
-                fill=ColorRole::Surface
-                border={Border::DEFAULT}
-                radius=Radius::Lg
-            >
-                <DialogBody
-                    kind=DialogKind::Alert
-                    title={title}
-                    actions={vec![DialogAction::cancel("Dismiss")]}
-                    on_dismiss={move || act.call(PickAction::DismissError)}
-                >
-                    <Text style=TextStyle::CAPTION color={color}>{text}</Text>
-                </DialogBody>
-            </Frame>
-        </beui::styled::Overlay>
+        <DialogMessage text={text} failed />
     }
 }

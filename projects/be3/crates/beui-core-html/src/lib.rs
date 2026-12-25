@@ -13,6 +13,7 @@ pub mod focus;
 pub mod fonts;
 pub mod frame;
 pub mod ime;
+pub mod insets;
 pub mod interactive;
 pub mod keys;
 pub mod measure;

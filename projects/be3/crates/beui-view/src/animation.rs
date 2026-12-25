@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive::{Timer, create_timer, now};
-use crate::reactive::{Get, Stored, create_effect, on_cleanup, store};
+use crate::reactive::{Get, Memo, Stored, create_effect, on_cleanup, store};
 
 pub use crate::types::{Easing, Fling, Motion, Velocity, tween};
 
@@ -25,6 +25,7 @@ pub struct AnimationFrame {
 struct State {
     active: Cell<bool>,
     running: Rc<Cell<usize>>,
+    paused: Option<Memo<bool>>,
     generation: Cell<u64>,
     started: Cell<Instant>,
     stepped: Cell<Instant>,
@@ -51,7 +52,7 @@ impl Animation {
         state.generation.set(state.generation.get().wrapping_add(1));
         state.started.set(now());
         state.stepped.set(now());
-        if !motion().animates() {
+        if !motion().animates() || state.paused.is_some_and(|paused| paused.get_untracked()) {
             self.finish();
             return;
         }
@@ -94,9 +95,11 @@ pub fn create_animation(
     step: impl Fn(AnimationFrame) -> bool + 'static,
     finish: impl Fn() + 'static,
 ) -> Animation {
+    let paused = crate::reactive::paused();
     let state = store(State {
         active: Cell::new(false),
         running: crate::core::animation::running(),
+        paused,
         generation: Cell::new(0),
         started: Cell::new(now()),
         stepped: Cell::new(now()),
@@ -130,7 +133,7 @@ pub fn create_animation(
     state.with(|state| state.timer.set(Some(timer)));
     let preference = crate::core::animation::watch_motion();
     create_effect(move || {
-        if !preference.get().animates() {
+        if !preference.get().animates() || paused.is_some_and(|paused| paused.get()) {
             animation.finish();
         }
     });

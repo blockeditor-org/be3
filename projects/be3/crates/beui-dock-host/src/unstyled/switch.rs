@@ -7,8 +7,8 @@ use beui_view::reactive::*;
 use beui_view::types::Dismiss;
 use beui_view::types::Key;
 use beui_view::types::KeyPhase;
+use beui_view::types::LayerLevel;
 use beui_view::types::Placement;
-use beui_view::types::Pos2;
 use beui_view::types::icons::Glyph;
 
 use super::{DockState, State, TabId};
@@ -16,16 +16,12 @@ use super::{DockState, State, TabId};
 pub struct DockSwitchHandle {
     pub tabs: Memo<Vec<TabId>>,
     pub chosen: Memo<Option<TabId>>,
-    pub row: Func<TabId, DockSwitchRowHandle>,
-}
-
-pub struct DockSwitchRowHandle {
-    pub tab: TabId,
-    pub test_key: String,
-    pub title: Memo<String>,
-    pub icon: Memo<Option<Glyph>>,
-    pub chosen: Memo<bool>,
-    pub pick: Callback<()>,
+    pub test_key: Func<TabId, String>,
+    pub title: Func<TabId, String>,
+    pub icon: Func<TabId, Option<Glyph>>,
+    /// Whether its window is hidden, which picking it shows.
+    pub hidden: Func<TabId, bool>,
+    pub pick: Callback<TabId>,
 }
 
 impl State {
@@ -52,16 +48,16 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
     });
     let chosen =
         create_memo(move || switch.with(|switch| switch.as_ref().map(|switch| switch.chosen)));
-    let row = Func::new(move |tab: TabId| DockSwitchRowHandle {
-        tab,
-        test_key: dock.test_key(tab),
-        title: create_memo(move || dock.title(tab)),
-        icon: create_memo(move || dock.icon(tab)),
-        chosen: create_memo(move || chosen.get() == Some(tab)),
-        pick: Callback::new(move |()| dock.pick_switch(tab)),
-    });
     let body = move || match &dock.switch {
-        Some(render) => render.call(DockSwitchHandle { tabs, chosen, row }),
+        Some(render) => render.call(DockSwitchHandle {
+            tabs,
+            chosen,
+            test_key: Func::new(move |tab| dock.test_key(tab)),
+            title: Func::new(move |tab| dock.title(tab)),
+            icon: Func::new(move |tab| dock.icon(tab)),
+            hidden: Func::new(move |tab| state.with(|state| state.is_tab_hidden(tab))),
+            pick: Callback::new(move |tab| dock.pick_switch(tab)),
+        }),
         None => view! {
             <Frame />
         },
@@ -88,12 +84,19 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             true
         },
     );
+    // Over windows raised since it last showed.
+    create_effect(move || {
+        if open.get() {
+            untrack(|| dock.raise_window(overlay));
+        }
+    });
     view! {
         <beui_components_unstyled::Overlay
             @node_ref=&overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Center
+            anchor={move || OverlayAnchor::Rect(dock.rect.get())}
+            placement=Placement::CenterOn
             policy=LayerPolicy::Pass
+            level=LayerLevel::Raised
             contains_focus=false
             open
             on_dismiss={move |_: Dismiss| dock.edit(DockState::cancel_switch)}

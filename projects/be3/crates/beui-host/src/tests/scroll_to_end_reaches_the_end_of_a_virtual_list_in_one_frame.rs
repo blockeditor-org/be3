@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Scroll, ScrollApi};
+use crate::unstyled::ScrollApi;
 
 const ESTIMATE: f32 = 20.0;
 const ACTUAL: f32 = 44.0;
@@ -15,7 +15,7 @@ fn scroll_to_end_reaches_the_end_of_a_virtual_list_in_one_frame() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll api style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll api>
                         <VirtualList
                             @node_ref=&list
                             value={indices(500)}
@@ -25,7 +25,7 @@ fn scroll_to_end_reaches_the_end_of_a_virtual_list_in_one_frame() {
                                 <Frame />
                             </Frame>
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

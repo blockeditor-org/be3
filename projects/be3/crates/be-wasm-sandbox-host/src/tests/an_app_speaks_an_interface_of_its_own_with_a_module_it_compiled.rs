@@ -1,5 +1,5 @@
 use be_wasm_guest_asking::{GREET, GREETING, NAME_OF};
-use be_wasm_ops::{Outcome, Ticket, wire::Plain};
+use be_wasm_ops::{Outcome, Ticket};
 
 use super::*;
 
@@ -8,19 +8,13 @@ use super::*;
 /// full name, and answers with its greeting. The host passes their frames on unread.
 #[test]
 fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
-    let mut pump = Pump::echo_app();
+    let mut pump = Pump::new();
     let (asked, greeting) = pump.run(async {
-        let module = guest::sandbox::compile(ASKING.to_vec())
+        let module = guest::compile(ASKING.to_vec())
             .await
             .unwrap()
             .expect("an app compiles a pure guest's module");
-        let instance = guest::sandbox::Instance::new(
-            Source::Module(FromBytes {
-                module,
-                seed: [0; 32],
-            }),
-            config(),
-        );
+        let instance = guest::Instance::new(Module::Compiled(module), config());
         // The app is the host of the module's calls, and calls the module itself.
         let mut spoken = Connection::new(Side::Host);
         let greet = spoken.start(None, GREET, be_wasm_ops::encode(&"ada".to_owned()));
@@ -34,15 +28,10 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
                 match event {
                     Incoming::Started(started) if started.method == NAME_OF.id => {
                         asked = be_wasm_ops::decode::<String>(started.args());
-                        spoken.complete(
-                            started.op,
-                            Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(
-                                &"Ada Lovelace".to_owned(),
-                            ),
-                        );
+                        spoken.complete(started.op, Outcome::returned(&"Ada Lovelace".to_owned()));
                     }
                     Incoming::Completed { op, outcome } if op == greet => {
-                        let greeting = Ticket::<String, Plain>::new(greet).decode(outcome);
+                        let greeting = Ticket::<String>::new(greet).decode(outcome);
                         return (asked, greeting);
                     }
                     _ => {}

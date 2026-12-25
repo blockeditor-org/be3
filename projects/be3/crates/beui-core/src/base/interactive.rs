@@ -8,7 +8,7 @@ use beui_types::Direction;
 use beui_types::region::{Area, Claim};
 use beui_types::{CursorIcon, CursorImage, Modifiers};
 use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, Presses, WheelInput};
-use beui_types::{Pos2, Rect, Vec2};
+use beui_types::{Pos2, Rect, Sides, Vec2};
 
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects};
@@ -28,6 +28,8 @@ pub struct InteractiveNode {
     /// Which presses it takes (projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md).
     pub presses: Presses,
     pub press_focus: bool,
+    /// Whether it leaves a primary or middle press on a control inside it to that control.
+    pub leaves_controls: bool,
     /// Which finger movement it takes, where (projects/be3/decisions/beui_touch_claims_are_core_arbitration.md).
     pub takes: FingerClaim,
     /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
@@ -70,6 +72,7 @@ impl InteractiveNode {
             captures: Area::Nowhere,
             presses: Presses::NONE,
             press_focus: true,
+            leaves_controls: false,
             takes: FingerClaim::none(),
             touch_target: true,
             every_sample: false,
@@ -89,6 +92,12 @@ impl InteractiveNode {
             claims: Vec::new(),
             on_press_outside: Callback::empty(),
         }
+    }
+
+    pub fn takes_text(&self) -> bool {
+        self.focus
+            .as_ref()
+            .is_some_and(|focus| !focus.on_text.is_empty())
     }
 
     pub fn forwards(&self) -> bool {
@@ -254,6 +263,16 @@ impl Element for InteractiveNode {
         }
     }
 
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.child)
+    }
+
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if let Some(child) = self.child {
+            offer(child, offered);
+        }
+    }
+
     fn remove_child(&mut self, child: NodeId) {
         if self.child == Some(child) {
             self.child = None;
@@ -402,7 +421,7 @@ impl Document {
         if (changed || (reattached && locked))
             && let Some(context) = self.context()
         {
-            context.set_pointer_locked(locked);
+            context.cursor().set_locked(locked);
         }
     }
 
@@ -427,6 +446,10 @@ impl Document {
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
+            match press_focus {
+                true => self.focus_keepers.remove(&id.id()),
+                false => self.focus_keepers.insert(id.id()),
+            };
         }
     }
 
@@ -508,7 +531,7 @@ impl Document {
             .collect()
     }
 
-    pub fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
+    pub(crate) fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
         match area {
             Area::Nowhere | Area::CaretHandles => Vec::new(),
             Area::Whole => self.rects.visible(&id).into_iter().collect(),
@@ -645,6 +668,28 @@ impl Document {
         for callback in outside {
             callback.call(pos);
         }
+    }
+
+    /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off,
+    /// but for what is typed into inside them, which takes it (`interact::pointer::focus_target`).
+    pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
+        self.focus_keepers
+            .iter()
+            .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
+            .filter_map(|id| Some((*id, self.rects.visible(id)?)))
+            .flat_map(|(id, rect)| {
+                let typed_into: Vec<Rect> = self
+                    .focusables_beneath(id)
+                    .into_iter()
+                    .filter(|id| {
+                        crate::interact::hit::interactive(self, *id)
+                            .is_some_and(|node| node.press_focus && node.takes_text())
+                    })
+                    .filter_map(|id| self.rects.visible(&id))
+                    .collect();
+                rect.subtract(&typed_into)
+            })
+            .collect()
     }
 
     pub fn press_claims(&self, window: WindowId) -> Vec<(Modifiers, Rect)> {

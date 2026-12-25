@@ -15,7 +15,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    InviteCode, KeyError, PublicIdentity, RecoverySecret, SigningPublic, verify_signature,
+    InviteCode, KeyError, PublicIdentity, RecoverySecret, SigningPublic, sign_with,
+    verify_signature,
 };
 
 /// What an access record's signature covers comes after this, so it never verifies as anything
@@ -123,7 +124,10 @@ pub struct Owner {
 
 /// Who may open a share link, as its maker chose within the organization's policy. The server
 /// alone checks it: no device can tell who is on the server or in an organization it is not in.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen, closed)]
 pub enum Admits {
     /// Members of the block's organization (in the personal organization, every account).
     #[default]
@@ -396,7 +400,7 @@ pub fn agent_account(maker: [u8; 16], identity: &PublicIdentity) -> [u8; 16] {
 }
 
 /// A member as the organization's log names them: their keys, and for an agent, its maker.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Named {
     pub identity: PublicIdentity,
@@ -507,12 +511,20 @@ impl Entry {
         lowers: bool,
         record: Record,
     ) -> Self {
-        use ed25519_dalek::Signer;
-        let signature = secret
-            .signing_key()
-            .sign(&signed(log, previous, lowers, &record, &[], signer))
-            .to_bytes()
-            .to_vec();
+        Self::signed_with(&secret.signing_key(), signer, log, previous, lowers, record)
+    }
+
+    /// `sign` with a signing key itself: an account's, or the one a link's code derives
+    /// (`accepted`, `opened`).
+    pub(crate) fn signed_with(
+        key: &ed25519_dalek::SigningKey,
+        signer: [u8; 16],
+        log: [u8; 16],
+        previous: Option<EntryHash>,
+        lowers: bool,
+        record: Record,
+    ) -> Self {
+        let signature = sign_with(key, &signed(log, previous, lowers, &record, &[], signer));
         Self {
             log,
             previous,
@@ -528,22 +540,10 @@ impl Entry {
     /// records on this log's authority it must commit to, as the server answers them
     /// (`Query::Below`). Signed by the key that signed it, which for a retirement is the new one.
     pub fn committing(mut self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
-        use ed25519_dalek::Signer;
         below.sort();
         below.dedup();
         self.below = below;
-        self.signature = secret
-            .signing_key()
-            .sign(&signed(
-                self.log,
-                self.previous,
-                self.lowers,
-                &self.record,
-                &self.below,
-                self.signer,
-            ))
-            .to_bytes()
-            .to_vec();
+        self.signature = secret.sign(&self.signed_bytes());
         self
     }
 
@@ -575,12 +575,7 @@ impl Entry {
         previous: EntryHash,
         administrator: bool,
     ) -> Self {
-        use ed25519_dalek::Signer;
-        let endorsement = old
-            .signing_key()
-            .sign(&endorsed(account, &new.identity()))
-            .to_bytes()
-            .to_vec();
+        let endorsement = old.sign(&endorsed(account, &new.identity()));
         Self::sign(
             new,
             account,
@@ -608,15 +603,10 @@ impl Entry {
         account: [u8; 16],
         secret: &RecoverySecret,
     ) -> Self {
-        use ed25519_dalek::Signer;
         let key = code.invitation_signing(organization);
         let public = SigningPublic(key.verifying_key().to_bytes());
         let identity = secret.identity();
-        let endorsement = secret
-            .signing_key()
-            .sign(&invited(organization, account, &identity, &public))
-            .to_bytes()
-            .to_vec();
+        let endorsement = secret.sign(&invited(organization, account, &identity, &public));
         let record = Record::Member(Member {
             account,
             identity: Some(identity),
@@ -627,7 +617,7 @@ impl Entry {
                 endorsement,
             }),
         });
-        Self::invitation_signed(&key, organization, previous, account, record)
+        Self::signed_with(&key, account, organization, Some(previous), false, record)
     }
 
     /// The entry after `previous` in the log of `block` that grants `account`, with the keys of
@@ -641,22 +631,17 @@ impl Entry {
         secret: &RecoverySecret,
         level: Level,
     ) -> Self {
-        use ed25519_dalek::Signer;
         let key = code.share_signing(block);
         let public = SigningPublic(key.verifying_key().to_bytes());
         let identity = secret.identity();
-        let endorsement = secret
-            .signing_key()
-            .sign(&opened(
-                block,
-                Some(previous),
-                account,
-                &identity,
-                &public,
-                level,
-            ))
-            .to_bytes()
-            .to_vec();
+        let endorsement = secret.sign(&opened(
+            block,
+            Some(previous),
+            account,
+            &identity,
+            &public,
+            level,
+        ));
         let record = Record::Opened(Opened {
             grantee: account,
             identity,
@@ -664,54 +649,22 @@ impl Entry {
             key: public,
             endorsement,
         });
-        Self::invitation_signed(&key, block, previous, account, record)
-    }
-
-    /// `record`, the member record signing `account` in, signed with an invitation's `key` after
-    /// `previous` in the log of `organization`.
-    pub(crate) fn invitation_signed(
-        key: &ed25519_dalek::SigningKey,
-        organization: [u8; 16],
-        previous: EntryHash,
-        account: [u8; 16],
-        record: Record,
-    ) -> Self {
-        use ed25519_dalek::Signer;
-        let signature = key
-            .sign(&signed(
-                organization,
-                Some(previous),
-                false,
-                &record,
-                &[],
-                account,
-            ))
-            .to_bytes()
-            .to_vec();
-        Self {
-            log: organization,
-            previous: Some(previous),
-            lowers: false,
-            record,
-            below: Vec::new(),
-            signer: account,
-            signature,
-        }
+        Self::signed_with(&key, account, block, Some(previous), false, record)
     }
 
     /// Whether the signature is `signing`'s over this entry.
     pub fn signed_by(&self, signing: &crate::SigningPublic) -> bool {
-        verify_signature(
-            &signing.0,
-            &signed(
-                self.log,
-                self.previous,
-                self.lowers,
-                &self.record,
-                &self.below,
-                self.signer,
-            ),
-            &self.signature,
+        verify_signature(&signing.0, &self.signed_bytes(), &self.signature)
+    }
+
+    fn signed_bytes(&self) -> Vec<u8> {
+        signed(
+            self.log,
+            self.previous,
+            self.lowers,
+            &self.record,
+            &self.below,
+            self.signer,
         )
     }
 
@@ -1168,7 +1121,7 @@ impl CarriedKey {
 /// keeps it, and checks only what is appended after its head (`extend`, `resume`).
 /// Kept by a device in be-wasm-schema's format (be-block-client's `KeptLog`), its places in the
 /// log written as `u64`s.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Checked {
     pub head: EntryHash,

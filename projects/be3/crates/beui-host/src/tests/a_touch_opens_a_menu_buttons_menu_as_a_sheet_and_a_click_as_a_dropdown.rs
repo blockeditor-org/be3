@@ -24,9 +24,9 @@ fn a_touch_opens_a_menu_buttons_menu_as_a_sheet_and_a_click_as_a_dropdown() {
     let picked = create_signal(Vec::new());
     let (document, [button]) = toolbar_of(|| {
         [view! {
-            <MenuButton
+            <Button
                 label="Sort"
-                items={view! {
+                menu={view! {
                     <MenuItem
                         label="By name"
                         on_click={move || picked.update(|picked| picked.push(vec![0]))}

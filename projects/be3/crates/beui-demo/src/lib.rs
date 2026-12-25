@@ -10,9 +10,10 @@ use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockDialog, DockDocument, DockDocumentBody,
     DockDocumentTabs, DockDocuments, DockEdge, DockOpened, DockPane, DockSlot, DockSplit, DockTab,
-    DockTabControl, DockWindow, DockingLayout, SplitSize, TabId, dock_menu, use_dock_tab,
+    DockTabControl, DockWindow, DockWindowOpening, DockingLayout, SplitSize, TabId, dock_menu,
+    use_dock_tab,
 };
-use beui::dock_host::styled::{DockArea, DockHost, DockHostLayout};
+use beui::dock_host::styled::{DockDisplay, DockHost, DockHostLayout};
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_APP_WINDOW, ICON_ARROW_UP_DOWN, ICON_BLOCKS, ICON_BOLD, ICON_BRING_TO_FRONT, ICON_BUG,
@@ -28,10 +29,7 @@ use beui::icons::{
 use beui::reactive::*;
 use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
-use beui::unstyled::{
-    DateTimeParts, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomHandle, PanZoomView, SliderScale,
-    SyntaxColors, narrower_than,
-};
+use beui::unstyled::{DateTimeParts, MAX_SCALE, MIN_SCALE, SliderScale, narrower_than};
 use beui::{
     Color32, Direction, FontId, Image, ImageFit, Key, Modifiers, NodeId, PreferenceLayer,
     PreferenceSource, Rect, ScrollGesture, TextAlign, unstyled,
@@ -69,7 +67,6 @@ const PAGE_SHARE: f32 = 0.76;
 const SHELL_PADDING: Space = Space::Md;
 const TOOLBAR_SPACING: Space = Space::Md;
 const CATALOG_PADDING: Space = Space::Xs;
-const CATALOG_SPACING: Space = Space::Md;
 const CATALOG_GROUP_PADDING: Space = Space::Lg;
 const PAGE_PADDING: Space = Space::Xl;
 const PAGE_SPACING: Space = Space::Xl3;
@@ -283,7 +280,7 @@ impl Page {
             Page::Text => "Text styles, sizes, colour roles, icons in text, links",
             Page::Buttons => "Buttons, icon buttons, tooltips",
             Page::Inputs => "Fields, switches, sliders, progress",
-            Page::Choices => "Radio groups, selects, tabs, tiles",
+            Page::Choices => "Radio groups, selects, segments, tiles",
             Page::Pickers => "Dates and times",
             Page::Colors => "Color inputs, pickers, wheels and swatches",
             Page::Menus => "Context, menu and split buttons",
@@ -291,7 +288,7 @@ impl Page {
             Page::Rows => "Virtual lists of thousands of rows",
             Page::Reordering => "Lists whose items are dragged into a new order",
             Page::Tree => "An expandable, keyboard-driven tree",
-            Page::Layout => "Cards, accordions, stacks, scrolls, pictures",
+            Page::Layout => "Cards, disclosures, stacks, scrolls, pictures",
             Page::Editor => "A markdown text area",
             Page::RichText => "Formatted text, alone and shared live",
             Page::Collaboration => "Two editors over a simulated network",
@@ -567,12 +564,16 @@ fn switch_tabs_with_alt_q(layout: DockHostLayout) {
     });
 }
 
+/// What the page's tab shows in place of its title: its `DockTab`'s `notice`.
+#[derive(Clone, Copy)]
+pub(crate) struct PageNotice(pub(crate) Signal<Option<String>>);
+
 #[sample]
 #[component]
 fn DemoShell() -> NodeId {
     let dialogs = DemoDialogs::new();
     let pages = Pages::new(dialogs);
-    let active = create_selector(move || pages.active());
+    let active = create_memo(move || pages.active());
     let layout = pages.layout;
     let host = pages.host;
     switch_tabs_with_alt_q(host);
@@ -607,18 +608,24 @@ fn DemoShell() -> NodeId {
                                     documents={pages.documents}
                                 >|document: DockDocument<TabId, Page, Page>| {
                                     let page = document.content();
+                                    let notice = create_signal(None);
                                     view! {
                                         <DockTab
                                             id={document.key()}
                                             title={move || page.get().title().to_owned()}
                                             icon={move || page.get().icon().to_owned()}
+                                            notice
+                                            may_fullscreen={move || page.get() == Page::Docking}
                                             on_close={move || pages.close(document)}
                                         >
-                                            <DockDocumentBody document>|page: ReadSignal<Page>|
-                                                <Container>|_|
-                                                    <PageView page={page.get_untracked()} />
-                                                </Container>
-                                            </DockDocumentBody>
+                                            <DockDocumentBody document>|page: ReadSignal<Page>| {
+                                                provide_context(PageNotice(notice));
+                                                view! {
+                                                    <Container>|_|
+                                                        <PageView page={page.get_untracked()} />
+                                                    </Container>
+                                                }
+                                            }</DockDocumentBody>
                                         </DockTab>
                                     }
                                 }</DockDocumentTabs>
@@ -753,8 +760,8 @@ fn PageView(page: Page) -> NodeId {
 }
 
 /// The demo's top bar. Its theme choice is a select where there is room and, on a narrow
-/// window, a submenu under More beside the bar's other actions, which an action bar shows as
-/// icons there rather than labels, so the bar fits a phone-wide window.
+/// window, a submenu under More beside the bar's other actions, and a labelled action is an icon
+/// there, so the bar fits a phone-wide window.
 #[component]
 fn DemoToolbar(pages: Pages) -> NodeId {
     let program_layer = use_preference_layer(PreferenceSource::Program);
@@ -792,8 +799,9 @@ fn DemoToolbar(pages: Pages) -> NodeId {
             }))
             .collect();
     let menu = move || {
+        let narrow = narrow.get();
         let mut menu = vec![MenuNode::action(&inspector), MenuNode::action(&reset)];
-        if narrow.get() {
+        if narrow {
             menu.push(MenuNode::Separator);
             menu.push(MenuNode::submenu(
                 "demo.theme",
@@ -804,17 +812,18 @@ fn DemoToolbar(pages: Pages) -> NodeId {
         }
         menu
     };
-    let labels = move || match narrow.get() {
-        true => ActionLabels::Icons,
-        false => ActionLabels::Shown,
+    let room = move || match narrow.get() {
+        true => ToolbarRoom::Narrow,
+        false => ToolbarRoom::Wide,
     };
     view! {
-        <List
+        <Toolbar
             @test_id={"demo.toolbar"}
-            direction=Direction::Horizontal
-            align=Align::Center
             spacing=TOOLBAR_SPACING
-        >
+            actions={menu}
+            room
+            test_prefix={"demo.bar".to_owned()}
+        >||
             <Text style=TextStyle::TITLE>"beui"</Text>
             <Show value={move || !narrow.get()}>
                 <Text style=TextStyle::CAPTION>"retained mode ui"</Text>
@@ -825,9 +834,9 @@ fn DemoToolbar(pages: Pages) -> NodeId {
                     @test_id={"demo.theme"}
                     label="Theme"
                     options={view! {
-                        <ChoiceOption value=None label="System" />
+                        <ChoiceItem value=None label="System" />
                         <ForEach value={ThemeKind::ALL.to_vec()}>|kind: ThemeKind|
-                            <ChoiceOption value={Some(kind)} label={kind.name()} />
+                            <ChoiceItem value={Some(kind)} label={kind.name()} />
                         </ForEach>
                     }}
                     selected={Binding::new(selected_theme, move |theme: Option<Option<ThemeKind>>| {
@@ -835,13 +844,12 @@ fn DemoToolbar(pages: Pages) -> NodeId {
                     })}
                 />
             </Show>
-            <ActionBar menu labels test_prefix={"demo.bar".to_owned()} />
-        </List>
+        </Toolbar>
     }
 }
 
 #[component]
-fn CatalogPanel(pages: Pages, active: Selector<Option<Page>>) -> NodeId {
+fn CatalogPanel(pages: Pages, active: Memo<Option<Page>>) -> NodeId {
     view! {
         <Scroll>
             <Frame padding=CATALOG_PADDING>
@@ -879,7 +887,7 @@ fn CatalogGroup(
     summary: &'static str,
     listed: Vec<Page>,
     pages: Pages,
-    active: Selector<Option<Page>>,
+    active: Memo<Option<Page>>,
 ) -> NodeId {
     view! {
         <List spacing=Space::None>
@@ -889,39 +897,36 @@ fn CatalogGroup(
                     <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{summary}</Text>
                 </List>
             </Frame>
-            <ForEach value={listed}>|page: Page| {
-                let selected = active.memo(Some(page));
-                view! {
-                    <CatalogRow page pages selected />
-                }
-            }</ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn CatalogRow(page: Page, pages: Pages, selected: Memo<bool>) -> NodeId {
-    let modifiers = held_modifiers();
-    let open = move || {
-        let held = modifiers.get_untracked();
-        pages.open(page, held.ctrl || held.logo);
-    };
-    view! {
-        <ListRow @test_id={format!("demo.catalog.{}", page.title())} selected on_click={open}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=CATALOG_SPACING>
-                <Text align=TextAlign::Center>
-                    <Icon glyph={page.icon()} />
-                </Text>
-                <ListItem grow=1.0>
+            <Collection
+                label={title}
+                item={|page: Page| CollectionItem {
+                    label: page.title().to_owned(),
+                    description: page.summary().to_owned(),
+                    ..CollectionItem::default()
+                }}
+                current={active}
+                on_open={move |open: CollectionOpen<Page>| pages.open(open.key, open.beside)}
+            >||
+                <CollectionList
+                    keys={listed}
+                    entry_test_id={|page: Page| format!("demo.catalog.{}", page.title())}
+                    leading={|row: CollectionEntryHandle<Page>| {
+                        Children::from([into_segment(view! {
+                            <Text align=TextAlign::Center>
+                                <Icon glyph={row.key.icon()} />
+                            </Text>
+                        })])
+                    }}
+                >|row: CollectionEntryHandle<Page>|
                     <List spacing=Space::None>
-                        <Text>{page.title()}</Text>
+                        <Text>{row.key.title()}</Text>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                            {page.summary()}
+                            {row.key.summary()}
                         </Text>
                     </List>
-                </ListItem>
-            </List>
-        </ListRow>
+                </CollectionList>
+            </Collection>
+        </List>
     }
 }
 

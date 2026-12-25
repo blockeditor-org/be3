@@ -40,7 +40,7 @@ impl Player {
         let account = server.account(name);
         let token = server.token(account.id);
         let link = server.link();
-        let dial: be_lib_net::Dial = Arc::new(move || link.connect());
+        let dial: be_lib_net::Dial = Arc::new(move |_| link.connect());
         let url = be_block_client::socket_url(&server.url());
         let phrase = RecoveryPhrase::generate();
         let peer = {
@@ -162,11 +162,7 @@ impl Player {
         let joined = self
             .run("join", async move {
                 connection
-                    .join(
-                        organization,
-                        block,
-                        be_block_store::Hash::from_bytes([0; 32]),
-                    )
+                    .join(organization, block, be_lib_parts::Hash::from_bytes([0; 32]))
                     .await
             })
             .unwrap_or_else(|error| panic!("{} could not join: {error:?}", self.name));

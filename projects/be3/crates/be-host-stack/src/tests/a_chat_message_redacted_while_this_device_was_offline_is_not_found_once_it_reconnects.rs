@@ -55,7 +55,7 @@ fn a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_re
     flush_and_send();
     let mut editor = Editor::<ChatContent>::attach_as(chat, "be3.chat");
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
     for body in ["Pizza at the corner place", "The door code is 4512"] {
         let said = ChatEntry::Message {

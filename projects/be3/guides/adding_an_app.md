@@ -255,7 +255,7 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
 - `network` lists the host names `fetch` may reach, matched whole against an
   `https://` URL's host, or `"*"` for any (still https only), which
   first-party apps use for now; `extensions` the protocol
-  packages beyond the core it uses (`be_sdk_api::EXTENSIONS`, only
+  packages beyond the core it uses (`be_sdk_descriptors::EXTENSIONS`, only
   `be3:desktop`). The host denies anything else.
 - `"block_agents": true` lets the app make agents bound to one block
   (projects/be3/guides/apps/host_services.md, Asking and answering); the host denies those calls
@@ -269,11 +269,6 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
   it in the manifest).
 - `workers` names the app's worker modules by file name (`"tiles.wasm"`),
   each a plain `.wasm` name other than the entry point (5, Workers).
-- `"root": true` makes the module a root guest, which `be-host --root=APP` runs
-  (projects/be3/guides/apps/runtime.md, The root guest): it declares
-  no editors, block types or host components, and be-host refuses to run an
-  app without it as a root. A root is built with `app_module` as an editor is,
-  linked against base and beui (projects/be3/decisions/a_root_links_beui_as_an_app_does.md).
 
 The first editor found for a type is its built-in editor; others are offered
 beside it (Open with, and the Default editors setting). Only the workspace's
@@ -307,7 +302,7 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
 (projects/be3/crates/be-worker-pdf, be-worker-pdf-render) are the examples to copy.
 
 - `be-worker-<app>` holds what the app and its workers share: the types of each
-  worker's job and answer, as serde types (`serde_bytes` for pixels), and a
+  worker's job and answer, as `Schema` types, and a
   constant that names it, `const TILES: Worker<Job, Answer> =
   Worker::new("tiles.wasm")`. The app depends on it alone: an app links
   whatever it depends on, so it must not depend on a worker's work.
@@ -350,8 +345,6 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
 
 `./scripts/buck run //projects/be3/crates/be-host:native` builds and stages every app;
 `//projects/be3/crates/be-host:apps` is the apps alone, `//projects/be3/crates/be-host:web` builds every
-app as the browser's guest. To drive an app without a GUI:
-`./scripts/buck run //projects/be3/crates/be-wasm-host:example-instantiate -- APP.wasm EDITOR_ID`
-opens an instance, asks for a frame and fails unless it presented; every
-library it links has to lie beside it as `lib-<SHA-256>.wasm`. Staging
-details are in [apps/runtime.md](apps/runtime.md) and projects/monorepo/guides/buck2.md.
+app as the browser's guest. To drive an app without a GUI, run be-host headless with only that
+app staged (`./scripts/buck run -c be3.apps=NAME //projects/be3/crates/be-host:dev`,
+projects/be3/guides/running/drive.md). Staging details are in [apps/runtime.md](apps/runtime.md) and projects/monorepo/guides/buck2.md.

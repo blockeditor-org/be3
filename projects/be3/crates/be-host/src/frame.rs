@@ -42,22 +42,14 @@ pub(crate) fn begin(context: &beui::native::Context) {
         deliver(save);
     }
     let mut frame = Frame {
-        now: Some(context.now()),
+        now: Some(context.clock().now()),
         wall: Some(beui::reactive::wall_clock()),
         seen: context.pacing().seen(),
-        clock_stopped: context.clock_stopped(),
+        clock_stopped: context.clock().stopped(),
         presents_late: context.drive().presents_late(),
         held: context.drive().held(),
         ..Frame::default()
     };
-    frame.preferences = context.preferences();
-    let layers = context.preference_layers();
-    be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
-        &be_sdk_api::HostPreferenceSources {
-            system: layers.layer(beui::PreferenceSource::System),
-            developer: layers.layer(beui::PreferenceSource::Developer),
-        },
-    );
     frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
     frame.opens_windows = context.windows().opens_windows();
@@ -65,9 +57,21 @@ pub(crate) fn begin(context: &beui::native::Context) {
     host::start(frame);
 }
 
+/// The preferences the platform has, and those its inspector sets, which the root puts the
+/// person's between.
+pub(crate) fn preference_sources(
+    context: &beui::native::Context,
+) -> be_sdk_api::HostPreferenceSources {
+    let layers = context.preferences().layers();
+    be_sdk_api::HostPreferenceSources {
+        system: layers.layer(beui::PreferenceSource::System),
+        developer: layers.layer(beui::PreferenceSource::Developer),
+    }
+}
+
 /// Opens the file dialogs asked for in a frame (`host::pick_file`, `host::save_file`), each
 /// answered at the start of the frame after the person closes it (`begin`): be-host's own apps'
-/// editors', a root's editors' it serves, and the root's for the stack's instance's.
+/// editors', and those the root asks for.
 pub(crate) fn open_file_dialogs(
     context: &beui::native::Context,
     picks: Vec<(be_sdk_api::FileFilter, host::PickSlot)>,

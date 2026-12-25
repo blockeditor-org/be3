@@ -4,19 +4,7 @@
 pub mod types {
     use be_wasm_schema::Schema;
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Key {
         ArrowDown,
@@ -124,20 +112,7 @@ pub mod types {
         Unidentified,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Modifiers {
         pub alt: bool,
@@ -146,19 +121,7 @@ pub mod types {
         pub logo: bool,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct KeyPress {
         pub key: Key,
@@ -167,19 +130,7 @@ pub mod types {
         pub modifiers: Modifiers,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct KeyChord {
         pub key: Key,

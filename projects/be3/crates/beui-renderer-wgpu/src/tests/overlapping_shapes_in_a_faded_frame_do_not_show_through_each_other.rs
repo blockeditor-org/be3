@@ -1,7 +1,6 @@
 use super::*;
 use beui_types::Sides;
 use beui_view::primitives::*;
-use beui_view::reactive::*;
 
 #[test]
 fn overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other() {

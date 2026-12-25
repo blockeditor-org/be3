@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
@@ -8,7 +7,7 @@ use beui::geometry::Region;
 use beui::window::{WindowId, WindowReport};
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
+use beui_runner::{Incoming, Layer, LayerFrame, Runner, Shown};
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);
 
@@ -94,15 +93,13 @@ fn a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes() {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let backgrounds = Rc::new(RefCell::new(Vec::new()));
     let context = context();
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context.clone(),
-        program: Box::new(Sized(Rc::clone(&rects))),
-        layers: vec![Box::new(Host {
-            reported: false,
-            seen: Rc::clone(&seen),
-        })],
-    });
+    let mut runner =
+        Runner::new(context.clone(), Box::new(Sized(Rc::clone(&rects)))).layers(vec![Box::new(
+            Host {
+                reported: false,
+                seen: Rc::clone(&seen),
+            },
+        )]);
     assert!(
         context.windows().opens_windows(),
         "a window hosting layer opens the program's windows"

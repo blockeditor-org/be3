@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use be_lib_window_system::app::Frame;
+use be_lib_window_system::app::{Frame, Lifecycle};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::FileDrag;
@@ -17,6 +17,7 @@ use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
+use beui_core::window::WindowHosting;
 use beui_runner::Units;
 use beui_runner::renderer::Capture;
 use beui_runner::{Above, Incoming, Layer, LayerFrame, Shown};
@@ -28,7 +29,7 @@ use beui_types::Keyboard;
 use beui_types::WindowId;
 use beui_types::clipboard::formats;
 use beui_types::drive;
-use beui_types::{Input, PointerButton};
+use beui_types::{Input, PointerButton, TouchPhase, WindowReport};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::gestures::{Frames, Gestures};
@@ -70,8 +71,11 @@ pub const USAGE: &str = "Session:
                             counts frames; or let a seed's frame deadlines leave it for a later frame
   step on / step off        with the clock stopped, run no frame between commands, so each command
                             runs only its own frames; or run the frames the program asks for
-  frames                    how many frames ran since the last frames, and the longest one's wall time:
-                            the window's, and those the program ran elsewhere, such as an app's
+  frames                    how many frames ran since the last frames, and how long the longest one
+                            took: the window's in wall time, and those the program ran elsewhere,
+                            such as be-host's apps' steps, each in the CPU time of its thread; and
+                            how long after input what shows first and last changed, in frames after
+                            its own and in wall time
   record start DIR / record stop   draw every frame and keep each that changes what shows in DIR,
                             with frames.tsv saying when, whether it animated, whether input was
                             held and where the pen touched; `drive epaper DIR` says what an
@@ -126,12 +130,15 @@ Reading the program:
   memory                    the memory the program holds, NAME BYTES per line: be-host's resident
                             memory, then each wasm guest's linear memory
 The platform's side:
-  shot FILE.png [TARGET]    a screenshot of what the platform shows, of TARGET only when given
+  shot FILE.png [TARGET] [in WINDOW]   a screenshot of what the platform shows, of TARGET only
+                            when given (the main window unless in WINDOW names another display's)
   resize WIDTHxHEIGHT[@SCALE]   resize the headless window, and its scale when given
   resize screen WIDTHxHEIGHT    the screen a fullscreen headless window fills
   focus / blur              the window gains or loses focus; blur cancels the pointers and lets go of held keys
   network                   the platform says the network changed, as when it comes back, so a
                             program waiting to reconnect tries at once
+  background / foreground   the platform puts the program out of sight, as a phone does with an app
+                            left for another, or brings it back
   clipboard [TEXT]          read the clipboard, or put TEXT on it
   upload FILE [TARGET]      answer the file dialog with FILE once one opens, clicking TARGET
                             first to open it
@@ -139,7 +146,8 @@ The platform's side:
                             opens, clicking TARGET first to open it
   dismiss                   cancel the oldest open file or save dialog
   grab FILE...              drag FILEs in from outside, over where the pointer is; move carries them
-  drop [TARGET]             drop the grabbed files; ungrab takes them away again
+  drop [TARGET]             drop the grabbed files; ungrab takes them away again. These too may end
+                            with in WINDOW, for the window they are over
   xr HAND pose X Y Z [YAW PITCH]   a controller, as a layer that shows windows in 3D (space) reads
                             it: HAND (left or right) at X, Y, Z metres, its laser turned YAW
                             degrees left and PITCH up from straight ahead (-Z)
@@ -212,7 +220,7 @@ fn kind(command: &str) -> Option<Kind> {
     Some(match command {
         "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "pastes"
         | "hold" | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline"
-        | "network" | "lose-gpu" => Kind::Session,
+        | "network" | "background" | "foreground" | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
@@ -237,9 +245,9 @@ fn kind(command: &str) -> Option<Kind> {
 /// tap also stands in for the file and save dialogs and reaches the clipboard and resizing
 /// through the services below it.
 ///
-/// The accessibility tree is kept as in a window but written out as text only when a command
-/// reads it, and then only the nodes that changed or moved are described again
-/// (`AccessibilityDump`), so a driven frame costs what it costs in a window.
+/// It keeps the accessibility tree from what each frame says changed of it, as a screen reader
+/// does (`tree`), and writes it out as text only when a command reads it, and then describes only
+/// the nodes that changed or moved again.
 pub struct Drive {
     session: Rc<RefCell<Session>>,
     tap: usize,
@@ -266,11 +274,15 @@ impl Drive {
     fn bottom(&self) -> bool {
         self.tap == 0
     }
+
+    /// The accessibility tree of the last frame, which goes on as later ones run.
+    pub fn tree(&self) -> AccessibilityDump {
+        self.session.borrow().tree.clone()
+    }
 }
 
 impl Layer for Drive {
     fn attach(&mut self, context: &Context) {
-        context.accessibility().keep(true);
         context.drive().set_automated(true);
         self.context = Some(context.clone());
     }
@@ -289,17 +301,16 @@ impl Layer for Drive {
     fn input(&mut self, incoming: &mut Vec<Incoming>, frame: &mut LayerFrame<'_>) {
         let mut session = self.session.borrow_mut();
         let context = frame.context;
-        if let Some(dump) = context.accessibility().kept() {
-            let view = View::of(&dump, frame);
-            if self.bottom() {
-                session.begin(&view, frame);
-            }
-            session.start_pending(self.tap, &view, frame);
+        let tree = session.tree.clone();
+        let view = View::of(&tree, frame);
+        if self.bottom() {
+            session.begin(&view, frame);
         }
+        session.start_pending(self.tap, &view, frame);
         context
             .drive()
             .set_overflows_wanted(session.reading_overflows(self.tap));
-        session.push_steps(self.tap, incoming);
+        session.push_steps(self.tap, incoming, frame.started);
         if self.bottom()
             && let Some(recording) = &mut session.recording
         {
@@ -307,20 +318,21 @@ impl Layer for Drive {
         }
     }
 
-    fn output(&mut self, shown: &mut Shown, _output: &FrameOutput, _frame: &mut LayerFrame<'_>) {
-        self.session.borrow_mut().shown[self.tap] = shown.main().cloned();
+    fn output(&mut self, shown: &mut Shown, output: &FrameOutput, _frame: &mut LayerFrame<'_>) {
+        let mut session = self.session.borrow_mut();
+        session.shown[self.tap] = shown.main().cloned();
+        if self.bottom() {
+            session.tree.follow(output);
+        }
     }
 
     fn framed(&mut self, run: &mut Frame, output: &FrameOutput, frame: &mut LayerFrame<'_>) {
         if !self.bottom() {
             return;
         }
-        let context = frame.context;
-        let Some(dump) = context.accessibility().kept() else {
-            return;
-        };
         let mut session = self.session.borrow_mut();
-        let view = View::of(&dump, frame);
+        let tree = session.tree.clone();
+        let view = View::of(&tree, frame);
         session.end(&view, run, output, frame);
     }
 
@@ -332,12 +344,12 @@ impl Layer for Drive {
         self.bottom() && self.session.borrow().wants_sight()
     }
 
-    fn wants_capture(&self) -> bool {
-        self.bottom() && self.session.borrow().wants_capture()
+    fn wants_capture(&self, window: WindowId, drawn: bool) -> bool {
+        self.bottom() && self.session.borrow().wants_capture(window, drawn)
     }
 
-    fn captured(&mut self, capture: Option<Capture>) {
-        self.session.borrow_mut().captured(capture);
+    fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
+        self.session.borrow_mut().captured(window, capture);
     }
 
     fn take_device_loss(&mut self) -> bool {
@@ -389,14 +401,14 @@ impl<'a> View<'a> {
         Self {
             accessibility,
             pixels_per_point,
-            now: frame.context.now(),
+            now: frame.context.clock().now(),
             platform,
             program: frame
                 .context
                 .windows()
                 .size(WindowId::MAIN)
                 .unwrap_or(platform),
-            fullscreen: frame.context.fullscreen(),
+            fullscreen: frame.context.windows().fullscreen(),
         }
     }
 
@@ -502,6 +514,7 @@ enum Phase {
         before: Rc<Rendered>,
     },
     Capturing {
+        window: WindowId,
         target: Option<String>,
         crop: Option<Rect>,
         drawn: bool,
@@ -550,6 +563,27 @@ enum Started {
     Phase(Phase),
 }
 
+/// A window of the program, where it shows more than one, as its last frame drew it.
+#[derive(Clone)]
+struct Window {
+    id: WindowId,
+    /// Its nodes in the accessibility tree, which a target named `in WINDOW` is among.
+    nodes: Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>,
+    state: WindowState,
+    size: Vec2,
+    scale: f32,
+}
+
+impl Window {
+    fn lines(&self, rendered: &Rendered) -> Vec<Rc<Line>> {
+        let lines = rendered.lines().iter();
+        lines
+            .filter(|line| self.nodes.contains(&line.id))
+            .cloned()
+            .collect()
+    }
+}
+
 /// One drive session, shared by every tap of a stack.
 ///
 /// While the clock is stopped (`clock stop`), a frame drive asks for (a `pause`, a gesture's
@@ -586,14 +620,72 @@ struct Session {
     /// `step on`: with the clock stopped, frames run only for commands (`holds_frames`).
     stepping: bool,
     focused: bool,
+    /// The window last pressed in.
+    keyboard_in: WindowId,
     picks: Vec<(u64, FilePickRequest, FilePickAnswer)>,
     saves: Vec<(u64, FileSaveRequest, FileSaveAnswer)>,
     dialogs: u64,
     frames: FrameTimes,
+    answers: Answers,
     other_frames: BTreeMap<String, FrameTimes>,
     shown: Vec<Option<WindowOutput>>,
-    windows: Vec<(WindowId, Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>)>,
+    /// The program's accessibility tree, kept from what each frame says changed of it.
+    tree: AccessibilityDump,
+    windows: Vec<Window>,
     recording: Option<Recording>,
+}
+
+/// How soon what shows changed after input, since `frames` was last asked.
+#[derive(Default)]
+struct Answers {
+    /// When the input no picture answered yet came, and in how many frames since.
+    waiting: Option<(Instant, usize)>,
+    /// The longest an input waited for the first frame that changed what shows, in frames after
+    /// its own and in wall time.
+    slowest: Option<(usize, Duration)>,
+    /// When the last input came, and how long after it the last changed picture did.
+    last: Option<(Instant, Duration)>,
+}
+
+impl Answers {
+    fn input(&mut self, at: Instant) {
+        self.waiting.get_or_insert((at, 0));
+        self.last = Some((at, Duration::ZERO));
+    }
+
+    fn framed(&mut self, changed: bool) {
+        if !changed {
+            if let Some((_, frames)) = &mut self.waiting {
+                *frames += 1;
+            }
+            return;
+        }
+        if let Some((at, after)) = &mut self.last {
+            *after = at.elapsed();
+        }
+        if let Some((at, frames)) = self.waiting.take() {
+            let (most, longest) = self.slowest.unwrap_or_default();
+            self.slowest = Some((most.max(frames), longest.max(at.elapsed())));
+        }
+    }
+
+    fn describe(&self) -> String {
+        let ms = |time: Duration| time.as_secs_f64() * 1000.0;
+        let mut text = String::new();
+        if let Some((frames, longest)) = self.slowest {
+            text.push_str(&format!(
+                "input: what shows changed at most {frames} frames and {:.3} ms after it",
+                ms(longest)
+            ));
+        }
+        if let (Some((_, after)), Some(_)) = (self.last, self.slowest) {
+            text.push_str(&format!(", last {:.3} ms after the last one\n", ms(after)));
+        }
+        if self.waiting.is_some() {
+            text.push_str("input: nothing that shows changed after the last one\n");
+        }
+        text
+    }
 }
 
 /// A program that closes its window while a `close` it put off waits (`Phase::Closing`) drops
@@ -616,6 +708,7 @@ impl Session {
             inbox,
             gestures: taps.iter().map(|_| Gestures::default()).collect(),
             shown: taps.iter().map(|_| None).collect(),
+            tree: AccessibilityDump::new(),
             taps,
             active: None,
             pending: None,
@@ -630,10 +723,12 @@ impl Session {
             held: None,
             stepping: false,
             focused: true,
+            keyboard_in: WindowId::MAIN,
             picks: Vec::new(),
             saves: Vec::new(),
             dialogs: 0,
             frames: FrameTimes::default(),
+            answers: Answers::default(),
             other_frames: BTreeMap::new(),
             windows: Vec::new(),
             recording: None,
@@ -700,6 +795,7 @@ impl Session {
                     times.longest.as_secs_f64() * 1000.0
                 )
             })
+            .chain([std::mem::take(&mut self.answers).describe()])
             .collect()
     }
 
@@ -711,8 +807,8 @@ impl Session {
             && self.clock_stopped
             && (self.quiet || self.outside)
         {
-            let step = pause_step(until.saturating_duration_since(context.now()));
-            context.advance_clock(step);
+            let step = pause_step(until.saturating_duration_since(context.clock().now()));
+            context.clock().advance(step);
             return now + step;
         }
         // Quiet but out of step, the program waits on its own timers (a save after a quiet
@@ -725,8 +821,8 @@ impl Session {
             && self.quiet
             && let Some(due) = self.in_step_due
         {
-            let step = due.saturating_duration_since(context.now());
-            context.advance_clock(step);
+            let step = due.saturating_duration_since(context.clock().now());
+            context.clock().advance(step);
             return now + step;
         }
         now
@@ -839,7 +935,7 @@ impl Session {
         }
     }
 
-    fn push_steps(&mut self, at: usize, incoming: &mut Vec<Incoming>) {
+    fn push_steps(&mut self, at: usize, incoming: &mut Vec<Incoming>, started: Instant) {
         if let Some((_, events)) = self.flush.take_if(|(tap, _)| *tap == at) {
             incoming.extend(events);
         }
@@ -857,16 +953,31 @@ impl Session {
         let Some(step) = steps.pop_front() else {
             return;
         };
-        for event in &step {
-            if let Incoming::Input {
-                input: Input::Focus(focused),
-                ..
-            } = event
-            {
-                self.focused = *focused;
-            }
+        if !step.is_empty() {
+            self.answers.input(started);
         }
-        incoming.extend(step);
+        for event in step {
+            if let Incoming::Input { window, input, .. } = &event {
+                match input {
+                    Input::Focus(focused) => self.focused = *focused,
+                    // As a platform gives the window pressed in the keyboard.
+                    Input::PointerButton { pressed: true, .. }
+                    | Input::Touch {
+                        phase: TouchPhase::Start,
+                        ..
+                    } if self.keyboard_in != *window => {
+                        let left = std::mem::replace(&mut self.keyboard_in, *window);
+                        incoming.extend([(left, false), (*window, true)].map(
+                            |(window, focused)| {
+                                Incoming::Window(WindowReport::Focused { window, focused })
+                            },
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            incoming.push(event);
+        }
     }
 
     fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
@@ -910,6 +1021,7 @@ impl Session {
     ) {
         let took = frame.started.elapsed();
         self.frames.add(took);
+        self.answers.framed(output.shows_anew());
         if let Some(recording) = &mut self.recording {
             recording.framed(view.now, run.animating, view.pixels_per_point);
         }
@@ -919,8 +1031,13 @@ impl Session {
                 .iter()
                 .map(|window| {
                     let tree = output.window_accessibility_tree(window.id, "", window.size);
-                    let nodes = tree.nodes.into_iter().map(|(id, _)| id).collect();
-                    (window.id, Rc::new(nodes))
+                    Window {
+                        id: window.id,
+                        nodes: Rc::new(tree.nodes.into_iter().map(|(id, _)| id).collect()),
+                        state: window.window.clone(),
+                        size: window.size,
+                        scale: window.pixels_per_point,
+                    }
                 })
                 .collect(),
             false => Vec::new(),
@@ -951,7 +1068,7 @@ impl Session {
         };
         // A wait for the server is no frame owed, so it is only named if `synced` times out.
         let named: Vec<String> = busy.iter().chain(&out_of_step).cloned().collect();
-        self.inbox.note_busy(
+        self.inbox.note_frame(
             &named,
             // A pause is what lets the stopped clock move: it is not the held frame that
             // keeps it from replying.
@@ -1054,13 +1171,15 @@ impl Session {
         let immediate = active.immediate;
         match &mut active.phase {
             Phase::Capturing {
+                window,
                 target,
                 crop,
                 drawn,
             } => {
                 *drawn = !settled.drawing;
                 if *drawn && let Some(target) = target {
-                    match shown_at(target, self.taps[0].as_deref(), view, above) {
+                    let shown = self.windows.iter().find(|shown| shown.id == *window);
+                    match shown_at(target, shown, self.taps[0].as_deref(), view, above) {
                         Ok(rect) => *crop = Some(rect),
                         Err(error) => failed = Some(error),
                     }
@@ -1079,7 +1198,7 @@ impl Session {
                 *ready = (quiet || immediate) && !settled.painting;
                 if *ready && let Some(target) = target {
                     let placed = match *window {
-                        PLATFORM => shown_at(target, self.taps[0].as_deref(), view, above),
+                        PLATFORM => shown_at(target, None, self.taps[0].as_deref(), view, above),
                         _ => shown_part(target, view.rendered().lines()),
                     };
                     match placed {
@@ -1262,14 +1381,15 @@ impl Session {
             )
     }
 
-    fn wants_capture(&self) -> bool {
-        self.recording.is_some()
+    fn wants_capture(&self, window: WindowId, drawn: bool) -> bool {
+        let records = |recording: &Recording| recording.wants(drawn);
+        window.is_main() && self.recording.as_ref().is_some_and(records)
             || matches!(
                 self.active,
                 Some(Active {
-                    phase: Phase::Capturing { drawn: true, .. },
+                    phase: Phase::Capturing { drawn: true, window: wanted, .. },
                     ..
-                })
+                }) if wanted == window
             )
     }
 
@@ -1371,19 +1491,29 @@ impl Session {
         }
     }
 
-    fn captured(&mut self, capture: Option<Capture>) {
-        if let Some(recording) = &mut self.recording
+    fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
+        if window.is_main()
+            && let Some(recording) = &mut self.recording
             && let Some(capture) = &capture
         {
             recording.captured(capture);
         }
         let Some(Active {
-            phase: Phase::Capturing { crop, .. },
+            phase:
+                Phase::Capturing {
+                    crop,
+                    window: wanted,
+                    drawn: true,
+                    ..
+                },
             ..
         }) = &self.active
         else {
             return;
         };
+        if *wanted != window {
+            return;
+        }
         let reply = match capture {
             Some(capture) => cropped(capture, *crop),
             None => Reply::Error(
@@ -1454,8 +1584,8 @@ impl Session {
             drive::Command::Settle => Ok(Started::Phase(Phase::Settling { before: None })),
             drive::Command::Clock(running) => {
                 match running {
-                    true => frame.context.run_clock(),
-                    false => frame.context.stop_clock(),
+                    true => frame.context.clock().run(),
+                    false => frame.context.clock().stop(),
                 }
                 self.clock_stopped = !running;
                 Ok(Started::Phase(Phase::Settling { before: None }))
@@ -1533,10 +1663,12 @@ impl Session {
                 Some(_) => Ok(Started::Phase(Phase::Offline)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),
             },
-            "network" => {
-                frame
-                    .program
-                    .lifecycle(be_lib_window_system::app::Lifecycle::NetworkChanged);
+            "network" | "background" | "foreground" => {
+                frame.program.lifecycle(match command {
+                    "network" => Lifecycle::NetworkChanged,
+                    "background" => Lifecycle::Background,
+                    _ => Lifecycle::Foreground,
+                });
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hurry" => {
@@ -1646,14 +1778,14 @@ impl Session {
         let gesture = tap;
         let under = self.taps[tap].clone();
         let (arguments, window) = match arguments {
-            [rest @ .., word, window] if word == "in" && kind(command) == Some(Kind::Input) => {
+            [rest @ .., word, window] if word == "in" && takes_window(command) => {
                 let raw: u64 = window.parse().map_err(|_| {
                     format!("{command} takes in WINDOW, a number `windows` lists, not {window}")
                 })?;
                 let found = self
                     .windows
                     .iter()
-                    .find(|(id, _)| id.raw() == raw)
+                    .find(|window| window.id.raw() == raw)
                     .cloned()
                     .ok_or_else(|| format!("no window {raw} is open; `windows` lists them"))?;
                 (rest, Some(found))
@@ -1667,16 +1799,9 @@ impl Session {
                 .ok_or_else(|| format!("{command} needs more arguments\n{USAGE}"))
         };
         let rendered = view.rendered();
-        let within = window.as_ref().map(|(_, nodes)| {
-            rendered
-                .lines()
-                .iter()
-                .filter(|line| nodes.contains(&line.id))
-                .cloned()
-                .collect::<Vec<_>>()
-        });
+        let within = window.as_ref().map(|window| window.lines(&rendered));
         let lines = within.as_deref().unwrap_or(rendered.lines());
-        let shown_in = window.as_ref().map(|(id, _)| *id);
+        let shown_in = window.as_ref().map(|window| window.id);
         let scale = view.pixels_per_point;
         let above = &frame.above;
         let entered = std::cell::Cell::new(None);
@@ -1760,6 +1885,13 @@ impl Session {
             }))
         };
         let input = |frames: Frames| incoming(points(frames));
+        // As a phone, whose back reaches the program only while it said something goes back.
+        let goes_back = self.shown[gesture]
+            .as_ref()
+            .is_some_and(|shown| shown.window.requests.handles_back);
+        if command == "back" && self.gestures[gesture].back.is_none() && !goes_back {
+            return Err("nothing goes back here: a phone's back leaves the app".to_owned());
+        }
         if let Some(frames) =
             crate::plan::plan(&mut self.gestures[gesture], command, arguments, scale, &at)?
         {
@@ -1782,7 +1914,11 @@ impl Session {
                 frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))
             }
-            "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),
+            "state" => Ok(Started::Done(Reply::Text(self.state(
+                tap,
+                window.as_ref(),
+                view,
+            )))),
             "running" => match frame.program.running() {
                 Some(running) => Ok(Started::Done(Reply::Text(
                     running.into_iter().map(|line| line + "\n").collect(),
@@ -1934,7 +2070,7 @@ impl Session {
                     .collect();
                 incoming(vec![vec![
                     Incoming::points(Input::PointerMoved(self.gestures[gesture].pointer)),
-                    FileDrag::Hovered.into(),
+                    dragging(FileDrag::Hovered),
                 ]])
             }
             "drop" => {
@@ -1951,7 +2087,7 @@ impl Session {
                     ))],
                     files
                         .into_iter()
-                        .map(|file| FileDrag::Dropped(file).into())
+                        .map(|file| dragging(FileDrag::Dropped(file)))
                         .collect(),
                 ])
             }
@@ -1959,7 +2095,7 @@ impl Session {
                 if std::mem::take(&mut self.grabbed).is_empty() {
                     return Err("nothing is grabbed".to_owned());
                 }
-                incoming(vec![vec![FileDrag::Cancelled.into()]])
+                incoming(vec![vec![dragging(FileDrag::Cancelled)]])
             }
             "a11y" => {
                 let rendered = view.rendered();
@@ -2015,15 +2151,24 @@ impl Session {
                 input(vec![Vec::new()])
             }
             "shot" => {
+                let shown = shown_in.unwrap_or(WindowId::MAIN);
+                let hosting = frame.context.windows().window_hosting();
+                if !shown.is_main() && hosting != WindowHosting::Placed {
+                    return Err(
+                        "the platform shows one window; `paint` takes the others".to_owned()
+                    );
+                }
                 let target = arguments.first().cloned();
                 let crop = match &target {
                     Some(target) => {
-                        reveal_first(target, rendered.lines())?;
-                        Some(shown_at(target, under.as_deref(), view, above)?)
+                        reveal_first(target, lines)?;
+                        let under = under.as_deref();
+                        Some(shown_at(target, window.as_ref(), under, view, above)?)
                     }
                     None => None,
                 };
                 Ok(Started::Phase(Phase::Capturing {
+                    window: shown,
                     target,
                     crop,
                     drawn: false,
@@ -2085,17 +2230,17 @@ impl Session {
         }
     }
 
-    fn state(&self, tap: usize, view: &View<'_>) -> String {
+    /// What `state` prints of the window `shown` where it names one, else of the main one.
+    fn state(&self, tap: usize, shown: Option<&Window>, view: &View<'_>) -> String {
         let gestures = &self.gestures[tap];
         let screen = tap == 0;
         let fallback = WindowState::default();
-        let (window, size) = match &self.shown[tap] {
-            Some(shown) => (&shown.window, shown.size),
-            None => (&fallback, view.program),
-        };
-        let size = match screen {
-            true => view.platform,
-            false => size,
+        let (window, size) = match (shown, &self.shown[tap]) {
+            (Some(shown), _) => (&shown.state, shown.size),
+            (None, Some(shown)) if !screen => (&shown.window, shown.size),
+            (None, Some(shown)) => (&shown.window, view.platform),
+            (None, None) if screen => (&fallback, view.platform),
+            (None, None) => (&fallback, view.program),
         };
         let yes = |value: bool| if value { "yes" } else { "no" };
         let mut text = String::new();
@@ -2227,6 +2372,20 @@ impl Session {
             ));
         }
         text
+    }
+}
+
+/// Whether `command` may end with `in WINDOW`: what goes in through a window (`state`, which reads
+/// what goes in, too).
+fn takes_window(command: &str) -> bool {
+    kind(command) == Some(Kind::Input) || matches!(command, "grab" | "drop" | "ungrab" | "shot")
+}
+
+/// Files dragged over the main window, whose pointer drive moves.
+fn dragging(drag: FileDrag) -> Incoming {
+    Incoming::FileDrag {
+        window: WindowId::MAIN,
+        drag,
     }
 }
 
@@ -2444,12 +2603,21 @@ fn points(frames: Frames) -> Vec<Vec<Incoming>> {
         .collect()
 }
 
+/// Where `target` shows in `window`, one the program has beside others, or what its one shows, in
+/// the pixels of a shot of it.
 fn shown_at(
     target: &str,
+    window: Option<&Window>,
     under: Option<&str>,
     view: &View<'_>,
     above: &Above<'_>,
 ) -> Result<Rect, String> {
+    if let Some(window) = window.filter(|window| !window.id.is_main()) {
+        let shown = shown_part(target, &window.lines(&view.rendered()))?;
+        let [left, top, right, bottom] =
+            in_points(shown, view.pixels_per_point).map(|at| at * window.scale);
+        return Ok(Rect::from_min_max(pos2(left, top), pos2(right, bottom)));
+    }
     let Some(under) = under else {
         return shown_part(target, view.rendered().lines());
     };

@@ -82,6 +82,21 @@ async fn a_guest_makes_only_its_own_shell_and_it_goes_when_the_guest_does() {
             .query_row("SELECT COUNT(*) FROM object_refs", [], |row| row.get(0))
             .unwrap()
     };
+    // The objects whose count is not how many commits and blocks hold them.
+    let miscounted = |harness: &Harness| -> i64 {
+        harness
+            .database()
+            .query_row(
+                "SELECT COUNT(*) FROM (SELECT SUM(held) AS apart FROM
+                     (SELECT hash, 1 AS held FROM commit_objects
+                      UNION ALL SELECT hash, 1 FROM block_objects
+                      UNION ALL SELECT hash, -count FROM object_refs)
+                     GROUP BY hash) WHERE apart != 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
     // What the account pays for, in every organization (its own account block among them).
     let charged = |harness: &Harness| -> i64 {
         harness
@@ -113,7 +128,8 @@ async fn a_guest_makes_only_its_own_shell_and_it_goes_when_the_guest_does() {
         profile,
     ));
     guest.save(settings, &held, None).await.unwrap();
-    assert!(object_refs(&harness) > before, "its shell holds objects");
+    let shell = object_refs(&harness) - before;
+    assert!(shell > 0, "its shell holds objects");
     assert!(
         charged(&harness) > charged_before,
         "which its guest pays for"
@@ -153,6 +169,27 @@ async fn a_guest_makes_only_its_own_shell_and_it_goes_when_the_guest_does() {
         "a guest grants no one its shell's blocks: {granted:?}"
     );
 
+    // Leaving fails with some of what the shell held let go of, then with all of it: either way
+    // everything is held as it was, by what the server writes next as well.
+    for (table, block) in [("block_commits", profile), ("keys", settings)] {
+        harness
+            .database()
+            .execute_batch(&format!(
+                "CREATE TRIGGER fails BEFORE DELETE ON {table} WHEN OLD.block_id = '{block}'
+                 BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"
+            ))
+            .unwrap();
+        let failed = guest.grant(team, guest.account(), Access::None).await;
+        assert!(failed.is_err(), "{failed:?}");
+        harness
+            .database()
+            .execute_batch("DROP TRIGGER fails")
+            .unwrap();
+        let written = note(&admin).await;
+        saved(&admin, written, &["kept"]).await;
+        assert_eq!(miscounted(&harness), 0, "after a failure in {table}");
+    }
+    let before = object_refs(&harness);
     guest
         .grant(team, guest.account(), Access::None)
         .await
@@ -176,9 +213,10 @@ async fn a_guest_makes_only_its_own_shell_and_it_goes_when_the_guest_does() {
     );
     assert_eq!(
         object_refs(&harness),
-        before,
+        before - shell,
         "and no object is kept for it"
     );
+    assert_eq!(miscounted(&harness), 0, "nor counted for it");
 
     harness.server.restart().await;
     harness.url = format!("ws://{}", harness.server.address);

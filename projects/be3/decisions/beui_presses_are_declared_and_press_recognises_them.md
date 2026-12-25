@@ -11,7 +11,7 @@ read only that prop for what used to follow from a press callback being set:
   that captures it, owns the press: the core arms it (`on_active_change(true)` before anything
   else hears the press) and hands it the press's raw stream.
 - **Secondary routing**: a secondary press (and a finger held still, below) goes to the nodes
-  under it that take secondary presses, innermost last.
+  under it that take secondary presses, innermost first until one answers that it took it.
 - **Middle clicks**: the innermost node under a middle press that takes middle presses owns it,
   and the press reaches nothing outside it.
 
@@ -34,7 +34,11 @@ Nested owners differ by core. Natively every owner on the path up to the first n
 captures the press hears it and clicks. On the HTML core a node that clicks stops the browser's
 `click` there (`stop_propagation`, as a `<button>` inside a clickable row would want), so only
 the innermost of nested `Press` nodes clicks and the others hear a cancel; capture a press
-(`capture_presses`) where natively only the inner one should click.
+(`capture_presses`) where natively only the inner one should click. A node with
+`leaves_controls` (a collection's entry) is no owner of a press on a control inside it, a
+focusable node, on either core. The entry says so rather than each control: a control that
+captured its presses would also keep them from what is between it and the entry, which may say
+that a press there leaves the focus alone.
 
 `unstyled::Press` recognises from that stream, once, for both cores: the press (`on_press`),
 a tap or click (`on_click`, `on_click_at`: released inside, and for a finger not moved past

@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn setting_a_scroll_offset_during_a_fling_stops_the_fling() {
@@ -11,13 +10,13 @@ fn setting_a_scroll_offset_during_a_fling_stops_the_fling() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(400)}>|_: usize|
                             <Frame padding={Sides::symmetric(0.0, 20.0)}>
                                 <Frame />
                             </Frame>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

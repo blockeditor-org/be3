@@ -40,8 +40,6 @@ fn manifest_validation() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     };
     assert_eq!(manifest.validate(), Ok(()));
 
@@ -55,26 +53,7 @@ fn manifest_validation() {
 
     let mut invalid = manifest.clone();
     invalid.editors.clear();
-    assert_eq!(invalid.validate(), Err(ManifestError::NoEditors));
-
-    // A root (`be-host --root=APP`) is a module with no editors or block types of its own.
-    let mut root = invalid.clone();
-    root.root = true;
-    assert_eq!(root.validate(), Ok(()));
-    let mut invalid = manifest.clone();
-    invalid.root = true;
-    assert_eq!(invalid.validate(), Err(ManifestError::RootWithComponents));
-    // So is the block stack's instance, which a root spawns; an app is not both.
-    let mut stack = root.clone();
-    stack.root = false;
-    stack.stack = true;
-    assert_eq!(stack.validate(), Ok(()));
-    let mut invalid = manifest.clone();
-    invalid.stack = true;
-    assert_eq!(invalid.validate(), Err(ManifestError::RootWithComponents));
-    let mut invalid = stack.clone();
-    invalid.root = true;
-    assert_eq!(invalid.validate(), Err(ManifestError::RootAndStack));
+    assert_eq!(invalid.validate(), Err(ManifestError::NothingDeclared));
 
     let mut invalid = manifest.clone();
     invalid.editors.push(editor.clone());

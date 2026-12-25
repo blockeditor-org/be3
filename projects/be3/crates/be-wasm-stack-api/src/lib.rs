@@ -17,7 +17,8 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
-    use be_wasm_host_types::{PictureSize, RemapRun, ViewSize, WindowState};
+    use be_lib_ui_types::{DisplayConfig, InputConfig, PreferenceLayer};
+    use be_wasm_host_types::{PictureSize, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
@@ -76,6 +77,17 @@ pub mod types {
         pub losing: u32,
         /// How the block stack's sync with its server stands.
         pub sync: SyncState,
+    }
+
+    /// What a stack that stopped left (`stop`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackStopped {
+        /// How many changes it could not keep on this device, which are lost.
+        pub lost: u32,
+        /// Whether some change it kept had not reached the server, which the next stack of this
+        /// device sends.
+        pub unsent: bool,
     }
 
     /// What the Block Stack State panel shows of the stack beside its saving (`SavingState`):
@@ -199,6 +211,12 @@ pub mod types {
         /// They were locked offline under a folder the block is not really
         /// in: only discarding them lets the person edit it again.
         Misplaced,
+        /// Others changed the block too, and which changes both already have
+        /// can no longer be told: put together, those would count twice.
+        Uncombined,
+        /// Only things said in it (a chat's messages) could not be sent: its
+        /// editor sends them again, restoring does not.
+        Entries,
     }
 
     /// A block whose changes made on this device could not be sent, which
@@ -209,13 +227,20 @@ pub mod types {
         pub block: BlockId,
         /// The block's name, if it has one.
         pub name: Option<String>,
-        /// Whether the person may edit it again, so restoring sends them.
+        /// Whether the person may edit it again, so restoring sends them,
+        /// unless they are `entries` alone.
         pub offerable: bool,
         /// Why they were set aside, or none when access to it was lost.
         pub aside: Option<SetAside>,
         /// How many of its changes on this device never became a commit; a
         /// host with more says as many as fit.
         pub kept_edits: u32,
+        /// How many things said in it (a chat's messages) could not be sent,
+        /// which discarding lets go of too; a host with more says as many as fit.
+        pub entries: u32,
+        /// How many blocks made in it were not sent either, which go with it when it is
+        /// restored or discarded; a host with more says as many as fit.
+        pub made_in: u32,
     }
 
     /// What the block stack waits for the person to do before it opens an
@@ -584,79 +609,59 @@ pub mod types {
         pub code: Password,
     }
 
-    /// A kind of settings the host applies itself, which the stack holds a
-    /// block of in each layer (projects/be3/guides/blocks/workspaces.md, "Settings the host
-    /// applies itself").
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum SettingsKind {
-        /// be-block's `DisplaySettings`: the theme, motion, scale and screens.
-        Display,
-        /// be-block-input's `InputSettings`: pointers and keyboards.
-        Input,
-    }
-
-    /// A layer of settings: what every device of the account shares, or what
-    /// this device keeps over it.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum SettingsLayer {
-        EveryDevice,
-        ThisDevice,
-    }
-
-    /// Each layer's settings as the stack holds them: its block's content
-    /// with the host's writes it does not hold yet over it, each as a
-    /// document's encoding (be-block-model's `Document`) of the kind's type,
-    /// none for a layer with no block. The host layers them itself. The
-    /// object ids in an encoding are made anew each time and mean nothing
-    /// across the protocol: only the settings they hold do.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    /// What the account's settings have this device do, their layers resolved
+    /// (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself").
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct LayerSettings {
-        pub every_device: Option<Vec<u8>>,
-        pub this_device: Option<Vec<u8>>,
-    }
-
-    /// A kind of settings as the stack holds it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct HeldLayers {
-        /// Which change of them it is, which the next `held-settings` call
+    pub struct DeviceSettings {
+        /// Which change of them it is, which the next `device-settings` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// Each layer's settings, none until every layer's block is read.
-        pub read: Option<LayerSettings>,
+        /// The display settings, none until every layer of them is read.
+        pub display: Option<SessionSettings>,
+        /// How the platform reads its input devices: none until every layer of
+        /// the input settings, and the remapper block they name, is read.
+        pub input: Option<InputConfig>,
     }
 
-    /// The remaps as the stack holds them.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    /// How long nobody uses a session before its displays turn off and it
+    /// locks, in seconds, where nothing says otherwise.
+    const DEFAULT_IDLE: Option<u64> = Some(be_lib_ui_types::DEFAULT_IDLE_MINUTES as u64 * 60);
+
+    /// What the display settings have a session do. Its default, which empty
+    /// bytes decode as too, is what settings nobody made have it do.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct HeldRemap {
-        /// Which change of them it is, which the next `remap-run` call names as
-        /// `seen`: never 0.
-        pub generation: u64,
-        /// Whether the stack read the input settings and the remapper block
-        /// they name: until it has, `run` is none and the host keeps running
-        /// what it ran.
-        pub read: bool,
-        /// What the host runs: none while the input settings name no
-        /// remapper, or its block names nothing to run.
-        pub run: Option<RemapRun>,
+    pub struct SessionSettings {
+        /// How the platform's displays are set up.
+        pub displays: DisplayConfig,
+        /// The person's preferences over the system's.
+        pub preferences: PreferenceLayer,
+        /// How large the windows are drawn, and how much of a window's height
+        /// the host's on-screen keyboard takes, in percent.
+        #[schema(default = be_lib_ui_types::DEFAULT_SCALE_PERCENT)]
+        pub scale: u32,
+        #[schema(default = be_lib_ui_types::DEFAULT_KEYBOARD_PERCENT)]
+        pub keyboard_height: u32,
+        /// How long nobody uses the session before its displays turn off, and
+        /// before it locks, in seconds; none for never.
+        #[schema(default = DEFAULT_IDLE)]
+        pub displays_off_after: Option<u64>,
+        #[schema(default = DEFAULT_IDLE)]
+        pub lock_after: Option<u64>,
     }
 
-    /// A write the host makes to a layer: the settings it lands on (`base`)
-    /// and those it wants (`wanted`), each a document's encoding of the
-    /// kind's type. What changed from the one to the other is carried into
-    /// whatever the layer holds when it is written, so a setting written there
-    /// meanwhile stays.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SettingsWrite {
-        /// The layer it lands on.
-        pub layer: SettingsLayer,
-        pub base: Vec<u8>,
-        pub wanted: Vec<u8>,
+    impl Default for SessionSettings {
+        fn default() -> Self {
+            Self {
+                displays: DisplayConfig::default(),
+                preferences: PreferenceLayer::default(),
+                scale: be_lib_ui_types::DEFAULT_SCALE_PERCENT,
+                keyboard_height: be_lib_ui_types::DEFAULT_KEYBOARD_PERCENT,
+                displays_off_after: DEFAULT_IDLE,
+                lock_after: DEFAULT_IDLE,
+            }
+        }
     }
 
     /// The block types, templates and editors of the apps staged on this
@@ -716,23 +721,42 @@ pub mod types {
         /// The manifest id of the app whose editor drew it: one drawn by
         /// another than the block's editor now is drawn again.
         pub app: String,
-        /// The content the block's head holds now (a thumbnail's `source`),
-        /// which a picture drawn from here on shows at least.
-        pub source: Vec<u8>,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ThumbnailRead {
+        /// The block's head it was read at (`previewed-head.head`), empty for
+        /// a block with none.
+        pub head: Vec<u8>,
+        /// The content that head holds (a thumbnail's `source`), which a
+        /// picture drawn from here on shows at least: empty for a block with
+        /// none.
+        pub source: Vec<u8>,
+        /// Its kept thumbnail, if it has one this account may read.
+        pub kept: Option<StoredThumbnail>,
+    }
+
+    /// The heads of the blocks the root shows as previews (`show-children`): a
+    /// thumbnail read at another is asked for again.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PreviewedHeads {
+        /// Which change of it this is, which the next `previewed-heads` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// Each block whose head the stack knows, once.
+        pub heads: Vec<PreviewedHead>,
+    }
+
+    /// The head of one block shown as a preview.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ThumbnailRead {
-        /// An editor of it is open in the stack, so its preview is drawn live:
-        /// what that shows may be ahead of any picture kept.
-        Live,
-        /// It has no thumbnail this account may read: the content its head
-        /// holds now (a thumbnail's `source`), empty for a block with none.
-        None(Vec<u8>),
-        /// Its kept thumbnail.
-        Kept(StoredThumbnail),
+    #[schema(unfrozen)]
+    pub struct PreviewedHead {
+        pub block: BlockId,
+        /// Its newest commit the stack knows.
+        pub head: Vec<u8>,
     }
 
     /// A secret the host hands the person once, as the answer to the command
@@ -965,9 +989,47 @@ pub mod types {
     pub struct HostedBlock {
         pub block: BlockId,
         pub name: String,
-        /// Whether it hosts it now: its component runs and the server names
-        /// this device host, rather than standing by while another hosts it.
-        pub now: bool,
+        pub stands: HostingStands,
+    }
+
+    /// Whether this device hosts a block kept hosting now, or why not (`HostedBlock`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum HostingStands {
+        /// Its component runs and the server names this device host.
+        Now,
+        /// It is opened, or its component started.
+        Starting,
+        /// Another device hosts it, and this one stands by.
+        Elsewhere,
+        /// The device is not connected to its server, for this reason if it knows one.
+        Offline(Option<String>),
+        /// The server refuses the account's sign-in, which no try again mends.
+        SignedOut,
+        /// The server lists it to the account no more.
+        NoAccess,
+        /// Its component failed here for this reason, and does not run again while it is kept.
+        Failed(String),
+    }
+
+    /// A block a stack hosts with no person at it (`be BLOCK host`), as a device of the account
+    /// it names, which it neither keeps nor lists among this device's accounts: how it stands
+    /// is `core-view.hosting`'s.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostTask {
+        /// The address of the account's server.
+        pub server: String,
+        /// The credential its gateway takes, if it needs one.
+        pub gateway: Option<Password>,
+        /// The account's session with the server.
+        pub token: Password,
+        pub account: AccountId,
+        pub organization: OrganizationId,
+        /// The secret keys of the account's identity, 32 bytes.
+        pub identity: Password,
+        pub block: BlockId,
+        pub block_type: BlockTypeId,
     }
 
     /// An editor the stack wants run with no view (`headless`): the root spawns its app, opens
@@ -1011,6 +1073,9 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CoreCommand {
+        /// Host a block with no person at it, for as long as the stack runs, which runs the
+        /// task's organization in place of what this device has open.
+        HostBlock(HostTask),
         /// Stop hosting a block kept hosting (`core-view.hosting`).
         StopHosting(BlockId),
         /// Send a block's unsent changes again.
@@ -1193,7 +1258,7 @@ pub mod types {
         /// Whether the editor pans and zooms its own world (its manifest's
         /// `pan-and-zoom` capability): placed with an intrinsic size, the
         /// root tells it the part of its world it shows
-        /// (`screen-request.view-frame`, with the screens it asks for)
+        /// (`editor-shown.view-frame`, with the screens it asks for)
         /// rather than laying it out at that size and drawing it at its
         /// place's zoom.
         pub pan_and_zoom: bool,
@@ -1249,7 +1314,7 @@ pub mod types {
         pub sheet: bool,
         /// For a host panel the root draws, whether it is done with: a pick from the host's
         /// menu, or Escape in it, which the host tells its placer as the dialog's answer
-        /// (`child-status.dialog`), as be-host tells it of its own panel.
+        /// (`child-status.answer`), as be-host tells it of its own panel.
         pub done: bool,
     }
 
@@ -1260,25 +1325,31 @@ pub mod types {
         /// Its instance, as the app protocol names it (`editor-instance-id`):
         /// what the root's screens of it name.
         pub editor: u64,
-        /// The frames that open it, which the root sends the app before
-        /// anything that names it.
-        pub frames: Vec<Vec<u8>>,
         /// The name of the app it opened in, as its manifest says: the
         /// label of the pane each screen of the app shows in, as be-host
         /// labels its own.
         pub name: String,
     }
 
-    /// Frames for one app the root spawned.
+    /// An app the root spawned that broke the app protocol.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct RelayedFrames {
+    pub struct BrokenApp {
+        /// The op of the app's sandbox `instance` resource.
         pub instance: u64,
-        pub frames: Vec<Vec<u8>>,
-        /// Why the editors in the app broke the app protocol, after the frames: they are served
-        /// no more, and the root stops the app, as be-host stops an app of its own that breaks
-        /// it.
-        pub broke: Option<String>,
+        pub why: String,
+    }
+
+    /// The call of an editor's a child's block may be made by: the last it made before it placed
+    /// the child (the app protocol's `child-placements.after`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PlacedAfter {
+        /// The op of the placer's app's sandbox `instance` resource.
+        pub instance: u64,
+        /// The placer's instance, as `opened-editor` named it.
+        pub editor: u64,
+        pub op: u64,
     }
 
     /// An editor the host opened in an app the root spawned.
@@ -1307,9 +1378,11 @@ pub mod types {
         /// the host each time it counts one more.
         pub session_closes: u64,
         /// The editors the shell or a placer closed, which the root lets go of
-        /// the places of; each goes from here once the root closed it
-        /// (`close-editor`).
+        /// the places of; each goes from here once it closed.
         pub editors: Vec<OpenedIn>,
+        /// The apps that broke the app protocol, whose editors are served no more: the root stops
+        /// each.
+        pub broken: Vec<BrokenApp>,
         /// Whether the session's editor, the shell, said it lays out as on a
         /// phone (`set-phone-layout`): the root tells every app it embeds
         /// with its frame (`frame-spec.phone`), as be-host tells its own.
@@ -1345,6 +1418,9 @@ pub mod types {
         /// its app could not start or stopped, or the root shows no such
         /// child yet.
         pub error: Option<String>,
+        /// Whether its app stopped too often on what it shows for the root to open it again,
+        /// until its placer asks to (`shell-message.reopen-child`): `error` says why.
+        pub reopens: bool,
         /// How the root shows a child placed as a preview.
         pub preview: ShownPreview,
         /// For a child placed as a preview whose editor painted its preview
@@ -1353,21 +1429,20 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
-        /// The size it wants, in its placer's view's points: for a child placed
-        /// to fit its content (`child-placement.fit`), the room it took once
-        /// it drew, else the size its editor's content wants, as it told the
-        /// shell (`shell-message.intrinsic-size`), which a canvas fits a new
-        /// card to (the app protocol's `child-status.intrinsic`).
-        pub intrinsic: Option<ViewSize>,
+        /// For a child sized by what it draws (one placed to fit its content,
+        /// `child-placement.fit`, a dialog, or a host panel), the room it took
+        /// once it drew, in its placer's view's points, which its placer reads
+        /// as the size it wants (`editor-state.intrinsic`).
+        pub room: Option<ViewSize>,
+        /// Whether its editor drew a card in `room` (`view-size.card`).
+        pub card: bool,
         /// For a child that takes its placer's frame (placed active or live,
-        /// not taken back), the menu of the editor drawing that frame's
-        /// chrome, the innermost child taking it in turn, which its placer
-        /// may show (the app protocol's `child-status.menu`, as that editor
-        /// told it: be-sdk-api's `Vec<MenuItem>` in be-wasm-ops' encoding);
-        /// empty for none. A pick
-        /// from it the placer says (`shell-message.child-menu-pick`) reaches
-        /// that editor.
-        pub menu: Vec<u8>,
+        /// not taken back), the state of the view whose chrome is drawn there,
+        /// that of the innermost child taking it in turn (the app protocol's
+        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops'
+        /// encoding); empty for none. A command of it the placer runs
+        /// (`shell-message.run-action`) runs in that view.
+        pub frame: Vec<u8>,
     }
 
     /// A picture of a child's preview view (`shown-child.picture`).
@@ -1424,32 +1499,30 @@ pub mod stack {
     use super::types::CoreChanges;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
+    use super::types::DeviceSettings;
     use super::types::EditorApp;
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
-    use super::types::HeldLayers;
-    use super::types::HeldRemap;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
+    use super::types::PlacedAfter;
+    use super::types::PreviewedHeads;
     use super::types::PushedNotification;
-    use super::types::RelayedFrames;
-    use super::types::SavingState;
     use super::types::SecretCommand;
-    use super::types::SettingsKind;
-    use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
+    use super::types::{SavingState, StackStopped};
+    use be_lib_ui_types::ThemeKind;
+    use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
-    use be_wasm_ops::ids::Hash;
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_schema::Schema;
 
@@ -1457,13 +1530,9 @@ pub mod stack {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StagedApp {
-        /// Its manifest's name among the staged files.
-        pub name: String,
+        pub id: String,
         /// The manifest's text.
         pub manifest: String,
-        /// The session tag of its type module, if it has one: the hash staged beside the module
-        /// (`NAME.sha256`), which a replica's state is saved under (projects/be3/guides/type_modules.md).
-        pub type_module_tag: Option<Hash>,
     }
 
     /// The kind of device the stack runs on, which a device profile it makes for it takes.
@@ -1478,7 +1547,7 @@ pub mod stack {
         EpaperTablet,
     }
 
-    /// The dev workspace a stack opens (be-host's `--dev-workspace`).
+    /// The dev workspace a stack opens (be-root's `--dev-workspace`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DevWorkspace {
@@ -1507,8 +1576,6 @@ pub mod stack {
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
         pub build: Option<String>,
-        /// The offset of the person's time zone from UTC, in seconds.
-        pub utc_offset: i32,
     }
 
     // The editors the stack opens in apps the root spawned.
@@ -1524,9 +1591,10 @@ pub mod stack {
         async fn start(config: StartConfig);
         /// Stops the stack, starting none for an organization opened after until `start`: what
         /// its open blocks hold is kept on this device, and it answers once
-        /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
-        /// at once when no stack runs.
-        async fn stop();
+        /// its worker ended, so the spawner may let the instance go without losing an edit. First
+        /// it gives the server a few seconds to take the edits on their way to it. Answers at
+        /// once when no stack runs.
+        async fn stop() -> StackStopped;
         /// Whether the person's changes are saved, once it differs from the
         /// generation `seen`: at once for any other generation, such as 0.
         #[standing]
@@ -1600,9 +1668,13 @@ pub mod stack {
         /// those open in an editor first, then the search index's hits in content, once the
         /// index answered; every block it holds, by name, for no text.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
-        /// The kept thumbnail of `block`, placed as a preview, or why its preview is drawn live
-        /// or drawn anew (projects/be3/guides/blocks/host.md, "Thumbnails").
+        /// The kept thumbnail of `block`, placed as a preview, if it has one
+        /// (projects/be3/guides/blocks/host.md, "Thumbnails").
         async fn thumbnail(block: BlockId) -> ThumbnailRead;
+        /// The heads of the blocks shown as previews, once they differ from the generation
+        /// `seen`: at once for any other generation, such as 0.
+        #[standing]
+        async fn previewed_heads(seen: u64) -> PreviewedHeads;
         /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
         /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
         /// began): shared with the block's other readers where this account may edit it, else
@@ -1637,85 +1709,74 @@ pub mod stack {
         /// lists it. Answered once it opened, or why not: no such organization of the account's,
         /// or not listed within `PRESSED_PATIENCE` on the stack's clock.
         async fn open_pushed(organization: OrganizationId, block: BlockId) -> Result<(), String>;
-        /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
-        /// any other generation, such as 0. The stack holds the blocks of `kind`'s layers that the
-        /// account's settings at the root name for this device (the profile's and every
-        /// device's), read again as they change.
+        /// What the account's settings have this device do, once it differs from the generation
+        /// `seen`: at once for any other generation, such as 0. The stack holds the blocks of the
+        /// layers the account's settings at the root name for this device (the profile's and
+        /// every device's), read again as they change.
         #[standing]
-        async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
-        /// The remaps the host runs, once they differ from the generation `seen`: at once for any
-        /// other generation, such as 0. The stack holds the remapper block the input settings it
-        /// holds name (`held-settings`), read again as it changes.
-        #[standing]
-        async fn remap_run(seen: u64) -> HeldRemap;
-        /// Writes `writes` in order, each to the layer it names, or to the other while only that
-        /// has a block: kept until the layer's block holds them, and sent again over what it
-        /// holds as the stack restarts. Refused whole, writing none, if any write's settings do
-        /// not decode as `kind`'s.
-        async fn write_settings(
-            kind: SettingsKind,
-            writes: Vec<SettingsWrite>,
-        ) -> Result<(), String>;
+        async fn device_settings(seen: u64) -> DeviceSettings;
+        /// Writes a change the host's platform made to its displays (`be3:root`'s
+        /// `display-changes`), each setting of a display to the layer it is kept in: kept until
+        /// the layer's block holds it, and sent again over what it holds as the stack restarts.
+        async fn change_displays(change: DisplayChange);
+        /// Writes the theme the person chose, none for the system's, as `change-displays`
+        /// writes a setting.
+        async fn set_theme(theme: Option<ThemeKind>);
         /// The editor that shows `shown`, or why none does: no app edits its
-        /// block's type, or the person may not view it.
-        async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
+        /// block's type, or the person may not view it. For a child an editor placed it is
+        /// answered once the stack took the call `after`, or serves that editor no more.
+        async fn editor_of(shown: Shown, after: Option<PlacedAfter>) -> Result<EditorApp, String>;
         /// Opens `shown`'s editor in the app the root spawned as `instance` (the
         /// op of its sandbox `instance` resource), which must run the app that
         /// `editor-of` names for it, and may run others the stack opened there.
-        /// The stack serves what the editor asks of it from then on (blocks, host services, the
-        /// network, debug and the published interfaces), as be-host serves an app of its own, until
-        /// the app stops: everything the app sends on the editor's ops and on those it starts under
-        /// them the root forwards (`forward`), and what the stack answers (`forwarded`) it sends the
-        /// app unread. The stack's ops carry be-wasm-ops' `RELAYED_BIT`, so they never meet the
-        /// root's.
-        async fn open_editor(instance: u64, shown: Shown) -> Result<OpenedEditor, String>;
+        /// The stack serves what the editor asks of it (blocks, host services, the network, debug
+        /// and the published interfaces) over the grant `grant`, which the root gave the app
+        /// before this call (`be3:sandbox`'s `sibling`, served by the stack's instance) and names
+        /// to it as it opens the editor (the app protocol's `editor`), until the root takes the
+        /// grant back or the app stops: then the stack drops what it held for the editor.
+        async fn open_editor(
+            instance: u64,
+            shown: Shown,
+            grant: String,
+        ) -> Result<OpenedEditor, String>;
         /// The editors the stack wants run with no view, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0. The root spawns each one's app,
         /// opens it (`open-headless`), and lets go of it once it is listed no more.
         #[standing]
         async fn headless(seen: u64) -> HeadlessEditors;
         /// Opens the headless editor `key` (`headless`) in the app the root spawned as
-        /// `instance`, which runs its app, as `open-editor` opens one with a view: the root runs
-        /// it with no screens, forwarding and relaying its frames as an editor's.
-        async fn open_headless(instance: u64, key: u64) -> Result<OpenedEditor, String>;
+        /// `instance`, which runs its app, over the grant `grant`, as `open-editor` opens one
+        /// with a view: the root runs it with no screens.
+        async fn open_headless(
+            instance: u64,
+            key: u64,
+            grant: String,
+        ) -> Result<OpenedEditor, String>;
         /// Tells the stack the headless editor `key` failed, for `why`: its app's open was
         /// refused or it stopped. The stack stops wanting it (`headless`) and starts it again
         /// only once its block stops being one this device hosts and becomes one again.
         async fn headless_failed(key: u64, why: String);
         /// Hands the stack what the editor `editor`, opened in the root's
         /// `instance`, told the shell that the stack acts on (be-sdk-api's
-        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
-        /// (`shown.dialog`), what its placer's status says: the block it picked
-        /// (`picked`), its answer (`close-dialog`), whether it takes Escape
-        /// itself (`handles-dismiss`), and whether it shows as a card
-        /// (`show-card`); for any editor, a program window it placed it asks to
-        /// close (`close-child`, of a child whose `shown-child.window` names it),
-        /// and what it copied (`copy`), for the clipboard.
-        /// The root acts on the rest itself, and the stack drops any other.
+        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): what a dialog picked
+        /// (`picked`) and how it asked to be closed (`close-dialog`), which its
+        /// placer's status says; the commit its placer sent it
+        /// (`commit-child`); an artifact's settings its dialog accepts
+        /// (`apply-settings`), to store and make it again with; what it copied
+        /// (`copy`), for the clipboard; and a failure it reports to the person
+        /// (`report-failure`). The root acts on the rest itself, and the stack
+        /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
-        /// Closes the editor `editor` the stack opened in the root's `instance`:
-        /// the stack stops serving it, drops what it held for it, and closes it in
-        /// the app (the app protocol's `close`), which keeps running its other
-        /// editors. The root calls it once no place shows the editor.
-        async fn close_editor(instance: u64, editor: u64);
-        /// What the editors it serves asked to close (`EditorAsks`), once it differs
-        /// from the generation `seen`: at once for any other generation, such as 0.
+        /// What the editor `editor`, opened in the root's `instance`, says of
+        /// itself now (be-sdk-api's `EditorState`, encoded),
+        /// each time it differs: its placer's status of it says it, and the
+        /// stack works out from it where the focus is.
+        async fn report_editor(instance: u64, editor: u64, state: Vec<u8>);
+        /// What the editors it serves asked to close, and the apps that broke the app
+        /// protocol (`EditorAsks`), once it differs from the generation `seen`: at once
+        /// for any other generation, such as 0.
         #[standing]
         async fn editor_asks(seen: u64) -> EditorAsks;
-        /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
-        /// the root let go of: the stack stops serving them and drops what it held for them (their
-        /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
-        async fn let_go(instance: u64);
-        /// The frames for the stack of the app the root spawned as `instance`, in
-        /// the order it sent them: be-wasm-ops frames, each as it encoded it.
-        /// The stack ignores those for an instance it opened no editor in, or
-        /// that the root let go of (`let-go`).
-        async fn forward(instance: u64, frames: Vec<Vec<u8>>);
-        /// What the stack sent the apps the root spawned since the last call,
-        /// each app's in order: be-wasm-ops frames, each as the stack encoded it.
-        /// Answered once there are some.
-        #[standing]
-        async fn forwarded() -> Vec<RelayedFrames>;
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:
         /// every one, each time any changed. The stack tells the editor each
@@ -1723,33 +1784,16 @@ pub mod stack {
         /// the manifest of the app shown in it says), until the next call for
         /// that view; a child left out it no longer reports.
         async fn show_children(instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
-        /// Tells the editor `editor`, opened in the root's `instance`, what the
-        /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
-        /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
-        /// updates): the keyboard went into a child it placed (`child-focused`),
-        /// a child asked for its details (`child-details`), the person picked
-        /// from a menu of its that a dock or a placer showed (`menu-pick`), or a
-        /// block is dragged over one of its views (`drag`). The stack sends it as
-        /// be-host sends its own editors those, and drops any other.
-        async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
+        /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`,
+        /// in their order, each an app's `instance` of the root's and the editor opened in it:
+        /// those a clip dragged from one to the other names, whose ids differ where either is
+        /// within a checkout.
+        async fn known_as(blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId>;
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
         /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the
         /// editor showing its session's block. The stack drops a panel it cannot read.
         async fn show_panel(instance: u64, editor: u64, panel: Vec<u8>);
-        /// Tells the editor `editor`, opened in the root's `instance`, the size
-        /// it is laid out at as a child placed with an intrinsic size
-        /// (`child-placement.intrinsic`), which the root draws at its place's
-        /// zoom: the app protocol's `editor-event.resized`, as be-host tells a
-        /// child it lays out so. The root calls it once the size changed.
-        async fn assign_size(instance: u64, editor: u64, size: ViewSize);
-        /// Hands the editor `editor`, opened in the root's `instance`, the dock
-        /// updates the root's docks made for it (projects/be3/guides/apps/children.md, Docks
-        /// across apps), in order: the app protocol's `list<dock-update>`
-        /// (be-sdk-api's `DockUpdate`) in be-wasm-ops' encoding
-        /// (`be_wasm_ops::encode`), as `fonts` is. The stack answers the editor's
-        /// `dock-watch` with them, as it does those of its own docks.
-        async fn dock(instance: u64, editor: u64, updates: Vec<u8>);
     }
 }
 
@@ -1826,16 +1870,16 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StoredThumbnail, SyncState,
-    ThumbnailRead, UnlockArea, UnsentEdit,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
+    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
+    CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
+    HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow,
+    MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
+    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
+    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
+    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
 };

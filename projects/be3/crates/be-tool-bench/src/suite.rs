@@ -23,10 +23,34 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host end to end against a server 30 ms away: canvas and text blocks made, saved, painted, closed, exported and reopened on a new device",
     },
     Benchmark {
+        name: "app-gestures",
+        program: "host-bench",
+        arguments: &["gestures"],
+        about: "be-host answering what a person does in small and large blocks, the first time and again, a server 30 ms away: opening, typing, scrolling, dragging, undo, menus, resizing",
+    },
+    Benchmark {
+        name: "app-board",
+        program: "host-bench",
+        arguments: &["board"],
+        about: "be-host on one canvas of 100, 10,000 and 100,000 things, pictures, notes and games among them: opening, panning, zooming, drawing, adding, moving everything, a move in a game, idle",
+    },
+    Benchmark {
+        name: "app-notes-on-a-phone",
+        program: "host-bench",
+        arguments: &["phone"],
+        about: "be-host at a phone's size, by touch, a server 30 ms away: starting, opening, typing, scrolling and finding notes, put away and brought back, offline and on, and what each costs in CPU and frames",
+    },
+    Benchmark {
         name: "canvas",
         program: "canvas-bench",
         arguments: &[],
         about: "the canvas editor opening, panning, zooming, dragging and inking 100 and 10,000 shapes",
+    },
+    Benchmark {
+        name: "document",
+        program: "document-bench",
+        arguments: &[],
+        about: "encoding and decoding realistic documents",
     },
     Benchmark {
         name: "open",

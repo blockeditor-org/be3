@@ -13,6 +13,7 @@ FAMILIES = [
     "be-sdk",
     "be-server",
     "be-sim",
+    "be-space",
     "be-tool",
     "be-type",
     "be-wasm",
@@ -34,6 +35,7 @@ LAYERS = {
         "be-host",
         "be-root",
         "be-sdk",
+        "be-space",
         "be-type",
         "be-block",
         "be-server",
@@ -44,7 +46,7 @@ LAYERS = {
     ],
     "be-lib": ["be-lib", "be-wasm"],
     # The root be-host runs, a guest on the apps' platform as an app is, and its parts
-    # (be-root-accounts-ui).
+    # (be-root-accounts-ui, be-root-desk).
     "be-root": ["be-root", "be-sdk", "beui", "be-lib", "be-wasm"],
     "be-sdk": ["be-sdk", "be-block", "be-type", "beui", "be-lib", "be-wasm"],
     "be-server": ["be-server", "be-block", "be-lib", "be-wasm"],
@@ -52,6 +54,8 @@ LAYERS = {
     # be-sim-host runs a root on be-host's runtime and test server under it, its network
     # be-block-client's dialing the server in process.
     "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
+    # The root that shows another's windows in 3D, a guest as be-root is.
+    "be-space": ["be-sdk", "beui", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
     "be-wasm": ["be-wasm"],
@@ -66,14 +70,21 @@ LAYERS = {
 LAYER_EXTRAS = {
     # projects/be3/decisions/be_server_portal_ui_only_in_the_executable.md
     "be-server-portal-ui": ["beui"],
+    # How a root has its host set the displays and the input devices up, and a person's
+    # preferences, in the vocabulary beui and the app protocol share (be-lib-ui-types): what
+    # both interfaces carry of them is typed, so any root and any host speak it.
+    "be-wasm-host-types": ["be-lib-ui-types"],
     # The build's wasm linker, which an app's links run on.
     "be-wasm-link": ["be-lib-wasm-ld"],
+    "be-wasm-root-api": ["be-lib-ui-types"],
+    "be-wasm-root-host": ["be-lib-ui-types"],
+    "be-wasm-stack-api": ["be-lib-ui-types"],
 }
 
-# What be-host's platform crates never depend on: the blocks, the block types, the server, the
-# block stack, and the interfaces the stack and the type modules speak. be-host runs wasm and
-# serves the interfaces granted, knowing nothing of be3's types or stack
-# (projects/be3/plans/host_as_platform_adapter.md).
+# What be-host's platform crates never depend on, however far down: the blocks, the block types,
+# the server, the block stack, the apps staged, what reads an app's manifest, and the interfaces the
+# stack and the type modules speak. be-host runs wasm and serves the interfaces granted, knowing
+# nothing of be3's types or stack (projects/be3/plans/host_as_platform_adapter.md).
 HOST_PLATFORM_DENY = [
     "be-block",
     "be-type",
@@ -83,20 +94,23 @@ HOST_PLATFORM_DENY = [
     "be-host-blocks",
     "be-sdk-type",
     "be-wasm-stack-api",
+    "be-host-staged",
+    "be-sdk-manifest",
 ]
 
-# The crates be-host links for the platform that already depend on none of HOST_PLATFORM_DENY.
-# be-host, be-host-desktop, be-host-settings, be-wasm-root-api and be-wasm-root-host join once
-# the settings reach the host as the root resolved them (host_as_platform_adapter.md, be-host
-# knows no blocks).
+# be-host and the crates it links for the platform, which depend on none of HOST_PLATFORM_DENY.
 HOST_PLATFORM = [
+    "be-host",
     "be-host-audio",
     "be-host-base",
+    "be-host-desktop",
     "be-host-grants",
     "be-host-programs",
     "be-host-remap-host",
+    "be-host-root",
     "be-host-services",
-    "be-host-staged",
+    "be-host-shipped",
+    "be-host-space",
     "be-host-wayland",
     "be-host-win32",
     "be-host-win32-capture",
@@ -107,22 +121,44 @@ HOST_PLATFORM = [
     "be-wasm-host-types",
     "be-wasm-panic",
     "be-wasm-password",
+    "be-wasm-root-api",
+    "be-wasm-root-host",
     "be-wasm-sandbox-host",
     "be-wasm-threads",
 ]
 
 # Crates that may depend on less than their family by their own rule: the app protocols stay
 # independent of any GUI framework.
-_OWN_DENY = {
+LAYER_DENY = {
     "be-sdk-api": ["beui"],
     "be-sdk-app-host": ["beui", "be-block"],
     "be-sdk-root": ["beui", "be-block"],
     "be-sdk-type-api": ["beui"],
 }
 
-# What each crate may not depend on: its own rule, and for be-host's platform crates the stack
-# besides.
-LAYER_DENY = _OWN_DENY | {crate: _OWN_DENY.get(crate, []) + HOST_PLATFORM_DENY for crate in HOST_PLATFORM}
+# What these may never come to depend on, at any depth: what be-host's platform crates may not, for
+# them and for the crates of families that may reach it which they depend on.
+LAYER_DENY_REACHING = {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors"]}
+
+# Who may build UI of beui's components, by themselves or with the facade that holds them: every
+# family that may use beui but be-host's, as the host shows its root and draws no UI of its own.
+COMPONENT_USERS = [
+    "be-app",
+    "be-root",
+    "be-sdk",
+    "be-server-portal-ui",
+    "be-space",
+    "beui",
+]
+
+# Who may depend on what only some may: the block stack's interface is for the stack, what
+# serves it, and the roots that reach it.
+LAYER_USERS = {
+    "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
+    "beui": COMPONENT_USERS,
+    "beui-components-styled": COMPONENT_USERS,
+    "beui-components-unstyled": COMPONENT_USERS,
+}
 
 # One spelling for each of beui's items: a crate outside beui that needs beui without the
 # components depends on beui-documents under the name `beui`, so it writes `beui::Pos` as every
@@ -142,10 +178,12 @@ EXEMPT_SUFFIXES = ["-bench", "-tests", "-testing"]
 
 LAYERS_SETTINGS = {
     "deny": LAYER_DENY,
+    "deny_reaching": LAYER_DENY_REACHING,
     "exempt_suffixes": EXEMPT_SUFFIXES,
     "extras": LAYER_EXTRAS,
     "families": FAMILIES,
     "layers": LAYERS,
     "spellings": SPELLINGS,
+    "users": LAYER_USERS,
     "why": "projects/be3/guides/repository.md",
 }

@@ -10,7 +10,7 @@ fn a_menubar_moving_to_its_next_menu_keeps_the_keyboard_on_it() {
     let _keyboard = harness.client.keyboard();
     let _pointer = harness.client.pointer();
     let (window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     let serial = harness.client.received.serial;
 
     let file = harness.client.grabbing_popup(

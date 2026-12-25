@@ -1,4 +1,5 @@
 use std::{
+    io::Read as _,
     pin::Pin,
     sync::{Arc, Mutex, PoisonError},
     task::{Context, Poll},
@@ -168,7 +169,7 @@ impl Target {
     /// A connection to it, or one `dial` makes.
     pub async fn open(&self, dial: Option<&Dial>) -> Result<Box<dyn Io>, String> {
         if let Some(dial) = dial {
-            return crate::dialed(dial);
+            return crate::dialed(dial, &self.host);
         }
         let stream = match proxy_for(&self.host).filter(|_| self.secure) {
             Some(proxy) => tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &self.host, self.port))
@@ -407,21 +408,41 @@ async fn dechunk(
     }
 }
 
+/// The body the gzipped `packed` holds, unpacked no further than `limit`.
+fn unpack(packed: &[u8], limit: usize) -> Result<Vec<u8>, BodyError> {
+    let mut body = Vec::new();
+    if packed.is_empty() {
+        return Ok(body);
+    }
+    flate2::read::MultiGzDecoder::new(packed)
+        .take(u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1))
+        .read_to_end(&mut body)
+        .map_err(|error| {
+            BodyError::Failed(format!("the server's answer does not unpack: {error}"))
+        })?;
+    match body.len() > limit {
+        true => Err(BodyError::TooLarge),
+        false => Ok(body),
+    }
+}
+
 /// The longest refusal read to describe a failed request.
 const REFUSAL_BYTES: usize = 16 * 1024;
 
 /// Sends one `method` request to `url` with `headers` and `body`, on a connection of its own,
 /// and answers the body of a 2xx answer, refusing one longer than `limit`. `Host`,
-/// `Content-Length`, `Connection` and `Transfer-Encoding` are the request's own and are dropped
-/// from `headers`.
+/// `Content-Length`, `Connection`, `Transfer-Encoding` and `Accept-Encoding` are the request's own
+/// and are dropped from `headers`: it asks for gzip, unless for a `Range`, and unpacks the body,
+/// whose length `limit` then is, as a browser does. The connection is one `dial` makes, if given.
 pub async fn request(
     method: &str,
     url: &str,
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    dial: Option<&Dial>,
 ) -> Result<Vec<u8>, Error> {
-    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES, None).await?;
+    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES, dial).await?;
     if (200..300).contains(&status) {
         return answer;
     }
@@ -434,7 +455,8 @@ pub async fn request(
 
 /// Sends one `method` request as `request` does and answers its status, headers and body,
 /// whatever the status, refusing a body longer than `limit`, over a connection `dial` makes if
-/// given.
+/// given. The headers are as the server sent them, `Content-Encoding` and the packed body's
+/// `Content-Length` too, as in a browser.
 pub async fn exchange(
     method: &str,
     url: &str,
@@ -470,9 +492,15 @@ async fn send(
         head.push_str(&format!("Content-Length: {}\r\n", body.len()));
     }
     for (name, value) in headers {
-        if ["host", "content-length", "connection", "transfer-encoding"]
-            .iter()
-            .any(|own| name.eq_ignore_ascii_case(own))
+        if [
+            "host",
+            "content-length",
+            "connection",
+            "transfer-encoding",
+            "accept-encoding",
+        ]
+        .iter()
+        .any(|own| name.eq_ignore_ascii_case(own))
         {
             continue;
         }
@@ -489,7 +517,11 @@ async fn send(
         }
         head.push_str(&format!("{name}: {value}\r\n"));
     }
-    head.push_str("\r\n");
+    let ranged = (headers.iter()).any(|(name, _)| name.eq_ignore_ascii_case("range"));
+    head.push_str(match ranged {
+        true => "Accept-Encoding: identity\r\n\r\n",
+        false => "Accept-Encoding: gzip\r\n\r\n",
+    });
     let moved = Moved::new();
     let exchange = async {
         let mut stream: Box<dyn Io> = Box::new(Moving {
@@ -512,7 +544,27 @@ async fn send(
             true => limit,
             false => refusal_limit,
         };
-        let answer = match read_body(&mut stream, head.framing, head.rest, limit).await {
+        let packed = head.header("content-encoding").is_some_and(|encoding| {
+            ["gzip", "x-gzip"]
+                .iter()
+                .any(|gzip| encoding.eq_ignore_ascii_case(gzip))
+        });
+        // What does not pack is sent longer: up to 9 bits a byte, in deflate's own code.
+        let sent_limit = match packed {
+            true => limit.saturating_add(limit / 8 + 1024),
+            false => limit,
+        };
+        // These end with their headers, whatever length those give.
+        let bodiless = method == "HEAD" || matches!(head.status, 204 | 304);
+        let framing = match bodiless {
+            true => Framing::Length(0),
+            false => head.framing,
+        };
+        let read = read_body(&mut stream, framing, head.rest, sent_limit).await;
+        let answer = match read.and_then(|body| match packed {
+            true => unpack(&body, limit),
+            false => Ok(body),
+        }) {
             Ok(body) => Ok(body),
             Err(BodyError::TooLarge) => Err(Error::TooLarge { limit }),
             Err(BodyError::Failed(error)) => Err(Error::Failed(error)),

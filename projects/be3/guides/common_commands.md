@@ -15,9 +15,9 @@ reaches the program.
 # the desktop shell in a window
 ./scripts/buck run //projects/be3/crates/be-host:native -- --desktop
 
-# beui's demo in the VR simulator: its windows as panels in a 3D scene, in a window; be-host
-# offers no Space until the root does (projects/be3/plans/host_as_platform_adapter.md, step 30)
-BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:native
+# the host in the VR simulator: its windows as panels in a 3D scene, in a window; beui-demo's
+# `:native` takes it too
+BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/be-host:native
 
 # beui's demo on an OpenXR headset (SteamVR or Monado running); the window is the headset's
 # mirror
@@ -59,12 +59,13 @@ source ~/.cache/be3/dev/env
 # the desktop shell headless
 ./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop
 
-# be-host in a window: it runs be-root, the root guest (`--root=APP` runs another staged app
-# whose manifest says "root": true); with --dev-workspace the root shows the dev workspace's
-# session
+# be-host in a window: it runs be-root, the root guest; with --dev-workspace the root shows the dev workspace's session
 ./scripts/buck run //projects/be3/crates/be-host:native -- --dev-workspace
 
-# the VR simulator headless, with drive taps under space and the demo: `drive --into=space ...`
+# the host in the VR simulator, headless
+BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/be-host:dev
+
+# beui's demo there, with drive taps under space and the demo: `drive --into=space ...`
 # walks and clicks through space, `drive xr left|right ...` works a headset's controllers
 BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 
@@ -84,9 +85,9 @@ BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 ./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- ARGS
 
 # `be` running an app's host component headless, with no window, presenter or gpu: the counter's
-./scripts/test be_runs_an_apps_host_component_with_no_display
+./scripts/test be_hosts_a_block_while_no_other_device_does
 
-# Host a hosted block (its type's host component) from this machine until Ctrl-C, as the
+# Host a hosted block (its type's host component) from this machine until Ctrl-C or SIGTERM, as the
 # account BE3_TOKEN and BE3_RECOVERY_PHRASE name, which needs Edit on it
 ./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- BLOCK host
 ```
@@ -118,6 +119,7 @@ An agent shows a visual change with a painting (projects/be3/guides/testing_a_gu
 | `./scripts/buck run //:fuzz` | every fuzz target, taking turns with every core (`BE3_FUZZ_SLICE` seconds each, 600 by default), until it is stopped |
 | `./scripts/buck run //projects/be3/crates/be-lib-sequence:fuzz-sequence -- FILE` | one fuzz target; with an input file, runs it once |
 | `./scripts/buckify` | brings `Cargo.lock` and the crates' facts (each `projects/<project>/crates/<crate>/PACKAGE`, `projects/monorepo/buck/rust/members.bzl`, `third-party/rust/crates.bzl`) up to date with the manifests (the bootstrap's lock step, then the plans on a worker) |
+| `./projects/be3/scripts/locks` | brings `projects/be3/interfaces.lock` and every be3 crate's `schema.lock` up to date with the interfaces and `Schema` types in the source, and changes nothing else: after changing one, when no `./scripts/verify` follows |
 | `./scripts/deps lock\|update NAME [VERSION]\|outdated\|pin\|mirror\|check\|url` | pins, updates and uploads the third-party dependencies (projects/monorepo/guides/dependencies.md) |
 | `./scripts/buck run //:rust-project` | writes `rust-project.json` for rust-analyzer |
 | `./scripts/buck run //:pdfium -- REVISION` | regenerates `third-party/pdfium/sources.bzl` from PDFium's GN build at REVISION (a commit, or a branch such as `chromium/8046`), which is how PDFium is updated; it checks PDFium and its DEPS out under `target/pdfium`, pins the GitHub archive of each repository the build reads by hash and size, and needs git, curl and python3 |

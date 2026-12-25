@@ -1,5 +1,5 @@
 //! What `be` knows of block types from the apps' manifests, which it reads as be-host does,
-//! through `be_host_staged::discovery` (`crate::release`).
+//! through `be_host_staged` (`crate::release`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, PoisonError};

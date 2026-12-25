@@ -98,7 +98,7 @@ editor reports as `drawing` while canvas touch is off pans nothing
 (projects/be3/guides/canvas.md, device input).
 
 A beui view with no host to hand it a camera (a standalone canvas, the demo's
-stage) composes `beui::unstyled::PanZoom`, which reads the same gestures and
+stage) composes `beui::canvas::PanZoom`, which reads the same gestures and
 reports a camera its caller owns ([beui/components.md](beui/components.md), pan
 and zoom). An editor on a host never keeps a `PanZoom` of its own.
 
@@ -115,7 +115,7 @@ Whether a view has one depends on how the block is placed:
   content (the wheel, Ctrl and the wheel, a pinch, a middle drag or a drag
   with Space held), and keeps a fit the editor declares followed until
   something moves it. Each change tells the editor the part of its world it
-  shows, at the camera's scale (`screen-request.view-frame`,
+  shows, at the camera's scale (`editor-shown.view-frame`,
   `Embedded::set_view`), so the app lays the view out against the content its
   frame shows. The gesture area is the content area less the frame report's
   `floating` rects, read where the window has the pointer whichever layer the

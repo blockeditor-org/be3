@@ -1,4 +1,4 @@
-use be_sdk_manifest::{ChildOperations, Edits, Press};
+use be_sdk_descriptors::{ChildOperations, Edits, Press};
 use beui_lucide::Glyph;
 #[cfg(test)]
 mod tests;

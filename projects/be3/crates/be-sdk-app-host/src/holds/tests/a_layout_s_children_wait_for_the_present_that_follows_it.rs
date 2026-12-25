@@ -13,10 +13,13 @@ fn commit(serial: u64, children: &[u64]) -> LayoutCommit {
                 view: ViewId(*view),
                 children: Vec::new(),
                 occluders: Vec::new(),
+                after: None,
             })
             .collect(),
         window_requests: Vec::new(),
         docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
     }
 }
 

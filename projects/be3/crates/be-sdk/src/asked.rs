@@ -15,12 +15,41 @@ use be_sdk_api::{
     },
 };
 
-thread_local! {
-    static EDITORS: RefCell<HashMap<EditorInstanceId, OpId>> = RefCell::new(HashMap::default());
+/// An editor as its host serves it.
+#[derive(Clone, Copy)]
+struct Held {
+    /// What its calls are made under: the grant it is served by, as held now.
+    under: OpId,
+    /// The last call made for it that makes a block (`child-placements.after`).
+    made: Option<OpId>,
 }
 
-pub(crate) fn opened(instance: EditorInstanceId, editor: OpId) {
-    EDITORS.with(|editors| editors.borrow_mut().insert(instance, editor));
+thread_local! {
+    static EDITORS: RefCell<HashMap<EditorInstanceId, Held>> = RefCell::new(HashMap::default());
+}
+
+/// Has the calls of `instance` made under `under` from now on.
+pub(crate) fn held(instance: EditorInstanceId, under: OpId) {
+    EDITORS.with(|editors| {
+        editors
+            .borrow_mut()
+            .entry(instance)
+            .or_insert(Held { under, made: None })
+            .under = under;
+    });
+}
+
+/// Notes the call `op` of `instance`, which makes a block.
+pub(crate) fn made(instance: EditorInstanceId, op: OpId) {
+    EDITORS.with(|editors| {
+        if let Some(held) = editors.borrow_mut().get_mut(&instance) {
+            held.made = Some(op);
+        }
+    });
+}
+
+pub(crate) fn last_made(instance: EditorInstanceId) -> Option<OpId> {
+    EDITORS.with(|editors| editors.borrow().get(&instance)?.made)
 }
 
 pub(crate) fn closed(instance: EditorInstanceId) {
@@ -43,7 +72,7 @@ pub(crate) fn asking<R>(instance: Option<EditorInstanceId>, ask: impl FnOnce() -
     let editor = instance
         .and_then(|instance| EDITORS.with(|editors| editors.borrow().get(&instance).copied()));
     match editor {
-        Some(editor) => guest::with_parent(editor, ask),
+        Some(held) => guest::with_parent(held.under, ask),
         None => ask(),
     }
 }
@@ -73,10 +102,9 @@ impl Refused for FileSave {
 pub struct Asked<T>(Pin<Box<dyn Future<Output = Option<T>>>>);
 
 impl<T: 'static> Asked<T> {
-    pub(crate) fn of<E: 'static>(pending: Pending<T, E>) -> Self
+    pub(crate) fn of(pending: Pending<T>) -> Self
     where
-        T: Refused,
-        Pending<T, E>: Future<Output = Result<T, OpError>>,
+        T: Refused + for<'any> be_wasm_schema::Decode<'any>,
     {
         Self(Box::pin(async move {
             match pending.await {

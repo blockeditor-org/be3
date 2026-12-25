@@ -1,0 +1,31 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Map
+  1 places
+  2 preview_region
+
+enum MapColor
+  1 Default
+  2 Rgb
+
+struct MapColor#Rgb
+  1 red
+  2 green
+  3 blue
+
+struct MapCoordinate
+  1 longitude
+  2 latitude
+
+struct MapPlace
+  1 block
+  2 position
+  3 color
+
+struct MapRegion
+  1 west
+  2 south
+  3 east
+  4 north

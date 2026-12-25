@@ -1,4 +1,5 @@
 use be_sdk_beui::be_block_content::EditorViewContent;
+use be_wasm_schema::Schema;
 
 use be_sdk_beui::be_block::{FILES_EDITOR, SettingsContent};
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
@@ -6,7 +7,6 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
     DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId,
 };
-use be_sdk_beui::beui::dock_host::styled::DockHost;
 use be_sdk_beui::beui::icons::{
     ICON_FILE_PLUS, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH, ICON_SETTINGS,
 };
@@ -21,8 +21,7 @@ use be_sdk_shell::{
     BlockTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
     Workspace, WorkspaceDialogs,
 };
-use beui::{Align, Key};
-use serde::{Deserialize, Serialize};
+use beui::Key;
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -32,15 +31,14 @@ pub(crate) const FILES: TabId = TabId::new(1);
 pub(crate) const SETTINGS: TabId = TabId::new(1 << 39);
 pub(crate) const REVISIONS: TabId = TabId::new((1 << 39) + 1);
 /// The view block of the files pane, kept so the pane reopens as it was left.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct FilesView(ViewRef);
 
 impl ViewStateKind for FilesView {
     const ID: Uuid = Uuid::from_u128(0x776f_726b_7370_6163_652d_6669_6c65_0001);
 }
 pub(crate) const FILES_WIDTH: f32 = 260.0;
-const PANEL_PADDING: Space = Space::Lg;
-const PANEL_SPACING: Space = Space::Sm;
 
 pub struct WorkspaceUiRoot;
 
@@ -60,7 +58,7 @@ impl be_sdk_beui::BeuiRoot for WorkspaceUiRoot {
 fn WorkspaceShell(editor: Editor) -> NodeId {
     let workspace = Workspace::new(editor);
     workspace.set_files_tab(FILES);
-    let history = RevisionHistory::new(editor);
+    let history = RevisionHistory::new(workspace);
     let shell = Shell {
         workspace,
         history,
@@ -182,52 +180,46 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
         <Frame @node_ref={&surface}>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
-                    <DockHost layout={workspace.dock_host()}>
-                        <Docking layout>
-                            <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
-                                <DockPane id="files" locked=true>
-                                    <DockTab id=FILES title="Files" icon=ICON_FOLDER>
-                                        <FilesPanel workspace files={shell.files} />
-                                    </DockTab>
-                                    <DockTab id=SETTINGS title="Settings" icon=ICON_SETTINGS>
-                                        <SettingsPanel workspace />
-                                    </DockTab>
-                                    <DockTab
-                                        id=REVISIONS
-                                        title="History"
-                                        icon=ICON_ROTATE_CCW_CLOCK
-                                    >
-                                        <RevisionHistoryPanel workspace history />
-                                    </DockTab>
-                                </DockPane>
-                                <DockPane
-                                    id="editors"
-                                    locked=true
-                                    empty={move || view! {
-                                        <EmptyPanel />
-                                    }}
-                                >
-                                    <ForEach value={block_tabs}>|tab: TabId|
-                                        <WorkspaceBlockTab shell tab />
-                                    </ForEach>
-                                    <ForEach value={tabbed}>|tab: TabId|
-                                        <ProgramTab workspace tab />
-                                    </ForEach>
-                                </DockPane>
-                            </DockSplit>
-                            <ForEach value={panels}>|panel: HostPanel|
-                                <PanelWindow workspace panel />
-                            </ForEach>
-                            <ForEach value={floating}>|tab: TabId|
-                                <ProgramWindow workspace tab />
-                            </ForEach>
-                            <ForEach
-                                value={dialog_windows}
-                            >|(window, parent): (HostWindowId, HostWindowId)|
-                                <WindowDialog workspace window parent />
-                            </ForEach>
-                        </Docking>
-                    </DockHost>
+                    <Docking layout>
+                        <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
+                            <DockPane id="files" locked=true>
+                                <DockTab id=FILES title="Files" icon=ICON_FOLDER>
+                                    <FilesPanel workspace files={shell.files} />
+                                </DockTab>
+                                <DockTab id=SETTINGS title="Settings" icon=ICON_SETTINGS>
+                                    <SettingsPanel workspace />
+                                </DockTab>
+                                <DockTab id=REVISIONS title="History" icon=ICON_ROTATE_CCW_CLOCK>
+                                    <RevisionHistoryPanel workspace history />
+                                </DockTab>
+                            </DockPane>
+                            <DockPane
+                                id="editors"
+                                locked=true
+                                empty={move || view! {
+                                    <EmptyPanel />
+                                }}
+                            >
+                                <ForEach value={block_tabs}>|tab: TabId|
+                                    <WorkspaceBlockTab shell tab />
+                                </ForEach>
+                                <ForEach value={tabbed}>|tab: TabId|
+                                    <ProgramTab workspace tab />
+                                </ForEach>
+                            </DockPane>
+                        </DockSplit>
+                        <ForEach value={panels}>|panel: HostPanel|
+                            <PanelWindow workspace panel />
+                        </ForEach>
+                        <ForEach value={floating}>|tab: TabId|
+                            <ProgramWindow workspace tab />
+                        </ForEach>
+                        <ForEach
+                            value={dialog_windows}
+                        >|(window, parent): (HostWindowId, HostWindowId)|
+                            <WindowDialog workspace window parent />
+                        </ForEach>
+                    </Docking>
                 </ListItem>
                 <WorkspaceDialogs workspace />
                 <DetailsSheet workspace sheet={shell.sheet} />
@@ -296,7 +288,7 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
         })
     });
     view! {
-        <SidePanel workspace target loading="Files are loading…" id="workspace.files" />
+        <SidePanel workspace target loading="Loading the files" id="workspace.files" />
     }
 }
 
@@ -308,7 +300,7 @@ fn SettingsPanel(workspace: Workspace) -> NodeId {
         Some(ChildTarget::new(settings, SettingsContent::CONTENT_TYPE))
     });
     view! {
-        <SidePanel workspace target loading="Settings are loading…" id="workspace.settings" />
+        <SidePanel workspace target loading="Loading the settings" id="workspace.settings" />
     }
 }
 
@@ -331,7 +323,7 @@ fn SidePanel(
                     top_bar=TopBar::Hidden
                     @test_id={id}
                 >|handle: ChildBlockHandle|
-                    <PanelStatus state={handle.state} loading={loading.to_owned()} />
+                    <PanelStatus editor state={handle.state} loading={loading.to_owned()} />
                 </ChildBlock>
             </ListItem>
         </List>
@@ -341,13 +333,9 @@ fn SidePanel(
 #[component]
 fn EmptyPanel() -> NodeId {
     view! {
-        <Frame padding=PANEL_PADDING>
-            <List spacing=PANEL_SPACING align=Align::Center>
-                <Text style=TextStyle::HEADING>"No file open"</Text>
-                <Text style=TextStyle::CAPTION>
-                    "Open or create a file from Files to get started."
-                </Text>
-            </List>
-        </Frame>
+        <EmptyState
+            title="No file open"
+            message="Open or create a file from Files to get started."
+        />
     }
 }

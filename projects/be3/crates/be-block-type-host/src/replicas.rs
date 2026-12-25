@@ -31,12 +31,12 @@ use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::replicas::embed::Replica;
 use be_sdk_type_api::{Reply, Ticket};
 use be_sdk_type_guest::editor::FromEditor;
 use be_sdk_type_guest::holds::{Holds, This, Took};
+use be_wasm_schema::Decode;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use uuid::Uuid;
 
@@ -47,6 +47,7 @@ use reach::Reach;
 
 use crate::{
     Host,
+    merge_base::{Base, Replay},
     modules::{self as types, Heard, Modules},
 };
 
@@ -100,6 +101,14 @@ async fn paused_rejoin(block: Uuid) {
     }
 }
 
+/// An entry the server numbered, heard while its block's join was on its way: as it arrived, for
+/// this device's journal, and opened, for the replica. The device keeps it only as the replica
+/// is told it (`Open::hear`).
+struct Parked {
+    sealed: be_block_protocol::JournalEntry,
+    entry: be_block_protocol::JournalEntry,
+}
+
 /// A session the host makes up for a replica outside the server's (offline, or while it joins):
 /// `clients`, each an editor, the first holding the lease. Its index is 0, which no session the
 /// server answers has (a joiner's own entry is its first at least), and its participants speak
@@ -112,7 +121,7 @@ fn made_up(clients: &[ClientId]) -> SessionState {
             .iter()
             .map(|client| Participant {
                 client: *client,
-                tag: be_block_store::Hash::from_bytes([0; 32]),
+                tag: be_lib_parts::Hash::from_bytes([0; 32]),
                 may_edit: true,
                 claimed: None,
             })
@@ -322,13 +331,163 @@ impl Drop for SealFetch {
     }
 }
 
+impl Io {
+    /// `items` of `block`'s signed log, heard or read, with its length as `peer` verified it.
+    fn logged<S: be_block_store::ObjectStore>(
+        peer: &Peer<S>,
+        block: Uuid,
+        items: Vec<be_block_content::LogItem>,
+    ) -> Self {
+        Self::Logged {
+            block,
+            size: peer.log_head(block).map_or(0, |head| head.size),
+            items,
+            newest: false,
+        }
+    }
+}
+
 fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
-/// How many times `follow_logs` reads a page again that lost a race with another read of the
-/// log, before it records the failure.
+/// `limit` entries of `block`'s signed log from `from`, or its newest for none. A read that lost
+/// a race with another of the log is made again.
+async fn read_log<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    from: Option<u64>,
+    limit: u32,
+) -> Result<be_block_client::LogRead, ClientError> {
+    let mut contended = 0;
+    loop {
+        let read = match from {
+            Some(from) => peer.read_log(block, from, limit).await,
+            None => peer.read_log_tail(block, limit).await,
+        };
+        match read {
+            Err(ClientError::Contended) if contended < FOLLOW_CONTENDED => contended += 1,
+            read => return read,
+        }
+    }
+}
+
+/// The places `items`, read of a log `size` long, are at, from the first up to the first that
+/// opens to nothing yet, which is read again once its key may have come: none of a page that holds
+/// nothing of a log that does.
+pub(crate) fn places(size: u64, items: &[be_block_content::LogItem]) -> Option<(u64, u64)> {
+    let (Some(first), Some(last)) = (items.first(), items.last()) else {
+        return (size == 0).then_some((0, 0));
+    };
+    let unopened = items
+        .iter()
+        .find(|item| item.payload.is_none() && item.signer == Signer::Unknown);
+    Some((
+        first.seq,
+        unopened.map_or(last.seq + 1, |unopened| unopened.seq),
+    ))
+}
+
+/// Has the open `block`, of the app `app`, hear its signed log on from `from`, following the log
+/// (`Peer::read_log`). For none, as where its replica was handed nothing of it, or where more than
+/// a page follows, it hears the newest page (`LOG_NEWEST`), or that the log holds none: what lies
+/// between is read as its editors page back to it. Ends with `Io::Followed`.
+async fn follow_log<H: Host>(
+    peer: Arc<Peer<H::Store>>,
+    shared: Arc<Mutex<H>>,
+    io: UnboundedSender<Io>,
+    block: Uuid,
+    app: String,
+    mut from: Option<u64>,
+) {
+    let mut newest = from.is_none();
+    let again = loop {
+        let read = match read_log(&peer, block, from, LOG_NEWEST).await {
+            Ok(read) => read,
+            Err(error) => break read_again::<H>(&peer, &shared, block, error),
+        };
+        let size = read.head.size;
+        let last = read.entries.last().map(|last| last.entry.seq + 1);
+        let more = last.filter(|last| *last < size);
+        if more.is_some() && !newest {
+            (from, newest) = (None, true);
+            continue;
+        }
+        let items = log_items(&peer, block, &app, read.entries).await;
+        if !items.is_empty() || from.is_none() {
+            let _ = io.send(Io::Logged {
+                block,
+                size,
+                items,
+                newest,
+            });
+            H::wake();
+        }
+        // The server caps a page by its bytes too.
+        match more {
+            Some(last) => from = Some(last),
+            None => break false,
+        }
+    };
+    let _ = io.send(Io::Followed { block, again });
+    H::wake();
+}
+
+/// Answers whether a read of a log that failed is made again after a while
+/// (`Replicas::follows_at`), and records why one that is not failed: while disconnected neither, as
+/// reconnecting follows every log, and of a held log (`Peer::log_held`) nothing more is to come.
+fn read_again<H: Host>(
+    peer: &Peer<H::Store>,
+    shared: &Arc<Mutex<H>>,
+    block: Uuid,
+    error: ClientError,
+) -> bool {
+    let for_now = error.is_for_now() || matches!(error, ClientError::Contended);
+    if !for_now && !unreachable(&error) {
+        H::record(shared, error);
+    }
+    for_now && peer.is_attached() && !peer.log_held(block)
+}
+
+/// Whether a join of `block` failed as `error` because this account lost it, and this device
+/// heard that it did: made again before the account has it back, it would be refused again.
+fn access_lost<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    error: &ClientError,
+) -> bool {
+    matches!(
+        error,
+        ClientError::Refused(ErrorCode::PermissionDenied | ErrorCode::BlockNotFound, _)
+    ) && cannot_join(peer, block)
+}
+
+/// What a submission that failed is answered, having been `sent` or not (`Replicas::submit`).
+fn failed_submission(error: &ClientError, sent: bool) -> be_sdk_type_api::host::Submitted {
+    let why = error.to_string();
+    match error {
+        // This account may not edit the block: sent again it would be refused again. The server's
+        // refusal and a local `OpError::Denied` both arrive as this (`ClientError::from`).
+        ClientError::Refused(ErrorCode::PermissionDenied, _) => {
+            be_sdk_type_api::host::Submitted::Refused(why)
+        }
+        // This device keeps none of the block's edits until a join says the account may edit it
+        // again, which opens the replica again.
+        ClientError::Discarded(_) => be_sdk_type_api::host::Submitted::Unanswered(why),
+        // Only the server's word says the order lacks what was sent. A connection that went took
+        // the answer with it: the server may have numbered it.
+        ClientError::Refused(..) => be_sdk_type_api::host::Submitted::NotTaken(why),
+        _ if sent => be_sdk_type_api::host::Submitted::Unanswered(why),
+        _ => be_sdk_type_api::host::Submitted::NotTaken(why),
+    }
+}
+
+/// How many times `read_log` reads a page again that lost a race with another read of the
+/// log, before it gives up.
 const FOLLOW_CONTENDED: u32 = 3;
+
+/// How many of a log's newest entries are read where this device kept none of it (`follow_log`).
+const LOG_NEWEST: u32 = 100;
 
 const PUBLISHING: u8 = 0;
 const RELEASED: u8 = 1;
@@ -340,7 +499,7 @@ struct Publishing {
     kept: Mutex<Option<CommitId>>,
     /// What the content was saved as in the commit it wrote or found unchanged, for the
     /// replica's answer (`Publication::saved`).
-    saved: Mutex<Vec<be_block_store::SavedPart>>,
+    saved: Mutex<Vec<be_lib_parts::SavedPart>>,
 }
 
 impl Publishing {
@@ -349,7 +508,7 @@ impl Publishing {
         &self,
         peer: &Peer<S>,
         commit: CommitId,
-        part: &be_block_store::Part<'_>,
+        part: &be_lib_parts::Part<'_>,
     ) {
         if let Ok(Some(outline)) = peer.outline_of(commit)
             && let Some(saved) = part.saved_as(&outline)
@@ -358,7 +517,7 @@ impl Publishing {
         }
     }
 
-    fn saved(&self) -> Vec<be_block_store::SavedPart> {
+    fn saved(&self) -> Vec<be_lib_parts::SavedPart> {
         std::mem::take(&mut *self.saved.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -393,6 +552,8 @@ struct Unanswered {
     epoch: u64,
     reply: Reply<Result<Publication, String>>,
     publishing: Arc<Publishing>,
+    /// What the block was defined as when it asked (`defined`).
+    defined: Option<be_block_content::Entries>,
 }
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
@@ -437,8 +598,8 @@ pub enum Answered {
     Wrote(Reply<()>),
     /// A `part-writer.finish`.
     PutPart(
-        Reply<Result<be_block_store::PartRef, String>>,
-        Result<be_block_store::PartRef, String>,
+        Reply<Result<be_lib_parts::PartRef, String>>,
+        Result<be_lib_parts::PartRef, String>,
     ),
     Append(
         Reply<Result<be_sdk_type_api::host::Appended, be_sdk_type_api::host::NotAppended>>,
@@ -476,6 +637,31 @@ impl Answered {
     }
 }
 
+/// What a replica's `resume-session` comes to (`Replicas::resume_later`).
+pub enum Resumed {
+    As(Resume),
+    /// A merge whose base is replayed first.
+    Replaying {
+        replay: Replay,
+        scope: types::Scope,
+        ours: CommitId,
+        theirs: CommitId,
+    },
+}
+
+/// A replayed base of the merge of `ours` and `theirs` a replica asked to resume with, as its
+/// module answered.
+pub struct ReplayedBase {
+    replica: ReplicaId,
+    generation: u64,
+    asked: (usize, OpId),
+    base: Base,
+    answer: Result<Result<be_sdk_type_api::Written, be_sdk_type_api::Failure>, OpError>,
+    reply: Reply<Result<Resume, String>>,
+    ours: CommitId,
+    theirs: CommitId,
+}
+
 /// A part writer a replica made (`host.part-writer`): its replica, the feed of its task, and
 /// how many bytes fed to it are not sealed yet.
 struct PartWriting {
@@ -488,6 +674,11 @@ struct PartWriting {
 /// before earlier ones were answered, is refused and the writer let go of (`feed_writer`). A
 /// write fed with nothing unsealed is taken whatever its size, as a whole put is.
 pub(crate) const UNSEALED_WRITES: usize = 8 << 20;
+
+/// How many times in a row the join of a block this device holds nothing of fails for now before
+/// its editors, loading till then, are told why (`Replicas::open_later`): about 15 s after the
+/// first.
+const TOLD_UNOPENED: u8 = 3;
 
 /// How a replica's join came out by `EARLY_OPEN` (`Io::EarlyOpened`): answered, or still going,
 /// which the replica, opened without it, takes once it is (`join_later`).
@@ -518,7 +709,7 @@ struct EarlyOpening {
 /// A part writer's call, in the order the module made them.
 pub(crate) enum Feed {
     Write(Vec<u8>, Reply<()>),
-    Finish(Reply<Result<be_block_store::PartRef, String>>),
+    Finish(Reply<Result<be_lib_parts::PartRef, String>>),
 }
 
 /// Where a task answers a replica's calls (`Io::Answer`), as `Replicas::answer_later` does.
@@ -619,7 +810,7 @@ pub(crate) async fn write_part<S: be_block_store::ObjectStore>(
 pub struct DroppedChunk {
     pub bytes: Vec<u8>,
     pub last: bool,
-    pub answer: Box<dyn FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send>,
+    pub answer: Box<dyn FnOnce(Result<Option<be_lib_parts::PartRef>, String>) + Send>,
 }
 
 /// Writes a file dropped on an editor of `block` into a part of it from `chunks`, sealed a
@@ -675,10 +866,20 @@ pub enum Io {
         arrivals: u64,
         early: EarlyJoin,
     },
-    /// Entries appended to an open block's signed log, verified (`Replicas::appended`).
+    /// Entries appended to an open block's signed log, verified (`Replicas::appended`), which is
+    /// `size` long as this device knows it.
     Logged {
         block: Uuid,
+        size: u64,
         items: Vec<be_block_content::LogItem>,
+        /// Whether they are the log's newest, read past what its replica was handed before.
+        newest: bool,
+    },
+    /// Following an open block's signed log ended (`follow_log`), to be made `again` after a
+    /// while if it failed for now.
+    Followed {
+        block: Uuid,
+        again: bool,
     },
     Answer {
         replica: ReplicaId,
@@ -687,6 +888,23 @@ pub enum Io {
         epoch: u64,
         answer: Box<Answered>,
         published: Option<CommitId>,
+    },
+    /// What the head this device is on makes of the server's, for a replica that asked
+    /// (`Replicas::resume_later`).
+    Resumed {
+        replica: ReplicaId,
+        module: usize,
+        generation: u64,
+        reply: Reply<Result<Resume, String>>,
+        resumed: Box<Result<Resumed, String>>,
+    },
+    /// The base of a merge such a replica makes was replayed (`Base::replay`).
+    Replayed(Box<ReplayedBase>),
+    /// A merge the replica resumed with could not be made, and the commits that waited for it
+    /// were set aside (`Peer::set_uncombined_aside`).
+    Uncombined {
+        replica: ReplicaId,
+        epoch: u64,
     },
     /// A read of the replica's met a key this device does not hold: `arrivals` as the read
     /// started (`Peer::arrivals`), so one that keys arrived during is not taken for locked.
@@ -703,6 +921,11 @@ pub enum Io {
         commit: CommitId,
         head: Option<CommitId>,
         unreachable: bool,
+    },
+    /// A load found `commit` gone for good (`Replicas::gone`), sent before the load is answered.
+    Gone {
+        replica: ReplicaId,
+        commit: CommitId,
     },
     /// A load of the commit `retried` names for the replica's block read after all: the block
     /// starts its count afresh.
@@ -767,12 +990,12 @@ pub struct Merged {
     pub content: be_sdk_type_api::Written,
     pub conflicts: usize,
     /// The parts the type read to merge, in the order it asked.
-    pub read: Vec<be_block_store::PartRef>,
+    pub read: Vec<be_lib_parts::PartRef>,
 }
 
 impl Merged {
-    pub fn parts(&self) -> be_block_store::Part<'_> {
-        be_block_store::written_parts(&self.content.bytes, &self.content.parts)
+    pub fn parts(&self) -> be_lib_parts::Part<'_> {
+        be_lib_parts::written_parts(&self.content.bytes, &self.content.parts)
     }
 }
 
@@ -781,7 +1004,7 @@ impl Merged {
 pub struct Searched {
     pub documents: Vec<be_block_content::SearchDocument>,
     /// The parts the type read, in the order it asked.
-    pub read: Vec<be_block_store::PartRef>,
+    pub read: Vec<be_lib_parts::PartRef>,
 }
 
 /// How many entries of a block's signed log one `Replicas::search_log` reads.
@@ -877,11 +1100,13 @@ pub(crate) enum Replayed {
     Membership {
         entry: be_block_protocol::MembershipEntry,
     },
-    /// A seal moved the head (`replica.sealed`).
+    /// The journal starts from a seal (`replica.sealed`), its state opened.
     Sealed {
         commit: CommitId,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
+        on: Option<CommitId>,
+        state: Option<Vec<u8>>,
     },
     /// Entries of the order, opened. Given only to the replica that heard them: one opened
     /// again reads them in the journal.
@@ -891,6 +1116,7 @@ pub(crate) enum Replayed {
     /// Entries appended to the block's signed log, verified. Like `Sequenced`, given only to the
     /// replica that heard them: one opened again reads the log afresh.
     Logged {
+        size: Option<u64>,
         items: Vec<be_block_content::LogItem>,
     },
     Change {
@@ -959,14 +1185,16 @@ impl Replayed {
                 commit,
                 through,
                 run,
+                on,
+                state,
             } => {
-                replica.sealed(connection, commit, through, run);
+                replica.sealed(connection, commit, on, through, run, state);
             }
             Replayed::Sequenced { entries } => {
                 replica.sequenced(connection, entries);
             }
-            Replayed::Logged { items } => {
-                replica.logged(connection, items);
+            Replayed::Logged { size, items } => {
+                replica.logged(connection, size, items);
             }
         }
         None
@@ -1123,6 +1351,8 @@ struct Open {
     module: usize,
     handle: Replica,
     content_type: Uuid,
+    /// The tag of its sessions (`Modules::tag`).
+    tag: be_sdk_type_api::SessionTag,
     client: ClientId,
     organization: Uuid,
     /// The account this device signs in as (`opening.account`).
@@ -1137,6 +1367,9 @@ struct Open {
     /// given again.
     submitting: usize,
     moved: Vec<CommitId>,
+    /// What the outbox sent, or the server refused of it, while a publish is unanswered: the
+    /// answer may be that the publish waits there, which the replica hears first.
+    drained: Vec<(bool, Vec<CommitId>)>,
     published: Vec<CommitId>,
     /// The head the replica opened at or was last told moved to: news of a block whose head is
     /// still this (another device renamed or shared it) moves nothing.
@@ -1156,6 +1389,11 @@ struct Open {
     shown: Entries,
     joining: bool,
     rejoining: Option<u64>,
+    /// How many times keys had arrived as its rejoin began (`Peer::arrivals`).
+    rejoin_arrivals: u64,
+    /// Its join failed for a key this device does not hold: it is made again once keys arrive
+    /// (`Replicas::unlocked`).
+    join_locked: bool,
     /// Whether its made-up session held nothing past its head as its join began: what it took
     /// while the join was on its way is then sealed before the answer is taken (`rejoined`).
     joined_settled: bool,
@@ -1169,9 +1407,15 @@ struct Open {
     /// it (`Peer::discarded`): its editors attach read-only, as nothing they made would be kept.
     marked: bool,
     made_up: bool,
+    /// The last opening of the replica in a session the host made up, once a join opened it
+    /// again: what that one numbered is no number of the server's order.
+    made_up_until: Option<u64>,
     /// The parts its module may read and reuse (`reach`).
     reach: Arc<Mutex<Reach>>,
     early: Vec<Replayed>,
+    /// The server's entries heard while a join was on its way (`Parked`): the join's answer may
+    /// hold them, or come before them.
+    parked: Vec<Parked>,
     /// Opened again after its module restarted, in a live session, and given none of its local
     /// edits until its rejoin opens it on the server's journal (`Replicas::restart`): the
     /// edits it is sent meanwhile are kept in `replay` and counted as sent, as those it holds
@@ -1205,8 +1449,14 @@ struct Open {
     /// How far `submitted_through` reached when this device last kept the replica's edits: a
     /// submission past it waits until they are kept again (`Call::Submit`).
     kept_submitted_through: u64,
-    /// The operations it submitted online, oldest first, while they hold edits of `replay`
+    /// The operations it submitted online or carried over a restart of the order, which may not
+    /// have gone yet (`went`), oldest first, while they hold edits of `replay`
     /// (`refs::OpenEdits::submissions`): one opened again submits them as they were.
+    ///
+    /// One comes in as it is submitted online (`Replicas::submit`), as its replica carries it over
+    /// a restart (`Call::KeepCarried`), or from the device as the block opens. It goes once its
+    /// edits are in what the replica opens on (`given_up`), or as the order restarts past it, when
+    /// its replica carries what it held (`restarts`); never for how it was answered.
     submissions: Vec<be_block_client::KeptSubmission>,
     /// Whether one of `submissions` is not kept on the device yet: the next submission writes
     /// them ahead even if it submits no edit past those kept.
@@ -1225,6 +1475,12 @@ struct Open {
     /// opened on and each entry since: an entry past the next means one was lost, and the
     /// replica rejoins to read them again. None until it is known.
     heard_through: Option<u64>,
+    /// Up to where in the block's signed log its replica was handed the entries, whatever this
+    /// device kept beyond (`Open::handed`): following it goes on from there. None while nothing
+    /// was.
+    log_through: Option<u64>,
+    /// When following its log, which failed for now, is tried again.
+    log_retry: be_sdk_type_guest::Retry,
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
@@ -1237,6 +1493,10 @@ struct Open {
     /// A flush answered while it held edits no seal took (`Replicas::flushed`): it is asked to
     /// seal once it owes one it can make.
     flush_owed: bool,
+    /// It rejoins to leave a commit set aside or taken back (`Replicas::leave_refused`), and its
+    /// module has yet to say what it holds on the server's head: edits a seal taken back held
+    /// owe another, though its module last said that it is clean.
+    leaving: bool,
     reporting: Option<CommitId>,
     /// Its last host events (the order's entries told it and what became of each, its joins,
     /// its submissions' answers), newest last, at most `TRACED`: said under its module's own
@@ -1248,6 +1508,10 @@ struct Open {
     held: Option<Io>,
     /// Why its last publish failed, if it did: what a host stuck owing a seal names.
     publish_error: Option<String>,
+    /// What the block was defined as when the server was asked for what it refused last
+    /// (`PublishOutcome::Refused`), as far as this device could read it, until it takes something:
+    /// defined otherwise it may take that too (`Replicas::described_anew`).
+    refused_defined: Option<Option<be_block_content::Entries>>,
 }
 
 /// What keeping an open replica's edits writes (`Open::keeping`).
@@ -1265,6 +1529,17 @@ struct Keeping {
 const TRACED: usize = 32;
 
 impl Open {
+    /// Its replica was handed the entries at `places` of its signed log: with `newest`, as the
+    /// newest there are, whatever it lacks before them.
+    fn handed(&mut self, places: Option<(u64, u64)>, newest: bool) {
+        let Some((start, end)) = places else {
+            return;
+        };
+        if newest || start <= self.log_through.unwrap_or(0) {
+            self.log_through = Some(end.max(self.log_through.unwrap_or(0)));
+        }
+    }
+
     /// Notes an event in its trace (`trace`) at the modules' clock `now`, dropping the oldest
     /// past `TRACED`.
     fn note(&mut self, now: u64, what: impl FnOnce() -> String) {
@@ -1272,6 +1547,45 @@ impl Open {
             self.trace.pop_front();
         }
         self.trace.push_back(format!("{now} {}", what()));
+    }
+
+    /// Keeps `sealed`, which the replica is about to be told, in this device's journal, so it
+    /// opens on it offline and numbers after it. The journal holds just what the replica was
+    /// told: ahead of it or behind it, what the device numbers offline would come back to the
+    /// replica past a gap, or as an entry it applied already, and never be taken.
+    fn hear<H: Host>(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        tag: be_lib_parts::Hash,
+        sealed: be_block_protocol::JournalEntry,
+    ) {
+        let sequence = sealed.sequence;
+        if let Err(error) = peer.heard_entry(self.block, tag, sealed) {
+            H::record(shared, error);
+        }
+        self.heard_through = Some(sequence);
+    }
+
+    /// Hears what of `parked` goes on from the order the replica is on, and answers it opened,
+    /// to tell the replica, and whether it stopped where one was lost: the replica then joins
+    /// afresh, as one that hears an entry past a gap does.
+    fn hear_parked<H: Host>(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        tag: be_lib_parts::Hash,
+        parked: Vec<Parked>,
+    ) -> (Vec<be_block_protocol::JournalEntry>, bool) {
+        let mut ordered = Vec::new();
+        for Parked { sealed, entry } in parked {
+            match self.heard_through {
+                Some(through) if entry.sequence <= through => continue,
+                Some(through) if entry.sequence > through + 1 => return (ordered, true),
+                _ => {}
+            }
+            self.hear(ctx, tag, sealed);
+            ordered.push(entry);
+        }
+        (ordered, false)
     }
 
     /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
@@ -1357,11 +1671,24 @@ impl Open {
             .collect()
     }
 
-    /// Whether it was sent a local edit its module has not reported on yet.
+    /// Whether an operation holding the local edits through `through` went to the server, under
+    /// this counter or another: the server may hold them, though it may have refused them, so
+    /// this device numbers them in no order of its own, and the join, which says, has them given
+    /// again. `submissions` does not say so, as it holds edits carried over a restart before
+    /// they go anywhere.
+    fn went(&self, through: u64) -> bool {
+        through <= self.submitted_through
+    }
+
     /// Whether it holds a local edit its replica has not taken: one sent and not yet in a
     /// status, or a replacement waiting for the join (`Replayed::deferred`).
     fn unreported(&self) -> bool {
         self.sent > self.status.taken || self.replay.iter().any(Replayed::deferred)
+    }
+
+    /// Whether it may hold edits that no commit this device keeps or the server has holds.
+    fn unsealed(&self) -> bool {
+        !self.status.clean || self.unreported() || self.leaving
     }
 
     /// Gives its module again the local edits it holds, as one opened again counts them
@@ -1459,7 +1786,8 @@ impl Open {
 
 /// An open block that owes a seal, and what its seal may be waiting on: what a host names when
 /// it stays busy sealing.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Owing {
     pub block: Uuid,
     pub content_type: Uuid,
@@ -1482,8 +1810,12 @@ pub struct Owing {
     /// Whether an editor sent it something its module has not reported on yet.
     pub unreported: bool,
     /// Publishes of it not yet answered.
+    #[schema(with = u64)]
     pub publishing: usize,
     pub joining: bool,
+    /// Whether it leaves a commit set aside or taken back, so what it holds is not known yet
+    /// (`Replicas::leave_refused`).
+    pub leaving: bool,
     /// While its rejoin's answer is held because no seal can take the journaled edits it would
     /// lose (`settling`), how many there are.
     pub rejoin_held: Option<u64>,
@@ -1511,6 +1843,7 @@ impl Owing {
             unreported: open.unreported(),
             publishing: open.publishing,
             joining: open.joining,
+            leaving: open.leaving,
             rejoin_held: rejoin_held(open)
                 .then(|| open.status.journaled_taken - open.status.sealed_taken),
             closing: open.closing,
@@ -1580,7 +1913,7 @@ impl std::fmt::Display for Owing {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} of type {} (clean: {}, owes a seal: {}, holds the lease: {}, diverged: {}, journaled: {}{}, unreported: {}, publishes unanswered: {}, joining: {}{}, closing: {}, last publish failed: {:?}, last keep failed: {:?})",
+            "{} of type {} (clean: {}, owes a seal: {}, holds the lease: {}, diverged: {}, journaled: {}{}, unreported: {}, publishes unanswered: {}, joining: {}{}, leaving a refused commit: {}, closing: {}, last publish failed: {:?}, last keep failed: {:?})",
             self.block,
             self.content_type,
             self.clean,
@@ -1604,6 +1937,7 @@ impl std::fmt::Display for Owing {
             self.rejoin_held.map_or_else(String::new, |edits| format!(
                 " (rejoin held: a seal cannot take {edits} journaled edit(s))"
             )),
+            self.leaving,
             self.closing,
             self.publish_error,
             self.keep_error
@@ -1718,6 +2052,10 @@ pub struct Replicas<H: Host> {
     /// bound relies on an opening loading the head first, so a block misses one commit at a
     /// time.
     retried: HashMap<Uuid, (CommitId, u32)>,
+    /// The commit a block's last load found gone for good, though no opening may read it: a
+    /// journal that rests on it, or names it, is opened without its entries on the head
+    /// (`openable`), and no blank is written over the block for it (`take_status`).
+    gone: HashMap<Uuid, CommitId>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
     /// How many of the order's entries the replicas dropped as heard already
@@ -1750,6 +2088,16 @@ pub struct Replicas<H: Host> {
     /// (`ClientError::Locked` from `Peer::seal`), so a test can make a seal really fail.
     #[cfg(test)]
     pub(crate) failing_seals: usize,
+    /// What the next write ahead of a submission fails as, if it does.
+    #[cfg(test)]
+    pub(crate) failing_keep: Option<ClientError>,
+    /// What every join, first or again, fails as while it is set, once the connection is in the
+    /// block's session: as one whose journal does not open does.
+    #[cfg(test)]
+    pub(crate) failing_joins: Option<fn() -> ClientError>,
+    /// How many times the connection was asked to leave a block's session.
+    #[cfg(test)]
+    pub(crate) sessions_left: usize,
     /// Each opening of a replica, as `(block, kept_restart, through of each kept submission)`.
     #[cfg(test)]
     pub(crate) openings: Vec<(Uuid, u64, Vec<u64>)>,
@@ -1781,9 +2129,14 @@ pub struct Replicas<H: Host> {
     holding_calls: Option<(HeldCall, usize)>,
     #[cfg(test)]
     held_calls: Vec<(usize, ReplicaId, Call)>,
-    /// Blocks opened here while their creation waited in the outbox: they join their session
-    /// once it is sent (`created`).
+    /// Blocks opened here while their creation waited in the outbox, or that this account may not
+    /// view: they join their session once it is sent, or the account may (`created`).
     uncreated: HashSet<Uuid>,
+    /// Blocks this device holds nothing of to open, whose join failed for now while it was
+    /// connected, or which this account may not view: the host opens each again when due
+    /// (`take_openings_due`), after a while or once the account may view it (`created`), until it
+    /// opens, fails for good or closes.
+    unopened: HashMap<Uuid, be_sdk_type_guest::Retry>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
     opening: HashMap<Uuid, EarlyOpening>,
     /// How many early opens (`Io::EarlyOpened`) were sent and not yet taken: the host is not
@@ -1850,6 +2203,7 @@ impl<H: Host> Replicas<H> {
             locked: HashSet::new(),
             not_yet: HashMap::new(),
             retried: HashMap::new(),
+            gone: HashMap::new(),
             refused: Vec::new(),
             dropped: 0,
             held_relays: Vec::new(),
@@ -1870,6 +2224,12 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             failing_seals: 0,
             #[cfg(test)]
+            failing_keep: None,
+            #[cfg(test)]
+            failing_joins: None,
+            #[cfg(test)]
+            sessions_left: 0,
+            #[cfg(test)]
             openings: Vec::new(),
             restart_limits: RestartLimits::default(),
             #[cfg(test)]
@@ -1889,6 +2249,7 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             held_calls: Vec::new(),
             uncreated: HashSet::new(),
+            unopened: HashMap::new(),
             opening: HashMap::new(),
             early_sent: Arc::default(),
             holding: HashSet::new(),
@@ -1994,6 +2355,13 @@ impl<H: Host> Replicas<H> {
         self.replica_of(block).is_some_and(|(_, open)| open.closing)
     }
 
+    /// Whether `block` has a replica or is opening one. The connection is in a block's session
+    /// once, whichever join took it there, so one answered for a replica that went leaves the
+    /// session only where no other needs it.
+    fn held_open(&self, block: Uuid) -> bool {
+        self.blocks.contains_key(&block) || self.opening.contains_key(&block)
+    }
+
     /// Whether a replica of `block` is about to leave its session, or leaving it.
     pub fn is_leaving(&self, block: Uuid) -> bool {
         self.left_blocks.contains_key(&block) || self.leaving.contains(&block)
@@ -2002,6 +2370,10 @@ impl<H: Host> Replicas<H> {
     fn leave(&mut self, shared: &Arc<Mutex<H>>, peer: &Peer<H::Store>, block: Uuid) {
         let left = peer.connection().leave_session(block);
         self.left += 1;
+        #[cfg(test)]
+        {
+            self.sessions_left += 1;
+        }
         *self.left_blocks.entry(block).or_insert(0) += 1;
         H::leaving(shared, true);
         let io = self.io.clone();
@@ -2012,7 +2384,11 @@ impl<H: Host> Replicas<H> {
         });
     }
 
-    fn relay(&mut self, shared: &Arc<Mutex<H>>, sent: Result<Answer<()>, ClientError>) {
+    fn relay(
+        &mut self,
+        shared: &Arc<Mutex<H>>,
+        sent: Result<impl Future<Output = Result<(), ClientError>> + 'static, ClientError>,
+    ) {
         let answer = match sent {
             Ok(answer) => answer,
             Err(error) if unreachable(&error) => return,
@@ -2174,19 +2550,6 @@ impl<H: Host> Replicas<H> {
         });
     }
 
-    fn journaled(
-        &mut self,
-        shared: &Arc<Mutex<H>>,
-        written: Result<Option<Answer<()>>, ClientError>,
-    ) {
-        match written {
-            Ok(Some(answer)) => self.relay(shared, Ok(answer)),
-            Ok(None) => {}
-            Err(error) if unreachable(&error) => {}
-            Err(error) => H::record(shared, error),
-        }
-    }
-
     /// How many local edits the block's replica would be given again were it opened again now.
     #[cfg(test)]
     pub(crate) fn replayed_edits(&self, block: Uuid) -> usize {
@@ -2266,6 +2629,16 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Leaves `block`'s replica as a seal does that it asked for now and the server refused.
+    #[cfg(test)]
+    pub(crate) fn refuse_a_seal(&mut self, peer: &Peer<H::Store>, block: Uuid) {
+        if let Some(replica) = self.blocks.get(&block)
+            && let Some(open) = self.open.get_mut(replica)
+        {
+            open.refused_defined = Some(defined(peer, block));
+        }
+    }
+
     /// Whether a seal of `block` is asked of its module and not yet answered.
     #[cfg(test)]
     pub(crate) fn seal_asked(&self, block: Uuid) -> bool {
@@ -2331,7 +2704,7 @@ impl<H: Host> Replicas<H> {
             let answers = std::mem::take(&mut self.pending);
             let heard = self.modules.take();
             for module in self.modules.take_restarted() {
-                self.restart(ctx.0, module).await;
+                self.restart(ctx, module).await;
                 self.changed = true;
             }
             if answers.is_empty() && heard.is_empty() {
@@ -2369,13 +2742,11 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    // Generic over the ticket's encoding (`E`), as the generated calls name it, so spelled
-    // `ops::Ticket<T, E>`: be-sdk-type-api's `Ticket` fixes the encoding to its `Wire`.
-    pub async fn ask<T, E: Decode<T>>(
+    pub async fn ask<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         let Some((ticket, answered)) = self.ask_later(module, call) else {
             return Err(OpError::Canceled);
@@ -2387,12 +2758,12 @@ impl<H: Host> Replicas<H> {
     /// Answers the scope back, holding what was read and the first read that failed. A scope
     /// left behind by a wait that was dropped goes when its request completes or its module
     /// restarts.
-    pub async fn ask_reading<T, E: Decode<T>>(
+    pub async fn ask_reading<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         module: usize,
         scope: types::Scope,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> (Result<T, OpError>, types::Scope) {
         let Some((ticket, answered)) = self.ask_later(module, call) else {
             return (Err(OpError::Canceled), scope);
@@ -2403,10 +2774,10 @@ impl<H: Host> Replicas<H> {
         (answer, self.scopes.remove(&key).unwrap_or_default())
     }
 
-    async fn wait<T, E: Decode<T>>(
+    async fn wait<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
-        ticket: be_sdk_type_api::ops::Ticket<T, E>,
+        ticket: be_sdk_type_api::Ticket<T>,
         answered: tokio::sync::oneshot::Receiver<Outcome>,
     ) -> Result<T, OpError> {
         self.wait_for(ctx, answered)
@@ -2450,12 +2821,12 @@ impl<H: Host> Replicas<H> {
             .collect()
     }
 
-    fn ask_later<T, E: Decode<T>>(
+    fn ask_later<T: for<'any> Decode<'any>>(
         &mut self,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Option<(
-        be_sdk_type_api::ops::Ticket<T, E>,
+        be_sdk_type_api::Ticket<T>,
         tokio::sync::oneshot::Receiver<Outcome>,
     )> {
         let ticket = self.modules.call(module, call)?;
@@ -2464,10 +2835,10 @@ impl<H: Host> Replicas<H> {
         Some((ticket, answered))
     }
 
-    /// The session tag of the module that holds `content_type`, as joining names it.
-    fn tag_of(&self, content_type: Uuid) -> Option<be_block_store::Hash> {
-        let module = self.modules.module_of(content_type)?;
-        Some(be_block_store::Hash::from_bytes(self.modules.tag(module).0))
+    /// The tag of the sessions of blocks of `content_type`, as joining names it.
+    fn tag_of(&self, content_type: Uuid) -> Option<be_lib_parts::Hash> {
+        let tag = self.modules.tag(content_type)?;
+        Some(be_lib_parts::Hash::from_bytes(tag.0))
     }
 
     /// Whether a module on this device has the type, whether or not it runs.
@@ -2486,6 +2857,43 @@ impl<H: Host> Replicas<H> {
         self.opening
             .get(&block)
             .is_some_and(|opening| !opening.closing)
+    }
+
+    /// When the next of the blocks whose join failed for now is to be opened again.
+    pub fn opens_at(&self) -> Option<std::time::Duration> {
+        let soonest = self.unopened.values().filter_map(|retry| retry.at()).min();
+        soonest.map(std::time::Duration::from_millis)
+    }
+
+    /// The blocks whose join failed for now that are due to be opened again (`open_beside`).
+    pub fn take_openings_due(&mut self) -> Vec<Uuid> {
+        let now = self.modules.clock().now().as_millis() as u64;
+        self.unopened
+            .iter_mut()
+            .filter_map(|(block, retry)| retry.take_due(now).then_some(*block))
+            .collect()
+    }
+
+    /// Has the host open `block`, whose join failed for now with `why`, again after a while
+    /// (`opens_at`). Not while disconnected: reconnecting opens what the host wants. The answer
+    /// `open` gives: once it failed `TOLD_UNOPENED` times in a row, why, which its editors show
+    /// until it opens.
+    fn open_later(
+        &mut self,
+        peer: &Peer<H::Store>,
+        block: Uuid,
+        why: String,
+    ) -> Result<(), String> {
+        if !peer.is_attached() {
+            return Ok(());
+        }
+        let now = self.modules.clock().now().as_millis() as u64;
+        let retry = self.unopened.entry(block).or_default();
+        retry.failed(now);
+        match retry.failures() < TOLD_UNOPENED {
+            true => Ok(()),
+            false => Err(why),
+        }
     }
 
     pub fn open_blocks(&self) -> Vec<Uuid> {
@@ -2560,7 +2968,7 @@ impl<H: Host> Replicas<H> {
 
     /// Opens `block`'s replica, or says why it gave up: no module serves the type, or opening
     /// failed. A block waiting for a key, or out of reach with nothing here to read yet, has not
-    /// given up. A replica that joins its session waits for the join or `EARLY_OPEN`, whichever
+    /// given up, though one whose join keeps failing says why while it is tried on (`open_later`). A replica that joins its session waits for the join or `EARLY_OPEN`, whichever
     /// comes first, and has opened as this returns: `open_beside` opens it beside the host's
     /// other work instead.
     pub async fn open(
@@ -2640,8 +3048,10 @@ impl<H: Host> Replicas<H> {
                 ClientError::Locked(_) => match peer.holds_key(block).await {
                     Ok(holds) => holds,
                     // Whether the key is here cannot be told: neither locked nor opened, so
-                    // the kept edits stay as they are. It opens once the host reconnects.
-                    Err(error) if error.is_unreachable() => return Ok(()),
+                    // the kept edits stay as they are.
+                    Err(error) if error.is_unreachable() => {
+                        return self.open_later(peer, block, error.to_string());
+                    }
                     Err(_) => false,
                 },
                 _ => true,
@@ -2734,10 +3144,7 @@ impl<H: Host> Replicas<H> {
                     reset::<H>(peer, block, &kind).await?;
                 }
                 let tag = tag.ok_or(ClientError::Unexpected)?;
-                let (client, session, journal) = peer.join_session(block, tag).await?;
-                // Reading the head lists the block, so `changes` tells its next ones.
-                let head = peer.remote_head(block).await?;
-                let journal = opened(peer, block, journal);
+                let (client, session, head, journal) = entered(peer, block, tag, false).await?;
                 Ok::<_, ClientError>((client, session, head, false, journal))
             }
             .await
@@ -2791,6 +3198,28 @@ impl<H: Host> Replicas<H> {
             }
             EarlyJoin::Late(joining) => {
                 let head = known_head_of(peer, block);
+                let (journal, journal_kept, load_at, sealed_head) =
+                    match loads_made_up(peer, block, head) {
+                        Ok(loads) => loads,
+                        // What this device holds does not open: it opens on its join.
+                        Err(_) => {
+                            self.opening.insert(block, opening);
+                            let (io, sent) = (self.io.clone(), Arc::clone(&self.early_sent));
+                            H::spawn(async move {
+                                let early = EarlyJoin::Joined(Box::new(joining.await));
+                                sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                let _ = io.send(Io::EarlyOpened {
+                                    block,
+                                    content_type,
+                                    joins_later,
+                                    arrivals,
+                                    early,
+                                });
+                                H::wake();
+                            });
+                            return Ok(());
+                        }
+                    };
                 let client = unjoined_client();
                 match self.start(
                     peer,
@@ -2799,13 +3228,14 @@ impl<H: Host> Replicas<H> {
                     reader,
                     client,
                     joining_session(client),
-                    head,
-                    None,
-                    false,
-                    None,
+                    load_at,
+                    journal,
+                    journal_kept,
+                    sealed_head,
                     false,
                 ) {
                     Some(replica) => {
+                        self.tell_past(replica, load_at, head);
                         self.tell_marked(shared, replica);
                         self.join_later(replica, block, joining, arrivals);
                         Ok(())
@@ -2868,8 +3298,19 @@ impl<H: Host> Replicas<H> {
             ClientError,
         >,
     ) -> Result<(), String> {
+        #[cfg(test)]
+        let joined = match self.failing_joins {
+            Some(failing) if joined.as_ref().is_ok_and(|(.., offline, _)| !offline) => {
+                Err(failing())
+            }
+            _ => joined,
+        };
+        let why = joined.as_ref().err().map(ToString::to_string);
         let joined = match joined {
-            Err(error) if unreachable(&error) && peer.known_summary(block).is_some() => {
+            Err(error) if error.is_for_now() && peer.known_summary(block).is_some() => {
+                if !unreachable(&error) {
+                    H::record_sync(shared, error);
+                }
                 let client = unjoined_client();
                 Ok((client, session_of(client), None, true, None))
             }
@@ -2881,9 +3322,26 @@ impl<H: Host> Replicas<H> {
                     self.uncreated.insert(block);
                 }
                 let head = known_head_of(peer, block);
-                if head.is_some() && peer.held_head(block).is_none() {
-                    // Nothing to read: the block opens once the host reconnects, and meanwhile
+                // Known without a head, it may have one by now, which the join would have told:
+                // connected, it is not shown as an empty block.
+                let may_hold_more = head.is_some()
+                    || why.is_some()
+                        && peer.is_attached()
+                        && peer.sealed_journal(block).is_none()
+                        && peer.open_edits(block).is_none();
+                if may_hold_more && peer.held_head(block).is_none() {
+                    // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
+                    if let Some(why) = why {
+                        return self.open_later(peer, block, why);
+                    }
+                    // Or once the account may view it (`created`).
+                    match cannot_join(peer, block) {
+                        true => self
+                            .unopened
+                            .insert(block, be_sdk_type_guest::Retry::default()),
+                        false => self.unopened.remove(&block),
+                    };
                     return Ok(());
                 }
                 (client, session_of(client), head, true, None)
@@ -2900,13 +3358,15 @@ impl<H: Host> Replicas<H> {
                 return Box::pin(self.open_beside((peer, shared), block, content_type, reader))
                     .await;
             }
-            // Out of reach with nothing kept here to open from: it opens once the host
-            // reconnects, and is loading till then.
-            Err(error) if unreachable(&error) => {
-                H::record(shared, error);
-                return Ok(());
+            // Nothing is kept here to open from: it opens once its join succeeds, and is loading
+            // till then.
+            Err(error) if error.is_for_now() => {
+                let why = error.to_string();
+                H::record_sync(shared, error);
+                return self.open_later(peer, block, why);
             }
             Err(error) => {
+                self.unopened.remove(&block);
                 let reason = error.to_string();
                 H::record(shared, error);
                 return Err(reason);
@@ -2917,16 +3377,32 @@ impl<H: Host> Replicas<H> {
             true => head,
             false => ahead(peer, block).or(head),
         };
-        if let Err(error) = mirror(peer, block, journal.as_ref(), !offline, head) {
-            H::record(shared, error);
-        }
-        let (journal, journal_kept, load_at, sealed_head) = journal_for(
-            peer,
-            block,
-            journal.map(|(_, opened)| opened),
-            !offline,
-            head,
-        );
+        let loads = match offline {
+            true => loads_made_up(peer, block, head),
+            false => {
+                if let Err(error) = mirror(peer, block, journal.as_ref(), head) {
+                    H::record(shared, error);
+                }
+                let server = journal.map(|(_, opened)| opened);
+                journal_for(peer, block, server, true, head)
+            }
+        };
+        let (journal, journal_kept, load_at, sealed_head) = match loads {
+            Ok(loads) => loads,
+            Err(error) => {
+                if !offline {
+                    self.leave(shared, peer, block);
+                }
+                self.uncreated.remove(&block);
+                if matches!(error, ClientError::Locked(_)) {
+                    self.lock(shared, block);
+                    return Ok(());
+                }
+                let reason = error.to_string();
+                H::record(shared, error);
+                return Err(reason);
+            }
+        };
         let Some(replica) = self.start(
             peer,
             block,
@@ -2946,20 +3422,32 @@ impl<H: Host> Replicas<H> {
         };
         self.tell_marked(shared, replica);
         if offline {
+            self.tell_past(replica, load_at, head);
+            if !joins_later {
+                self.join_failed(peer, replica, false);
+            }
             return Ok(());
         }
         Self::tell_log_head((peer, shared), block, None);
         // Told against what it loaded, not `head`: opened on the server's journal, it starts at
         // that journal's base, which may predate the head (one the outbox published while the
         // journal's holder was away), and only hearing of the head merges it in.
-        let mut heads = vec![remote, H::known_head(shared, block)];
-        heads.dedup();
-        for moved in heads.into_iter().flatten() {
+        // Nor may it hold what waits in the outbox past that base (`head`).
+        let heads = [remote, H::known_head(shared, block), head];
+        for moved in distinct(&heads) {
             if Some(moved) != load_at {
                 self.moved(replica, moved, false);
             }
         }
         Ok(())
+    }
+
+    /// Tells `replica`, opened in a made-up session on `load_at`, its journal's base, of the head
+    /// this device wrote past it with no replica open: it merges it in.
+    fn tell_past(&mut self, replica: ReplicaId, load_at: Option<CommitId>, head: Option<CommitId>) {
+        if let Some(head) = head.filter(|head| Some(*head) != load_at) {
+            self.moved(replica, head, false);
+        }
     }
 
     /// Answers `open` when `start` opened no replica of `block`: one is open already, no
@@ -3006,15 +3494,26 @@ impl<H: Host> Replicas<H> {
         if self.kept_stop_opening.remove(&block) {
             return None;
         }
+        self.unopened.remove(&block);
         self.next += 1;
         let replica = self.next;
         let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
-        let tag = self.modules.tag(module);
+        let tag = self.modules.tag(content_type)?;
+        let Openable {
+            loads: (journal, journal_kept, head, sealed_head),
+            starts_over,
+        } = openable(
+            peer,
+            block,
+            tag,
+            self.gone.get(&block).copied(),
+            (journal, journal_kept, head, sealed_head),
+        );
         let mut session = session;
         if session.index == 0 {
             for participant in &mut session.participants {
-                participant.tag = be_block_store::Hash::from_bytes(tag.0);
+                participant.tag = be_lib_parts::Hash::from_bytes(tag.0);
             }
         }
         let kept = kept_commits(peer, block);
@@ -3120,7 +3619,9 @@ impl<H: Host> Replicas<H> {
                 .collect(),
             head,
             session: session.clone(),
-            journal: journal.and_then(|journal| replayable(journal, tag, head)),
+            journal,
+            starts_over,
+            first_run: peer.first_run(),
             journal_kept,
             commits_kept: kept.0,
             refused_commits: kept.1,
@@ -3162,6 +3663,7 @@ impl<H: Host> Replicas<H> {
                 module,
                 handle,
                 content_type,
+                tag,
                 client,
                 organization,
                 account: peer.account(),
@@ -3176,6 +3678,7 @@ impl<H: Host> Replicas<H> {
                 publishing: 0,
                 submitting: 0,
                 moved: Vec::new(),
+                drained: Vec::new(),
                 published: Vec::new(),
                 heard: head,
                 replay,
@@ -3189,13 +3692,17 @@ impl<H: Host> Replicas<H> {
                 shown,
                 joining,
                 rejoining: None,
+                rejoin_arrivals: 0,
+                join_locked: false,
                 joined_settled: false,
                 marked: peer.discarded(block),
                 sealed_joining: false,
                 sealed_before_joining: false,
                 made_up,
+                made_up_until: None,
                 reach: Arc::default(),
                 early: Vec::new(),
+                parked: Vec::new(),
                 withheld: false,
                 withheld_answers: HashMap::new(),
                 withheld_serial: 0,
@@ -3211,6 +3718,8 @@ impl<H: Host> Replicas<H> {
                 keep_error: None,
                 kept_through: given_up + replay_count,
                 heard_through: journal_through(opening_journal.as_ref()),
+                log_through: None,
+                log_retry: be_sdk_type_guest::Retry::default(),
                 trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
@@ -3219,9 +3728,11 @@ impl<H: Host> Replicas<H> {
                 // Opened while a flush waits on commands sent before it (`flush_waits`), as an
                 // import in the lane does: those may edit it too.
                 flush_owed: self.flush_waits,
+                leaving: false,
                 reporting: None,
                 held: None,
                 publish_error: None,
+                refused_defined: None,
             },
         );
         if reader {
@@ -3310,6 +3821,26 @@ impl<H: Host> Replicas<H> {
             .is_some_and(|open| open.held.is_some())
     }
 
+    /// Loses the first of the entries that wait for `block`'s join, as one the connection
+    /// dropped.
+    #[cfg(test)]
+    pub(crate) fn lose_a_parked_entry(&mut self, block: Uuid) {
+        if let Some(open) = self
+            .blocks
+            .get(&block)
+            .and_then(|replica| self.open.get_mut(replica))
+        {
+            open.parked.remove(0);
+        }
+    }
+
+    /// How many of the server's entries wait for `block`'s join to be answered (`Open::parked`).
+    #[cfg(test)]
+    pub(crate) fn entries_parked(&self, block: Uuid) -> usize {
+        self.replica_of(block)
+            .map_or(0, |(_, open)| open.parked.len())
+    }
+
     /// Of `block`'s open replica: how many of its submissions are unanswered, the restarts of
     /// the order it reported, and the `through` of each submission it keeps (`Open::submissions`).
     #[cfg(test)]
@@ -3334,7 +3865,7 @@ impl<H: Host> Replicas<H> {
         arrivals: u64,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
-            if joined.is_ok() && !self.blocks.contains_key(&block) {
+            if joined.is_ok() && !self.held_open(block) {
                 self.leaving.push(block);
             }
             return;
@@ -3357,27 +3888,55 @@ impl<H: Host> Replicas<H> {
             return;
         };
         let block = open.block;
-        let (client, session, head, ahead, journal) = match joined {
+        let entered = joined.is_ok();
+        #[cfg(test)]
+        let joined = match self.failing_joins {
+            Some(failing) => Err(failing()),
+            None => joined,
+        };
+        let edited = open.replay.iter().any(Replayed::local_edit);
+        let joined = joined.and_then(|(client, session, head, ahead, journal)| {
+            let from = match edited || ahead.is_some() {
+                true => open.status.head,
+                false => head,
+            };
+            let server = journal.as_ref().map(|(_, opened)| opened.clone());
+            let loads = journal_for(peer, block, server, true, from)?;
+            Ok((client, session, head, ahead, journal, from, loads))
+        });
+        let (client, session, head, ahead, journal, from, loads) = match joined {
             Ok(joined) => joined,
-            Err(error) if unreachable(&error) => return,
+            // The connection went: `disconnected` makes up a session.
+            Err(error) if unreachable(&error) && !peer.is_attached() => return,
             Err(error) => {
+                let lost_access = access_lost(peer, block, &error);
                 let locked = matches!(error, ClientError::Locked(_));
                 let keyed = locked && peer.arrivals() != arrivals;
                 if locked && !keyed {
+                    open.join_locked = true;
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
-                } else if !locked {
+                } else if lost_access {
+                    // Said once, and until the person puts it away, as nothing tries again.
                     H::record(shared, error);
+                } else if !locked {
+                    H::record_sync(shared, error);
                 }
                 open.joining = false;
                 open.note(self.modules.now(), || {
                     "its join failed: a made-up session".to_owned()
                 });
                 self.make_up_session(replica);
+                if entered {
+                    self.leave(shared, peer, block);
+                }
+                if !locked {
+                    self.join_failed(peer, replica, lost_access);
+                }
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
                 if keyed {
-                    self.read_again(block);
+                    self.unlocked((peer, shared), block, true);
                 }
                 return;
             }
@@ -3396,12 +3955,11 @@ impl<H: Host> Replicas<H> {
             return;
         }
         open.joining = false;
-        open.made_up = false;
-        let early_count = open.early.len();
+        let parked = std::mem::take(&mut open.parked);
+        let parked_count = parked.len();
         open.note(self.modules.now(), || {
-            format!("joined, {early_count} parked")
+            format!("joined, {parked_count} parked")
         });
-        let edited = open.replay.iter().any(Replayed::local_edit);
         let mut session = session;
         let early: Vec<Replayed> = std::mem::take(&mut open.early)
             .into_iter()
@@ -3415,12 +3973,9 @@ impl<H: Host> Replicas<H> {
                 _ => true,
             })
             .collect();
-        let from = match edited || ahead.is_some() {
-            true => open.status.head,
-            false => head,
-        };
+        let past = from;
         open.marked = peer.discarded(block);
-        if let Err(error) = mirror(peer, block, journal.as_ref(), true, from) {
+        if let Err(error) = mirror(peer, block, journal.as_ref(), from) {
             H::record(shared, error);
         }
         let server_journal = journal.as_ref().map(|(_, opened)| {
@@ -3430,7 +3985,7 @@ impl<H: Host> Replicas<H> {
                 opened.entries.len()
             )
         });
-        let loads = reopening(open, peer, journal, true, from);
+        open.reported_clean(open.journaled_taken);
         let opened_through = journal_through(loads.0.as_ref());
         let kept = loads.1;
         open.note(self.modules.now(), || {
@@ -3445,48 +4000,75 @@ impl<H: Host> Replicas<H> {
             true => (be_sdk_type_api::KeptCommits::Outbox, Vec::new()),
             false => (be_sdk_type_api::KeptCommits::None, Vec::new()),
         };
-        let (ordered, early): (Vec<Replayed>, Vec<Replayed>) = early
-            .into_iter()
-            .partition(|replayed| matches!(replayed, Replayed::Sequenced { .. }));
-        self.reopen_joined(replica, client, session, head, loads, commits_kept, ordered);
+        let lost = self.reopen_joined(
+            (peer, shared),
+            replica,
+            client,
+            session,
+            head,
+            loads,
+            commits_kept,
+            parked,
+        );
         Self::tell_log_head((peer, shared), block, None);
         self.tell_marked(shared, replica);
         for replayed in early {
             self.replay(replica, replayed);
         }
-        let mut heads = vec![head, H::known_head(shared, block)];
-        heads.dedup();
-        for moved in heads.into_iter().flatten() {
+        let heads = [head, H::known_head(shared, block), ahead, past];
+        for moved in distinct(&heads) {
             if Some(moved) != from {
                 self.moved(replica, moved, false);
             }
         }
         // The join told the head: a load it was waiting on reads again on it.
         self.read_not_yet(peer, Some(block), Moved::Joined);
+        if lost {
+            let rejoin = self.rejoins;
+            return self.rejoin(peer, replica, rejoin);
+        }
         self.close_if_asked(replica);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn reopen_joined(
         &mut self,
+        (peer, shared): Ctx<'_, H>,
         replica: ReplicaId,
         client: ClientId,
         session: SessionState,
         server_head: Option<CommitId>,
-        (journal, journal_kept, head, sealed_head): Loads,
+        loads: Loads,
         commits_kept: Kept,
-        ordered: Vec<Replayed>,
-    ) {
+        parked: Vec<Parked>,
+    ) -> bool {
         let Some(open) = self.open.get_mut(&replica) else {
-            return;
+            return false;
         };
         open.client = client;
         open.session = session.clone();
+        let tag = open.tag;
+        let gone = self.gone.get(&open.block).copied();
+        let Openable {
+            loads: (journal, journal_kept, head, sealed_head),
+            starts_over,
+        } = openable(peer, open.block, tag, gone, loads);
         open.heard_through = journal_through(journal.as_ref());
+        // After `mirror` made this device's journal the join's: they go on from it there too.
+        let (ordered, lost) = open.hear_parked(
+            (peer, shared),
+            be_lib_parts::Hash::from_bytes(tag.0),
+            parked,
+        );
+        if std::mem::take(&mut open.made_up) {
+            open.made_up_until = Some(open.epoch);
+        }
         open.epoch += 1;
         // What the earlier joining held waiting for a key goes with it (`HeldRelay`).
         self.held_relays.retain(|held| held.replica != replica);
         open.publishing = 0;
         open.moved.clear();
+        open.drained.clear();
         open.published.clear();
         open.heard = head;
         open.reporting = None;
@@ -3501,7 +4083,6 @@ impl<H: Host> Replicas<H> {
         }
         open.resent();
         let (module, handle) = (open.module, open.handle);
-        let tag = self.modules.tag(module);
         let opening = Opening {
             block: open.block,
             content_type: open.content_type,
@@ -3518,7 +4099,9 @@ impl<H: Host> Replicas<H> {
             kept_submissions: open.kept_submissions(),
             head,
             session,
-            journal: journal.and_then(|journal| replayable(journal, tag, head)),
+            journal,
+            starts_over,
+            first_run: peer.first_run(),
             journal_kept,
             commits_kept: commits_kept.0,
             refused_commits: commits_kept.1,
@@ -3573,8 +4156,8 @@ impl<H: Host> Replicas<H> {
             }
             // What the order numbered while the join was on its way, its own submissions among
             // it, before its edits are given again: those it holds are not made twice.
-            for entries in &ordered {
-                entries.send(handle, connection);
+            if !ordered.is_empty() {
+                handle.sequenced(connection, ordered);
             }
             resend(
                 handle,
@@ -3593,6 +4176,7 @@ impl<H: Host> Replicas<H> {
             }
         });
         answer_withheld(&mut self.replies, module, open);
+        lost
     }
 
     /// Tells the host whether the replica's editors are attached read-only as its block is
@@ -3608,7 +4192,9 @@ impl<H: Host> Replicas<H> {
             return;
         };
         open.made_up = true;
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(open.module).0);
+        // The server's order, which its made-up session does not take.
+        open.parked.clear();
+        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
         let mut session = session_of(open.client);
         for participant in &mut session.participants {
             participant.tag = tag;
@@ -3919,8 +4505,10 @@ impl<H: Host> Replicas<H> {
     }
 
     pub fn close(&mut self, block: Uuid) {
+        self.unopened.remove(&block);
         self.not_yet.remove(&block);
         self.retried.remove(&block);
+        self.gone.remove(&block);
         if let Some(opening) = self.opening.get_mut(&block) {
             opening.closing = true;
             return;
@@ -3997,7 +4585,12 @@ impl<H: Host> Replicas<H> {
         for block in std::mem::take(&mut self.locked) {
             H::set_locked(shared, block, false);
             match self.blocks.contains_key(&block) {
-                true => self.read_again(block),
+                true => {
+                    let join_locked = self
+                        .replica_of(block)
+                        .is_some_and(|(_, open)| open.join_locked);
+                    self.unlocked((peer, shared), block, join_locked);
+                }
                 false => closed.push(block),
             }
         }
@@ -4006,22 +4599,32 @@ impl<H: Host> Replicas<H> {
         closed
     }
 
+    /// Keys arrived for `block`, which was found locked and is open: it reads again, and a join
+    /// that failed for the missing key (`join_locked`) is made again if its replica stays open.
+    fn unlocked(&mut self, ctx: Ctx<'_, H>, block: Uuid, join_locked: bool) {
+        if !self.read_again(block) && join_locked {
+            self.rejoin_block(ctx, block);
+        }
+    }
+
     /// Opens a replica again to read what a missing key kept from it, if that loses nothing:
     /// every edit it holds is journaled (`journal_for` replays it as it opens again) or it
     /// holds none, and it either never joined its session or holds nothing unsealed. Opening
     /// again drops the instance, so any other keeps it instead, and its next read asks for the
-    /// key again. One the host is closing stays closed.
-    fn read_again(&mut self, block: Uuid) {
+    /// key again. One the host is closing stays closed. Whether it opens again.
+    fn read_again(&mut self, block: Uuid) -> bool {
         let Some((_, open)) = self.replica_of(block) else {
-            return;
+            return false;
         };
         let durable = !open.unreported() && (open.status.clean || open.status.journaled);
         let settled = open.status.clean
             && !open.status.owes_seal
             && !open.replay.iter().any(Replayed::local_edit);
-        if !open.closing && durable && (open.made_up || settled) {
+        let again = !open.closing && durable && (open.made_up || settled);
+        if again {
             self.reopen(block);
         }
+        again
     }
 
     pub fn reopen(&mut self, block: Uuid) {
@@ -4065,19 +4668,19 @@ impl<H: Host> Replicas<H> {
         self.replay(replica, Replayed::Moved { head });
     }
 
-    async fn on_replica<T, E: Decode<T>>(
+    async fn on_replica<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         block: Uuid,
         asked: Asked,
-        _: impl FnOnce(Replica, &mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        _: impl FnOnce(Replica, &mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         let Some((replica, open)) = self.replica_of(block) else {
             return Err(OpError::Canceled);
         };
         let (module, handle) = (open.module, open.handle);
         let Some((ticket, answered)) = self.ask_later(module, |connection| {
-            be_sdk_type_api::ops::Ticket::<T, E>::new(asked.send(handle, connection))
+            be_sdk_type_api::Ticket::<T>::new(asked.send(handle, connection))
         }) else {
             return Err(OpError::Canceled);
         };
@@ -4187,7 +4790,7 @@ impl<H: Host> Replicas<H> {
             answered
                 .await
                 .ok()
-                .and_then(|outcome| outcome.decode_as::<be_sdk_type_api::Wire, bool>().ok())
+                .and_then(|outcome| outcome.decode::<bool>().ok())
                 .unwrap_or(false)
         })
     }
@@ -4212,7 +4815,7 @@ impl<H: Host> Replicas<H> {
                     .insert(serial, answer);
             }
             ChangeSent::Spent => {
-                let _ = answer.send(Outcome::returned_as::<be_sdk_type_api::Wire, _>(&true));
+                let _ = answer.send(Outcome::returned(&true));
             }
         }
         Some(answered)
@@ -4260,7 +4863,7 @@ impl<H: Host> Replicas<H> {
         };
         self.wait_for(ctx, answered)
             .await
-            .and_then(Outcome::decode_as::<be_sdk_type_api::Wire, bool>)
+            .and_then(Outcome::decode::<bool>)
             .unwrap_or(false)
     }
 
@@ -4359,10 +4962,12 @@ impl<H: Host> Replicas<H> {
     pub fn ordering(&self) -> bool {
         self.open.values().any(|open| {
             let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
+            // One yet to load submitted none.
+            let held = open.status.unjournaled.as_ref();
             edits_to_give
                 || (!open.made_up
                     && !open.joining
-                    && !open.status.journaled
+                    && held.is_some_and(|held| held.loaded)
                     && !open.status.incompatible
                     && !open.status.diverged)
         })
@@ -4374,11 +4979,43 @@ impl<H: Host> Replicas<H> {
 
     /// The server holds every commit this device kept of `block`, or with `refused` refused
     /// the `commits` listed (`refused`): its replica tells its editors what they sent is held, or will not be.
-    pub fn drained(&mut self, block: Uuid, refused: bool, commits: Vec<CommitId>) {
-        if let Some(replica) = self.blocks.get(&block).copied() {
-            self.with_replica(replica, |handle, connection| {
-                handle.drained(connection, refused, commits);
-            });
+    pub fn drained(&mut self, ctx: Ctx<'_, H>, block: Uuid, refused: bool, commits: Vec<CommitId>) {
+        if let Some(replica) = self.blocks.get(&block).copied()
+            && let Some(open) = self.open.get_mut(&replica)
+        {
+            open.drained.push((refused, commits));
+            self.told_once_published(replica);
+            self.leave_refused(ctx, replica);
+            self.counted(ctx.1);
+        }
+    }
+
+    /// A replica on a commit that was set aside as the server refused it rejoins, and so opens
+    /// again on the server's head (`rejoined`), which what is typed next goes on: with what the
+    /// session numbered since and what it was not given yet, when it is in the server's session.
+    /// In one the host made up, it seals what it holds first: that goes on the refused commit,
+    /// so goes aside with it. One that waits to join does so as it joins. Until its module says
+    /// what it holds there, it counts as unsealed (`Open::leaving`).
+    fn leave_refused(&mut self, ctx: Ctx<'_, H>, replica: ReplicaId) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let (block, made_up) = (open.block, open.made_up);
+        let left = open
+            .status
+            .head
+            .is_some_and(|head| ctx.0.left_aside(block, head));
+        if !left || !ctx.0.is_attached() || open.closing {
+            return;
+        }
+        if !open.joining {
+            match made_up {
+                true => self.rejoin_block(ctx, block),
+                false => self.rejoin(ctx.0, replica, self.rejoins),
+            }
+        }
+        if let Some(open) = self.open.get_mut(&replica) {
+            open.leaving = open.joining;
         }
     }
 
@@ -4402,8 +5039,7 @@ impl<H: Host> Replicas<H> {
     pub fn flushed(&mut self, waiting: bool) {
         self.flush_waits |= waiting;
         for open in self.open.values_mut() {
-            open.flush_owed =
-                waiting || !open.status.clean || open.unreported() || !open.status.holder;
+            open.flush_owed = waiting || open.unsealed() || !open.status.holder;
         }
     }
 
@@ -4436,7 +5072,7 @@ impl<H: Host> Replicas<H> {
         // Settled only once it is clean and holds the lease. One that does not hold it keeps its
         // mark until a later flush, so should the lease come to it, it seals what it then owes at
         // once.
-        if open.status.clean && !open.unreported() && open.status.holder && !self.flush_waits {
+        if !open.unsealed() && open.status.holder && !self.flush_waits {
             open.flush_owed = false;
             return;
         }
@@ -4497,15 +5133,16 @@ impl<H: Host> Replicas<H> {
             epoch,
             reply,
             publishing,
+            defined,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
             let answer = result.clone().map(|outcome| Publication {
-                outcome,
                 saved: match outcome {
                     PublishOutcome::Published(_) | PublishOutcome::Kept(_) => publishing.saved(),
-                    PublishOutcome::Rejected(_) => Vec::new(),
+                    PublishOutcome::Rejected(_) | PublishOutcome::Refused(_) => Vec::new(),
                 },
+                outcome,
             });
             self.modules
                 .call(module, |connection| reply.send(connection, &answer));
@@ -4522,7 +5159,14 @@ impl<H: Host> Replicas<H> {
         if open.epoch != epoch {
             return;
         }
-        open.publish_error = result.as_ref().err().cloned();
+        open.publish_error = match &result {
+            Err(why) | Ok(PublishOutcome::Refused(why)) => Some(why.clone()),
+            Ok(_) => None,
+        };
+        open.refused_defined = match &result {
+            Ok(PublishOutcome::Refused(_)) => Some(defined),
+            _ => None,
+        };
         if delivered
             && let Ok(PublishOutcome::Published(head) | PublishOutcome::Kept(head)) = result
             && open.status.head != Some(head)
@@ -4533,10 +5177,26 @@ impl<H: Host> Replicas<H> {
         if let Some(head) = published {
             open.published.push(head);
         }
-        if open.publishing == 0 {
-            for head in std::mem::take(&mut open.moved) {
-                self.moved(replica, head, false);
-            }
+        self.told_once_published(replica);
+    }
+
+    /// Tells `replica` what waited for the answers to its publishes, once it has them all.
+    fn told_once_published(&mut self, replica: ReplicaId) {
+        let Some(open) = self.open.get_mut(&replica) else {
+            return;
+        };
+        if open.publishing > 0 {
+            return;
+        }
+        let drained = std::mem::take(&mut open.drained);
+        let moved = std::mem::take(&mut open.moved);
+        for (refused, commits) in drained {
+            self.with_replica(replica, |handle, connection| {
+                handle.drained(connection, refused, commits);
+            });
+        }
+        for head in moved {
+            self.moved(replica, head, false);
         }
     }
 
@@ -4672,7 +5332,7 @@ impl<H: Host> Replicas<H> {
             }
         };
         let keys: Option<HashSet<String>> = keys.map(|keys| keys.into_iter().collect());
-        let indexed: HashSet<be_block_store::PartRef> = indexed.iter().copied().collect();
+        let indexed: HashSet<be_lib_parts::PartRef> = indexed.iter().copied().collect();
         let mut seen = HashSet::new();
         let mut kept = Vec::with_capacity(documents.len());
         for mut document in documents {
@@ -4992,7 +5652,8 @@ impl<H: Host> Replicas<H> {
 
     /// Merges a block the drain found diverged (`Drained::Diverged`) and publishes the merge:
     /// the server's head after it, or none when nothing reached the server (no type merges the
-    /// block, or the merge waits in the outbox, `Saved::Kept`, for a drain this asks for).
+    /// block, or the merge waits in the outbox for a drain this asks for: `Saved::Kept`, or one
+    /// the server refused, which the drain alone settles).
     pub async fn merge_diverged(
         &mut self,
         (peer, shared): Ctx<'_, H>,
@@ -5007,9 +5668,45 @@ impl<H: Host> Replicas<H> {
         };
         let mut remote = remote;
         for _ in 0..4 {
-            let (base, ours, theirs) = match peer.reconcile(block, remote).await? {
+            let reconciled = match peer.reconcile(block, remote).await {
+                Err(ClientError::Refused(..) | ClientError::Outdated(_)) => {
+                    self.kept = true;
+                    return Ok(None);
+                }
+                reconciled => reconciled?,
+            };
+            let (base, entries, ours, theirs) = match reconciled {
                 Reconciled::Done => return Ok(peer.known_remote_head(block)),
-                Reconciled::Merge { base, ours, theirs } => (base, ours, theirs),
+                Reconciled::Merge {
+                    base,
+                    shared: entries,
+                    ours,
+                    theirs,
+                } => (base, entries, ours, theirs),
+            };
+            let base = match entries {
+                None => base,
+                Some(entries) => {
+                    let base = Base {
+                        block,
+                        content_type,
+                        on: base,
+                    };
+                    let Some(replays) = self.replays(content_type).await else {
+                        return Ok(None);
+                    };
+                    let replayed = self
+                        .replayed((peer, shared), replays, base, ours, &entries)
+                        .await?;
+                    match replayed {
+                        Some(base) => Some(base),
+                        None => {
+                            peer.set_uncombined_aside(block).await?;
+                            self.uncombined((peer, shared), block);
+                            return Ok(None);
+                        }
+                    }
+                }
             };
             let mut manifests = Vec::new();
             for commit in [base, Some(ours), Some(theirs)] {
@@ -5032,9 +5729,15 @@ impl<H: Host> Replicas<H> {
                             merged.content.derived.clone(),
                         )
                         .merging(base, ours)
-                        .trims_journal_to(peer.waiting_journal_seal(block, ours)),
+                        .trims_journal_to(peer.waiting_journal_seal(block, ours))
+                        .journaled(peer.waits_journaled(block, ours)),
                 )
-                .await?;
+                .await;
+            let saved = match saved {
+                // Sealed, it waits in the outbox: sealing answers neither.
+                Err(ClientError::Refused(..) | ClientError::Outdated(_)) => Saved::Kept(ours),
+                saved => saved?,
+            };
             if conflicts > 0 && !matches!(saved, Saved::Rejected { .. }) {
                 H::conflict(
                     shared,
@@ -5074,6 +5777,48 @@ impl<H: Host> Replicas<H> {
             }
         }
         Err(ClientError::Contended)
+    }
+
+    /// What replays entries of `content_type`: its kind, its module and the tag of its formats.
+    /// None while no module serves it, and what waits for a merge goes on waiting.
+    async fn replays(
+        &mut self,
+        content_type: Uuid,
+    ) -> Option<(types::Kind, usize, be_lib_parts::Hash)> {
+        let kind = self.modules.kind(content_type).await?;
+        let module = self.modules.module_of(content_type)?;
+        Some((kind, module, self.tag_of(content_type)?))
+    }
+
+    /// `base` with the entries `shared` replayed on it for a merge of `ours`; none where this
+    /// device cannot replay them all.
+    async fn replayed(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
+        base: Base,
+        ours: CommitId,
+        shared: &be_block_commit::SharedEntries,
+    ) -> Result<Option<CommitId>, ClientError> {
+        let peer = ctx.0;
+        let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
+            return Ok(None);
+        };
+        let organization = peer.organization();
+        let (answer, scope) = self
+            .ask_reading(ctx, module, scope, |connection| {
+                replay.ask(connection, organization)
+            })
+            .await;
+        base.keep(peer, answer, scope).await
+    }
+
+    /// The commits of `block` that waited were set aside
+    /// (`Peer::set_uncombined_aside`): its replica leaves them too, and opens again on the server's
+    /// head.
+    fn uncombined(&mut self, ctx: Ctx<'_, H>, block: Uuid) {
+        self.drained(ctx, block, true, unsent_commits(ctx.0, block));
+        self.rejoin_block(ctx, block);
     }
 
     pub async fn describe(
@@ -5129,8 +5874,8 @@ impl<H: Host> Replicas<H> {
         &mut self,
         ctx: Ctx<'_, H>,
         name: &str,
-        part: be_block_store::PartRef,
-    ) -> Result<(Uuid, be_block_store::WrittenContent), String> {
+        part: be_lib_parts::PartRef,
+    ) -> Result<(Uuid, be_lib_parts::WrittenContent), String> {
         let read = |length: u64| async move {
             ctx.0
                 .read_part(part, 0, length)
@@ -5174,7 +5919,7 @@ impl<H: Host> Replicas<H> {
             .apply(ctx, content_type, None, 0, change)
             .await?
             .ok_or_else(|| format!("{name} has no block form."))?;
-        Ok((content_type, be_block_store::WrittenContent::whole(content)))
+        Ok((content_type, be_lib_parts::WrittenContent::whole(content)))
     }
 
     pub async fn apply(
@@ -5382,12 +6127,40 @@ impl<H: Host> Replicas<H> {
                 commit,
                 through,
                 run,
+                head,
+                on,
+                state,
             } => {
+                // What this device writes offline goes on what its replica shows.
+                if let Err(error) = peer.heard_head(*block, *head) {
+                    H::record(shared, error);
+                }
                 let Some(replica) = self.blocks.get(block).copied() else {
                     return;
                 };
                 let Some(open) = self.open.get(&replica) else {
                     return;
+                };
+                // A session the host made up takes only its own seals.
+                if open.made_up && !open.joining {
+                    return;
+                }
+                let state = match state.as_ref().filter(|state| !state.is_empty()) {
+                    Some(state) => match peer.open_for(*block, state) {
+                        Ok(state) => Some(state),
+                        Err(ClientError::Store(be_block_store::StoreError::MissingKey(key)))
+                            if !self.searched.contains(&key) =>
+                        {
+                            return self.wait_for_key(peer, *block, key, event.clone());
+                        }
+                        // Without it the replica cannot follow the order on from the seal: it
+                        // joins again, and opens on the journal once it reads.
+                        Err(error) => {
+                            H::record(shared, error);
+                            return self.rejoin_block((peer, shared), *block);
+                        }
+                    },
+                    None => state.clone(),
                 };
                 // A replica following the holder takes its seal as its head by id alone, and
                 // the server prunes that head once a publish replaces it: this device fetches it
@@ -5418,7 +6191,7 @@ impl<H: Host> Replicas<H> {
                 let (heard_through, joining) = (open.heard_through, open.joining);
                 open.note(now, || {
                     format!(
-                        "sealed {commit} through {through} in run {run} (heard through \
+                        "sealed {commit} through {through} in run {run:?} (heard through \
                          {heard_through:?}{})",
                         if joining { ", joining" } else { "" }
                     )
@@ -5427,6 +6200,8 @@ impl<H: Host> Replicas<H> {
                     commit: *commit,
                     through: *through,
                     run: *run,
+                    on: *on,
+                    state,
                 };
                 if open.joining {
                     return open.early.push(replayed);
@@ -5518,14 +6293,11 @@ impl<H: Host> Replicas<H> {
                         _ => {}
                     }
                 }
-                let tag = self
-                    .open
-                    .get(&replica)
-                    .map(|open| self.modules.tag(open.module));
+                let tag = self.open.get(&replica).map(|open| open.tag);
                 let Some(tag) = tag else {
                     return;
                 };
-                let tag = be_block_store::Hash::from_bytes(tag.0);
+                let tag = be_lib_parts::Hash::from_bytes(tag.0);
                 let (sequence, origin, base) = (entry.sequence, entry.origin, entry.base);
                 // Heard only once it opens: one that waits for its key is told again once the key
                 // arrives (`unsealing`), and counted heard already it would be passed over then,
@@ -5537,21 +6309,7 @@ impl<H: Host> Replicas<H> {
                         if let Some(open) = self.open.get_mut(&replica) {
                             open.note(now, || format!("{named} waits for its key"));
                         }
-                        self.unsealing
-                            .insert(*block, VecDeque::from([Told::Event(event.clone())]));
-                        if self.searching.insert(key) {
-                            #[cfg(test)]
-                            {
-                                self.key_searches += 1;
-                            }
-                            let (peer, io) = (Arc::clone(peer), self.io.clone());
-                            H::spawn(async move {
-                                let fetched = peer.refresh_keys(None).await;
-                                let _ = io.send(Io::Keyed { key, fetched });
-                                H::wake();
-                            });
-                        }
-                        return;
+                        return self.wait_for_key(peer, *block, key, event.clone());
                     }
                     // Not heard: the next entry finds one lost, and the replica joins afresh.
                     Err(error) => {
@@ -5561,25 +6319,14 @@ impl<H: Host> Replicas<H> {
                         return H::record(shared, error);
                     }
                 };
-                // This device keeps what it heard, to open on offline.
-                if let Err(error) = peer.heard_entry(*block, tag, sealed) {
-                    H::record(shared, error);
-                }
-                if let Some(open) = self.open.get_mut(&replica)
-                    && !open.joining
-                {
-                    open.heard_through = Some(sequence);
-                }
-                let replayed = Replayed::Sequenced {
-                    entries: vec![entry],
+                let Some(open) = self.open.get_mut(&replica) else {
+                    return;
                 };
-                if let Some(open) = self.open.get_mut(&replica)
-                    && open.joining
-                {
+                if open.joining {
                     // Rejoining the server's order it was in, the replica takes its own entry that
                     // continues that order now as well as after reopening: the rejoin's answer
                     // waits for it to settle (`settling`), which may take this very entry (its
-                    // own reload of the head, which its status reports only once applied), and
+                    // own restart, which it seals nothing before), and
                     // parked here it would wait for the answer in turn. An entry names no order
                     // or run of it, so the same order is told by what only it numbers this way:
                     // this replica's own submission, made on the last entry it heard and
@@ -5592,66 +6339,88 @@ impl<H: Host> Replicas<H> {
                         && open
                             .heard_through
                             .is_some_and(|through| base == through && sequence == through + 1);
-                    open.early.push(replayed.clone());
+                    open.parked.push(Parked {
+                        sealed: sealed.clone(),
+                        entry: entry.clone(),
+                    });
                     if !continues {
                         return open.note(now, || format!("{named} parked: it joins"));
                     }
                     open.note(now, || format!("{named} told while it joins"));
-                    open.heard_through = Some(sequence);
-                } else if let Some(open) = self.open.get_mut(&replica) {
+                } else {
                     open.note(now, || format!("{named} told"));
                 }
+                open.hear((peer, shared), tag, sealed);
+                let replayed = Replayed::Sequenced {
+                    entries: vec![entry],
+                };
                 self.replay(replica, replayed);
             }
             _ => {}
         }
     }
 
+    /// Has `event`, and what is told of `block` after it, wait for the key it is sealed under.
+    fn wait_for_key(&mut self, peer: &Arc<Peer<H::Store>>, block: Uuid, key: Uuid, event: Event) {
+        self.unsealing
+            .insert(block, VecDeque::from([Told::Event(event)]));
+        if self.searching.insert(key) {
+            #[cfg(test)]
+            {
+                self.key_searches += 1;
+            }
+            let (peer, io) = (Arc::clone(peer), self.io.clone());
+            H::spawn(async move {
+                let fetched = peer.refresh_keys(None).await;
+                let _ = io.send(Io::Keyed { key, fetched });
+                H::wake();
+            });
+        }
+    }
+
     /// Follows the signed log of each open block of a type with one again, as the device
     /// connects: a follow ends with the connection it was made on, and one a replica's editors
-    /// asked for offline was never made. Each reads on from the head this device kept to the
-    /// log's head, a page at a time, so what was appended meanwhile (this device's own entries
-    /// the outbox drained among them) reaches the replica as appends told do.
-    pub fn follow_logs(&mut self, (peer, shared): Ctx<'_, H>) {
+    /// asked for offline was never made. Each reads on from what its replica was handed
+    /// (`Open::handed`), not from the head this device kept, which a read whose entries reached
+    /// no replica moves too, so what was appended meanwhile (this device's own entries the outbox
+    /// drained among them) reaches the replica as appends told do.
+    pub fn follow_logs(&mut self, ctx: Ctx<'_, H>) {
         for open in self.open.values() {
-            if !crate::kind_of(open.content_type).is_some_and(|kind| kind.log) {
-                continue;
+            if crate::kind_of(open.content_type).is_some_and(|kind| kind.log) {
+                self.follow(ctx, open);
             }
-            let (block, app) = (open.block, self.modules.name(open.module).to_owned());
-            let (peer, io, shared) = (Arc::clone(peer), self.io.clone(), Arc::clone(shared));
-            H::spawn(async move {
-                // A page at a time on to the head, which a read names: the server caps a page.
-                let mut from = peer.log_head(block).map_or(0, |head| head.size);
-                let mut contended = 0;
-                loop {
-                    let read = match peer.read_log(block, from, u32::MAX).await {
-                        Ok(read) => read,
-                        // A read that lost a race with another of the log is made again.
-                        Err(ClientError::Contended) if contended < FOLLOW_CONTENDED => {
-                            contended += 1;
-                            continue;
-                        }
-                        // Recorded as other reads' failures are; the next reconnect follows on.
-                        Err(error) => {
-                            if !unreachable(&error) {
-                                H::record(&shared, error);
-                            }
-                            return;
-                        }
-                    };
-                    let size = read.head.size;
-                    let read_to = from + read.entries.len() as u64;
-                    let items = log_items(&peer, block, &app, read.entries).await;
-                    if !items.is_empty() {
-                        let _ = io.send(Io::Logged { block, items });
-                        H::wake();
-                    }
-                    if read_to >= size || read_to == from {
-                        return;
-                    }
-                    from = read_to;
-                }
-            });
+        }
+    }
+
+    fn follow(&self, (peer, shared): Ctx<'_, H>, open: &Open) {
+        let app = self.modules.name(open.module).to_owned();
+        let (peer, io, shared) = (Arc::clone(peer), self.io.clone(), Arc::clone(shared));
+        H::spawn(follow_log::<H>(
+            peer,
+            shared,
+            io,
+            open.block,
+            app,
+            open.log_through,
+        ));
+    }
+
+    /// When the next of the logs whose following failed for now is to be followed again.
+    pub fn follows_at(&self) -> Option<std::time::Duration> {
+        let soonest = self.open.values().filter_map(|open| open.log_retry.at());
+        soonest.min().map(std::time::Duration::from_millis)
+    }
+
+    /// Follows the logs that are due again (`follows_at`).
+    pub fn follow_due(&mut self, ctx: Ctx<'_, H>) {
+        let now = self.modules.clock().now().as_millis() as u64;
+        let due: Vec<ReplicaId> = self
+            .open
+            .iter_mut()
+            .filter_map(|(replica, open)| open.log_retry.take_due(now).then_some(*replica))
+            .collect();
+        for replica in due {
+            self.follow(ctx, &self.open[&replica]);
         }
     }
 
@@ -5676,7 +6445,7 @@ impl<H: Host> Replicas<H> {
             };
             let items = log_items(&peer, block, &app, vec![entry]).await;
             if !items.is_empty() {
-                let _ = io.send(Io::Logged { block, items });
+                let _ = io.send(Io::logged(&peer, block, items));
                 H::wake();
             }
         });
@@ -5703,7 +6472,7 @@ impl<H: Host> Replicas<H> {
                 Err(_) => return,
             };
             if !items.is_empty() {
-                let _ = io.send(Io::Logged { block, items });
+                let _ = io.send(Io::logged(&peer, block, items));
                 H::wake();
             }
         });
@@ -5761,6 +6530,23 @@ impl<H: Host> Replicas<H> {
 
     fn answered(&mut self, (peer, shared): Ctx<'_, H>, io: Io) {
         match io {
+            Io::Resumed {
+                replica,
+                module,
+                generation,
+                reply,
+                resumed,
+            } => {
+                if self.modules.generation(module) == generation {
+                    self.resumed(peer, (replica, module), reply, *resumed);
+                }
+            }
+            Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
+            Io::Uncombined { replica, epoch } => {
+                if let Some(open) = self.open.get(&replica).filter(|open| open.epoch == epoch) {
+                    self.uncombined((peer, shared), open.block);
+                }
+            }
             Io::Answer {
                 replica,
                 module,
@@ -5778,6 +6564,12 @@ impl<H: Host> Replicas<H> {
                     self.reading_parts -= 1;
                 }
                 let delivered = self.modules.generation(module) == generation;
+                let logged = match &*answer {
+                    Answered::ReadLog(_, Ok(page)) if delivered => {
+                        page.size.and_then(|size| places(size, &page.items))
+                    }
+                    _ => None,
+                };
                 if delivered {
                     self.modules
                         .call(module, |connection| answer.send(connection));
@@ -5785,6 +6577,10 @@ impl<H: Host> Replicas<H> {
                 let Some(open) = self.open.get_mut(&replica) else {
                     return;
                 };
+                // Read while its replica was handed something else, it may leave a gap between,
+                // which following on from there closes.
+                let newest = open.log_through.is_none();
+                open.handed(logged, newest);
                 if let Some(outcome) = submitted {
                     open.submitting = open.submitting.saturating_sub(1);
                     open.note(self.modules.now(), || format!("answered: {outcome}"));
@@ -5806,14 +6602,7 @@ impl<H: Host> Replicas<H> {
                     let block = open.block;
                     self.sealed_here(block, head);
                 }
-                let Some(open) = self.open.get_mut(&replica) else {
-                    return;
-                };
-                if open.publishing == 0 {
-                    for head in std::mem::take(&mut open.moved) {
-                        self.moved(replica, head, false);
-                    }
-                }
+                self.told_once_published(replica);
             }
             Io::NotYet {
                 replica,
@@ -5834,6 +6623,11 @@ impl<H: Host> Replicas<H> {
                     self.read_not_yet(peer, Some(block), Moved::Known);
                 }
             }
+            Io::Gone { replica, commit } => {
+                if let Some(block) = self.open.get(&replica).map(|open| open.block) {
+                    self.gone.insert(block, commit);
+                }
+            }
             Io::Retried { replica, commit } => {
                 if let Some(block) = self.open.get(&replica).map(|open| open.block)
                     && self
@@ -5849,7 +6643,7 @@ impl<H: Host> Replicas<H> {
                     match peer.arrivals() == arrivals {
                         true => self.lock(shared, block),
                         // Keys arrived while it read, after `unlock` ran: it reads again.
-                        false => self.read_again(block),
+                        false => self.unlocked((peer, shared), block, false),
                     }
                 }
             }
@@ -5878,9 +6672,39 @@ impl<H: Host> Replicas<H> {
                         .call(module, |connection| scope.answer(connection, *read, result));
                 }
             }
-            Io::Logged { block, items } => {
+            Io::Logged {
+                block,
+                size,
+                items,
+                newest,
+            } => {
                 if let Some(replica) = self.blocks.get(&block).copied() {
-                    self.replay(replica, Replayed::Logged { items });
+                    if let Some(open) = self.open.get_mut(&replica) {
+                        open.handed(places(size, &items), newest);
+                    }
+                    let size = Some(size);
+                    self.replay(replica, Replayed::Logged { size, items });
+                }
+            }
+            Io::Followed { block, again } => {
+                let now = self.modules.clock().now().as_millis() as u64;
+                if let Some(replica) = self.blocks.get(&block).copied()
+                    && let Some(open) = self.open.get_mut(&replica)
+                {
+                    let lasted = open.log_retry.failures() > 0;
+                    match again {
+                        true => open.log_retry.failed(now),
+                        false => open.log_retry = be_sdk_type_guest::Retry::default(),
+                    }
+                    // A failure that a first retry did not pass is told, until one does.
+                    let size = peer
+                        .log_head(block)
+                        .map(|head| head.size)
+                        .filter(|_| !again);
+                    if lasted && (again || size.is_some()) {
+                        let items = Vec::new();
+                        self.replay(replica, Replayed::Logged { size, items });
+                    }
                 }
             }
             Io::Relayed => self.relaying -= 1,
@@ -5959,6 +6783,7 @@ impl<H: Host> Replicas<H> {
     }
 
     pub fn disconnected(&mut self) {
+        self.unopened.clear();
         let replicas: Vec<ReplicaId> = self.open.keys().copied().collect();
         for replica in replicas {
             let Some(open) = self.open.get_mut(&replica) else {
@@ -5985,6 +6810,31 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Has `replica`'s join, which failed, made again. One that failed as this account
+    /// `lost_access` (`access_lost`) waits in a made-up session until the account has the block
+    /// back (`created`). Any other the replica asks for after a while (`Call::Rejoin`), its wait
+    /// growing until a join opens it again. Nothing while disconnected: reconnecting joins. Not
+    /// for one that failed for a missing key, which `unlocked` makes again.
+    fn join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, lost_access: bool) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let (block, made_up) = (open.block, open.made_up);
+        if !peer.is_attached() {
+            return;
+        }
+        if lost_access {
+            if !made_up {
+                self.make_up_session(replica);
+            }
+            self.uncreated.insert(block);
+            return;
+        }
+        self.with_replica(replica, |handle, connection| {
+            handle.rejoin_failed(connection);
+        });
+    }
+
     /// Joins `block`'s session again, as a reconnect does for every replica: what it holds past
     /// its head is sealed first, and the join drops any claim it made (a host that stops hosting
     /// gives the lease up so, projects/be3/guides/blocks/hosted.md, "Who hosts"). Nothing while it is joining, or
@@ -6007,6 +6857,23 @@ impl<H: Host> Replicas<H> {
             self.seal_later(block, false);
         }
         self.rejoin(peer, replica, rejoin);
+    }
+
+    /// Has each replica the server refused a seal of ask again where the block's metadata, which
+    /// the server bounds with the seal's, changed since: that of a block with nothing saved
+    /// changes without its head moving, which would have it ask by itself.
+    pub(crate) fn described_anew(&mut self, ctx: Ctx<'_, H>) {
+        let anew = self.open.values_mut().filter_map(|open| {
+            let refused = open.refused_defined.as_ref()?;
+            let known = defined(ctx.0, open.block);
+            (known.is_some() && known != *refused).then(|| {
+                open.refused_defined = None;
+                open.block
+            })
+        });
+        for block in anew.collect::<Vec<_>>() {
+            self.rejoin_block(ctx, block);
+        }
     }
 
     /// Opens again the replicas of `block` (or of every block) whose load found its objects not
@@ -6097,11 +6964,11 @@ impl<H: Host> Replicas<H> {
     /// on its way, or answered and not yet reported. Reopened from `status.head` meanwhile, it
     /// would lose what that seal holds beyond the edits `replay` gives again (what it replayed
     /// from its journal, or sequenced for a follower): neither that head's journal nor `replay`
-    /// holds them (`reopening`).
+    /// holds them (`Open::reported_clean`).
     ///
     /// A rejoin whose seal `reconnect` asked as it began (`sealed_before_joining`), or that
     /// sealed once, and still holds journaled edits no seal holds, which a seal cannot take now
-    /// (`owes_seal` is false: a reload is on its way, its seal backs off, or a merge cannot read
+    /// (`owes_seal` is false: a restart is on its way, its seal backs off, or a merge cannot read
     /// its parts), is settling too: its answer stays held, asking nothing, until a status says a
     /// seal would take them (`rejoined`), or its block closes. A replica in its made-up session
     /// never diverges (the session speaks its own build), and its seal goes to the outbox
@@ -6157,7 +7024,8 @@ impl<H: Host> Replicas<H> {
     /// Replicas opened while their block's creation waited in the outbox join their sessions
     /// once the server has taken it (after a drain). As on reconnecting, a replica first seals
     /// what it owns in its made-up session, so it joins owning nothing: one with edits is sealed
-    /// and joins after a later drain sends that.
+    /// and joins after a later drain sends that. So do those of a block this account lost, once
+    /// this device hears that it may view it again.
     pub fn created(&mut self, (peer, _): Ctx<'_, H>) {
         if !peer.is_attached() {
             return;
@@ -6171,6 +7039,11 @@ impl<H: Host> Replicas<H> {
         for block in sent {
             let Some((replica, open)) = self.replica_of(block) else {
                 self.uncreated.remove(&block);
+                // Nothing of it was here to open: the host opens it now.
+                let now = self.modules.clock().now().as_millis() as u64;
+                if let Some(retry) = self.unopened.get_mut(&block) {
+                    retry.hasten(now);
+                }
                 continue;
             };
             if !open.status.clean || !peer.pending_commits(block).is_empty() {
@@ -6203,6 +7076,8 @@ impl<H: Host> Replicas<H> {
             format!("rejoins (rejoin {rejoin}, heard through {heard_through:?})")
         });
         open.rejoining = Some(rejoin);
+        open.rejoin_arrivals = peer.arrivals();
+        open.join_locked = false;
         open.joined_settled = open.made_up
             && open.status.clean
             && !open.unreported()
@@ -6212,23 +7087,15 @@ impl<H: Host> Replicas<H> {
             open.made_up && (!open.status.clean || open.unreported()) && !open.joined_settled;
         open.held = None;
         open.early.clear();
+        open.parked.clear();
         let block = open.block;
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(open.module).0);
+        let stays = !open.made_up;
+        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
         let peer = Arc::clone(peer);
         let io = self.io.clone();
         H::spawn(async move {
             let joined = async {
-                let (client, session, journal) = peer.join_session(block, tag).await?;
-                let head = peer.remote_head(block).await?;
-                // The head may be a seal of the journal (`journal_for`), which needs the commit.
-                if let Some(head) = head {
-                    fetched_for_join(&peer, head).await?;
-                }
-                let journal = match journal {
-                    Some(journal) => Some(journal),
-                    None => started_from_mirror(&peer, block, tag, client, &session, head).await,
-                };
-                let journal = opened(&peer, block, journal);
+                let (client, session, head, journal) = entered(&peer, block, tag, stays).await?;
                 Ok::<_, ClientError>((client, session, head, kept_commits(&peer, block), journal))
             }
             .await;
@@ -6252,7 +7119,7 @@ impl<H: Host> Replicas<H> {
         joined: Rejoined,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
-            if joined.is_ok() && rejoin == self.rejoins && !self.blocks.contains_key(&block) {
+            if joined.is_ok() && !self.held_open(block) {
                 self.leaving.push(block);
             }
             return;
@@ -6262,7 +7129,7 @@ impl<H: Host> Replicas<H> {
         }
         // What its made-up session took while the join was on its way, after `created` asked a
         // seal of what it held, is committed here first. Reopening gives again only the local
-        // edits its order does not hold (`reopening` cuts `replay` by `journaled_taken`), and the
+        // edits its order does not hold (it cuts `replay` by `journaled_taken`), and the
         // server's journal holds none of its made-up session's: those journaled and unsealed
         // would be lost. The answer comes back here once the seal is answered, and another is
         // asked only while some are left and a seal would take them; while none would, the
@@ -6270,15 +7137,24 @@ impl<H: Host> Replicas<H> {
         // number the one before) is not journaled: `replay` gives it again, and no seal commits
         // it, so asking again for it would never end. A join whose seal `reconnect` asked as it
         // began (`sealed_before_joining`) waits alike while that seal failed and backs off.
-        let unsealed = match open.sealed_joining || open.sealed_before_joining {
-            false => open.joined_settled && (!open.status.clean || open.unreported()),
-            true => journaled_unsealed(open) && open.status.owes_seal,
-        };
+        //
+        // Nor does it join while an edit this device numbered is in its journal alone, which its
+        // module may not have said yet: the server's order numbers from its own, so the replica
+        // would pass over what that numbers next, this device's and others' (`numbered_here`,
+        // as in `joined`). It is sealed first, and joins once a drain sent the seal.
+        let numbered =
+            open.made_up && (!open.status.clean || open.unreported()) && numbered_here(peer, block);
+        let unsealed = numbered && open.status.owes_seal
+            || match open.sealed_joining || open.sealed_before_joining {
+                false => open.joined_settled && (!open.status.clean || open.unreported()),
+                true => journaled_unsealed(open) && open.status.owes_seal,
+            };
         if unsealed {
-            open.sealed_joining |= open.joined_settled;
+            open.sealed_joining |= open.joined_settled || numbered;
             self.seal_later(block, false);
         }
-        if self.settling(replica) {
+        let closing = self.open.get(&replica).is_some_and(|open| open.closing);
+        if self.settling(replica) || numbered && !closing {
             return self.hold(
                 replica,
                 Io::Rejoined {
@@ -6292,15 +7168,15 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
-        let letting_go = open.closing && rejoin_held(open);
+        let letting_go = open.closing && (rejoin_held(open) || numbered);
         open.joining = false;
         open.rejoining = None;
-        let early_count = open.early.len();
-        open.note(self.modules.now(), || {
-            format!("rejoined, {early_count} parked")
-        });
         let early = std::mem::take(&mut open.early);
-        let heard_through = open.heard_through;
+        let parked = std::mem::take(&mut open.parked);
+        let parked_count = parked.len();
+        open.note(self.modules.now(), || {
+            format!("rejoined, {parked_count} parked")
+        });
         // Closed (or reopened) while its rejoin was held (`rejoin_held`): it lets go of the join
         // rather than open again on the server's journal, which would lose the journaled edits
         // no seal holds, and ends, leaving the session (`ended`): the replica seals as it closes,
@@ -6321,28 +7197,97 @@ impl<H: Host> Replicas<H> {
         // this join meanwhile. Commits it held before joining are its head, which the replica
         // reconciles with on reopening.
         if open.made_up && open.sealed_joining && !peer.pending_commits(block).is_empty() {
-            // The connection joined: it leaves, so it holds no lease nor hears the session.
+            // The connection joined: it leaves, so it holds no lease nor hears the session. What
+            // was parked is the server's order, not its made-up session's.
             self.leave(shared, peer, block);
             self.uncreated.insert(block);
-            for replayed in not_taken_early(early, heard_through) {
+            for replayed in early {
                 self.replay(replica, replayed);
             }
             self.close_if_asked(replica);
             return;
         }
-        let (client, session, head, commits_kept, journal) = match joined {
+        let entered = joined.is_ok() && open.made_up;
+        #[cfg(test)]
+        let joined = match self.failing_joins {
+            Some(failing) => Err(failing()),
+            None => joined,
+        };
+        // One set aside is no commit to go on: it opens on the server's head.
+        let on = match &joined {
+            Ok((_, _, head, _, _))
+                if open
+                    .status
+                    .head
+                    .is_some_and(|on| peer.left_aside(block, on)) =>
+            {
+                *head
+            }
+            _ => open.status.head,
+        };
+        let joined = joined.and_then(|(client, session, head, commits_kept, journal)| {
+            // Only ever on the server's order: `on` holds all this device numbered.
+            let loads = match journal.as_ref() {
+                Some((_, opened)) => journal_for(peer, block, Some(opened.clone()), true, on)?,
+                None => (None, false, on, None),
+            };
+            Ok((client, session, head, commits_kept, journal, loads))
+        });
+        let (client, session, head, commits_kept, journal, loads) = match joined {
             Ok(joined) => joined,
             Err(error) => {
-                H::record(shared, error);
+                let lost_access = access_lost(peer, block, &error);
+                let locked = matches!(error, ClientError::Locked(_));
+                let keyed = locked && peer.arrivals() != open.rejoin_arrivals;
+                if locked && !keyed {
+                    open.join_locked = true;
+                    self.locked.insert(block);
+                    H::set_locked(shared, block, true);
+                } else if lost_access {
+                    // Said once, and until the person puts it away, as nothing tries again.
+                    H::record(shared, error);
+                } else if !locked {
+                    H::record_sync(shared, error);
+                }
+                open.leaving = false;
+                // Still in the session it rejoined, it takes what was parked. A made-up one takes
+                // only its own order.
+                let (ordered, lost) = match open.made_up {
+                    true => (Vec::new(), false),
+                    false => {
+                        let tag = open.tag;
+                        open.hear_parked(
+                            (peer, shared),
+                            be_lib_parts::Hash::from_bytes(tag.0),
+                            parked,
+                        )
+                    }
+                };
                 self.give_withheld(replica);
-                for replayed in not_taken_early(early, heard_through) {
+                if !ordered.is_empty() {
+                    self.replay(replica, Replayed::Sequenced { entries: ordered });
+                }
+                for replayed in early {
                     self.replay(replica, replayed);
                 }
+                if lost {
+                    let rejoin = self.rejoins;
+                    return self.rejoin(peer, replica, rejoin);
+                }
+                if entered {
+                    self.leave(shared, peer, block);
+                }
+                if !locked {
+                    self.join_failed(peer, replica, lost_access);
+                }
                 self.close_if_asked(replica);
+                // As in `joined`.
+                if keyed {
+                    self.unlocked((peer, shared), block, true);
+                }
                 return;
             }
         };
-        open.made_up = false;
         let mut session = session;
         let early: Vec<Replayed> = early
             .into_iter()
@@ -6357,34 +7302,51 @@ impl<H: Host> Replicas<H> {
             .collect();
         // The join answered whether this account may edit it (`Peer::join_session`).
         open.marked = peer.discarded(block);
-        if let Err(error) = mirror(peer, block, journal.as_ref(), true, open.status.head) {
+        let mirrored = match journal.as_ref() {
+            Some(_) => mirror(peer, block, journal.as_ref(), on),
+            None => mirror_afresh(peer, block, on),
+        };
+        if let Err(error) = mirrored {
             H::record(shared, error);
         }
-        let loads = reopening(open, peer, journal, true, open.status.head);
+        open.reported_clean(open.journaled_taken);
         let known = loads.2;
-        let (ordered, early): (Vec<Replayed>, Vec<Replayed>) = early
-            .into_iter()
-            .partition(|replayed| matches!(replayed, Replayed::Sequenced { .. }));
-        self.reopen_joined(replica, client, session, head, loads, commits_kept, ordered);
+        let lost = self.reopen_joined(
+            (peer, shared),
+            replica,
+            client,
+            session,
+            head,
+            loads,
+            commits_kept,
+            parked,
+        );
         Self::tell_log_head((peer, shared), block, None);
         self.tell_marked(shared, replica);
         for replayed in early {
             self.replay(replica, replayed);
         }
-        if let Some(head) = head
-            && Some(head) != known
-        {
-            self.moved(replica, head, false);
+        // The server's head, and what this replica was on, which may wait in the outbox past the
+        // journal's base it opened on.
+        let heads = [head, on];
+        for moved in distinct(&heads) {
+            if Some(moved) != known {
+                self.moved(replica, moved, false);
+            }
         }
         // The join told the head: a load it was waiting on reads again on it.
         self.read_not_yet(peer, Some(block), Moved::Joined);
+        if lost {
+            let rejoin = self.rejoins;
+            return self.rejoin(peer, replica, rejoin);
+        }
         self.close_if_asked(replica);
     }
 
     /// Opens every replica of `module` again after it restarted, on this device's journal, and
     /// joins a live session again so the replica takes the server's journal: this device keeps
     /// only what it heard, which another device's seals never trimmed.
-    pub async fn restart(&mut self, peer: &Arc<Peer<H::Store>>, module: usize) {
+    pub async fn restart(&mut self, (peer, shared): Ctx<'_, H>, module: usize) {
         let restarted: Vec<ReplicaId> = self
             .open
             .iter()
@@ -6423,21 +7385,42 @@ impl<H: Host> Replicas<H> {
             }
         }
         for replica in restarted {
-            let tag = self.modules.tag(module);
             let Some(open) = self.open.get_mut(&replica) else {
                 continue;
             };
+            let tag = open.tag;
             open.epoch += 1;
             // What the module held waiting for a key goes with it (`HeldRelay`).
             self.held_relays.retain(|held| held.replica != replica);
             open.publishing = 0;
             open.moved.clear();
+            open.drained.clear();
             // Its old module will never report the head it was answered.
             open.reporting = None;
-            let (journal, journal_kept, head, sealed_head) =
-                reopening(open, peer, None, false, open.status.head);
+            open.reported_clean(open.journaled_taken);
+            let on = open.status.head;
+            // In a live session it numbers nothing here before it rejoined.
+            let (journal, journal_kept, head, sealed_head) = match open.made_up || open.joining {
+                true => match loads_made_up(peer, open.block, on) {
+                    Ok(loads) => loads,
+                    // Its journal does not open: it ends, given nothing to number, and opens
+                    // again as any block does whose journal waits for a key.
+                    Err(error) => {
+                        H::record(shared, error);
+                        open.reopen = true;
+                        open.closing = true;
+                        open.joining = false;
+                        open.withheld = true;
+                        (None, false, on, None)
+                    }
+                },
+                // It opens on the server's journal once it rejoined, given nothing before.
+                false => journal_for(peer, open.block, None, false, on)
+                    .unwrap_or((None, false, on, None)),
+            };
             open.resent();
             let kept = kept_commits(peer, open.block);
+            let (journal, starts_over) = replayable(journal, tag, head);
             let opening = Opening {
                 block: open.block,
                 content_type: open.content_type,
@@ -6459,12 +7442,12 @@ impl<H: Host> Replicas<H> {
                 head,
                 session: open.session.clone(),
                 // A module restarted offline replays this device's journal, nothing lost.
-                journal: journal
-                    .and_then(|journal| replayable(journal, tag, head))
-                    .map(|journal| be_block_protocol::Journal {
-                        lost: false,
-                        ..journal
-                    }),
+                journal: journal.map(|journal| be_block_protocol::Journal {
+                    lost: false,
+                    ..journal
+                }),
+                starts_over,
+                first_run: peer.first_run(),
                 journal_kept,
                 commits_kept: kept.0,
                 refused_commits: kept.1,
@@ -6535,10 +7518,14 @@ impl<H: Host> Replicas<H> {
                 continue;
             };
             open.handle = handle;
+            let past = open.made_up && head != on;
             if !withheld {
                 answer_withheld(&mut self.replies, module, open);
             }
             self.handles.insert((module, handle.op()), replica);
+            if past {
+                self.tell_past(replica, head, on);
+            }
             if rejoins {
                 let rejoin = self.rejoins;
                 self.rejoin(peer, replica, rejoin);
@@ -6584,7 +7571,20 @@ impl<H: Host> Replicas<H> {
         }
         let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
         open.status = status.clone();
-        if became_unreadable {
+        // It loaded, or never will: from here its module says what it holds.
+        if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
+            open.leaving = false;
+        }
+        // A commit gone for good says nothing of the content's format: the block is no more reset
+        // for it than for a lost connection. It opens again on its head while that is another
+        // commit, and stays unreadable otherwise.
+        let gone = self.gone.get(&block).copied();
+        if became_unreadable && gone.is_some() {
+            if opens_past(peer, block, gone).is_some() {
+                self.reopen(block);
+                return true;
+            }
+        } else if became_unreadable {
             let owned = H::owned(shared, block);
             if let Some(kind) = types::kind_of(content_type)
                 && owned
@@ -6606,6 +7606,7 @@ impl<H: Host> Replicas<H> {
             }
         }
         self.seal_flushed(replica);
+        self.leave_refused((peer, shared), replica);
         H::status(shared, block, &status);
         self.counted(shared);
         true
@@ -6784,7 +7785,7 @@ impl<H: Host> Replicas<H> {
             return false;
         };
         // What opens after it holds the local edits the order holds, as a reopen counts them
-        // (`reopening`).
+        // (`Open::reported_clean`).
         let held = open.journaled_taken.max(open.status.sealed_taken);
         untaken(
             &mut self.forwarded,
@@ -6806,6 +7807,7 @@ impl<H: Host> Replicas<H> {
         if !open.reopen {
             self.not_yet.remove(&open.block);
             self.retried.remove(&open.block);
+            self.gone.remove(&open.block);
             // Let go of, so it holds the peer no longer.
             self.seal_fetches.remove(&open.block);
             self.seals_held.remove(&open.block);
@@ -6875,12 +7877,140 @@ impl<H: Host> Replicas<H> {
         });
     }
 
+    /// Answers a `resume-session` with what `task` ends with: at once, or for a merge whose base
+    /// is replayed first, once its module replayed it (`Io::Resumed`).
+    fn resume_later(
+        &self,
+        replica: ReplicaId,
+        module: usize,
+        reply: Reply<Result<Resume, String>>,
+        task: impl Future<Output = Result<Resumed, String>> + 'static,
+    ) {
+        let io = self.io.clone();
+        let generation = self.modules.generation(module);
+        H::spawn(async move {
+            let _ = io.send(Io::Resumed {
+                replica,
+                module,
+                generation,
+                reply,
+                resumed: Box::new(task.await),
+            });
+            H::wake();
+        });
+    }
+
+    fn resumed(
+        &mut self,
+        peer: &Arc<Peer<H::Store>>,
+        (replica, module): (ReplicaId, usize),
+        reply: Reply<Result<Resume, String>>,
+        resumed: Result<Resumed, String>,
+    ) {
+        let (replay, scope, ours, theirs) = match resumed {
+            Ok(Resumed::Replaying {
+                replay,
+                scope,
+                ours,
+                theirs,
+            }) => (replay, scope, ours, theirs),
+            Ok(Resumed::As(resume)) => {
+                let answer = Answered::Resume(reply, Ok(resume));
+                return self.answer_later(replica, module, async move { (answer, None) });
+            }
+            Err(error) => {
+                let answer = Answered::Resume(reply, Err(error));
+                return self.answer_later(replica, module, async move { (answer, None) });
+            }
+        };
+        let (base, organization) = (replay.base, peer.organization());
+        let Some((ticket, answered)) =
+            self.ask_later(module, |connection| replay.ask(connection, organization))
+        else {
+            return;
+        };
+        let asked = (module, ticket.op());
+        self.scopes.insert(asked, scope);
+        let io = self.io.clone();
+        let generation = self.modules.generation(module);
+        H::spawn(async move {
+            let answer = match answered.await {
+                Ok(outcome) => ticket.decode(outcome),
+                Err(_) => Err(OpError::Canceled),
+            };
+            let _ = io.send(Io::Replayed(Box::new(ReplayedBase {
+                replica,
+                generation,
+                asked,
+                base,
+                answer,
+                reply,
+                ours,
+                theirs,
+            })));
+            H::wake();
+        });
+    }
+
+    /// The base of a merge a replica resumes with was replayed: keeps it, and answers the merge.
+    fn replayed_base(&mut self, peer: &Arc<Peer<H::Store>>, replayed: ReplayedBase) {
+        let ReplayedBase {
+            replica,
+            generation,
+            asked,
+            base,
+            answer,
+            reply,
+            ours,
+            theirs,
+        } = replayed;
+        let scope = self.scopes.remove(&asked).unwrap_or_default();
+        if self.modules.generation(asked.0) != generation {
+            return;
+        }
+        let peer = Arc::clone(peer);
+        let io = self.io.clone();
+        let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
+        self.answer_later(replica, asked.0, async move {
+            let resumed = async {
+                if let Some(base) = base.keep(&peer, answer, scope).await? {
+                    return Ok(Resume::Merge {
+                        base: Some(base),
+                        ours,
+                        theirs,
+                    });
+                }
+                if peer.set_uncombined_aside(base.block).await? {
+                    let _ = io.send(Io::Uncombined { replica, epoch });
+                }
+                Ok(Resume::Uncombined { theirs })
+            };
+            let resumed = resumed
+                .await
+                .map_err(|error: ClientError| error.to_string());
+            (Answered::Resume(reply, resumed), None)
+        });
+    }
+
     /// Hands a replica's submission to the block's order (`Peer::submit`), answering the replica
-    /// once the server numbered it, or at once when offline or when it fails. One refused for a
-    /// key this device does not hold yet (a share's grant reached it before the key, or before
-    /// the contact that sealed it) is held unanswered and the block taken for locked, until keys
-    /// arrive (`unlock`): the session is fine, so nothing would open the replica again to give
-    /// it again. Keys that arrived while it was refused submit it again at once.
+    /// once the server numbered it, or at once when offline or when it fails. The answer says who
+    /// sends its edits next:
+    ///
+    /// - `Held`, `Kept`: no one. The server's order holds them, or this device's own, whose seal
+    ///   the outbox takes.
+    /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
+    ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
+    /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
+    ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
+    ///   unless the order it joins holds them.
+    /// - `Refused` (this account may not edit the block, sent or not): no one; the replica gives them up.
+    /// - None, as its replica opened again since: that opening, which was given its edits.
+    ///
+    /// One refused for a key this device does not hold yet (a share's grant reached it before the
+    /// key, or before the contact that sealed it) is held unanswered and the block taken for
+    /// locked, until keys arrive (`unlock`) and the host submits it again: the session is fine, so
+    /// nothing would open the replica again to give it again. Keys that arrived while it was
+    /// refused submit it again at once.
     #[allow(clippy::too_many_arguments)]
     async fn submit(
         &mut self,
@@ -6890,41 +8020,60 @@ impl<H: Host> Replicas<H> {
         reply: Reply<be_sdk_type_api::host::Submitted>,
         submission: be_block_session::Submission,
     ) {
-        let Some((block, made_up)) = self
+        let Some((block, tag, made_up)) = self
             .open
             .get(&replica)
-            .map(|open| (open.block, open.made_up))
+            .map(|open| (open.block, open.tag, open.made_up))
         else {
             return;
         };
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+        let tag = be_lib_parts::Hash::from_bytes(tag.0);
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
-        if online
-            && let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload)
-            && let Some(open) = self.open.get_mut(&replica)
-        {
-            if submitted.through > open.submitted_through {
-                open.submitted_through = submitted.through;
+        let submitted = be_sdk_type_guest::wire::Submitted::decode(&submission.payload);
+        let operation = submitted.as_ref().is_some_and(|submitted| {
+            matches!(
+                submitted.entry,
+                be_sdk_type_guest::wire::Entry::Operation(_)
+            )
+        });
+        let through = submitted.map_or(0, |submitted| submitted.through);
+        let sent_before = self
+            .open
+            .get(&replica)
+            .map_or(0, |open| open.submitted_through);
+        if online && let Some(open) = self.open.get_mut(&replica) {
+            if through > open.submitted_through {
+                open.submitted_through = through;
                 open.edits_changed = true;
             }
             // An operation is kept as it went, so a replica opened again submits its edits
             // under the same id; given again, it is kept already.
             let counter = submission.id.counter;
-            if matches!(
-                submitted.entry,
-                be_sdk_type_guest::wire::Entry::Operation(_)
-            ) && !open.submissions.iter().any(|kept| kept.counter == counter)
-            {
+            if operation && !open.submissions.iter().any(|kept| kept.counter == counter) {
                 open.submissions.retain(|kept| kept.through > open.given_up);
                 open.submissions.push(be_block_client::KeptSubmission {
                     counter,
-                    through: submitted.through,
+                    through,
                     payload: submission.payload.clone(),
                 });
                 open.edits_changed = true;
                 open.unkept_submissions = true;
             }
+        }
+        if !online
+            && operation
+            && self
+                .open
+                .get(&replica)
+                .is_some_and(|open| open.went(through))
+        {
+            let unanswered = be_sdk_type_api::host::Submitted::Unanswered(
+                "it went to the server, which this device is not connected to".to_owned(),
+            );
+            self.modules
+                .call(module, |connection| reply.send(connection, &unanswered));
+            return;
         }
         // Written ahead: once the server may hold an edit, a crash must not lose that it was
         // submitted, or under what id, or the edits given again would be numbered anew.
@@ -6933,20 +8082,26 @@ impl<H: Host> Replicas<H> {
             && (open.unkept_submissions || open.submitted_through > open.kept_submitted_through)
         {
             kept = open.keep(peer).await.map(|_| ());
+            #[cfg(test)]
+            if let Some(failing) = self.failing_keep.take() {
+                kept = Err(failing);
+            }
             if kept.is_ok() {
                 open.edits_changed = false;
             }
         }
         let submitted = match kept {
-            Err(error) if !matches!(error, ClientError::Locked(_)) => {
-                let failed = be_sdk_type_api::host::Submitted::Failed(error.to_string());
-                self.modules
-                    .call(module, |connection| reply.send(connection, &failed));
-                return;
-            }
             Ok(()) => peer.submit(block, tag, submission.clone(), online).await,
             Err(error) => Err(error),
         };
+        // It never went (`Open::went`): should the device go offline, it numbers these edits.
+        if submitted.is_err()
+            && let Some(open) = self.open.get_mut(&replica)
+            && open.submitted_through != sent_before
+        {
+            open.submitted_through = sent_before;
+            open.edits_changed = true;
+        }
         match submitted {
             Ok(be_block_client::peer::Submitted::Server(answer)) => {
                 self.relaying += 1;
@@ -6964,23 +8119,12 @@ impl<H: Host> Replicas<H> {
                 self.answer_later(replica, module, async move {
                     let answered = match answer.await {
                         Ok(()) => be_sdk_type_api::host::Submitted::Held,
-                        // This account may not edit the block: sent again it would be refused
-                        // again, so the replica gives the edit up. The server's refusal and a
-                        // local `OpError::Denied` both arrive as this (`ClientError::from`), and
-                        // both mean give it up.
-                        Err(error @ ClientError::Refused(ErrorCode::PermissionDenied, _)) => {
-                            let refused =
-                                be_sdk_type_api::host::Submitted::Refused(error.to_string());
-                            H::record_sync(&shared, error);
-                            refused
-                        }
                         Err(error) => {
-                            let failed =
-                                be_sdk_type_api::host::Submitted::Failed(error.to_string());
+                            let answered = failed_submission(&error, true);
                             if !unreachable(&error) {
                                 H::record_sync(&shared, error);
                             }
-                            failed
+                            answered
                         }
                     };
                     let _ = io.send(Io::Relayed);
@@ -7018,12 +8162,12 @@ impl<H: Host> Replicas<H> {
                 }
             }
             Err(error) => {
-                let failed = be_sdk_type_api::host::Submitted::Failed(error.to_string());
+                let unsent = failed_submission(&error, false);
                 if !unreachable(&error) {
-                    H::record(shared, error);
+                    H::record_sync(shared, error);
                 }
                 self.modules
-                    .call(module, |connection| reply.send(connection, &failed));
+                    .call(module, |connection| reply.send(connection, &unsent));
             }
         }
     }
@@ -7059,11 +8203,12 @@ impl<H: Host> Replicas<H> {
         replica: ReplicaId,
         call: Call,
     ) -> bool {
-        let Some((block, content_type, made_up, joining, reach)) =
+        let Some((block, content_type, tag, made_up, joining, reach)) =
             self.open.get(&replica).map(|open| {
                 (
                     open.block,
                     open.content_type,
+                    be_lib_parts::Hash::from_bytes(open.tag.0),
                     open.made_up,
                     open.joining,
                     Arc::clone(&open.reach),
@@ -7199,29 +8344,60 @@ impl<H: Host> Replicas<H> {
             }
             Call::RebaseJournal {
                 reply,
-                base,
-                restarts,
-                parts,
+                epoch,
+                journal,
             } => {
                 self.acknowledge(module, reply);
-                let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+                // Asked by an earlier opening, whose numbers may be of another order than this
+                // one's: this one asks again if it still has to.
+                if self
+                    .open
+                    .get(&replica)
+                    .is_some_and(|open| open.epoch != epoch)
+                {
+                    return false;
+                }
                 // A base must never name a part without its objects: the server would let them
                 // go. Not rebased, the journal stays where it was until the next seal.
-                let parts = match journal_parts(peer, &parts) {
-                    Ok(parts) => parts,
+                let run = journal.run;
+                let base = match journal_base(peer, journal) {
+                    Ok(base) => base,
                     Err(error) => {
                         let shared = Arc::clone(shared);
                         H::spawn(async move { H::record(&shared, error) });
                         return false;
                     }
                 };
-                let base = be_block_protocol::JournalBase { parts, ..base };
+                if let Err(error) = peer.rebase_journal(block, tag, run, base.clone()).await {
+                    if !unreachable(&error) {
+                        H::record(shared, error);
+                    }
+                    return false;
+                }
                 // The server's journal takes it from the lease holder alone, which it checks
                 // itself; one the module made in a session the host made up (offline, or while
                 // joining) is kept on this device only.
-                let trim = !made_up && peer.is_attached();
-                let rebased = peer.rebase_journal(block, tag, restarts, base, trim).await;
-                self.journaled(shared, rebased);
+                if !made_up && peer.is_attached() {
+                    let peer = Arc::clone(peer);
+                    let trimmed = async move {
+                        // Refused, it leaves the journal to the next seal.
+                        peer.trim_journal(block, tag, run, base).await?;
+                        Ok(())
+                    };
+                    self.relay(shared, Ok(trimmed));
+                }
+                false
+            }
+            Call::Rejoin { reply, epoch } => {
+                self.acknowledge(module, reply);
+                // One asked by an earlier opening was answered by the one after it.
+                if self
+                    .open
+                    .get(&replica)
+                    .is_some_and(|open| open.epoch == epoch)
+                {
+                    self.rejoin_block((peer, shared), block);
+                }
                 false
             }
             Call::Load {
@@ -7287,6 +8463,10 @@ impl<H: Host> Replicas<H> {
                             });
                             true
                         }
+                        Err(ClientError::MissingObject(_)) => {
+                            let _ = io.send(Io::Gone { replica, commit });
+                            false
+                        }
                         _ => false,
                     };
                     let result =
@@ -7338,9 +8518,18 @@ impl<H: Host> Replicas<H> {
             } => {
                 let peer = Arc::clone(peer);
                 let app = self.modules.name(module).to_owned();
+                let io = self.io.clone();
                 self.answer_later(replica, module, async move {
                     let appended = match peer.append(block, &app, &bytes, along).await {
                         Ok(be_block_client::Appended::Logged { id, seq, arrival }) => {
+                            // A server tells the log's followers of it, this device among them
+                            // (`Event::Appended`); a local account has none to.
+                            if peer.is_local()
+                                && let Ok(read) = peer.read_log(block, seq, 1).await
+                            {
+                                let items = log_items(&peer, block, &app, read.entries).await;
+                                let _ = io.send(Io::logged(&peer, block, items));
+                            }
                             Ok(be_sdk_type_api::host::Appended {
                                 id,
                                 place: Some(be_sdk_type_api::host::LogPlace { seq, arrival }),
@@ -7370,18 +8559,55 @@ impl<H: Host> Replicas<H> {
             Call::ReadLog { reply, from, limit } => {
                 let peer = Arc::clone(peer);
                 let app = self.modules.name(module).to_owned();
+                let (io, shared) = (self.io.clone(), Arc::clone(shared));
                 self.answer_later(replica, module, async move {
-                    let read = async {
-                        let read = peer.read_log(block, from, limit).await?;
-                        Ok::<_, ClientError>(be_block_content::LogPage {
-                            size: read.head.size,
-                            items: log_items(&peer, block, &app, read.entries).await,
-                            kept: peer.kept_entries(block),
-                            refused: peer.refused_entries(block),
-                        })
+                    // The newest as this device kept them at once, then what is past them, as
+                    // what is appended later comes; from before them where it kept fewer than
+                    // asked for or no key it holds opens one.
+                    let kept = match from {
+                        Some(_) => None,
+                        None => peer.kept_log_tail(block, limit),
+                    };
+                    let is_kept = kept.is_some();
+                    let read = match kept {
+                        Some(kept) => Ok(kept),
+                        None => read_log(&peer, block, from, limit).await,
+                    };
+                    let (size, items) = match read {
+                        Ok(read) => {
+                            let items = log_items(&peer, block, &app, read.entries).await;
+                            (Some(read.head.size), items)
+                        }
+                        // Its editors hear what it holds as it can be read (`follow_log`).
+                        Err(error) if from.is_none() => {
+                            let again = read_again::<H>(&peer, &shared, block, error);
+                            let _ = io.send(Io::Followed { block, again });
+                            (None, Vec::new())
+                        }
+                        Err(error) => {
+                            return (Answered::ReadLog(reply, Err(error.to_string())), None);
+                        }
+                    };
+                    let (start, end) = size
+                        .and_then(|size| places(size, &items))
+                        .unwrap_or_default();
+                    let whole = start == 0 || items.len() as u64 >= u64::from(limit);
+                    if from.is_none() && (is_kept || size.is_some_and(|size| end < size)) {
+                        H::spawn(follow_log::<H>(
+                            Arc::clone(&peer),
+                            Arc::clone(&shared),
+                            io,
+                            block,
+                            app,
+                            (whole || !is_kept).then_some(end),
+                        ));
                     }
-                    .await
-                    .map_err(|error| error.to_string());
+                    let read = Ok(be_block_content::LogPage {
+                        size,
+                        items,
+                        kept: peer.kept_entries(block),
+                        refused: peer.refused_entries(block),
+                    });
                     (Answered::ReadLog(reply, read), None)
                 });
                 false
@@ -7430,18 +8656,31 @@ impl<H: Host> Replicas<H> {
                 expected,
                 merging,
                 content,
-                sealed_through,
-                journal_state,
-                journal_parts: parts,
-                restarts,
+                journal,
+                numbered,
+                counts,
             } => {
                 let Some(open) = self.open.get_mut(&replica) else {
                     return false;
                 };
+                // Asked in a session the host made up, and heard only after a join opened the
+                // replica again: its numbers are none of the server's order, whose journal would
+                // start past entries it never numbered, and every replica wait for those. The
+                // join went ahead with all that opening's journal held in a commit, and gave this
+                // one its other edits again: a merge of its own is all that is dropped, which
+                // this one makes. Its reply answers an earlier epoch, as an operation's does
+                // (`Submit`).
+                if open.made_up_until.is_some_and(|last| epoch <= last) {
+                    return false;
+                }
                 // A base must never name a part without its objects: the server would let them go.
-                let listed = journal_parts(peer, &parts);
-                let parts = listed.as_ref().map_or_else(|_| Vec::new(), Clone::clone);
-                let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+                let (run, through) = (journal.run, journal.sequence);
+                let listed = |journal: be_sdk_type_api::JournalStart| {
+                    Ok::<_, ClientError>((journal.run, journal_base(peer, journal)?))
+                };
+                let bases = listed(journal)
+                    .and_then(|journal| Ok((journal, numbered.map(listed).transpose()?)));
+                let seals = counts.then(|| sealed_in(peer, block, made_up, through, run));
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -7454,12 +8693,33 @@ impl<H: Host> Replicas<H> {
                     open.publishing += 1;
                 }
                 let local = made_up || self.keeping || !peer.pending_commits(block).is_empty();
-                // A made-up session numbers on from the server's order its device kept: a seal
-                // of only what the server numbered counts the server's order, and a journal the
-                // server answers later is found to reach it (`journal_for`), rather than merged
-                // with it as a head holding none of its entries.
-                let offline = made_up
-                    && sealed_through.is_none_or(|through| !server_numbered(peer, block, through));
+                // The server's journal starts from a seal of its session as the seal wins the
+                // head. One made in a session the host made up starts it only where the server
+                // numbered every entry it holds (the connection dropped before the holder sealed
+                // them): left in the journal, they would be applied again under the head that
+                // holds them. Where this device numbered more of what a merge holds, it starts
+                // from the commit the merge goes over that holds just the server's.
+                let seals_journal = bases.as_ref().ok().and_then(|(journal, numbered)| {
+                    let (run, base) = [Some(journal), numbered.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .find(|(_, base)| !made_up || server_numbered(peer, block, base.sequence))?
+                        .clone();
+                    Some(be_block_client::SealsJournal {
+                        tag,
+                        run,
+                        commit: base.commit,
+                        through: base.sequence,
+                        state: base.state,
+                        parts: base.parts,
+                    })
+                });
+                // A merge holds the order this opening is in, and commits that wait by
+                // themselves. One an earlier opening asked for may be of an order made up here.
+                let journaled = match &seals {
+                    Some(seals) => bases.is_ok() && !seals.offline,
+                    None => current && !made_up,
+                };
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
                 let publishing = Arc::new(Publishing::default());
@@ -7474,6 +8734,7 @@ impl<H: Host> Replicas<H> {
                         epoch,
                         reply,
                         publishing: Arc::clone(&publishing),
+                        defined: defined(peer, block),
                     },
                 );
                 #[cfg(test)]
@@ -7490,48 +8751,31 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 H::spawn(async move {
                     let sealed = io.clone();
-                    let part = be_block_store::written_parts(&content.bytes, &content.parts);
+                    let part = be_lib_parts::written_parts(&content.bytes, &content.parts);
                     let mut write = Write::encoded(
                         content_type,
-                        be_block_store::written_parts(&content.bytes, &content.parts),
+                        be_lib_parts::written_parts(&content.bytes, &content.parts),
                         expected,
                     )
                     .described(content.references, content.derived)
-                    .sealed_through(
-                        sealed_through.map(|sequence| be_block_commit::SealedThrough {
-                            sequence,
-                            offline,
-                            restarts,
-                        }),
-                    )
-                    // The server's journal starts from a seal of its session as the seal wins
-                    // the head. One made in a session the host made up is this device's alone,
-                    // unless every entry it holds is one the server numbered (the connection
-                    // dropped before the holder sealed them): left in the journal, they would
-                    // be applied again under the head that holds them.
-                    .seals_journal(
-                        sealed_through
-                            .zip(journal_state.clone())
-                            .filter(|_| !offline)
-                            .map(|(through, state)| be_block_client::SealsJournal {
-                                tag,
-                                run: restarts,
-                                through,
-                                state,
-                                parts: parts.clone(),
-                            }),
-                    );
+                    .sealed_through(seals)
+                    .journaled(journaled)
+                    .seals_journal(seals_journal);
                     if let Some(merging) = merging {
                         write = write.merging(merging.base, merging.ours);
                     }
                     if let Some(label) = &bookmark {
                         write = write.bookmark(label);
                     }
-                    let reached = match listed {
-                        Ok(_) => reach::reaches_all(&reach, &peer, block, &content.parts).await,
-                        Err(error) => Err(error),
+                    let (reached, base) = match bases {
+                        Ok(((_, base), _)) => {
+                            let reached =
+                                reach::reaches_all(&reach, &peer, block, &content.parts).await;
+                            (reached, Some(base))
+                        }
+                        Err(error) => (Err(error), None),
                     };
-                    let saved = match reached {
+                    let mut saved = match reached {
                         Ok(true) if failing => Some(Err(ClientError::Locked(block))),
                         Ok(true) => Some(
                             commit::<H>(
@@ -7559,36 +8803,35 @@ impl<H: Host> Replicas<H> {
                             .unwrap_or_else(PoisonError::into_inner)
                             .named(reach::reused(&content.parts));
                     }
-                    // This device's journal starts from the seal too; with nothing to commit, the
-                    // server's is trimmed with no new commit.
-                    if let (
-                        Some(Ok(
-                            Saved::Published(head) | Saved::Kept(head) | Saved::Unchanged(head),
-                        )),
-                        Some(sequence),
-                        Some(state),
-                    ) = (&saved, sealed_through, journal_state)
+                    let base = |head| be_block_protocol::JournalBase {
+                        commit: Some(head),
+                        ..base.clone().expect("a commit is saved with its base")
+                    };
+                    // With nothing to commit, the server's journal is trimmed with no new commit,
+                    // and one it does not take leaves the seal unmade, as a commit's does: rejected
+                    // for the head the server has, which the replica merges with if it is another.
+                    if let Some(Ok(Saved::Unchanged(head))) = saved
+                        && !made_up
+                        && !peer.pending_commits(block).contains(&head)
                     {
-                        let base = be_block_protocol::JournalBase {
-                            commit: Some(*head),
-                            sequence,
-                            state,
-                            parts,
-                        };
-                        let trim = matches!(saved, Some(Ok(Saved::Unchanged(_))))
-                            && !made_up
-                            && peer.is_attached();
-                        match peer.rebase_journal(block, tag, restarts, base, trim).await {
-                            Ok(Some(trimmed)) => {
-                                if let Err(error) = trimmed.await
-                                    && !unreachable(&error)
-                                {
-                                    H::record(&shared, error);
-                                }
+                        match peer.trim_journal(block, tag, run, base(head)).await {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                let head = peer.known_remote_head(block);
+                                saved = Some(Ok(Saved::Rejected { head }));
                             }
-                            Ok(None) => {}
                             Err(error) if unreachable(&error) => {}
-                            Err(error) => H::record(&shared, error),
+                            Err(error) => saved = Some(Err(error)),
+                        }
+                    }
+                    // This device's journal starts from the seal too.
+                    if let Some(Ok(
+                        Saved::Published(head) | Saved::Kept(head) | Saved::Unchanged(head),
+                    )) = saved
+                    {
+                        match peer.rebase_journal(block, tag, run, base(head)).await {
+                            Err(error) if !unreachable(&error) => H::record(&shared, error),
+                            _ => {}
                         }
                     }
                     let kept = publishing
@@ -7612,6 +8855,15 @@ impl<H: Host> Replicas<H> {
                         Some(Ok(Saved::Rejected { head })) => {
                             (Ok(PublishOutcome::Rejected(head)), None)
                         }
+                        // Nothing was kept of it (`Peer::take_back_refused`).
+                        Some(Err(ClientError::Refused(code, why)))
+                            if !kept && peer.never_taken(code) =>
+                        {
+                            let why = format!(
+                                "the server does not take this block as it is ({why}). Your edits are kept here, and saved once an edit makes it pass"
+                            );
+                            (Ok(PublishOutcome::Refused(why)), None)
+                        }
                         Some(Err(error)) => (Err(error.to_string()), None),
                     };
                     let _ = io.send(Io::Published {
@@ -7628,10 +8880,14 @@ impl<H: Host> Replicas<H> {
                 reply,
                 parent,
                 content,
+                sealed_through,
+                run,
             } => {
                 if let Some(open) = self.open.get_mut(&replica) {
                     open.publishing += 1;
                 }
+                let sealed =
+                    sealed_through.map(|through| sealed_in(peer, block, made_up, through, run));
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
                     let stashed =
@@ -7639,10 +8895,11 @@ impl<H: Host> Replicas<H> {
                             Ok(true) => {
                                 let write = Write::encoded(
                                     content_type,
-                                    be_block_store::written_parts(&content.bytes, &content.parts),
+                                    be_lib_parts::written_parts(&content.bytes, &content.parts),
                                     parent,
                                 )
-                                .described(content.references, content.derived);
+                                .described(content.references, content.derived)
+                                .sealed_through(sealed);
                                 peer.stash(block, write)
                                     .await
                                     .map_err(|error| error.to_string())
@@ -7654,35 +8911,74 @@ impl<H: Host> Replicas<H> {
                 });
                 false
             }
-            Call::ResumeSession { reply, local } => {
+            Call::ResumeSession {
+                reply,
+                local,
+                on,
+                sealed,
+                run,
+                remote: named,
+            } => {
                 let peer = Arc::clone(peer);
-                self.answer_later(replica, module, async move {
+                let kind = crate::modules::kind_of(content_type);
+                let io = self.io.clone();
+                let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
+                self.resume_later(replica, module, reply, async move {
                     let resumed = async {
                         // Commits this device kept that the server has yet to take (a definition
                         // the worker wrote beside the replica) go on top of the server's head:
                         // the replica reconciles with them, as it opens on them, or it would
                         // seal beside them and the server would refuse one side.
                         let remote = match peer.is_attached() && !joining {
+                            _ if named.is_some() => named,
                             true => peer.newest_head(block).await?,
                             false => match peer.local_head(block) {
                                 Some(head) => Some(head),
                                 None => peer.remote_head(block).await?,
                             },
                         };
-                        if let Some(remote) = remote {
-                            peer.fetch_history(remote).await?;
+                        let (resumed, shared) =
+                            relates(&peer, block, (local, on), remote, named.is_some()).await?;
+                        if let Resume::Merge { base, ours, theirs } = resumed
+                            && let Some(shared) = shared
+                        {
+                            let base = Base {
+                                block,
+                                content_type,
+                                on: base,
+                            };
+                            let kind = kind.ok_or(ClientError::Unexpected)?;
+                            return match base.replay(&peer, &kind, tag, ours, &shared).await? {
+                                Some((replay, scope)) => Ok(Resumed::Replaying {
+                                    replay,
+                                    scope,
+                                    ours,
+                                    theirs,
+                                }),
+                                None => {
+                                    if peer.set_uncombined_aside(block).await? {
+                                        let _ = io.send(Io::Uncombined { replica, epoch });
+                                    }
+                                    Ok(Resumed::As(Resume::Uncombined { theirs }))
+                                }
+                            };
                         }
-                        if let Some(local) = local {
-                            peer.fetch_history(local).await?;
-                        }
-                        let left = local.and_then(|local| peer.left_head(block, local));
-                        let resumed =
-                            be_block_session::resume(peer.commits(), local, remote, left)?;
-                        Ok::<_, ClientError>(sealed_here(&peer, local, resumed))
-                    }
-                    .await
-                    .map_err(|error| error.to_string());
-                    (Answered::Resume(reply, resumed), None)
+                        let resumed = match named {
+                            // A seal named is one the replica asks about.
+                            Some(_) => Ok(resumed),
+                            None => sealed_here(
+                                &peer,
+                                block,
+                                made_up,
+                                (local, on, sealed, run),
+                                resumed,
+                            ),
+                        }?;
+                        Ok(Resumed::As(resumed))
+                    };
+                    resumed
+                        .await
+                        .map_err(|error: ClientError| error.to_string())
                 });
                 false
             }
@@ -7756,7 +9052,7 @@ impl<H: Host> Replicas<H> {
         let unsealed = self
             .open
             .values()
-            .filter(|open| !open.status.clean || open.unreported())
+            .filter(|open| open.unsealed())
             .map(|open| Owing::of(open, now))
             .collect();
         let owing = self
@@ -7801,6 +9097,32 @@ fn numbered_here<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) ->
         .is_some_and(|journal| journal.entries.iter().any(|entry| entry.received.is_none()))
 }
 
+/// Where a seal of `block` through `sequence` stands in its order, made in a session the host
+/// made up (`made_up`) or in the server's. A made-up session numbers on
+/// from the server's order its device kept: a seal of only what the server numbered counts the
+/// server's order, and a journal the server answers later is found to reach it (`journal_for`),
+/// rather than merged with it as a head holding none of its entries.
+pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    made_up: bool,
+    sequence: u64,
+    run: be_block_commit::Run,
+) -> be_block_commit::SealedThrough {
+    let offline = made_up && !server_numbered(peer, block, sequence);
+    be_block_commit::SealedThrough {
+        run: match offline {
+            true => be_block_commit::Run {
+                order: peer.own_order(block),
+                ..run
+            },
+            false => run,
+        },
+        sequence,
+        offline,
+    }
+}
+
 /// Whether this device's journal of `block` holds every entry of its order past its base through
 /// `through` as the server numbered them, on a base the server holds: a seal through there
 /// counts the server's order, though made in a session the host made up.
@@ -7812,8 +9134,10 @@ fn server_numbered<S: be_block_store::ObjectStore>(
     let Some(journal) = peer.sealed_journal(block) else {
         return false;
     };
-    // A seal through before the journal's base reaches none of its entries.
-    if through < journal.base.sequence {
+    // A seal through before the journal's base reaches none of its entries, and one on a base
+    // this device's own order reached counts that order: the server's entry of that number is
+    // another one.
+    if through < journal.base.sequence || peer.base_numbered_here(block) {
         return false;
     }
     // A base the server lacks (a seal still in the outbox) is not the server's order: a
@@ -7827,17 +9151,7 @@ fn server_numbered<S: be_block_store::ObjectStore>(
     {
         return false;
     }
-    let mut next = journal.base.sequence + 1;
-    for entry in &journal.entries {
-        if entry.sequence > through {
-            break;
-        }
-        if entry.sequence != next || entry.received.is_none() {
-            return false;
-        }
-        next += 1;
-    }
-    next > through
+    through <= numbered_by_server(&journal)
 }
 
 /// Joins `block`'s session, for a replica that shows before it has (`Replicas::open`).
@@ -7845,31 +9159,83 @@ fn joining<S: be_block_store::ObjectStore + 'static>(
     peer: &Arc<Peer<S>>,
     block: Uuid,
     content_type: Uuid,
-    tag: Option<be_block_store::Hash>,
+    tag: Option<be_lib_parts::Hash>,
 ) -> Pending<Joined> {
     let peer = Arc::clone(peer);
     Box::pin(async move {
         peer.ensure_type(block, content_type, BlockParent::Detached)
             .await?;
         let tag = tag.ok_or(ClientError::Unexpected)?;
-        let (client, session, journal) = peer.join_session(block, tag).await?;
+        let (client, session, head, journal) = entered(&peer, block, tag, false).await?;
+        Ok((client, session, head, ahead(&peer, block), journal))
+    })
+}
+
+/// Joins `block`'s session and reads what a replica opens on in it: its head, which its listing
+/// tells the next changes of from here on, and its journal, opened. If those cannot be read, no
+/// replica takes part, and the connection leaves again: held on, it would keep the session's
+/// lease. Not if one took part already (`stays`).
+async fn entered<S: be_block_store::ObjectStore + 'static>(
+    peer: &Peer<S>,
+    block: Uuid,
+    tag: be_lib_parts::Hash,
+    stays: bool,
+) -> Result<
+    (
+        ClientId,
+        SessionState,
+        Option<CommitId>,
+        Option<ServerJournal>,
+    ),
+    ClientError,
+> {
+    // The one that joins: a reconnect's own join is on another.
+    let connection = peer.connection();
+    let (client, session, journal) = peer.join_session(block, tag).await?;
+    let read = async {
         let head = peer.remote_head(block).await?;
         // The head may be a seal of the journal (`journal_for`), which needs the commit here.
         if let Some(head) = head {
-            fetched_for_join(&peer, head).await?;
+            fetched_for_join(peer, head).await?;
         }
         let journal = match journal {
             Some(journal) => Some(journal),
-            None => started_from_mirror(&peer, block, tag, client, &session, head).await,
+            None => started_from_mirror(peer, block, tag, client, &session, head).await,
         };
-        Ok((
-            client,
-            session,
-            head,
-            ahead(&peer, block),
-            opened(&peer, block, journal),
-        ))
-    })
+        Ok((head, opened(peer, block, journal).await?))
+    }
+    .await;
+    match read {
+        Ok((head, journal)) => Ok((client, session, head, journal)),
+        Err(error) => {
+            if !stays {
+                let _ = connection.leave_session(block).await;
+            }
+            Err(error)
+        }
+    }
+}
+
+/// The commits of `heads`, each once, in their order: a replica is told of each.
+fn distinct(heads: &[Option<CommitId>]) -> Vec<CommitId> {
+    let mut told = Vec::new();
+    for head in heads.iter().flatten() {
+        if !told.contains(head) {
+            told.push(*head);
+        }
+    }
+    told
+}
+
+/// What `block` is defined as (`BlockMetadata::defined`), as this device knows it. What is derived
+/// of its content is left out: known while a seal of this device's waits, the metadata is that
+/// seal's, which derives another, and defines the same.
+fn defined<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+) -> Option<be_block_content::Entries> {
+    let known = peer.known_summary(block)?;
+    Some(peer.metadata(&known).ok()?.defined)
 }
 
 fn known_head_of<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Option<CommitId> {
@@ -7883,7 +9249,7 @@ async fn commit<H: Host>(
     peer: &Peer<H::Store>,
     block: Uuid,
     write: Write<'_>,
-    part: &be_block_store::Part<'_>,
+    part: &be_lib_parts::Part<'_>,
     local: bool,
     publishing: &Publishing,
     sealed: impl FnOnce(),
@@ -7908,6 +9274,13 @@ async fn commit<H: Host>(
     let saved = peer.publish_sealed(block, commit).await;
     if !publishing.settle() {
         return Ok(Saved::Kept(commit));
+    }
+    if peer.take_back_refused(block, commit, &saved)? {
+        // One that was not sent goes on a commit set aside, which its replica is leaving
+        // (`leave_refused`).
+        return saved.map(|_| Saved::Rejected {
+            head: peer.known_remote_head(block),
+        });
     }
     match saved {
         Ok(Saved::Rejected { head }) => {
@@ -7938,8 +9311,7 @@ async fn reset<H: Host>(
     }
     // What this device kept of the block and has not sent is set aside among the unsent edits,
     // to be restored or discarded, before the blank is written, rather than waiting ahead of it
-    // to be merged into it. It is set aside with no refusal: one would set aside the blank and
-    // every later edit too (`Peer::refusal`).
+    // to be merged into it.
     if !peer.pending_commits(block).is_empty() {
         let remote = peer.remote_head(block).await?;
         peer.move_to_unsent(block, None)?;
@@ -7958,25 +9330,27 @@ async fn reset<H: Host>(
     Ok(())
 }
 
-/// The journal a replica opening at `head` loads: the server's (from joining, opened) or this
-/// device's, whichever holds more on that base.
-/// The commits of `block` the server refused that this device set aside in the unsent area.
-fn unsent_commits<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Vec<CommitId> {
+/// The commits of `block` the server refused that this device set aside in the unsent area, and
+/// those each was sealed again in the place of, which are what a replica kept.
+pub(crate) fn unsent_commits<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+) -> Vec<CommitId> {
     peer.unsent()
         .into_iter()
         .filter(|unsent| unsent.block == block)
         .flat_map(|unsent| unsent.commits)
+        .flat_map(|commit| as_kept(peer, commit))
         .collect()
 }
 
-/// The commits of `block` the server just refused: those set aside in the unsent area, and
-/// those a refusal left in the outbox to be tried again.
-pub fn refused_commits<S: be_block_store::ObjectStore>(
+/// `commit` and those it was sealed again in the place of (`Peer::resealed_as`).
+pub(crate) fn as_kept<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
-    block: Uuid,
+    commit: CommitId,
 ) -> Vec<CommitId> {
-    let mut commits = unsent_commits(peer, block);
-    commits.extend(peer.pending_commits(block));
+    let mut commits = peer.resealed_as(commit);
+    commits.push(commit);
     commits
 }
 
@@ -8002,81 +9376,92 @@ pub type Loads = (
 
 /// What a replica opening at `head` loads, in the first of these that holds:
 /// - The journal is on `head`: that journal on `head`.
-/// - `head` is a seal made on the commit the journal is still on (its holder stopped after the
-///   server took the seal and before it trimmed the journal, `Commit::sealed_through`) and the
-///   journal reaches it (`reaches_seal`): that journal on that commit, with `head` as the sealed
-///   head the replica takes once it replayed it.
-/// - The server's journal otherwise: that journal on its own base, which the replica opens on
-///   because the order goes on from there (it hears of `head` after, and its holder merges it
-///   in). Every seal of the server's order made on the journal's base trims the journal as it,
-///   or a merge over it, wins the head, so a head further along holds nothing of the journal's
-///   entries but through seals made offline, which count the device's own order.
-/// - This device's journal on another commit is passed over: what it numbered offline was
-///   sealed into the commits this device keeps.
+/// - The server's journal, or this device's holding entries only this device numbered: that
+///   journal on its own base, which the replica opens on because the order goes on from there
+///   (it hears of `head` after, and its holder merges it in). When `head`'s history holds a seal
+///   of entries the journal holds, the server's (`CommitStore::sealed_on`), or this device's made
+///   on that base (`CommitStore::sealed_offline_on`), that seal is the sealed head the replica
+///   takes once it replayed as far: it then merges `head` in from the seal, not from the base, so
+///   no entry both hold counts twice. The server's journal is still under such a seal when its
+///   holder stopped before the server trimmed it, and when the seal waits in this device's
+///   outbox. A seal of the server's order counts only through what the server numbered of the
+///   journal: this device's own entry of a later number is another one.
+/// - This device's journal otherwise, when `head` itself is such a seal; on any other commit it
+///   is passed over, as the server has every entry it holds.
 ///
 /// Online, the server's journal is the order: with none, the order starts afresh at its head,
 /// so this device's journal is passed over too, unless it holds edits only this device
 /// numbered, which a replica opened on it seals.
+///
+/// It fails when this device's journal cannot be opened (a key it lacks) or `head`'s history
+/// cannot be read: opened as if there were none, the replica would lose the edits the journal
+/// alone holds, or count them twice.
 pub fn journal_for<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     server: Option<be_block_protocol::Journal>,
     online: bool,
     head: Option<CommitId>,
-) -> Loads {
-    let device = || {
-        peer.local_journal(block).ok().flatten().filter(|journal| {
-            !online || journal.entries.iter().any(|entry| entry.received.is_none())
-        })
-    };
+) -> Result<Loads, ClientError> {
     let from_server = server.is_some();
-    let Some(journal) = server.or_else(device) else {
-        return (None, false, head, None);
+    let journal = match server {
+        Some(journal) => Some(journal),
+        None if online && !numbered_here(peer, block) => None,
+        None => peer.local_journal(block)?,
+    };
+    let Some(journal) = journal else {
+        return Ok((None, false, head, None));
     };
     // Numbered offline: the server lacks what it holds.
     let kept = !from_server && journal.entries.iter().any(|entry| entry.received.is_none());
-    if journal.base.commit == head {
-        return (Some(journal), kept, head, None);
+    let base = journal.base.commit;
+    if base == head {
+        return Ok((Some(journal), kept, head, None));
     }
-    // A seal of another run of the order counts its sequences there.
-    let restarts = be_sdk_type_guest::wire::BaseState::decode(&journal.base.state)
-        .map_or(0, |state| state.restarts);
-    // A seal made offline counts the device's own order: the server's numbers other entries
-    // there (another device's), so it is a head to merge on the server's journal, as
-    // `sealed_here` takes it.
-    let sealed = head
-        .and_then(|commit| Some((commit, peer.sealed_on(commit)?)))
-        .filter(|(_, (parent, through))| {
-            journal.base.commit == *parent
-                && through.restarts == restarts
-                && !(from_server && through.offline)
-                && be_block_session::reaches_seal(
-                    journal.base.sequence,
-                    journal.entries.iter().map(|entry| entry.sequence),
-                    through.sequence,
-                )
+    let Some(ahead) = head else {
+        return Ok(match from_server || kept {
+            true => (Some(journal), kept, base, None),
+            false => (None, false, head, None),
         });
-    match sealed {
-        Some((commit, (parent, through))) => (
-            Some(journal),
-            kept,
-            parent,
-            Some(be_sdk_type_api::SealedHead {
-                commit,
-                through: through.sequence,
-            }),
-        ),
-        None if from_server => {
-            let base = journal.base.commit;
-            (Some(journal), false, base, None)
-        }
-        None => (None, false, head, None),
+    };
+    // A seal of another run of the order counts its sequences there.
+    let run = journal.run;
+    let commits = peer.commits();
+    // The server's journal holds none of what this device numbered.
+    let offline = |wanted: &dyn Fn(&be_block_commit::SealedThrough) -> bool| match from_server {
+        true => Ok(None),
+        false => commits.sealed_offline_on(ahead, base, peer.own_order(block), wanted),
+    };
+    let last = journal_through(Some(&journal));
+    // This device's order, sealed past all its journal holds: the journal has nothing to add.
+    if offline(&|seal| seal.run.number == run.number && Some(seal.sequence) > last)?.is_some() {
+        return Ok((None, false, head, None));
     }
+    let reach = match from_server || !peer.base_numbered_here(block) {
+        true => numbered_by_server(&journal),
+        false => journal.base.sequence,
+    };
+    let ordered = commits.sealed_on(ahead, base, run, |through| {
+        through > journal.base.sequence && through <= reach
+    })?;
+    let sealed = match ordered {
+        Some(sealed) => Some(sealed),
+        None => {
+            offline(&|seal| seal.run.number == run.number && seal.sequence > journal.base.sequence)?
+                .map(|(seal, held)| (seal, held.sequence))
+        }
+    }
+    .filter(|(seal, _)| from_server || kept || *seal == ahead);
+    if sealed.is_none() && !from_server && !kept {
+        return Ok((None, false, head, None));
+    }
+    let sealed = sealed.map(|(commit, through)| be_sdk_type_api::SealedHead { commit, through });
+    Ok((Some(journal), kept, base, sealed))
 }
 
 /// Makes this device's copy of `block`'s order the server's journal as joining answered it, or
 /// starts it afresh at `head` when the server holds none (`mirror_afresh`), before a replica is
-/// opened on it (`reopening`). However a replica joined, its first join or a rejoin, the device
+/// opened on it. However a replica joined, its first join or a rejoin, the device
 /// then numbers what the replica submits offline after what it opened on: a device with no
 /// copy would start its own order at 0, behind the replica, which would take its entries for
 /// ones it applied and never hear them. A copy that already matches is not written again.
@@ -8084,19 +9469,19 @@ fn mirror<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     server: Option<&ServerJournal>,
-    online: bool,
     head: Option<CommitId>,
 ) -> Result<(), ClientError> {
     match server {
         Some((sealed, _)) if !kept_already(peer, block, sealed) => peer.keep_journal(block, sealed),
         Some(_) => Ok(()),
-        None if online => mirror_afresh(peer, block, head),
-        None => Ok(()),
+        // Holding what only this device numbered, it is left for the replica opened on it to seal.
+        None if numbered_here(peer, block) => Ok(()),
+        None => mirror_afresh(peer, block, head),
     }
 }
 
-/// Whether this device's journal of `block` is `server`'s already: on the same base, holding
-/// the same entries.
+/// Whether this device's journal of `block` is `server`'s already: in the same run, on the same
+/// base, holding the same entries.
 fn kept_already<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
@@ -8109,17 +9494,37 @@ fn kept_already<S: be_block_store::ObjectStore>(
             .map(|entry| (entry.sequence, entry.origin, entry.counter))
             .collect::<Vec<_>>()
     };
-    peer.sealed_journal(block).is_some_and(|kept| {
-        kept.tag == server.tag
-            && kept.base.commit == server.base.commit
-            && kept.base.sequence == server.base.sequence
-            && numbered(&kept) == numbered(server)
-    })
+    !peer.base_numbered_here(block)
+        && peer.sealed_journal(block).is_some_and(|kept| {
+            kept.tag == server.tag
+                && kept.run == server.run
+                && kept.base.commit == server.base.commit
+                && kept.base.sequence == server.base.sequence
+                && numbered(&kept) == numbered(server)
+        })
 }
 
-/// Starts this device's copy of the order afresh at `head` when the server holds no journal,
-/// so what it hears next is not kept beside an order that ended. A journal holding what only
-/// this device numbered is left for the replica opened on it to seal.
+/// What a replica opening at `head` in a session the host makes up loads (`journal_for`): this
+/// device's journal, or none, and then this device's order starts afresh there too
+/// (`mirror_afresh`), so it numbers what the replica submits after what the replica opened on.
+/// Every opening in a made-up session goes through here: opening offline, a join not answered
+/// yet, and a module restarted. A journal that cannot be opened now fails the opening and is
+/// left as it is: it may hold edits nothing else does.
+fn loads_made_up<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    head: Option<CommitId>,
+) -> Result<Loads, ClientError> {
+    let loads = journal_for(peer, block, None, false, head)?;
+    if loads.0.is_none() {
+        mirror_afresh(peer, block, head)?;
+    }
+    Ok(loads)
+}
+
+/// Starts this device's copy of the order afresh at `head` when the server holds no journal, or
+/// a replica opens offline on `head` past the copy, which is on another commit, so what it hears
+/// or numbers next is not kept beside an order that ended.
 fn mirror_afresh<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
@@ -8128,9 +9533,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
     let Some(mut mirror) = peer.sealed_journal(block) else {
         return Ok(());
     };
-    if mirror.entries.iter().any(|entry| entry.received.is_none()) {
-        return Ok(());
-    }
+    mirror.run = peer.first_run();
     mirror.base = be_block_protocol::JournalBase {
         commit: head,
         sequence: 0,
@@ -8148,7 +9551,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
 async fn started_from_mirror<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    tag: be_block_store::Hash,
+    tag: be_lib_parts::Hash,
     client: ClientId,
     session: &SessionState,
     head: Option<CommitId>,
@@ -8164,16 +9567,18 @@ async fn started_from_mirror<S: be_block_store::ObjectStore>(
     {
         return None;
     }
-    let answer = peer
-        // The server holds no journal, so the run it starts at is no stale seal's: any of this
-        // or a later run trims after it.
-        .rebase_journal(block, tag, 0, mirror.base, true)
+    // An order the server holds no journal of starts there, whatever this device's was.
+    let run = peer.first_run();
+    peer.trim_journal(block, tag, run, mirror.base)
         .await
-        .ok()??;
-    answer.await.ok()?;
-    let mut sealed = peer.sealed_journal(block)?;
-    sealed.entries.clear();
-    Some(sealed)
+        .ok()?
+        .then_some(())?;
+    let sealed = peer.sealed_journal(block)?;
+    Some(be_block_protocol::Journal {
+        run,
+        entries: Vec::new(),
+        ..sealed
+    })
 }
 
 /// Fetches `head`'s history, so `journal_for` can tell a seal of the journal from a head to
@@ -8191,41 +9596,103 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
     }
 }
 
-/// A fast-forward to a seal of this session made on `local`, the commit the replica is on: its
-/// news (`Resume::Sealed`), which the replica takes once it applied as far, not a head to merge,
-/// which would count what both hold twice.
-fn sealed_here<S: be_block_store::ObjectStore>(
+/// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
+/// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
+/// only whether that holds the commit it is on, and merges nothing: there are none.
+pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
-    local: Option<CommitId>,
-    resume: be_block_session::Resume,
-) -> be_block_session::Resume {
-    if let be_block_session::Resume::FastForward { to } = resume
-        && let Some((parent, sealed)) = peer.sealed_on(to)
-        && !sealed.offline
-        && parent.is_some()
-        && parent == local
-    {
-        return be_block_session::Resume::Sealed {
-            commit: to,
-            through: sealed.sequence,
-            restarts: sealed.restarts,
-        };
+    block: Uuid,
+    (local, on): (Option<CommitId>, Option<CommitId>),
+    remote: Option<CommitId>,
+    named: bool,
+) -> Result<(Resume, Option<be_block_commit::SharedEntries>), ClientError> {
+    for head in [remote, local].into_iter().flatten() {
+        peer.fetch_history(head).await?;
     }
-    resume
+    // Of a stash the server took no more than of what it was made on.
+    let left = on.and_then(|on| peer.left_head(block, on));
+    let (resume, shared) = be_block_session::resume(peer.commits(), local, remote, left)?;
+    Ok((resume, shared.filter(|_| !named)))
 }
 
-/// What of `early` a replica that does not open again on the join still needs given: the
-/// order's entries past `heard_through`, which a rejoin's replica took early up to (`told`).
-fn not_taken_early(early: Vec<Replayed>, heard_through: Option<u64>) -> Vec<Replayed> {
-    early
-        .into_iter()
-        .filter(|replayed| match (replayed, heard_through) {
-            (Replayed::Sequenced { entries }, Some(through)) => {
-                entries.iter().any(|entry| entry.sequence > through)
-            }
-            _ => true,
-        })
-        .collect()
+/// What the replica of `block` on `local`, which holds its order through `sealed` in its run
+/// `run`, is told of a head that holds all of `local`: of the seals of that
+/// order in the head's history past `sealed`, the one that holds the most (`Resume::Sealed`), which it takes
+/// once it applied as far. It then asks again, and merges what the head holds past the seal from
+/// there: merged from `local`, what both hold would count twice.
+///
+/// In a session made up here, `made_up`, the server's numbers end where this device's begin:
+/// a seal past there holds entries this replica never hears, and none of its own of those numbers.
+fn sealed_here<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    made_up: bool,
+    (local, on, sealed, run): (
+        Option<CommitId>,
+        Option<CommitId>,
+        u64,
+        be_block_commit::Run,
+    ),
+    resume: be_block_session::Resume,
+) -> Result<be_block_session::Resume, ClientError> {
+    use be_block_session::Resume;
+    let head = match resume {
+        Resume::FastForward { to } => to,
+        Resume::Merge { base, ours, theirs } if base == Some(ours) => theirs,
+        resume => return Ok(resume),
+    };
+    let reach = match made_up {
+        false => Some(u64::MAX),
+        true => server_reach(peer, block),
+    };
+    let ordered = match reach {
+        Some(reach) => peer.commits().sealed_on(head, on, run, |through| {
+            through > sealed && through <= reach
+        })?,
+        None => None,
+    };
+    if let Some((commit, through)) = ordered {
+        return Ok(Resume::Sealed {
+            commit,
+            through,
+            numbered_here: false,
+        });
+    }
+    if !made_up {
+        return Ok(resume);
+    }
+    let own = peer.own_order(block);
+    let numbered_here = peer.commits().sealed_offline_on(head, local, own, |seal| {
+        seal.run.number == run.number && seal.sequence > sealed
+    })?;
+    Ok(match numbered_here {
+        Some((commit, seal)) => Resume::Sealed {
+            commit,
+            through: seal.sequence,
+            numbered_here: true,
+        },
+        None => resume,
+    })
+}
+
+/// The last number of this device's journal of `block` through which the server numbered every
+/// entry; none without a journal, or where this device numbered its base.
+fn server_reach<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Option<u64> {
+    let journal = peer.sealed_journal(block)?;
+    (!peer.base_numbered_here(block)).then(|| numbered_by_server(&journal))
+}
+
+/// The last number of `journal`, whose base is in the server's order, through which the server
+/// numbered every entry.
+fn numbered_by_server(journal: &be_block_protocol::Journal) -> u64 {
+    let base = journal.base.sequence;
+    journal
+        .entries
+        .iter()
+        .zip(base + 1..)
+        .take_while(|(entry, next)| entry.sequence == *next && entry.received.is_some())
+        .last()
+        .map_or(base, |(entry, _)| entry.sequence)
 }
 
 /// The last number of the order `journal` holds: its last entry's, or its base's.
@@ -8346,19 +9813,29 @@ fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
     })
 }
 
-/// Opens the server's journal as joining answered it, keeping it sealed too.
-fn opened<S: be_block_store::ObjectStore>(
+/// Opens the server's journal as joining answered it, keeping it sealed too, once the keys it is
+/// sealed under are fetched. One that does not open fails the join: a replica opened as if there
+/// were none would lack its entries.
+async fn opened<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     journal: Option<be_block_protocol::Journal>,
-) -> Option<ServerJournal> {
-    let journal = journal?;
-    let opened = peer.open_journal(block, journal.clone()).ok()?;
-    Some((journal, opened))
+) -> Result<Option<ServerJournal>, ClientError> {
+    let Some(sealed) = journal else {
+        return Ok(None);
+    };
+    let journal = match peer.open_journal(block, sealed.clone()) {
+        Err(ClientError::Locked(_)) => {
+            peer.refresh_keys(None).await?;
+            peer.open_journal(block, sealed.clone())?
+        }
+        journal => journal?,
+    };
+    Ok(Some((sealed, journal)))
 }
 
 /// Whether the order holds local edits of `open` that no seal holds: what reopening it on its
-/// head would lose (`reopening`).
+/// head would lose.
 fn journaled_unsealed(open: &Open) -> bool {
     open.status.journaled_taken > open.status.sealed_taken
 }
@@ -8372,55 +9849,119 @@ fn rejoin_held(open: &Open) -> bool {
         && !open.status.owes_seal
 }
 
-/// What a replica opened again on `head` loads (`journal_for`), the server's journal as joining
-/// answered it when there is one, which this device's journal then keeps. What it is given again
-/// (`Open::replay`) is cut by what its last status said the order holds of its edits: the
-/// replica finds those in the order, by its origin, and would skip them anyway.
-fn reopening<S: be_block_store::ObjectStore>(
-    open: &mut Open,
+/// The head `block` opens on without the commit `gone`, which is nowhere to be found: none when
+/// it is the head itself.
+fn opens_past<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
-    server: Option<ServerJournal>,
-    online: bool,
-    head: Option<CommitId>,
-) -> Loads {
-    open.reported_clean(open.journaled_taken);
-    journal_for(
-        peer,
-        open.block,
-        server.map(|(_, opened)| opened),
-        online,
-        head,
-    )
+    block: Uuid,
+    gone: Option<CommitId>,
+) -> Option<CommitId> {
+    known_head_of(peer, block).filter(|head| Some(*head) != gone)
+}
+
+/// Whether a replica cannot open on `journal` without `commit`: its base, or one a reload in it
+/// names.
+fn needs(journal: &be_block_protocol::Journal, commit: CommitId) -> bool {
+    use be_sdk_type_guest::wire::{Entry, Submitted};
+    journal.base.commit == Some(commit) || journal.entries.iter().any(|entry| {
+        matches!(
+            Submitted::decode(&entry.payload),
+            Some(Submitted { entry: Entry::Reload { commit: named, .. }, .. }) if named == commit
+        )
+    })
+}
+
+/// What a replica opens on (`openable`).
+struct Openable {
+    loads: Loads,
+    /// Its journal is without its entries, which this build cannot replay: the holder starts the
+    /// order over (`Opening::starts_over`).
+    starts_over: bool,
+}
+
+/// What `loads` opens a replica on once a load of `block` found the commit `gone` gone for good:
+/// a journal that needs it is opened without its entries on the head, as one of other formats
+/// is, and the replica tells the edits they made are lost. As they are otherwise.
+fn openable<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    tag: be_sdk_type_api::SessionTag,
+    gone: Option<CommitId>,
+    loads: Loads,
+) -> Openable {
+    let (journal, kept, head, sealed_head) = loads;
+    match (journal, gone) {
+        (Some(journal), Some(commit)) if needs(&journal, commit) => {
+            let head = opens_past(peer, block, gone).or(head);
+            Openable {
+                loads: (Some(emptied(journal, tag, head)), false, head, None),
+                starts_over: true,
+            }
+        }
+        (journal, _) => {
+            let head = match gone.is_some() && head == gone {
+                true => opens_past(peer, block, gone).or(head),
+                false => head,
+            };
+            let (journal, starts_over) = replayable(journal, tag, head);
+            Openable {
+                loads: (journal, kept, head, sealed_head),
+                starts_over,
+            }
+        }
+    }
 }
 
 /// An opened journal as a replica of this module takes it: as it is when the module wrote it;
-/// otherwise with none of its entries, which this build cannot read, on `head` at the order's
-/// last number, as this build's (lost when it dropped any), so the replica follows the order on
-/// from there (and its holder starts the journal over, `Journal::lost`).
+/// otherwise with neither its entries nor its session's state, which this build cannot read
+/// (`emptied`), for its holder to start over (`Opening::starts_over`, the second).
 fn replayable(
+    journal: Option<be_block_protocol::Journal>,
+    tag: be_sdk_type_api::SessionTag,
+    head: Option<CommitId>,
+) -> (Option<be_block_protocol::Journal>, bool) {
+    match journal {
+        Some(journal) if journal.tag.as_bytes() != &tag.0 => {
+            (Some(emptied(journal, tag, head)), true)
+        }
+        journal => (journal, false),
+    }
+}
+
+/// `journal` with none of its entries, on `head` at the order's last number, as the build
+/// `tag`'s. Its holder starts it over there even when it held no entries: with the session's
+/// state gone the replica makes its identities anew, and what it typed under the order's name
+/// would land nowhere on a device that read that state.
+fn emptied(
     journal: be_block_protocol::Journal,
     tag: be_sdk_type_api::SessionTag,
     head: Option<CommitId>,
-) -> Option<be_block_protocol::Journal> {
-    if journal.tag.as_bytes() == &tag.0 {
-        return Some(journal);
-    }
+) -> be_block_protocol::Journal {
     let last = journal
         .entries
         .last()
         .map_or(journal.base.sequence, |entry| entry.sequence);
-    let lost = journal.lost || !journal.entries.is_empty();
-    Some(be_block_protocol::Journal {
-        tag: be_block_store::Hash::from_bytes(tag.0),
+    let drops = !journal.entries.is_empty();
+    // How often it restarted stays, and whose edits it holds: the session state is what the
+    // head's content starts without.
+    let state = be_sdk_type_guest::wire::BaseState::decode(&journal.base.state).unwrap_or_default();
+    let state = be_sdk_type_guest::wire::BaseState {
+        content: Vec::new(),
+        part: None,
+        ..state
+    };
+    be_block_protocol::Journal {
+        tag: be_lib_parts::Hash::from_bytes(tag.0),
+        run: journal.run,
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: last,
-            state: Vec::new(),
+            state: state.encode(),
             parts: Vec::new(),
         },
         entries: Vec::new(),
-        lost,
-    })
+        lost: journal.lost || drops,
+    }
 }
 
 /// Notes what `opening` tells a replica (`Replicas::openings`).
@@ -8443,18 +9984,23 @@ fn history_place(history: &HashMap<u64, (u64, Uuid, bool)>, seq: u64) -> bool {
     history.values().any(|(place, ..)| *place == seq)
 }
 
-/// The objects of the parts a replica's journal state names (`journal-parts`), which the server
-/// keeps while the journal's base names them. Fails when this device cannot list one (its
+/// The base of the journal a replica starts, with the objects of the parts its state names, which
+/// the server keeps while the base names them. Fails when this device cannot list one (its
 /// objects are not here): the base is then not sent, since one naming a part without its
 /// objects would let the server collect them.
-fn journal_parts<S: be_block_store::ObjectStore>(
+fn journal_base<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
-    parts: &[be_sdk_type_api::PartRef],
-) -> Result<Vec<be_block_store::Hash>, ClientError> {
-    let parts: Vec<be_block_store::PartRef> = parts
-        .iter()
-        .cloned()
-        .map(be_block_store::PartRef::from)
+    journal: be_sdk_type_api::JournalStart,
+) -> Result<be_block_protocol::JournalBase, ClientError> {
+    let parts: Vec<be_lib_parts::PartRef> = journal
+        .parts
+        .into_iter()
+        .map(be_lib_parts::PartRef::from)
         .collect();
-    peer.part_objects(&parts)
+    Ok(be_block_protocol::JournalBase {
+        commit: journal.commit,
+        sequence: journal.sequence,
+        state: journal.state,
+        parts: peer.part_objects(&parts)?,
+    })
 }

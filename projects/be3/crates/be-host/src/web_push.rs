@@ -1,13 +1,12 @@
-//! What the page's push notifications (web/push.js, web/sw.js) call into the host:
-//! subscribing registers an endpoint with the server, the service worker hands a push
-//! to be opened and named, and pressing a notification hands the root what it opens.
-//! Each goes through the root to the stack's instance it reaches (`root::push`).
+//! What the page's push notifications (web/push.js, web/sw.js) call into the host: subscribing
+//! registers an endpoint with the server, the service worker hands a push to be opened and named,
+//! and pressing a notification hands the root what it opens. Each asks the root (`root::push`).
 //! projects/be3/guides/blocks/server.md, "Notifications", has the design.
 
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys;
 
-/// What the stack the root reaches answered `ask`.
+/// What the root answered `ask`.
 async fn asked_root(
     ask: be_wasm_root_api::PushAskKind,
 ) -> Result<be_wasm_root_api::PushAnswer, JsValue> {
@@ -58,7 +57,7 @@ pub async fn push_unregister(address: String) -> Result<(), JsValue> {
 
 /// Opens a push the service worker received: `{ title, body, opens }` for its notification,
 /// `opens` what pressing it hands back (`push_pressed`) in hex, or null when this device cannot
-/// open it (no key yet, another block's, too old).
+/// open it (no key yet, too old).
 #[wasm_bindgen]
 pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
@@ -148,8 +147,8 @@ pub(crate) fn install() {
     wasm_bindgen_futures::spawn_local(refresh());
 }
 
-/// Drops this browser's subscription (`bePush.unsubscribe`), once no account is signed in on
-/// this device: the stack forgot its endpoint with the server as it signed out.
+/// Drops this browser's subscription (`bePush.unsubscribe`), once the root says no server is to
+/// use it any more (`PushSync::Unsubscribe`).
 pub(crate) fn unsubscribe() {
     wasm_bindgen_futures::spawn_local(async {
         if let Err(error) = call("unsubscribe").await {
@@ -161,9 +160,8 @@ pub(crate) fn unsubscribe() {
     });
 }
 
-/// Tells the server about this browser's subscription for the open organization
-/// (`bePush.sync`): the push service may have replaced it, and an endpoint is registered per
-/// organization.
+/// Registers this browser's subscription again (`bePush.sync`) as the root says to
+/// (`PushSync::Subscribe`): the push service may have replaced it.
 pub(crate) fn sync() {
     wasm_bindgen_futures::spawn_local(async {
         let _ = call("sync").await;

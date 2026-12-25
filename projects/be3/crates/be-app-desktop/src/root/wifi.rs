@@ -12,7 +12,7 @@ use be_sdk_beui::{Editor, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, Wifi
 use super::status::BackButton;
 use beui::{Align, Direction};
 
-const LIST_HEIGHT: Size = Size::Custom(360.0);
+const LIST_HEIGHT: f32 = 360.0;
 const SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs2;
 const PASSPHRASE_LENGTHS: std::ops::RangeInclusive<usize> = 8..=64;
@@ -154,13 +154,13 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                     @test_id={"desktop.wifi.enabled"}
                 />
             </List>
-            <Frame height={Length::Size(LIST_HEIGHT)}>
-                <Scroll bleed={Bleed::POPOVER.top(false)}>
+            <ListItem length=LIST_HEIGHT>
+                <Scroll>
                     <Show value={move || !enabled.get()}>
-                        <Text style=TextStyle::CAPTION>"Wi-Fi is off."</Text>
+                        <EmptyState title="Wi-Fi is off." />
                     </Show>
                     <Show value={none}>
-                        <Text style=TextStyle::CAPTION>"No networks found."</Text>
+                        <EmptyState title="No networks found." />
                     </Show>
                     <ForEach value={ssids}>|ssid: String|
                         <NetworkRow editor={editor} status={status} ssid asking={asking} />
@@ -169,7 +169,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                         <OtherNetwork editor={editor} status={status} other={other} />
                     </Show>
                 </Scroll>
-            </Frame>
+            </ListItem>
         </List>
     }
 }
@@ -239,47 +239,49 @@ fn NetworkRow(
         }
     };
     let id = format!("desktop.wifi.network.{ssid}");
-    let disconnect_id = format!("{id}.disconnect");
+    let disconnect =
+        move || editor.act(|| desktop::wifi::guest::request(WifiRequest::Disconnect).detach());
+    let disconnect_id = store(format!("{id}.disconnect"));
     let lock_id = format!("{id}.lock");
     let entered = ssid.clone();
     view! {
         <List spacing=ROW_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <ListItem grow=1.0>
-                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text size=TextSize::Lg>
-                                <Icon glyph />
+            <RowWithControls
+                controls={move || view! {
+                    <Show value={connected}>
+                        <Button
+                            label="Disconnect"
+                            @test_id={disconnect_id.with(String::clone)}
+                            on_click={disconnect}
+                        />
+                    </Show>
+                }}
+            >
+                <ActionRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <Text>
+                            <Icon glyph />
+                        </Text>
+                        <ListItem grow=1.0>
+                            <List spacing=ROW_SPACING>
+                                <Text>{ssid.clone()}</Text>
+                                <Show value={captioned}>
+                                    <Text style=TextStyle::CAPTION>{said}</Text>
+                                </Show>
+                            </List>
+                        </ListItem>
+                        <Show value={secured}>
+                            <Text
+                                size=TextSize::Sm
+                                color=TextColor::Muted
+                                @test_id={lock_id.clone()}
+                            >
+                                <Icon glyph=ICON_LOCK />
                             </Text>
-                            <ListItem grow=1.0>
-                                <List spacing=ROW_SPACING>
-                                    <Text>{ssid.clone()}</Text>
-                                    <Show value={captioned}>
-                                        <Text style=TextStyle::CAPTION>{said}</Text>
-                                    </Show>
-                                </List>
-                            </ListItem>
-                            <Show value={secured}>
-                                <Text
-                                    size=TextSize::Sm
-                                    color=TextColor::Muted
-                                    @test_id={lock_id.clone()}
-                                >
-                                    <Icon glyph=ICON_LOCK />
-                                </Text>
-                            </Show>
-                        </List>
-                    </ListRow>
-                </ListItem>
-                <Show value={connected}>
-                    <Button
-                        label="Disconnect"
-                        variant=ButtonVariant::Ghost
-                        @test_id={disconnect_id.clone()}
-                        on_click={move || editor.act(move || desktop::wifi::guest::request(WifiRequest::Disconnect).detach())}
-                    />
-                </Show>
-            </List>
+                        </Show>
+                    </List>
+                </ActionRow>
+            </RowWithControls>
             <Show value={asked}>
                 <PasswordEntry
                     editor={editor}
@@ -333,7 +335,7 @@ fn PasswordEntry(
             </ListItem>
             <Button
                 label="Connect"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={unusable}
                 @test_id={format!("{id}.connect")}
                 on_click={connect}
@@ -347,16 +349,12 @@ fn OtherNetwork(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) -
     let open = move || other.set(!other.get_untracked());
     view! {
         <List spacing=ROW_SPACING>
-            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <Text size=TextSize::Lg>
-                        <Icon glyph=ICON_PLUS />
-                    </Text>
-                    <ListItem grow=1.0>
-                        <Text>"Other network…"</Text>
-                    </ListItem>
-                </List>
-            </ListRow>
+            <ActionRow
+                label="Other network…"
+                glyph=ICON_PLUS
+                @test_id={"desktop.wifi.other"}
+                on_click={open}
+            />
             <Show value={other}>
                 <HiddenEntry editor={editor} status={status} other={other} />
             </Show>
@@ -429,9 +427,9 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
                 @test_id={"desktop.wifi.hidden.security"}
                 label="Security"
                 options={view! {
-                    <ChoiceOption value=WifiSecurity::Password label="Password" />
-                    <ChoiceOption value=WifiSecurity::Wep label="WEP" />
-                    <ChoiceOption value=WifiSecurity::Open label="None" />
+                    <ChoiceItem value=WifiSecurity::Password label="Password" />
+                    <ChoiceItem value=WifiSecurity::Wep label="WEP" />
+                    <ChoiceItem value=WifiSecurity::Open label="None" />
                 }}
                 selected={security}
             />
@@ -451,7 +449,7 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
                 </ListItem>
                 <Button
                     label="Connect"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     disabled={move || !ready.get()}
                     @test_id={"desktop.wifi.hidden.connect"}
                     on_click={join}

@@ -10,9 +10,8 @@ use beui_types::{NodeId, WindowId};
 
 use crate::context::Context;
 
-/// Runs the actions the frame's `Actions::pending` ask for, given the focus path and
-/// which window hosts which.
-pub type ActionsHook = dyn Fn(&Context, &[NodeId], &[(WindowId, WindowId)]);
+/// Runs the actions the frame's `Actions::pending` ask for, given the focus path.
+pub type ActionsHook = dyn Fn(&Context, &[NodeId]);
 
 /// The actions a document describes outside itself, as its action registry last published them
 /// (from a reactive effect, whenever the list or a field of it changes), handed to the
@@ -100,8 +99,11 @@ impl DocumentActions {
         }
     }
 
-    pub(crate) fn detach(&self) {
-        self.published.context.replace(None);
+    /// As the document goes: its context forgets its groups, and hears of no more.
+    pub(crate) fn detach(&self, document: u32) {
+        if let Some(context) = self.published.context.take() {
+            context.actions().forget_document(document);
+        }
     }
 
     /// Hands `ctx` the groups published before the document had a context.

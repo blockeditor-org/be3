@@ -3,7 +3,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::MenuItem;
-use be_sdk_beui::{BlockInfo, BlockParent, Rect, node_anchor};
+use be_sdk_beui::{BlockInfo, BlockParent, PickAnchor};
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
@@ -104,7 +104,7 @@ pub fn apply(
     reference: &BlockInfo,
     containing: Option<Uuid>,
     action: BlockAction,
-    anchor: Option<Rect>,
+    anchor: PickAnchor,
 ) {
     let permissions = permissions(workspace, reference, containing);
     match action {
@@ -163,7 +163,7 @@ pub(crate) fn ReferenceMenuItem(
                 &reference,
                 containing.get_untracked(),
                 action,
-                node_anchor(&anchor),
+                anchor.into(),
             );
         }
     };

@@ -18,7 +18,7 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     let content = Render::new(move |()| {
         let actions = actions.clone();
         view! {
-            <DockBarSurface @test_id={"infinite-canvas.mode"}>
+            <DockBarSurface label="Mode" @test_id={"infinite-canvas.mode"}>||
                 <Frame @test_id={"infinite-canvas.mode.grip"}>
                     <DockBarGrip />
                 </Frame>
@@ -62,9 +62,9 @@ pub(crate) fn ModeMenu(state: CanvasState) -> NodeId {
         actions.raster_profile.glyph(),
     ];
     let glyph = create_memo(move || match profile.get() {
-        CanvasProfile::Prototyping => glyphs[0],
-        CanvasProfile::Vector => glyphs[1],
-        CanvasProfile::Raster => glyphs[2],
+        CanvasProfile::Prototyping => glyphs[0].get(),
+        CanvasProfile::Vector => glyphs[1].get(),
+        CanvasProfile::Raster => glyphs[2].get(),
     });
     let label = create_memo(move || format!("{} profile", profile.get().name()));
     let nodes = vec![
@@ -73,13 +73,12 @@ pub(crate) fn ModeMenu(state: CanvasState) -> NodeId {
         MenuNode::labelled(&actions.raster_profile, "Raster"),
     ];
     view! {
-        <MenuButton
+        <Button
             icon_only=true
-            variant=ButtonVariant::Ghost
             label={label}
             glyph={glyph}
             @test_id={"infinite-canvas.mode.menu"}
-            items={view! {
+            menu={view! {
                 <MenuNodes nodes test_prefix={"infinite-canvas.mode".to_owned()} />
             }}
         />

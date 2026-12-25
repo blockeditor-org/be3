@@ -3,15 +3,15 @@ use be_lib_geometry::{Pos2, Rect, Vec2, vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
-use be_sdk_api::ops::guest::{Sender, spawn};
+use be_sdk_api::ops::guest::Sender;
 use be_sdk_api::shell::guest as shell;
-use be_sdk_api::shell_types::{MenuSet, ShellMessage, ViewEnd};
+use be_sdk_api::shell_types::{ActionOf, ShellMessage, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, ChildContent, ChildId, ChildPlacement,
-    ChildPlacements, ChildStatus, DockMessage, DockTabPath, EditorInstanceId, Failure, FrameChrome,
-    FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView,
-    ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput, View, ViewId, ViewPlacement,
-    ViewSize, ViewportMetrics,
+    ChildPlacements, ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport,
+    EditorShown, EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN,
+    MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView, ScreenPlacement, ScreenRequest,
+    ScreenWindow, TimedInput, View, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -23,7 +23,7 @@ use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use crate::app::PaintTarget;
 use crate::app::{Frame, Instance, ShownView};
-use crate::{EditorHost, Module, Waker, host::Dragged};
+use crate::{EditorHost, Module, Waker};
 use be_sdk_api::ViewRef;
 
 pub type Open = fn(EditorHost) -> Box<dyn Instance>;
@@ -42,43 +42,25 @@ pub struct EditorSession {
     own_block: Option<Uuid>,
     /// Opened as a host component: given no frames, so `outbound` passes it instead.
     hosting: bool,
-    dragged: Option<(ViewId, Dragged)>,
-    intrinsic: Option<Vec2>,
     artifact: Option<ArtifactState>,
-    sent_menus: std::collections::BTreeMap<ViewId, Vec<MenuEntry>>,
-    sent_card: bool,
-    docks_watched: bool,
+    /// What the host last said of it.
+    context: EditorContext,
+    shown: EditorShown,
+    /// What it last sent of itself, none before its first, and of each of its views
+    /// (`report_states`).
+    sent: Option<EditorState>,
+    sent_views: std::collections::BTreeMap<ViewId, be_sdk_api::ViewState>,
+    /// Whether a view may say other than it last sent.
+    restated: bool,
+    /// Whether the person ended the full screen it asked for since it last sent what it says.
+    stopped_presenting: bool,
     link: crate::link::Link,
     asks: Vec<be_sdk_api::WindowRequest>,
 }
 
 struct ArtifactState {
     data: Vec<u8>,
-    draft: Vec<u8>,
-    described: Option<Vec<u8>>,
-    edited: bool,
     regenerating: Option<Sender<Result<(), Failure>>>,
-    /// The failure last told the host (`artifact-failed`).
-    failure: Option<String>,
-}
-
-impl ArtifactState {
-    fn new(data: Vec<u8>) -> Self {
-        Self {
-            draft: data.clone(),
-            data,
-            described: None,
-            edited: false,
-            regenerating: None,
-            failure: None,
-        }
-    }
-
-    fn settings(&mut self, data: Vec<u8>) {
-        self.draft.clone_from(&data);
-        self.data = data;
-        self.edited = false;
-    }
 }
 
 type ReportedChildren = (Vec<ChildPlacement>, Vec<Occluder>);
@@ -89,14 +71,15 @@ struct ViewState {
     metrics: Option<ViewportMetrics>,
     frame: Option<be_sdk_api::FrameSpec>,
     used: Option<Vec2>,
-    reported: Option<Vec2>,
+    /// The room and whether a card fills it (`view-size.card`).
+    reported: Option<(Vec2, bool)>,
     report: Option<FrameReport>,
     reported_frame: Option<FrameReport>,
     tree: Option<TreeUpdate>,
     /// What nodes of `tree` leave out, which the host holds (`Description::kept`).
     kept: HashMap<NodeId, be_sdk_api::accessibility::KeptNode>,
-    /// Actions the view described that the host has yet to hear (`frame-report.actions`).
-    actions: Option<Vec<be_sdk_api::DescribedAction>>,
+    /// The actions the view last described (`view-state.actions`).
+    actions: Vec<be_sdk_api::Action>,
     epoch: u64,
     window: be_sdk_api::WindowRequests,
     reported_window: Option<be_sdk_api::WindowRequests>,
@@ -160,7 +143,6 @@ impl EditorSession {
 
     pub fn adopt(instance: EditorInstanceId, editor: Box<dyn Instance>, host: EditorHost) -> Self {
         host.set_instance(instance);
-        host.tell_focus();
         let module = host.module().unwrap_or_default();
         module.enter(instance, &host);
         Self {
@@ -172,18 +154,19 @@ impl EditorSession {
             host,
             own_block: None,
             hosting: false,
-            dragged: None,
-            intrinsic: None,
             artifact: None,
-            sent_menus: std::collections::BTreeMap::new(),
-            sent_card: false,
-            docks_watched: false,
+            context: EditorContext::default(),
+            shown: EditorShown::default(),
+            sent: None,
+            sent_views: std::collections::BTreeMap::new(),
+            restated: false,
+            stopped_presenting: false,
             link: crate::link::Link::default(),
             asks: Vec::new(),
         }
     }
 
-    pub fn pick_menu(&self, view: ViewId, id: String, anchor: Option<Rect>) {
+    fn pick_menu(&self, view: ViewId, id: String, anchor: Option<Rect>) {
         let space = self
             .views
             .get(&view)
@@ -204,20 +187,6 @@ impl EditorSession {
             let placed = state.children.iter().find(|placed| placed.child == child)?;
             self.host_anchor(*view, placed.anchor)
         })
-    }
-
-    /// Hands the host where each placed child is, so a pick from a child's menu
-    /// carries its anchor when the editor makes it.
-    fn share_child_anchors(&self) {
-        let mut anchors = HashMap::default();
-        for (view, state) in &self.views {
-            for placed in &state.children {
-                if let Some(anchor) = self.host_anchor(*view, placed.anchor) {
-                    anchors.entry(placed.child).or_insert(anchor);
-                }
-            }
-        }
-        self.host.set_child_anchors(anchors);
     }
 
     fn dock_tab_anchor(&self, child: ChildId, tab: &DockTabPath) -> Option<Rect> {
@@ -283,6 +252,10 @@ impl EditorSession {
         self.host.set_view_block(view_block);
     }
 
+    pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
+        self.host.set_settings_blocks(blocks);
+    }
+
     pub(crate) fn set_client_id(&self, client_id: Uuid) {
         self.host.set_client_id(client_id);
     }
@@ -303,16 +276,64 @@ impl EditorSession {
         self.host.set_page_origin(origin);
     }
 
-    pub(crate) fn set_editable(&self, editable: bool) {
-        self.host.set_editable(editable);
-    }
-
     pub(crate) fn set_host_palette(&self, host_palette: bool) {
         self.host.set_host_palette(host_palette);
     }
 
-    pub(crate) fn set_focused_block(&self, focused: crate::host::FocusedBlock) {
-        self.host.set_focused_block(focused);
+    /// Takes what the host says of the editor now: it hears each part that differs from what it
+    /// last heard.
+    pub(crate) fn set_context(&mut self, context: EditorContext) {
+        let held = std::mem::replace(&mut self.context, context.clone());
+        if held.editable != context.editable {
+            self.host.set_editable(context.editable);
+        }
+        if held.focus != context.focus {
+            self.host
+                .set_focused_block(crate::host::FocusedBlock::decode(context.focus));
+        }
+        if held.hosting != context.hosting {
+            self.host.set_hosting(context.hosting);
+        }
+        if let Some(artifact) = &mut self.artifact
+            && artifact.data != context.artifact
+        {
+            artifact.data.clone_from(&context.artifact);
+            self.host.set_saved_settings(context.artifact);
+            self.host.say(|said| said.artifact = None);
+        }
+        if held.presence != context.presence {
+            self.presence_visible(context.presence);
+        }
+    }
+
+    /// Takes how the host shows the editor now: it hears each part that differs from what it
+    /// last heard.
+    pub(crate) fn set_shown(&mut self, shown: EditorShown) {
+        let held = std::mem::replace(&mut self.shown, shown);
+        if let Some(frame) = shown
+            .view_frame
+            .filter(|_| held.view_frame != shown.view_frame)
+        {
+            self.host.set_view(frame.view, frame.scale);
+        }
+        if held.presenting != shown.presenting {
+            self.host.set_presenting(shown.presenting);
+        }
+        if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
+            self.editor.resized(size);
+        }
+    }
+
+    /// Whether nothing shows it (`editor-shown.hidden`).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn hidden(&self) -> bool {
+        self.shown.hidden
+    }
+
+    /// The person ended the full screen it asked for.
+    pub(crate) fn stop_presenting(&mut self) {
+        self.host.present(false);
+        self.stopped_presenting = true;
     }
 
     pub(crate) fn reveal(&self, at: be_sdk_api::SearchLocation) {
@@ -327,20 +348,8 @@ impl EditorSession {
         self.host.channel(event);
     }
 
-    pub(crate) fn set_hosting(&self, hosting: be_sdk_api::blocks::HostingHere) {
-        self.host.set_hosting(hosting);
-    }
-
     pub(crate) fn show_dialog(&self, block_id: Uuid, dialog: be_sdk_api::ShellDialog) {
         self.host.show_dialog(block_id, dialog);
-    }
-
-    pub(crate) fn set_view(&self, view: Rect, scale: f32) {
-        self.host.set_view(view, scale);
-    }
-
-    pub(crate) fn resized(&mut self, size: Vec2) {
-        self.editor.resized(size);
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
@@ -354,32 +363,18 @@ impl EditorSession {
                 let used = peers
                     .iter()
                     .filter(|peer| peer.kind == UserActive::ID)
-                    .filter_map(|peer| serde_json::from_slice::<UserActive>(&peer.value).ok())
+                    .filter_map(|peer| UserActive::decoded(&peer.value))
                     .map(|user| user.color);
                 let color = pick_free_color(used);
-                serde_json::to_vec(&UserActive { color }).unwrap_or_default()
+                UserActive { color }.encoded()
             });
             self.host.show_presence(None, UserActive::ID, value);
         }
         self.editor.presence_visible(visible);
     }
 
-    pub(crate) fn render_clip(
-        &self,
-        serial: u64,
-        format: &str,
-        rendered: Sender<Option<be_sdk_api::clipboard::ClipBody>>,
-    ) {
-        self.host
-            .render_clip(serial, format, Box::new(move |data| rendered.send(data)));
-    }
-
-    pub(crate) fn set_presenting(&self, presenting: bool) {
-        self.host.set_presenting(presenting);
-    }
-
-    pub(crate) fn set_drag(&mut self, dragged: Option<(ViewId, Dragged)>) {
-        self.dragged = dragged;
+    pub(crate) fn drag_heard(&self, heard: crate::DragHeard) {
+        self.host.drag_heard(heard);
     }
 
     pub fn connect(&mut self, block_id: Uuid, block_type: Uuid) {
@@ -412,37 +407,42 @@ impl EditorSession {
     }
 
     pub(crate) fn connect_picker(&mut self, picker: crate::host::PickerRequest) {
-        self.host.set_editable(true);
         self.host.set_picker(picker);
         self.editor.connect(Uuid::nil());
     }
 
     pub(crate) fn connect_rename(&mut self, rename: crate::host::RenameRequest) {
-        self.host.set_editable(true);
         self.host.set_renaming(rename);
         self.editor.connect(Uuid::nil());
     }
 
     pub(crate) fn connect_export(&mut self, export: crate::host::ExportDialogRequest) {
-        self.host.set_editable(true);
         self.editor.connect_export(export);
     }
 
     pub(crate) fn connect_creation(&mut self, template: String) {
-        self.host.set_editable(true);
         self.editor.connect_creation(template);
     }
 
-    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact, data: Vec<u8>) {
-        self.host.set_editable(true);
-        self.editor.connect_artifact(artifact, &data);
-        self.artifact = Some(ArtifactState::new(data));
+    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
+        self.editor
+            .connect_artifact(artifact, &self.context.artifact);
+        self.hold_artifact();
     }
 
-    pub(crate) fn artifact_settings(&mut self, data: Vec<u8>) {
-        if let Some(artifact) = &mut self.artifact {
-            artifact.settings(data);
-        }
+    pub(crate) fn connect_artifact_settings(&mut self, artifact: crate::Artifact) {
+        self.editor.connect_artifact_settings(artifact);
+        self.hold_artifact();
+    }
+
+    /// Holds the settings of the artifact it opened on, as stored.
+    fn hold_artifact(&mut self) {
+        let data = self.context.artifact.clone();
+        self.host.set_saved_settings(data.clone());
+        self.artifact = Some(ArtifactState {
+            data,
+            regenerating: None,
+        });
     }
 
     pub(crate) fn regenerate_artifact(
@@ -466,8 +466,11 @@ impl EditorSession {
     }
 
     pub fn place(&mut self, placements: &[ScreenPlacement], requests: &[ScreenRequest]) {
+        let held = self.views.len();
         self.views
             .retain(|view, _| placements.iter().any(|it| it.view == *view));
+        // What a view given no screen described is said no longer.
+        self.restated |= self.views.len() != held;
         for placement in placements {
             let Some(request) = requests
                 .iter()
@@ -492,23 +495,138 @@ impl EditorSession {
             state.origin = request.origin;
             state.anchor_space.clone_from(&request.anchor_space);
         }
-        self.share_child_anchors();
     }
 
     pub fn commit(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        self.host.refuse_owed_drop();
         commit.sizes.extend(self.view_sizes());
         commit.reports.extend(self.frame_reports());
         commit.windows.extend(self.windows());
         commit.children.extend(self.children());
         commit.window_requests.append(&mut self.asks);
-        let mut docks = self.host.take_dock_messages(self.instance);
-        for message in &mut docks {
-            if let DockMessage::Pick(pick) = message {
-                pick.anchor = self.dock_tab_anchor(pick.child.child, &pick.tab);
+        if !self.opening() {
+            commit
+                .docks
+                .extend(self.host.take_dock_messages(self.instance));
+        }
+        self.retain_child_statuses();
+    }
+
+    /// Brings what the editor says of itself up to date with what it is asked for: its size, and
+    /// what it makes of its artifact. Answers whether it has yet to send that.
+    fn restate(&mut self) -> bool {
+        let intrinsic = self.editor.intrinsic_size();
+        self.host.say(|said| said.intrinsic = intrinsic);
+        if let Some(artifact) = &self.artifact {
+            if self.host.said().artifact.is_none() {
+                let described = match self.editor.describe_artifact(&artifact.data) {
+                    Ok(summary) => ArtifactDescription::Described(summary),
+                    Err(error) => ArtifactDescription::Unreadable(error),
+                };
+                self.host.say(|said| said.artifact = Some(described));
+            }
+            let failure = self.editor.artifact_failure();
+            self.host.say(|said| said.artifact_failure = failure);
+        }
+        self.stopped_presenting || self.sent.as_ref() != Some(&*self.host.said())
+    }
+
+    /// Whether it has yet to say its first word, which waits for its content: its placer shows
+    /// what it says of itself (its menu, its docks) with the editor itself, not ahead of it.
+    fn opening(&self) -> bool {
+        self.sent.is_none() && self.host.awaits_content()
+    }
+
+    /// Whether it says something of itself or of a view that it has yet to send.
+    pub(crate) fn owes_report(&mut self) -> bool {
+        if self.opening() {
+            return false;
+        }
+        self.restated |= self.host.take_menus_changed();
+        self.restated || self.restate()
+    }
+
+    /// Adds to `commit` what it says of itself and of its views, where it differs from what it
+    /// last sent.
+    pub fn report_states(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        if self.opening() {
+            return;
+        }
+        let instance = self.instance;
+        if self.restate() {
+            let state = self.host.said().clone();
+            if std::mem::take(&mut self.stopped_presenting) && state.presents {
+                // It asks for the full screen anew: its host hears that it ended the last first.
+                commit.editors.push(EditorReport {
+                    instance,
+                    opened: self.sent.is_none(),
+                    state: EditorState {
+                        presents: false,
+                        ..state.clone()
+                    },
+                });
+                self.sent = Some(state.clone());
+            }
+            commit.editors.push(EditorReport {
+                instance,
+                opened: self.sent.is_none(),
+                state: state.clone(),
+            });
+            self.sent = Some(state);
+        }
+        self.restated |= self.host.take_menus_changed();
+        if !std::mem::take(&mut self.restated) {
+            return;
+        }
+        let said = self.view_states();
+        for (view, state) in &said {
+            if self.sent_views.get(view) != Some(state) {
+                commit.views.push(ViewReport {
+                    instance,
+                    view: *view,
+                    state: state.clone(),
+                });
             }
         }
-        commit.docks.extend(docks);
-        self.retain_child_statuses();
+        for view in self.sent_views.keys() {
+            if !said.contains_key(view) {
+                commit.views.push(ViewReport {
+                    instance,
+                    view: *view,
+                    state: be_sdk_api::ViewState::default(),
+                });
+            }
+        }
+        self.sent_views = said;
+    }
+
+    /// What each view that says anything says: the actions it described, those its menu names
+    /// that it did not (a view given no screen describes none), and its menu.
+    fn view_states(&self) -> std::collections::BTreeMap<ViewId, be_sdk_api::ViewState> {
+        let mut said = self.host.menus().clone();
+        for (view, state) in &self.views {
+            if state.actions.is_empty() {
+                continue;
+            }
+            let said = said.entry(*view).or_default();
+            let named = std::mem::replace(&mut said.actions, state.actions.clone());
+            let listed: HashSet<&str> = state
+                .actions
+                .iter()
+                .map(|action| action.id.as_str())
+                .collect();
+            let unlisted = named
+                .into_iter()
+                .filter(|action| !listed.contains(action.id.as_str()));
+            said.actions.extend(unlisted);
+        }
+        said
+    }
+
+    /// Sends all it has left to say, as it closes.
+    pub(crate) fn close(&mut self) {
+        self.link.close();
+        self.outbound();
     }
 
     pub fn outbound(&mut self) {
@@ -519,7 +637,6 @@ impl EditorSession {
             self.editor.pass();
         }
         self.link.exchange(instance, &self.host);
-        self.watch_docks();
         crate::asked::asking(Some(instance), || {
             for (group, measurements) in self.host.take_performance() {
                 debug::performance(group, measurements).detach();
@@ -528,75 +645,38 @@ impl EditorSession {
                 debug::simulate_access(block.into_bytes(), access).detach();
             }
         });
-        let mut tell: Vec<ShellMessage> = self.host.take_told();
+        let mut tell: Vec<ShellMessage> = self.take_told();
         self.report_stopped(&mut tell);
-        let intrinsic = self.editor.intrinsic_size();
-        if intrinsic != self.intrinsic {
-            self.intrinsic = intrinsic;
-            tell.push(ShellMessage::IntrinsicSize(intrinsic.map(|size| Vec2 {
-                x: size.x,
-                y: size.y,
-            })));
-        }
-        if let Some(artifact) = &mut self.artifact {
-            if artifact.described.as_deref() != Some(artifact.data.as_slice()) {
-                artifact.described = Some(artifact.data.clone());
-                let description = match self.editor.describe_artifact(&artifact.data) {
-                    Ok(summary) => ArtifactDescription::Described(summary),
-                    Err(error) => ArtifactDescription::Unreadable(error),
-                };
-                tell.push(ShellMessage::ArtifactDescribed(description));
-            }
-            if artifact.edited {
-                artifact.edited = false;
-                tell.push(ShellMessage::ArtifactEdited(artifact.draft.clone()));
-            }
-            let failure = self.editor.artifact_failure();
-            if artifact.failure != failure {
-                artifact.failure.clone_from(&failure);
-                tell.push(ShellMessage::ArtifactFailed(failure));
-            }
-            if artifact.regenerating.is_some()
-                && let Some(result) = self.editor.poll_artifact()
-                && let Some(regenerated) = artifact.regenerating.take()
-            {
-                regenerated.send(result.map_err(Failure::Failed));
-            }
-        }
-        let menus = self.host.menus();
-        if self.sent_menus != menus {
-            for (view, menu) in &menus {
-                if self.sent_menus.get(view) != Some(menu) {
-                    tell.push(ShellMessage::Menu(MenuSet {
-                        view: *view,
-                        items: MenuEntry::flatten(menu),
-                    }));
-                }
-            }
-            for view in self.sent_menus.keys() {
-                if !menus.contains_key(view) {
-                    tell.push(ShellMessage::Menu(MenuSet {
-                        view: *view,
-                        items: Vec::new(),
-                    }));
-                }
-            }
-            self.sent_menus = menus;
-        }
-        let card = self.host.card();
-        if self.sent_card != card {
-            tell.push(ShellMessage::ShowCard(card));
-            self.sent_card = card;
+        if let Some(artifact) = &mut self.artifact
+            && artifact.regenerating.is_some()
+            && let Some(result) = self.editor.poll_artifact()
+            && let Some(regenerated) = artifact.regenerating.take()
+        {
+            regenerated.send(result.map_err(Failure::Failed));
         }
         flush(instance, &mut tell);
         for call in self.host.take_acts() {
             crate::asked::asking(Some(instance), call);
         }
-        tell.extend(self.host.take_told());
+        tell.extend(self.take_told());
         flush(instance, &mut tell);
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
         }
+    }
+
+    /// What it told the shell, each command it runs of what it placed with where that is.
+    fn take_told(&self) -> Vec<ShellMessage> {
+        let mut told = self.host.take_told();
+        for message in &mut told {
+            if let ShellMessage::RunAction(run) = message {
+                run.anchor = match &run.of {
+                    ActionOf::Child(child) => self.child_anchor(*child),
+                    ActionOf::DockTab(docked) => self.dock_tab_anchor(docked.child, &docked.tab),
+                };
+            }
+        }
+        told
     }
 
     fn windows(&mut self) -> Vec<ScreenWindow> {
@@ -614,21 +694,6 @@ impl EditorSession {
             }
         }
         windows
-    }
-
-    fn watch_docks(&mut self) {
-        if self.docks_watched || !self.host.uses_docks() {
-            return;
-        }
-        self.docks_watched = true;
-        let instance = self.instance;
-        let watch = crate::asked::asking(Some(instance), || be_sdk_api::DockWatch::new(instance));
-        let host = self.host.clone();
-        spawn(async move {
-            while let Ok(updates) = watch.next().await {
-                host.receive_dock_updates(updates);
-            }
-        });
     }
 
     fn report_stopped(&mut self, tell: &mut Vec<ShellMessage>) {
@@ -652,40 +717,41 @@ impl EditorSession {
             let Some(report) = &state.report else {
                 continue;
             };
-            if state.reported_frame.as_ref() == Some(report)
-                && state.tree.is_none()
-                && state.actions.is_none()
-            {
+            if state.reported_frame.as_ref() == Some(report) && state.tree.is_none() {
                 continue;
             }
             state.reported_frame = Some(report.clone());
             let mut report = report.clone();
-            report.actions = state.actions.take();
-            if let Some(description) = &mut report.description {
-                description.tree = state.tree.take().as_ref().map(Into::into);
-                description.kept = state.kept.drain().map(|(_, kept)| kept).collect();
-            }
+            report.description =
+                state
+                    .tree
+                    .take()
+                    .map(|tree| be_sdk_api::accessibility::Description {
+                        tree: (&tree).into(),
+                        kept: state.kept.drain().map(|(_, kept)| kept).collect(),
+                    });
             reports.push(report);
         }
         reports
     }
 
     fn view_sizes(&mut self) -> Vec<ViewSize> {
+        let card = self.host.card();
         let mut sizes = Vec::new();
         for state in self.views.values_mut() {
             let (Some(placement), Some(used)) = (state.placement, state.used) else {
                 continue;
             };
-            if state.reported == Some(used) {
+            if state.reported.replace((used, card)) == Some((used, card)) {
                 continue;
             }
-            state.reported = Some(used);
             sizes.push(ViewSize {
                 screen: placement.screen,
                 logical: Vec2 {
                     x: used.x,
                     y: used.y,
                 },
+                card,
             });
         }
         sizes
@@ -726,6 +792,8 @@ impl EditorSession {
 
     fn children(&mut self) -> Vec<ChildPlacements> {
         let instance = self.instance;
+        // A child's block is made before it is placed (`child-placements.after`).
+        crate::link::send_graph(Some(instance), &self.host);
         let mut messages = Vec::new();
         for (view, state) in &mut self.views {
             let current = bounded(&state.children, &state.occluders);
@@ -737,6 +805,7 @@ impl EditorSession {
             messages.push(ChildPlacements {
                 instance,
                 view: *view,
+                after: crate::asked::last_made(instance),
                 children,
                 occluders,
             });
@@ -808,12 +877,13 @@ impl EditorSession {
                 .and_then(|state| state.frame)
                 .unwrap_or_default(),
             describe: state
-                .filter(|_| shown.placement.reports() && crate::screens::describing())
-                .map(|state| (state.epoch << 32) ^ crate::screens::described()),
-            seen: crate::screens::seen(),
+                .filter(|_| shown.placement.reports())
+                .map(|state| state.epoch),
+            hidden: self.shown.hidden,
             windows: state.is_some_and(|state| state.windows),
             fit: state.is_some_and(|state| state.fit),
             docked: state.is_some_and(|state| state.docked),
+            covered: state.is_some_and(|state| state.docked) && self.host.declares_dock(),
             host_place: state.and_then(|state| state.host_place.clone()),
             anchor_space: state.and_then(|state| state.anchor_space),
             origin: state.and_then(|state| state.origin),
@@ -870,31 +940,11 @@ impl EditorSession {
         if view.is_main() {
             self.host.set_placed_content(context.spec.content);
         }
-        let dragged = self
-            .dragged
-            .as_ref()
-            .and_then(|(over, dragged)| (*over == view).then(|| dragged.clone()));
-        self.host.set_drag(view, dragged);
-        if view == ViewId::ARTIFACT_SETTINGS {
-            let draft = self.artifact.as_ref().map(|artifact| crate::SettingsDraft {
-                saved: artifact.data.clone(),
-                draft: artifact.draft.clone(),
-            });
-            self.host.open_settings_draft(draft);
-        }
         context
     }
 
     pub fn finish(&mut self, view: ViewId, mut frame: Frame) -> Frame {
         let host = self.rect(view);
-        let draft = match view {
-            ViewId::ARTIFACT_SETTINGS => self.host.close_settings_draft(),
-            _ => None,
-        };
-        let delivered_drop = self
-            .dragged
-            .as_ref()
-            .is_some_and(|(over, dragged)| *over == view && dragged.dropped());
         if let Some(state) = self.views.get_mut(&view)
             && state.stopped.is_none()
         {
@@ -904,10 +954,6 @@ impl EditorSession {
         self.asks.append(&mut frame.asks);
         if let Some(delay) = self.host.take_frame_request(view) {
             frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
-        }
-        if let (Some(artifact), Some(draft)) = (self.artifact.as_mut(), draft) {
-            artifact.edited |= artifact.draft != draft;
-            artifact.draft = draft;
         }
         let (mut placed, mut occluders) = self.host.end_view(view);
         if let Some(anchored) = self.views.get(&view).and_then(|state| state.anchored) {
@@ -919,10 +965,6 @@ impl EditorSession {
             for occluder in &mut occluders {
                 occluder.rect = occluder.rect.translate(-from);
             }
-        }
-        self.host.set_drag(view, None);
-        if delivered_drop {
-            self.dragged = None;
         }
         let screen = self.placement(view).map(|placement| placement.screen);
         let content = frame.content.unwrap_or(host);
@@ -940,7 +982,8 @@ impl EditorSession {
             _ => reported_content,
         };
         if let (Some(actions), Some(state)) = (frame.actions.take(), self.views.get_mut(&view)) {
-            state.actions = Some(actions);
+            state.actions = actions;
+            self.restated = true;
         }
         if let (Some(state), Some(screen)) = (self.views.get_mut(&view), screen) {
             state.children = placed;
@@ -950,17 +993,9 @@ impl EditorSession {
                 .view_placement
                 .unwrap_or(ViewPlacement::Parent(ParentView::Main))
                 .reports();
-            match frame.description.as_mut() {
-                Some(description) => {
-                    if let Some(tree) = description.tree.take() {
-                        let kept = std::mem::take(&mut description.kept);
-                        merge_tree(&mut state.tree, &mut state.kept, tree, kept);
-                    }
-                }
-                None => {
-                    state.tree = None;
-                    state.kept.clear();
-                }
+            if let Some(description) = frame.description.take() {
+                let be_sdk_api::Description { tree, kept } = description;
+                merge_tree(&mut state.tree, &mut state.kept, tree, kept);
             }
             state.report = reports.then(|| FrameReport {
                 screen,
@@ -981,17 +1016,10 @@ impl EditorSession {
                         rect: claim.rect,
                     })
                     .collect(),
-                description: frame.description.as_ref().map(|_| {
-                    be_sdk_api::accessibility::Description {
-                        tree: None,
-                        kept: Vec::new(),
-                    }
-                }),
-                actions: None,
+                keeps_focus: frame.keeps_focus.clone(),
+                // Merged above, and taken in as the report is sent (`frame_reports`).
+                description: None,
                 anchored: state.anchored,
-                work_area: frame
-                    .work_area
-                    .map(|area| be_sdk_api::Insets::between(host, area)),
                 laid_view: self
                     .host
                     .view()
@@ -1000,7 +1028,6 @@ impl EditorSession {
                 backdrop: frame.backdrop,
             });
         }
-        self.share_child_anchors();
         frame
     }
 
@@ -1066,11 +1093,24 @@ impl EditorSession {
             .with_handler(|handler| handler.node_action(&context, request));
     }
 
-    pub(crate) fn run_action(&mut self, view: ViewId, id: &str) {
+    /// Runs the action `id` of its view `view`, picked from a menu at `anchor` if from one.
+    pub fn run_action(&mut self, view: ViewId, id: String, anchor: Option<Rect>) {
+        let menued = self
+            .host
+            .menus()
+            .get(&view)
+            .is_some_and(|said| MenuEntry::action(&said.menu, &id).is_some());
+        if menued {
+            return self.pick_menu(view, id, anchor);
+        }
+        // Its app stopped showing the view since the host listed it.
+        if !self.views.contains_key(&view) {
+            return;
+        }
         self.open(view);
         let context = self.context(view);
         self.module
-            .with_handler(|handler| handler.run_action(&context, id));
+            .with_handler(|handler| handler.run_action(&context, &id));
     }
 
     pub fn report(&self, view: ViewId) -> Option<&FrameReport> {
@@ -1184,3 +1224,6 @@ fn flush(instance: EditorInstanceId, tell: &mut Vec<ShellMessage>) {
         shell::tell(instance, std::mem::take(tell)).detach();
     }
 }
+
+#[cfg(test)]
+mod tests;

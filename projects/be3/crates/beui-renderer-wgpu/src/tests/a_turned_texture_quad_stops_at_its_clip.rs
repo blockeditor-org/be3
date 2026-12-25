@@ -9,7 +9,7 @@ fn a_turned_texture_quad_stops_at_its_clip() {
     paint_quad(
         &target,
         &picture,
-        beui_draw::texture_quad::Quad {
+        be_lib_texture_quad::Quad {
             rect: [16.0, 24.0, 48.0, 40.0],
             clip: [0.0, 0.0, 64.0, 44.0],
             rotation: std::f32::consts::FRAC_PI_2,

@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::AccessListing;
@@ -16,18 +19,27 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::wire;
 use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, can_view, editable};
-use be_host_base::{
-    host,
-    platform::http::{AbortFlag, Aborted},
-};
+use be_host_base::host;
 use be_host_stack::revisions;
-use be_sdk_app_host::wire::Service;
 
 type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
+
+/// Whether the work of a call is no longer wanted. Clones share it.
+#[derive(Clone, Default)]
+struct Aborted(Arc<AtomicBool>);
+
+impl Aborted {
+    fn abort(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    fn aborted(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
 
 pub struct Delivered {
     epoch: u64,
@@ -88,15 +100,15 @@ fn made_state(block: Uuid, created_by: &Option<String>) -> Made {
     }
 }
 
-struct Answering<T, E = wire::Schema> {
+struct Answering<T> {
     sender: host::Post<Delivered>,
     epoch: u64,
     instance: EditorInstanceId,
-    reply: Reply<T, E>,
-    aborted: AbortFlag,
+    reply: Reply<T>,
+    aborted: Aborted,
 }
 
-impl<T, E> Answering<T, E> {
+impl<T> Answering<T> {
     fn withdrawn(&self) -> bool {
         self.aborted.aborted()
     }
@@ -111,16 +123,16 @@ impl<T, E> Answering<T, E> {
     }
 }
 
-impl<T, E: wire::Encode<T>> Answering<T, E> {
+impl<T: be_wasm_schema::Encode> Answering<T> {
     fn send(self, answer: T) {
         if !self.withdrawn() {
-            let outcome = Outcome::Ok(wire::encode::<E, T>(&answer).into());
+            let outcome = Outcome::returned(&answer);
             self.deliver(Answer::Done(outcome));
         }
     }
 }
 
-impl<T, E: wire::Encode<Result<T, Failure>>> Answering<Result<T, Failure>, E> {
+impl<T: be_wasm_schema::Encode> Answering<Result<T, Failure>> {
     fn send_or_fail(self, answer: Result<T, String>) {
         self.send(answer.map_err(Failure::Failed));
     }
@@ -197,7 +209,7 @@ impl ListedRevisions {
 #[derive(Default)]
 pub struct RevisionPreview {
     opened: Option<Result<Uuid, Failure>>,
-    asked: Option<Reply<Result<[u8; 16], Failure>, be_sdk_api::ops::wire::Schema>>,
+    asked: Option<Reply<Result<[u8; 16], Failure>>>,
 }
 
 impl RevisionPreview {
@@ -259,12 +271,8 @@ impl Serving {
         aborted
     }
 
-    fn answering<T, E: wire::Encode<T>>(
-        &mut self,
-        instance: EditorInstanceId,
-        reply: Reply<T, E>,
-    ) -> Answering<T, E> {
-        let aborted = self.work(instance, reply.op()).flag();
+    fn answering<T>(&mut self, instance: EditorInstanceId, reply: Reply<T>) -> Answering<T> {
+        let aborted = self.work(instance, reply.op());
         Answering {
             sender: self.mail.answers.1.clone(),
             epoch: self.epoch,
@@ -274,7 +282,7 @@ impl Serving {
         }
     }
 
-    fn answer_now<T, E: wire::Encode<T>>(&mut self, reply: Reply<T, E>, answer: T) {
+    fn answer_now<T: be_wasm_schema::Encode>(&mut self, reply: Reply<T>, answer: T) {
         self.services.answers.push(reply.answer(&answer));
     }
 
@@ -393,8 +401,12 @@ impl Serving {
         }
     }
 
-    pub fn serve(&mut self, host: &mut impl ServingHost, service: Service) {
-        let Service { instance, mut call } = service;
+    pub fn serve(
+        &mut self,
+        host: &mut impl ServingHost,
+        instance: EditorInstanceId,
+        mut call: Call,
+    ) {
         self.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });
@@ -806,7 +818,6 @@ impl Serving {
                 let answering = self.answering(instance, reply);
                 match self.is_shell(instance) {
                     true => {
-                        host.ask_phone_layout(&self.app_id, instance, on);
                         self.phone_layout = on;
                         answering.send(Ok(()));
                     }
@@ -883,9 +894,15 @@ impl Serving {
             Call::CreateBlockAgent { reply, block, name } => {
                 let answering = self.answering(instance, reply);
                 be_host_stack::create_block_agent(Uuid::from_bytes(block), name, move |made| {
-                    answering.send_or_fail(made.map(|(agent, credentials)| BlockAgent {
-                        agent: agent.into_bytes(),
-                        credentials: credentials.bundle(false),
+                    answering.send_or_fail(made.map(|(agent, credentials)| {
+                        BlockAgent {
+                            agent: agent.into_bytes(),
+                            credentials: credentials
+                                .bundle(false)
+                                .as_str()
+                                .unwrap_or_default()
+                                .to_owned(),
+                        }
                     }))
                 });
             }
@@ -963,15 +980,6 @@ impl Serving {
             .openings
             .retain(|opening| opening.answering.instance != instance);
         self.forget_fetches(Some(instance));
-    }
-
-    pub fn forget_services(&mut self) {
-        self.services.openings.clear();
-        self.forget_fetches(None);
-        for (_, work) in self.services.serving.drain() {
-            work.aborted.abort();
-        }
-        self.services.answers.clear();
     }
 
     /// What it answered since it was last asked. Deliver its mail first (`ServingMail`).
@@ -1053,14 +1061,14 @@ impl Serving {
                         ..imported
                     })
                 });
-                Outcome::returned_as::<wire::Schema, _>(&imported)
+                Outcome::returned(&imported)
             }
             Answer::Listed(listed) => {
                 let listed = listed.map(|mut listed| {
                     listed.visit_block_ids(&mut |_, id| *id = self.local(instance, *id));
                     listed
                 });
-                Outcome::returned_as::<wire::Schema, _>(&listed)
+                Outcome::returned(&listed)
             }
         };
         if live {

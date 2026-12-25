@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Change, Edit, ObjectId, Place, Tree};
+use crate::{Change, Edit, ObjectId, Place, Tree, Value};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Spot {
@@ -23,6 +23,32 @@ pub(crate) fn exact(tree: &Tree, change: &Change, spots: &mut BTreeSet<Spot>) {
 pub(crate) fn around(trees: &[&Tree], edit: &Edit, spots: &mut BTreeSet<Spot>) {
     for change in &edit.0 {
         spotted(trees, change, spots);
+    }
+}
+
+/// Adds what a waiting edit took out of `visible` along with an object that is put back as
+/// `confirmed` has it. Something moved into what was then removed goes with all it holds, and
+/// neither tree still shows it there.
+pub(crate) fn along(confirmed: &Tree, visible: &Tree, spots: &mut BTreeSet<Spot>) {
+    let mut pending: Vec<ObjectId> = spots
+        .iter()
+        .filter_map(|spot| match spot {
+            Spot::Object(id) => Some(*id),
+            Spot::Field(..) => None,
+        })
+        .collect();
+    while let Some(id) = pending.pop() {
+        let fields = confirmed.object(id).map(|held| held.fields().iter());
+        for value in fields.into_iter().flatten() {
+            let Value::List(children) = value else {
+                continue;
+            };
+            pending.extend(
+                children.iter().copied().filter(|child| {
+                    !visible.contains(*child) && spots.insert(Spot::Object(*child))
+                }),
+            );
+        }
     }
 }
 

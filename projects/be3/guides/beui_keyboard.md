@@ -17,15 +17,17 @@ control's exact keys are in its code and tests. The patterns that span them:
 
 - Buttons and everything pressable activate on the release of Space or Enter;
   Escape or losing focus cancels, and key repeats do not activate again.
-- A group (tabs, radio group, segmented control, tree, tile grid, treemap,
+- A group (tabs, radio group, segmented control, collection, treemap,
   calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
   with arrows inside it; the composites among them build their items as
-  `CompositeItem`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
+  `CompositeEntry`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
   Controls), whose `navigate` takes their arrows, Home, End and pages. Selecting programmatically moves the stop, and moves the
-  focus only if the group already has it. Tabs and segmented controls without
-  room become a `Select`.
+  focus only if the group already has it.
+- In a collection Ctrl+Enter (Command+Enter), as a middle click, opens the item beside what is
+  shown. In one that selects several, Shift with a key that moves the focus selects as far as it
+  went, Ctrl+Space adds the item or takes it out and Ctrl+A selects them all (projects/be3/guides/beui/overlays.md, "Collections").
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
-  (`arrow_focus(row, direction)`); a control that uses the arrows, such as a
+  (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.
 - A scroll area is a Tab stop only while it overflows and nothing inside it
   is one (`yields_tab_stop`). It takes its scrolling keys only while it can
@@ -66,7 +68,7 @@ control's exact keys are in its code and tests. The patterns that span them:
   (`DragSource::lifts_by_keys(false)`): its own keys step it.
 - The context menu opens on Shift+F10 or the Menu key with the focus in its
   `ContextMenu` or on the control it is part of; Escape closes one level.
-- Typing letters in a tree, a tile grid or a menu (each submenu on its own)
+- Typing letters in a collection or a menu (each submenu on its own)
   moves to the next enabled item whose label starts with them, through the one
   `unstyled::typeahead::Typeahead` (`Roving::typeahead` for a composite): letters typed within a second add to the
   search, and one letter typed again steps through the items it starts.
@@ -121,8 +123,7 @@ outside it from the path, so shortcuts outside a dialog don't hear keys typed
 in it; host and window still do. A program (a forwarding catcher with the
 focus: an app's view, a Wayland window) is the target and takes every key that
 reaches it, so only host and window capture listeners hear its keys; with
-`inhibits_shortcuts` it cuts the window too. The lock screen cuts host and
-window for everything but media keys.
+`inhibits_shortcuts` it cuts the window too.
 
 A key command is an action registered under an `action_scope`: it runs after the
 focused control declines the key, and `.capture()` makes it run before the focused
@@ -193,8 +194,10 @@ own shortcuts included; a key the program should keep is a window capture
 `KeyEvent::target.program` says so (be-host's Ctrl+Shift+P opens its palette over app
 views but leaves it to a focused Wayland window). With
 `inhibits_shortcuts` (a remote desktop, a VM) only `.at(KeyAt::Host).capture()`
-actions answer: be-host's Super+L lock and be-host-wayland's Super+Escape
-(projects/be3/guides/desktop/wayland.md, Input).
+actions answer. Under the root, a program window asks for the same with
+`WindowRequests::every_key`, which leaves the root its Super+L and Super+Escape
+(projects/be3/guides/desktop/wayland.md, Input), the latter taking the keys back until the
+window is pressed or given the keyboard again.
 
 A document inside a host - an app's - intercepts the same way: the chords of
 its enabled capturing host and window actions are
@@ -214,7 +217,7 @@ while its dialog is open.
 
 `styled::CommandPalette` lists the actions live where the focus was when it
 opened and puts the focus back before running one. Given
-`items={PaletteItems::list(..)}` it searches arbitrary `PaletteItem`s instead,
+`items={CommandPaletteItems::list(..)}` it searches arbitrary `CommandPaletteItem`s instead,
 which is how the root draws its one palette over every app, from the actions its
 apps' frames describe (be-root's `guest/palette.rs`; an editor frame opens its own
 only in a host that draws none; projects/be3/guides/apps/editor.md, Actions and the palette). A document
@@ -222,7 +225,9 @@ publishes its actions outside itself (`DocumentActions::published`, from a
 reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
 whether or not a driver is attached. It, `styled::SearchList` (inline, no
-overlay) and `Select` are stylings of `unstyled::SearchList`. A menu is described once as
+overlay), `styled::SearchResults` and `Select` are built on `unstyled::SearchList`, whose field keeps
+the keyboard: Up, Down, Page Up, Page Down, Home and End (Left and Right too in a grid) move the
+highlight and Enter chooses it. With Shift, or while nothing matches, those keys are the field's. A menu is described once as
 `MenuNode`s; `<MenuNodes nodes />` renders it, and `add_to_menu` adds to the
 enclosing `menu_scope()`, which an editor frame opens around its editor's view and
 hands its host. A scope, not the document: one document holds every editor an app
@@ -230,16 +235,17 @@ shows, and each frame offers only its own editor's commands.
 
 ## One input path
 
-Every embedded editor - an app's view, and each Wayland program's window in
-`be-host --desktop` - is a forwarding catcher: an `Interactive` with
+An app's view embedded in a document is a forwarding catcher: an `Interactive` with
 `on_forward` (and `hit_area` for the points it takes), handed a
 `ForwardedInput` of what beui routed to it: pointer events (with `over`, the
 catcher under the event, which a drag between Wayland windows needs), `Left`,
 `Focus`, `KeyTaken` (a press an action took while it had the focus), and keys,
 text, IME and drops. The host keeps no capture, hover or
-focus of its own (`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
-focus, interception and the lock apply to both by one set of rules. Those rules
-are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
+focus of its own. A program window's input comes from the root's router, which
+`beui::Catch` turns into the same `ForwardedInput` for the compositor
+(`be_host_wayland::Windows::deliver`), so capture, claims, overlays, focus,
+interception and the lock apply to both by one set of rules. Those rules are
+`be-lib-input-router`'s `Router`, which beui-core keeps one of per document
 (`interact::forward`): a press holds its catcher per pointer and button until it
 lifts (a middle press that pans a camera holds none), a held scroll or touchpad
 gesture stays with the catcher it began on, a catcher hears `Left` once the
@@ -248,6 +254,9 @@ is told as it moves. What lies under a point is beui's hit test, handed to the
 router as `forward::Catchers`. The same router routes between surfaces over the
 layer list's hit test under the root (be-sdk-root's `Windows`;
 projects/be3/plans/host_as_platform_adapter.md, Input).
+After each layer list, a surface that came or moved under a mouse that rests hears
+`PointerRested` and one gone from under it `PointerLeft` (`Router::rest`): only what is hovered
+changes, and nothing while a button is held or once a pen or a finger came since.
 A key goes to whatever has the keyboard when it is routed: no host holds keys
 for a catcher that cannot take them yet, and an app that does not run yet hears
 nothing, so a slow editor never slows the rest (projects/be3/decisions/keys_are_never_held.md).
@@ -261,21 +270,24 @@ An app has a `Replay` per view but its runner keeps one set of modifiers, so
 the app's replays share one `Heard`: modifiers go out with a press or key only
 when they differ from what the app last heard through any view. Modifiers are state,
 like focus: a view that gets the keyboard (a click or key focuses it, or the host
-announces it holding the keyboard, `Instances::announce`) is sent `Input::Focus(true)`
+announces it holding the keyboard) is sent `Input::Focus(true)`
 and then `Input::Modifiers` of the ones held now, whatever the app heard before (`Replay`
 forgets what it heard whenever the keyboard changes views, `Replay::modifiers_now`). A view
 never hears the presses that made them held: Ctrl held, then a click on an unfocused view,
 gives that view `Focus(true)`, `Modifiers(ctrl)`, then the click. Input made before a
-screen is announced is dropped (`Instances::gate`), and forgets what the app heard, so what
+screen is announced is dropped, and forgets what the app heard, so what
 it held is sent with the next input that gets through.
-An app's document starts without the keyboard (`use_document_keyboard()` false) and
+An app's document, and each of a root's own surfaces (`BeuiSurface`), starts without the
+keyboard (`use_document_keyboard()` false; a field draws neither its ring nor its caret) and
 has it while any of its views does; a focused view that closes takes it away.
 A view can be given the keyboard before the app has matched it a window (a joined dock tab's
 view, built again each time its group is shown, is given it at once): its `Focus(true)` has no
 window to report to the document, so the runner tells the window `Focused` once it matches one
 to a view that still has the keyboard (`ModuleRunner::tell_focus`, which wakes the app so it
 asks the host for the frame that takes it in), and the document then gives the window its kept
-focus or its first focusable, as for any window that takes the keyboard.
+focus or its first focusable, as for any window that takes the keyboard (but nothing in
+one that starts with a bar whose presses leave the focus alone, whatever follows the bar: Tab
+starts at the bar, and an editor whose content should take the typing focuses it itself).
 Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
 window (a picker an editor placed, run by the same app) leaves another's focus kept, not
 wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads
@@ -289,9 +301,9 @@ window of the document taking the keyboard does not read as the dock's own.
 (be-sdk-beui-platform's runner tells `Views::keyboard`), so of two chats shown
 at once only the one typed in counts as focused. A restarted app's runner
 starts over without the keyboard, and the host sends `Focus(true)` to the
-screen that had it when it announces the screen again (`Instances::announce`).
-Input for a screen the host has not announced to the app yet is dropped
-(`Instances::gate`), as for an app that is not running; only whether it has the
+screen that had it when it announces the screen again.
+Input for a screen the host has not announced to the app yet is dropped,
+as for an app that is not running; only whether it has the
 keyboard reaches it, at that announce.
 `BeuiTest` gives the editor's view the keyboard as it opens, and `blur` and
 `focus` move it.
@@ -320,9 +332,12 @@ in one frame (the inspector beside the program) gives each its share with
 
 ## Focus
 
-Tab walks visible controls in tree order and wraps within the document. A
+Tab walks visible controls in tree order and wraps within the view that has
+the keyboard: an editor's page with its tool bars, each in a window of its own
+(`Window`'s `group`), or a floating window (F6 moves on to another view). With
+nothing focused, scoped shortcuts are heard in that view alone. A
 document that is one of several its window shows (a root's own surface beside its
-apps') calls `Document::set_tab_hands_on`: Tab past the last stop of its base
+apps') calls `DocumentInput::set_tab_hands_on`: Tab past the last stop of its base
 layer, or Shift+Tab past the first, leaves it with no focus and says so in the
 window's requests (`tabbed_past`) instead, for its host to move the keyboard on
 and `Document::tab_into` the next document at the end Tab came in by; a layer
@@ -331,14 +346,23 @@ hidden or removed node loses the focus and hears `on_focus_change(false)`.
 `tab_stop=false` keeps a control focusable by pointer and code but off Tab
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
 control built on one makes a press anywhere inside it leave the focus, and a
-text field's caret, where they are; put it on a whole toolbar, not on each
-button, so its padding keeps the focus too. `Document::input().watch_focused()` signals
+text field's caret, where they are, unless the press is on something typed into
+inside it, which takes the focus as ever. An app's view reports those places
+(`FrameReport::keeps_focus`), so that a press on a bar in a view of its own also
+leaves the keyboard, and a phone's keyboard, with the app's view that has it.
+Every styled `Toolbar`,
+and so a dock's `DockBarSurface`, is made so; a test reaches a bar's button with
+the keyboard, not a press. `Document::input().watch_focused()` signals
 the focus and `holds_focus(node_ref)` is a memo of whether it is inside a node;
 `focus_held()` is one of whether any node has it.
 
 `Input::Focus(false)` from a host means the window lost the keyboard only: the
-runner lets go of modifiers and beui of held keys, but a press continues. A
-press whose release will not come ends with `Input::PointersCancelled`
+runner lets go of modifiers and beui of held keys, but a press continues. The
+runner says so to whoever takes its input, a program that takes it raw
+(`Program::input`) too, with an `Input::Modifiers` of none before it, and as the
+program goes to the background it lets go of the modifiers and cancels every
+press in all its windows. A press whose release will not come ends with
+`Input::PointersCancelled`
 (projects/be3/guides/beui/platforms.md, Input).
 
 ## Text and the input method
@@ -358,9 +382,13 @@ the web platform not to let the browser run its own copy, cut and select-all
 (projects/be3/guides/beui/platforms.md, Clipboard and paste).
 
 `ImeArea::keyboard` says whether to show an on-screen keyboard.
-`Keyboard::Held` is a focusable with `keyboard=SoftKeyboard::OnPress` focused
-after a finger or pen press: hardware keys work at once, but the on-screen
-keyboard waits for a tap or a non-media key. Otherwise it is
+`Keyboard::Held` is a focusable with `keyboard=SoftKeyboard::OnPress` (a field's
+`keyboard_on_focus=false`) that took the focus after a finger or pen press
+elsewhere, or before any press or key: hardware keys work at once, but the
+on-screen keyboard waits for a tap or a non-media key. A field that takes the focus as its view opens, over what the
+person came for, is one: a search over a list, the files' filter, an opened
+document's text. One the person asked to type in (a rename, a dialog's first
+field) is not. Otherwise it is
 `Keyboard::Shown { asks }`, where `asks` counts taps on the focused field so a
 tap reopens a keyboard the person closed. The web refocuses its hidden
 textarea within the press, since browsers open a keyboard only during a
@@ -391,7 +419,7 @@ page without a root lets it).
 The root intercepts F6 and Shift+F6 as the router's chords and moves the keyboard
 between the apps' screens as beui's `forward::cycle_focus` does
 (`Embedding::cycle_focus`: in the order the layers are drawn, skipping popups and
-layers no pointer lands on); a `Delivery` carries the modifiers held as it was
+layers no pointer lands on, with the root's dock one of them); a `Delivery` carries the modifiers held as it was
 routed, since a batch of input ends with the modifiers already released.
 
 ## Touch
@@ -415,8 +443,8 @@ hears `Press::on_cancel`. An owner drags it with `unstyled::Drag`. A finger held
 still for `LONG_PRESS_DELAY` is settled once among the owners of its press: the
 innermost whose claim holds (`after_hold()`, `.held()`) keeps it
 (`Drag::on_held`, a reorder handle's lift); with none, it is a secondary press
-for every node under it that takes one (`Press::on_secondary_press`, a context
-menu); with neither, nothing happens and lifting it clicks. On the web a claim
+for the innermost node under it that takes it (`Press::on_secondary_press`, a
+context menu); with neither, nothing happens and lifting it clicks. On the web a claim
 is also the node's `touch-action`, and a kept hold stops the browser panning.
 Touch never hovers, and focus moves only once a gesture resolves as a tap. The
 inspector's "Emulate touch with mouse" (Ctrl+Shift+I) turns the mouse into a

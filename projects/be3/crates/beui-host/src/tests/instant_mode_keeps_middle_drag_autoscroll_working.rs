@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{Scroll, ScrollApi};
+use crate::unstyled::ScrollApi;
 use crate::{PreferenceLayer, PreferenceSource};
 
 #[test]
@@ -11,11 +11,11 @@ fn instant_mode_keeps_middle_drag_autoscroll_working() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }
@@ -32,7 +32,7 @@ fn instant_mode_keeps_middle_drag_autoscroll_working() {
     harness.frame(Vec::new());
     assert!(harness.document().api::<ScrollApi>(scroll).animating());
     let before = harness.document().scroll_offset(scroll);
-    harness.context().set_preference_layer(
+    harness.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Instant),

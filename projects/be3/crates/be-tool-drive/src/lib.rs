@@ -1,5 +1,5 @@
 mod driven;
-mod epaper;
+pub mod epaper;
 mod launch;
 mod shared;
 #[cfg(test)]
@@ -11,7 +11,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-pub use driven::{Driven, Start};
+pub use driven::{Driven, KEEP_LOGS, Start};
 use std::time::Duration;
 
 use beui_layer_drive::socket::{read_reply, write_request};

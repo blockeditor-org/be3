@@ -1,25 +1,45 @@
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use be_lib_layers::{LayerId, LayerList};
-use be_wasm_host::Host;
-use be_wasm_root_api::{FrameDone, FrameRequest};
+use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
+use be_wasm_host::{Host, Stored};
+use be_wasm_root_api::{Display, FrameDone, FrameRequest, ShownWindow, WindowSize};
 use be_wasm_root_host::{Password, Root};
+use be_wasm_sandbox_host::{Holds, Modules};
 
-use crate::MENU_BUTTON;
+use crate::{MENU_BUTTON, dev_workspace_server};
 
+mod a_change_to_the_displays_no_stack_takes_is_said_in_a_toast;
+mod a_link_to_a_page_does_not_choose_the_dev_workspaces_server;
+mod a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard;
+mod a_long_page_of_the_root_scrolls_under_what_covers_its_windows_edge;
 mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
-mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
+mod a_root_describes_its_surfaces_as_they_open_and_close;
 mod a_root_draws_its_own_surface_on_the_hosts_device;
+mod a_root_has_its_host_draw_at_the_scale_it_kept;
+mod a_root_keeps_clear_of_what_covers_its_windows_edges;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_locks_from_its_palette_while_its_host_can;
+mod a_root_on_no_display_locks_in_two_frames_once_idle;
+mod a_root_opens_a_window_on_each_further_display_and_locks_them_all;
+mod a_root_reaching_no_settings_goes_by_the_defaults;
+mod a_root_reads_the_apps_again_when_asked_to;
+mod a_root_refuses_an_argument_it_does_not_know;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
 mod a_root_takes_each_change_of_the_apps_lifecycle_and_waits_for_the_next;
+mod a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads;
 mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
-mod a_write_to_the_settings_no_stack_takes_is_said_in_a_toast;
+mod the_palette_is_gone_from_the_frame_that_takes_in_the_escape_closing_it;
 mod typing_through_the_input_method_reaches_the_palettes_field_and_the_clipboard_is_the_hosts;
+
+/// The name the tests' host ships be-root under.
+const ENTRY: &str = "be_root.wasm";
 
 /// be-root, linked against the base and beui libraries.
 const BE_ROOT: &[u8] = include_bytes!(env!("BE_ROOT_WASM"));
@@ -102,31 +122,44 @@ fn offered() -> Vec<Option<Entry>> {
 }
 
 /// be-root loaded as be-host loads a root, as an app is, started on this thread with beui's
-/// text face and icons, drawing on a stand-in for the host's device. Nothing is staged for it,
-/// so an app it spawns could not start.
+/// text face and icons, drawing on a stand-in for the host's device. Its host ships no app and
+/// gives it nothing more.
 fn embedding() -> Root {
+    embedding_beside(shipped)
+}
+
+/// `embedding`, of a host that ships what `shipped` answers.
+fn embedding_beside(
+    shipped: impl Fn(&str) -> Result<Stored, String> + Clone + Send + Sync + 'static,
+) -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-    let base = be_wasm_dylink::identity(BASE_LIBRARY);
-    let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
-    let app = Host::new(device.clone(), queue.clone())
-        .and_then(|host| {
-            host.load_bytes_with_libraries(BE_ROOT, |identity| match identity {
-                _ if identity == base => Ok(BASE_LIBRARY.to_vec()),
-                _ if identity == beui => Ok(BEUI_LIBRARY.to_vec()),
-                _ => Err(format!("no library {identity} is staged")),
-            })
-        })
+    let display = be_wasm_host::Display::ready(device, queue);
+    let app = Host::drawing(display.clone())
+        .and_then(|host| host.load_from(ENTRY, shipped.clone()))
         .expect("the root loads, linked against its libraries");
-    Root::start(
-        app,
-        Box::new(|app_id: &str, module: &str| {
-            Err(format!("{app_id} stages no module named {module:?}"))
-        }),
-        Some(be_wasm_host::Display::ready(device, queue)),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
-    .with_fonts(fonts())
+    let holds = Holds {
+        modules: Modules::Shipped,
+        display: Some(display),
+        ..Holds::nothing(be_wasm_sandbox_host::Host {
+            shipped: Arc::new(shipped),
+            platform: Arc::new(|_, _, _| None),
+        })
+    };
+    Root::start(app, holds)
+        .expect("the root starts")
+        .with_fonts(fonts())
+}
+
+/// What the root's host ships: the root, its libraries, and an index of no app.
+fn shipped(path: &str) -> Result<Stored, String> {
+    let library = |bytes| be_wasm_dylink::library_file_name(&be_wasm_dylink::identity(bytes));
+    match path {
+        ENTRY => Ok(Stored::Bytes(BE_ROOT.to_vec())),
+        be_sdk_manifest::staged::INDEX => Ok(Stored::Bytes(b"[]".to_vec())),
+        _ if path == library(BASE_LIBRARY) => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
+        _ if path == library(BEUI_LIBRARY) => Ok(Stored::Bytes(BEUI_LIBRARY.to_vec())),
+        _ => Err(format!("nothing is shipped as {path}")),
+    }
 }
 
 /// The fonts the tests' host gives its root: beui's text face and its icons, as be-host hands
@@ -146,30 +179,102 @@ fn fonts() -> Vec<u8> {
     })
 }
 
-/// What the root painted of each of its own surfaces, by id, asked with a frame for `time`, the
-/// time of the last.
-fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Painting)> {
-    root.ask_paintings().expect("the root runs");
+/// A frame asked for `time` in the host's one window, which is on no display.
+fn request(time: u64) -> FrameRequest {
+    FrameRequest {
+        time,
+        wall_clock: 0,
+        utc_offset: 0,
+        preferences: Default::default(),
+        windows: vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: window(),
+            safe_area: Default::default(),
+        }],
+        reports: Vec::new(),
+        held: None,
+        presents_late: false,
+        clock_stopped: false,
+        host_popups: Vec::new(),
+        displays: Vec::new(),
+    }
+}
+
+/// The display right of the host's window's, half its size at two pixels a point.
+fn second() -> Display {
+    Display {
+        placement: "second".to_owned(),
+        id: "second".to_owned(),
+        x: WINDOW.0,
+        y: 100.0,
+        size: WindowSize {
+            width: 400.0,
+            height: 300.0,
+            pixels_per_point: 2.0,
+        },
+    }
+}
+
+/// Draws a frame for `time` with the host's window on the first display, `further` the others,
+/// `opened` the windows shown on them, and `reports` of them.
+fn frame_on(
+    root: &mut Root,
+    time: &mut u64,
+    further: &[Display],
+    opened: &[(WindowId, WindowSize)],
+    reports: &[WindowReport],
+) -> FrameDone {
+    *time += 1;
+    let first = Display {
+        placement: "first".to_owned(),
+        id: "first".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        size: window(),
+    };
+    let own = ShownWindow {
+        window: None,
+        size: window(),
+        safe_area: Default::default(),
+    };
+    let opened = opened.iter().map(|(window, size)| ShownWindow {
+        window: Some(window.raw()),
+        size: size.clone(),
+        safe_area: Default::default(),
+    });
     root.frame(
         FrameRequest {
-            time,
-            wall_clock: 0,
-            utc_offset: 0,
-            preferences: Default::default(),
-            windows: vec![be_wasm_root_api::ShownWindow {
-                window: None,
-                size: window(),
-            }],
-            reports: Vec::new(),
-            describe: false,
-            held: None,
-            presents_late: false,
-            clock_stopped: false,
-            host_popups: Vec::new(),
+            windows: std::iter::once(own).chain(opened).collect(),
+            reports: WindowReport::encode_all(reports),
+            displays: std::iter::once(first)
+                .chain(further.iter().cloned())
+                .collect(),
+            ..request(*time)
         },
         Instant::now() + PATIENT,
     )
-    .expect("the root draws");
+    .expect("the root draws")
+}
+
+/// What the root asked of its windows with a frame.
+fn asked(done: &FrameDone) -> Vec<WindowRequest> {
+    WindowRequest::decode_all(&done.window_requests).expect("the root's window requests decode")
+}
+
+/// What the root painted of each of its own surfaces, by id, asked with a frame for `time`, the
+/// time of the last.
+fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Painting)> {
+    own_paintings_of(root, request(time))
+}
+
+/// `own_paintings`, asked with the frame `request`.
+fn own_paintings_of(
+    root: &mut Root,
+    request: FrameRequest,
+) -> Vec<(u64, beui_paint_format::Painting)> {
+    root.ask_paintings().expect("the root runs");
+    root.frame(request, Instant::now() + PATIENT)
+        .expect("the root draws");
     let painted = root
         .take_paintings()
         .expect("the root answered with the frame it stepped through");
@@ -208,26 +313,8 @@ fn shown(done: &FrameDone) -> Vec<LayerId> {
 
 /// Draws a frame of the root for the frame clock's `time`.
 fn step(root: &mut Root, time: u64) -> FrameDone {
-    root.frame(
-        FrameRequest {
-            time,
-            wall_clock: 0,
-            utc_offset: 0,
-            preferences: Default::default(),
-            windows: vec![be_wasm_root_api::ShownWindow {
-                window: None,
-                size: window(),
-            }],
-            reports: Vec::new(),
-            describe: false,
-            held: None,
-            presents_late: false,
-            clock_stopped: false,
-            host_popups: Vec::new(),
-        },
-        Instant::now() + PATIENT,
-    )
-    .expect("the root draws")
+    root.frame(request(time), Instant::now() + PATIENT)
+        .expect("the root draws")
 }
 
 /// The layer `id` of a frame's one window, if it shows.

@@ -9,9 +9,9 @@ const LARGE: usize = 32 << 20;
 /// file's may be.
 const SMALL: usize = 4 << 20;
 
-/// How many times the small drop's longest step the large one's may take, the stack's
-/// instance's: what varies from run to run on a busy machine, well under the eight times a step
-/// that held the whole large file would take.
+/// How many times the CPU time of the small drop's longest step the large one's may take, the
+/// stack's instance's: what varies from run to run, well under the eight times a step that held
+/// the whole large file would take.
 const STEP_FACTOR: f64 = 4.0;
 
 /// The most the root's and the stack's linear memories may grow by as the large file lands: a
@@ -98,8 +98,8 @@ pub(super) fn lands_in_short_steps(how: &str, land: impl Fn(&mut HostTest, &str,
     );
     assert!(
         large_stack <= small_stack * STEP_FACTOR,
-        "the stack's instance's longest step stores a chunk, not the file: {large_stack} ms for \
-         the large file, {small_stack} ms for the small one\n{measured}"
+        "the stack's instance's longest step stores a chunk, not the file: {large_stack} ms of \
+         CPU time for the large file, {small_stack} ms for the small one\n{measured}"
     );
     for (what, name) in [("the root", ROOT), ("the stack's instance", STACK)] {
         assert!(
@@ -116,7 +116,7 @@ pub(super) fn lands_in_short_steps(how: &str, land: impl Fn(&mut HostTest, &str,
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// The longest step `name` ran in `frames` (drive's `frames`), in milliseconds.
+/// The longest step `name` ran in `frames` (drive's `frames`), in milliseconds of CPU time.
 fn longest(frames: &str, name: &str) -> f64 {
     frames
         .lines()

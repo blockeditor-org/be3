@@ -3,7 +3,7 @@ use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
 use accesskit::Role;
@@ -43,7 +43,7 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
             <List spacing=4.0>
                 <List direction=Direction::Horizontal spacing=4.0>
                     <ForEach value={keys}>|key: usize|
-                        <CompositeItem
+                        <CompositeEntry
                             @test_id={format!("item.{key}")}
                             roving
                             item_key=key
@@ -52,21 +52,21 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
                             on_key={move |press: KeyPress| {
                                 roving.navigate(&key, &press, Navigation::new(RovingLayout::Row))
                             }}
-                        >|_: CompositeItemHandle|
+                        >|_: CompositeEntryHandle|
                             <Frame width=40.0 height=40.0 />
-                        </CompositeItem>
+                        </CompositeEntry>
                     </ForEach>
                 </List>
                 <List direction=Direction::Horizontal spacing=4.0>
                     <ForEach value={sent}>|key: usize|
-                        <CompositeItem
+                        <CompositeEntry
                             @test_id={format!("sent.{key}")}
                             roving={menu}
                             item_key=key
                             role=Role::MenuItem
-                        >|_: CompositeItemHandle|
+                        >|_: CompositeEntryHandle|
                             <Frame width=40.0 height=40.0 />
-                        </CompositeItem>
+                        </CompositeEntry>
                     </ForEach>
                 </List>
             </List>
@@ -140,7 +140,7 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     );
     let holds = |harness: &mut Harness, id: &str| {
         let node = harness.document().find_test_id(id);
-        node.is_some() && harness.document().focused_node() == node
+        node.is_some() && harness.document().input().focused() == node
     };
     assert!(
         holds(&mut harness, "sent.3"),

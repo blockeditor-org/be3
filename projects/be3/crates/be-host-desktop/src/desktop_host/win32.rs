@@ -1,26 +1,27 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
-use be_host_win32::{EntryId, EntryKind, FocusEvent, Handle, Hotkey, Program, Snapshot, Watcher};
-use be_host_win32_capture::{Capture, Device, Lost, Target};
+use be_host_win32::{
+    Entry, EntryId, EntryKind, FocusEvent, Handle, Hotkey, Program, Snapshot, Watcher,
+};
+use be_host_win32_capture::{Capture, Device, Frame, Lost, Target};
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostImage, HostProgram, HostWindow, HostWindowId};
-use beui::native::{Context, Drawing};
-use beui::native::{Document, draw_gpu};
+use beui::native::{Context, Document};
 use beui::reactive::*;
-use beui::styled::*;
-use beui::{NodeId, Pos2, Rect, Vec2, WindowPlacement, WindowReport, WindowRole};
+use beui::{Pos2, Rect, Vec2};
 
 use crate::programs::ProgramSource;
-use crate::window_body::WindowStatus;
+use crate::window_status::WindowStatus;
 
-use super::win32_content::{CapturedContent, ContentInput, Laser};
+use super::win32_content::{Act, Content, Laser};
 use super::win32_map::{self, HotkeyState, Notes, ProgramNames, Recovery, Refusal, entry_id};
-use super::win32_overlay::EntryOverlay;
 use super::win32_shape::Shaping;
-use super::{DesktopHost, DesktopSettings};
+use super::{DesktopHost, DesktopSettings, PictureSource, PictureSurface, WindowPicture};
 
 const HOST_FOREGROUND_REFUSED: &str =
     "Windows did not let be-host come back to the front. Click be-host's window to use it again.";
@@ -50,15 +51,47 @@ struct Captured {
     target: Target,
     title: String,
     restarted: bool,
-    drawn: u64,
     cursor: bool,
-    users: Vec<(u64, Signal<Option<Drawing>>)>,
+    frame: Option<Taken>,
+}
+
+/// The newest frame of a capture, with its number among every capture's: a capture started again
+/// counts its versions from the start.
+struct Taken {
+    number: u64,
+    frame: Frame,
+}
+
+/// The frames a window's picture shows, each held until the picture goes so that Windows draws
+/// over none of them, and what tells the picture from another.
+struct Shot {
+    _frames: Vec<Frame>,
+    key: usize,
+}
+
+impl PictureSource for Shot {
+    fn painted(&self) {}
+
+    fn pixels(&self, texture: &wgpu::Texture) -> Option<beui::native::painting::Pixels> {
+        let capture = GPU.with_borrow(|gpu| {
+            let gpu = gpu.as_ref()?;
+            beui_host::native::read_texture(&gpu.device, &gpu.queue, texture)
+        })?;
+        Some(beui::native::painting::Pixels {
+            size: [capture.width, capture.height],
+            rgba: capture.rgba.as_chunks::<4>().0.to_vec(),
+        })
+    }
+
+    fn key(&self) -> usize {
+        self.key
+    }
 }
 
 #[derive(Clone, Copy)]
 struct Signals {
     snapshot: Signal<Arc<Snapshot>>,
-    /// `NOTES` as of the last `before`, for the window bodies.
+    /// `NOTES` as of the last `before`, for what the windows say of themselves.
     notes: Signal<Notes>,
     /// The watcher's snapshot revision with `CHANGES`, as of the last `before`: what the
     /// windows listed (`listed`) are read from changed when it does.
@@ -82,8 +115,12 @@ thread_local! {
     static HOST_WINDOW: Cell<Option<Handle>> = const { Cell::new(None) };
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
     static DEVICE: RefCell<Option<Device>> = const { RefCell::new(None) };
-    static CAPTURES: RefCell<HashMap<Source, Captured>> = RefCell::new(HashMap::new());
-    static NEXT_USER: Cell<u64> = const { Cell::new(0) };
+    /// The captures of what is placed (`place_windows`): none for one that ended or did not start,
+    /// which stays so while it is placed.
+    static CAPTURES: RefCell<HashMap<Source, Option<Captured>>> = RefCell::new(HashMap::new());
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
+    /// What the pointer does on each window placed (`deliver`).
+    static CONTENTS: RefCell<HashMap<EntryId, Content>> = RefCell::new(HashMap::new());
     static SHAPING: RefCell<Shaping> = RefCell::new(Shaping::default());
     static CHANGES: Cell<u64> = const { Cell::new(0) };
     /// Edited from anywhere, in or out of the document; `before` publishes it to
@@ -122,7 +159,6 @@ fn snapshot() -> Arc<Snapshot> {
 
 pub struct Win32;
 
-#[component]
 impl DesktopHost for Win32 {
     type Source = WindowsPrograms;
 
@@ -213,9 +249,11 @@ impl DesktopHost for Win32 {
                 be_host_base::notices::report(HOST_FOREGROUND_REFUSED.to_owned());
             }
         }
-        let frames = CAPTURES.with_borrow_mut(|captures| {
-            let mut frames = Vec::new();
-            captures.retain(|source, captured| {
+        CAPTURES.with_borrow_mut(|captures| {
+            for (source, slot) in captures {
+                let Some(captured) = slot else {
+                    continue;
+                };
                 if let Some(lost) = captured.capture.lost() {
                     eprintln!(
                         "be-host: the capture of {} ended: {lost:?}",
@@ -225,6 +263,7 @@ impl DesktopHost for Win32 {
                         Lost::Closed => None,
                         Lost::Failed(error) => Some(error.as_str()),
                     };
+                    let mut again = false;
                     let notice =
                         match win32_map::recovery(failed, captured.restarted, &captured.title) {
                             Recovery::Stop => None,
@@ -237,9 +276,9 @@ impl DesktopHost for Win32 {
                                     );
                                     captured.capture = capture;
                                     captured.restarted = true;
-                                    captured.drawn = 0;
+                                    again = true;
                                     captured.cursor = false;
-                                    return true;
+                                    None
                                 }
                                 Err(error) => {
                                     eprintln!(
@@ -254,34 +293,25 @@ impl DesktopHost for Win32 {
                     if let Some(notice) = notice {
                         be_host_base::notices::report(notice);
                     }
-                    frames.extend(captured.users.iter().map(|(_, drawing)| (*drawing, None)));
-                    return false;
+                    if !again {
+                        *slot = None;
+                    }
+                    continue;
                 }
                 let cursor = focused == Some(source.entry());
                 if cursor != captured.cursor {
                     captured.cursor = cursor;
                     captured.capture.set_cursor(cursor);
                 }
-                if captured.capture.version() != captured.drawn
+                let shown = captured.frame.as_ref().map(|taken| taken.frame.version());
+                if shown != Some(captured.capture.version())
                     && let Some(frame) = captured.capture.latest()
                 {
-                    captured.drawn = frame.version();
-                    let texture = frame.texture().clone();
-                    // A captured window is a program window: a surface the host owns.
-                    let drawing = beui::native::drawing(
-                        beui::native::texture_quad::TextureDraw::keeping(texture, frame)
-                            .hosted(source.entry().0),
-                    );
-                    frames.extend(
-                        captured
-                            .users
-                            .iter()
-                            .map(|(_, signal)| (*signal, Some(drawing.clone()))),
-                    );
+                    let number = FRAMES.get() + 1;
+                    FRAMES.set(number);
+                    captured.frame = Some(Taken { number, frame });
                 }
-                true
-            });
-            frames
+            }
         });
         let started: Vec<EntryId> = events
             .iter()
@@ -330,13 +360,10 @@ impl DesktopHost for Win32 {
             if signals.changes.get_untracked() != changes {
                 signals.changes.set(changes);
             }
-            for (signal, drawing) in frames {
-                signal.set(drawing);
-            }
         });
     }
 
-    fn after(_context: &Context, _document: &mut Document) {}
+    fn after(_context: &Context) {}
 
     fn replace_gpu(setup: &Setup) {
         CAPTURES.with_borrow_mut(HashMap::clear);
@@ -396,8 +423,7 @@ impl DesktopHost for Win32 {
                         let parent = parent.map(|parent| {
                             win32_map::known_window(snapshot, parent, shaping, notes, names)
                         });
-                        let drawn = win32_map::drawn_size(snapshot, entry);
-                        Some(WindowStatus::of(&record, parent.as_ref(), drawn))
+                        Some(WindowStatus::of(&record, parent.as_ref()))
                     })
                 })
             })
@@ -409,10 +435,25 @@ impl DesktopHost for Win32 {
         let Some(entry) = snapshot.entry(entry_id(window)) else {
             return;
         };
-        if entry.kind == EntryKind::Window
-            && let Err(error) = be_host_win32::close_window(entry.handle)
-        {
+        if entry.kind != EntryKind::Window {
+            return;
+        }
+        // One that is busy closes once it answers again.
+        if let Err(error) = be_host_win32::close_window(entry.handle) {
             eprintln!("be-host: {} did not close: {error}", entry.title);
+        }
+    }
+
+    fn end_program(window: HostWindowId) {
+        let snapshot = snapshot();
+        let Some(entry) = snapshot.entry(entry_id(window)) else {
+            return;
+        };
+        if entry.kind != EntryKind::Window {
+            return;
+        }
+        if let Err(error) = be_host_win32::end_program(entry.handle) {
+            be_host_base::notices::report(format!("{} was not ended: {error}", entry.title));
         }
     }
 
@@ -453,142 +494,140 @@ impl DesktopHost for Win32 {
         true
     }
 
-    #[component]
-    fn WindowSurface(window: HostWindowId, focus: Trigger) -> NodeId {
+    fn picture(window: HostWindowId) -> Option<WindowPicture> {
         let id = entry_id(window);
-        let Some(signals) = signals() else {
-            return view! {
-                <Frame />
+        let snapshot = snapshot();
+        let entry = snapshot.entry(id)?;
+        let shown = win32_map::drawn_size(&snapshot, entry);
+        let popups = entry.popups.iter().map(|popup| {
+            let source = Source::Popup {
+                entry: id,
+                handle: popup.handle,
             };
-        };
-        let drawing = create_signal(None);
-        if let Some(user) = acquire(Source::Entry(id), drawing) {
-            on_cleanup(move || release(Source::Entry(id), user));
-        }
-        let snapshot = signals.snapshot;
-        let secure = create_memo(move || {
-            snapshot.with(|snapshot| {
-                snapshot
-                    .entry(id)
-                    .is_some_and(|entry| win32_map::secure_notice(snapshot, entry))
-            })
+            let rect = win32_map::popup_rect(entry.frame, popup.frame, shown);
+            (source, rect)
         });
-        on_cleanup(move || {
-            edit_notes(|notes| notes.hovered = notes.hovered.filter(|held| *held != id))
-        });
-        let off_screen = create_memo(move || {
-            snapshot.with(|snapshot| {
-                snapshot
-                    .entry(id)
-                    .map(|entry| win32_map::off_screen_parts(snapshot, entry))
-                    .unwrap_or_default()
-            })
-        });
-        let rect = create_signal(Rect::ZERO);
-        let drawn = create_memo(move || {
-            snapshot.with(|snapshot| {
-                snapshot
-                    .entry(id)
-                    .map_or(Vec2::ZERO, |entry| win32_map::drawn_size(snapshot, entry))
-            })
-        });
-        create_effect(move || {
-            drawn.track();
-            resize(id, rect.get().size());
-        });
-        let drawn_width = create_memo(move || drawn.get().x);
-        let drawn_height = create_memo(move || drawn.get().y);
-        let popups = create_memo(move || {
-            let panel = rect.get();
-            let shown = drawn.get();
-            snapshot.with(|snapshot| {
-                snapshot
-                    .entry(id)
-                    .map(|entry| {
-                        entry
-                            .popups
-                            .iter()
-                            .map(|popup| {
-                                let at = win32_map::popup_rect(entry.frame, popup.frame, shown);
-                                (popup.handle, at.translate(panel.min.to_vec2()))
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default()
-            })
-        });
-        let hosted = opens_windows();
-        let keys = create_memo(move || {
-            let hosted = hosted.get();
-            popups.with(|popups| {
-                popups
-                    .iter()
-                    .map(|(handle, at)| {
-                        (
-                            handle.0,
-                            hosted.then(|| (at.min.x.to_bits(), at.min.y.to_bits())),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
-        });
-        let parent = use_window().map_or(beui::WindowId::MAIN, |window| window.id);
-        let built = view! {
-            <Layers>
-                <Canvas>
-                    <CanvasItem x=0.0 y=0.0 width={drawn_width} height={drawn_height}>
-                        <CapturedContent
-                            input={Rc::new(EntryInput(id)) as Rc<dyn ContentInput>}
-                            focus={Some(focus)}
-                            tag={format!("win32.window.{}", id.0)}
-                        >
-                            <Layers>
-                                <Drawing draw={move || draw_gpu(drawing.get())} />
-                                <EntryOverlay secure off_screen />
-                            </Layers>
-                        </CapturedContent>
-                    </CanvasItem>
-                </Canvas>
-                <ForEach value={keys}>|key: (u64, Option<(u32, u32)>)| {
-                    let handle = Handle(key.0);
-                    let placed = create_memo(move || {
-                        popups.with(|popups| {
-                            popups
-                                .iter()
-                                .find(|(popup, _)| *popup == handle)
-                                .map(|(_, at)| *at)
-                        })
-                    });
-                    let at = create_memo(move || placed.get().map_or(Pos2::ZERO, |at| at.min));
-                    let size = create_memo(move || placed.get().map_or(Vec2::ZERO, |at| at.size()));
-                    let open = create_memo(move || placed.with(Option::is_some));
-                    let placement = WindowPlacement::Over {
-                        window: parent,
-                        at: at.get_untracked(),
-                    };
-                    view! {
-                        <Window
-                            id={None}
-                            size
-                            placement
-                            at
-                            open
-                            role={WindowRole::Popup}
-                            on_report={|_: WindowReport| {}}
-                        >|_: WindowHandle|
-                            <PopupSurface entry={id} handle />
-                        </Window>
-                    }
-                }</ForEach>
-            </Layers>
-        };
-        let rect_measured = measure(built);
-        create_effect(move || {
-            if let Some(measured) = rect_measured.get() {
-                rect.set(measured.rect);
+        let own = (Source::Entry(id), Rect::from_min_size(Pos2::ZERO, shown));
+        let mut told = Vec::new();
+        let mut frames = Vec::new();
+        let mut surfaces = Vec::new();
+        CAPTURES.with_borrow(|captures| {
+            for (source, rect) in std::iter::once(own).chain(popups) {
+                let taken = captures.get(&source).and_then(Option::as_ref);
+                let Some(taken) = taken.and_then(|captured| captured.frame.as_ref()) else {
+                    continue;
+                };
+                let at = [rect.min.x, rect.min.y, rect.max.x, rect.max.y].map(f32::to_bits);
+                told.push((taken.number, at));
+                surfaces.push(PictureSurface {
+                    texture: taken.frame.texture().clone(),
+                    opaque: false,
+                    rect,
+                    uv: Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.0)),
+                    alpha: 1.0,
+                    popup: matches!(source, Source::Popup { .. }),
+                });
+                frames.push(taken.frame.clone());
             }
         });
-        built
+        let key = BuildHasherDefault::<DefaultHasher>::default().hash_one(&told) as usize;
+        (!surfaces.is_empty()).then(|| WindowPicture {
+            surfaces,
+            source: Rc::new(Shot {
+                _frames: frames,
+                key,
+            }),
+        })
+    }
+
+    fn place_windows(placed: &[(HostWindowId, Vec2, be_lib_layers::Affine)]) {
+        let snapshot = snapshot();
+        let is_placed = |id: &EntryId| placed.iter().any(|(window, ..)| entry_id(*window) == *id);
+        let mut wanted = Vec::new();
+        for (window, ..) in placed {
+            let id = entry_id(*window);
+            let Some(entry) = snapshot.entry(id) else {
+                continue;
+            };
+            let target = match entry.kind {
+                EntryKind::Display => Target::Monitor(entry.handle.0 as isize),
+                EntryKind::Window => Target::Window(entry.handle.0 as isize),
+            };
+            wanted.push((Source::Entry(id), target, &entry.title));
+            wanted.extend(entry.popups.iter().map(|popup| {
+                let source = Source::Popup {
+                    entry: id,
+                    handle: popup.handle,
+                };
+                let target = Target::Window(popup.handle.0 as isize);
+                (source, target, &entry.title)
+            }));
+        }
+        CAPTURES.with_borrow_mut(|captures| {
+            captures.retain(|source, captured| {
+                let kept = wanted.iter().any(|(wanted, ..)| wanted == source);
+                if let (false, Some(captured)) = (kept, captured) {
+                    eprintln!(
+                        "be-host: stopped capturing {}",
+                        describe(captured.target, &captured.title)
+                    );
+                }
+                kept
+            });
+            for (source, target, title) in wanted {
+                captures
+                    .entry(source)
+                    .or_insert_with(|| captured(source, target, title));
+            }
+        });
+        // The root's router tells a window that goes nothing, so what a laser holds on it is let
+        // go of here.
+        let gone: Vec<_> = CONTENTS.with_borrow(|contents| {
+            let ids = contents.keys().copied();
+            ids.filter(|id| !is_placed(id)).collect()
+        });
+        for id in gone {
+            let cancelled = (beui::Input::PointersCancelled, Instant::now());
+            Self::deliver(win32_map::window_id(id), vec![cancelled], None);
+            CONTENTS.with_borrow_mut(|contents| contents.remove(&id));
+        }
+        edit_notes(|notes| notes.hovered = notes.hovered.filter(is_placed));
+        for (window, size, _) in placed {
+            resize(entry_id(*window), *size);
+        }
+    }
+
+    /// The pointer alone: Windows gives the keys to the window itself while it is focused.
+    fn deliver(
+        window: HostWindowId,
+        input: Vec<(beui::Input, Instant)>,
+        _over: Option<HostWindowId>,
+    ) {
+        let id = entry_id(window);
+        let snapshot = snapshot();
+        let Some(entry) = snapshot.entry(id) else {
+            return;
+        };
+        let shown = win32_map::drawn_size(&snapshot, entry);
+        let (acts, hovered) = CONTENTS.with_borrow_mut(|contents| {
+            let content = contents.entry(id).or_default();
+            let acts = content.heard(input, |at| win32_map::popup_at(entry, shown, at).is_none());
+            (acts, content.hovered())
+        });
+        edit_notes(|notes| match hovered {
+            true => notes.hovered = Some(id),
+            false => notes.hovered = notes.hovered.filter(|held| *held != id),
+        });
+        for act in acts {
+            match act {
+                Act::Click(at) => {
+                    if let Some(point) = win32_map::clicked_point(entry, shown, at) {
+                        focus_entry(id, point);
+                    }
+                }
+                Act::Laser(at, laser) => inject(&snapshot, entry, shown, at, laser),
+            }
+        }
     }
 
     fn frame() {
@@ -795,11 +834,11 @@ fn refuse(id: EntryId, refusal: Option<Refusal>) {
     });
 }
 
-fn focus_entry(id: EntryId, at: Option<be_host_win32::Point>) {
+fn focus_entry(id: EntryId, at: be_host_win32::Point) {
     let Some(watcher) = watcher() else {
         return;
     };
-    match watcher.focus(id, at) {
+    match watcher.focus(id, Some(at)) {
         Ok(()) => refuse(id, None),
         Err(error) => {
             eprintln!("be-host: entry {} was not focused: {error}", id.0);
@@ -826,58 +865,32 @@ fn spawn_launch(work: impl FnOnce() -> std::io::Result<be_host_win32::Launch> + 
     }
 }
 
-fn acquire(source: Source, drawing: Signal<Option<Drawing>>) -> Option<u64> {
-    let snapshot = snapshot();
-    let entry = snapshot.entry(source.entry())?;
-    let user = NEXT_USER.get() + 1;
-    NEXT_USER.set(user);
-    let held = CAPTURES.with_borrow_mut(|captures| {
-        if let Some(captured) = captures.get_mut(&source) {
-            captured.users.push((user, drawing));
-            captured.drawn = 0;
-            be_host_base::host::wake();
-            return true;
-        }
-        false
-    });
-    if held {
-        return Some(user);
-    }
-    let target = match (source, entry.kind) {
-        (Source::Popup { handle, .. }, _) => Target::Window(handle.0 as isize),
-        (Source::Entry(_), EntryKind::Display) => Target::Monitor(entry.handle.0 as isize),
-        (Source::Entry(_), EntryKind::Window) => Target::Window(entry.handle.0 as isize),
-    };
+/// A capture of `target`, which shows `source` of a window titled `title`: none if it does not
+/// start, which the person is told.
+fn captured(source: Source, target: Target, title: &str) -> Option<Captured> {
     match start_capture(target) {
         Ok(capture) => {
-            eprintln!("be-host: capturing {}", describe(target, &entry.title));
-            CAPTURES.with_borrow_mut(|captures| {
-                captures.insert(
-                    source,
-                    Captured {
-                        capture,
-                        target,
-                        title: entry.title.clone(),
-                        restarted: false,
-                        drawn: 0,
-                        cursor: false,
-                        users: vec![(user, drawing)],
-                    },
-                );
-            });
-            Some(user)
+            eprintln!("be-host: capturing {}", describe(target, title));
+            Some(Captured {
+                capture,
+                target,
+                title: title.to_owned(),
+                restarted: false,
+                cursor: false,
+                frame: None,
+            })
         }
         Err(error) => {
             eprintln!(
                 "be-host: {} cannot be captured: {error}",
-                describe(target, &entry.title)
+                describe(target, title)
             );
             if DEVICE.with_borrow(Option::is_some) && matches!(source, Source::Entry(_)) {
                 be_host_base::notices::report(format!(
                     "{} cannot be drawn: {error}",
-                    match entry.title.is_empty() {
+                    match title.is_empty() {
                         true => "A window",
-                        false => &entry.title,
+                        false => title,
                     }
                 ));
             }
@@ -886,112 +899,20 @@ fn acquire(source: Source, drawing: Signal<Option<Drawing>>) -> Option<u64> {
     }
 }
 
-fn release(source: Source, user: u64) {
-    let capture = CAPTURES.with_borrow_mut(|captures| {
-        let captured = captures.get_mut(&source)?;
-        captured.users.retain(|(held, _)| *held != user);
-        match captured.users.is_empty() {
-            true => captures.remove(&source),
-            false => None,
+/// Puts what a controller's laser does at `at`, on `entry` shown `shown` big, into the window.
+fn inject(snapshot: &Snapshot, entry: &Entry, shown: Vec2, at: Pos2, laser: Laser) {
+    let action = match laser {
+        Laser::Press(button) => be_host_win32_input::PointerAction::Press(button),
+        Laser::Release(button) => be_host_win32_input::PointerAction::Release(button),
+        Laser::Move => be_host_win32_input::PointerAction::Move,
+    };
+    let event = be_host_win32_input::Event::Pointer { at, action };
+    match be_host_win32_input::inject(snapshot, entry, shown, &event) {
+        Ok(()) => refuse(entry.id, None),
+        Err(be_host_win32_input::InjectError::Elevated) => {
+            refuse(entry.id, Some(Refusal::Elevated));
         }
-    });
-    if let Some(captured) = &capture {
-        eprintln!(
-            "be-host: stopped capturing {}",
-            describe(captured.target, &captured.title)
-        );
-    }
-    drop(capture);
-}
-
-/// A Windows window's or display's content: a click on it starts focus mode at that point, and a
-/// controller's laser is injected.
-struct EntryInput(EntryId);
-
-impl ContentInput for EntryInput {
-    fn clicked(&self, at: Pos2, panel: Vec2) {
-        let id = self.0;
-        let point = snapshot()
-            .entry(id)
-            .map(|entry| win32_map::frame_point(entry.frame, panel, at));
-        focus_entry(id, point);
-    }
-
-    fn laser(&self, at: Pos2, laser: Laser, panel: Vec2) {
-        let id = self.0;
-        let action = match laser {
-            Laser::Press(button) => be_host_win32_input::PointerAction::Press(button),
-            Laser::Release(button) => be_host_win32_input::PointerAction::Release(button),
-            Laser::Move => be_host_win32_input::PointerAction::Move,
-        };
-        let snapshot = snapshot();
-        let Some(entry) = snapshot.entry(id) else {
-            return;
-        };
-        let injected = be_host_win32_input::inject(
-            &snapshot,
-            entry,
-            panel,
-            &be_host_win32_input::Event::Pointer { at, action },
-        );
-        match injected {
-            Ok(()) => refuse(id, None),
-            Err(be_host_win32_input::InjectError::Elevated) => {
-                refuse(id, Some(Refusal::Elevated));
-            }
-            Err(error) => eprintln!("be-host: input did not reach {}: {error}", entry.title),
-        }
-    }
-
-    fn hovered(&self, over: bool) {
-        let id = self.0;
-        edit_notes(|notes| match over {
-            true => notes.hovered = Some(id),
-            false => notes.hovered = notes.hovered.filter(|held| *held != id),
-        });
-    }
-}
-
-/// A popup's content: a click on it starts focus mode on its toplevel at that point.
-struct PopupInput {
-    entry: EntryId,
-    handle: Handle,
-}
-
-impl ContentInput for PopupInput {
-    fn clicked(&self, at: Pos2, panel: Vec2) {
-        let point = snapshot().entry(self.entry).and_then(|toplevel| {
-            let popup = toplevel
-                .popups
-                .iter()
-                .find(|popup| popup.handle == self.handle)?;
-            Some(win32_map::popup_point(
-                toplevel.frame,
-                popup.frame,
-                panel,
-                at,
-            ))
-        });
-        focus_entry(self.entry, point);
-    }
-}
-
-#[component]
-fn PopupSurface(entry: EntryId, handle: Handle) -> NodeId {
-    let source = Source::Popup { entry, handle };
-    let drawing = create_signal(None);
-    if let Some(user) = acquire(source, drawing) {
-        on_cleanup(move || release(source, user));
-    }
-    view! {
-        <CapturedContent
-            input={Rc::new(PopupInput { entry, handle }) as Rc<dyn ContentInput>}
-            focus={None}
-            tag={format!("win32.popup.{}", handle.0)}
-            popup=true
-        >
-            <Drawing draw={move || draw_gpu(drawing.get())} />
-        </CapturedContent>
+        Err(error) => eprintln!("be-host: input did not reach {}: {error}", entry.title),
     }
 }
 

@@ -7,7 +7,7 @@ load("@root//projects/monorepo/buck/rust:buckify.bzl", "cargo_plan")
 load("@root//projects/monorepo/buck/rust:members.bzl", "members")
 
 # The root's own Starlark; every other package's :fix is its own.
-package_fix(starlark = ["BUCK.v2", "PACKAGE"])
+package_fix()
 
 # The crates' facts and Cargo.lock generated from the Cargo.toml files of the
 # crates the members index names (projects/monorepo/buck/rust/buckify.bzl).

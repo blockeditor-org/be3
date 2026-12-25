@@ -2,7 +2,8 @@ use std::{error::Error, fmt};
 
 use be_block_content::ContentError;
 use be_block_protocol::ErrorCode;
-use be_block_store::{Hash, StoreError};
+use be_block_store::StoreError;
+use be_lib_parts::Hash;
 
 pub mod clock;
 pub mod connection;
@@ -24,6 +25,7 @@ pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;
 pub use peer::forks::{HeadVia, LogAgreement, Relayed, SignedLogHead};
 pub use peer::hosted::{Admitted, Admitting, Joining};
+pub use peer::journal::SharedJournal;
 pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntry, Said};
 pub use peer::{
     BlockRead, Drained, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
@@ -125,15 +127,18 @@ pub fn authorize(server_url: &str, header: Option<String>) {
     }
 }
 
+/// The header a request to `url` carries for the gateway in front of its server, when this device
+/// holds a token for it (`authorize`): on every socket and post. A browser sets none on a socket,
+/// where the gateway's cookie stands for it (`Request::cookies`).
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-pub(crate) fn authorization(url: &str) -> Option<String> {
+pub(crate) fn gateway_header(url: &str) -> Option<(String, String)> {
     let origin = origin(url);
     AUTHORIZATION
         .lock()
         .unwrap()
         .iter()
         .find(|(known, _)| *known == origin)
-        .map(|(_, header)| header.clone())
+        .map(|(_, token)| ("be3-gateway-authorization".to_owned(), token.clone()))
 }
 
 fn origin(url: &str) -> String {
@@ -246,6 +251,19 @@ impl Error for ClientError {}
 impl ClientError {
     pub fn is_unreachable(&self) -> bool {
         matches!(self, Self::Disconnected(_) | Self::TimedOut(_))
+    }
+
+    /// Whether asking the same again later may answer: the server is out of reach, or refused
+    /// for its own state (its store failed, a rate limit) rather than for what was asked.
+    pub fn is_for_now(&self) -> bool {
+        self.is_unreachable()
+            || matches!(
+                self,
+                Self::Refused(
+                    ErrorCode::Storage | ErrorCode::SlowDown | ErrorCode::OverQuota,
+                    _
+                )
+            )
     }
 }
 

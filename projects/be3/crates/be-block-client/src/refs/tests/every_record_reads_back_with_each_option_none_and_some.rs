@@ -1,7 +1,7 @@
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, EscrowKey, JournalBase, JournalEntry, KeySet};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::super::announcements::{Made, Waiting};
@@ -42,6 +42,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 public: [4; 32],
             }),
             server_offset: some.then_some(-17),
+            database: some.then(Uuid::new_v4),
         });
         let pending = Pending {
             block,
@@ -55,7 +56,10 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             metadata: vec![6],
             journal: some.then_some(be_block_protocol::JournalSeal {
                 tag: Hash::of(b"build"),
-                run: 3,
+                run: be_block_commit::Run {
+                    order: 5,
+                    number: 3,
+                },
                 base: be_block_protocol::JournalBase {
                     commit: Some(commit(b"commit")),
                     sequence: 9,
@@ -63,6 +67,22 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                     parts: Vec::new(),
                 },
             }),
+            journaled: some,
+            numbered: vec![be_block_protocol::Journal {
+                tag: Hash::of(b"build"),
+                run: be_block_commit::Run {
+                    order: 5,
+                    number: 3,
+                },
+                base: be_block_protocol::JournalBase {
+                    commit: some.then_some(commit(b"base")),
+                    sequence: 9,
+                    state: vec![10],
+                    parts: vec![Hash::of(b"part")],
+                },
+                entries: Vec::new(),
+                lost: false,
+            }],
         };
         let creation = Creation {
             block,
@@ -189,6 +209,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             id: Uuid::new_v4(),
             payload: vec![1, 2],
             why: "over quota".into(),
+            since: 4,
         });
         reads_back(&3u64);
         reads_back(&(
@@ -229,12 +250,18 @@ fn every_record_reads_back_with_each_option_none_and_some() {
         }]);
         reads_back(&JournalHead {
             tag: Hash::of(b"tag"),
+            run: be_block_commit::Run {
+                order: u64::MAX,
+                number: 2,
+            },
             base: JournalBase {
                 commit: some.then_some(commit(b"base")),
                 sequence: 4,
                 state: vec![9],
                 parts: Vec::new(),
             },
+            base_here: some,
+            own: 7,
             order: be_block_session::Sequencer {
                 sequence: 5,
                 barrier: 3,

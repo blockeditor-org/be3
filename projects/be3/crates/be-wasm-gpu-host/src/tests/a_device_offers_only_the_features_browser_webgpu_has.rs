@@ -12,8 +12,8 @@ fn a_device_offers_only_the_features_browser_webgpu_has() {
     });
     let mut gpu = Gpu::new(device, queue);
     let instance = gpu.get_gpu();
-    gpu.gpu_request_adapter(instance, None, be_wasm_ops::local::Promise::new(TICKET));
-    let adapter: Option<GpuAdapter> = settled(&mut gpu, TICKET);
+    let asked = gpu.request_adapter(instance, None);
+    let adapter: Option<GpuAdapter> = settled(&mut gpu, asked);
     let features = gpu.gpu_adapter_features(adapter.unwrap());
     for offered in [
         "core-features-and-limits",
@@ -21,13 +21,13 @@ fn a_device_offers_only_the_features_browser_webgpu_has() {
         "shader-f16",
     ] {
         assert!(
-            gpu.gpu_supported_features_has(features, offered),
+            gpu.gpu_supported_features_has(features, offered.to_owned()),
             "{offered} is offered"
         );
     }
     for native in ["immediates", "mappable-primary-buffers", "timestamp-query"] {
         assert!(
-            !gpu.gpu_supported_features_has(features, native),
+            !gpu.gpu_supported_features_has(features, native.to_owned()),
             "{native}, which browsers do not have, is not offered"
         );
     }

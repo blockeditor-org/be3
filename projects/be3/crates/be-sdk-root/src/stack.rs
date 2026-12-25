@@ -1,5 +1,5 @@
 //! The block stack's instance, which a root spawns with its grants and talks `be3:stack` to
-//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): a staged app whose manifest says `"stack": true`
+//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): a staged app with no editors
 //! (projects/be3/crates/be-host-stack-instance), granted a directory of its own (`STACK_FILES`), timers, the
 //! network and the sandbox, for its type modules. The root speaks to it as the host of its
 //! calls: a connection of its own over the instance's frames.
@@ -13,19 +13,16 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
-use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
-use be_wasm_root_api::StackInStep;
+use be_lib_ui_types::ThemeKind;
+use be_wasm_host_types::{DisplayChange, InStep, ShownNotices};
+use be_wasm_ops::ids::BlockId;
+use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::host::guest as host;
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, Grant, SandboxGrant, Source, StagedModule},
-};
+use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StackStateShown, StartConfig, services::embed::Call as services_call,
-    stack::embed as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks,
+    OpenedEditor, PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
+    StackStateShown, StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -38,6 +35,12 @@ pub const STACK_FILES: &str = "stack";
 
 /// The most bytes the stack's memory may hold.
 const STACK_MEMORY: u64 = 2 << 30;
+
+/// How many type modules the stack may run at once, and the most bytes their memories may hold
+/// together: it runs one for each block type staged, each of which may hold 1 GiB
+/// (be-block-type-host's `sandboxed`).
+const TYPE_MODULES: u32 = 256;
+const TYPE_MODULES_MEMORY: u64 = 256 << 30;
 
 /// The block stack's instance, held while the root holds it: dropping the last stops it at
 /// once, so a root stops it first (`stop`) to keep what its open blocks hold.
@@ -115,7 +118,10 @@ struct Waiting {
 
 impl Waiting {
     /// The answer to the call `ticket` started, once it comes.
-    async fn answer<T, S: Decode<T>>(self, ticket: Ticket<T, S>) -> Result<T, String> {
+    async fn answer<T: for<'any> be_wasm_schema::Decode<'any>>(
+        self,
+        ticket: Ticket<T>,
+    ) -> Result<T, String> {
         let spoken = &self.stack.0;
         let outcome = poll_fn(|context| {
             if let Some(failure) = &*spoken.failure.borrow() {
@@ -180,13 +186,11 @@ impl Stack {
     }
 
     /// Spawns the staged app `app`'s module `module`, the block stack's instance, with its
-    /// grants, hearing what it sends from then on.
+    /// grants, the type modules staged (`staged::read`) among them, hearing what it sends from
+    /// then on.
     pub fn spawn(app: &str, module: &str) -> Self {
         let instance = Instance::new(
-            Source::App(StagedModule {
-                app: app.to_owned(),
-                module: module.to_owned(),
-            }),
+            Module::Named(module.to_owned()),
             Config {
                 name: app.to_owned(),
                 memory_limit: STACK_MEMORY,
@@ -194,11 +198,16 @@ impl Stack {
                     Grant::Files(STACK_FILES.to_owned()),
                     Grant::Timers,
                     Grant::Net,
-                    Grant::Sandbox(SandboxGrant::TypeModules),
+                    Grant::Sandbox(SandboxGrant {
+                        modules: crate::staged::type_modules(),
+                        instances: TYPE_MODULES,
+                        memory: TYPE_MODULES_MEMORY,
+                    }),
                 ],
                 // It serves the root as be-host served it, between the root's passes
                 // (`Root::frame`).
                 between_passes: true,
+                pure: None,
             },
         );
         let stack = Self(Rc::new(Spoken {
@@ -219,10 +228,21 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack, answering once what its open blocks held is kept, so the root may let
-    /// it go.
-    pub fn stop(&self) -> Answer<()> {
-        self.ask(stack::stop)
+    /// Stops its stack once it took in what it was sent (`taken_in`), answering with what it left
+    /// once what its open blocks held is kept, so the root may let it go.
+    pub async fn stop(&self) -> Result<be_wasm_stack_api::StackStopped, String> {
+        self.taken_in().await;
+        self.ask(stack::stop).await
+    }
+
+    /// Answers once it took in all it was sent until now, what the apps sent it over the grants of
+    /// their editors too, which nothing orders the root's own calls of it against: a call that
+    /// must count an app's last edits is made after. It says nothing of input an app has yet to take
+    /// in, which `input_taken` waits for, nor of work it may go on with for as long as it runs
+    /// (indexing, sending what waits).
+    pub async fn taken_in(&self) {
+        // One that stopped has nothing left to take in.
+        let _ = self.0.instance.taken_in().await;
     }
 
     /// Why it stopped, if it did.
@@ -245,9 +265,9 @@ impl Stack {
     /// Starts the call `make` makes of it now, sent at once, so calls go out in the order they
     /// are made and an answer that comes before it is awaited is kept: its answer once awaited.
     /// Dropped unanswered, awaited or not, it is cancelled.
-    fn ask<T: 'static, S: Decode<T> + 'static>(
+    fn ask<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
         &self,
-        make: impl FnOnce(&mut Connection) -> Ticket<T, S>,
+        make: impl FnOnce(&mut Connection) -> Ticket<T>,
     ) -> Answer<T> {
         let ticket = make(&mut self.0.connection.borrow_mut());
         self.0
@@ -260,12 +280,6 @@ impl Stack {
         };
         self.send();
         Box::pin(waiting.answer(ticket))
-    }
-
-    /// Starts the call `make` makes of it, its answer not waited for.
-    fn tell<T, S>(&self, make: impl FnOnce(&mut Connection) -> Ticket<T, S>) {
-        make(&mut self.0.connection.borrow_mut());
-        self.send();
     }
 
     /// Sends what was called of it since: outside an executor's step, where nothing can be
@@ -358,7 +372,7 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once, the app's staged data read (`host.read-data`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
+    /// at once, the app's staged data read (`host.read-file`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
         // A call naming an instance that does not run the app it says is refused: the root
@@ -431,17 +445,9 @@ impl Stack {
                         Err(error) => reply.fail(connection, error),
                     })
                 }
-                services::Call::ReadData {
-                    instance,
-                    path,
-                    reply,
-                    ..
-                } => {
-                    let read = host::read_data(instance, path).await;
-                    Box::new(move |connection: &mut Connection| match read {
-                        Ok(read) => reply.send(connection, &read),
-                        Err(error) => reply.fail(connection, error),
-                    })
+                services::Call::ReadData { path, reply, .. } => {
+                    let read = crate::staged::read_data(&app, path.as_deref()).await;
+                    Box::new(move |connection: &mut Connection| reply.send(connection, &read))
                 }
                 services::Call::SetPushDevice {
                     instance,
@@ -540,7 +546,7 @@ thread_local! {
 #[derive(Debug, Default)]
 struct Told {
     hurried: bool,
-    /// The last `Lifecycle::Rest`, `Lifecycle::PushDevice` and `Lifecycle::SavesHeld` told.
+    /// The last of each `Lifecycle` told that says how the device is.
     device: Vec<be_wasm_host_types::Lifecycle>,
 }
 
@@ -550,7 +556,10 @@ impl Told {
         match change {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
-            Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
+            Lifecycle::Rest { .. }
+            | Lifecycle::PushDevice(_)
+            | Lifecycle::Preferences { .. }
+            | Lifecycle::SavesHeld(_) => {
                 self.device
                     .retain(|told| std::mem::discriminant(told) != std::mem::discriminant(&change));
                 self.device.push(change);
@@ -607,11 +616,16 @@ pub async fn store_file(
         stored.set(stored.get() + 1);
         stored.get()
     });
-    let stored = stream_file(block, writer, file).await;
+    let stored = match file.size {
+        Some(size) => {
+            (stream_file(block, writer, file.id, size).await).map(|stored| (size, stored))
+        }
+        None => Err("the host cannot read it".to_owned()),
+    };
     let _ = host::let_go_dropped(file.id).await;
-    stored.map(|stored| be_sdk_api::clipboard::StoredFile {
+    stored.map(|(size, stored)| be_sdk_api::clipboard::StoredFile {
         name: file.name.clone(),
-        size: file.size,
+        size,
         stored,
     })
 }
@@ -619,15 +633,16 @@ pub async fn store_file(
 async fn stream_file(
     block: [u8; 16],
     writer: u64,
-    file: &be_wasm_root_api::input::DroppedFile,
+    file: u64,
+    size: u64,
 ) -> Result<Vec<u8>, String> {
     let mut offset = 0;
     loop {
-        let chunk = host::read_dropped(file.id, offset, STORED_CHUNK)
+        let chunk = host::read_dropped(file, offset, STORED_CHUNK)
             .await
             .map_err(|error| error.to_string())??;
         offset += chunk.len() as u64;
-        let last = chunk.len() < STORED_CHUNK as usize || offset >= file.size;
+        let last = chunk.len() < STORED_CHUNK as usize || offset >= size;
         let written =
             reached(|stack| stack.store_dropped(block.into(), writer, chunk, last)).await??;
         if last {
@@ -641,14 +656,13 @@ pub const NO_STACK: &str = "the root reaches no block stack's instance yet";
 
 /// Reaches the block stack through the instance `stack` from now on: set before anything asks it,
 /// since what was asked already stays with the way it went, and set again for an instance
-/// spawned in place of one, whose watches the root then starts afresh (`relay_settings`). The
+/// spawned in place of one, whose watches the root then starts afresh (`follow`). The
 /// instance reached before is let go of: every call of it waiting, and every call after, fails
 /// as though it stopped, so the watches of it end and let go of it, and it is dropped once the
 /// root lets go of its own handles.
 pub fn reach_through(stack: Stack) {
     let before = REACH.replace(Some(stack.clone()));
     crate::embedded::hear_catalog_through(stack.clone());
-    crate::embedded::hear_host_again();
     crate::headless::hear_through(stack);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too. Its calls start here, in order, before any `relay_lifecycle`
@@ -748,24 +762,20 @@ impl Stack {
         self.ask(stack::sign_in_pages)
     }
 
-    /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
-    /// hands its host to apply.
-    pub fn held_settings(&self, kind: SettingsKind, seen: u64) -> Answer<HeldLayers> {
-        self.ask(|connection| stack::held_settings(connection, kind, seen))
+    /// What the account's settings have this device do, once it differs from the generation
+    /// `seen`.
+    pub fn device_settings(&self, seen: u64) -> Answer<DeviceSettings> {
+        self.ask(|connection| stack::device_settings(connection, seen))
     }
 
-    /// The input remaps as the instance holds them, once they differ from the generation `seen`.
-    pub fn remap_run(&self, seen: u64) -> Answer<HeldRemap> {
-        self.ask(|connection| stack::remap_run(connection, seen))
+    /// Writes a change the host's platform made to its displays.
+    pub fn change_displays(&self, change: DisplayChange) -> Answer<()> {
+        self.ask(|connection| stack::change_displays(connection, change))
     }
 
-    /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
-    pub fn write_settings(
-        &self,
-        kind: SettingsKind,
-        writes: Vec<SettingsWrite>,
-    ) -> Answer<Result<(), String>> {
-        self.ask(|connection| stack::write_settings(connection, kind, writes))
+    /// Writes the theme the person chose, none for the system's.
+    pub fn set_theme(&self, theme: Option<ThemeKind>) -> Answer<()> {
+        self.ask(|connection| stack::set_theme(connection, theme))
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
@@ -807,8 +817,7 @@ impl Stack {
     }
 
     /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
-    /// is shown: drawn live, from its kept thumbnail (offered to `placer` as `image`), or with
-    /// none kept. Through the instance, the stack reads it and the host offers its picture.
+    /// is shown: from its kept thumbnail (offered to `placer` as `image`), or with none kept. Through the instance, the stack reads it and the host offers its picture.
     pub fn thumbnail(
         &self,
         placer: u64,
@@ -817,28 +826,19 @@ impl Stack {
     ) -> Answer<ThumbnailAnswer> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
-            // Where no picture passes between instances (the web), every preview is drawn live.
-            if !crate::children::passes_pictures() {
-                return Ok(ThumbnailAnswer::Live);
-            }
-            let kept = match read.await? {
-                be_wasm_stack_api::ThumbnailRead::Live => return Ok(ThumbnailAnswer::Live),
-                be_wasm_stack_api::ThumbnailRead::None(source) => {
-                    return Ok(ThumbnailAnswer::None(source));
-                }
-                be_wasm_stack_api::ThumbnailRead::Kept(kept) => kept,
+            let be_wasm_stack_api::ThumbnailRead { head, source, kept } = read.await?;
+            let kept = match kept {
+                Some(kept) => hosted(host::offer_png(placer, image, kept.picture))
+                    .await?
+                    .map(|size| KeptThumbnail {
+                        width: size.width,
+                        height: size.height,
+                        current: kept.current,
+                        app: kept.app,
+                    }),
+                None => None,
             };
-            let offered = hosted(host::offer_png(placer, image, kept.picture)).await?;
-            Ok(match offered {
-                Some(size) => ThumbnailAnswer::Kept(KeptThumbnail {
-                    width: size.width,
-                    height: size.height,
-                    current: kept.current,
-                    app: kept.app,
-                    source: kept.source,
-                }),
-                None => ThumbnailAnswer::None(kept.source),
-            })
+            Ok(ThumbnailAnswer { head, source, kept })
         })
     }
 
@@ -880,7 +880,6 @@ impl Stack {
                 height,
                 current: true,
                 app: keep.app,
-                source: keep.source,
             }))
         })
     }
@@ -903,18 +902,43 @@ impl Stack {
         self.ask(|connection| stack::make_secret(connection, command))
     }
 
-    /// The editor that shows `shown`, or why none does.
-    pub fn editor_of(&self, shown: Shown) -> Answer<Result<EditorApp, String>> {
-        self.ask(|connection| stack::editor_of(connection, shown))
+    /// The op of its instance, which a grant it serves names.
+    pub(crate) fn instance(&self) -> u64 {
+        self.0.instance.op()
     }
 
-    /// Opens `shown`'s editor in the app the root spawned as `instance`.
-    pub fn open_editor(&self, instance: u64, shown: Shown) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_editor(connection, instance, shown))
+    /// The editor that shows `shown`, or why none does, once the stack took the call `after`.
+    pub fn editor_of(
+        &self,
+        shown: Shown,
+        after: Option<PlacedAfter>,
+    ) -> Answer<Result<EditorApp, String>> {
+        self.ask(|connection| stack::editor_of(connection, shown, after))
+    }
+
+    /// Opens `shown`'s editor in the app the root spawned as `instance`, served by the grant
+    /// `grant`.
+    pub fn open_editor(
+        &self,
+        instance: u64,
+        shown: Shown,
+        grant: String,
+    ) -> Answer<Result<OpenedEditor, String>> {
+        self.ask(|connection| stack::open_editor(connection, instance, shown, grant))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
+    }
+
+    pub fn report_editor(&self, instance: u64, editor: u64, state: Vec<u8>) -> Answer<()> {
+        self.ask(|connection| stack::report_editor(connection, instance, editor, state))
+    }
+
+    /// The heads of the blocks the root shows as previews, once they differ from the generation
+    /// `seen`.
+    pub fn previewed_heads(&self, seen: u64) -> Answer<PreviewedHeads> {
+        self.ask(|connection| stack::previewed_heads(connection, seen))
     }
 
     /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
@@ -923,42 +947,26 @@ impl Stack {
         self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
-    pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
-        self.ask(|connection| stack::close_editor(connection, instance, editor))
-    }
-
-    /// The app the root spawned as `instance` stopped: the stack lets go of every editor it
-    /// opened there, its answer not waited for, so it may be told outside an executor's step
-    /// (as an app's last `Embedded` is dropped with the executor). The host hears it of the
-    /// sandbox itself.
-    pub fn let_go(&self, instance: u64) {
-        self.tell(|connection| stack::let_go(connection, instance))
-    }
-
-    /// The frames the app the root spawned as `instance` sent for the stack.
-    pub fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> Answer<()> {
-        self.ask(|connection| stack::forward(connection, instance, frames))
-    }
-
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
         self.ask(|connection| stack::headless(connection, seen))
     }
 
-    /// Opens the headless editor `key` in the app the root spawned as `instance`.
-    pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_headless(connection, instance, key))
+    /// Opens the headless editor `key` in the app the root spawned as `instance`, served by the
+    /// grant `grant`.
+    pub fn open_headless(
+        &self,
+        instance: u64,
+        key: u64,
+        grant: String,
+    ) -> Answer<Result<OpenedEditor, String>> {
+        self.ask(|connection| stack::open_headless(connection, instance, key, grant))
     }
 
     /// Tells the stack the headless editor `key` failed, for `why`.
     pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
         self.ask(|connection| stack::headless_failed(connection, key, why))
-    }
-
-    /// What the stack sent the apps the root spawned since the last call, once it sent some.
-    pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
-        self.ask(stack::forwarded)
     }
 
     pub fn show_children(
@@ -971,20 +979,18 @@ impl Stack {
         self.ask(|connection| stack::show_children(connection, instance, editor, view, children))
     }
 
-    pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
-        self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
+    /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`.
+    pub fn known_as(
+        &self,
+        blocks: Vec<BlockId>,
+        from: (u64, u64),
+        to: (u64, u64),
+    ) -> Answer<Vec<BlockId>> {
+        self.ask(|connection| stack::known_as(connection, blocks, from, to))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
-    }
-
-    pub fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> Answer<()> {
-        self.ask(|connection| stack::assign_size(connection, instance, editor, size))
-    }
-
-    pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
-        self.ask(|connection| stack::dock(connection, instance, editor, updates))
     }
 }
 
@@ -999,35 +1005,31 @@ pub struct KeptThumbnail {
     /// The manifest id of the app whose editor drew it: one drawn by another than the block's
     /// editor now is drawn again.
     pub app: String,
-    /// The content the block's head holds now (a thumbnail's `source`), which a picture drawn
-    /// from here on shows at least.
-    pub source: Vec<u8>,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ThumbnailAnswer {
-    /// It is open on this device, or no picture passes between instances, so its preview is
-    /// drawn live by its editor.
-    Live,
-    /// It has no thumbnail this account may read: the content its head holds now (a thumbnail's
-    /// `source`), empty for a block with none.
-    None(Vec<u8>),
-    /// Its thumbnail, offered to the placer's app as the image the root named.
-    Kept(KeptThumbnail),
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ThumbnailAnswer {
+    /// The block's head it was read at (`Stack::previewed_heads`).
+    pub head: Vec<u8>,
+    /// The content that head holds (a thumbnail's `source`), which a picture drawn from here on
+    /// shows at least: empty for a block with none.
+    pub source: Vec<u8>,
+    /// Its thumbnail, if it has one this account may read, offered to the placer's app as the
+    /// image the root named.
+    pub kept: Option<KeptThumbnail>,
 }
 
-/// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
-/// own terms (`host.stack-start`).
-pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::StartConfig {
+/// What the stack's instance starts with (`be3:stack`'s `start`) on the device the host runs on
+/// (`host.device`), with the apps staged and the build (`staged::read`), opening `dev_workspace`.
+pub fn start_config(
+    device: be_wasm_root_api::Device,
+    dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+) -> be_wasm_stack_api::StartConfig {
+    let (apps, build) = crate::staged::told();
     be_wasm_stack_api::StartConfig {
-        dev_workspace: start
-            .dev_workspace
-            .map(|workspace| be_wasm_stack_api::DevWorkspace {
-                server: workspace.server,
-                token: workspace.token,
-            }),
-        device: match start.device {
+        dev_workspace,
+        device: match device.class {
             be_wasm_root_api::DeviceClass::Desktop => be_wasm_stack_api::DeviceClass::Desktop,
             be_wasm_root_api::DeviceClass::Phone => be_wasm_stack_api::DeviceClass::Phone,
             be_wasm_root_api::DeviceClass::Tablet => be_wasm_stack_api::DeviceClass::Tablet,
@@ -1035,73 +1037,11 @@ pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::S
                 be_wasm_stack_api::DeviceClass::EpaperTablet
             }
         },
-        desktop: start.desktop,
-        device_name: start.device_name,
-        apps: start
-            .apps
-            .into_iter()
-            .map(|app| be_wasm_stack_api::StagedApp {
-                name: app.name,
-                manifest: app.manifest,
-                type_module_tag: app.type_module_tag,
-            })
-            .collect(),
-        build: start.build,
-        utc_offset: start.utc_offset,
+        desktop: device.desktop,
+        device_name: device.name,
+        apps,
+        build,
     }
-}
-
-/// Relays the settings the host applies itself from the stack's instance `stack` to the host
-/// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
-/// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
-/// as the instance counts its own, and the input remaps it holds (`remap-run`) the host runs
-/// (`host.apply-remap`) once it read them. Called for each instance the root reaches the stack through,
-/// right after `reach_through`; the watches end once it is let go of. The host's writes are
-/// relayed apart (`relay_settings_writes`).
-pub fn relay_settings(stack: &Stack) {
-    for kind in [SettingsKind::Display, SettingsKind::Input] {
-        // Its calls of the instance fail once it is let go of, which ends it.
-        let instance = stack.clone();
-        be_wasm_ops::guest::spawn(async move {
-            let mut seen = 0;
-            while let Ok(held) = instance.held_settings(kind, seen).await {
-                seen = held.generation;
-                if let Some(read) = held.read
-                    && host::apply_settings(kind, read).await.is_err()
-                {
-                    return;
-                }
-            }
-        });
-    }
-    let instance = stack.clone();
-    be_wasm_ops::guest::spawn(async move {
-        let mut seen = 0;
-        while let Ok(held) = instance.remap_run(seen).await {
-            seen = held.generation;
-            if held.read && host::apply_remap(held.run).await.is_err() {
-                return;
-            }
-        }
-    });
-}
-
-/// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the
-/// root's life, each to the instance the root reaches when it comes (`write-settings`):
-/// `refused` says why one was not written, the instance having refused it or being gone. One
-/// an instance took before the root let go of it reaches its blocks only if that instance wrote
-/// it before it was dropped; it is not sent to the next. Called once, at start.
-pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
-    be_wasm_ops::guest::spawn(async move {
-        while let Ok(writes) = host::settings_writes().await {
-            for kind in writes {
-                match reached(|stack| stack.write_settings(kind.kind, kind.writes)).await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(why)) | Err(why) => refused(why),
-                }
-            }
-        }
-    });
 }
 
 /// Relays what the host's platform asks of the block stack for this device's pushes
@@ -1234,22 +1174,27 @@ pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
-                // A stack reached later hears a hurried stretch already under way, and what the host
-                // last told of the device.
-                TOLD.with_borrow_mut(|told| told.hear(change));
-                // An instance gone hears nothing more; the next one reached hears what comes.
-                let _ = reached(|stack| stack.lifecycle(change)).await;
+                let _ = told(change).await;
             }
         }
     });
 }
 
-/// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
-/// which stack the root reaches and what drive waits on of its instance (`Stack::in_step`), once
+/// Tells the stack `change`.
+pub(crate) fn told(change: be_wasm_host_types::Lifecycle) -> Answer<()> {
+    // A stack reached later hears a hurried stretch already under way, and what the host
+    // last told of the device.
+    TOLD.with_borrow_mut(|told| told.hear(change));
+    // An instance gone hears nothing more; the next one reached hears what comes.
+    reached(|stack| stack.lifecycle(change))
+}
+
+/// Answers `be3:root`'s `status.in-step`, which every root built on be-sdk-root exports: how the
+/// stack's instance the root reaches stands (`Stack::in_step`), once
 /// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
 /// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
 /// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
-pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
+pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
     if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
         relay_in_step();
     }
@@ -1269,14 +1214,60 @@ pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
 #[derive(Default)]
 struct InStepRelay {
     /// What it answers, in the root's own generations.
-    value: Option<StackInStep>,
+    value: Option<InStep>,
     /// Whether the task relaying it runs.
     running: bool,
     /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
     /// afresh.
     reach_epoch: u64,
+    /// What the stack last said, which `value` is made of.
+    said: InStep,
+    /// How many closes the apps have yet to answer (`UnansweredClose`): what their editors have
+    /// left to say is not saved.
+    closes: usize,
+    /// The apps that stopped, and why (`note_stop`).
+    stopped: Vec<String>,
     /// What waits on it to change.
     wakers: Vec<Waker>,
+}
+
+/// A close an app has yet to answer: while there is one, the root's host is told something is
+/// unsaved, so a close of it asks the root, which waits (`crate::closes_answered`).
+pub(crate) struct UnansweredClose(());
+
+impl UnansweredClose {
+    pub(crate) fn new() -> Self {
+        count_closes(|closes| closes + 1);
+        Self(())
+    }
+}
+
+impl Drop for UnansweredClose {
+    fn drop(&mut self) {
+        count_closes(|closes| closes - 1);
+    }
+}
+
+fn count_closes(count: impl FnOnce(usize) -> usize) {
+    change_in_step(|relay| {
+        relay.closes = count(relay.closes);
+        // Before the stack said anything, the host is told nothing yet.
+        if relay.value.is_some() {
+            relay.publish();
+        }
+    });
+}
+
+/// Has drive's `running` say, as `stopped`, that an app stopped, each once.
+pub(crate) fn note_stop(stopped: String) {
+    change_in_step(|relay| {
+        if !relay.stopped.contains(&stopped) {
+            relay.stopped.push(stopped);
+            if relay.value.is_some() {
+                relay.publish();
+            }
+        }
+    });
 }
 
 thread_local! {
@@ -1307,43 +1298,57 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
     })
 }
 
-/// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
-/// counting a change in the root's generations.
-fn publish_in_step(instance: Option<InStep>) {
+/// Takes in what the stack the root reaches said.
+fn publish_in_step(said: InStep) {
     change_in_step(|relay| {
-        let generation = relay.value.as_ref().map_or(0, |value| value.generation);
-        let now = StackInStep {
-            generation,
-            instance,
-        };
-        if relay.value.as_ref() != Some(&now) {
-            relay.value = Some(StackInStep {
-                generation: generation + 1,
-                ..now
-            });
-        }
+        relay.said = said;
+        relay.publish();
     });
 }
 
+impl InStepRelay {
+    /// Makes its value of what the stack said, the closes unanswered and the apps that stopped,
+    /// counting a change in the root's generations.
+    fn publish(&mut self) {
+        let generation = self.value.as_ref().map_or(0, |value| value.generation);
+        let said = InStep {
+            generation,
+            unsaved: self.said.unsaved || self.closes > 0,
+            running: [&self.said.running[..], &self.stopped].concat(),
+            ..self.said.clone()
+        };
+        if self.value.as_ref() != Some(&said) {
+            self.value = Some(InStep {
+                generation: generation + 1,
+                ..said
+            });
+        }
+    }
+}
+
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change (`follow`): none while it reaches no instance yet.
+/// publishing each change (`follow`): out of step, with nothing to lose, while it reaches no
+/// instance yet.
 fn relay_in_step() {
     follow(
         |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |said| said.generation,
         |heard| match heard {
-            Heard::Reached(None) => publish_in_step(None),
+            Heard::Reached(None) => publish_in_step(InStep {
+                unsynced: vec!["the root reaches no block stack yet".to_owned()],
+                ..InStep::default()
+            }),
             // Reached, it is busy and out of step until it first says, rather than taken to be
             // the stack the root reached before.
-            Heard::Reached(Some(_)) => publish_in_step(Some(unknown_in_step(
+            Heard::Reached(Some(_)) => publish_in_step(unknown_in_step(
                 "the block stack's instance has yet to say whether it is busy",
                 "the block stack's instance has yet to say whether it is in step",
-            ))),
-            Heard::Said(said) => publish_in_step(Some(said)),
-            Heard::Failed(why) => publish_in_step(Some(unknown_in_step(
+            )),
+            Heard::Said(said) => publish_in_step(said),
+            Heard::Failed(why) => publish_in_step(unknown_in_step(
                 &format!("the block stack's instance did not say whether it is busy: {why}"),
                 &format!("the block stack's instance did not say whether it is in step: {why}"),
-            ))),
+            )),
         },
     )
     .detach();
@@ -1469,11 +1474,28 @@ pub fn follow<T: 'static>(
     Following(ending)
 }
 
+/// Follows the heads of the blocks the root shows as previews (`Stack::previewed_heads`), for
+/// its life: `wake` runs once they moved, so the next settle asks again for the thumbnails read
+/// at others (`children::thumbnails`).
+pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
+    follow(
+        |reach, seen| Some(reach.previewed_heads(seen)),
+        |heads| heads.generation,
+        move |heard| {
+            if let Heard::Said(heads) = heard {
+                crate::children::thumbnails::previewed_at(heads.heads);
+                wake();
+            }
+        },
+    )
+    .detach();
+}
+
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
-/// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
-/// count of the session's closes starts where it is.
+/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh
+/// as the root reaches another stack, whose count of the session's closes starts where it is.
 pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
     follow(
@@ -1491,6 +1513,9 @@ pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64)
                 }
                 session_closes = Some(closing.session_closes);
                 crate::embedded::set_phone(closing.phone_layout);
+                for app in closing.broken {
+                    crate::embedded::broke(app.instance, &app.why);
+                }
                 for editor in closing.editors {
                     let_go(editor.instance, editor.editor);
                 }

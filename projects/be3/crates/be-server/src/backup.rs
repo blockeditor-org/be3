@@ -6,7 +6,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 
 use crate::objects::{BucketConfig, Objects};
 use be_block_keys::aead;
@@ -258,18 +259,13 @@ impl BackupKey {
     /// `SEALED_MAGIC`, a random nonce, then the ciphertext, which authenticates the magic and
     /// the name, so an older snapshot renamed to look newer opens nothing.
     fn seal(&self, name: &str, plain: &[u8]) -> Vec<u8> {
-        let nonce = aead::random_nonce();
-        let ciphertext = aead::seal(&self.0, &nonce, &associated(name), plain);
-        [SEALED_MAGIC, &nonce, &ciphertext].concat()
+        let sealed = aead::seal(&self.0, &aead::random_nonce(), &associated(name), plain);
+        [SEALED_MAGIC, &sealed].concat()
     }
 
     fn open(&self, name: &str, sealed: &[u8]) -> Result<Vec<u8>, BackupError> {
         let rest = sealed.strip_prefix(SEALED_MAGIC).ok_or(BackupError::Key)?;
-        let (nonce, ciphertext) = rest
-            .split_at_checked(aead::NONCE_LEN)
-            .ok_or(BackupError::Key)?;
-        let nonce: aead::Nonce = nonce.try_into().map_err(|_| BackupError::Key)?;
-        aead::open(&self.0, &nonce, &associated(name), ciphertext).map_err(|_| BackupError::Key)
+        aead::open(&self.0, &associated(name), rest).map_err(|_| BackupError::Key)
     }
 }
 
@@ -427,6 +423,9 @@ pub fn restore(
     // A history cursor read before the backup names changes the restored database may number
     // again: it names another instance now, so is answered whole.
     restored.execute("UPDATE database_instance SET id = randomblob(16)", [])?;
+    // And each journal's order numbers other entries now than those a device may have heard since
+    // the backup: it has another name (`Run::order`), so no seal of those counts here.
+    restored.execute("UPDATE block_journals SET run_order = random()", [])?;
     let referenced = referenced_objects(&restored)?;
     drop(restored);
     for hash in &referenced {

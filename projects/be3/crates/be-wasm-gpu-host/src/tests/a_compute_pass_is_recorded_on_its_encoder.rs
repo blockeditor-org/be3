@@ -27,7 +27,7 @@ fn a_compute_pass_is_recorded_on_its_encoder() {
         gpu.gpu_compute_pass_encoder_dispatch_workgroups(begun, 2, None, None);
         gpu.gpu_compute_pass_encoder_end(begun);
         let commands = gpu.gpu_command_encoder_finish(encoder, None);
-        gpu.gpu_queue_submit(queue, &[commands]);
+        gpu.gpu_queue_submit(queue, vec![commands]);
         pass = Some(begun);
     });
     assert_eq!(recorded, None);

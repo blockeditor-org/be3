@@ -5,7 +5,7 @@ fn a_launched_program_is_given_a_token_that_brings_a_window_forward() {
     let mut harness = Harness::new();
     let _keyboard = harness.client.keyboard();
     let (window, id) = harness.open();
-    harness.click("test.input");
+    harness.click_ui();
     assert_eq!(harness.compositor().windows().focused(), None);
 
     let fifo = std::env::temp_dir().join(format!("be-wayland-token-{}", std::process::id()));

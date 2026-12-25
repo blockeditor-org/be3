@@ -33,8 +33,9 @@ fn PrefixesView(editor: Editor) -> NodeId {
     let registry = editor.block_content::<PrefixRegistryContent>();
     let listed = registry.project(|registry| registry.root().prefixes());
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Database prefixes"
                 description="The prefix in front of each row id, and the databases here that use it. A row id resolves through this list; a prefix two databases share names neither."
             >
@@ -42,7 +43,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
                     value={listed}
                     key={|(prefix, _): &(String, Vec<Uuid>)| prefix.clone()}
                     fallback={|| view! {
-                        <SettingsRow label="No database here has a prefix yet." compact=true />
+                        <EmptyState title="No database here has a prefix yet." />
                     }}
                 >|entry: ReadSignal<(String, Vec<Uuid>)>| {
                     let prefix = entry.with_untracked(|(prefix, _)| prefix.clone());
@@ -52,7 +53,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
                         count => format!("{count} databases share it, so its row ids name none of them."),
                     };
                     view! {
-                        <SettingsRow label={prefix.clone()} description={note}>
+                        <SettingsRow label={prefix.clone()} description={note}>||
                             <List spacing=Space::Xs2>
                                 <ForEach value={databases}>|database: Uuid|
                                     <DatabaseName editor={editor} database={database} />
@@ -61,8 +62,8 @@ fn PrefixesView(editor: Editor) -> NodeId {
                         </SettingsRow>
                     }
                 }</ForEach>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 

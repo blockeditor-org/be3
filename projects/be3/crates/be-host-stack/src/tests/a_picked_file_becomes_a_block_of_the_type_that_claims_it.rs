@@ -12,7 +12,7 @@ fn imported(holder: Uuid, name: &str, bytes: &[u8]) -> (Uuid, Uuid) {
         .expect("the store answers")
         .expect("the file is stored")
         .expect("its last chunk names its part");
-    let stored = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&part);
+    let stored = be_sdk_api::ops::encode(&part);
     let (sender, receiver) = std::sync::mpsc::channel();
     let block = Uuid::now_v7();
     import_stored(

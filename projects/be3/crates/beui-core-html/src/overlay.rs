@@ -100,6 +100,8 @@ pub struct Layer {
     placement: Cell<Placement>,
     inert_below: Cell<InertBelow>,
     takes_input: Cell<bool>,
+    /// The node in its content that shuts presses out, on a layer that then takes no input.
+    shuts_out: Cell<Option<NodeId>>,
     level: Cell<LayerLevel>,
     contains_focus: Cell<bool>,
     trigger: Cell<Option<NodeRef>>,
@@ -128,6 +130,7 @@ pub fn layer(
     set_attribute(parts.dialog, "class", Some("beui-overlay".to_owned()));
     set_attribute(parts.dialog, "role", Some("generic".to_owned()));
     set_style(parts.host, "display", Some("contents".to_owned()));
+    crate::document::set_insets(parts.host, crate::insets::Role::Apart);
     for (property, value) in [
         ("position", "fixed"),
         ("opacity", "0"),
@@ -144,6 +147,7 @@ pub fn layer(
         placement: Cell::new(Placement::BELOW_START),
         inert_below: Cell::new(InertBelow::Everything),
         takes_input: Cell::new(true),
+        shuts_out: Cell::new(None),
         level: Cell::new(LayerLevel::Normal),
         contains_focus: Cell::new(true),
         trigger: Cell::new(None),
@@ -312,7 +316,12 @@ impl Layer {
 
     /// How it treats input, from its mechanisms.
     pub fn kind(&self) -> LayerKind {
-        LayerKind::of(self.inert_below.get(), self.takes_input.get())
+        LayerKind::of(self.inert_below.get(), self.takes_input())
+    }
+
+    /// Whether it takes input itself: a layer that only shuts presses out takes none.
+    fn takes_input(&self) -> bool {
+        self.takes_input.get() && self.shuts_out.get().is_none()
     }
 
     pub fn host(&self) -> NodeId {
@@ -356,16 +365,28 @@ impl Layer {
         self.kind_changed();
     }
 
+    pub fn set_shuts_out(&self, node: Option<NodeRef>) {
+        let node = node
+            .and_then(|node| node.try_get())
+            .and_then(crate::document::boxed);
+        for (node, shuts) in [(self.shuts_out.replace(node), false), (node, true)] {
+            if let Some(node) = node {
+                set_attribute(node, "data-beui-shuts-out", shuts.then(String::new));
+            }
+        }
+        self.kind_changed();
+    }
+
     fn kind_changed(&self) {
         forget_stacked();
         let kind = self.kind();
         crate::back::layers_changed();
         publish_layers();
-        set_style(
-            self.parts.dialog,
-            "pointer-events",
-            (kind == LayerKind::Inert).then(|| "none".to_owned()),
-        );
+        let class = match kind {
+            LayerKind::Inert => "beui-overlay beui-inert",
+            _ => "beui-overlay",
+        };
+        set_attribute(self.parts.dialog, "class", Some(class.to_owned()));
         self.sync_attributes();
         self.sync_inert();
         crate::frame::request_frame();
@@ -465,9 +486,7 @@ impl Layer {
             return None;
         }
         let blocked = match self.anchor.borrow().clone() {
-            OverlayAnchor::Node(node)
-            | OverlayAnchor::Band { node, .. }
-            | OverlayAnchor::Pinned { node, .. } => node.try_get()?,
+            OverlayAnchor::Node(node) | OverlayAnchor::Pinned { node, .. } => node.try_get()?,
             OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => return None,
         };
         let holds_layer = crate::document::element(blocked)
@@ -498,17 +517,6 @@ impl Layer {
                 let name = anchor_name(node);
                 set_style(node, "anchor-name", Some(name.clone()));
                 return Some(name);
-            }
-            OverlayAnchor::Band { node, band } => {
-                let shown = banded_rect(node, band, self.placement.get());
-                let Some(rect) = shown else {
-                    let node = node.try_get()?;
-                    let name = anchor_name(node);
-                    set_style(node, "anchor-name", Some(name.clone()));
-                    return Some(name);
-                };
-                let origin = banded_origin();
-                rect.translate(-origin.to_vec2())
             }
             OverlayAnchor::Point(point) => Rect::from_min_size(point, beui_types::Vec2::ZERO),
             OverlayAnchor::Rect(rect) | OverlayAnchor::Pinned { rect, .. } => rect,
@@ -575,34 +583,6 @@ impl Layer {
     fn lay_out(&self) -> bool {
         web::lay_out(self)
     }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn banded_rect(node: NodeRef, band: NodeRef, placement: Placement) -> Option<Rect> {
-    let shown = |node: NodeRef| {
-        node.try_get()
-            .and_then(crate::dom::element)
-            .map(|element| crate::dom::client_rect(&element))
-    };
-    let rect = shown(node)?;
-    Some(shown(band).map_or(rect, |band| {
-        beui_types::layer::banded(rect, band, placement)
-    }))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn banded_rect(_node: NodeRef, _band: NodeRef, _placement: Placement) -> Option<Rect> {
-    None
-}
-
-#[cfg(target_arch = "wasm32")]
-fn banded_origin() -> beui_types::Pos2 {
-    crate::dom::origin()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn banded_origin() -> beui_types::Pos2 {
-    beui_types::Pos2::ZERO
 }
 
 fn anchored_styles(placement: Placement, name: Option<&str>) -> Vec<(&'static str, String)> {
@@ -1005,9 +985,6 @@ mod web {
                 .try_get()
                 .and_then(crate::dom::element)
                 .map(|element| crate::dom::client_rect(&element)),
-            OverlayAnchor::Band { node, band } => {
-                super::banded_rect(node, band, layer.placement.get())
-            }
             OverlayAnchor::Point(point) => Some(shifted(Rect::from_min_size(point, Vec2::ZERO))),
             OverlayAnchor::Rect(rect) | OverlayAnchor::Pinned { rect, .. } => Some(shifted(rect)),
         }
@@ -1208,7 +1185,7 @@ pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
                 parent,
                 window: beui_types::WindowId::MAIN,
                 inert_below: layer.inert_below.get(),
-                takes_input: layer.takes_input.get(),
+                takes_input: layer.takes_input(),
             }
         })
         .collect()

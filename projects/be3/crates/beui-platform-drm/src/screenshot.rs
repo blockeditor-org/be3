@@ -1,25 +1,24 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::Rect;
-use beui_runner::renderer::Capture;
-use beui_types::Image;
+use be_lib_geometry::Rect;
+use be_lib_texture_readback::Pixels;
 
 /// The whole desktop as its displays last showed it, which the platform hands the program
 /// through `Setup` beside its `Displays`: for the screenshot portal.
 #[derive(Clone, Default)]
-pub struct Screenshots(Rc<RefCell<Option<Rc<dyn Fn() -> Option<Image>>>>>);
+pub struct Screenshots(Rc<RefCell<Option<Rc<dyn Fn() -> Option<Pixels>>>>>);
 
 impl Screenshots {
     /// The whole desktop as its displays last showed it, without the pointer, at the largest
     /// display scale, with transparency where no display reaches; `None` when no display has
     /// drawn or the GPU could not read one back.
-    pub fn take(&self) -> Option<Image> {
+    pub fn take(&self) -> Option<Pixels> {
         let take = self.0.borrow().clone()?;
         take()
     }
 
-    pub(crate) fn take_with(&self, take: impl Fn() -> Option<Image> + 'static) {
+    pub(crate) fn take_with(&self, take: impl Fn() -> Option<Pixels> + 'static) {
         *self.0.borrow_mut() = Some(Rc::new(take));
     }
 }
@@ -28,13 +27,13 @@ impl Screenshots {
 pub struct Shown {
     pub rect: Rect,
     pub scale: f32,
-    pub picture: Capture,
+    pub picture: Pixels,
 }
 
 /// The whole desktop as one picture, at the largest display scale: each display's
 /// picture is placed at its position, a display at a smaller scale is enlarged to
 /// match, and whatever no display covers is transparent.
-pub fn compose(shown: &[Shown]) -> Option<Image> {
+pub fn compose(shown: &[Shown]) -> Option<Pixels> {
     let bounds = shown
         .iter()
         .map(|shown| shown.rect)
@@ -70,7 +69,11 @@ pub fn compose(shown: &[Shown]) -> Option<Image> {
             }
         }
     }
-    Some(Image::from_rgba(width, height, rgba))
+    Some(Pixels {
+        width,
+        height,
+        rgba,
+    })
 }
 
 #[cfg(test)]

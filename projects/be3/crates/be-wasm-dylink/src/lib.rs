@@ -8,9 +8,9 @@ use sha2::{Digest, Sha256};
 
 pub const LIBRARY_EXPORT_PREFIX: &str = "__be3_lib_";
 pub const LAYOUT_EXPORT_PREFIX: &str = "__be3_dylink_";
-/// The prefixes of the exports `libraries` and `plan` read by name: of a module's other exports,
-/// the planner needs only those some module of the closure imports (`Described`).
-pub const NAMED_EXPORT_PREFIXES: [&str; 2] = [LIBRARY_EXPORT_PREFIX, LAYOUT_EXPORT_PREFIX];
+/// The custom section of a module linked against libraries that holds its `Plan`, as JSON
+/// (`planned`).
+pub const PLAN_SECTION: &str = "be3.plan";
 pub const LIBRARY_FILE_PREFIX: &str = "lib-";
 pub const TABLE: &str = "__indirect_function_table";
 pub const STACK_POINTER: &str = "__stack_pointer";
@@ -22,7 +22,6 @@ pub const PAGE_SIZE: u32 = 65536;
 pub const ENV: &str = "env";
 pub const GOT_MEMORY: &str = "GOT.mem";
 pub const GOT_FUNCTION: &str = "GOT.func";
-pub const REGION_HEADER: u32 = 8;
 const MAX_ALIGN_LOG2: u32 = 16;
 const IDENTITY_LENGTH: usize = 64;
 pub const SHORT_SYMBOL_PREFIX: char = '#';
@@ -70,7 +69,7 @@ pub fn library_export(position: usize, identity: &str) -> String {
     format!("{LIBRARY_EXPORT_PREFIX}{position}_{identity}")
 }
 
-pub fn libraries<'a>(exports: impl IntoIterator<Item = &'a str>) -> Result<Vec<String>, String> {
+fn libraries<'a>(exports: impl IntoIterator<Item = &'a str>) -> Result<Vec<String>, String> {
     let mut named = Vec::new();
     for export in exports {
         let Some(library) = export.strip_prefix(LIBRARY_EXPORT_PREFIX) else {
@@ -105,6 +104,28 @@ pub fn libraries<'a>(exports: impl IntoIterator<Item = &'a str>) -> Result<Vec<S
 
 pub fn library_file_name(identity: &str) -> String {
     format!("{LIBRARY_FILE_PREFIX}{identity}.wasm")
+}
+
+/// The file beside the libraries that lists every name the modules shipped with them import, one
+/// to a line (projects/be3/crates/be-tool-package's stage writes it): what the libraries keep among
+/// their function and global exports natively (be-wasm-host's `engine::trimmed`), so that every
+/// module shipped shares one compile of each. Without it a library keeps what each module that
+/// links it imports, and modules importing differently each compile it again.
+pub const LIBRARY_IMPORTS: &str = "library-imports.txt";
+
+/// The names the module `bytes` imports.
+pub fn imported_names(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let invalid =
+        |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
+    for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+        if let wasmparser::Payload::ImportSection(reader) = payload.map_err(invalid)? {
+            return reader
+                .into_imports()
+                .map(|import| import.map(|import| import.name.to_owned()).map_err(invalid))
+                .collect();
+        }
+    }
+    Ok(Vec::new())
 }
 
 pub fn check_library(bytes: &[u8], identity: &str) -> Result<(), String> {
@@ -157,16 +178,60 @@ impl Declared {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-/// A module as the planner reads it: its imports, the functions and globals it defines of those
-/// some module of the closure imports, and its exports named by `NAMED_EXPORT_PREFIXES`. Every
-/// other export may be left out, as the browser's page does (be-host's `dylink.js`).
-pub struct Described {
-    pub name: String,
-    pub imports: Vec<(String, String)>,
-    pub functions: HashSet<String>,
-    pub globals: HashSet<String>,
-    pub exports: Vec<String>,
+/// A module as the planner reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Described {
+    name: String,
+    imports: Vec<(String, String)>,
+    functions: HashSet<String>,
+    globals: HashSet<String>,
+    exports: Vec<String>,
+    /// The size of the table it defines.
+    table_size: u64,
+}
+
+impl Described {
+    fn read(bytes: &[u8], name: String) -> Result<Self, String> {
+        use wasmparser::{ExternalKind, Payload};
+        let invalid =
+            |error: wasmparser::BinaryReaderError| format!("{name} is not valid: {error}");
+        let mut described = Self::default();
+        for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+            match payload.map_err(invalid)? {
+                Payload::ImportSection(reader) => {
+                    for import in reader.into_imports() {
+                        let import = import.map_err(invalid)?;
+                        described
+                            .imports
+                            .push((import.module.to_owned(), import.name.to_owned()));
+                    }
+                }
+                Payload::TableSection(reader) => {
+                    for table in reader {
+                        described.table_size = table.map_err(invalid)?.ty.initial;
+                    }
+                }
+                Payload::ExportSection(reader) => {
+                    for export in reader {
+                        let export = export.map_err(invalid)?;
+                        match export.kind {
+                            ExternalKind::Func | ExternalKind::FuncExact | ExternalKind::Tag => {
+                                described.functions.insert(export.name.to_owned());
+                            }
+                            ExternalKind::Global => {
+                                described.globals.insert(export.name.to_owned());
+                            }
+                            ExternalKind::Table | ExternalKind::Memory => {}
+                        }
+                        described.exports.push(export.name.to_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        described.name = name;
+        Ok(described)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,13 +239,17 @@ pub struct Described {
 pub enum Import {
     Table,
     StackPointer,
-    Constant(i32),
+    MemoryBase,
+    TableBase,
     Function(usize),
     Address(usize),
     FunctionSlot(i32),
     Elsewhere,
 }
 
+/// Where a module goes: its data `memory_base` past the pages the memory grew by for the modules
+/// above the root, which lies where it was linked, and its functions from `table_base` of the
+/// root's table.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Placed {
@@ -197,13 +266,21 @@ pub struct Slot {
     pub name: String,
 }
 
+/// How a module is linked to its libraries, made as it is built (`planned`) and carried out by
+/// both loaders: be-wasm-host's `dylink` and be-host's `web/dylink.js`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
-    pub modules: Vec<Placed>,
+    /// Its libraries by the SHA-256 of each, the root first, each after the ones it needs.
+    pub libraries: Vec<String>,
+    /// The pages the memory grows by for every module above the root.
+    pub pages: u32,
+    /// The size of the root's table, which the rest is placed after.
+    pub table_size: u64,
     pub table_grow: u64,
+    /// The libraries, then the module itself.
+    pub modules: Vec<Placed>,
     pub slots: Vec<Slot>,
-    pub region: u32,
 }
 
 fn too_big() -> String {
@@ -233,27 +310,23 @@ fn images(declared: &[Declared]) -> (Vec<u64>, u64) {
         bases.push(base);
         next = base + u64::from(module.memory_size);
     }
-    (bases, aligned(next, 8) + u64::from(REGION_HEADER))
-}
-
-pub fn pages(modules: &[Described]) -> Result<u32, String> {
-    let (_, end) = images(&declared(modules)?);
-    u32::try_from(end.div_ceil(u64::from(PAGE_SIZE))).map_err(|_| too_big())
+    (bases, next)
 }
 
 fn defined(modules: &[Described], below: usize, has: impl Fn(&Described) -> bool) -> Option<usize> {
     modules[..below].iter().position(has)
 }
 
-pub fn plan(modules: &[Described], placed: u32, table_size: u64) -> Result<Plan, String> {
-    if modules.is_empty() {
-        return Err("there is no module to link".to_owned());
-    }
+/// The plan of `modules`, the root and then each after the ones it needs.
+fn plan(modules: &[Described], libraries: Vec<String>) -> Result<Plan, String> {
+    let table_size = modules
+        .first()
+        .ok_or("there is no module to link")?
+        .table_size;
     let declared = declared(modules)?;
     let (bases, end) = images(&declared);
-    let address = |offset: u64| u32::try_from(u64::from(placed) + offset).map_err(|_| too_big());
-    address(end)?;
-    let region = address(end - u64::from(REGION_HEADER))?;
+    let address = |offset: u64| u32::try_from(offset).map_err(|_| too_big());
+    let pages = address(end)?.div_ceil(PAGE_SIZE);
     let mut next = table_size;
     let mut table_bases = Vec::with_capacity(declared.len());
     for module in &declared {
@@ -282,8 +355,8 @@ pub fn plan(modules: &[Described], placed: u32, table_size: u64) -> Result<Plan,
             let import = match (from, name) {
                 (ENV, TABLE) => Import::Table,
                 (ENV, STACK_POINTER) => Import::StackPointer,
-                (ENV, MEMORY_BASE) => Import::Constant(memory_base as i32),
-                (ENV, TABLE_BASE) => Import::Constant(table_base as i32),
+                (ENV, MEMORY_BASE) => Import::MemoryBase,
+                (ENV, TABLE_BASE) => Import::TableBase,
                 (ENV, "memory") => Import::Elsewhere,
                 (ENV, _) => Import::Function(
                     defined(modules, index, |module| module.functions.contains(name))
@@ -316,14 +389,61 @@ pub fn plan(modules: &[Described], placed: u32, table_size: u64) -> Result<Plan,
         });
     }
     Ok(Plan {
-        modules: placed_modules,
+        libraries,
+        pages,
+        table_size,
         table_grow: next - table_size,
+        modules: placed_modules,
         slots,
-        region,
     })
 }
 
+/// The module `bytes` with the plan of its link (`PLAN_SECTION`) against its libraries, which are
+/// among `given`.
+pub fn planned(bytes: &[u8], given: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+    let module = Described::read(bytes, "the module".to_owned())?;
+    let libraries = libraries(module.exports.iter().map(String::as_str))?;
+    let given: Vec<(String, &Vec<u8>)> = given
+        .iter()
+        .map(|library| (identity(library), library))
+        .collect();
+    let mut modules = Vec::with_capacity(libraries.len() + 1);
+    for library in &libraries {
+        let (_, bytes) = given
+            .iter()
+            .find(|(identity, _)| identity == library)
+            .ok_or_else(|| format!("the module needs the library {library}, which is not given"))?;
+        modules.push(Described::read(bytes, format!("the library {library}"))?);
+    }
+    modules.push(module);
+    let plan =
+        serde_json::to_vec(&plan(&modules, libraries)?).map_err(|error| error.to_string())?;
+    let mut planned = bytes.to_vec();
+    wasm_encoder::Section::append_to(
+        &wasm_encoder::CustomSection {
+            name: PLAN_SECTION.into(),
+            data: plan.into(),
+        },
+        &mut planned,
+    );
+    Ok(planned)
+}
+
 impl Plan {
+    /// The plan a module holds in its `PLAN_SECTION`.
+    pub fn read(section: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(section)
+            .map_err(|error| format!("the plan of the module's link does not read: {error}"))
+    }
+
+    /// The plan with every module above the root placed in memory, from `at` on.
+    pub fn placed(mut self, at: u32) -> Result<Self, String> {
+        for module in self.modules.iter_mut().skip(1) {
+            module.memory_base = module.memory_base.checked_add(at).ok_or_else(too_big)?;
+        }
+        Ok(self)
+    }
+
     pub fn address(&self, module: usize, value: i32) -> Result<u32, String> {
         self.modules[module]
             .memory_base
@@ -332,32 +452,47 @@ impl Plan {
     }
 }
 
-/// The memory a pure guest's module defines, in pages, which `importing_memory` imports instead.
+/// The memory a module imports, in pages, once `importing_memory` made it import the one it
+/// defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DefinedMemory {
+pub struct ImportedMemory {
     pub initial: u64,
     pub maximum: Option<u64>,
 }
 
-/// A pure guest's module with the memory it defines imported instead, as `env.memory` of the same
+/// A module with the memory it defines imported instead, as `env.memory` of the same
 /// type, so that it compiles once and each instance of it is given a memory capped at its own
 /// limit (be-wasm-host's and be-wasm-sandbox-host's sandboxes). A module that defines no
-/// memory is unchanged. Answers the module and the memory it defined, in pages.
-pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<DefinedMemory>), String> {
+/// memory is unchanged. Answers the module and the memory it imports, if any.
+pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<ImportedMemory>), String> {
     use wasm_encoder::Encode;
     use wasmparser::{Parser, Payload};
     let invalid =
         |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
-    let mut defined = None;
+    let (mut defined, mut imported) = (None, None);
     for payload in Parser::new(0).parse_all(bytes) {
-        if let Payload::MemorySection(reader) = payload.map_err(invalid)? {
-            for memory in reader {
-                defined = Some(memory.map_err(invalid)?);
+        match payload.map_err(invalid)? {
+            Payload::MemorySection(reader) => {
+                for memory in reader {
+                    defined = Some(memory.map_err(invalid)?);
+                }
             }
+            Payload::ImportSection(reader) => {
+                for import in reader.into_imports() {
+                    if let wasmparser::TypeRef::Memory(memory) = import.map_err(invalid)?.ty {
+                        imported = Some(memory);
+                    }
+                }
+            }
+            _ => {}
         }
     }
+    let pages = |memory: wasmparser::MemoryType| ImportedMemory {
+        initial: memory.initial,
+        maximum: memory.maximum,
+    };
     let Some(memory) = defined else {
-        return Ok((bytes.to_vec(), None));
+        return Ok((bytes.to_vec(), imported.map(pages)));
     };
     let mut import = Vec::new();
     ENV.encode(&mut import);
@@ -419,11 +554,11 @@ pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<DefinedMemory>)
             data: &data,
         });
     }
-    let defined = DefinedMemory {
+    let imported = ImportedMemory {
         initial: memory.initial,
         maximum: memory.maximum,
     };
-    Ok((module.finish(), Some(defined)))
+    Ok((module.finish(), Some(imported)))
 }
 
 const IMPORT_SECTION: u8 = 2;

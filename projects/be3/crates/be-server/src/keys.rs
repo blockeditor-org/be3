@@ -116,7 +116,7 @@ pub(crate) fn wraps_of(
     key: Uuid,
 ) -> Result<Vec<WrappedKey>, ServerError> {
     let mut statement = connection.prepare_cached(
-        "SELECT wrapped_by, sender, sealed FROM wrapped_keys
+        "SELECT wrapped_by, sender, sealed, sealed_by, sealed_to FROM wrapped_keys
          WHERE organization_id = ?1 AND key_id = ?2",
     )?;
     let rows = statement.query_map(params![organization.to_string(), key.to_string()], |row| {
@@ -124,19 +124,77 @@ pub(crate) fn wraps_of(
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, Vec<u8>>(2)?,
+            row.get::<_, Option<[u8; 32]>>(3)?,
+            row.get::<_, Option<[u8; 32]>>(4)?,
         ))
     })?;
     let mut wraps = Vec::new();
     for row in rows {
-        let (wrapped_by, sender, sealed) = row?;
+        let (wrapped_by, sender, sealed, sealed_by, sealed_to) = row?;
         wraps.push(WrappedKey {
             key,
             wrapped_by: decode_wrapped_by(&wrapped_by)?,
+            sealed_by,
+            sealed_to,
             sender: parse_uuid(&sender)?,
             sealed,
         });
     }
     Ok(wraps)
+}
+
+/// Whether `wrap`, sealed by `sender`, opens for the account it is for, by the keys its sender
+/// says it sealed it with: not once the account took a new phrase, nor once the sender did,
+/// unless a contact whose key change waits in the account's mailbox. The account opens a
+/// stranger's by the key the logs name now, and a contact's by the one it verified: its devices
+/// seal it again as they follow the change, and one they followed already, or a new link
+/// replaced, leaves nothing to open it by. Either phrase may be taken before the wrap is stored or
+/// after. A wrap under a key always does.
+fn opens(connection: &Connection, sender: Uuid, wrap: &WrappedKey) -> Result<bool, ServerError> {
+    let WrappedBy::Account(account) = wrap.wrapped_by else {
+        return Ok(true);
+    };
+    let current = |key: Option<[u8; 32]>, of: Uuid| {
+        Ok::<_, ServerError>(key.is_some() && key == recovery_key_of(connection, of)?)
+    };
+    Ok(current(wrap.sealed_to, account)?
+        && (current(wrap.sealed_by, sender)?
+            || crate::store::mailbox::holds_key_change(connection, account, sender)?))
+}
+
+/// The organizations where `sender` sealed `account` a key.
+pub(crate) fn sealed_between(
+    connection: &Connection,
+    sender: Uuid,
+    account: Uuid,
+) -> Result<BTreeSet<Uuid>, ServerError> {
+    let mut statement = connection.prepare_cached(
+        "SELECT DISTINCT organization_id FROM wrapped_keys WHERE wrapped_by = ?1 AND sender = ?2",
+    )?;
+    let by = encode_wrapped_by(WrappedBy::Account(account));
+    let rows = statement.query_map(params![by, sender.to_string()], |row| {
+        row.get::<_, String>(0)
+    })?;
+    rows.map(|row| parse_uuid(&row?)).collect()
+}
+
+/// Whether one of `wraps`, all of one key, opens for `account` (`opens`), from anyone but the
+/// server: otherwise key work lists the key for `account`.
+fn sealed_now(
+    connection: &Connection,
+    server: Uuid,
+    wraps: &[WrappedKey],
+    account: Uuid,
+) -> Result<bool, ServerError> {
+    for wrap in wraps {
+        if wrap.wrapped_by == WrappedBy::Account(account)
+            && wrap.sender != server
+            && opens(connection, wrap.sender, wrap)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The key rows `Query::Keys` serves of `blocks`, by id: those of the blocks the caller may view,
@@ -335,6 +393,16 @@ pub(crate) fn store_keys(
                     ));
                 }
             }
+            // Sealed by a device still on a phrase its account replaced, what only the account
+            // seals for itself, as a new epoch, would open for none of its other devices.
+            WrappedBy::Account(account)
+                if account == caller && wrap.sealed_to != recovery_key_of(connection, account)? =>
+            {
+                return Err(refused(format!(
+                    "key {} is sealed to a phrase this account replaced",
+                    wrap.key
+                )));
+            }
             WrappedBy::Account(account) => {
                 if !crate::store::holds_membership(connection, account, organization)? {
                     return Err(refused(format!(
@@ -418,29 +486,47 @@ pub(crate) fn store_keys(
         crate::changes::touch(connection, graph, organization, &rekeyed)?;
     }
     for wrap in &set.wrapped {
-        let changed = connection.execute(
-            "INSERT INTO wrapped_keys
-                (organization_id, key_id, wrapped_by, sender, sealed)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (organization_id, key_id, wrapped_by) DO UPDATE
-                SET sender = excluded.sender, sealed = excluded.sealed
-                WHERE wrapped_keys.sender = ?6",
-            params![
-                organization.to_string(),
-                wrap.key.to_string(),
-                encode_wrapped_by(wrap.wrapped_by),
-                caller.to_string(),
-                wrap.sealed,
-                server.to_string()
-            ],
-        )?;
-        let block = known(wrap.key)?.map(|row| row.block);
-        if changed > 0 {
+        let row = known(wrap.key)?;
+        // A wrap gives way only to one that opens (`opens`): one of the server's to anyone's, and
+        // one that does not open to its own sender's or an editor's, who could rotate the key
+        // away as well. One that does not is kept where there is none, as a contact's to a
+        // replaced key still opens with the retired secret.
+        let gives_way = match wraps_of(connection, organization, wrap.key)?
+            .into_iter()
+            .find(|held| held.wrapped_by == wrap.wrapped_by)
+        {
+            None => true,
+            Some(held) => {
+                opens(connection, caller, wrap)?
+                    && (held.sender == server
+                        || (!opens(connection, held.sender, &held)?
+                            && (held.sender == caller
+                                || row.is_some_and(|row| allowed(graph, &row)))))
+            }
+        };
+        if gives_way {
+            connection.execute(
+                "INSERT OR REPLACE INTO wrapped_keys
+                    (organization_id, key_id, wrapped_by, sender, sealed, sealed_by, sealed_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    organization.to_string(),
+                    wrap.key.to_string(),
+                    encode_wrapped_by(wrap.wrapped_by),
+                    caller.to_string(),
+                    wrap.sealed,
+                    wrap.sealed_by,
+                    wrap.sealed_to
+                ],
+            )?;
+        }
+        let block = row.map(|row| row.block);
+        if gives_way {
             stored.any = true;
         }
         let WrappedBy::Key(by) = wrap.wrapped_by else {
             if let (true, Some(block), WrappedBy::Account(account)) =
-                (changed > 0, block, wrap.wrapped_by)
+                (gives_way, block, wrap.wrapped_by)
             {
                 stored.sealed.insert((block, account));
             }
@@ -449,9 +535,7 @@ pub(crate) fn store_keys(
         if known(by)?.is_some_and(|row| row.kind == KeyKind::Escrow) {
             continue;
         }
-        if changed > 0
-            && let Some(block) = block
-        {
+        if gives_way && let Some(block) = block {
             stored.opened.insert(block);
         }
         for other in wraps_of(connection, organization, wrap.key)? {
@@ -583,9 +667,7 @@ fn settings_unsealed(
         };
         let wraps = wraps_of(connection, organization, key)?;
         for account in &administrators {
-            if !wraps.iter().any(|wrap| {
-                wrap.wrapped_by == WrappedBy::Account(*account) && wrap.sender != server
-            }) {
+            if !sealed_now(connection, server, &wraps, *account)? {
                 work.unsealed.push(Unsealed {
                     key,
                     account: *account,
@@ -816,9 +898,9 @@ pub(crate) fn waiting_for_key(
     let Some(key) = latest_scope_key(connection, organization, block)? else {
         return Ok(false);
     };
-    Ok(!wraps_of(connection, organization, key)?
-        .iter()
-        .any(|wrap| wrap.wrapped_by == WrappedBy::Account(account)))
+    let server = crate::organization::server_account(connection)?;
+    let wraps = wraps_of(connection, organization, key)?;
+    Ok(!sealed_now(connection, server, &wraps, account)?)
 }
 
 pub(crate) fn lost_view(
@@ -1170,9 +1252,7 @@ impl ServerStore {
                     if !editor && !contacts.contains(&account) {
                         continue;
                     }
-                    if !wraps.iter().any(|wrap| {
-                        wrap.wrapped_by == WrappedBy::Account(account) && wrap.sender != server
-                    }) {
+                    if !sealed_now(database, server, &wraps, account)? {
                         work.unsealed.push(Unsealed { key, account });
                     }
                 }
@@ -1194,10 +1274,7 @@ impl ServerStore {
             {
                 let wraps = wraps_of(database, organization, escrow)?;
                 for account in administrators(database, organization)? {
-                    if !wraps
-                        .iter()
-                        .any(|wrap| wrap.wrapped_by == WrappedBy::Account(account))
-                    {
+                    if !sealed_now(database, server, &wraps, account)? {
                         work.unsealed.push(Unsealed {
                             key: escrow,
                             account,
@@ -1512,7 +1589,7 @@ impl ServerStore {
         self.with_database(move |_, database| {
             let public = recovery_key_of(database, account)?;
             let mut statement = database.prepare(
-                "SELECT organization_id, key_id, sender, sealed FROM wrapped_keys
+                "SELECT organization_id, key_id, sender, sealed_by, sealed FROM wrapped_keys
                  WHERE wrapped_by = ?1 ORDER BY organization_id, key_id",
             )?;
             let rows =
@@ -1521,16 +1598,18 @@ impl ServerStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, Vec<u8>>(3)?,
+                        row.get::<_, Option<[u8; 32]>>(3)?,
+                        row.get::<_, Vec<u8>>(4)?,
                     ))
                 })?;
             let mut sealed = Vec::new();
             for row in rows {
-                let (organization, key, sender, bytes) = row?;
+                let (organization, key, sender, sealed_by, bytes) = row?;
                 sealed.push(SealedKey {
                     organization: parse_uuid(&organization)?,
                     key: parse_uuid(&key)?,
                     sender: parse_uuid(&sender)?,
+                    sealed_by,
                     sealed: bytes,
                 });
             }
@@ -1611,7 +1690,9 @@ impl ServerStore {
                     params![who, public, signing],
                 )?;
             }
-            for key in &part.sealed {
+            let sealed = part.sealed.iter().map(|key| (key, false));
+            let unopened = part.unopened.iter().map(|key| (key, true));
+            for (key, unopened) in sealed.chain(unopened) {
                 let held: bool = transaction
                     .prepare_cached(
                         "SELECT EXISTS (SELECT 1 FROM wrapped_keys
@@ -1630,15 +1711,16 @@ impl ServerStore {
                 }
                 transaction.execute(
                     "INSERT OR REPLACE INTO recovery_sealed_parts
-                        (account_id, public, signing, organization_id, key_id, sealed)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        (account_id, public, signing, organization_id, key_id, sealed, unopened)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         who,
                         public,
                         signing,
                         key.organization.to_string(),
                         key.key.to_string(),
-                        key.sealed
+                        key.sealed,
+                        unopened
                     ],
                 )?;
             }
@@ -1689,25 +1771,33 @@ impl ServerStore {
         .await
     }
 
+    /// Moves `account` to a new phrase, and answers the organizations it is in, whose members'
+    /// key work lists what is still sealed to the key it replaced.
     pub async fn set_recovery_key(
         &self,
         account: Uuid,
-        public: [u8; 32],
-        signing: [u8; 32],
-        sealed: Vec<SealedKey>,
+        part: be_block_protocol::RecoveryKeyPart,
         changes: Vec<KeyChange>,
-        retirements: Vec<be_block_protocol::Retirement>,
-    ) -> Result<(), ServerError> {
+    ) -> Result<Vec<Uuid>, ServerError> {
         let by = encode_wrapped_by(WrappedBy::Account(account));
         self.with_database(move |store, database| {
             refuse_agent(database, account)?;
             // What parts staged for these keys carry, beside what this write does: its own go
             // over theirs.
-            let (sealed, retirements) =
-                with_staged(database, account, &public, &signing, sealed, retirements)?;
+            let be_block_protocol::RecoveryKeyPart {
+                public,
+                signing,
+                sealed,
+                unopened,
+                retirements,
+            } = with_staged(database, account, part)?;
             let resealed: BTreeMap<(Uuid, Uuid), &SealedKey> = sealed
                 .iter()
                 .map(|key| ((key.organization, key.key), key))
+                .collect();
+            let unopened: BTreeSet<(Uuid, Uuid, &[u8])> = unopened
+                .iter()
+                .map(|key| (key.organization, key.key, key.sealed.as_slice()))
                 .collect();
             for change in &changes {
                 if !crate::contacts::is_contact(database, account, change.contact)? {
@@ -1721,9 +1811,9 @@ impl ServerStore {
             // a row revoked since the device read them (an unshare, a pruned viewer, a removed
             // member) stays gone.
             let transaction = be_lib_sqlite_schema::write_transaction(database)?;
-            let held: Vec<(Uuid, Uuid, Uuid)> = {
+            let held: Vec<(Uuid, Uuid, Uuid, Vec<u8>)> = {
                 let mut statement = transaction.prepare(
-                    "SELECT organization_id, key_id, sender FROM wrapped_keys
+                    "SELECT organization_id, key_id, sender, sealed FROM wrapped_keys
                      WHERE wrapped_by = ?1",
                 )?;
                 let rows = statement.query_map([&by], |row| {
@@ -1731,20 +1821,29 @@ impl ServerStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
+                        row.get::<_, Vec<u8>>(3)?,
                     ))
                 })?;
                 let mut held = Vec::new();
                 for row in rows {
-                    let (organization, key, sender) = row?;
-                    held.push((parse_uuid(&organization)?, parse_uuid(&key)?, parse_uuid(&sender)?));
+                    let (organization, key, sender, sealed) = row?;
+                    held.push((
+                        parse_uuid(&organization)?,
+                        parse_uuid(&key)?,
+                        parse_uuid(&sender)?,
+                        sealed,
+                    ));
                 }
                 held
             };
-            // What the account sealed for itself must all be sealed again. What its contacts
+            // What the account sealed for itself must all be sealed again, but for the seals its
+            // phrase does not open while each is still the one the device read. What its contacts
             // sealed to it the device reseals as far as its records of them in the account's
             // block reach, which the server cannot read.
-            if let Some((_, missing, _)) = held.iter().find(|(organization, key, sender)| {
-                *sender == account && !resealed.contains_key(&(*organization, *key))
+            if let Some((_, missing, ..)) = held.iter().find(|(organization, key, sender, sealed)| {
+                *sender == account
+                    && !resealed.contains_key(&(*organization, *key))
+                    && !unopened.contains(&(*organization, *key, sealed.as_slice()))
             }) {
                 return Err(refused(format!(
                     "a new recovery key must seal every key the old one did, and {missing} is missing"
@@ -1783,9 +1882,10 @@ impl ServerStore {
             }
             // Each row sealed again is updated in place; a contact's row the device did not seal
             // again (it could not follow the contact's key change) stays as it was, sealed to
-            // the retired key, which opens it once the device follows the contact. A key sealed
-            // again that no row holds any more (revoked meanwhile) is not brought back.
-            for (organization, key_id, sender) in &held {
+            // the retired key, which opens it once the device follows the contact. So does one the
+            // account sealed itself that its phrase does not open. A key sealed again that no row
+            // holds any more (revoked meanwhile) is not brought back.
+            for (organization, key_id, sender, _) in &held {
                 let Some(key) = resealed.get(&(*organization, *key_id)) else {
                     continue;
                 };
@@ -1797,19 +1897,26 @@ impl ServerStore {
                     false => account,
                 };
                 transaction.execute(
-                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5
+                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
+                        sealed_by = ?7
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
                     params![
                         organization.to_string(),
                         key_id.to_string(),
                         by,
                         key.sealed,
-                        sender.to_string()
+                        sender.to_string(),
+                        public,
+                        key.sealed_by
                     ],
                 )?;
             }
+            let organizations: Vec<String> = transaction
+                .prepare("SELECT organization_id FROM memberships WHERE account_id = ?1")?
+                .query_map([account.to_string()], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
             transaction.commit()?;
-            Ok(())
+            organizations.iter().map(|id| parse_uuid(id)).collect()
         })
         .await
     }
@@ -1817,24 +1924,31 @@ impl ServerStore {
     pub async fn reseal_keys(
         &self,
         account: Uuid,
+        to: [u8; 32],
         keys: Vec<SealedKey>,
     ) -> Result<(), ServerError> {
         let by = encode_wrapped_by(WrappedBy::Account(account));
         self.with_database(move |_, database| {
             let transaction = be_lib_sqlite_schema::write_transaction(database)?;
+            if recovery_key_of(&transaction, account)? != Some(to) {
+                return Ok(());
+            }
             for key in &keys {
                 // Sealed again as from its sender, a contact's stays the contact's
                 // (`RecoverySecret::seal_as_from`); as from the account, it is its own.
                 let updated = transaction.execute(
-                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5
+                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
+                        sealed_by = ?7
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3
-                        AND (sender = ?5 OR ?5 = ?6)",
+                        AND (sender = ?5 OR ?5 = ?8)",
                     params![
                         key.organization.to_string(),
                         key.key.to_string(),
                         by,
                         key.sealed,
                         key.sender.to_string(),
+                        to,
+                        key.sealed_by,
                         account.to_string()
                     ],
                 )?;
@@ -1938,22 +2052,26 @@ fn parse_log_kind(name: &str) -> Result<be_block_protocol::LogKind, ServerError>
     }
 }
 
-/// `sealed` and `retirements`, with what parts staged for `account`'s move to `public` and
-/// `signing` carry (`Op::StageRecoveryKey`) beside them: the write's own go over a part's for
-/// the same key or log. A key the write seals twice is refused, as a log it retires twice is
-/// by the check after.
+/// `part`, the last of `account`'s move to the keys it names, with what the parts staged for them
+/// carry (`Op::StageRecoveryKey`) beside its own, which goes over a part's for the same key or
+/// log. A key the write names twice is refused, as a log it retires twice is by the check after.
 fn with_staged(
     database: &Connection,
     account: Uuid,
-    public: &[u8; 32],
-    signing: &[u8; 32],
-    sealed: Vec<SealedKey>,
-    retirements: Vec<be_block_protocol::Retirement>,
-) -> Result<(Vec<SealedKey>, Vec<be_block_protocol::Retirement>), ServerError> {
+    part: be_block_protocol::RecoveryKeyPart,
+) -> Result<be_block_protocol::RecoveryKeyPart, ServerError> {
+    let be_block_protocol::RecoveryKeyPart {
+        public,
+        signing,
+        sealed,
+        unopened,
+        retirements,
+    } = part;
     let who = account.to_string();
-    let mut keys: BTreeMap<(Uuid, Uuid), SealedKey> = BTreeMap::new();
+    // Each key, and whether the account's phrase opens its seal, so it is sealed again.
+    let mut keys: BTreeMap<(Uuid, Uuid), (SealedKey, bool)> = BTreeMap::new();
     let mut statement = database.prepare_cached(
-        "SELECT organization_id, key_id, sealed FROM recovery_sealed_parts
+        "SELECT organization_id, key_id, sealed, unopened FROM recovery_sealed_parts
          WHERE account_id = ?1 AND public = ?2 AND signing = ?3",
     )?;
     let rows = statement.query_map(params![who, public.to_vec(), signing.to_vec()], |row| {
@@ -1961,30 +2079,31 @@ fn with_staged(
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, Vec<u8>>(2)?,
+            row.get::<_, bool>(3)?,
         ))
     })?;
     for row in rows {
-        let (organization, key, bytes) = row?;
+        let (organization, key, sealed, unopened) = row?;
         let (organization, key) = (parse_uuid(&organization)?, parse_uuid(&key)?);
-        keys.insert(
-            (organization, key),
-            SealedKey {
-                organization,
-                key,
-                sender: account,
-                sealed: bytes,
-            },
-        );
+        let sealed = SealedKey {
+            organization,
+            key,
+            sender: account,
+            sealed_by: Some(public),
+            sealed,
+        };
+        keys.insert((organization, key), (sealed, !unopened));
     }
-    let mut sealed_here = std::collections::HashSet::new();
-    for key in sealed {
-        if !sealed_here.insert((key.organization, key.key)) {
+    let mut named_here = std::collections::HashSet::new();
+    let sealed = sealed.into_iter().map(|key| (key, true));
+    for (key, opened) in sealed.chain(unopened.into_iter().map(|key| (key, false))) {
+        if !named_here.insert((key.organization, key.key)) {
             return Err(refused(format!(
                 "a new recovery key seals {} once",
                 key.key
             )));
         }
-        keys.insert((key.organization, key.key), key);
+        keys.insert((key.organization, key.key), (key, opened));
     }
     let mut logs: BTreeMap<(Uuid, &'static str, Uuid), be_block_protocol::Retirement> =
         BTreeMap::new();
@@ -2029,7 +2148,15 @@ fn with_staged(
         retired.push(retirement);
     }
     retired.extend(logs.into_values());
-    Ok((keys.into_values().collect(), retired))
+    let (sealed, unopened): (Vec<_>, Vec<_>) = keys.into_values().partition(|(_, opened)| *opened);
+    let keys = |keys: Vec<(SealedKey, bool)>| keys.into_iter().map(|(key, _)| key).collect();
+    Ok(be_block_protocol::RecoveryKeyPart {
+        public,
+        signing,
+        sealed: keys(sealed),
+        unopened: keys(unopened),
+        retirements: retired,
+    })
 }
 
 /// Refuses a move to new keys by an agent: its keys are its maker's, which makes the agent

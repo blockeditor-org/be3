@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_api::{
-    DockChildClose, DockChildHosted, DockDeclare, DockItem, DockItemKind, DockLayout, DockPane,
-    DockTab, DockTree, DockViewRequest, ViewRef,
+    DockChildClose, DockChildHosted, DockDeclare, DockInstanceRequest, DockItem, DockItemKind,
+    DockLayout, DockPane, DockTab, DockTree,
 };
 
 const ROOT: EditorInstanceId = EditorInstanceId(1);
@@ -52,7 +52,12 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
                 closable: true,
                 back_closes: true,
                 unread: 0,
-                menu: Vec::new(),
+                group: None,
+                notice: None,
+                picture: None,
+                may_fullscreen: false,
+                may_hide: false,
+                view: Default::default(),
             })
             .collect(),
         dialogs: Vec::new(),
@@ -70,10 +75,7 @@ fn inner() -> DockDeclaration {
 
 fn declare(instance: EditorInstanceId, declaration: Option<DockDeclaration>) -> DockMessage {
     DockMessage::Declare(DockDeclare {
-        view: ViewRef {
-            instance,
-            view: ViewId::MAIN,
-        },
+        instance,
         declaration,
     })
 }
@@ -123,14 +125,16 @@ fn spliced() -> DockDeclaration {
 fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
     let mut queued: Vec<(EditorInstanceId, DockUpdate)> = Vec::new();
     for (to, update) in docks.take(app) {
-        let mut held: Vec<DockUpdate> = queued
-            .iter()
-            .filter(|(at, _)| *at == to)
-            .map(|(_, update)| update.clone())
-            .collect();
-        queued.retain(|(at, _)| *at != to);
-        DockUpdate::queue(&mut held, update);
-        queued.extend(held.into_iter().map(|update| (to, update)));
+        // Of its dock or a child's, what it was told last.
+        queued.retain(|(at, held)| {
+            *at != to
+                || match (held, &update) {
+                    (DockUpdate::Hosted(_), DockUpdate::Hosted(_)) => false,
+                    (DockUpdate::Child(held), DockUpdate::Child(now)) => held.child != now.child,
+                    _ => true,
+                }
+        });
+        queued.push((to, update));
     }
     // What a declaration says, not its place in the count (`epochs` has that).
     for (_, update) in &mut queued {
@@ -143,9 +147,7 @@ fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> 
 
 fn hosted(docks: &mut Docks, app: &str, instance: EditorInstanceId) -> DockHosted {
     match updates(docks, app).as_slice() {
-        [(to, DockUpdate::Hosted(hosted))] if *to == instance => {
-            hosted.hosted.clone().expect("the root hosts it")
-        }
+        [(to, DockUpdate::Hosted(Some(hosted)))] if *to == instance => hosted.clone(),
         other => panic!("expected one hosted update, got {other:?}"),
     }
 }
@@ -170,6 +172,10 @@ fn hosted_by_root() -> DockHosted {
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
     }
 }
 
@@ -194,15 +200,17 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
     );
 }
 
+mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
+mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
 mod a_closed_instance_withdraws_its_dock_from_the_root;
 mod a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it;
+mod a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays;
 mod a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab;
 mod a_docked_child_that_declares_nothing_stays_a_plain_child;
 mod a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it;
 mod a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own;
 mod a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back;
 mod a_nested_dock_reaches_the_root_spliced_into_its_placers;
-mod a_pick_from_a_tabs_menu_reaches_the_owner_two_levels_down;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_unplaced;
 mod a_request_reaches_the_root_through_each_placer;
@@ -210,10 +218,13 @@ mod a_restore_is_counted_done_once_the_root_says_it_took_it;
 mod a_restore_that_reaches_no_root_is_counted_done_at_once;
 mod a_restore_that_reaches_no_root_tells_a_hosted_asker_at_once;
 mod a_restore_whose_root_starts_joining_is_not_left_waiting;
-mod a_root_that_answers_a_declaration_by_placing_lets_the_child_go_once_unplaced;
 mod a_spliced_childs_ask_for_details_reaches_its_placer;
 mod a_tab_the_root_closes_is_closed_at_its_owner;
+mod a_tab_two_levels_down_is_its_owners_view;
+mod a_tabs_picture_is_sent_once_and_named_after;
 mod messages_about_another_apps_instances_are_ignored;
+mod moving_a_window_tells_the_apps_docked_in_it_nothing;
+mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;
 mod the_root_places_a_descendants_dialog_and_empty_pane_bodies;
 mod the_root_places_only_visible_tabs_of_its_docked_descendants;
 mod what_the_root_hosts_is_split_into_each_instances_own_tabs;

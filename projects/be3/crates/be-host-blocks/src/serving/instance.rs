@@ -1,31 +1,24 @@
 //! What the host keeps of each instance apart from its screens, read and changed for the host
-//! (`InstanceState`'s dialog, card, pick, artifact, menu pick, renders, presence and published
-//! interfaces), and the answers an instance gives the host.
+//! (`InstanceState`'s state, pick, artifact and published interfaces), and the answers
+//! an instance gives the host.
 
-use be_lib_geometry::Vec2;
-use be_sdk_api::app::DialogRequest;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
+use be_sdk_api::shell_types::DialogRequest;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
-    ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
+    BlockPick, DialogAnswer, EditorInstanceId, EditorState, Focus, PerformanceMeasurement,
 };
-use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
+use be_sdk_app_host::calls::{EditorAnswer, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{EditorView, Focus, InstanceBlocks, ServedEvent, Serving, ServingHost};
-
-/// How many of the app's layout commits a frame menu pick lets it open the host's palette
-/// for: the pick runs in the app's next frame, which asks in that frame's answers.
-pub const MENU_PICK_COMMITS: u32 = 2;
+use super::{ServedEvent, Serving, ServingHost};
 
 impl Serving {
-    /// Whether `instance` asked to be shown as a card.
-    pub fn card(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.card)
+    /// What `instance` last said of itself, while it is open and once it said anything.
+    pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
+        self.blocks.get(&instance)?.state.said.as_ref()
     }
 
     /// What the picker `instance` picked, once it did.
@@ -33,56 +26,26 @@ impl Serving {
         self.blocks.get(&instance)?.state.picked.clone()
     }
 
-    /// Whether the dialog `instance` takes Escape itself, and how it answered, if it did.
-    pub fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
-        self.blocks.get(&instance).map(|entry| entry.state.dialog)
-    }
-
-    /// Forgets how the dialog `instance` answered, once the host acted on it.
-    pub fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.dialog.answer = None;
-        }
-    }
-
-    /// The settings the artifact `instance` was edited to, if it was.
-    pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.blocks.get(&instance)?.state.artifact.draft.clone()
+    /// How the dialog `instance` asked to be closed, once it did.
+    pub fn answer(&self, instance: EditorInstanceId) -> Option<DialogAnswer> {
+        self.blocks.get(&instance)?.state.answer
     }
 
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
-    /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
+    /// settings it was made with, which it opens with.
     pub fn seed_artifact(&mut self, instance: EditorInstanceId, exporter: &str, data: &[u8]) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.artifact.exporter = exporter.to_owned();
-            entry.state.artifact.data = data.to_vec();
+            entry.state.exporter = exporter.to_owned();
+            entry.state.settings = data.to_vec();
         }
     }
 
-    /// Hands the artifact `instance` the settings `data` it is made with, once they changed or
-    /// with `resync` (an exporter that may have missed them): told once it opened, else seeded
-    /// for its opening.
-    pub fn artifact_settings(
-        &mut self,
-        instance: EditorInstanceId,
-        data: &[u8],
-        resync: bool,
-    ) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.artifact.data == data && !resync {
-            return Vec::new();
+    /// Hands the artifact `instance` the settings `data` it is made with, which it hears at the
+    /// next pass.
+    pub fn artifact_settings(&mut self, instance: EditorInstanceId, data: &[u8]) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.settings = data.to_vec();
         }
-        entry.state.artifact.data = data.to_vec();
-        entry.state.artifact.draft = None;
-        if !entry.state.opened {
-            return Vec::new();
-        }
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::ArtifactSettings(data.to_vec()),
-        )]
     }
 
     /// Asks the artifact `instance` to make it again with the settings `data`.
@@ -90,32 +53,10 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
-        vec![Outbound::Editor(
+        vec![Outbound::Event(
             instance,
-            EditorCall::RegenerateArtifact(data.to_vec()),
+            EditorEvent::RegenerateArtifact(data.to_vec()),
         )]
-    }
-
-    /// What the artifact `instance` last said it makes.
-    pub fn artifact_description(&self, instance: EditorInstanceId) -> Option<ArtifactDescription> {
-        self.blocks
-            .get(&instance)?
-            .state
-            .artifact
-            .description
-            .clone()
-    }
-
-    /// Why the artifact `instance` last said it could not make the artifact again.
-    pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.blocks.get(&instance)?.state.artifact.failure.clone()
-    }
-
-    /// The person picked from the instance's frame menu (`editor.menu-pick`).
-    pub fn note_menu_pick(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.menu_picked = Some(MENU_PICK_COMMITS);
-        }
     }
 
     /// Whether the instance `instance` opened in its app.
@@ -123,50 +64,6 @@ impl Serving {
         self.blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.opened)
-    }
-
-    /// Tells `instance` whether it is visible to others (`editor-event.presence`), once it
-    /// changes.
-    pub fn set_presence_visible(
-        &mut self,
-        instance: EditorInstanceId,
-        visible: bool,
-    ) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.presence_visible == Some(visible) {
-            return Vec::new();
-        }
-        entry.state.presence_visible = Some(visible);
-        vec![Outbound::Event(instance, EditorEvent::Presence(visible))]
-    }
-
-    /// Asks the instance to render representation `format` of its copy
-    /// `serial`; a `ServedEvent::Rendered` with the request answers.
-    pub fn render_clip(
-        &mut self,
-        instance: EditorInstanceId,
-        serial: u64,
-        format: String,
-    ) -> (Vec<Outbound>, Option<u64>) {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return (Vec::new(), None);
-        };
-        entry.state.next_render += 1;
-        let request_id = entry.state.next_render;
-        entry.state.renders.insert(request_id);
-        (
-            vec![Outbound::Editor(
-                instance,
-                EditorCall::RenderClip {
-                    request_id,
-                    serial,
-                    format,
-                },
-            )],
-            Some(request_id),
-        )
     }
 
     /// Hands each published call an instance made, in instance order, to `accept`.
@@ -190,7 +87,6 @@ impl Serving {
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        be_host_base::watches::opened(open);
         entry.state.published.watch(open, self.published.get(&open));
         true
     }
@@ -223,7 +119,7 @@ impl Serving {
             !preview && entry.state.published.call(started, shell)
         });
         let outcome = match queued {
-            true => Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
+            true => Outcome::returned(&()),
             false => Outcome::Err(OpError::Denied),
         };
         self.services.answers.push((op, outcome));
@@ -242,7 +138,7 @@ impl Serving {
 
     /// Every published call its instances made, oldest first by instance, each with whether its
     /// instance is the shell, handed on as they are: what a process that serves these editors
-    /// outside its runtimes reads beside them (`forwarded::ServedWatching`).
+    /// outside its runtimes reads beside them (`served_app::ServedWatching`).
     pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
         let mut instances: Vec<_> = self.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
@@ -277,13 +173,7 @@ impl Serving {
         opens
     }
 
-    /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
-    /// mounts its views, so it waits whether or not this side saw one mounted.
-    pub fn awaiting_forwarded_content(&self) -> bool {
-        self.blocks.values().any(InstanceBlocks::awaits_content)
-    }
-
-    /// What `instance` answered the host: a creation, a regenerated artifact or a render,
+    /// What `instance` answered the host: a creation or a regenerated artifact,
     /// raised as a `ServedEvent`. False only for an instance not open.
     pub fn answered(
         &mut self,
@@ -291,9 +181,9 @@ impl Serving {
         instance: EditorInstanceId,
         answer: EditorAnswer,
     ) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
+        if !self.blocks.contains_key(&instance) {
             return false;
-        };
+        }
         match answer {
             EditorAnswer::Created(created) => {
                 let created = created
@@ -308,18 +198,6 @@ impl Serving {
                     instance,
                     ServedEvent::ArtifactOutcome(outcome),
                 );
-            }
-            EditorAnswer::Rendered { request_id, body } => {
-                if entry.state.renders.remove(&request_id) {
-                    host.emit(
-                        &self.app_id,
-                        instance,
-                        ServedEvent::Rendered {
-                            request: request_id,
-                            body,
-                        },
-                    );
-                }
             }
         }
         true
@@ -347,7 +225,7 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
-        vec![Outbound::Editor(instance, EditorCall::CommitCreation)]
+        vec![Outbound::Event(instance, EditorEvent::CommitCreation)]
     }
 
     /// Tells the instance where in its block it was opened (`editor-event.reveal`).
@@ -362,13 +240,9 @@ impl Serving {
         }
     }
 
-    /// Where the person's focus is now: whether it moved.
-    pub fn set_focus(&mut self, focus: Focus) -> bool {
-        if self.focus == focus {
-            return false;
-        }
+    /// Where the person's focus is now, which each instance hears at the next pass.
+    pub fn set_focus(&mut self, focus: Option<Focus>) {
         self.focus = focus;
-        true
     }
 
     /// The host publishes `value` on `open`: whether any instance watches it.
@@ -438,70 +312,5 @@ impl Serving {
                 false
             }
         }
-    }
-
-    /// Where the host placed `instance`'s view, which it hears at the next pass.
-    pub fn set_view(&mut self, instance: EditorInstanceId, view: EditorView) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.view = Some(view);
-        }
-    }
-
-    /// Where the host last placed `instance`'s view (`set_view`).
-    pub fn view(&self, instance: EditorInstanceId) -> Option<EditorView> {
-        self.blocks.get(&instance)?.state.view
-    }
-
-    /// The size `instance` was last told it has.
-    pub fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
-        self.blocks.get(&instance)?.state.reported_size
-    }
-
-    /// Tells `instance` the size it has, once it changes.
-    pub fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.reported_size.is_some_and(|reported| {
-            (reported.x - size.x).abs() < 0.01 && (reported.y - size.y).abs() < 0.01
-        }) {
-            return Vec::new();
-        }
-        entry.state.reported_size = Some(size);
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::Resized(Vec2 {
-                x: size.x,
-                y: size.y,
-            }),
-        )]
-    }
-
-    /// Whether `instance` said it presents (`shell-message.present`).
-    pub fn presenting(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.presenting)
-    }
-
-    /// Whether `instance` presents, as it says or as the host has it; whether that changed.
-    pub fn set_presenting(&mut self, instance: EditorInstanceId, presenting: bool) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.state.presenting != presenting;
-        entry.state.presenting = presenting;
-        changed
-    }
-
-    /// Whether `instance` shows within an instance that presents, as its placer has it; whether
-    /// that changed.
-    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.state.presented != presented;
-        entry.state.presented = presented;
-        changed
     }
 }

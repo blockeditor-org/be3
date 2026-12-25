@@ -2,7 +2,6 @@ use super::*;
 use crate::drag::Carry;
 use crate::primitives::{Frame, Interactive, List};
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const RED: Color32 = Color32::from_rgb(200, 30, 30);
 
@@ -34,7 +33,7 @@ fn a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home() {
         view! {
             <List spacing=0.0>
                 <Frame width=100.0 height=60.0>
-                    <Scroll style={plain_scroll()}>
+                    <PlainScroll>
                         <List spacing=0.0>
                             <Frame width=100.0 height=40.0 />
                             <Interactive
@@ -49,7 +48,7 @@ fn a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home() {
                                 </beui::styled::CarryFace>
                             </Interactive>
                         </List>
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
             </List>
         }

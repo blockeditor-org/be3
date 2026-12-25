@@ -15,14 +15,18 @@ use std::{
     time::Duration,
 };
 
+pub use be_lib_window_system::window::WindowSize;
 pub use beui_host::native::testing::Stepped;
 
 pub use crate::root::RootShell;
 
 /// What a test runs be-host's root path with.
 pub struct Seams {
-    /// The staged app the root is, as `--root=APP` names it.
+    /// The module the root is.
     pub app: String,
+    /// The module of the root that shows the root's windows in the host's (`BEUI_LAYERS=space`), if
+    /// any.
+    pub over: Option<String>,
     /// be-host's data directory, which it makes if it is not there.
     pub data_dir: PathBuf,
     /// The network the root grants its instances.
@@ -34,21 +38,22 @@ pub struct Seams {
     pub advance: Box<dyn FnMut(Duration)>,
     /// What the wall clock reads, since the epoch, as the virtual clock starts.
     pub wall: Duration,
-    /// The window's size in points, a pixel to a point.
-    pub window: beui::Vec2,
+    /// The window's size in points and its scale.
+    pub window: WindowSize,
     /// The screen's size in points, which a window that goes fullscreen takes; none for a
     /// screen the size of the window.
     pub screen: Option<beui::Vec2>,
     /// Whether the window has a share sheet, which the root asks as it starts.
     pub share_sheet: bool,
+    /// Whether it is an e-paper tablet with no keyboard (`Simulation::be_epaper`).
+    pub epaper: bool,
     /// Whether the window is drawn, on the machine's GPU (lavapipe, where a test gives it no
     /// other), whose device the root and its apps draw on; else they are given a stand-in for
     /// one, which draws nothing. Each guest's gpu is paced (`be_wasm_gpu_host::Gpu::pace`), so
     /// drawing changes nothing of when a guest hears what.
     pub gpu: bool,
-    /// The dev workspace the block stack's instance the root spawns opens: an account on the
-    /// test's server, signed in with its token. None opens none.
-    pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// What the root is started with, as be-host's process hands it on.
+    pub arguments: be_host_root::Arguments,
 }
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
@@ -64,6 +69,41 @@ impl InProcess {
     /// Why its root stopped, once it did, as be-host's process says as it exits.
     pub fn why_stopped(&self) -> Option<String> {
         self.stopped.borrow().clone()
+    }
+
+    /// Gives the session a screen lock, as a login session's has, which its root locks. Only
+    /// Linux has one, so elsewhere nothing changes.
+    pub fn start_screen_lock(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.stepped.program_mut().core.start_screen_lock();
+    }
+
+    /// Stops it as the system does (`crate::stopping`), from its next frame on.
+    pub fn stop(&mut self) {
+        self.stepped.program_mut().core.stopped(());
+    }
+
+    /// Types `text` and asks its window to close before its next frame hands the root what was
+    /// typed, as the last key and the click on the close button may come between two frames:
+    /// fails if it would close at once, without it.
+    pub fn type_and_close(&mut self, text: &str) -> Result<(), String> {
+        use beui::native::Program as _;
+        let shell = self.stepped.program_mut();
+        let typed = beui::Input::Text(text.to_owned());
+        shell.input(beui::WindowId::MAIN, &typed, 1.0, None);
+        match shell.close_requested() {
+            true => Err("it closes at once, before the root heard what was typed".to_owned()),
+            false => Ok(()),
+        }
+    }
+
+    /// Locks the session with it, as logind does: its next frame shows the lock.
+    pub fn lock(&mut self) {
+        self.start_screen_lock();
+        #[cfg(target_os = "linux")]
+        if let Some(lock) = &mut self.stepped.program_mut().core.screen_lock {
+            lock.lock(crate::login_session::Trigger::Logind);
+        }
     }
 }
 
@@ -132,11 +172,13 @@ pub fn press_memory(pressed: Option<bool>) {
     let _ = pressed;
 }
 
-/// What draws a window of `size` offscreen, as be-host's headless window is drawn.
-fn offscreen(size: beui::Vec2) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
+/// What draws `window` offscreen, as be-host's headless window is drawn.
+fn offscreen(
+    window: WindowSize,
+) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
     beui_host_window::block_on(beui_renderer_wgpu::offscreen::OffscreenSurface::new(
-        size.x as u32,
-        size.y as u32,
+        (window.size.x * window.scale) as u32,
+        (window.size.y * window.scale) as u32,
         beui_renderer_wgpu::present::OpenDevice::default(),
     ))
     .map_err(|why| format!("no GPU draws the window: {why}"))
@@ -167,19 +209,26 @@ fn start(
         crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
-    shell.dev_workspace = seams.dev_workspace;
+    shell.arguments = seams.arguments;
+    if let Some(over) = &seams.over {
+        shell.show_in(over);
+    }
     if let Some(asks) = background {
         shell.background = true;
         for ask in asks {
             shell.ask_push(ask);
         }
     }
+    let origin = be_wasm_host::Clock::origin();
+    let clock = be_wasm_host::Clock::default();
+    clock.hold(Some(origin));
+    clock.pin_wall(Some(seams.wall));
     shell.simulated(crate::root::Sim {
+        clock,
         net: seams.net,
         pacer: seams.pacer,
         advance: seams.advance,
     });
-    let origin = be_wasm_host::Clock::origin();
     beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
     // As be-host's window does, before the window's setup (`root::run`).
     shell.start_before_window();
@@ -188,6 +237,9 @@ fn start(
         crate::root::headless(shell, seams.window, seams.screen, Some(origin), renderer);
     if let Some(window) = stepped.simulation() {
         window.share_sheet = seams.share_sheet;
+        if seams.epaper {
+            window.be_epaper();
+        }
     }
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();

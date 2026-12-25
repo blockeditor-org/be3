@@ -8,26 +8,47 @@ children in `Frame` and `Text` with its tokens, and reads the part's state (acti
 disabled) from the handle the part gives its children.
 
 ```rust
-<Menu>
-  <MenuTrigger>{|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame>}</MenuTrigger>
-  <MenuItems>
-    <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
-      <MenuItem on_select={open}>{|item| <Frame fill={row_fill(item)}><Text>"Open…"</Text></Frame>}</MenuItem>
-      <MenuSeparator><Separator /></MenuSeparator>
-    </Frame>
-  </MenuItems>
+<Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
+  <Button opens=Opens::Menu label="File">|button| <Frame fill={fill(button)} radius=Radius::Md><Text>"File"</Text></Frame></Button>
+  <MenuPopup>|popup|
+    <MenuContent>||
+      <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
+        <MenuItems>|row|
+          <List>
+            <Show value={row.separated}><Separator /></Show>
+            <Frame fill={row_fill(row)}><Text>{row.label}</Text></Frame>
+          </List>
+        </MenuItems>
+      </Frame>
+    </MenuContent>
+  </MenuPopup>
 </Menu>
 ```
 
 - Parts find their root through context; the root keeps the state and the parts register with it.
-- What is not placed is not there: a `Scroll` without a `ScrollThumb` has no thumb. There is
+- What one component shows in several forms stays data: a menu's items are values, as the same menu
+  opens as a dropdown, as a sheet's pages and as a toolbar, and a face draws a row from its handle
+  (whether a separator goes before it included).
+- What is not placed is not there: a `Scroll` without a `ScrollbarThumb` has no thumb. There is
   nothing to default.
 - What the behaviour must place inside its own layout (a caret, a selection's rectangles, a text
   area's chips and widgets, a tree row's depth) is a part that hands over its geometry, or a value
   on the handle, and the caller draws it.
 - Motion is split: where something should be is behaviour (unstyled exposes presence, a target,
   whether a finger holds it, whether it is settling); how it gets there is style (the face, or a
-  transition component it wraps the part in, picks the curve or spring).
+  transition component it wraps the part in, picks the curve or spring). What a gesture leaves
+  past its end is handed over: the behaviour keeps the value while a finger holds it, then gives
+  the face the speed it was let go at, and the face brings the value back and says where it is, so
+  that a finger can catch it halfway. A scroll's overscroll is that (`ScrollOverscroll`): the
+  offset never leaves its range, how far it was pulled past an end is the face's to draw, in paint
+  alone, as a rubber band, a stretch, a glow or a fade, and thrown back in hard enough to pass the
+  end the scroll flings on itself and hands nothing over.
+- Two motions of a scroll stay out of a style's reach. Where the browser scrolls (a scroll without
+  stops on the HTML core) the overscroll is the browser's own. And a scroll settles on a snap stop
+  on a spring of its own, as that moves the offset itself, which layout, anchoring, keys and
+  presses act on halfway. For a style to choose that one too, `Scroll` would take the settle as a
+  function from the distance left, the speed and the time passed to the next two, called by its own
+  animation, rather than hand the offset over.
 - A composite (a `Select` with a search field, a scroll and a popup) composes other components'
   parts in the styled layer, so no component takes another's look.
 - Behaviour defaults stay, because they are what someone uses unstyled for instead of writing

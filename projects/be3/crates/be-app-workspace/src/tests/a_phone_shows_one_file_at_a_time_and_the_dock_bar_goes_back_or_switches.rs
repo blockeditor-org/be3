@@ -1,7 +1,4 @@
-use be_sdk_beui::{
-    ChildStatus, EditorCapabilities, EditorInstanceId, InteractionMode, MenuCommand, MenuEntry,
-    ResizeMode, TopBar, ViewId,
-};
+use be_sdk_beui::{ActionOf, InteractionMode, MenuAction, MenuEntry, TopBar, ViewState};
 
 use super::*;
 
@@ -22,10 +19,6 @@ fn details(fixture: &mut Fixture, id: Uuid) {
     let child = placed(fixture, id).expect("the block is on show").child;
     fixture.test.child_details(child);
     fixture.settle();
-}
-
-fn placement_instance() -> EditorInstanceId {
-    EditorInstanceId(0)
 }
 
 fn tap(fixture: &mut Fixture, test_id: &str) {
@@ -126,40 +119,24 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     let child = placed(&fixture, second)
         .expect("the block is on show")
         .child;
-    fixture.test.report_children(|placement| ChildStatus {
-        instance: placement_instance(),
-        view: ViewId::MAIN,
-        child: placement.child,
-        available: true,
-        intrinsic: None,
-        active: false,
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
-        error: None,
-        menu: match placement.child == child {
-            true => MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
-                id: "editor.rename".into(),
-                label: "Rename".into(),
-                enabled: true,
-                ..MenuCommand::default()
-            })]),
-            false => Vec::new(),
-        },
-        creation: None,
-        preview: Default::default(),
-        dialog: Default::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
+    fixture.test.report_children(|placement, status| {
+        status.interaction = InteractionMode::Live;
+        if placement.child == child {
+            status.frame = ViewState {
+                actions: vec![be_sdk_beui::be_sdk::Action {
+                    id: "editor.rename".into(),
+                    label: "Rename".into(),
+                    glyph: "".into(),
+                    enabled: true,
+                    ..Default::default()
+                }],
+                menu: vec![MenuEntry::Action(MenuAction {
+                    id: "editor.rename".into(),
+
+                    ..MenuAction::default()
+                })],
+            };
+        }
     });
     fixture.settle();
     tap(&mut fixture, "dock.menu");
@@ -177,11 +154,11 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     assert_eq!(
         fixture
             .test
-            .take_child_menu_picks()
+            .take_child_runs()
             .into_iter()
-            .map(|pick| (pick.child, pick.id))
+            .map(|run| (run.of, run.id))
             .collect::<Vec<_>>(),
-        [(child, "editor.rename".to_owned())],
+        [(ActionOf::Child(child), "editor.rename".to_owned())],
         "the dock bar's menu is the block's own, and picking from it reaches the block"
     );
 

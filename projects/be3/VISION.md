@@ -184,15 +184,14 @@ simple whatever that costs in application code. Each layer has a picture of what
   and the rest for free over any tree, and makes a new tree easy to write: the HTML core's DOM,
   rendered on a server or live in a page; beui's retained nodes; and anything else worth
   writing as tags, such as rich text spans, a chat message's action rows, a 3D scene or a game's
-  own GUI (`projects/be3/plans/beui_tree.md`).
+  own GUI (`projects/be3/guides/beui/core.md`).
 - **The cores** are mechanism and little else: layout, paint, hit testing, raw input, who owns a
   finger, focus, stacking and accessibility. The DOM core and the drawn core are both small;
   everything interesting is in unstyled. The drawn core's retained tree is built for beui's
   reactive layer and is not a product of its own
   (`projects/be3/decisions/beui_behaviour_lives_in_unstyled_components.md`,
   `projects/be3/decisions/beui_touch_claims_are_core_arbitration.md`, `projects/be3/guides/beui/core.md`,
-  `projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md`,
-  `projects/be3/plans/beui_core_split.md`).
+  `projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md`).
 - **Unstyled** has all the fiddly behaviour and no look at all. Its components are parts a caller
   places and styles by composing, as with headless libraries on the web, so an app that wants
   its own brand composes its own styled layer and inherits behaviour without inheriting style.
@@ -201,16 +200,15 @@ simple whatever that costs in application code. Each layer has a picture of what
 - **Styled** says what, not how it looks. The bar: the same styled API could be reimplemented
   with terminal widgets, or with Cocoa and Android views, and apps would not change. We don't
   plan to; it is the measure of the API. Custom-drawn content is the one explicit exception
-  (`projects/be3/decisions/beui_styled_api_is_semantic.md`, `projects/be3/plans/beui_styled_semantic.md`).
+  (`projects/be3/decisions/beui_styled_api_is_semantic.md`).
 - **Collections** are one model shown in interchangeable arrangements: a folder as a tree or as
   icons keeps its selection, a rename in progress and a drag when the view changes, and a column
-  view or a treemap is another arrangement, not another component (`projects/be3/plans/beui_collections.md`).
+  view or a treemap is another arrangement, not another component (`projects/be3/plans/deferred/beui_collections.md`).
 - **The platforms** are a window library, like SDL or GLFW, that knows nothing of beui: windows,
   every event, pacing, the clipboard, files, the input method and accessibility, on every
   platform beui runs on. beui's runner is one program on them, and be-host's native shell
   another. Space and headsets provide the same window interface on top of them
-  (`projects/be3/plans/beui_platforms_stand_alone.md`, `projects/be3/plans/beui_platform_drm_split.md`,
-  `projects/be3/plans/space_in_a_guest.md`).
+  (`projects/be3/plans/beui_platforms_stand_alone.md`, `projects/be3/plans/space_in_a_guest.md`).
 
 **Why one server order instead of a CRDT.** A single order makes merging, undo
 and the wire protocol simple, and lets an editor use plain data. Offline edits
@@ -241,7 +239,7 @@ view a canvas, not part of it. `projects/be3/plans/deferred/canvas.md` has the p
 
 Where you find and organize everything. The file tree is today's only entry
 point (see Extension). A folder shows as a tree or as icons of either size, one collection
-in different arrangements, with columns to come (`projects/be3/plans/beui_collections.md`). Search, history, trash and export (`projects/be3/plans/deferred/daily_driver.md`, phase 7) come next.
+in different arrangements, with columns to come (`projects/be3/plans/deferred/beui_collections.md`). Search, history, trash and export (`projects/be3/plans/deferred/daily_driver.md`, phase 7) come next.
 `be sync` keeps a folder and a directory on disk in step both ways
 (`projects/be3/guides/sync.md`), so that be-host can one day hold its own source code while
 buck2, editors, CI and agents still read real files.

@@ -88,6 +88,7 @@ async fn the_server_orders_sealed_submissions_and_a_seal_trims_them() {
             block: of,
             commit,
             through,
+            ..
         } = laptop.notification().await
             && of == block
         {

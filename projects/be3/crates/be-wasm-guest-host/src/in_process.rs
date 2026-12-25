@@ -16,7 +16,6 @@ pub struct InProcess<G: Guest> {
     guest: Option<G>,
     events: VecDeque<Event<Infallible>>,
     woken: Arc<AtomicBool>,
-    taken: bool,
     waiting: Arc<AtomicBool>,
     wake: Wake,
 }
@@ -36,7 +35,6 @@ impl<G: Guest> InProcess<G> {
             guest: None,
             events: VecDeque::new(),
             woken,
-            taken: false,
             waiting,
             wake,
         };
@@ -78,10 +76,10 @@ impl<G: Guest> Channel for InProcess<G> {
             )));
             return true;
         };
-        let woken = std::mem::take(&mut self.taken) | self.woken.swap(false, Ordering::AcqRel);
+        self.woken.store(false, Ordering::Release);
         let mut outbound = Vec::new();
         let started = Instant::now();
-        let stepped = be_wasm_panic::contain(|| guest.step(frames, woken, &mut outbound));
+        let stepped = be_wasm_panic::contain(|| guest.step(frames, &mut outbound));
         let took = StepTime {
             step: started.elapsed(),
             ..StepTime::default()
@@ -106,9 +104,7 @@ impl<G: Guest> Channel for InProcess<G> {
     }
 
     fn take_woken(&mut self) -> bool {
-        let woken = self.woken.swap(false, Ordering::AcqRel);
-        self.taken |= woken;
-        woken
+        self.woken.swap(false, Ordering::AcqRel)
     }
 
     fn receive(&mut self) -> Received<Infallible> {

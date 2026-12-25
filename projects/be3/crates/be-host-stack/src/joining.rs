@@ -7,9 +7,9 @@
 //!
 //! The channel is made again, after `closed`, whenever the host changes (`SessionEvent::Host`), the
 //! session is joined again (a reconnect or a resynchronized connection), or a message on it does
-//! not open. What the editor tells the host leaves one message at a time, in order: one the server
-//! holds back (`ErrorCode::SlowDown`, the host channel's rate limit) is sent again, the same bytes,
-//! before any after it, so none arrives out of place.
+//! not open. What the editor tells the host leaves one message at a time, in order: one the server holds back
+//! (`ErrorCode::SlowDown`, the host channel's rate limit) is sent again, the same bytes, before
+//! any after it, so none arrives out of place.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -224,7 +224,7 @@ fn join(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks, blo
     let joined = peer.connection().join(
         peer.organization(),
         block,
-        be_block_store::Hash::from_bytes([0; 32]),
+        be_lib_parts::Hash::from_bytes([0; 32]),
     );
     let (peer, shared, tasks) = (Arc::clone(peer), Arc::clone(shared), tasks.clone());
     tasks.clone().spawn(async move {
@@ -335,7 +335,7 @@ fn handshake(
                 }
                 // Not taken: the session may have been lost (a replica's leave on this
                 // connection, say), so it is joined again.
-                Err(_) => return rejoin(&shared, block, attempt),
+                Err(_) => return rejoin(&mut lock(&shared), block, attempt),
             }
         }
     });
@@ -343,12 +343,11 @@ fn handshake(
 
 /// Joins `block`'s session again at the next `step`, unless its channel was started over since
 /// `attempt`.
-fn rejoin(shared: &Arc<Mutex<Shared>>, block: Uuid, attempt: u64) {
-    let mut held = lock(shared);
+fn rejoin(held: &mut Shared, block: Uuid, attempt: u64) {
     if held.joining.current(block, attempt).is_none() {
         return;
     }
-    restart(&mut held, block);
+    restart(held, block);
     if let Some(joined) = held.joining.blocks.get_mut(&block) {
         joined.state = State::Unjoined;
     }
@@ -436,14 +435,12 @@ fn pump(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks, blo
                 // Lost, maybe with the session: the host would break the channel at the next
                 // message anyway, so the session is joined again and the channel made anew.
                 Err(_) => {
-                    {
-                        let mut held = lock(&shared);
-                        if let Some(joined) = held.joining.blocks.get_mut(&block) {
-                            joined.sending = false;
-                            joined.sent.notify_one();
-                        }
+                    let mut held = lock(&shared);
+                    if let Some(joined) = held.joining.blocks.get_mut(&block) {
+                        joined.sending = false;
+                        joined.sent.notify_one();
                     }
-                    rejoin(&shared, block, attempt);
+                    rejoin(&mut held, block, attempt);
                     return;
                 }
             }
@@ -518,14 +515,15 @@ pub fn heard(
 /// Every joined block joins its session again, at the next `step`: after a reconnect, the
 /// server holds none of them.
 pub fn reconnect(shared: &Arc<Mutex<Shared>>) {
-    let attempts: Vec<(Uuid, u64)> = lock(shared)
+    let mut held = lock(shared);
+    let attempts: Vec<(Uuid, u64)> = held
         .joining
         .blocks
         .iter()
         .map(|(block, joined)| (*block, joined.attempt))
         .collect();
     for (block, attempt) in attempts {
-        rejoin(shared, block, attempt);
+        rejoin(&mut held, block, attempt);
     }
 }
 

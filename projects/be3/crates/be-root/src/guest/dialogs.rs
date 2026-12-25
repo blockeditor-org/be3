@@ -27,7 +27,7 @@ pub(super) fn KeepDisplayDialog(
         Some(remaining.min(Duration::from_secs(1)))
     });
     ticking.start(within.min(Duration::from_secs(1)));
-    let message = create_memo(move || match left.get().as_secs_f64().ceil() as u64 {
+    let countdown = create_memo(move || match left.get().as_secs_f64().ceil() as u64 {
         1 => "Reverting in 1 second.".to_owned(),
         seconds => format!("Reverting in {seconds} seconds."),
     });
@@ -42,7 +42,8 @@ pub(super) fn KeepDisplayDialog(
                 ]}
                 on_dismiss={move || done.call(Closed::Reverted(round))}
             >
-                <Text style=TextStyle::PARAGRAPH>{message}</Text>
+                <DialogMessage text="Otherwise the display goes back to how it was." />
+                <Text>{countdown}</Text>
             </DialogBody>
         </Frame>
     }
@@ -63,10 +64,8 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     });
     let asks = create_memo(move || asked.with(Option::is_some));
     let question = create_memo(move || {
-        let name = asked.with(|edit| edit.as_ref().map(edit_name).unwrap_or_default());
-        format!(
-            "Discard the edits to {name}? They are kept only on this device, and cannot be brought back."
-        )
+        let unsent = asked.with(|edit| edit.as_ref().map(discarded).unwrap_or_default());
+        format!("Discard {unsent}? This is kept only on this device, and cannot be brought back.")
     });
     let discard = move || {
         if let Some(edit) = asked.get() {
@@ -109,7 +108,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                 value={edits}
                                 key={|edit: &UnsentEdit| edit.block}
                                 fallback={|| view! {
-                                    <Text style=TextStyle::CAPTION>"No unsent edits."</Text>
+                                    <EmptyState title="No unsent edits." />
                                 }}
                             >|edit: ReadSignal<UnsentEdit>| {
                                 let block = edit.with_untracked(|edit| edit.block);
@@ -128,20 +127,22 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                                 <Text style=TextStyle::CAPTION>{detail}</Text>
                                             </List>
                                         </ListItem>
-                                        <Button
-                                            label="Restore"
-                                            variant=ButtonVariant::Primary
-                                            disabled={move || !edit.get().offerable}
-                                            @test_id={format!("unsent.{id}.restore")}
-                                            on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
-                                        />
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_TRASH
-                                            label="Discard"
-                                            @test_id={format!("unsent.{id}.discard")}
-                                            on_click={move || discarding.set(Some(block))}
-                                        />
+                                        <Toolbar label="Unsent edits">||
+                                            <Button
+                                                label="Restore"
+                                                role=ButtonRole::Primary
+                                                disabled={move || edit.with(|edit| !restorable(edit))}
+                                                @test_id={format!("unsent.{id}.restore")}
+                                                on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
+                                            />
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_TRASH
+                                                label="Discard"
+                                                @test_id={format!("unsent.{id}.discard")}
+                                                on_click={move || discarding.set(Some(block))}
+                                            />
+                                        </Toolbar>
                                     </List>
                                 }
                             }</ForEach>
@@ -158,7 +159,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     ]}
                     on_dismiss={move || discarding.set(None)}
                 >
-                    <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                    <DialogMessage text={question} />
                 </DialogBody>
             </Show>
         </Frame>
@@ -214,7 +215,7 @@ pub(super) fn PairingDialog(core: Signal<RootView>, id: u64, done: Callback<Clos
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{lead}</Text>
+                <DialogMessage text={lead} />
                 <TextInput
                     value={code}
                     label="Code"
@@ -265,25 +266,26 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{lead}</Text>
+                <DialogMessage text={lead} />
                 <be_root_accounts_ui::ErrorText text={error} />
             </DialogBody>
         </Frame>
     }
 }
 
-/// What the host is, as be-host's About says it: its name, version and build.
+/// What the host is, as be-host's About says it: its name, its version, and the build the files
+/// shipped with it say they are of.
 #[component]
-pub(super) fn AboutDialog(about: AboutHost, done: Callback<Closed>) -> NodeId {
+pub(super) fn AboutDialog(version: String, done: Callback<Closed>) -> NodeId {
     view! {
         <Frame width=Length::FILL>
             <DialogBody title="About" on_dismiss={move || done.call(Closed::Dismissed)}>
                 <List spacing=Space::Md>
-                    <Text style=TextStyle::PARAGRAPH>"be-host"</Text>
+                    <Text color=TextColor::Muted>"be-host"</Text>
                     <Text style=TextStyle::CAPTION>"Version"</Text>
-                    <Text style=TextStyle::CODE>{about.version}</Text>
+                    <Text style=TextStyle::CODE>{version}</Text>
                     <Text style=TextStyle::CAPTION>"Build"</Text>
-                    <Text style=TextStyle::CODE>{about.build}</Text>
+                    <Text style=TextStyle::CODE>{be_sdk_root::staged::build()}</Text>
                 </List>
             </DialogBody>
         </Frame>
@@ -305,17 +307,48 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
         ),
     };
     view! {
+        <ConfirmDialog title={DISCARD_TITLE.to_owned()} message button done={done} />
+    }
+}
+
+/// What closing the host waits for: `app` finishing closing an editor, else the changes being
+/// saved. It closes without, or stays open (Escape, or closing it); once that is done, the root
+/// closes it by itself.
+#[component]
+pub(super) fn ClosingDialog(app: Signal<Option<String>>, done: Callback<Closed>) -> NodeId {
+    view! {
+        <ConfirmDialog
+            title={move || match app.get() {
+                Some(app) => format!("Waiting for {app} to finish closing"),
+                None => "Waiting for changes to be saved".to_owned(),
+            }}
+            message="Closing be-host now may lose changes that are not saved on this device yet. Changes waiting to sync are kept."
+            button="Close anyway"
+            done={done}
+        />
+    }
+}
+
+/// A question of the host's in an alert: `button` answers yes, and Cancel, Escape or closing it no.
+#[component]
+fn ConfirmDialog(
+    title: Prop<String>,
+    message: &'static str,
+    button: &'static str,
+    done: Callback<Closed>,
+) -> NodeId {
+    view! {
         <Frame width=Length::FILL>
             <DialogBody
                 kind=DialogKind::Alert
-                title=DISCARD_TITLE
+                title={title}
                 actions={vec![
                     DialogAction::destructive(button, move || done.call(Closed::Confirmed)),
                     DialogAction::cancel("Cancel"),
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{message}</Text>
+                <DialogMessage text={message} />
             </DialogBody>
         </Frame>
     }
@@ -409,7 +442,7 @@ pub(super) fn InvitationsDialog(
                             value={rows}
                             key={|row: &InvitationRow| row.id}
                             fallback={|| view! {
-                                <Text style=TextStyle::PARAGRAPH>"No invitations yet."</Text>
+                                <EmptyState title="No invitations yet." />
                             }}
                         >|row: ReadSignal<InvitationRow>| {
                             let id = row.with_untracked(|row| row.id);
@@ -430,7 +463,6 @@ pub(super) fn InvitationsDialog(
                                     <Show value={has_link}>
                                         <Button
                                             label="Show link"
-                                            variant=ButtonVariant::Secondary
                                             disabled={pending}
                                             on_click={move || ask.call(SecretCommand::InvitationLink(id))}
                                         />
@@ -438,7 +470,6 @@ pub(super) fn InvitationsDialog(
                                     <Show value={open}>
                                         <Button
                                             label="Revoke"
-                                            variant=ButtonVariant::Secondary
                                             on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
                                         />
                                     </Show>
@@ -464,7 +495,7 @@ pub(super) fn InvitationsDialog(
                         ]}
                         on_dismiss={move || done.call(Closed::Dismissed)}
                     >
-                        <Text style=TextStyle::PARAGRAPH>{joins}</Text>
+                        <Text color=TextColor::Muted>{joins}</Text>
                         <Show value={pending}>
                             <Progress width=INLINE_PROGRESS_WIDTH />
                         </Show>
@@ -609,21 +640,22 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                                             </Show>
                                         </List>
                                     </ListItem>
-                                    <Button
-                                        label={role_label}
-                                        variant=ButtonVariant::Secondary
-                                        disabled={fixed}
-                                        @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
-                                        on_click={change}
-                                    />
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_USER_MINUS
-                                        label="Remove member"
-                                        disabled={kept}
-                                        @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
-                                        on_click={move || removing.set(Some(account))}
-                                    />
+                                    <Toolbar label="Member">||
+                                        <Button
+                                            label={role_label}
+                                            disabled={fixed}
+                                            @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            on_click={change}
+                                        />
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_USER_MINUS
+                                            label="Remove member"
+                                            disabled={kept}
+                                            @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            on_click={move || removing.set(Some(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>
@@ -642,7 +674,7 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                             ]}
                             on_dismiss={move || removing.set(None)}
                         >
-                            <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                            <DialogMessage text={question} />
                         </beui::styled::Dialog>
                     </List>
                 </DialogBody>
@@ -699,7 +731,7 @@ pub(super) fn LeaveDialog(core: Signal<RootView>, done: Callback<Closed>) -> Nod
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                <DialogMessage text={question} />
                 <Show value={refused}>|refused: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION @test_id="host.leave.refused">{refused}</Text>
                 </Show>
@@ -817,7 +849,7 @@ pub(super) fn ContactsDialog(
                             value={contacts}
                             key={|contact: &ContactRow| contact.account}
                             fallback={|| view! {
-                                <Text style=TextStyle::CAPTION>"No contacts yet."</Text>
+                                <EmptyState title="No contacts yet." />
                             }}
                         >|contact: ReadSignal<ContactRow>| {
                             let account = contact.with_untracked(|contact| contact.account);
@@ -835,12 +867,14 @@ pub(super) fn ContactsDialog(
                                             <Text style=TextStyle::CAPTION>{detail}</Text>
                                         </List>
                                     </ListItem>
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Remove contact"
-                                        on_click={move || removing.set(Some(account))}
-                                    />
+                                    <Toolbar>||
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_TRASH
+                                            label="Remove contact"
+                                            on_click={move || removing.set(Some(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>
@@ -860,14 +894,11 @@ pub(super) fn ContactsDialog(
                             ]}
                             on_dismiss={move || removing.set(None)}
                         >
-                            <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                            <DialogMessage text={question} />
                         </beui::styled::Dialog>
                         <Show value={made}>|made: ReadSignal<String>|
                             <List spacing=Space::Sm>
-                                <Text
-                                    style=TextStyle::PARAGRAPH
-                                    @test_id={"host.contacts.link-help"}
-                                >
+                                <Text color=TextColor::Muted @test_id={"host.contacts.link-help"}>
                                     "Send this link yourself, through an app you trust, to the one person you want to connect with. It works once, and it is shown only once."
                                 </Text>
                                 <TextInput
@@ -890,7 +921,6 @@ pub(super) fn ContactsDialog(
                             </ListItem>
                             <Button
                                 label="Open"
-                                variant=ButtonVariant::Secondary
                                 disabled={cannot_open}
                                 @test_id={"host.contacts.open"}
                                 on_click={open_link}
@@ -909,12 +939,10 @@ pub(super) fn ContactsDialog(
                             ]}
                             on_dismiss={|| ask_core(CoreCommand::ForgetContactLink)}
                         >
-                            <Text style=TextStyle::PARAGRAPH @test_id={"host.contacts.offer"}>
-                                {offer}
-                            </Text>
+                            <DialogMessage @test_id={"host.contacts.offer"} text={offer} />
                         </beui::styled::Dialog>
                         <Show value={connected}>|connected: ReadSignal<String>|
-                            <Text style=TextStyle::PARAGRAPH>{connected}</Text>
+                            <Text color=TextColor::Muted>{connected}</Text>
                         </Show>
                         <be_root_accounts_ui::ErrorText text={error} />
                     </List>
@@ -1045,7 +1073,6 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                         </ListItem>
                         <Button
                             label="Open"
-                            variant=ButtonVariant::Secondary
                             disabled={cannot_open}
                             @test_id={"host.share-link.open"}
                             on_click={open_link}
@@ -1067,12 +1094,10 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                         ]}
                         on_dismiss={|| ask_core(CoreCommand::ForgetShareLink)}
                     >
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.share-link.offer"}>
-                            {offer}
-                        </Text>
+                        <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
                     </beui::styled::Dialog>
                     <Show value={opened}>|opened: ReadSignal<String>|
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.share-link.opened"}>
+                        <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>
                             {opened}
                         </Text>
                     </Show>
@@ -1225,7 +1250,7 @@ pub(super) fn AgentsDialog(
                             key={|agent: &AgentRow| agent.account}
                             fallback={move || view! {
                                 <Show value={listed}>
-                                    <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                                    <EmptyState title="No agents yet." />
                                 </Show>
                             }}
                         >|agent: ReadSignal<AgentRow>| {
@@ -1240,13 +1265,15 @@ pub(super) fn AgentsDialog(
                                     <ListItem grow=1.0>
                                         <Text overflow=Overflow::Ellipsis>{label}</Text>
                                     </ListItem>
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Remove agent"
-                                        disabled={busy}
-                                        on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
-                                    />
+                                    <Toolbar>||
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_TRASH
+                                            label="Remove agent"
+                                            disabled={busy}
+                                            on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>
@@ -1262,7 +1289,7 @@ pub(super) fn AgentsDialog(
                 </Show>
                 <Show value={showing}>
                     <List spacing=Space::Sm>
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.agents.credentials-help"}>
+                        <Text color=TextColor::Muted @test_id={"host.agents.credentials-help"}>
                             {heading}
                         </Text>
                         <Checkbox
@@ -1272,7 +1299,7 @@ pub(super) fn AgentsDialog(
                         />
                         <Show value={proxy}>
                             <List spacing=Space::Sm>
-                                <Text style=TextStyle::PARAGRAPH>{proxy_rule}</Text>
+                                <Text color=TextColor::Muted>{proxy_rule}</Text>
                                 <TextInput
                                     value={Binding::new(header, Callback::empty())}
                                     label="Proxy Authorization header"
@@ -1353,7 +1380,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
             format!("The server refused it: {why}")
         }
         (Some(SetAside::KeyOutdated), _) => {
-            "It was locked offline with a key someone who lost access may hold: discard it to go on editing".to_owned()
+            "It was locked offline with a key someone who lost access may hold, so it was not sent".to_owned()
         }
         (Some(SetAside::Withheld), _) => {
             "The server did not show who may see it now, so it could not be locked again: restore it later to send it".to_owned()
@@ -1361,12 +1388,48 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         (Some(SetAside::Misplaced), _) => {
             "It was locked offline under a folder it is not really in: discard it to go on editing".to_owned()
         }
+        (Some(SetAside::Uncombined), _) => {
+            "It could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again".to_owned()
+        }
+        (Some(SetAside::Entries), true) => {
+            "Something written in it could not be sent: open it to send it again".to_owned()
+        }
+        (Some(SetAside::Entries), false) => {
+            "Something written in it could not be sent, and you cannot write in it now".to_owned()
+        }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };
-    match edit.kept_edits {
-        0 => why,
-        1 => format!("{why}. 1 unsaved edit"),
-        kept => format!("{why}. {kept} unsaved edits"),
+    let of = |count: u32, one: &str, more: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        count => Some(format!("{count} {more}")),
+    };
+    let counted = [
+        Some(why),
+        of(edit.made_in, "file made in it", "files made in it"),
+        of(edit.kept_edits, "unsaved edit", "unsaved edits"),
+        of(edit.entries, "unsent message", "unsent messages"),
+    ];
+    counted.into_iter().flatten().collect::<Vec<_>>().join(". ")
+}
+
+/// Whether restoring sends `edit` again: what was written in it only its app sends again.
+fn restorable(edit: &UnsentEdit) -> bool {
+    edit.offerable && edit.aside != Some(SetAside::Entries)
+}
+
+/// What discarding `edit` lets go of, in words.
+fn discarded(edit: &UnsentEdit) -> String {
+    let name = edit_name(edit);
+    match edit.made_in {
+        0 => {}
+        1 => return format!("{name} and the file made in it"),
+        files => return format!("{name} and the {files} files made in it"),
+    }
+    match (&edit.aside, edit.entries) {
+        (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
+        (_, 0) => format!("the edits to {name}"),
+        _ => format!("the edits to {name}, and what was written in it but not sent"),
     }
 }

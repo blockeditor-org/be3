@@ -39,12 +39,16 @@ async fn a_key_sealed_again_keeps_its_sender_or_takes_the_accounts() {
         )
         .unwrap();
     let reseal = |key: Uuid, sender: Uuid, sealed: &[u8]| {
-        be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal(vec![SealedKey {
-            organization,
-            key,
-            sender,
-            sealed: sealed.to_vec(),
-        }]))
+        be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal {
+            to: test_secret(account).public().0,
+            keys: vec![SealedKey {
+                organization,
+                key,
+                sender,
+                sealed_by: None,
+                sealed: sealed.to_vec(),
+            }],
+        })
     };
 
     let refused = owner

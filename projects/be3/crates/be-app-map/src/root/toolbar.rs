@@ -12,7 +12,7 @@ pub(crate) fn MapToolbar(state: MapState) -> NodeId {
     let add = NodeRef::new();
 
     view! {
-        <DockBarSurface spacing=Space::Md @test_id={"map.toolbar"}>
+        <DockBarSurface label="Map" spacing=Space::Md @test_id={"map.toolbar"}>||
             <Frame @test_id={"map.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>

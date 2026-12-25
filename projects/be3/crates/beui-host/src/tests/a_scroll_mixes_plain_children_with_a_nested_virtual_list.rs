@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const HEADER: f32 = 50.0;
 const FOOTER: f32 = 30.0;
@@ -16,7 +15,7 @@ fn a_scroll_mixes_plain_children_with_a_nested_virtual_list() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <List spacing=0.0>
                             <Frame height=HEADER>
                                 <Frame />
@@ -42,7 +41,7 @@ fn a_scroll_mixes_plain_children_with_a_nested_virtual_list() {
                                 <Frame />
                             </Frame>
                         </List>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -30,7 +30,6 @@ be-sdk-terminal = { path = "../be-sdk-terminal" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
-ndk-context.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]

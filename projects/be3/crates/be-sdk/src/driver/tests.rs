@@ -7,6 +7,7 @@ mod a_framework_that_stops_stops_every_shown_region;
 mod a_move_is_copied_only_on_the_buffer_holding_the_frame_before;
 mod a_region_laid_out_no_longer_lets_its_surface_go_without_a_frame;
 mod a_region_with_damage_has_changed_and_keeps_its_surface_while_shown;
+mod a_view_under_a_resting_pointer_is_not_the_one_last_used;
 mod a_window_ask_goes_to_the_region_of_the_instance_that_made_it;
 
 #[derive(Default)]
@@ -14,6 +15,7 @@ struct Plain {
     stopped: Option<Option<Stopped>>,
     asks: Vec<(ViewRef, WindowRequest)>,
     damage: Option<Damage>,
+    active: Option<ViewRef>,
 }
 
 impl Regions for Plain {
@@ -31,9 +33,10 @@ impl Regions for Plain {
     fn frame(
         &mut self,
         _services: &mut HostServices,
-        _active: Option<ViewRef>,
+        active: Option<ViewRef>,
         _regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
+        self.active = active;
         if let Some(stopped) = self.stopped.clone() {
             return Err(stopped);
         }
@@ -83,10 +86,11 @@ fn shown(instance: u64) -> ShownView {
         age: 0,
         spec: FrameSpec::default(),
         describe: None,
-        seen: true,
+        hidden: false,
         windows: true,
         fit: false,
         docked: false,
+        covered: false,
         host_place: None,
         anchor_space: None,
         origin: None,

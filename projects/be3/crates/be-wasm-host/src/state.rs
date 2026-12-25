@@ -1,12 +1,13 @@
 use std::{
+    collections::VecDeque,
+    marker::PhantomData,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-use be_wasm_gpu_host::{
-    Gpu, Imports,
-    transport::{Transport, Transported},
-};
+use be_wasm_canonical::{Budget, Handles, Owed};
+use be_wasm_gpu_host::{Gpu, Imports};
+use be_wasm_guest_host::canonical::host;
 
 use crate::engine;
 use crate::interrupt::Interrupt;
@@ -111,29 +112,42 @@ impl View {
     }
 
     pub(crate) fn read(&self, pointer: u32, length: u32) -> Result<Vec<u8>, String> {
-        let range = self.range(pointer, length as usize)?;
-        let mut bytes = vec![0u8; range.len()];
+        self.check(pointer, length as usize)?;
+        let mut bytes = vec![0u8; length as usize];
+        self.read_into(pointer, &mut bytes);
+        Ok(bytes)
+    }
+
+    /// Reads bytes the memory holds, as `check` said.
+    pub(crate) fn read_into(&self, pointer: u32, into: &mut [u8]) {
+        let range = self.held(pointer, into.len());
         // the range lies inside the memory, checked above, and the memory stays where
         // it is for the call: the guest, its one thread, is in the call.
         // unsafe(ffi)
         unsafe {
-            std::ptr::copy_nonoverlapping(
-                self.base.add(range.start),
-                bytes.as_mut_ptr(),
-                range.len(),
-            )
+            std::ptr::copy_nonoverlapping(self.base.add(range.start), into.as_mut_ptr(), into.len())
         };
-        Ok(bytes)
+    }
+
+    fn held(&self, pointer: u32, length: usize) -> std::ops::Range<usize> {
+        self.range(pointer, length)
+            .unwrap_or_else(|error| panic!("{error}"))
     }
 
     pub(crate) fn write(&self, pointer: u32, bytes: &[u8]) -> Result<(), String> {
-        let range = self.range(pointer, bytes.len())?;
-        // as in read.
+        self.check(pointer, bytes.len())?;
+        self.write_from(pointer, bytes);
+        Ok(())
+    }
+
+    /// Writes bytes the memory has room for, as `check` said.
+    pub(crate) fn write_from(&self, pointer: u32, bytes: &[u8]) {
+        let range = self.held(pointer, bytes.len());
+        // as in read_into.
         // unsafe(ffi)
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.base.add(range.start), bytes.len())
         };
-        Ok(())
     }
 }
 
@@ -146,12 +160,22 @@ pub struct State {
     pub(crate) fatal: Option<String>,
     /// The message the guest panicked with.
     pub(crate) panicked: Option<String>,
-    pub(crate) returned: Vec<u8>,
-    pub(crate) transport: Transport,
+    /// The handles the guest holds of the gpu's objects.
+    pub(crate) handles: Handles,
+    /// The result a gpu call has yet to write into the guest, whose `realloc` it calls.
+    pub(crate) owed: Option<Owed>,
+    pub(crate) realloc: Option<v8::Global<v8::Function>>,
+    /// Whether the guest runs its `realloc`, during which it calls no import but to say it
+    /// panicked, and WASI's, which hold nothing of a call's.
+    pub(crate) reallocating: bool,
+    /// The frames the host has for the guest, and those it sent.
+    pub(crate) inbox: VecDeque<Vec<u8>>,
+    pub(crate) outbox: Vec<Vec<u8>>,
     pub(crate) interrupt: Arc<Interrupt>,
     pub(crate) wake: Arc<Wake>,
     pub(crate) wasi: Arc<crate::wasi::Wasi>,
-    /// Whether its gpu delivers every completion at the app's next poll (`App::pace`).
+    /// Whether its gpu delivers every completion at the app's next poll, in a test's rounds
+    /// (`be_wasm_guest_host::thread::paced`).
     pub(crate) paced: bool,
     pub(crate) gpu_time: Duration,
     pub(crate) submit_time: Duration,
@@ -211,46 +235,31 @@ impl State {
     }
 
     #[inline]
-    pub(crate) fn host<R>(
+    fn draw<R>(
         &mut self,
         function: &'static str,
         call: impl FnOnce(&mut Gpu) -> R,
-    ) -> Option<R> {
+    ) -> Result<R, String> {
         if let Device::Ready(gpu) = &mut self.device {
             if be_wasm_gpu_host::only_records(function) {
-                return Some(call(gpu.as_mut()));
+                return Ok(call(gpu.as_mut()));
             }
             let started = Instant::now();
             let result = call(gpu.as_mut());
             self.took(function, started.elapsed());
-            return Some(result);
+            return Ok(result);
         }
-        let gpu = match self.gpu() {
-            Ok(gpu) => gpu,
-            Err(message) => {
-                self.fatal = Some(message);
-                return None;
-            }
-        };
+        let gpu = self.gpu()?;
         let started = Instant::now();
         let result = call(gpu);
         self.took(function, started.elapsed());
-        Some(result)
+        Ok(result)
     }
 
     fn took(&mut self, function: &str, took: Duration) {
         self.gpu_time += took;
         if be_wasm_gpu_host::submits(function) {
             self.submit_time += took;
-        }
-    }
-
-    pub(crate) fn refuse(&mut self, message: String) {
-        match self.device.ready_mut() {
-            Some(gpu) => gpu.report(message),
-            None => {
-                self.error.get_or_insert(message);
-            }
         }
     }
 
@@ -281,58 +290,114 @@ pub(crate) unsafe fn state_of<'a>(data: v8::Local<v8::Value>) -> &'a mut State {
 
 const NO_MEMORY: &str = "the app has no memory to read from";
 
-pub(crate) struct Guest<'a> {
-    state: &'a mut State,
-    view: View,
+/// What answers a guest's imports, reached through its State.
+pub(crate) trait Answers: Sized {
+    fn answer<R>(
+        state: &mut State,
+        function: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String>;
 }
 
-impl<'a> Guest<'a> {
-    pub(crate) fn new(state: &'a mut State, view: View) -> Self {
-        Self { state, view }
+impl Answers for Gpu {
+    #[inline]
+    fn answer<R>(
+        state: &mut State,
+        function: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String> {
+        state.draw(function, call)
     }
 }
 
-/// One `Caller` per local gpu interface: each reads and writes the guest's memory, and
-/// answers through the same `Gpu`.
-macro_rules! callers {
-    ($($interface:ident $(with $ticket:ident)?),*) => {$(
-        impl be_wasm_gpu_host::be_wasm_gpu_abi::embed::$interface::Caller for Guest<'_> {
-            type Host = Gpu;
-
-            fn read(&mut self, pointer: u32, length: u32) -> Result<Vec<u8>, String> {
-                self.view.read(pointer, length)
-            }
-
-            fn write(&mut self, pointer: u32, bytes: &[u8]) -> Result<(), String> {
-                self.view.write(pointer, bytes)
-            }
-
-            #[inline]
-            fn host<R>(&mut self, function: &'static str, call: impl FnOnce(&mut Gpu) -> R) -> Option<R> {
-                self.state.host(function, call)
-            }
-
-            fn refuse(&mut self, message: String) {
-                self.state.refuse(message);
-            }
-
-            fn returned(&mut self) -> &mut Vec<u8> {
-                &mut self.state.returned
-            }
-
-            $(fn $ticket(&mut self) -> u32 {
-                self.state
-                    .host("[ticket]", Gpu::webgpu_ticket)
-                    .unwrap_or_default()
-            })?
+/// The imports every guest has.
+impl Answers for State {
+    fn answer<R>(
+        state: &mut State,
+        _: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String> {
+        let answer = call(state);
+        // One that panicked stops where it says so.
+        match &state.panicked {
+            Some(message) => Err(message.clone()),
+            None => Ok(answer),
         }
-    )*};
+    }
 }
 
-callers!(webgpu with ticket, host);
+impl host::Host for State {
+    fn send(&mut self, frame: Vec<u8>) {
+        self.outbox.push(frame);
+    }
 
-impl Transported for Guest<'_> {
-    fn transport(&mut self) -> &mut Transport {
-        &mut self.state.transport
+    fn receive(&mut self) -> Option<Vec<u8>> {
+        self.inbox.pop_front()
+    }
+
+    fn wake(&mut self) {
+        self.wake.wake();
+    }
+
+    fn panic(&mut self, message: String) {
+        self.panicked = Some(message);
+    }
+}
+
+/// The guest a call came from, which `H` answers.
+pub(crate) struct Guest<'a, H> {
+    state: &'a mut State,
+    view: View,
+    budget: Budget,
+    answers: PhantomData<H>,
+}
+
+impl<'a, H> Guest<'a, H> {
+    pub(crate) fn new(state: &'a mut State, view: View) -> Self {
+        Self {
+            state,
+            view,
+            budget: Budget::default(),
+            answers: PhantomData,
+        }
+    }
+}
+
+impl<H> be_wasm_canonical::Memory for Guest<'_, H> {
+    fn size(&mut self) -> u64 {
+        self.view.size() as u64
+    }
+
+    fn read(&mut self, at: u32, into: &mut [u8]) {
+        self.view.read_into(at, into);
+    }
+
+    fn write(&mut self, at: u32, bytes: &[u8]) {
+        self.view.write_from(at, bytes);
+    }
+}
+
+impl<H: Answers> be_wasm_canonical::Guest for Guest<'_, H> {
+    type Host = H;
+
+    fn handles(&mut self) -> &mut Handles {
+        &mut self.state.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
+    }
+
+    #[inline]
+    fn host<R>(
+        &mut self,
+        function: &'static str,
+        call: impl FnOnce(&mut H) -> R,
+    ) -> Result<R, String> {
+        H::answer(self.state, function, call)
+    }
+
+    fn owe(&mut self, owed: Owed) {
+        self.state.owed = Some(owed);
     }
 }

@@ -12,6 +12,7 @@ use tabletop_host::Game;
 use uuid::Uuid;
 
 use crate::root::{DeterministicGameRoot, module_filter, seats};
+use be_sdk_beui::beui::{Key, Modifiers};
 
 mod a_carried_piece_snaps_onto_a_square_it_can_move_to;
 mod a_chess_move_is_played_with_the_keys_alone;
@@ -22,6 +23,7 @@ mod a_pile_is_read_once_as_its_top_card;
 mod a_played_card_flies_from_the_hand_to_the_discard_pile;
 mod a_player_joins_by_clicking_the_deck_even_without_the_chrome;
 mod a_promotion_asks_which_piece_to_become;
+mod a_reply_leaves_the_keyboard_on_the_move_it_joins;
 mod a_selected_piece_is_carried_to_a_square_from_the_keyboard;
 mod choosing_a_staged_game_copies_it_into_the_workspace;
 mod clicking_a_card_then_the_discard_pile_plays_it;

@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn a_worker_that_stops_fails_what_waits_for_it_and_the_next_call_starts_it_anew() {
-    let mut pump = Pump::echo_app();
+    let mut pump = Pump::new();
     let (stopped, waiting, after) = pump.run(async {
         let stopped = WORKER.call(&STOP.to_vec());
         let waiting = WORKER.call(&b"waiting".to_vec());

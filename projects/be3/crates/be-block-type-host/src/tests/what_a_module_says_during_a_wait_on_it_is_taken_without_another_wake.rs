@@ -22,12 +22,7 @@ impl Guest for Talker {
         })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         for frame in &inbound {
             self.connection.receive(frame).unwrap();
         }
@@ -39,6 +34,7 @@ impl Guest for Talker {
                     content_type: TYPE,
                     frozen: false,
                     schema: String::new(),
+                    tag: be_sdk_type_api::SessionTag::default(),
                     undo: false,
                     plain: Plain::None,
                     first_part: false,
@@ -48,19 +44,15 @@ impl Guest for Talker {
                     blank_description: Description::default(),
                     reads: None,
                 }];
-                self.connection.complete(
-                    started.op,
-                    Outcome::returned_as::<be_sdk_type_api::Wire, _>(&types),
-                );
+                self.connection
+                    .complete(started.op, Outcome::returned(&types));
                 let _ = self.connection.start(
                     None,
                     be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_ERROR)
                         .unwrap(),
-                    be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
-                        &be_sdk_type_api::host::__args::HostErrorArgs {
-                            message: "said while the host waited".to_owned(),
-                        },
-                    ),
+                    be_sdk_type_api::ops::encode(&be_sdk_type_api::host::__args::HostErrorArgs {
+                        message: "said while the host waited".to_owned(),
+                    }),
                 );
             }
         }

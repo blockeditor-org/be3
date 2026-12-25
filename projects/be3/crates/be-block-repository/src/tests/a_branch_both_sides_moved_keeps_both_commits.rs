@@ -3,7 +3,7 @@ use crate::{MAIN_BRANCH, Repository, RepositoryContent};
 use be_block_commit::{CommitId, MergeResult};
 
 fn commit(name: &str) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name.as_bytes()))
+    CommitId::from_hash(be_lib_parts::Hash::of(name.as_bytes()))
 }
 
 fn merged(

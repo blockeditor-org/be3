@@ -34,6 +34,10 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     beui_core_html::nodes::focusables_within(node)
 }
 
+pub(crate) fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
+    beui_core_html::nodes::tab_stops_within(node)
+}
+
 pub(crate) fn raise_overlay(node: NodeId) {
     if let Some(layer) = overlay::find(node) {
         layer.raise();
@@ -74,9 +78,9 @@ pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
     scroll::enclosing(node)
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
     if let Some(scroller) = scroll::find(node) {
-        scroller.drive(value);
+        scroller.drive(value, holds);
     }
 }
 

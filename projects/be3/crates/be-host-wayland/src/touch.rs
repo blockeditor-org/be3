@@ -32,6 +32,8 @@ struct Held {
     slot: u32,
     window: Option<WindowId>,
     serial: Serial,
+    /// Where it was last.
+    location: Point<f64, Logical>,
 }
 
 impl Touch {
@@ -68,7 +70,7 @@ impl State {
         match attached {
             true => {
                 self.seat
-                    .add_touch_with_default_grab(|| Box::new(EachPointOnItsOwn));
+                    .add_touch_with_default_grab(|| Box::new(EachPointOnItsOwn::default()));
             }
             false => self.seat.remove_touch(),
         }
@@ -113,6 +115,7 @@ impl State {
                     slot,
                     window: Some(window),
                     serial,
+                    location,
                 });
                 let event = DownEvent {
                     slot: TouchSlot::from(Some(slot)),
@@ -139,15 +142,23 @@ impl State {
         let (Some(slot), Some(touch)) = (self.touch.slot(id), self.seat.get_touch()) else {
             return;
         };
-        let Some((_, location, _)) = self.under(target) else {
+        let Some((_, location, under)) = self.under(target) else {
             return;
         };
+        for held in &mut self.touch.points {
+            if held.id == id {
+                held.location = location;
+            }
+        }
         let event = MotionEvent {
             slot,
             location,
             time: self.time(),
         };
-        touch.motion(self, None, &event);
+        // What a finger is held on hears it wherever it goes; a drag it began enters what it is
+        // over.
+        let under = under.filter(|_| self.dragging());
+        touch.motion(self, under, &event);
     }
 
     pub fn touch_up(&mut self, id: TouchId) {
@@ -180,6 +191,14 @@ impl State {
         }
     }
 
+    /// Ends every finger held on a window, as another opens over them all.
+    pub fn end_touches(&mut self) {
+        if let Some(id) = self.touch.emulated {
+            self.touch_up(id);
+        }
+        self.touch_cancel_all();
+    }
+
     pub fn touch_frame(&mut self) {
         if let Some(touch) = self.seat.get_touch() {
             touch.frame(self);
@@ -187,12 +206,25 @@ impl State {
     }
 
     fn touch_cancel_all(&mut self) {
-        if std::mem::take(&mut self.touch.points).is_empty() {
+        let points = std::mem::take(&mut self.touch.points);
+        let Some(touch) = self.seat.get_touch().filter(|_| !points.is_empty()) else {
             return;
+        };
+        // smithay cancels nothing of a finger that did not move since the last frame, so one of
+        // each window's moves to where it is.
+        let mut told = Vec::new();
+        for held in points {
+            if !told.contains(&held.window) {
+                told.push(held.window);
+                let event = MotionEvent {
+                    slot: TouchSlot::from(Some(held.slot)),
+                    location: held.location,
+                    time: self.time(),
+                };
+                touch.motion(self, None, &event);
+            }
         }
-        if let Some(touch) = self.seat.get_touch() {
-            touch.cancel(self);
-        }
+        touch.cancel(self);
     }
 
     fn current_touch(&self, touch: &WlTouch) -> bool {
@@ -204,12 +236,24 @@ impl State {
     }
 }
 
-struct EachPointOnItsOwn;
+/// Each touch point goes to the surface it went down on, where smithay's own grab sends every later
+/// finger to the first one's. It is the grab of the finger that went down last, until every one
+/// lifts: what a client's `start_drag` with that finger's serial takes over.
+struct EachPointOnItsOwn<D: SeatHandler> {
+    start: Option<GrabStartData<D>>,
+    points: u32,
+}
 
-/// Each touch point goes to the surface it went down on. smithay's default grab sends every later
-/// finger to the first one's surface. A side effect: a client's `start_drag` from a touch serial
-/// finds no smithay touch grab to take over, so touch drag and drop does not start.
-impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn {
+impl<D: SeatHandler> Default for EachPointOnItsOwn<D> {
+    fn default() -> Self {
+        Self {
+            start: None,
+            points: 0,
+        }
+    }
+}
+
+impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn<D> {
     fn down(
         &mut self,
         data: &mut D,
@@ -218,7 +262,16 @@ impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn {
         event: &DownEvent,
         seq: Serial,
     ) {
-        handle.down(data, focus, event, seq);
+        handle.down(data, focus.clone(), event, seq);
+        let held = Self {
+            start: Some(GrabStartData {
+                focus,
+                slot: event.slot,
+                location: event.location,
+            }),
+            points: self.points + 1,
+        };
+        handle.set_grab(self, data, event.serial, held);
     }
 
     fn up(
@@ -229,6 +282,10 @@ impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn {
         seq: Serial,
     ) {
         handle.up(data, event, seq);
+        self.points = self.points.saturating_sub(1);
+        if self.points == 0 {
+            handle.unset_grab(self, data);
+        }
     }
 
     fn motion(
@@ -248,6 +305,7 @@ impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn {
 
     fn cancel(&mut self, data: &mut D, handle: &mut TouchInnerHandle<'_, D>, seq: Serial) {
         handle.cancel(data, seq);
+        handle.unset_grab(self, data);
     }
 
     fn shape(
@@ -271,7 +329,7 @@ impl<D: SeatHandler + 'static> TouchGrab<D> for EachPointOnItsOwn {
     }
 
     fn start_data(&self) -> &GrabStartData<D> {
-        unreachable!("the default grab is never set, so nothing asks how it started")
+        (self.start.as_ref()).expect("it is asked only of a grab that is set, which a finger did")
     }
 
     fn unset(&mut self, _data: &mut D) {}

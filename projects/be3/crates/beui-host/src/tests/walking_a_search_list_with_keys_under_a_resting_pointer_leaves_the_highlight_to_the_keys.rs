@@ -8,16 +8,22 @@ fn walking_a_search_list_with_keys_under_a_resting_pointer_leaves_the_highlight_
     let _root = crate::reactive::RootScope::new();
     let list = ComponentRef::<SearchListApi<String>>::new();
     let query = create_signal(String::new());
-    let items: Vec<PaletteItem> = (0..40)
-        .map(|index| PaletteItem {
+    let items: Vec<CommandPaletteItem> = (0..40)
+        .map(|index| CommandPaletteItem {
             key: format!("item{index:02}"),
             title: format!("Item {index:02}"),
-            ..PaletteItem::default()
+            ..CommandPaletteItem::default()
         })
         .collect();
     let document = build_node(move || {
         view! {
-            <SearchList api={list} items query list_height=200.0 on_choose={|_: String| {}} />
+            <SearchList
+                api={list}
+                items
+                query
+                list_height={Length::AtMost(Size::Custom(200.0))}
+                on_select={|_: String| {}}
+            />
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(300.0, 300.0));

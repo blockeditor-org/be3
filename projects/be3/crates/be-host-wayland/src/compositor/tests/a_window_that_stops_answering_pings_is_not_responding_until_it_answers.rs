@@ -8,7 +8,7 @@ fn a_window_that_stops_answering_pings_is_not_responding_until_it_answers() {
     harness.client.received.ignores_pings = true;
     harness.client.received.pings.clear();
 
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
 
     assert!(
         !harness.client.received.pings.is_empty(),
@@ -20,11 +20,11 @@ fn a_window_that_stops_answering_pings_is_not_responding_until_it_answers() {
         "the compositor wakes when the answer is due"
     );
 
-    harness.context().advance_clock(PING_TIMEOUT / 2);
+    harness.context().clock().advance(PING_TIMEOUT / 2);
     harness.settle();
     assert!(harness.responding(id), "the answer is not due yet");
 
-    harness.context().advance_clock(PING_TIMEOUT / 2);
+    harness.context().clock().advance(PING_TIMEOUT / 2);
     harness.settle();
     assert!(
         !harness.responding(id),

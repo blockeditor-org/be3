@@ -8,8 +8,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use be_wasm_schema::{Decode, Describer, Encode, Error, Shape, Value, Wire, Writer};
 
 /// What a reply calls back with its answer's bytes, or `None` for a reply dropped unanswered.
 pub(crate) type Waiting = Box<dyn FnOnce(Option<&[u8]>) + Send>;
@@ -47,7 +46,7 @@ impl Refusal for bool {
 }
 
 /// A flush with no stack: nothing is unsaved.
-impl Refusal for usize {
+impl Refusal for u64 {
     fn refused() -> Self {
         0
     }
@@ -55,7 +54,7 @@ impl Refusal for usize {
 
 /// A reply whose answer runs `reply` on the page. With no stack running, `reply` is answered at
 /// once with its refusal, and the command it goes with is dropped.
-pub(crate) fn expect<T: DeserializeOwned + Refusal + 'static>(
+pub(crate) fn expect<T: for<'de> Decode<'de> + Refusal + 'static>(
     reply: impl FnOnce(T) + Send + 'static,
 ) -> Reply<T> {
     expect_or(reply, T::refused)
@@ -63,7 +62,7 @@ pub(crate) fn expect<T: DeserializeOwned + Refusal + 'static>(
 
 /// A reply whose answer runs `reply` on the page, which `refused` answers at once with no stack
 /// running: for a reply whose refusal depends on what was asked.
-pub(crate) fn expect_or<T: DeserializeOwned + 'static>(
+pub(crate) fn expect_or<T: for<'de> Decode<'de> + 'static>(
     reply: impl FnOnce(T) + Send + 'static,
     refused: impl FnOnce() -> T,
 ) -> Reply<T> {
@@ -81,7 +80,7 @@ pub(crate) fn expect_or<T: DeserializeOwned + 'static>(
             return;
         };
         // The worker encoded it from a `T`: one that does not decode is a bug.
-        reply(postcard::from_bytes(answer).expect("an answer decodes as what it answers"));
+        reply(be_wasm_schema::decode(answer).expect("an answer decodes as what it answers"));
     });
     crate::with_stack(|stack| stack.waiting.insert(id, waiting));
     Reply {
@@ -91,10 +90,10 @@ pub(crate) fn expect_or<T: DeserializeOwned + 'static>(
     }
 }
 
-impl<T: Serialize> Reply<T> {
+impl<T: Encode> Reply<T> {
     pub(crate) fn send(self, answer: T) {
         self.done.set(true);
-        let bytes = postcard::to_stdvec(&answer).expect("an answer encodes");
+        let bytes = be_wasm_schema::encode(&answer).expect("an answer encodes");
         deliver(self.id, Some(bytes));
     }
 }
@@ -125,35 +124,30 @@ fn deliver(id: u64, answer: Option<Vec<u8>>) {
     }
 }
 
-impl<T> Serialize for Reply<T> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+impl<T> Encode for Reply<T> {
+    const WIRE: Wire = u64::WIRE;
+    const FROZEN: bool = false;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         self.done.set(true);
-        self.id.serialize(serializer)
+        self.id.encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        u64::describe(d)
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        Vec::new()
     }
 }
 
-impl<'de, T> Deserialize<'de> for Reply<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+impl<'de, T> Decode<'de> for Reply<T> {
+    fn decode(value: Value<'de>) -> Result<Self, Error> {
         Ok(Self {
-            id: u64::deserialize(deserializer)?,
+            id: u64::decode(value)?,
             done: Cell::new(false),
             kind: PhantomData,
         })
     }
-}
-
-/// A push opened (`be_block_client::OpenedNotification`), as an answer.
-#[derive(Deserialize, Serialize)]
-pub(crate) struct Opened(
-    #[serde(with = "OpenedNotification")] pub be_block_client::OpenedNotification,
-);
-
-#[derive(Deserialize, Serialize)]
-#[serde(remote = "be_block_client::OpenedNotification")]
-struct OpenedNotification {
-    organization: uuid::Uuid,
-    block: uuid::Uuid,
-    sender: uuid::Uuid,
-    sent: i64,
-    text: String,
 }

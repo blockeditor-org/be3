@@ -1,7 +1,7 @@
 use super::*;
 
 fn commit(name: &[u8]) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name))
+    CommitId::from_hash(be_lib_parts::Hash::of(name))
 }
 
 /// Every held block's references are read, but what is asked for (a folder just opened) goes
@@ -17,17 +17,17 @@ fn what_is_asked_for_is_read_before_what_is_only_held() {
     let mut graph = Graph::default();
     graph.want(Owner::Host, vec![Query::Roots]);
     graph.take_wanted();
-    graph.listed(
+    graph.listed([(
         Listing::Children(BlockParent::Root),
         held.iter().copied().map(at).collect(),
         1,
-    );
+    )]);
     graph.want(
         Owner::Editor(1),
         vec![Query::Roots, Query::Children(opened)],
     );
     graph.take_wanted();
-    graph.listed(Listing::Block(opened), vec![at(opened)], 1);
+    graph.listed([(Listing::Block(opened), vec![at(opened)], 1)]);
 
     let first = graph.take_to_read();
     assert_eq!(first[0].0, opened, "the folder opened is read first");

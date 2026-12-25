@@ -1,15 +1,18 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorInstanceId, HostTransform,
-    HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2, ScreenId,
-    ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2, ViewId,
-    ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
+    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
+    EditorShown, HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind,
+    Pos2, Rect, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec,
+    TemplateCategory, Vec2, ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
 use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
 use std::{
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use uuid::Uuid;
 
@@ -38,7 +41,7 @@ pub(crate) struct Screens {
     catalog: Catalog,
     debug_templates: Vec<DebugTemplate>,
     surface: Option<SurfaceSpec>,
-    dirty: Arc<Mutex<HashSet<EditorInstanceId>>>,
+    dirty: Arc<Marks>,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     everything: bool,
     reporting: HashSet<EditorInstanceId>,
@@ -46,45 +49,60 @@ pub(crate) struct Screens {
     laid_out: HashSet<EditorInstanceId>,
     serial: u64,
     fitted: HashMap<ScreenId, (u32, u32)>,
-    /// The view each editor that pans and zooms through its host's camera was last handed
-    /// (`screen-request.view-frame`), so one asked for again unchanged changes nothing.
-    views: HandedViews,
+    /// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked
+    /// for again unchanged changes nothing.
+    shown: Handed,
 }
 
-/// The view of its world each editor that pans and zooms through its host's camera was last
-/// handed (`screen-request.view-frame`), so one asked for again unchanged is not handed again.
-#[derive(Debug, Default)]
-pub(crate) struct HandedViews(HashMap<EditorInstanceId, be_sdk_api::ViewFrame>);
+/// The editors that changed since the last frame took them in, marked from any thread.
+#[derive(Default)]
+struct Marks {
+    editors: Mutex<HashSet<EditorInstanceId>>,
+    /// The app is in a step, which sees to what is marked before it ends: marking then wakes the
+    /// app for no step of its own (`Screens::end_step`).
+    stepping: AtomicBool,
+    /// An editor was marked since the step last saw to them (`Screens::take_woken`).
+    woken: AtomicBool,
+}
 
-impl HandedViews {
-    /// The views `requests` carry that their editors (those `open` says are) were not handed
-    /// last, each editor's first, now taken as handed. An editor's requests carry the same view
-    /// and of two that differ the first wins; one with none keeps the view it was last handed.
+impl Marks {
+    fn editors(&self) -> std::sync::MutexGuard<'_, HashSet<EditorInstanceId>> {
+        self.editors.lock().unwrap_or_else(|held| held.into_inner())
+    }
+}
+
+/// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked for
+/// again unchanged is not handed again.
+#[derive(Debug, Default)]
+pub(crate) struct Handed(HashMap<EditorInstanceId, EditorShown>);
+
+impl Handed {
+    /// How `requests` show the editors (those `open` says are) that were not handed that last,
+    /// each editor's first, now taken as handed. An editor's requests carry the same and of two
+    /// that differ the first wins.
     pub(crate) fn changed(
         &mut self,
         requests: &[ScreenRequest],
         open: impl Fn(EditorInstanceId) -> bool,
-    ) -> Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> {
-        let mut changed: Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> = Vec::new();
+    ) -> Vec<(EditorInstanceId, EditorShown)> {
+        let mut changed: Vec<(EditorInstanceId, EditorShown)> = Vec::new();
         for request in requests {
-            let Some(frame) = &request.view_frame else {
-                continue;
-            };
+            let shown = request.shown;
             if changed
                 .iter()
                 .any(|(instance, _)| *instance == request.instance)
-                || self.0.get(&request.instance) == Some(frame)
+                || self.0.get(&request.instance).copied().unwrap_or_default() == shown
                 || !open(request.instance)
             {
                 continue;
             }
-            self.0.insert(request.instance, frame.clone());
-            changed.push((request.instance, frame.clone()));
+            self.0.insert(request.instance, shown);
+            changed.push((request.instance, shown));
         }
         changed
     }
 
-    /// The editor `instance` closed: opened again, it is handed its view anew.
+    /// The editor `instance` closed: opened again, it is handed how it is shown anew.
     pub(crate) fn forget(&mut self, instance: EditorInstanceId) {
         self.0.remove(&instance);
     }
@@ -129,7 +147,7 @@ impl Screens {
             laid_out: HashSet::default(),
             serial: 0,
             fitted: HashMap::default(),
-            views: HandedViews::default(),
+            shown: Handed::default(),
         }
     }
 
@@ -372,6 +390,12 @@ impl Screens {
         &self.module
     }
 
+    /// The serial the host last configured.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn serial(&self) -> u64 {
+        self.serial
+    }
+
     pub(crate) fn commit(&mut self) -> LayoutCommit {
         let mut commit = LayoutCommit {
             serial: self.serial,
@@ -381,6 +405,8 @@ impl Screens {
             children: Vec::new(),
             window_requests: Vec::new(),
             docks: Vec::new(),
+            editors: Vec::new(),
+            views: Vec::new(),
         };
         let mut laid_out: Vec<_> = self.laid_out.drain().collect();
         laid_out.sort_by_key(|instance| instance.0);
@@ -389,41 +415,61 @@ impl Screens {
                 session.commit(&mut commit);
             }
         }
+        let mut sessions: Vec<_> = self.sessions.iter_mut().collect();
+        sessions.sort_by_key(|(instance, _)| instance.0);
+        for (_, session) in sessions {
+            session.report_states(&mut commit);
+        }
         commit
+    }
+
+    /// The app begins a step, which sees to every editor marked before it ends.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn begin_step(&self) {
+        self.dirty.stepping.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether an editor was marked since last asked.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_woken(&self) -> bool {
+        self.dirty.woken.swap(false, Ordering::SeqCst)
+    }
+
+    /// The step ends: what was marked since it last looked (`take_woken`) wakes the app for
+    /// another.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn end_step(&self) {
+        self.dirty.stepping.store(false, Ordering::SeqCst);
+        if self.dirty.woken.load(Ordering::SeqCst) {
+            self.waker.wake();
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn dirty(&self) -> bool {
-        self.everything
-            || !self
-                .dirty
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .is_empty()
+        self.everything || !self.dirty.editors().is_empty()
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn take_dirty(&mut self) -> Dirty {
-        let dirty =
-            std::mem::take(&mut *self.dirty.lock().unwrap_or_else(|held| held.into_inner()));
+        let dirty = std::mem::take(&mut *self.dirty.editors());
         match std::mem::take(&mut self.everything) {
             true => Dirty::Everything,
             false => Dirty::Instances(dirty),
         }
     }
 
-    /// Hands each editor the view of its world its requests carry
-    /// (`screen-request.view-frame`), once it changed (`HandedViews::changed`). The editors
-    /// handed one.
-    fn hand_views(&mut self, requests: &[ScreenRequest]) -> Vec<EditorInstanceId> {
+    /// Hands each editor how its requests show it (`screen-request.shown`), once that changed
+    /// (`Handed::changed`). The editors handed it.
+    fn hand_shown(&mut self, requests: &[ScreenRequest]) -> Vec<EditorInstanceId> {
         let sessions = &self.sessions;
         let changed = self
-            .views
+            .shown
             .changed(requests, |instance| sessions.contains_key(&instance));
         let mut handed = Vec::new();
-        for (instance, frame) in changed {
+        for (instance, shown) in changed {
             if let Some(session) = self.sessions.get_mut(&instance) {
-                session.set_view(frame.view, frame.scale);
+                session.set_shown(shown);
                 handed.push(instance);
             }
         }
@@ -432,10 +478,7 @@ impl Screens {
 
     fn mark(&mut self, instance: EditorInstanceId) {
         if self.sessions.contains_key(&instance) {
-            self.dirty
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(instance);
+            self.dirty.editors().insert(instance);
             self.reporting.insert(instance);
         }
     }
@@ -446,11 +489,11 @@ impl Screens {
         let inner = self.waker.clone();
         let waker = Waker::default();
         waker.install(move || {
-            marks
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(instance);
-            inner.wake();
+            marks.editors().insert(instance);
+            marks.woken.store(true, Ordering::SeqCst);
+            if !marks.stepping.load(Ordering::SeqCst) {
+                inner.wake();
+            }
         });
         let module = &self.module;
         self.sessions.entry(instance).or_insert_with(|| {
@@ -483,14 +526,6 @@ impl Screens {
         paintings.encode()
     }
 
-    pub(crate) fn describe(&mut self, on: bool) {
-        if on && !describing() {
-            DESCRIBED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        DESCRIBE.store(on, std::sync::atomic::Ordering::Relaxed);
-        self.touch_everything();
-    }
-
     pub(crate) fn node_action(
         &mut self,
         screen: ScreenId,
@@ -505,13 +540,10 @@ impl Screens {
         }
     }
 
-    pub(crate) fn run_action(&mut self, screen: ScreenId, id: &str) {
-        let Some((instance, region)) = self.screen(screen) else {
-            return;
-        };
-        if let Some(session) = self.sessions.get_mut(&instance) {
-            session.run_action(region, id);
-            self.mark(instance);
+    pub(crate) fn run_action(&mut self, view: ViewRef, id: String, anchor: Option<Rect>) {
+        if let Some(session) = self.sessions.get_mut(&view.instance) {
+            session.run_action(view.view, id, anchor);
+            self.mark(view.instance);
         }
     }
 
@@ -540,36 +572,34 @@ impl Screens {
             Delivery::Draw {
                 now_micros,
                 wall_micros,
-                seen,
             } => {
                 crate::clock::set_frame_time(
                     std::time::Duration::from_micros(now_micros),
                     std::time::Duration::from_micros(wall_micros),
                 );
-                SEEN.store(seen, std::sync::atomic::Ordering::Relaxed);
+                return false;
+            }
+            Delivery::New(_) => return false,
+            Delivery::Ended(instance) => {
+                self.let_go(instance);
                 return false;
             }
             Delivery::Open(opening) => {
                 let instance = opening.instance;
                 self.open_editor(opening);
-                if !self.sessions.contains_key(&instance) {
-                    return false;
-                }
-                // Its screens may have come first, with its view.
+                // Its screens may have come first.
                 let requests = std::mem::take(&mut self.requests);
-                self.hand_views(&requests);
+                self.hand_shown(&requests);
                 self.requests = requests;
+                self.relayout();
                 self.mark(instance);
                 return true;
             }
-            Delivery::Close(instance) => {
-                self.sessions.remove(&instance);
-                self.views.forget(instance);
+            Delivery::Close(instance, closed) => {
+                self.let_go(instance);
                 self.requests.retain(|request| request.instance != instance);
-                self.opened.retain(|request| request.instance != instance);
-                self.anchored
-                    .retain(|anchored| anchored.request.instance != instance);
                 self.relayout();
+                closed.send(());
             }
             Delivery::Screens(screens) => {
                 self.opened.retain(|opened| {
@@ -577,14 +607,14 @@ impl Screens {
                         (request.instance, request.view) == (opened.instance, opened.view)
                     })
                 });
-                // The view of the world each request carries, handed to its editor before the
+                // How each request shows its editor, handed to it before the
                 // views are laid out against it.
-                let viewed = self.hand_views(&screens);
+                let viewed = self.hand_shown(&screens);
                 // A camera's move asks for the same screens with another view: what is laid out
                 // is laid out as ever, so nothing waiting delays it (a view the app anchored that
                 // opened, moved or closed), but only the editors whose view moved or whose
                 // screens the layout changed are drawn again, not every editor of the app.
-                if !viewed.is_empty() && same_but_views(&self.requests, &screens) {
+                if !viewed.is_empty() && same_but_shown(&self.requests, &screens) {
                     let before = self.layout.clone();
                     self.requests = screens;
                     self.relayout();
@@ -633,7 +663,7 @@ impl Screens {
                 self.mark(instance);
                 return true;
             }
-            Delivery::Editor(instance, call, _) => return self.call(instance, call),
+            Delivery::Editor(instance, call) => return self.call(instance, call),
             Delivery::Call(call, _) => {
                 call(self);
                 return true;
@@ -644,6 +674,17 @@ impl Screens {
         true
     }
 
+    /// Lets go of the session of `instance`, once it sent what it has yet to say.
+    fn let_go(&mut self, instance: EditorInstanceId) {
+        if let Some(mut session) = self.sessions.remove(&instance) {
+            session.close();
+        }
+        self.shown.forget(instance);
+        self.opened.retain(|request| request.instance != instance);
+        self.anchored
+            .retain(|anchored| anchored.request.instance != instance);
+    }
+
     fn open_editor(&mut self, opening: Opening) {
         let block_types = Rc::clone(&self.block_types);
         let Opening {
@@ -652,19 +693,30 @@ impl Screens {
             account_id,
             organization_id,
             client_id,
+            settings,
             offers_share,
             kind,
+            context,
         } = opening;
         let session = self.open(instance, Uuid::from_bytes(editor));
         session.set_block_types(block_types);
         session.set_client_id(Uuid::from_bytes(client_id));
+        session.set_settings_blocks(
+            (settings.into_iter())
+                .map(|(block, block_type)| (Uuid::from_bytes(block), Uuid::from_bytes(block_type)))
+                .collect(),
+        );
         session.set_account_id(Uuid::from_bytes(account_id));
         session.set_organization_id(Uuid::from_bytes(organization_id));
         session.set_offers_share(offers_share);
+        // Whether others see it is for an editor connected.
+        session.set_context(EditorContext {
+            presence: false,
+            ..context.clone()
+        });
         match kind {
             OpeningKind::Block(open) => {
                 session.set_view_block(open.view_block.map(Uuid::from_bytes));
-                session.set_editable(open.editable);
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
                 session.connect(
@@ -675,7 +727,6 @@ impl Screens {
             // A host component: the same session on its block, which the host never gives a
             // screen, so it lays out and paints nothing.
             OpeningKind::Host(open) => {
-                session.set_editable(open.editable);
                 session.connect_host(
                     Uuid::from_bytes(open.block_id),
                     Uuid::from_bytes(open.block_type),
@@ -684,7 +735,6 @@ impl Screens {
             // A Join member: an editor on its block that is given no content, only the block's
             // host channel.
             OpeningKind::Join(open) => {
-                session.set_editable(false);
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
                 session.connect_join(
@@ -702,15 +752,10 @@ impl Screens {
                 block: Uuid::from_bytes(open.block_id),
                 sheet: open.sheet,
             }),
-            OpeningKind::Artifact(open) => session.connect_artifact(
-                crate::Artifact {
-                    block_id: Uuid::from_bytes(open.block_id),
-                    block_type: Uuid::from_bytes(open.block_type),
-                    source: Uuid::from_bytes(open.source),
-                    exporter: open.exporter,
-                },
-                open.data,
-            ),
+            OpeningKind::Artifact(open) => session.connect_artifact(artifact(open)),
+            OpeningKind::ArtifactSettings(open) => {
+                session.connect_artifact_settings(artifact(open));
+            }
             OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
                 source: Uuid::from_bytes(open.block_id),
                 source_type: Uuid::from_bytes(open.block_type),
@@ -718,6 +763,7 @@ impl Screens {
                 settings: open.request.settings,
             }),
         }
+        session.set_context(context);
     }
 
     pub(crate) fn call(
@@ -751,32 +797,34 @@ impl Screens {
         self.touch_everything();
     }
 
-    pub(crate) fn outbound(&mut self) {
+    /// Sends what its editors asked and told since the last call. Whether one says something
+    /// of itself or of a view that waits for the next layout commit (`EditorSession::report_states`),
+    /// which the host is asked for a frame for.
+    pub(crate) fn outbound(&mut self) -> bool {
         let missing = crate::fonts::take_missing();
         if !missing.is_empty() {
             be_sdk_api::host::guest::missing_characters(missing).detach();
         }
-        let woken = self
-            .dirty
-            .lock()
-            .unwrap_or_else(|held| held.into_inner())
-            .clone();
+        let woken = self.dirty.editors().clone();
         let everything = std::mem::take(&mut self.reporting_everything);
         let reporting = std::mem::take(&mut self.reporting);
         let mut passed = Vec::new();
+        let mut owes = false;
         for (instance, session) in &mut self.sessions {
             if everything || reporting.contains(instance) || woken.contains(instance) {
                 session.outbound();
+                owes |= session.owes_report();
                 if session.hosting() {
                     passed.push(*instance);
                 }
             }
         }
         // A host component is never drawn, so no frame takes its mark: its pass just did.
-        let mut dirty = self.dirty.lock().unwrap_or_else(|held| held.into_inner());
+        let mut dirty = self.dirty.editors();
         for instance in passed {
             dirty.remove(&instance);
         }
+        owes
     }
 
     pub(crate) fn get(&self, instance: EditorInstanceId) -> Option<&EditorSession> {
@@ -793,8 +841,10 @@ impl Screens {
             .map(|placement| (placement.instance, placement.view))
     }
 
+    /// The screens to lay out: none of an editor that has yet to hear what it opens as.
     fn requested(&self) -> Vec<ScreenRequest> {
         let mut requested = self.requests.clone();
+        requested.retain(|request| self.sessions.contains_key(&request.instance));
         requested.extend(
             self.opened
                 .iter()
@@ -981,19 +1031,19 @@ fn anchored_request(
             bounds: space.bounds,
         }),
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 
-/// Whether `new` asks for the same screens as `old` but for the views of the world they carry.
-fn same_but_views(old: &[ScreenRequest], new: &[ScreenRequest]) -> bool {
+/// Whether `new` asks for the same screens as `old` but for how they show their editors.
+fn same_but_shown(old: &[ScreenRequest], new: &[ScreenRequest]) -> bool {
     old.len() == new.len()
         && old.iter().zip(new).all(|(old, new)| {
             ScreenRequest {
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
                 ..old.clone()
             } == ScreenRequest {
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
                 ..new.clone()
             }
         })
@@ -1037,7 +1087,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 
@@ -1047,24 +1097,14 @@ pub(crate) fn new_surface() -> u32 {
     NEXT_SURFACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-static DESCRIBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// How many times describing started: the host let go of every tree it held when it stopped, so
-/// each view describes its whole tree again (`ShownView::describe`).
-static DESCRIBED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(crate) fn described() -> u64 {
-    DESCRIBED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-pub(crate) fn describing() -> bool {
-    DESCRIBE.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-pub(crate) fn seen() -> bool {
-    SEEN.load(std::sync::atomic::Ordering::Relaxed)
+/// The artifact `open` names.
+fn artifact(open: be_sdk_api::OpenArtifact) -> crate::Artifact {
+    crate::Artifact {
+        block_id: Uuid::from_bytes(open.block_id),
+        block_type: Uuid::from_bytes(open.block_type),
+        source: Uuid::from_bytes(open.source),
+        exporter: open.exporter,
+    }
 }
 
 #[cfg(test)]

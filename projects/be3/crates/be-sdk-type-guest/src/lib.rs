@@ -54,13 +54,13 @@ pub use be_sdk_type_api as api;
 pub use be_wasm_guest_abi as abi;
 pub use file::{BlobFile, DocumentFile, FileForm};
 pub use record::{NoHistory, Recorder};
-pub use replica::{COMMIT_INTERVAL, JOURNAL_BYTES, QUIET_INTERVAL, RESTART_STATE_BYTES};
+pub use replica::{COMMIT_INTERVAL, JOURNAL_BYTES, QUIET_INTERVAL, RESTART_STATE_BYTES, Retry};
 
 use effect::{Answer, Effect, HeadEvent, RequestId};
 use replica::{AnyReplica, Input, Opened, Replica};
 
 type FromFileFn = fn(Option<&[u8]>, &str, Vec<u8>, u64) -> Option<Vec<u8>>;
-type OfStoredFn = fn(&str, PartRef) -> Option<be_block_store::WrittenContent>;
+type OfStoredFn = fn(&str, PartRef) -> Option<be_lib_parts::WrittenContent>;
 
 type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8>, usize), String>;
 
@@ -83,13 +83,13 @@ type ChildFn = fn(Option<&[u8]>, ChildChange, u64) -> Result<Option<Vec<u8>>, St
 type ToFileFn = fn(&[u8]) -> Result<Option<PlainFile>, String>;
 
 type ReplayFn = fn(
-    Option<Vec<u8>>,
-    Journal,
+    Option<Loaded>,
+    replica::Replay,
     PartReader,
-) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>>>>;
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, String>>>>;
 
 /// A type's `Unread`: `places` of the account's layers of its reads kind, lowest first, each
-/// block's place in postcard bytes; and `count_unread` of content as a host loads it (`Loaded`)
+/// block's place encoded; and `count_unread` of content as a host loads it (`Loaded`)
 /// or of whole content bytes, with a block's place (none: the default place).
 #[derive(Clone, Copy)]
 struct UnreadFns {
@@ -147,6 +147,7 @@ impl Registration {
                 content_type: C::CONTENT_TYPE,
                 frozen: C::FROZEN,
                 schema: be_block_content::schema_fingerprint::<C>(),
+                tag: wire::session_tag::<C>(),
                 undo: false,
                 plain: Plain::None,
                 first_part: C::LOADS == Loads::FirstPart,
@@ -287,21 +288,26 @@ fn merge<C: Merge + Default>(
     )
 }
 
+/// Content as a host loaded it, the type's default for none.
+pub(crate) fn loaded_or_blank<C: BlockContent + Default>(
+    loaded: Option<Loaded>,
+) -> Result<C, String> {
+    let Some(loaded) = loaded else {
+        return Ok(C::default());
+    };
+    let stored = loaded
+        .into_stored()
+        .ok_or_else(|| "the host loaded parts that form no tree".to_owned())?;
+    C::from_stored(&stored).map_err(|error| error.to_string())
+}
+
 fn merge_parts<C: MergeParts + Default>(
     sides: [Option<Loaded>; 3],
     organization: Uuid,
     parts: PartReader,
 ) -> MergingParts {
     Box::pin(async move {
-        let [base, ours, theirs] = sides.map(|side| match side {
-            Some(loaded) => {
-                let stored = loaded
-                    .into_stored()
-                    .ok_or_else(|| "the host loaded parts that form no tree".to_owned())?;
-                C::from_stored(&stored).map_err(|error| error.to_string())
-            }
-            None => Ok(C::default()),
-        });
+        let [base, ours, theirs] = sides.map(loaded_or_blank::<C>);
         let (value, conflicts) = match C::merge_parts(base?, ours?, theirs?, parts).await? {
             MergeResult::Clean(value) => (value, 0),
             MergeResult::Conflicted { value, conflicts } => (value, conflicts.max(1)),
@@ -349,7 +355,7 @@ fn places<C: Unread>(reads: &[Vec<u8>]) -> Result<Vec<(Uuid, Vec<u8>)>, String> 
     C::places(&be_block_content::layered(layers))
         .into_iter()
         .map(|(block, place)| {
-            postcard::to_stdvec(&place)
+            be_wasm_schema::encode(&place)
                 .map(|bytes| (block, bytes))
                 .map_err(|error| error.to_string())
         })
@@ -373,7 +379,7 @@ fn count_unread<C: Unread>(
     }
     .map_err(|error| error.to_string())?;
     let place = match place {
-        Some(bytes) => postcard::from_bytes(bytes).map_err(|error| error.to_string())?,
+        Some(bytes) => be_wasm_schema::decode(bytes).map_err(|error| error.to_string())?,
         None => C::Place::default(),
     };
     Ok(content.count_unread(&place, log, me))
@@ -382,7 +388,7 @@ fn count_unread<C: Unread>(
 /// Content as a commit writes it: its parts, unchanged ones by their refs, and what it
 /// references and derives.
 pub(crate) fn written<C: BlockContent>(content: &C, organization: Uuid) -> Written {
-    let (bytes, parts) = be_block_store::written_shape(&content.parts())
+    let (bytes, parts) = be_lib_parts::written_shape(&content.parts())
         .unwrap_or_else(|| (content.encode(), Vec::new()));
     Written {
         bytes,
@@ -454,7 +460,7 @@ struct State {
     epochs: BTreeMap<ReplicaId, u64>,
     now: u64,
     wake: Option<u64>,
-    sleep: Option<Pending<(), be_sdk_type_api::Wire>>,
+    sleep: Option<Pending<()>>,
     /// The soonest of the replicas' timers that keep a block in step, as last told the host.
     in_step: Option<u64>,
     waiting: BTreeMap<RequestId, (ReplicaId, Sender<Answer>)>,
@@ -611,6 +617,8 @@ impl Module {
                 journal: opening.journal.clone(),
                 sealed_head: opening.sealed_head,
                 lost_edits: opening.journal.as_ref().is_some_and(|journal| journal.lost),
+                starts_over: opening.starts_over,
+                first_run: opening.first_run,
                 journal_kept: opening.journal_kept,
                 commits_kept: opening.commits_kept,
                 refused_commits: opening.refused_commits.clone(),
@@ -754,10 +762,10 @@ impl Module {
             .unwrap_or_default()
     }
 
-    fn answer_later<T: 'static, E: be_wasm_ops::wire::Decode<T> + 'static>(
+    fn answer_later<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
         &self,
         replica: ReplicaId,
-        pending: Pending<T, E>,
+        pending: Pending<T>,
         input: impl FnOnce(Result<T, String>) -> Input + 'static,
     ) {
         let module = self.clone();
@@ -791,6 +799,7 @@ impl Module {
                     // still attached: their answers go to its id, which no later replica has.
                     lacking::Carried {
                         editor_calls: lacking::EditorCalls::default(),
+                        lost_edits: false,
                         ..replica.carry(epoch)
                     }
                 })
@@ -842,23 +851,12 @@ impl Module {
                 expected,
                 merging,
                 content,
-                sealed_through,
-                journal_state,
-                journal_parts,
-                restarts,
+                journal,
+                numbered,
+                counts,
             } => {
-                let journal_parts = journal_parts.into_iter().collect();
                 let pending = ops::with_parent(replica, || {
-                    host::publish(
-                        epoch,
-                        expected,
-                        merging,
-                        content,
-                        sealed_through,
-                        journal_state,
-                        journal_parts,
-                        restarts,
-                    )
+                    host::publish(epoch, expected, merging, content, journal, numbered, counts)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|published| published) {
@@ -884,6 +882,10 @@ impl Module {
                             outcome: PublishOutcome::Rejected(head),
                             ..
                         }) => HeadEvent::Rejected { token, head },
+                        Ok(Publication {
+                            outcome: PublishOutcome::Refused(why),
+                            ..
+                        }) => HeadEvent::Refused { token, why },
                         Err(error) => HeadEvent::Failed { token, error },
                     })
                 });
@@ -893,8 +895,12 @@ impl Module {
                 token,
                 parent,
                 content,
+                sealed_through,
+                run,
             } => {
-                let pending = ops::with_parent(replica, || host::stash(parent, content));
+                let pending = ops::with_parent(replica, || {
+                    host::stash(parent, content, sealed_through, run)
+                });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
                         Ok(commit) => HeadEvent::Stashed { token, commit },
@@ -997,8 +1003,14 @@ impl Module {
                 replica,
                 token,
                 local,
+                on,
+                sealed,
+                run,
+                remote,
             } => {
-                let pending = ops::with_parent(replica, || host::resume_session(local));
+                let pending = ops::with_parent(replica, || {
+                    host::resume_session(local, on, sealed, run, remote)
+                });
                 self.answer_later(replica, pending, move |result| Input::Resumed {
                     token,
                     result: result.and_then(|resumed| resumed),
@@ -1027,13 +1039,16 @@ impl Module {
                     outcome: match submitted {
                         Ok(be_sdk_type_api::host::Submitted::Held) => replica::Outcome::Held,
                         Ok(be_sdk_type_api::host::Submitted::Kept) => replica::Outcome::Kept,
-                        Ok(be_sdk_type_api::host::Submitted::Failed(error)) => {
-                            replica::Outcome::Failed(error)
+                        Ok(be_sdk_type_api::host::Submitted::NotTaken(error)) => {
+                            replica::Outcome::NotTaken(error)
+                        }
+                        Ok(be_sdk_type_api::host::Submitted::Unanswered(error)) => {
+                            replica::Outcome::Unanswered(error)
                         }
                         Ok(be_sdk_type_api::host::Submitted::Refused(error)) => {
                             replica::Outcome::Refused(error)
                         }
-                        Err(error) => replica::Outcome::Failed(error.to_string()),
+                        Err(error) => replica::Outcome::Unanswered(error.to_string()),
                     },
                 });
             }
@@ -1046,12 +1061,11 @@ impl Module {
                 .detach(),
             Effect::Rebase {
                 replica,
-                base,
-                restarts,
-                parts,
-            } => {
-                let parts = parts.into_iter().collect();
-                ops::with_parent(replica, || host::rebase_journal(base, restarts, parts)).detach()
+                epoch,
+                journal,
+            } => ops::with_parent(replica, || host::rebase_journal(epoch, journal)).detach(),
+            Effect::Rejoin { replica, epoch } => {
+                ops::with_parent(replica, || host::rejoin(epoch)).detach()
             }
             Effect::Release { replica } => {
                 let closing = self.shared.state.borrow_mut().closing.remove(&replica);
@@ -1166,13 +1180,22 @@ impl replicas::Guest for Module {
     fn replay(
         &self,
         content_type: Uuid,
-        bytes: Option<Vec<u8>>,
+        content: Option<Loaded>,
         journal: Journal,
-    ) -> LocalFuture<Result<Vec<u8>, Failure>> {
+        held: u64,
+        commits: Vec<be_sdk_type_api::LoadedCommit>,
+        organization: Uuid,
+    ) -> LocalFuture<Result<Written, Failure>> {
         let replay = self.with_kind(content_type, |kind| kind.replay);
         Box::pin(async move {
             let replay = replay.ok_or(Failure::UnknownType)?;
-            replay(bytes, journal, request_parts())
+            let journal = replica::Replay {
+                journal,
+                held,
+                commits,
+                organization,
+            };
+            replay(content, journal, request_parts())
                 .await
                 .map_err(Failure::Malformed)
         })
@@ -1279,7 +1302,7 @@ impl replicas::Guest for Module {
         content_type: Uuid,
         name: String,
         part: PartRef,
-    ) -> LocalFuture<Result<Option<be_block_store::WrittenContent>, Failure>> {
+    ) -> LocalFuture<Result<Option<be_lib_parts::WrittenContent>, Failure>> {
         Box::pin(ready(
             match self.with_kind(content_type, |kind| kind.of_stored) {
                 None => Err(Failure::UnknownType),
@@ -1399,8 +1422,8 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
-    fn logged(&self, items: Vec<be_block_content::LogItem>) -> LocalFuture<()> {
-        self.module.input(self.id, Input::Logged(items));
+    fn logged(&self, size: Option<u64>, items: Vec<be_block_content::LogItem>) -> LocalFuture<()> {
+        self.module.input(self.id, Input::Logged { size, items });
         Box::pin(ready(()))
     }
 
@@ -1409,15 +1432,29 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
-    fn sealed(&self, commit: CommitId, through: u64, restarts: u64) -> LocalFuture<()> {
+    fn sealed(
+        &self,
+        commit: CommitId,
+        on: Option<CommitId>,
+        through: u64,
+        run: be_block_commit::Run,
+        state: Option<Vec<u8>>,
+    ) -> LocalFuture<()> {
         self.module.input(
             self.id,
-            Input::Sealed {
+            Input::Sealed(replica::HeardSeal {
                 head: commit,
                 through,
-                restarts,
-            },
+                run,
+                on,
+                state,
+            }),
         );
+        Box::pin(ready(()))
+    }
+
+    fn rejoin_failed(&self) -> LocalFuture<()> {
+        self.module.input(self.id, Input::RejoinFailed);
         Box::pin(ready(()))
     }
 
@@ -1550,7 +1587,6 @@ macro_rules! be_block_types {
             fn step(
                 &mut self,
                 inbound: ::std::vec::Vec<::std::vec::Vec<u8>>,
-                _: bool,
                 outbound: &mut ::std::vec::Vec<::std::vec::Vec<u8>>,
             ) -> ::std::result::Result<$crate::abi::Flow, ::std::string::String> {
                 self.0.step(inbound, outbound);

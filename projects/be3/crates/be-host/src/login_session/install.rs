@@ -28,7 +28,6 @@ const LIGHTDM_CONFIG: &str = "etc/lightdm/lightdm.conf";
 const GREETD_ENVIRONMENTS: &str = "/etc/greetd/environments";
 const LIST: &str = "program-files.txt";
 const APPS: &str = "apps.json";
-const MANIFEST: &str = ".app.json";
 const RECEIPT: &str = "installed.json";
 
 pub(crate) struct Layout {
@@ -280,7 +279,7 @@ pub(crate) fn program_files(source: &Path) -> Result<Vec<PathBuf>, String> {
         files.push(file);
     }
     let listed = |name: &str| files.iter().any(|file| file == Path::new(name));
-    for required in [EXECUTABLE, APPS] {
+    for required in [EXECUTABLE, be_host_root::BE_ROOT, APPS] {
         if !listed(required) {
             return Err(format!(
                 "{} has no {required}, so it is not be-host built with its apps (//projects/be3/crates/be-host:native)",
@@ -288,23 +287,29 @@ pub(crate) fn program_files(source: &Path) -> Result<Vec<PathBuf>, String> {
             ));
         }
     }
-    let apps: Vec<String> = std::fs::read_to_string(source.join(APPS))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("{} in {} is not a list of apps", APPS, source.display()))?;
-    if apps.is_empty() {
-        return Err(format!("{} has no apps", source.display()));
-    }
-    for app in apps {
-        if !app.ends_with(MANIFEST) || !listed(&app) {
-            return Err(format!(
-                "{} lists the app {app}, which is not there",
-                source.display()
-            ));
-        }
+    if !stages_an_app(source, &files) {
+        return Err(format!(
+            "{APPS} in {} lists no app whose module is there, so it is not be-host built with its apps (//projects/be3/crates/be-host:native)",
+            source.display()
+        ));
     }
     files.push(PathBuf::from(LIST));
     Ok(files)
+}
+
+/// Whether the build in `source`, of `files`, lists an app whose manifest names a module there.
+fn stages_an_app(source: &Path, files: &[PathBuf]) -> bool {
+    let read = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok();
+    let apps = std::fs::read_to_string(source.join(APPS))
+        .ok()
+        .and_then(|index| read(&index));
+    apps.as_ref()
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|app| read(app["manifest"].as_str()?))
+        .filter_map(|manifest| Some(PathBuf::from(manifest["entry_point"].as_str()?)))
+        .any(|module| files.contains(&module))
 }
 
 pub(crate) fn plan_install(

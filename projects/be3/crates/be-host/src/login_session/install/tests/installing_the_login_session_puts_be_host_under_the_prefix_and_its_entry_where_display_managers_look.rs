@@ -11,14 +11,14 @@ fn installing_the_login_session_puts_be_host_under_the_prefix_and_its_entry_wher
     std::fs::create_dir_all(old.parent().unwrap()).unwrap();
     std::fs::write(&old, "an older entry").unwrap();
     build(&source);
-    let stale = prefix.join("lib/be-host/stale.app.json");
+    let stale = prefix.join("lib/be-host/stale.wasm");
     std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
     std::fs::write(
         prefix.join("lib/be-host").join(EXECUTABLE),
         "an older be-host",
     )
     .unwrap();
-    std::fs::write(&stale, "{}").unwrap();
+    std::fs::write(&stale, "stale").unwrap();
 
     let receipt = install_into(&source, &layout);
     assert_eq!(install_into(&source, &layout), receipt);
@@ -28,7 +28,7 @@ fn installing_the_login_session_puts_be_host_under_the_prefix_and_its_entry_wher
         std::fs::read_to_string(home.join(EXECUTABLE)).unwrap(),
         "be-host"
     );
-    assert!(home.join("notes.app.json").is_file());
+    assert!(home.join("notes.wasm").is_file());
     assert_eq!(
         std::fs::read_to_string(home.join("data/notes/files/readme.txt")).unwrap(),
         "hello"

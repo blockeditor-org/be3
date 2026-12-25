@@ -1,9 +1,8 @@
-use be_wasm_gpu_abi::guest::webgpu as gpu;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use be_wasm_gpu_abi::webgpu as web;
 use be_wasm_gpu_convert::webgpu::{FEATURES, feature, feature_name};
 
 /// The wgpu features an adapter's or a device's supported features make.
-pub(crate) fn features(supported: &gpu::GpuSupportedFeatures) -> wgpu::Features {
+pub(crate) fn features(supported: &web::GpuSupportedFeatures) -> wgpu::Features {
     FEATURES
         .into_iter()
         .filter(|name| supported.has(feature_name(*name)))
@@ -13,7 +12,7 @@ pub(crate) fn features(supported: &gpu::GpuSupportedFeatures) -> wgpu::Features 
         })
 }
 
-pub(crate) fn limits(limits: &gpu::GpuSupportedLimits) -> wgpu::Limits {
+pub(crate) fn limits(limits: &web::GpuSupportedLimits) -> wgpu::Limits {
     wgpu::Limits {
         max_texture_dimension_1d: limits.max_texture_dimension1_d(),
         max_texture_dimension_2d: limits.max_texture_dimension2_d(),
@@ -81,16 +80,9 @@ pub(crate) fn requested(
     exceeded.map_or(Ok(()), Err)
 }
 
-/// A device descriptor for the host, and the record of limits it names, which must live until
-/// the request is made.
-pub(crate) struct Asked {
-    pub(crate) descriptor: web::GpuDeviceDescriptor,
-    pub(crate) limits: gpu::RecordOptionGpuSize64,
-}
-
 /// What `descriptor` asks of the host: its features by WebGPU's names, and each limit better
 /// than WebGPU's default, under its WebGPU name.
-pub(crate) fn descriptor(descriptor: &wgpu::DeviceDescriptor<'_>) -> Asked {
+pub(crate) fn descriptor(descriptor: &wgpu::DeviceDescriptor<'_>) -> web::GpuDeviceDescriptor {
     let names = FEATURES
         .into_iter()
         .filter(|name| {
@@ -99,7 +91,7 @@ pub(crate) fn descriptor(descriptor: &wgpu::DeviceDescriptor<'_>) -> Asked {
             })
         })
         .collect();
-    let record = gpu::RecordOptionGpuSize64::new();
+    let record = web::RecordOptionGpuSize64::new();
     let asked = &descriptor.required_limits;
     let defaults = wgpu::Limits::default();
     macro_rules! limits {
@@ -117,13 +109,10 @@ pub(crate) fn descriptor(descriptor: &wgpu::DeviceDescriptor<'_>) -> Asked {
         };
     }
     be_wasm_gpu_convert::each_limit!(limits);
-    Asked {
-        descriptor: web::GpuDeviceDescriptor {
-            required_features: Some(names),
-            required_limits: Some(record.handle()),
-            default_queue: None,
-            label: descriptor.label.map(str::to_owned),
-        },
-        limits: record,
+    web::GpuDeviceDescriptor {
+        required_features: Some(names),
+        required_limits: Some(record),
+        default_queue: None,
+        label: descriptor.label.map(str::to_owned),
     }
 }

@@ -5,7 +5,9 @@ use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::{EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
+use be_sdk_text::SharedCaret;
 use beui::Key;
+use beui_text_editor_core::{Pos, Position};
 use uuid::Uuid;
 
 use super::*;
@@ -16,6 +18,7 @@ use crate::root::state::LineNumbers;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
+mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
 mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
 mod a_bullet_typed_into_a_task_draws_a_checkbox;
 mod a_caret_beside_a_table_pipe_stands_by_the_cells_content;
@@ -80,6 +83,7 @@ mod typing_continues_at_the_caret_after_a_peer_edits_around_it;
 mod typing_continues_where_a_peer_deleted_the_text_around_the_caret;
 mod typing_follows_a_replacement_of_the_carets_byte;
 mod typing_inserts_text_into_the_document;
+mod typing_says_nothing_new_of_the_editor;
 mod up_and_down_step_through_the_rows_of_a_wrapped_paragraph;
 mod up_and_down_step_through_the_rows_of_wrapped_code;
 mod whitespace_markers_sit_over_real_spaces;
@@ -126,21 +130,30 @@ fn caret_at(editor: &mut BeuiTest<TextRoot>, index: usize) {
     }
 }
 
+/// Where the text a test opens on has `index`: all of it was typed by one client.
+fn position(index: usize) -> Position {
+    Position(Pos {
+        client: 0,
+        offset: index as u64,
+    })
+}
+
 fn peer(client: u64, anchor: usize, focus: usize, color: PresenceColor) -> PeerPresence {
-    let position = |index: usize| serde_json::json!({ "client": 0, "offset": index });
-    let cursor = serde_json::json!({
-        "anchor": position(anchor),
-        "focus": position(focus),
-        "color": color,
-    });
+    let cursor = TextCursor {
+        caret: SharedCaret {
+            anchor: position(anchor),
+            focus: position(focus),
+        },
+        color,
+    };
     PeerPresence {
         client,
         kind: TextCursor::ID,
-        value: serde_json::to_vec(&cursor).unwrap(),
+        value: cursor.encoded(),
     }
 }
 
-fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<serde_json::Value>> {
+fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<TextCursor>> {
     editor
         .take_shown_presence()
         .into_iter()
@@ -149,7 +162,7 @@ fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<serde_json::Va
         .map(|shown| {
             shown
                 .value
-                .map(|value| serde_json::from_slice(&value).unwrap())
+                .map(|value| TextCursor::decoded(&value).unwrap())
         })
 }
 
@@ -159,9 +172,7 @@ fn caret_after(editor: &mut BeuiTest<TextRoot>, key: Key) -> u64 {
     let cursor = shown_cursor(editor)
         .flatten()
         .expect("the editor shows its caret to its peers");
-    cursor["focus"]["offset"]
-        .as_u64()
-        .expect("the caret has an offset")
+    cursor.caret.focus.0.offset
 }
 
 /// Walks the caret from `start` down to the line after the wrapped line that

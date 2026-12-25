@@ -37,11 +37,11 @@ fn hovering_a_context_menu_item_moves_keyboard_focus_to_it() {
         .menu();
     let paste = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .row_button(1);
     let delete = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .row_button(2);
 
     let paste_pos = harness.center(paste);
@@ -50,7 +50,7 @@ fn hovering_a_context_menu_item_moves_keyboard_focus_to_it() {
     assert!(
         harness
             .document()
-            .api::<unstyled::CompositeItemApi>(paste)
+            .api::<unstyled::CompositeEntryApi>(paste)
             .focused()
             .get()
     );
@@ -61,7 +61,7 @@ fn hovering_a_context_menu_item_moves_keyboard_focus_to_it() {
     assert!(
         harness
             .document()
-            .api::<unstyled::CompositeItemApi>(delete)
+            .api::<unstyled::CompositeEntryApi>(delete)
             .focused()
             .get()
     );

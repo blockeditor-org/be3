@@ -56,7 +56,6 @@ mod a_released_panel_turns_to_face_the_viewer;
 mod a_resized_panel_keeps_its_renderer_and_draws_at_the_new_size;
 mod a_scrolled_panel_copies_what_it_showed_and_paints_what_a_full_repaint_would;
 mod a_wheel_line_moves_a_carried_panel_a_step_and_pixels_in_proportion;
-mod a_window_asked_offscreen_is_refused_as_closed;
 mod a_window_asked_to_resize_keeps_its_top_left_corner_and_reports_the_size;
 mod a_window_carried_from_a_press_in_another_gives_that_one_its_release;
 mod a_window_let_go_while_pushed_against_another_stays_in_front;
@@ -73,7 +72,6 @@ mod an_absolute_position_puts_the_cursor_where_its_ray_hits;
 mod an_off_axis_view_projects_its_field_of_view_tangents_to_the_edges_of_its_target;
 mod clicking_a_panel_or_its_chrome_focuses_it_until_another_or_nothing_is_clicked;
 mod closing_a_window_removes_its_panel;
-mod ctrl_alt_keys_tune_the_mouse_s_up_and_show_it_by_the_cursor;
 mod dragging_a_corner_handle_scales_the_panel_and_keeps_its_points;
 mod dragging_a_dock_tab_in_space_onto_another_panels_bar_moves_it_there;
 mod dragging_a_dock_tab_in_space_where_no_panel_is_opens_one_at_the_pointer;
@@ -91,7 +89,6 @@ mod holding_ctrl_and_shift_steers_the_head;
 mod holding_escape_lets_the_pointer_go_until_the_next_click;
 mod input_reaches_the_window_whose_panel_the_ray_hits_in_its_points;
 mod keys_a_driver_sends_steer_too;
-mod looking_straight_down_with_the_view_s_up_the_mouse_moves_the_cursor_across_the_screen;
 mod losing_focus_lets_the_pointer_go_and_the_click_back_is_swallowed;
 mod motion_a_driver_sends_turns_the_head_while_steering;
 mod mouse_motion_up_moves_the_cursor_toward_the_sky_however_the_head_is_tilted;
@@ -113,12 +110,13 @@ mod steering_with_a_headset_moves_the_body_the_views_are_tracked_in;
 mod switching_the_cursor_icon_keeps_the_cursor_renderer;
 mod tapping_escape_reaches_the_program_and_keeps_the_grab;
 mod the_chrome_around_a_curved_panel;
+mod the_chrome_follows_the_theme;
 mod the_chrome_keeps_its_size_to_the_eye_at_any_distance;
 mod the_chrome_of_a_near_panel_draws_its_icons_at_the_panel_s_raster;
+mod the_cursor_draws_its_icon_around_its_hotspot;
 mod the_cursor_is_drawn_only_while_the_pointer_is_grabbed;
 mod the_cursor_shows_the_icon_the_window_under_it_asks_for_and_hides_the_platform_one;
 mod the_cursor_sits_just_in_front_of_the_panel_at_the_same_size_to_the_eye;
-mod the_cursor_sprite_draws_the_icon_around_its_hotspot;
 mod the_curve_slider_bends_the_panel_and_clicks_land_on_the_curve;
 mod the_keyboard_opens_under_the_focused_field_and_never_takes_the_focus;
 mod the_lasers_are_drawn_to_where_they_hit;
@@ -343,7 +341,7 @@ fn program_frame(cursor: CursorIcon) -> FrameOutput {
     let fonts = beui_font_skrifa::SkrifaFonts::new(beui_font_skrifa::FontLibrary::new(
         beui_font_skrifa::FontSources::default(),
     ));
-    Context::new(fonts).run(|context| context.set_cursor_icon(cursor))
+    Context::new(fonts).run(|context| context.cursor().set_icon(cursor))
 }
 
 fn eye_distance(space: &Space) -> f32 {
@@ -581,12 +579,11 @@ impl InSpace {
         let space = Rc::new(RefCell::new(crate::Space::new()));
         let document = Rc::new(RefCell::new(document));
         let context = context();
-        let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            main_window: be_lib_window_system::app::MainWindow::default(),
-            context: context.clone(),
-            program: Box::new(SharedDocument(Rc::clone(&document))),
-            layers: vec![Box::new(Rc::clone(&space))],
-        });
+        let mut runner = beui_runner::Runner::new(
+            context.clone(),
+            Box::new(SharedDocument(Rc::clone(&document))),
+        )
+        .layers(vec![Box::new(Rc::clone(&space))]);
         runner
             .start(
                 beui_runner::renderer::Loaded {
@@ -596,7 +593,7 @@ impl InSpace {
                 Setup::new(Waker::new(|| {})),
             )
             .expect("the renderer loads");
-        context.stop_clock();
+        context.clock().stop();
         Self {
             runner,
             space,
@@ -650,7 +647,8 @@ impl InSpace {
         for _ in 0..40 {
             self.runner
                 .context()
-                .advance_clock(std::time::Duration::from_millis(50));
+                .clock()
+                .advance(std::time::Duration::from_millis(50));
             self.frame([]);
         }
     }

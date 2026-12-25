@@ -2,16 +2,15 @@ use be_host_base::push_device::{self, PushDevice};
 
 use super::*;
 
-/// The platform tells the block stack it runs (the stack's instance, through the root) whether
-/// the device shows notifications once that changes, as the handler it installed keeps it: once
-/// each change, nothing while it stays.
+/// The platform tells the root whether the device shows notifications once that changes, as the
+/// handler it installed keeps it: once each change, nothing while it stays.
 #[test]
 fn the_platform_tells_whether_the_device_shows_notifications_once_it_changes() {
     let mut platform =
         Platform::new(HostStateStore::open(":memory:").expect("the host state opens"));
     assert!(
         platform.take_told().is_empty(),
-        "it cannot, as the stack takes it until told"
+        "it cannot, as the root takes it until told"
     );
     push_device::set_state(PushDevice::Off);
     assert_eq!(

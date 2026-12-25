@@ -4,7 +4,7 @@ use std::rc::Rc;
 use be_sdk::{BlockFilter, BlockParent, BlockPick, Failure, PickedBlock};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{NodeId, Rect, Vec2};
+use beui::{NodeId, Pos2, Rect, Vec2};
 
 use crate::popover::{ChildPopover, Face, Popovers, Shown};
 use crate::{ChildState, Editor, SubregionContent};
@@ -16,6 +16,8 @@ pub enum PickAnchor {
     #[default]
     Centre,
     Rect(Rect),
+    /// A point of the frame that moves, such as one of a canvas as it pans.
+    Point(Memo<Pos2>),
     Node(NodeRef),
 }
 
@@ -28,6 +30,12 @@ impl From<Rect> for PickAnchor {
 impl From<Option<Rect>> for PickAnchor {
     fn from(rect: Option<Rect>) -> Self {
         rect.map_or(Self::Centre, Self::Rect)
+    }
+}
+
+impl From<Memo<Pos2>> for PickAnchor {
+    fn from(point: Memo<Pos2>) -> Self {
+        Self::Point(point)
     }
 }
 
@@ -96,8 +104,8 @@ impl Picking {
         self.0.anchor
     }
 
-    pub(crate) fn places_like(&self, filter: &BlockFilter) -> bool {
-        self.0.filter.place == filter.place
+    pub(crate) fn asks_for(&self, filter: &BlockFilter) -> bool {
+        self.0.filter == *filter
     }
 
     pub(crate) fn answer(&self, answer: BlockPick) {
@@ -146,7 +154,8 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     let shown = create_memo(move || size.get());
     let on_state = Callback::new(move |state: ChildState| {
         let wanted = state
-            .intrinsic_size
+            .said
+            .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0);
         if let Some(wanted) = wanted
             && size.get_untracked() != wanted

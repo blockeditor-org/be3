@@ -25,10 +25,13 @@ deleted and be-root is the only root).
 
 ## The method
 
-Run be-host headless as the PineNote's session runs it, in release:
-`./scripts/buck run -m release //projects/be3/crates/be-host:dev -- --desktop --size=936x1248@1.5`, with the
-device's settings profile set to E-paper tablet (the class the PineNote's panel gives it,
-`be_block::DeviceClass::EpaperTablet`: E-paper theme, instant motion). Drive each gesture with
+Host tests hold what is done: `HostTest::settles_at_once` (projects/be3/guides/testing_a_gui.md)
+fails when a gesture on the e-paper tablet would flash, and the `on_e_paper_…_is_drawn_once` tests
+do so for the gestures below, the thorough ones over seeds. A step adds its
+gestures to them. To find more, by hand:
+
+Run be-host headless as the PineNote's session runs it, in release
+(projects/be3/guides/pinenote.md, Trying it without one). Drive each gesture with
 `tap`, `touch` and `pen`, not `click`, which moves a mouse there first and draws hover states a
 finger never makes. Around each gesture, `drive record start DIR` / `record stop`, then
 `drive epaper DIR [--strips]` (projects/be3/guides/running/drive.md). Record each gesture twice and read the
@@ -37,49 +40,50 @@ second, so the apps' code is warm.
 Gestures to cover at least: opening a new and an existing block of each kind (text, canvas,
 chat, a file opened in a program), switching the side pane's tabs, renaming in the files pane,
 the editors' menus and the block picker, the desktop's Apps panel and Status bar, bringing a
-window to the front, the on-screen keyboard (step 3), typing and pasting into a long text,
+window to the front, the on-screen keyboard, typing and pasting into a long text,
 scrolling (finger, wheel), pinch and pan, a pen stroke and the eraser on a canvas, a hovering pen,
-importing a file and a `.epub` reaching a reader program (projects/be3/guides/pinenote.md, Reading books), and
+importing a file, and
 a restart keeping view state.
 
 ## Steps
 
-1. **A pen draws no pointer.** beui-platform-drm draws the pointer sprite itself and moves it on
-   every `TabletToolAxis` and `TabletToolProximity` (`place_pointer` in `runner.rs`, for pen
-   input too while gated); hovering is not held input, so each move is a four-grey update of the
-   cursor's area, and the pen's lift redraws it again after the settle. A pen moves no drawn
-   pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done when: a test in
-   beui-platform-drm shows a pen's axis and proximity events leave the drawn pointer where it was.
-   Crates: beui-platform-drm.
-3. **A headless PineNote.** The headless platform reports no keyboard
-   (`beui-platform-headless`'s `platform.rs` never calls `reports().keyboard_attached`, which
-   beui-platform-drm does), so the on-screen keyboard cannot be tried in `:dev`: the Status bar's
-   keyboard button does nothing. Add a headless option that reports no keyboard and a
-   touchscreen, as the PineNote does, and one that makes the device class an E-paper tablet (be-host
-   reads it from `display::epaper()`, `device_class` in `main.rs`), so `:dev` and tests start as
-   the PineNote's session does without setting the profile by hand. Done when: a host test opens the
-   on-screen keyboard from a tapped field and types on it; projects/be3/guides/running/drive.md and
-   projects/be3/guides/pinenote.md name the options. Crates: beui-platform-headless, be-host.
-4. **Looks on e-paper.** With a painting under the E-paper theme:
-   - A scroll's faded edges (`fade_edges` in beui-components-unstyled's `scroll.rs`) fade the
-     text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
-     theme fades no edges. The text editor's input was also 12 px taller than its pane and ran
-     under the formatting bar: check it under the root.
-5. **Measure under the root.** Run the method above over every gesture
-   listed, and write what fails the targets into this plan as steps, one per cause, each with its
-   gesture, what `drive epaper` reported and the crates it likely touches. Before the switch, the
-   own UI showed these, which the measurement should look for first: an opening editor drawing a
-   chain of placeholders (and the side pane's editors opened again on every tab switch rather
-   than kept); a view with no editor, or one still loading, painting no background so the window
-   behind shows through; an editor's header settling in pieces; a renamed row showing its old
-   name for a frame; a paste scrolling to the caret in two steps; a menu closing and the picker
-   it opened drawing heavily over the same area; the Apps panel drawing its icons twice; a
-   scroll bar fading out as an update of its own; a window brought to the front changing the one
-   behind it again; each wheel step redrawing the pane heavily; a new canvas or imported file
-   opening in a floating window behind rather than in front, as a new text does; a text's tab
-   taking the program editors' icon and losing its close buttons once loaded; a `.epub` that a
-   listed reader program's `.desktop` entry takes saying no app edits it; the text editor's scroll
-   position lost across a restart; importing or switching to Files focusing Filter files (which
-   brings up the on-screen keyboard); a new session opening as a window smaller than the screen;
-   and half the pen's samples inked a frame late (the canvas app's round trip). Done when: this plan
-   lists the fixes as steps.
+The steps are what the method above found over every gesture listed, on a release build
+headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
+met its targets is in the tests above, except a text's scroll position across a restart and
+bringing a window to the front, which no test judges.
+
+7. **An opening editor's first frame is whole.** Under a stopped clock, making or opening a text, a
+   canvas or a chat draws once in every order of its apps' steps tried (the tests above hold it
+   over seeds). Left:
+   - **Live, an opening shows in pieces**: the tab, its More button about 100 ms later, then a text's
+     or a canvas's header and its tool bar in a frame or two. Over two runs of 18 openings (a release
+     build on lavapipe, 700 × 800, six each of a text, a canvas and a chat, counting the press) a
+     text changed the picture 5.2 and 5.5 times, a canvas 5.3 and 5.8 and a chat 5.0, with 14 and
+     4 problems: a run's count of problems swings that much by itself, so compare the pictures.
+     Measured before the opening's rounds went from seven or eight passes of the root to four or five
+     (projects/be3/plans/feels_fast.md, step 2, lists them): measure it again first. What else costs
+     time is that one of those rounds has the desktop lay out for about 24 ms of CPU: find what of that
+     layout is laid out again though nothing in it changed. No frame waits past its deadline for an
+     opening: everything else in the window, input included, would wait with it, and up to 100 ms of
+     that merged pictures only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs
+     where a frame goes to that display. Done when: opening an existing text in a session, live,
+     changes the picture twice at most, the tab and then the editor whole.
+   - **A view open already that takes another size is drawn at the old one first**: More blocks'
+     card shows for a frame before its placer hears its size.
+   - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My
+     files… closes its sheet, draws a frame without it, and only then opens the block picker's, and
+     a type chosen there draws one before its editor.
+   - **A pass of the root begun past its frame's deadline** leaves an opening begun just before it to
+     no frame's wait (be-sdk-root's `frame_rounds`): it shows whenever it is up.
+   - **Importing a picture** takes 4 to 7 heavy frames.
+10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
+    its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside
+    the window has the keyboard. Done when: `drive epaper` reports no problem for it. Crates:
+    beui-dock-host, be-app-desktop. The grip of a session's empty pane does the same as a block
+    opens there: grey with the tab, black once its editor has the keyboard.
+    With it, add opening a text in a desktop's session to `on_e_paper_the_desktops_…`: this grip is
+    all that draws twice there.
+
+Only a device can tell how these look and how long they last: the panel's waveform times and
+ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
+its CPU and GPU with the apps' code cold, and the digitizer's own latency under the pen.

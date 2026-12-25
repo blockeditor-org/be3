@@ -175,7 +175,7 @@ impl Wasi {
 
 /// ChaCha20's keystream (RFC 7539) under the seed as its key, with a zero nonce and the block
 /// counter from zero, drawn byte by byte: one draw goes on where the last stopped.
-struct Keystream {
+pub struct Keystream {
     key: [u32; 8],
     counter: u32,
     block: [u8; 64],
@@ -183,7 +183,7 @@ struct Keystream {
 }
 
 impl Keystream {
-    fn new(seed: [u8; 32]) -> Self {
+    pub fn new(seed: [u8; 32]) -> Self {
         let mut key = [0; 8];
         for (word, bytes) in key.iter_mut().zip(seed.as_chunks::<4>().0) {
             *word = u32::from_le_bytes(*bytes);
@@ -196,7 +196,7 @@ impl Keystream {
         }
     }
 
-    fn fill(&mut self, bytes: &mut [u8]) {
+    pub fn fill(&mut self, bytes: &mut [u8]) {
         for byte in bytes {
             if self.used == 64 {
                 self.block = block(&self.key, self.counter);

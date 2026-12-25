@@ -4,7 +4,7 @@ use be_block_client::{Sealed, Write};
 use be_block_commit::SealedThrough;
 use be_block_protocol::JournalBase;
 use be_block_session::{OpId, Submission};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 fn tag() -> Hash {
     Hash::from_bytes([1; 32])
@@ -37,9 +37,12 @@ async fn seal(
     content.set(0, text);
     let write = Write::encoded(Sections::CONTENT_TYPE, content.parts(), parent).sealed_through(
         Some(SealedThrough {
+            run: be_block_commit::Run {
+                order: peer.own_order(block),
+                ..peer.first_run()
+            },
             sequence: through,
             offline: true,
-            restarts: 0,
         }),
     );
     match peer.seal(block, write).await.expect("the seal is kept") {
@@ -62,14 +65,15 @@ fn a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the
             state: Vec::new(),
             parts: Vec::new(),
         };
-        peer.rebase_journal(block, tag(), 0, base.clone(), false)
+        peer.rebase_journal(block, tag(), peer.first_run(), base.clone())
             .await
             .expect("the journal starts on the head");
         numbered(&peer, block, 4).await;
 
         let sealed = seal(&peer, block, parent, "sealed", 3).await;
         let (journal, kept, load_at, sealed_head) =
-            crate::replicas::journal_for(&peer, block, None, false, Some(sealed));
+            crate::replicas::journal_for(&peer, block, None, false, Some(sealed))
+                .expect("the journal opens");
         assert_eq!(
             load_at, parent,
             "it loads on the commit the seal was made on"
@@ -84,7 +88,8 @@ fn a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the
         // A seal whose last entry the journal never reached.
         let short = seal(&peer, block, parent, "short", 5).await;
         let (journal, _, load_at, sealed_head) =
-            crate::replicas::journal_for(&peer, block, None, false, Some(short));
+            crate::replicas::journal_for(&peer, block, None, false, Some(short))
+                .expect("the journal opens");
         assert_eq!(
             (journal.is_some(), load_at, sealed_head),
             (false, Some(short), None),
@@ -96,12 +101,13 @@ fn a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the
             sequence: 4,
             ..base
         };
-        peer.rebase_journal(block, tag(), 0, past, false)
+        peer.rebase_journal(block, tag(), peer.first_run(), past)
             .await
             .expect("the journal starts past what it numbered");
         let empty = seal(&peer, block, parent, "empty", 5).await;
         let (_, _, load_at, sealed_head) =
-            crate::replicas::journal_for(&peer, block, None, false, Some(empty));
+            crate::replicas::journal_for(&peer, block, None, false, Some(empty))
+                .expect("the journal opens");
         assert_eq!(
             (load_at, sealed_head),
             (Some(empty), None),

@@ -1,9 +1,11 @@
 use crate::Series;
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
+use crate::stored::DEEPEST_OBJECTS;
 use crate::{
     Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Model,
     ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
 };
+use be_wasm_schema::Wire;
 
 mod a_block_ref_appended_to_a_series_is_found_and_dropped_with_it;
 mod a_burst_of_sets_to_one_field_undoes_as_one_step;
@@ -16,6 +18,8 @@ mod a_card_moved_to_different_columns_on_each_side_conflicts_and_goes_where_ours
 mod a_card_moved_to_the_same_place_on_both_sides_merges_cleanly;
 mod a_card_removed_on_both_sides_merges_without_a_conflict;
 mod a_card_saved_among_columns_by_an_older_build_reads_as_a_column;
+mod a_card_whose_waiting_move_a_peer_undid_goes_with_what_holds_it;
+mod a_card_whose_waiting_move_a_peer_undid_keeps_what_was_in_it;
 mod a_change_to_an_object_gone_from_content_loaded_afresh_does_not_carry_over;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_edits_a_card_in_it;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_moves_a_card_into_it;
@@ -24,37 +28,42 @@ mod a_document_round_trips_every_kind_of_field_through_bytes;
 mod a_document_split_into_parts_loads_back_whole;
 mod a_field_added_to_a_type_after_a_document_was_saved_can_be_set;
 mod a_field_changed_on_one_side_merges_to_that_change_from_either_side;
-mod a_frozen_document_keeps_loading_into_a_schema_that_only_adds;
 mod a_gestures_steps_fold_into_one_that_stays_as_small_as_its_last_values;
 mod a_grid_grown_the_same_way_on_both_sides_keeps_both_paints;
+mod a_grid_is_never_reshaped_past_what_a_document_may_hold;
 mod a_grid_reshaped_differently_on_each_side_conflicts_and_keeps_ours;
 mod a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged;
 mod a_key_removed_on_one_side_and_changed_on_the_other_stays_removed;
 mod a_later_stamp_wins_whichever_order_the_writes_arrive_in;
 mod a_line_inserted_with_text_starts_from_fresh_positions;
 mod a_list_that_merges_appends_keeps_the_published_side_and_puts_ours_after_it;
+mod a_mark_no_document_can_save_is_refused_from_an_edit_and_a_session;
+mod a_mark_put_back_on_text_that_was_renumbered_reaches_a_replica_that_joins;
+mod a_model_built_too_deep_makes_a_document_that_loads;
+mod a_model_encodes_as_its_document_is_saved;
 mod a_move_that_changes_nothing_has_no_step;
-mod a_newer_schema_that_only_adds_is_compatible_and_one_that_takes_away_is_not;
 mod a_node_cannot_move_inside_itself;
 mod a_paint_the_other_side_cropped_away_counts_as_a_conflict;
 mod a_peer_edit_under_local_edits_touches_only_what_either_changed;
 mod a_pending_edit_of_any_kind_carries_over_onto_content_loaded_afresh;
 mod a_property_only_a_newer_build_knows_survives_an_older_build_saving;
 mod a_range_someone_split_meanwhile_does_not_move;
-mod a_register_that_cannot_read_without_one_of_its_fields_is_reported;
 mod a_reloaded_document_that_adopts_removals_places_an_insert_after_a_removed_card;
-mod a_renamed_property_still_reads_its_old_name;
 mod a_reshape_keeps_every_cell_at_its_coordinates;
-mod a_saved_document_names_its_kinds_properties_and_list_ids;
+mod a_saved_document_is_its_fields_by_id_and_a_lists_items_beside_theirs;
 mod a_series_appended_on_both_sides_merges_to_both;
 mod a_series_grows_by_sending_only_what_was_appended;
 mod a_series_saves_as_an_array_and_reads_a_list_saved_as_a_register;
+mod a_stored_field_given_twice_is_refused;
 mod a_stored_grid_whose_size_overflows_reads_as_blank;
-mod a_stored_value_with_bytes_after_it_is_not_read;
+mod a_stored_value_that_does_not_hold_what_it_claims_is_refused;
 mod a_stream_that_repeats_its_parts_without_end_is_refused;
 mod a_text_field_keeps_bytes_that_are_not_utf8;
 mod a_text_field_saves_its_bytes_and_reloads_with_fresh_positions;
-mod a_text_value_travels_as_one_byte_string;
+mod a_value_no_document_can_save_is_refused_wherever_an_edit_holds_it;
+mod a_value_of_another_type_locks_its_object_as_it_is_applied;
+mod a_value_this_build_cannot_read_locks_its_object_and_is_saved_as_it_was;
+mod a_write_that_changes_nothing_copies_nothing;
 mod adopting_session_state_carries_marks_to_a_reloaded_document;
 mod adopting_session_state_carries_series_positions_to_a_reloaded_document;
 mod adopting_session_state_carries_text_positions_to_a_reloaded_document;
@@ -69,12 +78,10 @@ mod an_edit_touches_its_field_and_what_holds_it;
 mod an_insert_into_a_removed_column_changes_nothing;
 mod an_insert_reusing_an_id_already_in_the_document_is_refused;
 mod an_insert_whose_subtree_lists_an_object_twice_or_itself_is_refused;
-mod an_older_format_is_migrated_and_a_newer_one_is_refused;
 mod an_unknown_critical_property_locks_only_its_object_and_only_when_set;
 mod block_refs_are_found_wherever_they_are_kept;
 mod block_refs_kept_through_edits_match_a_fresh_walk;
 mod both_sides_setting_a_field_to_the_same_value_merge_without_a_conflict;
-mod bytes_are_stored_as_a_byte_string;
 mod cards_inserted_at_the_same_place_on_both_sides_merge_to_both_in_that_place;
 mod cards_inserted_at_the_start_and_the_end_at_once_keep_their_ends;
 mod changes_to_carries_a_count_across_its_whole_range;
@@ -88,6 +95,7 @@ mod changes_to_turns_any_list_into_another;
 mod changes_to_turns_any_map_into_another;
 mod changes_to_turns_any_rich_text_and_its_marks_into_another;
 mod changes_to_turns_any_text_into_another;
+mod copies_of_a_document_share_what_neither_changed;
 mod count_changes_made_at_once_add_up_in_either_order;
 mod counts_merge_by_adding_both_sides;
 mod counts_saturate_instead_of_wrapping;
@@ -99,6 +107,7 @@ mod inserting_touches_the_list_and_everything_inserted;
 mod latest_map_keys_merge_to_their_later_write_and_a_later_removal_wins;
 mod latest_values_merge_to_the_later_write_without_a_conflict;
 mod list_ids_survive_saving_and_a_repeated_id_gets_a_fresh_one;
+mod many_waiting_inserts_moves_and_removals_rebase_as_they_replay;
 mod map_entries_merge_key_by_key;
 mod merged_toward_ends_a_line_another_was_put_after;
 mod merged_toward_keeps_a_line_inserted_beside_a_line_changed;
@@ -108,9 +117,11 @@ mod merged_toward_keeps_what_both_inserted_at_one_place_and_refuses_a_long_line_
 mod merged_toward_takes_a_latest_value_changed_under_the_stamp_it_read;
 mod merging_a_document_with_itself_changes_nothing;
 mod merging_a_move_on_one_side_with_an_edit_on_the_other_keeps_both;
+mod merging_documents_loaded_apart_leaves_what_neither_changed;
 mod merging_restores_a_column_one_side_removed_while_the_other_filled_it;
 mod moving_one_object_in_a_large_list_changes_two_parts;
 mod nodes_moved_into_each_other_on_each_side_merge_without_a_cycle;
+mod objects_nest_only_as_deep_as_a_document_loads;
 mod one_field_set_on_both_sides_conflicts_and_keeps_ours;
 mod one_step_undoes_every_change_an_edit_made;
 mod painting_outside_a_grid_or_with_the_wrong_cell_size_changes_nothing;
@@ -152,8 +163,11 @@ mod undoing_an_edit_to_a_card_removed_since_changes_nothing;
 mod undoing_an_insert_removes_the_card_and_redo_puts_it_back;
 mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
 mod undoing_the_removal_of_several_cards_restores_their_order;
+mod what_two_sides_nest_too_deep_together_merges_to_what_loads;
+mod writing_a_field_leaves_its_siblings_and_an_earlier_copy_as_they_were;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Board {
     title: String,
     votes: Count,
@@ -161,24 +175,28 @@ struct Board {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Column {
     name: String,
     cards: List<Card>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Card {
     text: String,
     done: bool,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Node {
     name: String,
     children: List<Node>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Sheet {
     cells: Map<u32, String>,
 }
@@ -297,6 +315,7 @@ fn put(document: &Document<Sheet>, cells: &[(u32, Option<&str>)]) -> Document<Sh
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Picture {
     pixels: Grid<[u8; 1]>,
 }
@@ -325,6 +344,7 @@ fn pixel(document: &Document<Picture>, x: i32, y: i32) -> Option<u8> {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct View {
     scroll: Latest<u32>,
     state: LatestMap<String, u32>,
@@ -340,12 +360,14 @@ fn stamp(time: u64, origin: u128) -> Stamp {
 const ALICE: u64 = 1;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Note {
     body: Text,
     lines: List<Line>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Line {
     words: Text,
 }
@@ -389,6 +411,7 @@ fn typed_into(document: &mut Document<Note>, index: usize, typed: &str) -> Edit 
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Caption {
     words: RichText,
 }
@@ -462,11 +485,12 @@ fn type_into(document: &Document<Caption>, client: u64, index: usize, typed: &st
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Trace {
     points: Series<f32>,
 }
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "trace")]
+#[schema(unfrozen)]
 struct OldTrace {
     points: Vec<f32>,
 }
@@ -485,6 +509,7 @@ fn grown(document: &Document<Trace>, points: &[f32]) -> Change {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Deck {
     cards: List<Card>,
 }
@@ -558,6 +583,7 @@ fn card_ids(document: &Document<Board>, texts: &[&str]) -> Vec<ObjectId> {
 
 /// A document of every kind of field, for `changes_to`'s property tests.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Everything {
     name: String,
     count: Count,
@@ -571,10 +597,19 @@ struct Everything {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Branch {
     label: String,
     weight: Count,
     under: List<Branch>,
+}
+
+/// The indexes of the fields `one` and `other` each hold a value of their own for.
+fn apart(one: &crate::Fields, other: &crate::Fields) -> Vec<usize> {
+    assert_eq!(one.len(), other.len());
+    (0..one.len())
+        .filter(|index| !std::ptr::eq(&one[*index], &other[*index]))
+        .collect()
 }
 
 /// A deterministic generator for property tests: the same seed, the same cases.
@@ -616,4 +651,52 @@ fn changed_to(
     let mut changed = document.clone();
     changed.apply(&Edit(document.changes_to(wanted)));
     changed
+}
+
+/// A part as it is stored: its wire type, its length, and its contents.
+fn part(wire: Wire, contents: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(contents.len()).expect("a small part");
+    [&[wire as u8], &length.to_le_bytes()[..], contents].concat()
+}
+
+/// What a `Wire::Parts` value standing for one of `wire` holds: the hashes of `parts`.
+fn names(wire: Wire, parts: &[&[u8]]) -> Vec<u8> {
+    let mut names = vec![wire as u8];
+    for part in parts {
+        names.extend_from_slice(be_lib_parts::Hash::of(part).as_bytes());
+    }
+    names
+}
+
+/// A document's root part whose one field is in the parts `names` name.
+fn root_of(names: Vec<u8>) -> Vec<u8> {
+    let mut root = be_wasm_schema::Writer::new();
+    root.raw_field(be_wasm_schema::Key::new(1), Wire::Parts, &names)
+        .expect("it encodes");
+    part(Wire::Message, &root.into_bytes())
+}
+
+/// A chain of `depth` nodes below the root, outermost first, the innermost named `name`.
+fn chain(depth: usize, name: &str) -> (Document<Node>, Vec<ObjectId>) {
+    let mut document = Document::<Node>::default();
+    let mut ids = Vec::new();
+    let mut parent = ObjectId::ROOT;
+    for level in 1..=depth {
+        let node = Node {
+            name: if level == depth { name } else { "" }.to_owned(),
+            children: List::default(),
+        };
+        let (id, insert) = Node::CHILDREN.insert(parent, Anchor::End, &node);
+        document.apply(&insert.into());
+        ids.push(id);
+        parent = id;
+    }
+    (document, ids)
+}
+fn count(node: &Node) -> usize {
+    node.children.iter().map(|child| 1 + count(child)).sum()
+}
+fn loads(document: &Document<Node>) {
+    let loaded = Document::<Node>::from_bytes(&document.to_bytes()).expect("it loads");
+    assert_eq!(loaded, *document);
 }

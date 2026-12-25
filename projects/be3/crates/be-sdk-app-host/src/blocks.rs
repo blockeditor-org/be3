@@ -3,7 +3,7 @@
 //! `BlockStore`. A host keeps its content, its scope and its permissions in its store; the
 //! dispatcher keeps the protocol: which call is which, a watch's latest value and what it was last
 //! answered, and which replica a frame is sent to. The wire holds each watch's `next` and each
-//! replica's stream (`crate::wire::Wire`).
+//! replica's stream (`crate::editor_wire::EditorWire`).
 
 use std::collections::BTreeMap;
 
@@ -13,6 +13,7 @@ use be_sdk_api::BlockQuery;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::MetadataEntries;
 use be_sdk_api::SearchResults;
+use be_sdk_api::VersionCommand;
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest;
@@ -21,13 +22,15 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
-use be_sdk_api::ops::wire;
+use be_sdk_api::ops::encode;
 use uuid::Uuid;
 
 /// What a block watch follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Subject {
     Blocks(BlockQuery),
+    /// The sizes of the blocks a query lists.
+    Sizes(BlockQuery),
     History(Uuid),
     Head(Uuid),
     Artifact(Uuid),
@@ -46,6 +49,7 @@ impl From<BlockSubject> for Subject {
     fn from(subject: BlockSubject) -> Self {
         match subject {
             BlockSubject::Blocks(query) => Self::Blocks(query),
+            BlockSubject::Sizes(query) => Self::Sizes(query),
             BlockSubject::History(block) => Self::History(Uuid::from_bytes(block)),
             BlockSubject::Head(block) => Self::Head(Uuid::from_bytes(block)),
             BlockSubject::Artifact(block) => Self::Artifact(Uuid::from_bytes(block)),
@@ -61,6 +65,7 @@ impl Subject {
         matches!(
             (self, value),
             (Self::Blocks(_), BlockValue::Blocks(_))
+                | (Self::Sizes(_), BlockValue::Sizes(_))
                 | (Self::History(_), BlockValue::History(_))
                 | (Self::Head(_), BlockValue::Head(_))
                 | (Self::Artifact(_), BlockValue::Artifact(_))
@@ -121,11 +126,8 @@ impl EditorBlocks {
         self.offer_encoded(Subject::Search(op), results);
     }
 
-    fn offer_encoded<T>(&mut self, subject: Subject, value: &T)
-    where
-        wire::Schema: wire::Encode<T>,
-    {
-        let bytes = wire::encode::<wire::Schema, T>(value);
+    fn offer_encoded<T: be_wasm_schema::Encode>(&mut self, subject: Subject, value: &T) {
+        let bytes = encode(value);
         for watch in self.watches.values_mut() {
             if watch.subject == subject {
                 watch.offer(&bytes);
@@ -162,7 +164,7 @@ pub struct Created {
     pub block_type: Uuid,
     pub parent: BlockLocation,
     pub defined: MetadataEntries,
-    pub content: Option<be_sdk_api::WrittenContent>,
+    pub content: Option<be_lib_parts::WrittenContent>,
     pub owner_only: bool,
 }
 
@@ -180,7 +182,7 @@ pub struct CreatedOfFile {
 pub struct Written {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub content: be_sdk_api::WrittenContent,
+    pub content: be_lib_parts::WrittenContent,
     pub replace: bool,
 }
 
@@ -201,6 +203,20 @@ pub trait BlockStore {
     fn admit(&mut self, _instance: EditorInstanceId, _call: &mut Call) -> Result<(), OpError> {
         Ok(())
     }
+
+    /// Whether the account may edit `block`, as `instance` reaches it.
+    fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool;
+
+    /// Whether the account may put a block at `parent`.
+    fn may_place_in(&self, instance: EditorInstanceId, parent: BlockLocation) -> bool {
+        match parent {
+            BlockLocation::Block(block) => self.may_edit(instance, Uuid::from_bytes(block)),
+            _ => true,
+        }
+    }
+
+    /// Whether `block` is one the host lists already.
+    fn lists(&self, block: Uuid) -> bool;
 
     fn open_block(
         &mut self,
@@ -286,7 +302,7 @@ pub trait BlockStore {
 #[derive(Debug, PartialEq)]
 pub enum Reply {
     Answer(OpId, Outcome),
-    /// A frame sent to a replica, taken in (`Wire::accepted`).
+    /// A frame sent to a replica, taken in (`EditorWire::accepted`).
     Accepted(OpId),
 }
 
@@ -297,17 +313,53 @@ pub struct Dispatched {
     pub changed: bool,
 }
 
-/// Dispatches one `be3:blocks` call `instance` made (`Heard::Blocks`) to `store`.
+/// Whether the account's access to the blocks `call` changes lets it, for every host alike: a
+/// store refuses in its own methods only what else its policy does.
+fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool {
+    let edits = |block: &[u8; 16]| store.may_edit(instance, Uuid::from_bytes(*block));
+    match call {
+        Call::Act { block, command, .. } => match command {
+            BlockCommand::SetParent(parent) => {
+                edits(block) && store.may_place_in(instance, *parent)
+            }
+            BlockCommand::Version(VersionCommand::Adopt { block_id }) => {
+                edits(block) && edits(block_id)
+            }
+            BlockCommand::Undo
+            | BlockCommand::Redo
+            | BlockCommand::Define { .. }
+            | BlockCommand::Version(_) => edits(block),
+            _ => true,
+        },
+        Call::CreateBlock { block, parent, .. } | Call::CreateBlockOfFile { block, parent, .. } => {
+            !store.lists(Uuid::from_bytes(*block)) && store.may_place_in(instance, *parent)
+        }
+        // First content is for a block that has none, which nothing may list yet: only one
+        // listed as less than Edit is refused.
+        Call::WriteContent { block, replace, .. } => {
+            edits(block) || (!replace && !store.lists(Uuid::from_bytes(*block)))
+        }
+        _ => true,
+    }
+}
+
+/// Dispatches one `be3:blocks` call `instance` made (`EditorHeard::Blocks`) to `store`.
 pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: Call) -> Dispatched {
-    if let Err(error) = store.admit(instance, &mut call) {
+    let admitted =
+        store
+            .admit(instance, &mut call)
+            .and_then(|()| match may(store, instance, &call) {
+                true => Ok(()),
+                false => Err(OpError::Denied),
+            });
+    if let Err(error) = admitted {
         let (op, outcome) = call.refuse(error);
         return Dispatched {
             reply: Some(Reply::Answer(op, outcome)),
             changed: false,
         };
     }
-    let done = |reply: be_sdk_api::ops::Reply<(), be_sdk_api::ops::wire::Schema>,
-                result: Result<bool, OpError>| match result {
+    let done = |reply: be_sdk_api::ops::Reply<()>, result: Result<bool, OpError>| match result {
         Ok(changed) => {
             let (op, outcome) = reply.answer(&());
             Dispatched {
@@ -481,7 +533,7 @@ fn watch(
 }
 
 /// Forgets the watch or replica `op` the editor dropped, which its wire has answered
-/// (`Heard::Ended`). Whether it was one.
+/// (`EditorHeard::Ended`). Whether it was one.
 pub fn ended(store: &mut impl BlockStore, op: OpId) -> bool {
     let Some(instance) = store.holder(op) else {
         return false;
@@ -508,8 +560,8 @@ pub fn ended(store: &mut impl BlockStore, op: OpId) -> bool {
     true
 }
 
-/// The answers to the watches in `waiting` (`Wire::waiting`) that have a value they were not
-/// answered yet, for `Wire::answer_watch`.
+/// The answers to the watches in `waiting` (`EditorWire::waiting`) that have a value they were not
+/// answered yet, for `EditorWire::answer_watch`.
 pub fn answers(store: &mut impl BlockStore, waiting: &[OpId]) -> Vec<(OpId, Vec<u8>)> {
     let mut answers = Vec::new();
     for op in waiting {
@@ -528,7 +580,7 @@ pub fn answers(store: &mut impl BlockStore, waiting: &[OpId]) -> Vec<(OpId, Vec<
         }
         let shows = store.take_shows(instance);
         if !shows.is_empty() {
-            answers.push((*op, wire::encode::<wire::Schema, _>(&shows)));
+            answers.push((*op, encode(&shows)));
         }
     }
     answers

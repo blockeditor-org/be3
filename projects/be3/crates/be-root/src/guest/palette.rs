@@ -8,7 +8,7 @@
 //! as that editor asked to (`stack.open-block`).
 
 use be_lib_ui_types::KeyChord;
-use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId};
+use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId, ViewRef};
 use be_sdk_root::Embedded;
 use be_wasm_stack_api::{OpenableBlock, OpenedIn};
 
@@ -29,7 +29,7 @@ pub(super) fn palette_chord() -> KeyChord {
 /// One row: what it shows, and what choosing it does.
 #[derive(Clone)]
 struct Row {
-    item: PaletteItem,
+    item: CommandPaletteItem,
     run: Run,
     /// The block of the editor whose action it runs, which names it once the host does.
     block: Option<[u8; 16]>,
@@ -38,20 +38,18 @@ struct Row {
 /// What choosing a row does.
 #[derive(Clone)]
 enum Run {
-    /// Runs the action `id` on the screen of the app `app` that described it.
-    Action {
-        app: u64,
-        screen: ScreenId,
-        id: String,
-    },
+    /// Runs the action `id` of the view of the app `app` that offers it.
+    Action { app: u64, view: ViewRef, id: String },
     /// Opens the block (quick open).
     Open(OpenableBlock),
+    /// Runs the action of this id of the root's dock.
+    Dock(String),
     /// Asks the block stack to do one of its own (`stack.ask-core`), the command this makes.
     Core(fn() -> CoreCommand),
-    /// Asks the host to do one of its own (`host.ask-host`), the command this makes.
-    Host(fn() -> HostCommand),
     /// Locks the session (`host.lock-session`), as Super+L does.
     Lock,
+    /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
+    Theme,
 }
 
 /// Quick open while the palette shows it: what is typed, the rows it shows, the editor it was
@@ -93,12 +91,27 @@ impl Stop {
     }
 }
 
+/// The action of the palette's row picked, `id` of the view `view` of `app`.
+pub(super) struct Picked {
+    pub(super) app: Embedded,
+    pub(super) view: ViewRef,
+    pub(super) id: String,
+}
+
+/// What the palette's document shows.
+#[derive(Clone, Copy)]
+struct Shown {
+    items: Signal<Vec<CommandPaletteItem>>,
+    /// Whether the host is still to find what is typed (quick open).
+    pending: Signal<bool>,
+}
+
 /// The palette while it is open.
 pub(super) struct Palette {
     surface: BeuiSurface,
     rows: Rc<Vec<Row>>,
-    /// The rows shown, the palette document's own, once it ran.
-    items: Rc<Cell<Option<Signal<Vec<PaletteItem>>>>>,
+    /// What it shows, the palette document's own, once it ran.
+    shown: Rc<Cell<Option<Shown>>>,
     /// The names of the blocks of the editors it lists, once the stack's instance named them
     /// (`stack.block-names`), until its rows are named after them.
     names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>>,
@@ -108,19 +121,13 @@ pub(super) struct Palette {
     chosen: Rc<RefCell<Option<String>>>,
     /// Whether it closed with nothing picked (Escape, a press outside), which its document sets.
     closed: Rc<Cell<bool>>,
-    /// The layer that had the keyboard as it opened, which gets it back once it closes.
-    had: Option<LayerId>,
-    /// Whether it took the keyboard yet, once drawn.
-    focused: bool,
 }
 
 impl Root {
     /// Opens the palette over every app, or closes it while it is open, as Ctrl+Shift+P does:
     /// listing outward from the editor whose view has the keyboard.
     pub(super) fn toggle_palette(&self) {
-        let open = self.palette.borrow_mut().take();
-        if let Some(palette) = open {
-            self.close_palette(palette);
+        if self.palette.borrow_mut().take().is_some() {
             return;
         }
         if self.palette_barred() {
@@ -171,9 +178,9 @@ impl Root {
             PaletteMode::Actions => self.palette_rows(from),
             PaletteMode::Blocks => Vec::new(),
         });
-        let items: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
-        let items_out: Rc<Cell<Option<Signal<Vec<PaletteItem>>>>> = Rc::default();
-        let shown_out = Rc::clone(&items_out);
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let shown_in: Rc<Cell<Option<Shown>>> = Rc::default();
+        let shown_out = Rc::clone(&shown_in);
         let typed_out = blocks.as_ref().map(|blocks| Rc::clone(&blocks.typed));
         // The rows are named after the blocks of the editors they run on once the host names
         // them, as be-host's palette names them.
@@ -211,13 +218,17 @@ impl Root {
         let window = self.window.get();
         let surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(PALETTE_SURFACE, window.whole()),
+            PALETTE_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
                 let open = create_signal(true);
                 let query = create_signal(String::new());
-                let shown = create_signal(items.clone());
+                let shown = Shown {
+                    items: create_signal(items.clone()),
+                    pending: create_signal(false),
+                };
                 shown_out.set(Some(shown));
                 if let Some(typed_out) = typed_out.clone() {
                     // Quick open asks the host again as what is typed changes.
@@ -226,11 +237,12 @@ impl Root {
                         move || query.get(),
                         move |typed, _| {
                             *typed_out.borrow_mut() = Some(typed.clone());
+                            shown.pending.set(true);
                             asks.wake();
                         },
                     );
                 }
-                let items = create_memo(move || shown.get());
+                let items = create_memo(move || shown.items.get());
                 let wakes_too = wakes.clone();
                 create_effect(move || {
                     if !open.get() {
@@ -242,13 +254,13 @@ impl Root {
                     <Root clear_color=ColorRole::None>
                         <CommandPalette
                             open
-                            items={PaletteItems::list(items)}
-                            score={PaletteItem::fuzzy_score as PaletteScore}
+                            items={CommandPaletteItems::list(items)}
                             query
+                            pending={shown.pending}
                             placeholder={placeholder.to_owned()}
                             label={label.to_owned()}
                             id="root.palette"
-                            on_choose={move |key: String| {
+                            on_select={move |key: String| {
                                 *picks.borrow_mut() = Some(key);
                                 wakes.wake();
                             }}
@@ -257,21 +269,19 @@ impl Root {
                 }
             },
         );
-        let Ok(surface) = surface else {
+        let Ok(mut surface) = surface else {
             // The palette is a convenience: one that cannot be drawn stays closed.
             return;
         };
-        let had = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        window.fill(&mut surface);
         *self.palette.borrow_mut() = Some(Palette {
             surface,
             rows,
-            items: items_out,
+            shown: shown_in,
             names,
             blocks,
             chosen,
             closed,
-            had,
-            focused: false,
         });
     }
 
@@ -287,8 +297,9 @@ impl Root {
         rows
     }
 
-    /// The host's own rows, after every editor's, as be-host's palette lists its own: switching
-    /// account while a session shows, its theme, and locking the screen while the host can.
+    /// The host's own rows, after every editor's, as be-host's palette lists its own: what its
+    /// dock does with the windows and tabs, switching account while a session shows, its theme,
+    /// and locking the screen while the host can.
     fn host_rows(&self) -> Vec<Row> {
         // A session shows once nothing is waited for and one is chosen (`settle_session`).
         let shown = {
@@ -296,18 +307,40 @@ impl Root {
             waits_for(&core).is_none() && core.stack.showing.is_some()
         };
         let row = |id: &str, title: &str, glyph, enabled: bool, run: Run| Row {
-            item: PaletteItem {
+            item: CommandPaletteItem {
                 key: format!("host/{id}"),
                 title: title.to_owned(),
                 detail: "be-host".to_owned(),
                 glyph: Some(glyph),
                 disabled: !enabled,
-                ..PaletteItem::default()
+                ..CommandPaletteItem::default()
             },
             run,
             block: None,
         };
-        let mut rows = vec![
+        let docked = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.surface().actions(),
+            None => Vec::new(),
+        };
+        let docked = docked.into_iter().map(|action| Row {
+            item: CommandPaletteItem {
+                key: format!("host/{}", action.id),
+                title: action.label,
+                detail: "be-host".to_owned(),
+                glyph: action.glyph.as_deref().and_then(beui::icons::named),
+                shortcut: action
+                    .shortcut
+                    .map(|chord| chord.label())
+                    .unwrap_or_default(),
+                checked: action.checked,
+                disabled: !action.enabled,
+                ..CommandPaletteItem::default()
+            },
+            run: Run::Dock(action.id),
+            block: None,
+        });
+        let mut rows: Vec<Row> = docked.collect();
+        rows.extend([
             row(
                 "host.switch-account",
                 "Switch account",
@@ -320,9 +353,9 @@ impl Root {
                 "Switch between system, light and dark theme",
                 beui::icons::ICON_SUN_MOON,
                 true,
-                Run::Host(|| HostCommand::CycleTheme),
+                Run::Theme,
             ),
-        ];
+        ]);
         if self.lockable.get() {
             rows.push(row(
                 "host.lock",
@@ -344,6 +377,7 @@ impl Root {
         let Some((app, editor, screen)) = from else {
             return Vec::new();
         };
+        let from = screen.and_then(|screen| app.view_of(screen));
         let around = match &*self.session.borrow() {
             Some(session) => session.editors_around(app.instance(), editor),
             None => vec![be_sdk_root::Around {
@@ -367,38 +401,31 @@ impl Root {
             let Some(app) = embedding.app_of(handle) else {
                 continue;
             };
-            // The screen that has the keyboard first, and for each placer the one placing the
-            // editor listed before, as be-host lists the placing view's first.
-            let first = match placing {
-                Some(view) => app.screen_of(shown, view),
-                None => screen,
-            };
-            let mut actions: Vec<_> = app
-                .actions_of(shown, first)
-                .into_iter()
-                .filter(|(_, action)| action.live)
-                .collect();
+            // The view that has the keyboard first, and for each placer the one placing the
+            // editor listed before.
+            let first = placing.or(from);
+            let mut actions = app.actions_of(shown, first);
             actions.sort_by_key(|(_, action)| !action.enabled);
-            for (screen, action) in actions {
+            for (view, action) in actions {
                 rows.push(Row {
                     block,
                     run: Run::Action {
                         app: handle,
-                        screen,
+                        view,
                         id: action.id.clone(),
                     },
-                    item: PaletteItem {
-                        key: format!("{handle}/{}/{}", screen.0, action.id),
+                    item: CommandPaletteItem {
+                        key: format!("{handle}/{}/{}", view.view.0, action.id),
                         title: action.label,
                         detail: name.clone(),
-                        glyph: action.glyph.as_deref().and_then(beui::icons::named),
+                        glyph: beui::icons::named(&action.glyph),
                         shortcut: action
                             .shortcut
                             .map(|chord| chord.label())
                             .unwrap_or_default(),
                         checked: action.checked,
                         disabled: !action.enabled,
-                        ..PaletteItem::default()
+                        ..CommandPaletteItem::default()
                     },
                 });
             }
@@ -406,12 +433,17 @@ impl Root {
         rows
     }
 
-    /// Closes the palette once its document said it closed or a row was picked: it gives the
-    /// keyboard back to the layer that had it, or for a row picked to the layer showing the
-    /// screen it runs on, as be-host focuses the chosen row's view, then runs it there.
+    /// Finds the blocks the palette's search asks for, and names its rows.
     pub(super) fn settle_palette(&self) {
         self.find_blocks();
         self.name_rows();
+    }
+
+    /// Closes the palette once its document said it closed or a row was picked: the keyboard
+    /// goes back to the layer that had it, or for a row picked to the layer showing the screen it
+    /// runs on, as be-host focuses the chosen row's view. The row runs there once the frame is
+    /// drawn without the palette, when that layer has heard it has the keyboard (`picked`).
+    fn close_palette_when_done(&self) {
         let picked = {
             let palette = self.palette.borrow();
             let Some(palette) = palette.as_ref() else {
@@ -419,19 +451,11 @@ impl Root {
             };
             let picked = palette.chosen.borrow_mut().take();
             match (picked, palette.closed.get()) {
-                (Some(key), _) => Some(palette.rows.iter().find(|row| row.item.key == key).map(
-                    |row| match &row.run {
-                        Run::Action { app, screen, id } => Run::Action {
-                            app: *app,
-                            screen: *screen,
-                            id: id.clone(),
-                        },
-                        Run::Open(block) => Run::Open(block.clone()),
-                        Run::Core(command) => Run::Core(*command),
-                        Run::Host(command) => Run::Host(*command),
-                        Run::Lock => Run::Lock,
-                    },
-                )),
+                (Some(key), _) => {
+                    let mut rows = palette.rows.iter();
+                    let row = rows.find(|row| row.item.key == key);
+                    Some(row.map(|row| row.run.clone()))
+                }
                 (None, true) => Some(None),
                 (None, false) => None,
             }
@@ -445,26 +469,32 @@ impl Root {
             .and_then(|palette| palette.blocks.as_ref())
             .and_then(|blocks| blocks.from);
         let action = match &run {
-            Some(Run::Action { app, screen, id }) => self
+            Some(Run::Action { app, view, id }) => self
                 .embedding
                 .borrow()
                 .app_of(*app)
-                .map(|app| (app, *screen, id.clone())),
+                .map(|app| (app, *view, id.clone())),
             _ => None,
         };
-        if let Some(mut palette) = closed {
-            if let Some((app, screen, _)) = &action {
-                palette.had = Some(app.layer_id(*screen));
+        if let Some((app, view, id)) = action {
+            if let Some(screen) = app.screen_of(view.instance, view.view) {
+                let told = self
+                    .embedding
+                    .borrow_mut()
+                    .focus(None, Some(app.layer_id(screen)));
+                self.heard(&told);
             }
-            self.close_palette(palette);
-        }
-        if let Some((app, screen, id)) = action {
-            app.run_action(screen, id);
+            *self.picked.borrow_mut() = Some(Picked { app, view, id });
         }
         match &run {
+            Some(Run::Dock(id)) => {
+                if let Some(dock) = &mut *self.dock.borrow_mut() {
+                    dock.surface().run_action(id.clone());
+                }
+            }
             Some(Run::Core(command)) => ask_core(command()),
-            Some(Run::Host(command)) => ask_host(command()),
             Some(Run::Lock) => lock_session(),
+            Some(Run::Theme) => self.cycle_theme(),
             _ => {}
         }
         // The block chosen opens as the editor that asked for quick open asked to.
@@ -484,7 +514,7 @@ impl Root {
             return;
         };
         // Until the palette's document ran, the names wait for it.
-        let Some(items) = palette.items.get() else {
+        let Some(shown) = palette.shown.get() else {
             return;
         };
         let Some(names) = palette.names.borrow_mut().take() else {
@@ -504,9 +534,9 @@ impl Root {
                 row
             })
             .collect();
-        let shown: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
-        palette.surface.enter(|| items.set(shown));
+        palette.surface.enter(|| shown.items.set(items));
     }
 
     /// Keeps quick open's rows to what the stack's instance finds for what is typed: asks it again as that
@@ -520,7 +550,7 @@ impl Root {
         let Some(blocks) = palette.blocks.as_mut() else {
             return;
         };
-        let Some(items) = palette.items.get() else {
+        let Some(shown) = palette.shown.get() else {
             return;
         };
         let typed = blocks.typed.borrow_mut().take();
@@ -561,7 +591,7 @@ impl Root {
             .into_iter()
             .enumerate()
             .map(|(at, block)| Row {
-                item: PaletteItem {
+                item: CommandPaletteItem {
                     key: block
                         .block
                         .iter()
@@ -572,15 +602,18 @@ impl Root {
                     glyph: Some(beui::icons::ICON_FILE),
                     // In the host's order, which a search answers in.
                     ranked: Some(u32::try_from(count - at).unwrap_or(u32::MAX)),
-                    ..PaletteItem::default()
+                    ..CommandPaletteItem::default()
                 },
                 run: Run::Open(block),
                 block: None,
             })
             .collect();
-        let shown: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
-        palette.surface.enter(|| items.set(shown));
+        palette.surface.enter(|| {
+            shown.items.set(items);
+            shown.pending.set(false);
+        });
     }
 
     /// Whether the palette stays shut, as be-host's does: while the session is locked, and while
@@ -597,36 +630,17 @@ impl Root {
     }
 
     /// Shuts the palette, if it is open, as the lock screen, a dialog or onboarding comes up
-    /// over it: the layer that had the keyboard as it opened, which the palette answers, gets it
-    /// back once what came up closes.
-    pub(super) fn shut_palette(&self) -> Option<Option<LayerId>> {
-        self.palette.borrow_mut().take().map(|palette| palette.had)
+    /// over it.
+    pub(super) fn shut_palette(&self) {
+        *self.palette.borrow_mut() = None;
     }
 
-    /// Lets go of `palette`, giving the keyboard back to the layer that had it as it opened.
-    fn close_palette(&self, palette: Palette) {
-        let told = self.embedding.borrow_mut().focus(None, palette.had);
-        self.heard(&told);
-    }
-
-    /// Draws the palette's frame.
+    /// Draws the palette's frame, which is gone from the root's at once if it closed.
     pub(super) fn palette_frame(&self) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
-            // The palette is a convenience: one that cannot be drawn shows nothing.
-            let _ = palette.surface.frame();
+            palette.surface.frame();
         }
-    }
-
-    /// Takes the keyboard for the palette once it was drawn, the first time.
-    pub(super) fn palette_focus(&self, embedding: &mut Embedding) -> Vec<Delivery> {
-        let mut palette = self.palette.borrow_mut();
-        match palette.as_mut() {
-            Some(palette) if !palette.focused => {
-                palette.focused = true;
-                embedding.focus(None, Some(PALETTE_LAYER))
-            }
-            _ => Vec::new(),
-        }
+        self.close_palette_when_done();
     }
 
     /// The layer showing the palette while it is open: over everything but the lock screen,
@@ -647,9 +661,9 @@ impl Root {
     }
 
     /// Lays the palette out over the whole window as it is now.
-    pub(super) fn palette_resize(&self, whole: (u32, u32), raster: f32) {
+    pub(super) fn palette_resize(&self, window: Window) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
-            palette.surface.resize(whole, raster);
+            window.fill(&mut palette.surface);
         }
     }
 
@@ -676,7 +690,7 @@ impl Root {
     pub(super) fn palette_painted(&self) -> Option<(u64, Painting)> {
         let palette = self.palette.borrow();
         let surface = &palette.as_ref()?.surface;
-        Some((u64::from(surface.id()), surface.painting()?))
+        surface.paintings().into_iter().next()
     }
 
     /// The input method area of the palette's search field, while it has the keyboard.

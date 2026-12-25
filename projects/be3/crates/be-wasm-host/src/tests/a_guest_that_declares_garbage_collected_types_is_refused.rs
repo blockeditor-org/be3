@@ -6,9 +6,9 @@ const HOARDS: &str = r#"(module
     (type $bytes (array (mut i8)))
     (type $node (struct (field (ref null $node)) (field (ref $bytes))))
     (global $head (mut (ref null $node)) (ref.null $node))
-    (func (export "app_start"))
-    (func (export "app_shutdown"))
-    (func (export "app_step")
+    (func (export "be3:guest/program@0.1.0#start"))
+    (func (export "be3:guest/program@0.1.0#shutdown"))
+    (func (export "be3:guest/program@0.1.0#step")
         (loop $hoard
             (global.set $head
                 (struct.new $node (global.get $head) (array.new_default $bytes (i32.const 1048576))))

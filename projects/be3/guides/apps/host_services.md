@@ -44,18 +44,19 @@ Notes on particular calls:
   status into a failure: `host.fetch(request).map(|answer|
   answer.and_then(Response::success)).and_then(Response::json::<T>)`. A body
   the host stopped sending ends with a failure, never as if it were whole.
-  Dropping the `Response` aborts the request. The host refuses `http://`
-  (redirects too), and a host name the manifest's `network` does not list
-  (`"*"` lists every one), checking the URL a redirect ended at as well; a
-  revision preview may only `GET` and `HEAD`, and opens no links. The host
+  Dropping the `Response` aborts the request. The host refuses `http://`, and
+  a host name the manifest's `network` does not list (`"*"` lists every one). A
+  redirect is held to the same: natively each is checked before it is followed,
+  and nothing is sent to a host not listed; a browser follows them itself and
+  says only where they ended, so there the answer is refused after the request
+  went out. A revision preview may only `GET` and `HEAD`, and opens no links. The host
   adds no credentials: tokens, their expiry and rotation are the app's. In a
-  browser CORS applies. Natively the host reads the response with ureq on a
-  thread per request, which reads at most `http::CHUNKS_AHEAD` chunks ahead of
-  what the app's stream credit has taken, so a slow app holds the download
-  back rather than the host holding the body
-  (`be-host-blocks/src/serving/network.rs`); a connection, and each read
-  and write on it, times out after 30 seconds of silence, not the whole
-  download.
+  browser CORS applies. The block stack's instance sends it over the network it
+  was granted (`net::fetch`, projects/be3/crates/be-host-blocks/src/serving/http.rs),
+  which asks for gzip, unpacks it as a browser does, and reads the whole answer
+  before the app hears its head: one longer than 64 MiB unpacked
+  (`http::MAX_BODY_BYTES`), or not whole within a minute (`net::FETCH_TIMEOUT`),
+  fails.
 - The web is where CORS applies: `editor.host().page_origin()` (the
   opening's `page-origin`) is the origin of the page the host runs in, empty
   natively. An app whose service
@@ -75,16 +76,34 @@ Notes on particular calls:
 - `read_plain_file(block)` is a block's plain-file form from its type module
   (projects/be3/guides/type_modules.md); renders such as PNG or PDF are the editor's own and go
   through `save_file`.
-- `drag()` is a block the host drags over the screen; the editor draws the
-  feedback and answers `accept_drag`. The host lifts the block onto its drag
-  board at the pointer pressing, where the view holding each editor's content
-  (its main view, or the dock view given its frame; never its bars) is a place
-  wherever the view takes the pointer, and tells the editor the point in that
-  view, the action the keys held make (`DropAction`) and the drop. An editor
-  reads that drag from any of its views (`drag()`), so a docked editor, which
-  steps its bars' views too, hears it. A drag inside the editor's own document never reaches the host:
-  that is a carry on the editor's own board and its drop sites
-  (projects/be3/guides/beui/components.md, Drag and drop).
+- A drag between editors is a clip the root carries. A beui editor drags out
+  what its `Carry` `leaves_as`, and takes what comes in with a drop site for
+  an `Arrival` (`blocks()`, `files()`, `read::<F>()`, `action()`), which its board
+  chooses among as for any carry (projects/be3/guides/beui/components.md, Carries
+  and drop sites); be-sdk-beui's `drags.rs` turns the protocol below into
+  those. While the pointer is over the views of the editor it was lifted in, the
+  carry is that editor's own; once it is over none of them,
+  `shell-message.drag` hands it to the root: the pointer that
+  pressed, the clip, a label and where it was. The press ends cancelled in
+  the editor, the root draws the label beside the pointer, and the view under it
+  that takes the pointer (a main view or a dock view given the frame, never a
+  bar) hears `surface-event.drag` with the point, the clip as it comes in, and the
+  `DropAction`. Back over the source's own views it hears so too
+  (`drag-over.own`) and draws the item again itself. `EditorHost::accept_drag`
+  says whether it goes there, for the cursor, and `shell-message.dropped`
+  answers each drop with where it was put, where the label glides, or none,
+  when it glides home. be-sdk answers none for a drop its editor did not take in
+  the frame that heard it, and a drop its app never answers is let go of by the
+  next press. The source hears `drag-ended`, with whether it was taken.
+- It ends with nothing dropped on Escape, once the source takes it back
+  (its row went: `drag` with none), and when the source's app stops; a target
+  that stops before it answers took nothing.
+- The editor that takes a move does all of it; the source removes nothing. It
+  asks the host to move a block, and writes an editor's own items in its block
+  before it removes them from theirs through `content_of`
+  (projects/be3/decisions/a_drag_between_apps_is_a_clip_its_target_places.md).
+- The keyboard moves an item between apps by cutting and pasting the same
+  clip; a carry it lifts stays in its app.
 - `present(on)` asks for the whole window; the host may take it away (Escape,
   another instance on screen), so read `presenting()` rather than remembering
   what you asked.
@@ -324,7 +343,7 @@ An app the root spawns reaches the extension's watches and calls through a
 grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the
 root asks `be3:sandbox` for `grant.extension` for each extension its manifest
 names (`editor-of`'s `EditorApp::extensions`), and the host serves what the
-root grants (be-host-grants' `platform_grant::grant`): the root is what the
+root grants (be-host-grants' `platform_grant::platform`): the root is what the
 host trusts, and it decides each instance's grants from its app's manifest. One
 the host offers nothing of is granted as nothing, which the app runs without. Its `PlatformInterface` then answers the instance's published calls
 and watch opens at the instance's end of its channel, on its thread: it sets
@@ -337,29 +356,27 @@ root nor the block stack's instance, whichever serves the editor, sees these
 frames. The grant is the instance's, not an editor's: a preview's editor in an
 instance granted the extension makes its calls too. The shell's watches and
 calls are refused to every instance but the shell's: the root grants the
-extension with `extension-grant.shell` to the instance its session's editor
+extension with `ExtensionGrant::shell` to the instance its session's editor
 runs in, and changes it while the instance runs (`instance.grant`). The root
 grants it only where the session's block opens in one of the editors a session
 opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
 it as granted; an instance that stops being it has what it held of them ended.
 
-The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
-contacts, role, link base, storage, mutes) are no grant's: whichever process
-serves the editor answers them, and reads what the editors it serves for a root
-watch and call of them (`forwarded::ServedWatching`). They are published only
-through `watches::publish_stack`, and `publish` refuses them. The device's push
-state (`PushDeviceWatch`) is the host's: the handler its platform installs
-(`push_device::install`) keeps it, and under a root the host tells it to the
-stack's instance as a lifecycle change (`Lifecycle::PushDevice`, through
-`host.lifecycle`), which publishes it to the editors it serves.
+The watches the stack publishes itself (be-host-core: contacts, role, link base,
+storage, mutes) are no grant's: whichever process serves the editor answers
+them, and reads what the editors it serves for a root watch and call of them
+(`served_app::ServedWatching`). The device's push state (`PushDeviceWatch`) is
+the host's: the handler its platform installs (`push_device::install`) keeps
+it, and under a root the host tells it to the stack's instance as a lifecycle
+change (`Lifecycle::PushDevice`, through `host.lifecycle`), which publishes it
+to the editors it serves.
 
 ## Platform services through the root
 
 What an editor asks of its host that only the platform does goes through
 `ServingHost`: picking and saving a file, opening a link, copying and pasting,
 reporting a failure, reading the app's staged data, turning the device's
-notifications on or off. be-host's runtimes do it themselves (be-host-runtime's
-`Outside`). The block stack's instance does none of it itself
+notifications on or off. The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
 does any. The rest it asks its root, which serves it the platform's services on
@@ -368,8 +385,9 @@ the instance's own channel (`be3:stack`'s `services`, be-sdk-root's
 naming the root's instance its editor runs in and the app the stack opened the
 editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
-(`host.open-page`), what it copied put on the clipboard once its editor
-rendered every representation it offered (`host.copy`), a file picked or
+(`host.open-page`), what it copied put on the clipboard (`host.copy`; an
+editor renders every representation as it copies, `Clip::rendered`, and of the copies
+editors started only the last reaches the clipboard, `Services::copying`), a file picked or
 saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
 editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
 which an editor makes a block of the type that takes it with
@@ -377,9 +395,8 @@ which an editor makes a block of the type that takes it with
 `be_host_stack::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
-(`list-data`, `read-data`; `host.read-data`, which the host reads with
-be-host-stack's `discovery::read_data`, as its own editors' are: a guest fetches
-no app). The instance asks it for what an
+(`list-data`, `read-data`, which the root reads among the files shipped with
+the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
 `instance_services::Services`). The host works out the app a dialog is for from
@@ -387,8 +404,10 @@ the instance, as it does a published call's (`FileAsk::app`), and refuses one
 for an instance it runs no app in; the platforms' dialogs take no title from it
 yet, and an answer reaches only the root it was asked for (be-host's
 `root::file_dialogs`). Nothing an editor asks piles up: a second pick or save
-of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link or
-a copy takes the place of its last not yet asked, at most
+of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link
+takes the place of its last not yet asked, a copy that of every editor's started
+before it (`shell-message.copying`, sent as it starts, since one with a
+representation still to render arrives later), at most
 `MAX_SERVICE_REQUESTS` calls wait on each side (past it the instance's asks
 wait in its queue, the oldest dropped, a dialog among them refused, and the root
 refuses a call), and a root that stops takes its instance's calls with it. An
@@ -424,8 +443,8 @@ answer differs per block and per editor; it is scoped to the editor's own
 block so an editor learns only the names of people it already shares a block
 with.
 
-The server names them for anyone who may view the block (`query.names`,
-projects/be3/guides/blocks/server.md); be-host-runtime asks through
+The server names them for anyone who may view the block (`Query::Names`,
+projects/be3/guides/blocks/server.md); be-host-blocks asks through
 `be_host_stack::list_names` once the watch opens (`members.rs`), and again
 whenever the block's `changed` moves (a grant, a revoke, a move or a share
 above it, any of which can land in the same summary as a new head, so a sent
@@ -455,12 +474,12 @@ arrives. With no frames, the guest takes in
 what changed each time the instance is woken instead (`Instance::pass`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
-whether it may edit) through `be_host_runtime::host` and stops it with
+whether it may edit) and stops it with
 `close`, and it never gets a screen: no frame, no view, no input, so it lays
 out and paints nothing. It is attached to its block's replica as an editor is
 and calls host services the same way, within a narrower reach, since it runs
-unattended with the account's access. The runtime enforces it, whatever the
-app asks (`Instances::hosting`):
+unattended with the account's access. The stack's instance enforces it, whatever the
+app asks (`Serving::hosting`):
 - the graph only at its own block and the blocks below it: every block a
   blocks call names must be one of those, and the call must be one a host may
   make (`blocks::Call::may_be_made_by_a_host`, an exhaustive allowlist):
@@ -477,9 +496,8 @@ app asks (`Instances::hosting`):
 hosted block's host runs (projects/be3/guides/blocks/hosted.md), in be-host or headless in
 `be` (projects/be3/guides/apps/runtime.md, "Headless").
 
-be-host runs a block's host component while it hosts the block
-(`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`, every frame, which be-host runs
-through its runtime, `projects/be3/crates/be-host/src/hosting.rs`, and names the blocks kept): an editor of the block is open
+The stack's instance has the root run a block's host component while the device hosts the block
+(`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`): an editor of the block is open
 on the device, the account may edit it, and no other device hosts the block's
 session (`be_host_stack::may_host`, from `Seen::session_hosts`, which follows
 `session-event.host` and the host each join answers); it stops it otherwise.
@@ -531,8 +549,8 @@ watches the artifact.
 In be-sdk-beui, `Editor::on_member` and
 `Editor::tell_member`.
 
-An editor hears whether this device hosts its block as `editor-event.hosting`
-(`hosting-here`: `no`, `yes`, `kept`), told by `Hosts` through
+An editor hears whether this device hosts its block as `editor-context.hosting`
+(`hosting-here`: `no`, `yes`, `kept`), given by `Hosts` through
 `HostRunner::set_hosting`, and be-sdk-beui's frame menu offers Keep
 hosting while it is anything but `no` (`Editor::hosting`,
 `Editor::keep_hosting`). It sends the block command `keep-hosting`: be-host
@@ -563,7 +581,9 @@ one message at a time, and one the server holds back (`slow-down`) is sent
 again, the same bytes, before any after it. An editor open on a block whose
 access falls to Join, or rises from it, is closed at the app and opened again
 as the other kind, so a participant that falls to Join handshakes as a member.
-One just opened hears first who hosts now (`be_host_stack::channel_host`).
+One that comes while the channel is open hears it open
+(`be_host_stack::channel_host`), and the host is asked for the block's state for it:
+the component hears `joined` of the member again (projects/be3/guides/blocks/hosted.md).
 In be-sdk-beui, `Editor::joined`, `Editor::on_channel` and `Editor::tell_host`.
 
 ## Workers
@@ -586,12 +606,23 @@ If an editor needs something the host has, add it to the `be3:app` protocol in
 `#[interface]` module, whose rules are be-wasm-interface's crate docs, and its types
 `be_wasm_schema::Schema` types). An app's request goes in the interface that fits (`host`,
 `blocks`, `shell`, `host_services`, `network`); a host request to an app goes in `app`. A new
-interface joins `editor_app`'s `Call`, and ./scripts/verify numbers it in projects/be3/interfaces.lock. When it
-concerns one instance and nothing answers it, it is a variant of `editor-event`
-(host: `Instances` makes an `Outbound::Event`, `Wire::event` queues it, and
-`Wire::call` flushes the queue as one `editor.hear` before any call that is not an
-event; guest: `OpenEditor::hear_one`);
-only a request that answers is a method of the `editor` resource. What the app
+interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` numbers it in projects/be3/interfaces.lock. Run it after
+changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
+lockfiles against the source. When it
+concerns one instance and happens once, it is a variant of `editor-event`, which
+the editor reads in order from its `editor-events-watch` and whose place in
+`EditorEvent::queue` says what it replaces while a busy editor has yet to take it
+(host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
+guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
+answered with a call of `shell`, which `Wire` takes only while the editor owes it
+(`wire/events.rs`): the editor reads on while it works, a newer
+`regenerate-artifact` takes the place of the one before, and only the editor or
+its watch ending refuses what was asked. What is so of an editor now, and a later value
+replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
+`EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
+`view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit
+when it differs, and its placer reads it in `child-status.state`; `EditorHost::say` changes a
+field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`; a followed value is a resource whose

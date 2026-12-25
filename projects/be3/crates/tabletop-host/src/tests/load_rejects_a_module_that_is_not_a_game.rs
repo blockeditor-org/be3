@@ -9,7 +9,7 @@ fn load_rejects_a_module_that_is_not_a_game() {
     };
 
     assert!(
-        error.contains("no usable name"),
+        error.contains("no usable tabletop:game/program@0.1.0#name"),
         "unexpected error: {error}"
     );
 }

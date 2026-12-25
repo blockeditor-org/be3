@@ -18,6 +18,7 @@ use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::data::Data;
 use crate::database_view::root::row::RowPanel;
 use crate::database_view::sort::BlockLabels;
+use beui::drag::Carry;
 use beui::{Align, Direction};
 
 const LINE_HEIGHT: f32 = 38.0;
@@ -32,6 +33,19 @@ enum Line {
     Header(GroupKey),
     Row(ObjectId),
 }
+
+impl Line {
+    fn row(self) -> Option<ObjectId> {
+        match self {
+            Line::Row(row) => Some(row),
+            Line::Header(_) => None,
+        }
+    }
+}
+
+/// The row carried out of a list or a board.
+#[derive(Clone, Copy)]
+pub struct Carried(pub ObjectId);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
@@ -69,82 +83,172 @@ pub fn ListView(data: Data) -> NodeId {
             false => "No rows match the search.".to_owned(),
         },
     );
-    let moved = move |moved: ReorderMove<Line, ObjectId>| {
-        let row = Line::Row(moved.payload);
-        let (group, after) = lines.with_untracked(|lines| {
-            let rest: Vec<Line> = lines.iter().copied().filter(|line| *line != row).collect();
-            landing(&rest, moved.after, groups)
-        });
-        data.move_row(moved.payload, group, after);
+    let group_of = move |key: GroupKey| {
+        groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
     };
-    let name = move |line: Line| match line {
-        Line::Row(row) => row_name(data, row),
-        Line::Header(_) => String::new(),
-    };
-    let preview = move |row: ObjectId| {
-        view! {
-            <Frame
-                width={Size::Custom(SIDE_PANEL_WIDTH)}
-                fill=ColorRole::Control
-                border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
-                padding={Padding::symmetric(Space::Md, Space::Sm)}
-            >
-                <Text overflow=Overflow::Ellipsis>{row_name(data, row)}</Text>
-            </Frame>
+    let item = move |line: Line| match line {
+        Line::Row(row) => CollectionItem {
+            label: row_name(data, row),
+            depth: groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All))
+                as usize,
+            ..CollectionItem::default()
+        },
+        Line::Header(key) => {
+            let group = group_of(key);
+            let closed = group.as_ref().is_some_and(|group| group.closed);
+            CollectionItem {
+                label: group.map(|group| group.label).unwrap_or_default(),
+                heading: true,
+                expandable: true,
+                expanded: closed == data.toggled.with(|toggled| toggled.contains(&key)),
+                ..CollectionItem::default()
+            }
         }
     };
+    let drops = RowDrops::new(
+        move |Carried(row): &Carried| {
+            let row = *row;
+            move |drop: &RowDrop<Line>| match drop {
+                // A group that shows no rows takes them itself.
+                RowDrop::Into(Line::Header(key)) => {
+                    let shown = lines.with_untracked(|lines| {
+                        let at = lines.iter().position(|line| *line == Line::Header(*key));
+                        at.is_some_and(|at| matches!(lines.get(at + 1), Some(Line::Row(_))))
+                    });
+                    !shown && data.moves(row, *key, None)
+                }
+                RowDrop::Into(Line::Row(_)) => false,
+                RowDrop::Among { parent, after } => landing(data, *parent, *after)
+                    .is_some_and(|(key, after)| data.moves(row, key, after)),
+            }
+        },
+        move |Carried(row): Carried, drop| {
+            let place = match drop {
+                RowDrop::Into(line) => landing(data, Some(line), None),
+                RowDrop::Among { parent, after } => landing(data, parent, after),
+            };
+            if let Some((group, after)) = place {
+                data.move_row(row, group, after);
+            }
+        },
+    );
+    let drag = move |lines: Vec<Line>| {
+        let row = lines.first().copied().and_then(Line::row)?;
+        data.reorderable.get_untracked().then(|| {
+            Carry::new(Carried(row)).preview(move || {
+                view! {
+                    <CarriedRow data={data} row={row} />
+                }
+            })
+        })
+    };
+    let toggle = move |line: Line| {
+        if let Line::Header(key) = line {
+            data.toggle_group(key);
+        }
+    };
+    let collection = ComponentRef::<CollectionApi<Line>>::new();
     view! {
         <Frame fill=ColorRole::Background>
-            <Container>|viewport: ReadSignal<Vec2>|
-                <Reorder
-                    value={lines}
-                    payload={Func::new(|line: Line| match line {
-                        Line::Row(row) => Some(row),
-                        Line::Header(_) => None,
-                    })}
-                    disabled={move || !data.reorderable.get()}
-                    lifts_on_long_press=true
-                    text={name}
-                    preview={preview}
-                    on_move={moved}
-                >|reorder: ReorderHandle<Line, ObjectId>|
-                    <Scroll @test_id={"database-view.list"}>
-                        <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
-                            <List spacing=Space::None>
-                                <Show value={empty}>
-                                    <Frame padding={Padding::symmetric(Space::Xl, Space::Lg)}>
-                                        <Text style=TextStyle::CAPTION>{blank}</Text>
-                                    </Frame>
-                                </Show>
-                                <VirtualList
-                                    value={reorder.order}
-                                    handle={reorder.rows}
-                                    item_size=LINE_HEIGHT
-                                >|line: ReadSignal<Line>|
-                                    <ReorderItem
-                                        reorder
-                                        item={line}
-                                        radius=Radius::None
-                                        on_click={move || {
-                                            if let Line::Row(row) = line.get_untracked() {
-                                                data.select_row(row);
+            <Container>|viewport: ReadSignal<Vec2>| {
+                let opened = create_memo(move || data.selected_row());
+                create_effect(move || {
+                    viewport.track();
+                    if let Some(row) = opened.get() {
+                        untrack(|| collection.get().reveal(&Line::Row(row)));
+                    }
+                });
+                view! {
+                    <Collection
+                        api={collection}
+                        item={item}
+                        current={move || data.selected_row().map(Line::Row)}
+                        drag={drag}
+                        drops={vec![drops]}
+                        on_open={move |CollectionOpen { key: line, .. }: CollectionOpen<Line>| {
+                            match line {
+                                Line::Row(row) => data.select_row(row),
+                                Line::Header(_) => toggle(line),
+                            }
+                        }}
+                    >||
+                        <Scroll @test_id={"database-view.list"}>
+                            <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
+                                <List spacing=Space::None>
+                                    <Show value={empty}>
+                                        <EmptyState title={blank} />
+                                    </Show>
+                                    <CollectionGroups
+                                        keys={lines}
+                                        item_size=LINE_HEIGHT
+                                        entry_test_id={|line: Line| match line {
+                                            Line::Row(row) => {
+                                                format!("database-view.list.row.{}", row.as_uuid())
+                                            }
+                                            Line::Header(_) => String::new(),
+                                        }}
+                                        on_expand={move |(line, _): (Line, bool)| toggle(line)}
+                                        header={move |handle: CollectionEntryHandle<Line>| {
+                                            let Line::Header(key) = handle.key else {
+                                                unreachable!("only a header is a heading")
+                                            };
+                                            view! {
+                                                <GroupHeader
+                                                    data={data}
+                                                    groups={groups}
+                                                    key={key}
+                                                />
                                             }
                                         }}
-                                    >|_: ReorderItemHandle|
-                                        <AnyLine
-                                            data={data}
-                                            groups={groups}
-                                            line={line}
-                                            viewport={viewport}
-                                        />
-                                    </ReorderItem>
-                                </VirtualList>
-                            </List>
-                        </Frame>
-                    </Scroll>
-                </Reorder>
-            </Container>
+                                    >|handle: CollectionEntryHandle<Line>| {
+                                        let Line::Row(row) = handle.key else {
+                                            unreachable!("a header is a heading")
+                                        };
+                                        view! {
+                                            <RowLine data={data} row={row} />
+                                        }
+                                    }</CollectionGroups>
+                                </List>
+                            </Frame>
+                        </Scroll>
+                    </Collection>
+                }
+            }</Container>
+        </Frame>
+    }
+}
+
+/// The group a place among the lines is in, and the row it is after. Past a group, before the next
+/// one's header or past them all, is the end of it.
+fn landing(
+    data: Data,
+    parent: Option<Line>,
+    after: Option<Line>,
+) -> Option<(GroupKey, Option<ObjectId>)> {
+    match (parent, after) {
+        (None, Some(Line::Header(key))) => data.groups.with_untracked(|groups| {
+            let group = groups.iter().find(|group| group.key == key)?;
+            Some((key, group.rows.last().copied()))
+        }),
+        (None, after) => Some((GroupKey::All, after.and_then(Line::row))),
+        (Some(Line::Header(key)), after) => Some((key, after.and_then(Line::row))),
+        (Some(Line::Row(_)), _) => None,
+    }
+}
+
+/// What floats for a row carried off the list.
+#[component]
+fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
+    let name = create_memo(move || row_name(data, row));
+    view! {
+        <Frame
+            width={Size::Custom(SIDE_PANEL_WIDTH)}
+            fill=ColorRole::Control
+            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+            radius=Radius::Md
+            padding={Padding::symmetric(Space::Md, Space::Sm)}
+        >
+            <Text overflow=Overflow::Ellipsis>{name}</Text>
         </Frame>
     }
 }
@@ -165,41 +269,10 @@ pub fn OpenRow(data: Data, row: Memo<Option<ObjectId>>) -> NodeId {
     }
 }
 
-fn landing(
-    rest: &[Line],
-    after: Option<Line>,
-    groups: Memo<Vec<Group>>,
-) -> (GroupKey, Option<ObjectId>) {
-    let first =
-        || groups.with_untracked(|groups| groups.first().map_or(GroupKey::All, |group| group.key));
-    let Some(after) = after else {
-        return (first(), None);
-    };
-    let upto = rest
-        .iter()
-        .position(|line| *line == after)
-        .map_or(0, |at| at + 1);
-    let group = rest[..upto]
-        .iter()
-        .rev()
-        .find_map(|line| match line {
-            Line::Header(key) => Some(*key),
-            Line::Row(_) => None,
-        })
-        .unwrap_or_else(first);
-    let row = match after {
-        Line::Row(row) => Some(row),
-        Line::Header(_) => None,
-    };
-    (group, row)
-}
-
 pub fn row_name(data: Data, row: ObjectId) -> String {
-    let field = data.title_field.get_untracked();
-    let index = data
-        .row_index
-        .with_untracked(|indices| indices.get(&row).copied());
-    data.rows.with_untracked(|rows| {
+    let field = data.title_field.get();
+    let index = data.row_index.with(|indices| indices.get(&row).copied());
+    data.rows.with(|rows| {
         row_title(
             index.and_then(|index| rows.get(index)).map(Rc::as_ref),
             field,
@@ -270,8 +343,6 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                         true => "Expand".to_owned(),
                         false => "Collapse".to_owned(),
                     }}
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Small
                     @test_id={format!("database-view.group.{test_key}.toggle")}
                     on_click={toggle}
                 />
@@ -287,8 +358,6 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                     icon_only=true
                     glyph=ICON_PLUS
                     label="Add a row to this group"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Small
                     disabled={read_only}
                     @test_id={format!("database-view.group.{test_key}.add")}
                     on_click={add}
@@ -308,60 +377,12 @@ pub fn group_test_key(key: GroupKey) -> String {
 }
 
 #[component]
-fn AnyLine(
-    data: Data,
-    groups: Memo<Vec<Group>>,
-    line: ReadSignal<Line>,
-    viewport: ReadSignal<Vec2>,
-) -> NodeId {
-    let header = create_memo(move || match line.get() {
-        Line::Header(key) => Some(key),
-        Line::Row(_) => None,
-    });
-    let row = create_memo(move || match line.get() {
-        Line::Row(row) => Some(row),
-        Line::Header(_) => None,
-    });
-    view! {
-        <List spacing=Space::None>
-            <Dynamic
-                value={header}
-                fallback={move || view! {
-                    <RowLine data={data} row={row} viewport={viewport} />
-                }}
-            >|key: GroupKey|
-                <GroupHeader data={data} groups={groups} key={key} />
-            </Dynamic>
-        </List>
-    }
-}
-
-#[component]
-fn RowLine(data: Data, row: Memo<Option<ObjectId>>, viewport: ReadSignal<Vec2>) -> NodeId {
-    let index = create_memo(move || {
-        let row = row.get()?;
-        data.row_index.with(|indices| indices.get(&row).copied())
-    });
+fn RowLine(data: Data, row: ObjectId) -> NodeId {
     let entry = create_memo(move || {
-        let index = index.get()?;
+        let index = data.row_index.with(|indices| indices.get(&row).copied())?;
         data.rows.with(|rows| rows.get(index).cloned())
     });
-    let selected = create_memo(move || {
-        let index = index.get();
-        data.selected
-            .get()
-            .is_some_and(|selection| Some(selection.row) == index)
-    });
-    let code = create_memo(move || {
-        row.get()
-            .map(|row| short_id(&data.prefix.get(), row.as_uuid()))
-            .unwrap_or_default()
-    });
-    let element_test_id = create_memo(move || {
-        row.get()
-            .map(|row| format!("database-view.list.row.{}", row.as_uuid()))
-            .unwrap_or_default()
-    });
+    let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();
         entry.with(|entry| row_title(entry.as_deref(), field))
@@ -394,63 +415,47 @@ fn RowLine(data: Data, row: Memo<Option<ObjectId>>, viewport: ReadSignal<Vec2>) 
     let part_keys = create_memo(move || {
         parts.with(|parts| parts.iter().map(|(key, _)| *key).collect::<Vec<Uuid>>())
     });
-    let pick = move || {
-        if let Some(row) = row.get_untracked() {
-            data.select_row(row);
-        }
-    };
-    let shown = NodeRef::new();
-    create_effect(move || {
-        viewport.track();
-        if selected.get()
-            && let Some(node) = shown.try_get()
-        {
-            node.reveal();
-        }
-    });
     let narrow = narrow_chrome();
     view! {
-        <ListRow @node_ref=&shown selected={selected} @test_id={element_test_id} on_activate={pick}>
-            <List spacing=Space::None>
-                <Show
-                    value={narrow}
-                    fallback={move || view! {
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <ListItem length=CODE_WIDTH>
-                                <Frame>
-                                    <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                                        {code}
-                                    </Text>
-                                </Frame>
-                            </ListItem>
-                            <Marks data={data} entry={entry} marks={marks} />
-                            <ListItem grow=1.0 shrink=1.0>
-                                <Text overflow=Overflow::Ellipsis>{title}</Text>
-                            </ListItem>
-                            <Parts parts={parts} keys={part_keys} />
-                        </List>
-                    }}
-                >
-                    <List spacing=Space::Xs>
-                        <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
-                            <Marks data={data} entry={entry} marks={marks} />
-                            <ListItem grow=1.0>
-                                <Text>{title}</Text>
-                            </ListItem>
-                        </List>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Md
-                            wrap=true
-                        >
-                            <Text style=TextStyle::CAPTION>{code}</Text>
-                            <Parts parts={parts} keys={part_keys} />
-                        </List>
+        <List spacing=Space::None>
+            <Show
+                value={narrow}
+                fallback={move || view! {
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <ListItem length=CODE_WIDTH>
+                            <Frame>
+                                <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
+                                    {code}
+                                </Text>
+                            </Frame>
+                        </ListItem>
+                        <Marks data={data} entry={entry} marks={marks} />
+                        <ListItem grow=1.0 shrink=1.0>
+                            <Text overflow=Overflow::Ellipsis>{title}</Text>
+                        </ListItem>
+                        <Parts parts={parts} keys={part_keys} />
                     </List>
-                </Show>
-            </List>
-        </ListRow>
+                }}
+            >
+                <List spacing=Space::Xs>
+                    <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
+                        <Marks data={data} entry={entry} marks={marks} />
+                        <ListItem grow=1.0>
+                            <Text>{title}</Text>
+                        </ListItem>
+                    </List>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=Space::Md
+                        wrap=true
+                    >
+                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <Parts parts={parts} keys={part_keys} />
+                    </List>
+                </List>
+            </Show>
+        </List>
     }
 }
 
@@ -474,7 +479,12 @@ fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>
                 let set = create_memo(move || option.with(Option::is_some));
                 view! {
                     <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
-                        <Show value={set}>
+                        <Show
+                            value={set}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <ChoiceMark option={option} size=MARK />
                         </Show>
                     </Frame>

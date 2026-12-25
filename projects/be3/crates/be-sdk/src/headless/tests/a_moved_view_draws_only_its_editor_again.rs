@@ -62,12 +62,16 @@ fn opening(instance: EditorInstanceId) -> Opening {
         account_id: [3; 16],
         organization_id: [4; 16],
         client_id: [5; 16],
+        settings: Vec::new(),
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: OpeningKind::Block(OpenBlock {
             block_id: [instance.0 as u8; 16],
             block_type: [2; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
@@ -95,7 +99,10 @@ fn request(instance: EditorInstanceId, view_frame: Option<ViewFrame>) -> ScreenR
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame,
+        shown: be_sdk_api::EditorShown {
+            view_frame,
+            ..be_sdk_api::EditorShown::default()
+        },
     }
 }
 
@@ -118,7 +125,7 @@ fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>
 }
 
 /// A camera's move asks again for the same screens with another view
-/// (`screen-request.view-frame`): only the editor whose view moved is drawn again, none keeps
+/// (`editor-shown.view-frame`): only the editor whose view moved is drawn again, none keeps
 /// the last view, and an editor opened again is handed its view anew.
 #[test]
 fn a_moved_view_draws_only_its_editor_again() {

@@ -8,6 +8,7 @@
 //! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
 //! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
+use beui::primitives::Drawing;
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
@@ -21,10 +22,9 @@ use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use beui::reactive::*;
-use beui::styled::*;
 use wasm_bindgen::JsCast;
 
-use super::SHOWN;
+use super::{SHOWN, WindowRoot};
 
 /// What a canvas shows: a surface of the root's own, or a screen or anchored view of an app it
 /// spawned.
@@ -134,30 +134,13 @@ impl DrawsCanvases for Drawer<'_> {
     }
 }
 
-/// What the block stack's instance the root spawns starts with (`host.stack-start`), as natively
-/// (`RootShell::stack_start`): the apps the page staged, the build, the time zone and the dev
-/// workspace (`?dev-workspace`).
-async fn stack_start(
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-) -> be_wasm_root_api::StackStart {
-    let (build, apps) = be_host_staged::staged_for_instance().await;
-    let class = crate::device_class();
-    be_wasm_root_api::StackStart {
-        dev_workspace,
-        device: class,
-        desktop: false,
-        device_name: be_host_staged::device_class::device_name(class).to_owned(),
-        apps,
-        build,
-        utc_offset: be_host_base::platform::utc_offset(),
-    }
-}
-
 /// The page's canvases for the root's frames, and the root as it loads and answers.
 pub(super) struct Surfaces {
     /// What the host's canvas draws of the root's last frame: nothing, since its canvases show
     /// it, but drive's paintings of it (`Painted`).
     shown: Signal<Option<beui::native::Drawing>>,
+    /// The colour the host's canvas shows under the root's.
+    background: Signal<Option<[u8; 4]>>,
     /// The layers of the last frame the page showed, which its paintings are placed by.
     drawn: Vec<Layer>,
     /// What the root's surfaces painted when drive last asked (`painted`), by key
@@ -191,22 +174,29 @@ pub(super) struct Surfaces {
 
 impl Surfaces {
     /// The document the host's canvas shows under the root's canvases: its background alone.
-    pub(super) fn document(_desktop: bool) -> (beui::native::Document, Self) {
+    pub(super) fn document(
+        _desktop: bool,
+        background: Option<[u8; 4]>,
+    ) -> (beui::native::Document, Self) {
         let mut shown = None;
         let document = beui_host::native::build(|| {
             let drawing = create_signal(None::<beui::native::Drawing>);
-            shown = Some(drawing);
+            let background = create_signal(background);
+            shown = Some((drawing, background));
             view! {
-                <beui::styled::Root title="be-host">
+                <WindowRoot title="be-host" background>
                     <Drawing
                         @test_id={SHOWN}
                         draw={move || beui::native::draw_gpu(drawing.get())}
                     />
-                </beui::styled::Root>
+                </WindowRoot>
             }
         });
+        let (shown, background) =
+            shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
-            shown: shown.expect("the drawing's signal is made while the document is built"),
+            shown,
+            background,
             drawn: Vec::new(),
             paintings: Rc::default(),
             loaded: Rc::default(),
@@ -222,38 +212,52 @@ impl Surfaces {
         (document, surfaces)
     }
 
-    /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
-    /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
-    /// may grant the instances it spawns what it may natively: the network, timers, the sandbox
-    /// for the staged apps' type modules and each app's workers, and a directory of its own each under `granted`
-    /// in the origin private file system, apart from be-host's own files.
+    /// Gives the page's window the background the root asks of it.
+    pub(super) fn set_backgrounds(
+        &self,
+        asked: &[be_wasm_root_api::AskedOfWindow],
+        document: &mut beui::native::Document,
+    ) {
+        for asked in asked.iter().filter(|asked| asked.window.is_none()) {
+            super::set_background(self.background, asked, document);
+        }
+    }
+
+    /// The displays the root's windows may open on (`frame-request.displays`): none, as the page
+    /// is on no display of its own.
+    pub(super) fn displays(&self) -> Vec<be_wasm_root_api::Display> {
+        Vec::new()
+    }
+
+    /// Starts loading the root whose module is `root` among the page's files, waking the host once
+    /// it has. It holds what it does natively (`be_host_root::root_holds`), its instances'
+    /// directories under `granted` in the origin private file system, apart from be-host's own
+    /// files. It starts the apps `warm_apps` ahead of their first use, and from what it had this
+    /// browser keep for it (`kept`).
     pub(super) fn load(
         &mut self,
-        app: &str,
+        root: String,
         granted: std::path::PathBuf,
-        dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+        device: be_wasm_root_api::Device,
+        arguments: be_host_root::Arguments,
+        warm_apps: Vec<String>,
+        kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
-    ) -> Result<(), String> {
-        let manifest = super::start::root_manifest(app)?;
-        let url = manifest.entry_point.clone();
+    ) {
         let loaded = Rc::clone(&self.loaded);
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
-            let stack_start = stack_start(dev_workspace).await;
-            let root = Root::load(&url, Box::new(super::start::staged_app))
+            let root = Root::load(&root, be_host_root::root_holds(granted))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
                 .map(|root| {
-                    root.with_fonts(super::start::root_fonts())
+                    root.with_fonts(be_host_root::root_fonts())
                         .with_paste_shortcut(true)
-                        .with_capabilities(be_wasm_root_host::Capabilities {
-                            net: true,
-                            files: Some(granted),
-                            type_modules: super::start::staged_type_modules(),
-                            workers: super::start::staged_workers(),
-                        })
-                        .with_stack_start(stack_start)
+                        .with_device(device)
+                        .with_arguments(arguments.given, arguments.secret.map(Into::into))
+                        .with_warm_apps(warm_apps)
+                        .with_kept(kept)
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();
@@ -265,7 +269,6 @@ impl Surfaces {
             *loaded.borrow_mut() = Some(root);
             waker.wake();
         });
-        Ok(())
     }
 
     /// The root once it loaded, or why it did not, the first time it is asked after.
@@ -386,7 +389,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     Some((instance, surface))
                 }
-                Surface::Root(_) | Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
+                Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -430,7 +433,7 @@ impl Surfaces {
                     anchored: true,
                 },
                 // Program windows run only natively; a layer of no surface shows its fill alone.
-                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => continue,
+                Surface::Host(_) | Surface::Fill => continue,
             };
             let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;
@@ -528,5 +531,18 @@ impl beui::native::painting::Paints for Painted {
             })
             .collect();
         Some(beui_root_painting::compose(&painted, super::painting::kept))
+    }
+}
+
+/// Tells the page that the host settled for the first time (host.js's `beSettled`): it asked for
+/// every file a start needs, so its build can be the one kept for starting without a network
+/// (`web/sw.js`).
+pub(super) fn settled() {
+    let settled = web_sys::js_sys::Reflect::get(&web_sys::js_sys::global(), &"beSettled".into());
+    if let Some(settled) = settled
+        .ok()
+        .and_then(|settled| settled.dyn_into::<web_sys::js_sys::Function>().ok())
+    {
+        let _ = settled.call0(&wasm_bindgen::JsValue::UNDEFINED);
     }
 }

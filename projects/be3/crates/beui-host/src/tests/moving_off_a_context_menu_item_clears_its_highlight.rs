@@ -36,14 +36,14 @@ fn moving_off_a_context_menu_item_clears_its_highlight() {
         .menu();
     let copy = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .row_button(0);
     let copy_pos = harness.center(copy);
     harness.frame(vec![Input::PointerMoved(copy_pos)]);
     assert!(
         harness
             .document()
-            .api::<unstyled::CompositeItemApi>(copy)
+            .api::<unstyled::CompositeEntryApi>(copy)
             .focused()
             .get()
     );
@@ -61,7 +61,7 @@ fn moving_off_a_context_menu_item_clears_its_highlight() {
     assert!(
         !harness
             .document()
-            .api::<unstyled::CompositeItemApi>(copy)
+            .api::<unstyled::CompositeEntryApi>(copy)
             .focused()
             .get(),
         "the row the pointer left is no longer highlighted"
@@ -73,7 +73,7 @@ fn moving_off_a_context_menu_item_clears_its_highlight() {
     assert!(
         harness
             .document()
-            .api::<unstyled::CompositeItemApi>(copy)
+            .api::<unstyled::CompositeEntryApi>(copy)
             .focused()
             .get(),
         "the keyboard still walks the menu from its top"

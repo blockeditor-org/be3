@@ -8,14 +8,12 @@ use beui::icons::{
 };
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{MarkerKind, TextAreaState, TextMarker};
-use beui::{Direction, NodeId, TextAlign};
+use beui::unstyled::TextAreaState;
+use beui::{Direction, NodeId};
 use beui_text_editor_core::schema::basic::{
-    self, Basic, CHECK, CHECKED, CODE_BLOCK, LIST, MENTION, NUMBER, QUOTE,
+    self, Basic, CHECK, CHECKED, CODE_BLOCK, LIST, NUMBER, QUOTE,
 };
-use beui_text_editor_core::{
-    EditorCommand, MarkSet, Name, Seed, TextBuffer, Transform, VOID, Value,
-};
+use beui_text_editor_core::{EditorCommand, Name, Seed, TextBuffer, Transform, Value};
 
 use crate::ROW_SPACING;
 use crate::collaboration::ConcurrentEditing;
@@ -26,11 +24,8 @@ press a button above, or Ctrl+B, Ctrl+I, Ctrl+U and Ctrl+E.\nBlocks\nA heading, 
 or a quote is a prop of its line, and the text area draws each line from it.\nPress \
 Enter to continue a list\nTab nests an item\nEnter on an empty item leaves the list\nA bullet marks an item\nand a ring marks one \
 nested in it\nWrite a schema\nRender its blocks\nShip it\nA quote is drawn with a bar beside it.\nfn main() {\n    \
-println!(\"decorated by the rust highlighter\");\n}\nAsk \u{fffc} about voids: the caret steps \
-over one in a single move.\n";
+println!(\"decorated by the rust highlighter\");\n}\n";
 const EDITOR_HEIGHT: f32 = 520.0;
-const MENTION_PADDING: Space = Space::Sm;
-const MENTION_HEIGHT: Size = Size::Sm;
 
 pub(crate) const GLYPHS: [(&str, Glyph); 12] = [
     (basic::BOLD, ICON_BOLD),
@@ -55,7 +50,6 @@ pub(crate) fn RichTextPage() -> NodeId {
                 title="Rich text editor"
                 code={vec![
                     RichTextEditor::SOURCE,
-                    Mention::SOURCE,
                     clear_formatting::SOURCE,
                 ]}
             >
@@ -75,7 +69,6 @@ fn line_of(text: &str, words: &str) -> Range<usize> {
 
 pub(crate) fn editor_seeds() -> Vec<Seed> {
     let line = |words: &str| line_of(TEXT, words);
-    let mention = TEXT.find(VOID).unwrap_or(0);
     vec![
         basic::block(line("Rich text"), basic::HEADING, Value::Int(1)),
         basic::block(line("Blocks"), basic::HEADING, Value::Int(2)),
@@ -109,19 +102,7 @@ pub(crate) fn editor_seeds() -> Vec<Seed> {
             CODE_BLOCK,
             Value::text("rust"),
         ),
-        basic::mark_value(mention..mention + VOID.len(), MENTION, Value::text("ada")),
     ]
-}
-
-pub(crate) fn render_marker() -> RenderFn<TextMarker, NodeId> {
-    RenderFn::new(|marker: TextMarker| match marker.kind.get_untracked() {
-        MarkerKind::Void(_) => view! {
-            <Mention marker />
-        },
-        _ => view! {
-            <DocumentMarker marker />
-        },
-    })
 }
 
 #[sample]
@@ -129,24 +110,13 @@ pub(crate) fn render_marker() -> RenderFn<TextMarker, NodeId> {
 fn RichTextEditor() -> NodeId {
     let document = Arc::new(TextBuffer::rich(TEXT, &editor_seeds()));
     let state = TextAreaState::with_schema(document, Arc::new(Basic));
-    let mention = MarkSet::new([(Name::new(MENTION), Value::text("grace"))]);
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal spacing=ROW_SPACING wrap=true>
                 <FormatBar state glyphs={GLYPHS.to_vec()} test_prefix="demo.rich" />
                 <Button
-                    @test_id="demo.rich.mention"
-                    label="Mention"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || {
-                        state.execute(EditorCommand::InsertVoid(mention.clone()));
-                        state.focus();
-                    }}
-                />
-                <Button
                     @test_id="demo.rich.clear"
                     label="Clear formatting"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         state.execute(EditorCommand::Transform(clear_formatting));
                         state.focus();
@@ -154,7 +124,7 @@ fn RichTextEditor() -> NodeId {
                 />
             </List>
             <ListItem length=EDITOR_HEIGHT>
-                <TextArea @test_id="demo.rich.editor" state marker={render_marker()} />
+                <TextArea @test_id="demo.rich.editor" state />
             </ListItem>
         </List>
     }
@@ -169,37 +139,10 @@ fn clear_formatting(transform: &mut Transform<'_>) {
         let mut keys: Vec<Name> = formats
             .marks_in(range.clone())
             .flat_map(|(_, marks)| marks.iter().map(|(key, _)| key.clone()).collect::<Vec<_>>())
-            .filter(|key| key.as_str() != MENTION)
             .collect();
         keys.dedup();
         for key in keys {
             transform.set_mark(range.clone(), &key, None);
         }
-    }
-}
-
-#[sample]
-#[component]
-fn Mention(marker: TextMarker) -> NodeId {
-    let name = create_memo(move || match marker.kind.get() {
-        MarkerKind::Void(props) => format!(
-            "@{}",
-            props
-                .get(MENTION)
-                .and_then(Value::as_text)
-                .unwrap_or_default()
-        ),
-        _ => String::new(),
-    });
-    view! {
-        <Frame
-            @test_id={format!("demo.rich.{}", name.get_untracked())}
-            height=MENTION_HEIGHT
-            padding={Padding::horizontal(MENTION_PADDING)}
-            fill=ColorRole::AccentSoft
-            radius=Radius::Md
-        >
-            <Text align=TextAlign::Center vertical_align=TextAlign::Center>{name}</Text>
-        </Frame>
     }
 }

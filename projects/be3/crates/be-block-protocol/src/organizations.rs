@@ -1,12 +1,12 @@
 //! An account's organizations; invitations into them are links (`contacts`).
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{AccountId, EscrowKey, OrganizationId, OrganizationKind, OrganizationRole, PublicKey};
 
 /// An organization the account is a member of: its role there, and the organization's escrow chain.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Organization {
     pub id: OrganizationId,
@@ -36,4 +36,7 @@ pub struct ServerInfo {
     pub push_key: Vec<u8>,
     pub offers_fcm: bool,
     pub time: i64,
+    /// The server's database, which a restore from a backup names anew: it numbers on from an
+    /// older place, so what numbers count under one name says nothing under another.
+    pub database: Uuid,
 }

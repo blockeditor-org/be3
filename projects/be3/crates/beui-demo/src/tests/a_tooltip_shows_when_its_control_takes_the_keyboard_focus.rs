@@ -8,9 +8,14 @@ fn a_tooltip_shows_when_its_control_takes_the_keyboard_focus() {
     let mut test = alone(WIDE, Page::Buttons);
     reveal(&mut test, "demo.tooltip.focus");
     let on_button = |test: &DocumentTest| {
+        // Tab passes the controls above it first, which scrolls it away.
+        if !test.shown("demo.tooltip.focus") {
+            return false;
+        }
         let button = test.rect_of("demo.tooltip.focus");
         test.document()
-            .focused_node()
+            .input()
+            .focused()
             .and_then(|node| test.document().node_rect(node))
             .is_some_and(|focused| button.contains(focused.center()))
     };

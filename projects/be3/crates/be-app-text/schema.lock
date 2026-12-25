@@ -1,0 +1,20 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+newtype LineNumbers
+
+struct Place
+  1 byte
+  2 before
+  3 after
+
+struct Position
+  1 line_start
+  2 within
+  3 anchor
+  4 focus
+
+struct TextCursor
+  1 caret
+  2 color

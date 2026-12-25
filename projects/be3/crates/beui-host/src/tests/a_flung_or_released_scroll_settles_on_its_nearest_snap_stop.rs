@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 /// A pager: ten pages of 200 points in a 200-point scroll, with a stop at each page.
 #[test]
@@ -12,15 +11,14 @@ fn a_flung_or_released_scroll_settles_on_its_nearest_snap_stop() {
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll
+                    <PlainScroll
                         @node_ref=&scroll
-                        style={plain_scroll()}
                         snaps={(0..10).map(|page| page as f32 * 200.0).collect::<Vec<f32>>()}
                     >
                         <ForEach value={indices(10)}>|_: usize|
                             <Frame height=200.0 />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

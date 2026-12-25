@@ -15,7 +15,7 @@ A Rust app links two libraries, or one (`projects/be3/buck/wasm/defs.bzl`):
 
 - **base**, `projects/be3/crates/be-sdk-library-base`, the root: std, wasi-libc, libc++,
   setjmp, wgpu with its custom backend, be-wasm-ops, be-sdk-api, be-sdk,
-  serde, postcard, uuid and what they need. Nothing in it depends on beui;
+  be-wasm-schema, serde, uuid and what they need. Nothing in it depends on beui;
   be-sdk's state announces changes through callbacks any UI framework adapts
   (projects/be3/guides/blocks/apps.md, State and change callbacks).
 - **beui**, `projects/be3/crates/be-sdk-library-beui`, above base: beui-reactive, beui,
@@ -133,10 +133,14 @@ module has a thread-local block or imports another's thread-locals.
 
 ## Loading
 
-`projects/be3/crates/be-wasm-dylink` plans the link as plain data (`plan`): where each
-module's data goes, its table slots and what answers each import. `projects/be3/crates/be-wasm-host/src/dylink.rs` (natively, on V8 through the JavaScript
+`projects/be3/crates/be-wasm-dylink` plans the link as plain data (`Plan`): the libraries, where
+each module's data goes, its table slots and what answers each import. The build makes the plan
+once a module is linked and optimized (`package-tools plan`, in projects/be3/buck/wasm/defs.bzl's
+module and test harness rules) and appends it to the module as the custom section `be3.plan`, so no
+start reads the hundred thousand names a library exports; the module's data is placed relative to
+where the memory grows. A module without the section is a standalone one. `projects/be3/crates/be-wasm-host/src/dylink.rs` (natively, on V8 through the JavaScript
 WebAssembly API called from Rust) and `projects/be3/crates/be-host/web/dylink.js` (the
-browser, through be-wasm-gpu-shim) only carry it out the same way: instantiate the root against the memory and run
+browser) only carry it out the same way: instantiate the root against the memory and run
 `_initialize`, grow the memory for the other modules' data, then instantiate
 and relocate each module in order and run its constructors before anything
 above it is instantiated, once, on the guest's one thread. The browser
@@ -147,9 +151,13 @@ with, a library could, but nothing asks for it yet.
 
 Natively each library is compiled once per process and shared between the
 isolates of every app as a `v8::CompiledWasmModule` (`Host` in be-wasm-host),
-so later apps compile only themselves; nothing is cached on disk. In a browser each worker
-compiles with `WebAssembly.compileStreaming`, which lets the browser cache it;
-the server must serve `.wasm` as `application/wasm` for that.
+so later apps compile only themselves. In a browser the first worker to need a
+library fetches, hashes and compiles it, and hands the `WebAssembly.Module` to
+the page or worker that spawned it, which starts every later guest with the
+libraries it holds (`be3Libraries` in be-host's `web/dylink.js` and
+be-wasm-guest-host's `web.rs`). Each compile is a
+`WebAssembly.compileStreaming`, which lets the browser cache it; the server
+must serve `.wasm` as `application/wasm` for that.
 
 ## The raw app interface
 
@@ -158,17 +166,21 @@ with no `dylink.0` section and no `__be3_lib_*` export, which the host
 instantiates as it is. `projects/be3/crates/be-wasm-host/src/tests/standalone.wat` is one
 that paints through the gpu.
 
-Every guest speaks the ABI in `projects/be3/crates/be-wasm-guest-abi`. It exports
-`app_start`, `app_step` and `app_shutdown` (no parameters or results),
-optionally `memory` and `_initialize`. It may import,
-each only if used:
+Every guest's boundary is WIT, called in the component model's canonical ABI as any
+wit-bindgen lowers it: the `be3:guest` world
+(`projects/be3/crates/be-wasm-guest-abi/wit/guest.wit`) and the gpu's (The gpu, below).
+`standalone.wat` shows how a module with no generated bindings speaks it. It exports
+`be3:guest/program@0.1.0#start`, `#step` and `#shutdown`,
+optionally `memory` and `_initialize` or `__wasm_call_ctors`, which its host calls
+once before any other export (wasm-ld runs the constructors of a module that exports
+neither again in every call), and `cabi_realloc` if it calls an import whose result
+holds a list or string, as receiving a frame does: the host writes the answer where that
+finds room. During that call the guest may call its host only to `panic`. It may import, each
+only if used:
 
-- `be3_host`: `host_send` and `host_receive` (the frames of its world,
-  postcard, projects/be3/guides/type_modules.md), `host_wake` and `host_panic`;
-- wasi:webgpu's and `be3:gpu/host`'s imports (`gpu_local_imports!` in
-  be-wasm-gpu-abi lists them; `standalone.wat` shows how a module without the
-  generated bindings asks for a device through `[poll]` and passes descriptors
-  as postcard);
+- `be3:guest/host@0.1.0`: `send` and `receive` (the frames of its world,
+  projects/be3/guides/type_modules.md), `wake` and `panic`;
+- the gpu's imports;
 - one memory, not shared (a guest is single-threaded,
   projects/be3/decisions/guests_are_single_threaded.md), and `wasi_snapshot_preview1`.
 
@@ -178,7 +190,7 @@ guest implements `be_wasm_guest_abi::Guest` and exports it with
 
 ### Pure guests
 
-A pure guest imports only `be3_host` and the few `wasi_snapshot_preview1` calls
+A pure guest imports only `be3:guest/host` and the few `wasi_snapshot_preview1` calls
 Rust's std makes: no gpu, library, threads, files or clock. Its WASI is
 `projects/be3/crates/be-wasm-pure-wasi`, which every host of one answers through (be-wasm-host,
 tabletop-host's wasmi and be-wasm-root-host on the page; be-wasm-guest-host's
@@ -192,13 +204,13 @@ RFC 7539's vectors (`be_wasm_pure_wasi::vectors`) by be-wasm-host's tests and, t
 same guest (`projects/be3/crates/be-wasm-host/src/tests/pure_wasi.wat`), be-wasm-root-web-testing's.
 It is a `pure_guest_crate`'s `:module` (projects/be3/buck/wasm/defs.bzl), a plain
 `wasm32-wasip1` cdylib built in the guests' plan with the apps, not an `app()`. A type module
-is one, and so is the input remapper, which runs in the sandbox for modules
-from bytes (projects/be3/guides/apps/runtime.md, Backends); `projects/be3/crates/be-wasm-guest-echo` is
+is one, and so is the input remapper, which runs in the sandbox from its
+bytes (projects/be3/guides/apps/runtime.md, Backends); `projects/be3/crates/be-wasm-guest-echo` is
 the smallest. The host refuses any other import and caps its memory. The echo
-guest is also built as a staged app linked against the base library (`:app`),
-which the sandbox's tests spawn by its id, with projects/be3/crates/be-sdk-worker-echo as
+guest is also built linked against the base library (`:app`),
+which the sandbox's tests spawn too, with projects/be3/crates/be-sdk-worker-echo as
 its worker. A worker module (`be_sdk_worker::worker!`) is an ordinary guest
-linked as an app is, exporting `app_start` and `app_step` like any other, and so is a root
+linked as an app is, with the same exports as any other, and so is a root
 guest, which links base and beui to draw with beui
 (projects/be3/decisions/a_root_links_beui_as_an_app_does.md).
 
@@ -222,7 +234,8 @@ So the ABI's wgpu conversions are `projects/be3/crates/be-wasm-gpu-convert`, apa
 | be-block-content | the traits, metadata, `Root`, blobs |
 | be-block-model, be-lib-sequence | `Document<R>`, text and lists |
 | be-block-commit, `similar` | `MergeResult`; `similar` is the line diff under be-block-model's sequence merge (`merge_lines`; projects/be3/decisions/type_modules_keep_similar.md) |
-| be-block-store, sha2, ciborium | `Part`/`PartRef`/`Hash`/`Manifest`, CBOR of the model |
+| be-lib-parts, be-block-store, sha2 | `Part`/`PartRef`/`Hash`, `Manifest` |
+| be-wasm-schema | the encoding of documents, operations and what crosses the wasm boundary |
 | be-block-session | the order (`Sequencer`) and `SessionMessage` the replica runs |
 | be-block-protocol, be-block-graph | `SessionState`, `ClientId`, `RelayKind`; graph only for `Access`/`BlockParent` in the protocol, and `WORKSPACE_TYPE` |
 | be-sdk-type-api, be-wasm-ops, be-wasm-guest-abi | the protocol and the guest ABI |
@@ -258,24 +271,40 @@ wasi.js): random from the browser, the page's clocks.
 ## The gpu
 
 An editor's wgpu calls are wasi:webgpu, with `be3:gpu/host` (`wit/host.wit`:
-surfaces as canvas contexts and shared images) beside it in the `be3:gpu` world
-(`projects/be3/crates/be-wasm-gpu-abi/wit`; projects/be3/decisions/be3_gpu_is_wasi_webgpu.md), generated
-as `local` interfaces
-(projects/be3/guides/type_modules.md, Local interfaces): its imports are answered on the
-app's own thread and a per-draw call takes only wasm values.
+surfaces as canvas contexts and shared images) and `be3:gpu/tickets` (`wit/tickets.wit`:
+wasi:webgpu's async calls) beside it in the `be3:gpu` world
+(`projects/be3/crates/be-wasm-gpu-abi/wit`; projects/be3/decisions/be3_gpu_is_wasi_webgpu.md). Its
+imports are answered on the app's own thread, in the canonical ABI
+(github.com/WebAssembly/component-model, `design/mvp/CanonicalABI.md`), and a per-draw call
+takes only wasm values.
 
+- `be-wasm-gpu-abi` is the guest's bindings, which wit-bindgen generates, at a pinned version,
+  through be-wasm-canonical-bindgen's `guest!`, and what waits on tickets (`tickets.rs`).
+- `be-wasm-canonical-bindgen`'s `host!` generates the host's side of the same WIT, used once,
+  in be-wasm-gpu-host (`canonical`): a `Host` trait per interface, and for each import the glue
+  that lifts its parameters, calls the trait and lowers the result. `gpu_imports!` hands that list to be-wasm-host and be-wasm-gpu-shim,
+  which add only how their engine reaches a guest.
+- `be-wasm-canonical` is what the glue runs over: a guest's handles, one table for all its
+  resources as the ABI has it, and lifting and lowering over any memory. A call that breaks
+  the ABI (a bad pointer, handle, case or string) is a trap, which stops the app.
 - `be-wasm-gpu-guest` is wgpu's custom backend over the guest bindings. What
   wgpu has no call for is reached through the bindings, or through
   `be_wasm_gpu_guest` functions such as `create_render_pipeline_async`.
 - `be-wasm-gpu-host`'s `Gpu` implements it over a real wgpu device.
 - be-wasm-host links the glue natively; `be-wasm-gpu-shim` is the same in a
-  browser worker.
+  browser worker. `be-wasm-guest-webgpu` passes every shape the WIT uses, on both
+  (be-wasm-host's tests and its `:webgpu-web-test`).
+
+A result that holds lists or strings is written through the guest's `cabi_realloc` once the
+call into the `Gpu` is over (`be_wasm_canonical::Owed`), since the guest runs then. A V8
+fast-API call may not run the guest, so natively a small wasm function around each such import
+calls the host again when something is owed (be-wasm-host's `owing.rs`).
 
 `Gpu` answers both in `src/webgpu.rs`. wasi:webgpu's WIT is not in
 the repository: buck2 fetches it pinned by its hash (`:webgpu.wit` in
 `projects/be3/crates/be-wasm-gpu-abi/BUCK`) and maps it to `wit/deps/webgpu/webgpu.wit`
-for the generator: in be-wasm-gpu-abi itself, and in its `:wit` filegroup,
-which every crate whose WIT uses `be3:gpu` maps. Read it with
+for both generators: in be-wasm-gpu-abi itself, and in its `:wit` filegroup,
+which be-wasm-gpu-host maps. Read it with
 `./scripts/buck build -M all //projects/be3/crates/be-wasm-gpu-abi:webgpu.wit --show-output`.
 On wasi:webgpu, each app device keeps the features and limits it asked for
 and its own error scopes: the host wraps creates, queue calls, `finish` and
@@ -321,12 +350,19 @@ Traps when changing it:
   (`features.rs`) refuses one its adapter lacks before asking, and the host
   checks the app's calls against the device it gave.
 - Async calls (adapters, devices, maps, `on-submitted-work-done`, pops,
-  compilation info, async pipelines) answer tickets; the host wakes the app
-  when one settles or the device is lost, and the guest's `[poll]` takes
-  everything that settled and answers callbacks (`be_wasm_gpu_guest::poll`,
-  which be-sdk calls each step). The guest polls only while a ticket waits:
-  `[poll]` reaches the gpu, and a host with none stops a guest that does, so
-  an app whose surfaces are not rendered must never poll.
+  compilation info, async pipelines, a device's loss and its uncaptured errors)
+  are `be3:gpu/tickets`' until the canonical ABI's async settles
+  (projects/be3/plans/deferred/wasi_webgpu_async.md); the generators leave out the
+  WIT's own. Each answers a ticket, which `poll` settles: it takes the tickets
+  the app dropped, which the host lets go of, and answers what settled since the
+  last; with `wait` it blocks, natively, until something the app waits for
+  settles (a stream or a device's loss never holds it). The host wakes the app
+  when one settles or the device is lost, and
+  `be_wasm_gpu_abi::tickets::settle` hands what settled to the futures waiting
+  and answers callbacks (`be_wasm_gpu_guest::poll`, which be-sdk calls each
+  step). The guest polls only while a ticket waits: `poll` reaches the gpu, and
+  a host with none stops a guest that does, so an app whose surfaces are not
+  rendered must never poll.
   `be_wasm_gpu_guest::wait` polls after blocking until submitted gpu work
   finishes or an async pipeline is made; nothing else (a device's `lost`, a
   stream) holds it.

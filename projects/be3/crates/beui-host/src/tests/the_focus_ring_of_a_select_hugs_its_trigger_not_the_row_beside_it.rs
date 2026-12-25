@@ -7,9 +7,9 @@ const RING_ALLOWANCE: f32 = 10.0;
 fn the_focus_ring_of_a_select_hugs_its_trigger_not_the_row_beside_it() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Cherry" label="Cherry" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Cherry" label="Cherry" />
         };
         [view! {
             <Select options selected=None />

@@ -11,7 +11,7 @@ use std::error::Error;
 use beui::styled::Root;
 
 #[cfg(target_os = "android")]
-pub use beui_platform_android::AndroidApp;
+pub use beui_platform_android::{AndroidApp, java_failed, on_activity};
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub use beui_platform_winit::winit;
 
@@ -23,7 +23,7 @@ pub use html::RunOptions;
 pub use options::RunOptions;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::runner::native_platform;
+pub use options::DrawnPlatform;
 
 #[cfg(beui_html)]
 mod html;
@@ -31,6 +31,8 @@ mod html;
 mod options;
 #[cfg(not(target_arch = "wasm32"))]
 mod runner;
+#[cfg(not(target_arch = "wasm32"))]
+pub use runner::asked_for_space;
 #[cfg(not(target_arch = "wasm32"))]
 mod saved_preferences;
 #[cfg(target_arch = "wasm32")]
@@ -119,3 +121,6 @@ macro_rules! main {
         }
     };
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

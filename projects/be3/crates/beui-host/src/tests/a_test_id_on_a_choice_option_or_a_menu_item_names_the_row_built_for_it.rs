@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::{ChoiceOption, MenuItem};
+use crate::unstyled::{ChoiceItem, MenuItem};
 
 #[test]
 fn a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it() {
@@ -14,17 +14,17 @@ fn a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it() {
             view! {
                 <RadioGroup
                     options={view! {
-                        <ChoiceOption value="day" label="Day" @test_id="period.day" />
-                        <ChoiceOption value="week" label="Week" @test_id="period.week" />
+                        <ChoiceItem value="day" label="Day" @test_id="period.day" />
+                        <ChoiceItem value="week" label="Week" @test_id="period.week" />
                     }}
                     selected={chosen}
                 />
             },
             view! {
-                <MenuButton
+                <Button
                     @node_ref=&button
                     label="Sort"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="By name"
                             @test_id="sort.name"

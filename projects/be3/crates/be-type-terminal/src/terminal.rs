@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use be_block_model::{Document, List, Model};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 pub use be_lib_ui_keys::{Key, Modifiers};
@@ -18,6 +18,7 @@ pub const HISTORY_LINES: usize = 10_000;
 /// Rows are list items, so a changed row is one small edit; a row that
 /// scrolls off moves, keeping its object id, from `screen` into `history`.
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Terminal {
     /// The client id of the host writing this document. Viewers send input
     /// only to this client, and only while it shows `TerminalHost`.
@@ -58,6 +59,7 @@ impl Root for Terminal {
 pub type TerminalContent = Document<Terminal>;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 /// A row, or a logical line in history. Rows drop trailing blanks unless they
 /// wrap.
 pub struct TerminalLine {
@@ -175,15 +177,15 @@ pub fn logical_lines(wrapped: impl IntoIterator<Item = bool>) -> Vec<Range<usize
     lines
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalRun {
     pub len: u32,
     pub style: TerminalStyle,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalStyle {
     pub foreground: Option<TerminalColor>,
     pub background: Option<TerminalColor>,
@@ -206,40 +208,42 @@ impl TerminalStyle {
     };
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalColor {
     pub r: u8,
     pub g: u8,
     pub b: u8,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalColors {
     pub foreground: TerminalColor,
     pub background: TerminalColor,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalShell {
     pub id: u64,
     pub running: bool,
     pub status: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TerminalCursorStyle {
     #[default]
+    #[schema(default)]
     Block,
     Bar,
     Underline,
     BlockHollow,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalCursor {
     pub row: u16,
     pub column: u16,
@@ -251,7 +255,8 @@ pub struct TerminalCursor {
     pub blink: bool,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalHost {
     pub machine: String,
     pub user: String,
@@ -261,8 +266,8 @@ impl PresenceKind for TerminalHost {
     const ID: Uuid = Uuid::from_u128(0x7465_726d_696e_616c_2d68_6f73_7400_0001);
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalSize {
     pub cols: u16,
     pub rows: u16,
@@ -271,7 +276,8 @@ pub struct TerminalSize {
 /// A key as a viewer pressed it. Typed text arrives as `Key::Unidentified`
 /// with `text`. The host encodes it with its own emulator's modes, so
 /// application cursor keys and Kitty keyboard flags apply.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalKey {
     pub key: Key,
     pub modifiers: Modifiers,
@@ -279,7 +285,8 @@ pub struct TerminalKey {
     pub pressed: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalWheel {
     pub lines: i16,
     pub col: u16,
@@ -289,7 +296,8 @@ pub struct TerminalWheel {
 /// What viewers send the host, as peer messages on the block's live session,
 /// so the server relays them sealed. Only the host's emulator answers a
 /// program's queries, so a program gets one answer however many watch.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TerminalMessage {
     Resize(TerminalSize),
     Key(TerminalKey),

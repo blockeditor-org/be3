@@ -1,5 +1,5 @@
 use be_lib_crate_pins::generated::files_under;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -170,6 +170,7 @@ impl Run {
         if self.options.lint {
             self.executable_bits();
             self.wildcard_binds();
+            self.names_apart_by_case();
         }
         self.generated();
         self.links();
@@ -270,10 +271,10 @@ impl Run {
             .split('\0')
             .filter(|path| !path.is_empty() && is_executable(Path::new(path)))
             .filter(|path| {
-                let script = path
-                    .strip_prefix("scripts/")
-                    .is_some_and(|name| !name.contains('/'));
-                !script
+                // The repository's scripts and each project's are run by name.
+                !Path::new(path)
+                    .parent()
+                    .is_some_and(|at| at.ends_with("scripts"))
             })
             .collect();
         if executable.is_empty() {
@@ -293,6 +294,24 @@ impl Run {
                 self.failed = true;
             }
         }
+    }
+
+    /// Fails on names a filesystem that ignores case, macOS's or Windows', cannot hold beside each
+    /// other: a checkout there lacks one of the two.
+    fn names_apart_by_case(&mut self) {
+        let Some(listed) = git(&["ls-files", "-z"]) else {
+            self.failed = true;
+            return;
+        };
+        let clashes = same_but_for_case(listed.split_terminator('\0'));
+        if clashes.is_empty() {
+            return;
+        }
+        println!("macOS and Windows cannot hold both of these; rename one (BUCK as BUCK.v2):");
+        for (one, other) in clashes {
+            println!("  {one} and {other}");
+        }
+        self.failed = true;
     }
 
     /// Fails on a Caddyfile or harness that would listen on every interface
@@ -354,7 +373,7 @@ impl Run {
         let published = new.and_then(|new| {
             let checkout = std::env::current_dir()
                 .map_err(|error| format!("could not tell the checkout: {error}"))?;
-            be_lib_deps::publish(&checkout, &new)
+            be_lib_deps::CDN.publish(&checkout, &new)
         });
         if let Err(error) = published {
             println!(
@@ -829,6 +848,18 @@ fn owner(package: &Path, directory: &Path) -> Option<String> {
     let name = directory.parent()?.file_name()?.to_str()?;
     let name = name.strip_prefix("__")?.strip_suffix("__")?;
     Some(format!("{}:{name}", slashed(package)))
+}
+
+/// The files and directories of `files` whose paths differ only in case, in pairs.
+fn same_but_for_case<'a>(files: impl Iterator<Item = &'a str>) -> Vec<(&'a str, &'a str)> {
+    let paths: BTreeSet<&str> = files
+        .flat_map(|file| Path::new(file).ancestors().filter_map(Path::to_str))
+        .collect();
+    let mut seen = BTreeMap::new();
+    paths
+        .into_iter()
+        .filter_map(|path| Some((seen.insert(path.to_lowercase(), path)?, path)))
+        .collect()
 }
 
 /// Every accepted snapshot under `root`: the files in each snapshots/ directory of a package.

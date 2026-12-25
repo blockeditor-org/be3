@@ -21,7 +21,8 @@ one is there, and the screenshot portal's `be-host.portal` and `be-host-portals.
 `PREFIX/lib/be-host/installed.json` records, leaving anything someone changed since.
 
 - It installs exactly the files the program's stage (projects/monorepo/crates/be-tool-buck) listed in `program-files.txt`, and refuses
-  a directory without that list or `apps.json`.
+  a directory without that list, its root (`be_root.wasm`) or an app in
+  `apps.json` whose module is there.
 - `src/login_session/install.rs` plans every change and `install/changes.rs` checks each
   destination can be written before anything is. Without root it reruns under sudo; with a prefix
   of one's own (`~/.local`) only the files outside it go through sudo
@@ -53,20 +54,25 @@ back instead of a frozen screen.
 
 ## Screens turning off
 
-After the display settings' "Turn off screens after", `Windows::idle()` turns true and be-host
-hands it to `DisplayControl::set_blanked`, which turns the CRTCs off. The compositor counts idle
-time on the frame clock from frames that carried input (`Document::input().frames()`), held back by a
-shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
+After the display settings' "Turn off screens after", for which the root waits (`host.idle`), it
+has the host turn the displays off (`host.displays-off`), which turns the CRTCs off
+(`DisplayControl::set_blanked`) until somebody uses the session. be-host tells the
+compositor of each frame that carries input (`Compositor::used`), which hands over the frame
+clock's time of the last (`idle_since`), so the root counts to the exact time however far apart
+frames are, from the last use however late it asked (a time changed meanwhile, a root started
+again), and a frame carrying input never locks; it is moved on while a
+shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way. Switching
+back from another terminal counts as a use too, and turns the screens on (`DisplayControl::take_woken`).
 
 The input that wakes the screens reaches nothing: the platform's `WakeGate` (`wake.rs`) drops it,
 everything for `GRACE_USEC` after, and the releases of what it dropped, while releases of presses
 delivered before still arrive so no key sticks. The platform reports the wake through
-`DisplayControl::take_woken` and be-host passes it to `Compositor::woke`.
+`DisplayControl::take_woken` and be-host passes it to `Compositor::used`.
 
 ## Switching terminals
 
 Whatever runs on the other terminal reprograms CRTCs, connectors and planes, so nothing the
-platform cached survives. `recovery.rs` drops every output while the device is paused, resets the
+platform cached survives. `runner/recovery.rs` drops every output while the device is paused, resets the
 device to everything off on return, and builds outputs again for what is connected, so the first
 frame is a full modeset. A frame that cannot be shown rebuilds its output once; a second failure
 stops that output and is reported once through `Problems`. Keys held when the session left are
@@ -83,23 +89,35 @@ Linux whether or not in a login session) decides, and `logind.rs` talks to `org.
 Log out, restart, power off, and closing be-host's window while programs are open (which in a login
 session is logging out) start an *ending*: `PowerAvailability::ending` is published first, and only
 then are programs asked to close, so the shell keeps a placeholder for each (projects/be3/guides/desktop.md,
-Program windows). There is no time limit. The desktop app's ending bar answers with
+Program windows). There is no time limit. The desktop app's ending toast answers with
 `power::answer_ending`: `Cancel` leaves the remaining programs open, `EndNow` ends with them open.
-Once logind has been asked to restart or power off, the ending cannot be cancelled; a refusal ends
-it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring
+Once they have gone (or at `EndNow`) the window closes as it does when asked from outside: with
+something unsaved the root asks first (`host.close-asked`), and staying open
+(`host-command.stay-open`) cancels the ending. Only then is logind asked to restart or power off,
+from when on the ending cannot be cancelled; a refusal ends it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring
 the console) and the seat, in that order.
+
+A shutdown be-host did not ask for (`systemctl poweroff`, another session's) comes as SIGTERM: it
+closes as the system stopping it does (projects/be3/guides/apps/runtime.md, `stopping`), with no
+question. The programs may be stopped with it, so it publishes an ending that is too late to cancel
+(`Power::stop`), and the shell keeps their places.
 
 ## The lock screen
 
-Under `--desktop` the screen locks on Super+L, the power row's Lock, after the display settings'
-"Lock the screen after", and in a login session on logind's `Lock` and before every suspend:
+Under `--desktop` the screen locks on Super+L, the power row's Lock, once the session was idle
+for the display settings' "Lock the screen after" (the root's `host.lock-session`), and in a login session on logind's `Lock` and before every suspend:
 `LoginSession` holds a logind `delay` inhibitor and releases it once the lock has been drawn twice
 (`src/login_session/sleep.rs`). `lock.rs` is the state machine and `ScreenLock` runs it.
 The root draws the lock screen and asks the host through `be3:root`'s lock calls
 (`src/root/platform.rs`): be-root locks on Super+L and the palette's Lock with `host.lock-session`. A
-frame that drew the lock screen says so (`frame-done.locked`): while the session is locked the host
+frame that drew the lock screen in every window it has open, each at its display's size, says so (`frame-done.locked`): while the session is locked the host
 shows only such frames, so after a lock request or a resume the window shows nothing new until one
-comes, and the login session counts them as the lock drawn.
+comes, and the login session counts them as the lock drawn. Input waits for the first of them too
+(`Shown::holds_input`), as the root routes it over the layers it drew last.
+With no display plugged in, the screens off, or another terminal on them, the platform runs the
+program once a second without presenting it (`Session::unseen`), so the session still locks, up to
+three seconds late as it takes a frame to ask for the lock and one to draw it, and draws what it
+last ran before a display shows it again.
 logind's `Unlock` is not obeyed; only a password unlocks.
 
 - **The password** is checked by PAM (`pam.rs`, libpam `dlopen`ed on a thread) with the service
@@ -108,12 +126,12 @@ logind's `Unlock` is not obeyed; only a password unlocks.
   minute. Under `:dev` the VM's user needs a password (`passwd`) to try it.
 - **Input** behind the lock: the lock overlay holds the focus and pointer, so no window or app is
   forwarded anything, and host and window key listeners hear only media keys. `Compositor::set_locked`
-  lets go of held buttons and popups. Idle inhibitors are ignored while locked.
+  lets go of every held button, finger, pen and gesture, and of popups. Idle inhibitors are ignored while locked.
   `ScreenLockedWatch` hides notification toasts. `ext-session-lock-v1` is not implemented.
 
 ## Rotation and pointing devices
 
-A screen's rotation (`DisplaySettings::screen_rotations`, `DisplayConfig::rotations`) turns its picture
+A screen's rotation (`DisplaySettings::screen_rotations`, be-lib-ui-types' `DisplaySetup::rotation`) turns its picture
 clockwise on the panel. The platform's `Screen` lays out and draws upright at the turned size
 (`Rotation::turned`), so beui and Wayland clients only see an upright screen with
 `Transform::Normal`, and turns it onto the scanout buffer on the GPU (`gpu.rs`, `rotation.rs`). It
@@ -127,7 +145,7 @@ Absolute input (touchscreens, tablets) arrives in the panel's orientation and is
 Settings > Input's choice (`InputSettings::displays`), else udev's `WL_OUTPUT`, else the only
 display, else the one whose physical size matches the device's, else the built-in panel for a
 touchscreen; a tablet with no screen spans every display. The host reports its own pick as
-`HostInputDevice::pointing` (shown as Automatic).
+be-lib-ui-types' `PointerDevice::pointing` (shown as Automatic).
 
 ## Input remaps
 
@@ -171,16 +189,17 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
   make of it. The release of a key the remapper never saw go down (it was installed, or the session
   came back to its terminal, while the key was held) passes through as it is.
 - **Which runs.** The stack's instance reads the remapper block the input settings it holds
-  name (be-host-core's `remap::Remap`) and answers what it runs, app, module and config, through
-  `be3:stack`'s `remap-run`; the root hands it on (`host.apply-remap`, be-sdk-root's
-  `stack::relay_settings`) and the host runs it (`remap::apply`). Until the instance has read the
-  settings and the block they name, it answers them unread and the host keeps running what it ran.
-- **In the host.** be-host-desktop's `remap/linux.rs` fetches the module (only from an app with an
-  `InputRemapper` editor), compiles it off the session's thread and installs it in the frame the
+  name (be-host-core's `remap::Remap`, which takes a module only from an app with an
+  `InputRemapper` editor) and answers what it runs, app, module and config, in the
+  input configuration (be-lib-ui-types' `InputConfig::remap`), which the root hands the host
+  (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself"). Until the instance
+  has read the settings and the block they name, it answers no input configuration and the host
+  keeps running what it ran.
+- **In the host.** be-host-desktop's `remap/linux.rs` fetches the module, compiles it off the session's thread and installs it in the frame the
   compile wakes (the loader keeps it on its way until then, so a config or module change meanwhile
   waits for it or drops it), reconfigures it when only the config changes (the next input runs
-  the new rules), fetches it again with the next change if it could not be fetched or loaded, and caches the last module
-  and config in its database so remapping works from the first input. The DRM platform passes input
+  the new rules), fetches it again with the next change if it could not be fetched or loaded, and the input
+  configuration the host keeps names the last module and config, so remapping works from the first input. The DRM platform passes input
   through the `InputFilter` on `InputControl` after the `WakeGate`, delivers its output as if
   libinput had sent it, and `InputControl::inject` carries changes made outside input (releases on
   focus or lock). `Compositor::keyboard_window` names the focused window; its executable is the last
@@ -189,7 +208,7 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
 - **Catching a chord.** A remap editor learns which key, button or wheel turn to remap by opening
   an `InputCaptureWatch` (with `Editor::watch_while`): the session catches input ahead of the
   remapper, by Linux input code, until the first chord, and keeps it from programs. The rules are
-  `be_host_remap_host::capture`'s, and the WIT doc comment; `remap/linux.rs` starts a capture at
+  `be_host_remap_host::capture`'s, and in be-sdk-api's doc comments; `remap/linux.rs` starts a capture at
   each opening (`watches::openings`) and stops it once no watch is open. A new watch is never told
   the chord an earlier one caught (`be_sdk_api::starts_anew`). But `watch_while`'s signal keeps the last chord after the
   watch closes, so an editor acts only on a chord caught while it listens, and listens on past a

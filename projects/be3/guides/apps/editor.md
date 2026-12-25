@@ -14,9 +14,14 @@ rename, share, the command palette, the editor's own commands, file details,
 and Close for a child that took the frame over. An editor draws no undo, redo
 or exit buttons of its own.
 
-The menu travels as a tree of `MenuEntry` (flattened on the wire with a
-depth); the framework sends the whole tree again when any entry changes and
-runs the command whose id comes back. The protocol knows nothing of beui.
+The host hears it as the view's `view-state`: `actions`, each command once
+(`Action`: id, label, glyph name, first shortcut, enabled, checked, live), and
+`menu`, a tree of `MenuEntry` that names them by id and says what only a menu
+decides (its own wording, a radio mark, `MenuPin`, submenus, separators). The
+whole state goes again when anything in it changes. Whatever shows a command
+(this menu, a placer's copy of it, a dock tab's, the palette, a driver) runs it
+with one call, `app.run-action(view, id, anchor)`. The protocol knows nothing of
+beui.
 
 An editor adds its part while its view is built:
 `add_to_menu(vec![MenuNode::action(&action), MenuNode::submenu(..), ..])`
@@ -32,10 +37,12 @@ glyph after the title as the cue. The canvas builds
 its frame menu and context menu from the same submenus (`root/menu.rs`); the
 text editor offers what does not fit its bar there.
 
-The placer reads a child's menu as `ChildBlock`'s `handle.menu`. The
-workspace hands it to its dock with `dock_menu`, adding what only it knows
-(References, Referenced by, Access) before File details, so the same menu is
-behind a tab's More on a desktop and the stacked bar on a phone.
+The placer reads a child's menu as `ChildBlock`'s `handle.menu`
+(`ChildState::frame`, mirrored as actions of its own that run the child's with
+`EditorHost::run_action_of`). The workspace hands it to its dock with
+`dock_menu`, adding what only it knows (References, Referenced by, Access)
+before File details, so the same menu is behind a tab's More on a desktop and
+the stacked bar on a phone.
 
 Keys: undo owns Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y for the block only after the
 focused control has had the key (so a text area keeps its own undo).
@@ -48,8 +55,8 @@ them for the shell's frame only. The system Back gesture reaches an app's
 `on_back` handlers: the host sends it to the last screen it drew that has one,
 so an editor's open sheet closes before the workspace leaves the file. Under a root, the
 root's router hands it to the topmost screen whose window asks for it
-(`window-requests.handles-back`), unless a surface of the root's own that captures presses is
-over it (`Embedding::hand_back`).
+(`window-requests.handles-back`), or to the surface of the root's own that captures presses over
+them all, if one does (`Embedding::hand_back`).
 
 A pick, and `use_frame_anchor()`, carry the rectangle the menu belongs to (the
 tab, or the child's rect on a canvas), so a dialog opened from the menu, a
@@ -111,9 +118,8 @@ forward, as the canvas's selection bar does with the Inspector.
 Prefer one layout for both. The canvas keeps tools and zoom in `DockBar`s the
 user can move to any edge or window, and the text editor its format bar, in a
 band beside its bottom edge (`DockBarPlacement::Beside`), so on a phone it sits
-above the on-screen keyboard and never covers the text. `be_sdk_beui::Toolbar` is for a band
-outside a dock (the file tree's); its buttons scroll sideways on a narrow
-frame. `narrow_chrome()` tests the frame's width, which a desktop pane can be
+above the on-screen keyboard and never covers the text. A `Toolbar`
+outside a dock lies on what the app draws under it (the file tree's band). `narrow_chrome()` tests the frame's width, which a desktop pane can be
 too; `phone_layout()` says the shell lays out as on a phone (its frame's
 `FrameSpec::phone`, which the host sets on every frame from what the shell
 says, `EditorHost::set_phone_layout`).
@@ -176,14 +182,14 @@ Every export of a block goes through the exporters its editor declares
 `ArtifactSettings` among its views), and `BeuiRoot::exporters` returns its
 code: an `ExporterOf<C, S>`, where `C` is the block type it makes (an image
 block's `ImageContent` for the canvas's PNG, the workspace's plain file,
-`FileContent`, for its SVG) and `S` its
-settings, kept as JSON. `ExporterOf::new(name, prepare)` runs `prepare` once
-on the source, given an editor reading it as an editor reads its own block,
-in a scope that lasts as long as the export and has no document (whatever
-the export reads the source through it makes there, never a `CanvasState`
-or anything else that needs a window); what `prepare` returns makes a
-`Made<C>` (the content and a name) from the settings, tracked, `Loading`
-until all it read arrived. `.settings(component)` edits an
+`FileContent`, for its SVG) and `S` its settings, a `Schema` type whose fields
+left out are its `Default`'s. `ExporterOf::new(name, prepare)` runs `prepare`
+once on the source, given an editor reading it as an editor reads its own
+block, in a scope that lasts as long as the export and has no document
+(whatever the export reads the source through it makes there, never a
+`CanvasState` or anything else that needs a window); what `prepare` returns
+makes a `Made<C>` (the content and a name) from the settings, tracked,
+`Loading` until all it read arrived. `.settings(component)` edits an
 `ExportSettings<S>`, `.describe` says what an artifact is made with, and
 `.initial(editor)` picks the settings an export from the open editor starts
 from (the canvas: what is selected).
@@ -247,20 +253,21 @@ beui has no IME output yet, so a beui editor cannot report an IME area.
 
 ## Actions and the palette
 
-Each composited view's `FrameReport` carries `actions`, the
-`described-action`s of the actions registered in its window (the main view
-also those registered outside any window): id, label, glyph name, first
-shortcut as a `key-chord`, enabled, checked, and `live` (answering where the
-focus is). It is `none` when nothing changed since the view's last report, and
-is sent whether or not anything asks the app to describe: be-sdk-beui-platform
-follows the document's `PublishedActions`, which an effect in beui's action
-registry keeps (`Actions::every_document_action`), so a label or enabled state
-changing sends the list again with no per-frame comparison. The host keeps
-each view's list while it asks the app to draw that view (the main view's
-always), offers a window's or dock view's only while it shows it and an
-anchored view's while it is open, and runs one with `app.run-action(screen, id)`, which
-the guest resolves through `Actions::request_in` and runs only if still
-enabled. `BeuiTest::described_actions` and `run_action` do what the host does.
+Each view's `view-state.actions` lists the actions registered in its window and those its
+menu names; the main view's also every other its editor registered, in another of its
+views or in no window, and none that only another editor of the app has.
+`live` says whether one answers where the focus is; one only a menu names is not
+live. It is sent whether or not anything asks the app to describe:
+be-sdk-beui-platform follows the document's `PublishedActions`, which an effect
+in beui's action registry keeps (`Actions::every_document_action`), and be-sdk
+compares a view's state with what it last sent only once its actions or menu
+changed, so a keystroke costs nothing here. The root keeps what each view last
+said until its editor closes (`Embedded::actions_of`) and runs one only while
+the view still offers it (`Embedded::run_action`). In the app, an id the view's
+menu names runs as a pick from the menu, with its anchor; any other resolves
+through `Actions::request_in`; both run it only if it is still enabled.
+`BeuiTest::described_actions`, `menu_entry` and `run_action` do what the host
+does.
 
 The root draws the one palette (be-root's `guest/palette.rs`), over every app:
 Ctrl+Shift+P opens it and, pressed again, closes it, as does
@@ -286,10 +293,9 @@ beui-dock-host's (projects/be3/guides/beui/docking.md).
 
 ## Accessibility
 
-While a screen reader or a driver (projects/be3/guides/running/drive.md) is attached, the
-host calls the app's `describe(true)`, and each composited view's
-`FrameReport` carries an incremental AccessKit tree in the view's points and
-the editor's own node ids. be-sdk-beui-platform fills it from the document's
+Each composited view's `FrameReport` carries what changed of its AccessKit tree
+(`description`, none when nothing did), in the view's points and the editor's own
+node ids, whether or not anything reads it. be-sdk-beui-platform fills it from the document's
 tree, so a beui editor needs only the labels and `@test_id`s it already has;
 another framework fills `Frame::description` itself. The host renumbers the
 nodes into its own tree, shows each view as a pane named after the app with its
@@ -310,8 +316,9 @@ is left out, and a node that changed leaves out what stayed, listed in
 value (a text area's) as its edit (`ValueSplice`). `Graft::update` puts them
 back from the node it holds (`KeptNode::restore`), and refuses a kept node it
 does not hold. A view starts a new `SentTree` whenever its `describe` number
-changes, which be-sdk changes when the view's screen changes or describing
-starts again, since the host then holds none of its tree; be-sdk's
+changes, which be-sdk changes when the view's screen changes, since the host then
+holds none of its tree: the document gathers that view's nodes whole and of the others
+only what changed (`Context::accessibility().describe_whole`). be-sdk's
 `merge_tree` carries `kept` through the frames between two reports. be-root's
 `frame-done.accessibility` is such a description too.
 
@@ -326,7 +333,7 @@ filter through each node's ancestors: found once the update is taken, it empties
 The check costs the update's size plus, for each child the update
 gives a new parent, the walk up from that parent, which stops at a node already
 walked this update. A refused update stops that app as a panic does (When an app
-stops, projects/be3/guides/apps/runtime.md): be-host-runtime and be-sdk-root fail it with the
+stops, projects/be3/guides/apps/runtime.md): be-sdk-root fails it with the
 reason, and the rest of the window's tree stays as it was. The root's own tree is
 checked the same way where be-host grafts it, and refusing it stops the root.
 

@@ -17,8 +17,8 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -31,8 +31,8 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -45,8 +45,8 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -59,8 +59,8 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -73,8 +73,8 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -87,8 +87,8 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -101,8 +101,8 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -115,8 +115,8 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",
@@ -129,8 +129,8 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:uuid-1.29.1",

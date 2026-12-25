@@ -4,15 +4,15 @@
 //! gets the first the clip holds.
 //!
 //! Standard formats keep their MIME type and are mapped to each platform's own.
-//! be3 formats are the serde types below, encoded with postcard. They are not
+//! be3 formats are the types below, in be-wasm-schema's encoding. They are not
 //! frozen (projects/be3/guides/frozen_formats.md): a format may change like any other shape.
 //!
 //! An item names blocks only in its `refs`, which its data indexes by
 //! position: whoever carries it translates them without decoding the data.
 
+use be_wasm_schema::{Decode, Encode, Schema};
 use std::ops::Range;
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub use uuid::Uuid;
 
 pub use crate::types::{ClipBody, ClipItem};
@@ -61,12 +61,12 @@ impl ClipItem {
     /// The item as one run of bytes, refs and all, for a system clipboard
     /// that carries a be3 format as a custom type of its own.
     pub fn stored(&self) -> Vec<u8> {
-        postcard::to_stdvec(&(&self.refs, &self.data)).expect("a clip item encodes")
+        be_wasm_schema::encode(&(&self.refs, &self.data)).expect("a clip item encodes")
     }
 
     /// An item of `format` read back from its `stored` bytes.
     pub fn from_stored(format: impl Into<String>, stored: &[u8]) -> Option<Self> {
-        let (refs, data): (Vec<Uuid>, Vec<u8>) = postcard::from_bytes(stored).ok()?;
+        let (refs, data): (Vec<Uuid>, Vec<u8>) = be_wasm_schema::decode(stored).ok()?;
         Some(Self::of_body(format, ClipBody { data, refs }))
     }
 
@@ -85,7 +85,7 @@ impl ClipItem {
 
     /// The be3 format `F` this item holds, if it holds it and decodes.
     pub fn decode<F: ClipFormat>(&self) -> Option<F> {
-        F::decode(self)
+        F::of_item(self)
     }
 }
 
@@ -98,10 +98,10 @@ impl From<Vec<u8>> for ClipBody {
     }
 }
 
-/// A be3 format: a serde type with its format id. A format naming blocks
-/// leaves their ids out of its serde form (`#[serde(skip)]`) and lists them
-/// in `refs`, in an order its data implies; `set_refs` puts them back.
-pub trait ClipFormat: Serialize + DeserializeOwned {
+/// A be3 format: a type with its format id. A format naming blocks lists them in
+/// `refs`, in an order its data implies, and its data is encoded with nil in
+/// their place; `set_refs` puts them back.
+pub trait ClipFormat: Clone + Encode + for<'de> Decode<'de> {
     const FORMAT: &'static str;
 
     /// The blocks the value names, in the order `set_refs` takes them.
@@ -115,28 +115,35 @@ pub trait ClipFormat: Serialize + DeserializeOwned {
         refs.is_empty().then_some(())
     }
 
-    fn encode(&self) -> ClipItem {
-        ClipItem::of_body(
-            Self::FORMAT,
-            ClipBody {
-                data: postcard::to_stdvec(self).expect("a clip format encodes"),
-                refs: self.refs(),
-            },
-        )
+    fn to_item(&self) -> ClipItem {
+        let refs = self.refs();
+        let encoded = match refs.is_empty() {
+            true => be_wasm_schema::encode(self),
+            false => {
+                let mut unnamed = self.clone();
+                unnamed
+                    .set_refs(&vec![Uuid::nil(); refs.len()])
+                    .expect("as many blocks as it names fit it");
+                be_wasm_schema::encode(&unnamed)
+            }
+        };
+        let data = encoded.expect("a clip format encodes");
+        ClipItem::of_body(Self::FORMAT, ClipBody { data, refs })
     }
 
-    fn decode(item: &ClipItem) -> Option<Self> {
+    fn of_item(item: &ClipItem) -> Option<Self> {
         if item.format != Self::FORMAT {
             return None;
         }
-        let mut value: Self = postcard::from_bytes(&item.data).ok()?;
+        let mut value: Self = be_wasm_schema::decode(&item.data).ok()?;
         value.set_refs(&item.refs)?;
         Some(value)
     }
 }
 
 /// How a text fragment was selected, for the receiver to decide what it means.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TextShape {
     /// A run of characters per cursor.
     #[default]
@@ -149,7 +156,8 @@ pub enum TextShape {
 /// `be3/text-fragment`: one chunk per cursor, which need not be UTF-8, and
 /// their shape. A rich text's marks travel in its chunks, keyed by `schema`:
 /// a receiver of another schema, or none, takes the bytes alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct TextFragment {
     pub chunks: Vec<TextChunk>,
     pub shape: TextShape,
@@ -159,7 +167,8 @@ pub struct TextFragment {
 }
 
 /// One cursor's bytes and the marks over them.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct TextChunk {
     pub bytes: Vec<u8>,
     pub marks: Vec<TextMark>,
@@ -168,8 +177,10 @@ pub struct TextChunk {
 /// A mark over `range`, bytes within its chunk. An inline mark styles its
 /// bytes; a block mark starts at the start of a line and gives that line its
 /// props.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct TextMark {
+    #[schema(with = (u64, u64))]
     pub range: Range<usize>,
     pub block: bool,
     pub key: String,
@@ -178,15 +189,13 @@ pub struct TextMark {
 
 /// A mark's value. A block it names (an embed) travels in the item's refs,
 /// in the order the chunks and their marks list them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum MarkValue {
     Bool(bool),
     Int(i64),
     Text(String),
-    Block {
-        #[serde(skip)]
-        id: Uuid,
-    },
+    Block { id: Uuid },
 }
 
 impl ClipFormat for TextFragment {
@@ -297,7 +306,7 @@ impl TextFragment {
     /// The fragment, `html` written from its marks when there is one, and its
     /// plain text, richest first.
     pub fn items(&self, html: Option<String>) -> Vec<ClipItem> {
-        std::iter::once(self.encode())
+        std::iter::once(self.to_item())
             .chain(html.map(|html| ClipItem::new(formats::HTML, html.into_bytes())))
             .chain([ClipItem::text(self.plain_text())])
             .collect()
@@ -313,9 +322,9 @@ impl TextFragment {
 
 /// One block in `be3/blocks`. Its id travels in the item's refs, one per
 /// block in order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct ClipBlock {
-    #[serde(skip)]
     pub id: Uuid,
     pub organization: Option<Uuid>,
     pub block_type: Uuid,
@@ -324,7 +333,8 @@ pub struct ClipBlock {
 
 /// `be3/blocks`: references to blocks. Pasting adds references; whether a
 /// paste moves a block is the host's cut record, never the clip's.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct Blocks {
     pub blocks: Vec<ClipBlock>,
 }
@@ -347,17 +357,16 @@ impl ClipFormat for Blocks {
     }
 }
 
-/// `be3/canvas-items`: canvas entities in the canvas's own encoding, from the
+/// `be3/canvas-items`: canvas entities as be-wasm-schema encodes them, from the
 /// canvas block `canvas`. Raster layers are not embedded: a paste reads their
 /// pixels from `canvas` by entity id. `blocks` are every block the entities
 /// name (shown blocks, component schemas, the blocks and databases component
 /// values name), in the order the canvas walks them; `entities` holds nil in
 /// their place. `canvas` and `blocks` travel in the refs.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasItems {
-    #[serde(skip)]
     pub canvas: Uuid,
-    #[serde(skip)]
     pub blocks: Vec<Uuid>,
     pub entities: Vec<u8>,
 }
@@ -380,14 +389,16 @@ impl ClipFormat for CanvasItems {
 }
 
 /// One file in `be3/files`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct ClipFile {
     pub name: String,
     pub data: Vec<u8>,
 }
 
 /// `be3/files`: files, as the platform's file lists carry them.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct Files {
     pub files: Vec<ClipFile>,
 }
@@ -400,7 +411,8 @@ pub use crate::types::StoredFile;
 
 /// `be3/stored-files`: files dropped on an editor from outside its host's window, each stored
 /// as it was dropped.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct StoredFiles {
     pub files: Vec<StoredFile>,
 }

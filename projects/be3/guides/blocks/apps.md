@@ -25,7 +25,7 @@ the instance and the replica.
   in, or none (projects/be3/guides/blocks/host.md, Undo).
   An instance asks for content by sending `Resend` when it first follows a
   block; the host attaches it then, with `editable` from `be_host_stack::access`
-  (attached again when that changes, and the app is sent `SetEditable`): the
+  (attached again when that changes, and its `EditorContext::editable` changes): the
   account's access, read-only too while a discard's mark holds
   (projects/be3/guides/blocks/host.md).
 - Host to app: `Snapshot { content_type, bytes, length, session, unsettled,
@@ -107,10 +107,17 @@ along)`, which the host signs as the app's (only the type's own app may
 append; another app's append is answered with an error), with what goes along
 with it (`be_block_content::Along`: the push it announces, the entry it takes
 back), `take_appended` for where each went (its entry's id, and its place once
-the server took it), `read_log(from, limit)`, `log_size`, and `with_log`, which
+the server took it), `read_log(from, limit)`, `log_size`, `log_gaps`, `log_unread`,
+`log_page_unread(places)`, and `with_log`, which
 reads the latest entries heard or read (up to `editor::LOG_HELD`, and all from
 where it paged back to) in the log's
-order, each with who signed it. What is sending is `with_kept`: the entries
+order, each with who signed it. The newest (`from` none) are those the device
+kept, at once; what the server has past them follows as what is appended later
+does, the newest page alone where that is more: `log_gaps` names the places then
+missing between the entries held, for the app to offer reading. `log_unread` says that the
+newest cannot be read: the device kept none of the log, or what the server has past what it kept
+keeps failing. They come by themselves once they can be read. `log_page_unread` says that a page asked
+for from one of `places` could not be, as offline: it is asked for again. What is sending is `with_kept`: the entries
 this device appended that the server has not taken, from its own appends and
 from what each read tells (`LogPage::kept`, which the host reads from the
 device's outbox), so it survives the editor and the host opening again; what
@@ -146,8 +153,8 @@ or not, and keeps each until the server holds it (`be-sdk-type-guest/src/lacking
 - in a commit kept in this device's outbox (`publish-outcome.kept`), until the
   host says it `drained`, naming the head a drain published (the outbox
   publishes in order, so every commit kept up to it drained, and one kept after
-  stays sending), or with `refused` that the server refused it: the
-  edit then shows as failed, until the editor lets it go
+  stays sending), or with `refused` that it was set aside, as the server will
+  not take it: the edit then shows as failed, until the editor lets it go
   (`FromEditor::DismissLacking`, after sending it again or giving it up).
 
 A replica reopened, or opened again after its editors closed, carries on with
@@ -177,8 +184,8 @@ What is not kept:
   refused message in it shows as sent.
 - A replica reopened after a rejoin lists only what the module carried.
 
-be-sdk-test's `ContentStore::set_online`, `refuse_kept` and `close_replica`
-drive this in an editor test.
+be-sdk-test's `ContentStore::set_online` and `close_replica` drive this in an
+editor test.
 
 ## State and change callbacks
 
@@ -228,13 +235,13 @@ scrims stay the framework's.
 ## The graph on the app protocol
 
 An app follows what the host knows of blocks with one resource, `block-watch`,
-opened on a `block-subject`: the blocks a `BlockQuery` lists, a block's undo
+opened on a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
 history, the content at its head, an artifact's state, or its own block's
 version status or members (projects/be3/guides/apps/host_services.md, "Naming a block's
 members"). `next` answers the `block-value` of the same name once it
 changes; listings come from the host's mirror (`be-host-stack/src/app_graph.rs`).
 `owner-offers` lists the blocks offered to the account to own: the host keeps
-the ids `query.owner-offers` answers on the mirror (`Graph::set_owner_offers`),
+the ids `Query::OwnerOffers` answers on the mirror (`Graph::set_owner_offers`),
 which fetches each one's summary while the query is watched.
 On the app side `editor.watch_blocks(query)` and `editor.blocks()`, held while
 anything holds the `BlockList`; be-sdk's `link.rs` keeps one watch per subject
@@ -258,10 +265,13 @@ refuses a `send` through an earlier one (`Denied`), and be-host relays a resumed
 replica nothing but a snapshot until one reaches it. An earlier replica of a
 content type the host does not link resumes with no link. be-sdk holds one replica
 per block, and opens the new one before dropping the old when the content type
-changes, so the new one is the latest. The shows watch is a queue the store hands over (`take_shows`). The host's policy stays
-in its store: `admit` translates a call's ids through the checkout's scope and
-refuses what a preview or a host component may not do, and each method checks and
-does the call or answers the error.
+changes, so the new one is the latest. The shows watch is a queue the store hands over (`take_shows`).
+Whether the account's access lets a call change what it names is the dispatcher's to judge, the
+same for both stores (`may`: undo, redo, metadata, a parent, version control, a new block's place
+and content), by what the store says of a block (`may_edit`, `may_place_in`, `lists`). The rest of
+the host's policy stays in its store: `admit` translates a call's ids through the checkout's scope
+and refuses what a preview or a host component may not do, and each method refuses what else its
+host does and does the call.
 
 Full-text search is a query of its own, not a `BlockQuery`: a `search-watch`
 (text and an optional `within` block) answers hits of block, document key,
@@ -270,11 +280,17 @@ snippet and match ranges, again whenever an index it read changes
 
 A `BlockInfo` carries type, author, parent (`BlockLocation`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is
-empty), `deleted`, the server's `size` and `tree_size` in bytes (the
-block alone, and with everything below it; zero where the reader only knows
-it exists), and `unread`, how many things in it the account has not read for
+empty), `deleted`, and `unread`, how many things in it the account has not read for
 a type that counts them (projects/be3/guides/blocks/host.md, "Unread counts"), which a row
-shows as a badge (`CountBadge`). A size comes from that field, never from walking the children.
+shows as a badge (`CountBadge`).
+What a block takes on the server is no part of it, as an edit in a block changes its size and
+that of everything above it: the `sizes` subject of the same query says it (`BlockSize`: `own`,
+the block alone, and `tree`, with everything below it; zero where the reader only knows it
+exists), so a listing hears nothing of a key typed below it. `editor.blocks().watch_sizes(query)`
+follows it for as long as the `BlockSizes` is held: hold one only while something shows or sorts
+by size, as the files do for a container sorted by size, their Inspect dialog while it is open and
+the Storage page do. A size comes from there, never from walking the children. A list sorted by
+size keeps its order while the pointer is over it, and takes its new one once the pointer leaves.
 `out_of_reach` says the host is offline and holds no version of the block's
 content whole (`Peer::held_head`), so it can be neither opened nor changed, nor have a block
 added to it, until the host reconnects; the block picker refuses to make a
@@ -295,7 +311,7 @@ again, or for a detached block puts it back where `DELETED_FROM` metadata says
 block is one call, `blocks.act(block, block-command)`: undo and redo, history,
 artifact, unlink, delete, move, reorder, place, restore, version control
 (`version`, for the editor's own block), `share`, `leave`, `close-editor`,
-`set-parent` and `define`. be-host-runtime's `BlockStore::act` matches on the
+`set-parent` and `define`. be-host-blocks' `Serving` matches on the
 command: it checks and does `version`, `set-parent` and `define` itself and
 hands the rest to be-host (`EditorAction::Command`). `move` takes a block out of
 one container's content and into another's through their editors, and sets its
@@ -305,7 +321,7 @@ block the app already holds in content of its own, so the two stay apart.
 **Making a block.** `create-block(block, block-type, parent, defined, content,
 owner-only)` makes one with the id the app picked, so it can use the block
 before the host has seen it. Its `content`, like `write-content`'s, is
-`be_block_store::WrittenContent`, the bytes of its new parts and its shape in
+`be_lib_parts::WrittenContent`, the bytes of its new parts and its shape in
 pre-order (`BlockContent::written`, whole as one part unless it reuses a
 part), so a part the app holds by its ref alone, such as a dropped file the host stored (`Blob::stored`), travels as
 that ref and is resealed under the new block's key as the host writes it. An
@@ -342,7 +358,7 @@ whenever the block is visible.
 sealed with the block's key. A participant hears each sender's messages in
 order and never its own; nothing is kept, so one not in the session never
 hears it. Apps use `editor.send_to_peers(to, &message)` and
-`editor.on_peer_message(|from, message| ..)` over a `ChannelKind` (postcard);
+`editor.on_peer_message(|from, message| ..)` over a `ChannelKind`;
 `to` is a client id from presence. The terminal is built on it
 (projects/be3/guides/terminal.md).
 

@@ -23,6 +23,7 @@ Why the stack is split this way: `projects/be3/decisions/block_stack_separates_d
 ## The layers
 
 ```
+be-lib-parts           hashes, parts, the written form         everything content passes
 be-block-store         objects, chunking, encryption            client + server
 be-block-commit        commit DAG, retention, merge             client + server
 be-block-session       sealing lease, order, resume             client + server
@@ -74,7 +75,7 @@ projects/be3/guides/type_modules.md.
   dialog offers, the host channel, who hosts and when, banning, and the gem
   hunt, the first hosted type.
 - projects/be3/guides/blocks/workspaces.md: organizations, workspaces and the files pane,
-  device profiles and settings the host applies (block settings are
+  device profiles and the settings for the device itself (block settings are
   projects/be3/guides/settings.md), sessions and view state.
 
 Which formats are frozen (none yet): projects/be3/guides/frozen_formats.md.

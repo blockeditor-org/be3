@@ -1,16 +1,7 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockingLayout, use_dock_tab};
+use crate::dock::{DockPane, DockTab, DockingLayout};
+use crate::dock_host::styled::{DockDisplay, DockHostLayout};
 use crate::reactive::*;
-
-#[component]
-fn Offered() -> NodeId {
-    if let Some(tab) = use_dock_tab() {
-        tab.offer_fullscreen();
-    }
-    view! {
-        <Frame @test_id="offered" />
-    }
-}
 
 fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
     let pos = harness.center(dock_tab(harness.document(), dock, title));
@@ -36,15 +27,16 @@ fn pick(harness: &mut Harness, dock: NodeId, row: &str) {
 fn a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane() {
     let _root = crate::reactive::RootScope::new();
     let layout = DockingLayout::<u64>::new();
+    let host = DockHostLayout::new();
     let dock = NodeRef::new();
     let document = {
         build_node(move || {
             view! {
-                <dock_host::styled::DockHost @node_ref=&dock>
+                <dock_host::styled::DockHost @node_ref=&dock layout=host>
                     <dock::Docking layout>
                         <DockPane id="tabs">
-                            <DockTab id=1u64 title="Offered">
-                                <Offered />
+                            <DockTab id=1u64 title="Offered" may_fullscreen=true>
+                                <Frame @test_id="offered" />
                             </DockTab>
                             <DockTab id=2u64 title="Plain">
                                 <Frame @test_id="plain" />
@@ -80,17 +72,21 @@ fn a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane
         pos2(0.0, WIDE_VIEWPORT.y - 100.0),
         vec2(WIDE_VIEWPORT.x, 100.0),
     );
-    layout.enter_fullscreen(&1, Some(screen));
+    host.set_displays(vec![DockDisplay {
+        display: 0,
+        name: "display".to_owned(),
+        screen,
+    }]);
     harness.settle();
     assert!(
         harness.rect(harness.find("dock.away.leave")).max.y <= screen.min.y,
-        "the pane it left offers the way back where the fullscreen area does not cover it"
+        "the pane it left offers the way back where the display it covers does not reach"
     );
     right_click(&mut harness, dock, "Offered");
     pick(&mut harness, dock, "Leave full screen");
     assert_eq!(layout.fullscreen(), None, "the entry turns into leaving it");
 
-    layout.enter_fullscreen(&1, Some(screen));
+    layout.enter_fullscreen(&1);
     harness.settle();
     harness.click(harness.center(harness.find("dock.away.leave")));
     harness.settle();

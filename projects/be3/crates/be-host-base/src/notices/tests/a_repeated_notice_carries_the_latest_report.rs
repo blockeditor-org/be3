@@ -12,7 +12,7 @@ fn a_repeated_notice_carries_the_latest_report() {
         .collect();
     assert_eq!(toasts.len(), 1, "the same message shows one toast");
     assert_eq!(
-        report_of(toasts[0].id).as_deref(),
+        toasts[0].report.as_deref(),
         Some("the second crash"),
         "Copy report copies the crash that happened last"
     );

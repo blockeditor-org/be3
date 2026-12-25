@@ -5,8 +5,7 @@
 use be_sdk_root::OwnSurface;
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 
-/// Its id and its entry point, as its manifest names them.
-pub const APP_ID: &str = "be3.painter";
+/// Its module, by the path its host ships it at.
 pub const ENTRY: &str = "painter.wasm";
 
 /// The surface it presents, its size in pixels, and what fills it.
@@ -25,12 +24,7 @@ impl Guest for Painter {
         Ok(Self::Unpainted)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         for asked in inbound {
             match self {
                 Self::Unpainted => {

@@ -1,3 +1,5 @@
+use beui_components_styled::place::{AtPlace, Place};
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
@@ -9,8 +11,8 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::unstyled as dock;
 pub use crate::unstyled::{
-    DockApi, DockArea, DockHostLayout, DockSnap, DockTabKeys, DockWindowActions, HANDLE_REACH,
-    HiddenBand, holding_area,
+    DockApi, DockArea, DockDisplay, DockHostLayout, DockTabKeys, DockWindowActions, HANDLE_REACH,
+    HiddenBand,
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
@@ -18,22 +20,22 @@ use crate::unstyled::{
     DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
     DockTabHandle,
 };
-use beui_components_styled::action_bar::{ActionBar, ActionLabels};
-use beui_components_styled::back_slide::SLIDE_CURVES;
-use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
-use beui_components_styled::context_menu::menu_style;
+use beui_components_styled::Picture;
+use beui_components_styled::backdrop::Backdrop;
+use beui_components_styled::button::Button;
+use beui_components_styled::card::BEAK;
+use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
-use beui_components_styled::theme::{
-    NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, POINTER_REACH, SHORT_HEIGHT, use_theme,
-};
+use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
-use beui_components_styled::tool_pill::BAND_FILL;
+use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
-use beui_components_styled::{Length, List, MenuButton, MenuNodes, Scroll, Separator};
+use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
-use beui_components_unstyled::Picture;
+use beui_components_unstyled::PopupHandle;
+use beui_dock::styled::BAND_FILL;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::Interactive;
@@ -91,10 +93,7 @@ const WAITING_DOT: Size = Size::Custom(6.0);
 
 const CURVES: DockCurves = DockCurves {
     ease: Movement::Settle.easing(),
-    settle: Movement::Settle.spring(),
     pull: Movement::Pull.spring(),
-    rubber: Movement::Rubber.spring(),
-    slide: SLIDE_CURVES,
 };
 
 #[component]
@@ -114,6 +113,7 @@ pub fn DockHost(
         DockMode::Stacked if !through.get() => ColorRole::Background,
         DockMode::Tiled | DockMode::Compact | DockMode::Stacked => ColorRole::None,
     });
+    beui_components_unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <dock::DockHost
             layout
@@ -129,7 +129,9 @@ pub fn DockHost(
             icon_sidebar_width=ICON_SIDEBAR
             tab_spacing={TAB_STRIP_SPACING.px()}
             back_shade={back_shade}
-            menu={menu_style()}
+            menu={|popup: PopupHandle| view! {
+                <MenuFace popup />
+            }}
             content={move || content.call()}
             frame={move |body: NodeId| view! {
                 <Frame fill={fill}>{body}</Frame>
@@ -155,10 +157,7 @@ pub fn DockHost(
             dialog_sheet={move |handle: DockDialogSheetHandle| view! {
                 <DockDialogSheetFace handle />
             }}
-            dialog_beak=POINTER_REACH
             curves=CURVES
-            dialog_radius={CARD_RADIUS.px()}
-            dialog_scrim={create_memo(move || ColorRole::Scrim.resolve(&theme))}
             window_border=CHROME_BORDER
             tab={move |handle: DockTabHandle| view! {
                 <DockTabFace handle />
@@ -217,7 +216,6 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
                 <Button
                     label="Leave full screen"
                     glyph=ICON_MINIMIZE
-                    variant=ButtonVariant::Secondary
                     @test_id="dock.away.leave"
                     on_click={move || leave.call(())}
                 />
@@ -307,7 +305,7 @@ fn tab_fill(
             (_, _, true) => ColorRole::AccentSoft,
             _ if noticed.get() => ColorRole::AccentSoft,
             (true, _, false) => ColorRole::Control,
-            (false, true, false) => ColorRole::Hover,
+            (false, true, false) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::Surface,
         },
     )
@@ -457,14 +455,10 @@ fn DockTabChrome(
                     />
                 </Show>
                 <Show value={closable}>
-                    <Button
-                        icon_only=true
-                        @test_id={close_test_id.clone()}
-                        glyph=ICON_X
+                    <CloseButton
+                        named={close_test_id.clone()}
                         label="Close tab"
-                        size=ButtonSize::Inline
-                        variant=ButtonVariant::Ghost
-                        capture_presses=true
+                        place=Place::Row
                         on_click={close}
                     />
                 </Show>
@@ -532,8 +526,8 @@ fn dialog_outline(focused: Memo<bool>, attention: Memo<bool>) -> Memo<Option<Bor
     })
 }
 
-/// A dialog on a phone: a sheet titled as its window would be, at its body's height, rising to
-/// the top stop for a large form.
+/// A dialog on a phone: a sheet titled as its window would be, at its body's height, up to
+/// `Detent::High` for a large form, which can be lowered to the stops below.
 #[component]
 fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
     let DockDialogSheetHandle {
@@ -545,7 +539,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         body,
     } = handle;
     view! {
-        <ModalSheet open fit=true grows=true on_close={close} on_outside={outside}>||
+        <ModalSheet open on_close={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
                     <Text size=TextSize::Lg>{title}</Text>
@@ -564,6 +558,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         notice,
         icon,
         size,
+        over_dialog,
         focused,
         attention,
         closable,
@@ -591,63 +586,66 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         .on_drag(move |press: PointerPress| drag.call(press.pos))
         .press(press);
     view! {
-        <Frame
-            @node_ref=&card
-            width=width
-            fill=ColorRole::Surface
-            border={dialog_outline(focused, create_memo(move || attention.get()))}
-            radius=CARD_RADIUS
-            padding=CHROME_PADDING
+        <Backdrop
+            radius={move || match over_dialog.get() {
+                true => CARD_RADIUS,
+                false => Radius::None,
+            }}
         >
-            <List spacing=Space::None>
-                <Interactive
-                    presses={gesture.presses()}
-                    on_pointer={gesture.on_pointer()}
-                    @node_ref=&header
-                    @test_id={format!("dock.dialog.{}.header", tab.value())}
-                    cursor=beui_view::types::CursorIcon::Move
-                >
-                    <Frame
-                        fill={header_fill}
-                        radius=Radius::Md
-                        height=TAB_HEIGHT
-                        padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
+            <Frame
+                @node_ref={&card.frame(BEAK)}
+                width=width
+                fill=ColorRole::Surface
+                border={dialog_outline(focused, create_memo(move || attention.get()))}
+                radius=CARD_RADIUS
+                padding=CHROME_PADDING
+            >
+                <List spacing=Space::None>
+                    <Interactive
+                        presses={gesture.presses()}
+                        on_pointer={gesture.on_pointer()}
+                        @node_ref=&header
+                        @test_id={format!("dock.dialog.{}.header", tab.value())}
+                        cursor=beui_view::types::CursorIcon::Move
                     >
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=TAB_SPACING
+                        <Frame
+                            fill={header_fill}
+                            radius=Radius::Md
+                            height=TAB_HEIGHT
+                            padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
                         >
-                            <Show value={move || icon.with(Option::is_some)}>
-                                <Text
-                                    size=TextSize::Sm
-                                    color=TextColor::Muted
-                                    align=TextAlign::Center
-                                >
-                                    <Icon glyph={icon} />
-                                </Text>
-                            </Show>
-                            <ListItem grow=1.0>
-                                <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
-                            </ListItem>
-                            {closable.then(|| view! {
-                                <Button
-                                    icon_only=true
-                                    @test_id={format!("dock.dialog.{}.close", tab.value())}
-                                    glyph=ICON_X
-                                    label="Close"
-                                    size=ButtonSize::Inline
-                                    variant=ButtonVariant::Ghost
-                                    capture_presses=true
-                                    on_click={close}
-                                />
-                            })}
-                        </List>
-                    </Frame>
-                </Interactive>
-                {body}
-            </List>
-        </Frame>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=TAB_SPACING
+                            >
+                                <Show value={move || icon.with(Option::is_some)}>
+                                    <Text
+                                        size=TextSize::Sm
+                                        color=TextColor::Muted
+                                        align=TextAlign::Center
+                                    >
+                                        <Icon glyph={icon} />
+                                    </Text>
+                                </Show>
+                                <ListItem grow=1.0>
+                                    <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                                </ListItem>
+                                {closable.then(|| view! {
+                                    <CloseButton
+                                        named={format!("dock.dialog.{}.close", tab.value())}
+                                        label="Close"
+                                        place=Place::Row
+                                        on_click={close}
+                                    />
+                                })}
+                            </List>
+                        </Frame>
+                    </Interactive>
+                    {body}
+                </List>
+            </Frame>
+        </Backdrop>
     }
 }
 
@@ -717,9 +715,10 @@ fn DockTitleBar(
                 <Container>|size: ReadSignal<Vec2>| {
                     let menu_prefix = test_prefix.clone();
                     let room = move || match size.get().x < ROOMY_BAR {
-                        true => BarRoom::Narrow,
-                        false => BarRoom::Wide,
+                        true => ToolbarRoom::Narrow,
+                        false => ToolbarRoom::Wide,
                     };
+                    let tab = title.clone();
                     view! {
                         <List
                             direction=Direction::Horizontal
@@ -742,9 +741,7 @@ fn DockTitleBar(
                                         align=Align::Center
                                         spacing=BAR_SPACING
                                     >
-                                        <Dynamic value={room}>|room: BarRoom|
-                                            <DockMenu menu room test_prefix={menu_prefix.clone()} />
-                                        </Dynamic>
+                                        <DockMenu menu tab room test_prefix=menu_prefix />
                                         <DockClose
                                             closable
                                             close={close}
@@ -782,6 +779,8 @@ fn DockSideBar(
     });
     let narrow = test_prefix.clone();
     let column = test_prefix;
+    let named = title.clone();
+    let column_named = title.clone();
     let trailing = create_memo(move || match titled || icons_only.get() {
         true => Padding::horizontal(BAR_PADDING).bottom(BAR_PADDING),
         false => Padding::horizontal(BAR_PADDING),
@@ -804,7 +803,7 @@ fn DockSideBar(
                             >
                                 {grip}
                                 <Show value={move || !icons_only.get()}>|| {
-                                    let test_prefix = narrow.clone(); view! {
+                                    let (tab, test_prefix) = (named.clone(), narrow.clone()); view! {
                                         <List
                                             direction=Direction::Horizontal
                                             align=Align::Center
@@ -812,7 +811,8 @@ fn DockSideBar(
                                         >
                                             <DockMenu
                                                 menu
-                                                room=BarRoom::Narrow
+                                                tab
+                                                room=ToolbarRoom::Narrow
                                                 test_prefix={test_prefix.clone()}
                                             />
                                             <DockClose closable close={close} test_prefix />
@@ -831,11 +831,12 @@ fn DockSideBar(
                                         <Text overflow=Overflow::Ellipsis>{title}</Text>
                                     })}
                                     <Show value={icons_only}>|| {
-                                        let test_prefix = column.clone(); view! {
+                                        let (tab, test_prefix) = (column_named.clone(), column.clone()); view! {
                                             <List align=Align::Center spacing=BAR_SPACING>
                                                 <DockMenu
                                                     menu
-                                                    room=BarRoom::Column
+                                                    tab
+                                                    direction=Direction::Vertical
                                                     test_prefix={test_prefix.clone()}
                                                 />
                                                 <DockClose closable close={close} test_prefix />
@@ -914,47 +915,57 @@ fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
     let items = id.clone();
     view! {
         <Frame padding={apart}>
-            <MenuButton
-                icon_only=true
-                variant=ButtonVariant::Ghost
-                @test_id={id}
-                label="All tabs"
-                glyph=ICON_CHEVRON_DOWN
-                size=ButtonSize::Toolbar
-                capture_presses=true
-                items={view! {
-                    <MenuNodes nodes={menu} test_prefix={items} />
-                }}
-            />
+            <Interactive capture_presses=true>
+                <AtPlace place=Place::Bar>||
+                    <Button
+                        icon_only=true
+                        @test_id={id}
+                        label="All tabs"
+                        glyph=ICON_CHEVRON_DOWN
+                        menu={view! {
+                            <MenuNodes nodes={menu} test_prefix={items} />
+                        }}
+                    />
+                </AtPlace>
+            </Interactive>
         </Frame>
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BarRoom {
-    Wide,
-    Narrow,
-    Column,
-    Phone,
+/// The menu of `tab`, in its bar.
+#[component]
+pub(crate) fn DockMenu(
+    menu: Memo<Vec<MenuNode>>,
+    tab: Prop<String>,
+    #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
+    #[prop(default = Direction::Horizontal)] direction: Direction,
+    test_prefix: String,
+) -> DynamicSegment<ListItem> {
+    let label = tab.map(|tab| format!("{tab} tools"));
+    let room = create_memo(move || room.get());
+    view! {
+        <Show value={move || menu.with(|menu| !menu.is_empty())}>
+            <Toolbar
+                label={label.clone()}
+                actions=menu
+                room={room}
+                direction
+                test_prefix={test_prefix.clone()}
+            />
+        </Show>
+    }
 }
 
+/// A button that closes the tab, dialog or pane whose bar it is in, without the bar hearing the
+/// press.
 #[component]
-pub(crate) fn DockMenu(menu: Memo<Vec<MenuNode>>, room: BarRoom, test_prefix: String) -> NodeId {
-    let labels = match room {
-        BarRoom::Wide => ActionLabels::Shown,
-        BarRoom::Column => ActionLabels::Icons,
-        BarRoom::Narrow | BarRoom::Phone => ActionLabels::Overflow,
-    };
-    let direction = match room {
-        BarRoom::Column => Direction::Vertical,
-        BarRoom::Wide | BarRoom::Narrow | BarRoom::Phone => Direction::Horizontal,
-    };
-    let size = match room {
-        BarRoom::Wide | BarRoom::Narrow | BarRoom::Column => ButtonSize::Toolbar,
-        BarRoom::Phone => ButtonSize::Regular,
-    };
+fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callback<()>) -> NodeId {
     view! {
-        <ActionBar menu labels title={room == BarRoom::Phone} direction size test_prefix />
+        <Interactive capture_presses=true>
+            <AtPlace place>||
+                <Button @test_id={named} icon_only=true glyph=ICON_X label on_click />
+            </AtPlace>
+        </Interactive>
     }
 }
 
@@ -966,14 +977,10 @@ fn DockClose(
 ) -> DynamicSegment<ListItem> {
     view! {
         <Show value={closable}>
-            <Button
-                icon_only=true
-                @test_id={format!("{test_prefix}.close")}
-                glyph=ICON_X
+            <CloseButton
+                named={format!("{test_prefix}.close")}
                 label="Close pane"
-                size=ButtonSize::Toolbar
-                variant=ButtonVariant::Ghost
-                capture_presses=true
+                place=Place::Bar
                 on_click={close}
             />
         </Show>
@@ -1045,10 +1052,7 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
 fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     let DockBarBandHandle { edge, body } = handle;
     let along = edge.direction();
-    let across = match along {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    };
+    let across = along.across();
     let held = view! {
         <Frame>{body}</Frame>
     };

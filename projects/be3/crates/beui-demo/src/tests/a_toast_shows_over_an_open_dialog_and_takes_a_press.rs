@@ -28,10 +28,10 @@ fn a_toast_shows_over_an_open_dialog_and_takes_a_press() {
                         <Dialog
                             open=true
                             title="Share"
-                            width={Size::Custom(720.0)}
+                            size=DialogSize::Large
                             on_dismiss={move || dismissed.update(|dismissed| *dismissed += 1)}
                         >
-                            <Text style=TextStyle::PARAGRAPH>
+                            <Text color=TextColor::Muted>
                                 "The toast stays bright over the scrim of this dialog."
                             </Text>
                         </Dialog>

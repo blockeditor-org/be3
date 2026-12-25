@@ -14,7 +14,9 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 200.0, y: 40.0 },
+        open: false,
         pane: None,
+        display: None,
     };
     let mut spliced = declaration();
     spliced.bars.push(toolbar.clone());
@@ -48,6 +50,8 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
                 }),
                 hidden: false,
                 pane: None,
+                home: None,
+                display: None,
             }],
             outside: Vec::new(),
         },
@@ -59,6 +63,10 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         mode: crate::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
     };
     assert_eq!(
         hosted.own(&[(child, 3)]).unwrap().layout.bars,
@@ -71,6 +79,8 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
             }),
             hidden: false,
             pane: None,
+            home: None,
+            display: None,
         }],
         "its owner hears it back on its own tab"
     );

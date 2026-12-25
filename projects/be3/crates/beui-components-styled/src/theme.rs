@@ -1,4 +1,3 @@
-use beui_components_unstyled::SyntaxColors;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, SchemeColors};
@@ -448,7 +447,7 @@ pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
     create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
 }
 
-pub fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
+pub(crate) fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
     if disabled {
         return ColorRole::Border;
     }
@@ -560,9 +559,11 @@ pub const NARROW_WIDTH: f32 = 700.0;
 pub const SHORT_HEIGHT: f32 = 500.0;
 pub const PHONE_LANDSCAPE_WIDTH: f32 = 1000.0;
 
-pub const POINTER_REACH: f32 = 10.0;
 pub const SCROLLBAR_WIDTH: f32 = Size::Track.px() + Space::Xs2.px();
 pub const SCROLL_FADE: f32 = 24.0;
 
+mod syntax;
 #[cfg(test)]
 mod tests;
+
+pub use syntax::SyntaxColors;

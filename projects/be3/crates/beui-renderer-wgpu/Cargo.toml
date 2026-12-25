@@ -15,7 +15,6 @@ beui-types = { path = "../beui-types" }
 beui-runner = { path = "../beui-runner" }
 beui-draw = { path = "../beui-draw" }
 beui-vello = { path = "../beui-vello" }
-be-lib-layers = { path = "../be-lib-layers" }
 bytemuck = { workspace = true, features = ["derive"] }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
@@ -41,7 +40,9 @@ objc2-quartz-core.workspace = true
 web-sys = { workspace = true, optional = true, features = ["HtmlCanvasElement", "HtmlElement"] }
 
 [dev-dependencies]
+be-lib-layers = { path = "../be-lib-layers" }
 be-lib-motion = { path = "../be-lib-motion" }
+be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 beui-devtools = { path = "../beui-devtools" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 be-tool-bench = { path = "../be-tool-bench" }

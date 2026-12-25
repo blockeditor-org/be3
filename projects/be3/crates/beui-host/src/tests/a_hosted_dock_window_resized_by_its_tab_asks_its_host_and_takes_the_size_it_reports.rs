@@ -20,7 +20,7 @@ fn a_hosted_dock_window_resized_by_its_tab_asks_its_host_and_takes_the_size_it_r
                     </dock::DockPane>
                     <dock::DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="floating">
                             <dock::DockTab id=2u64 title="Floating">

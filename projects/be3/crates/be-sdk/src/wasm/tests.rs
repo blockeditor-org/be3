@@ -10,7 +10,9 @@ mod a_compute_pipeline_made_without_a_layout_writes_through_the_layout_its_shade
 mod a_compute_pipeline_writes_the_values_given_to_its_overridable_constants;
 mod a_destroyed_buffer_can_no_longer_be_mapped;
 mod a_destroyed_device_is_reported_lost_and_drops_what_it_is_asked;
+mod a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented;
 mod a_fit_view_that_measures_new_content_asks_the_host_for_its_frame;
+mod a_hidden_editor_is_painted_only_once_it_is_shown;
 mod a_map_still_pending_when_its_buffer_is_unmapped_fails;
 mod a_pan_with_an_anchored_views_change_shows_both_in_one_frame;
 mod a_pipeline_made_asynchronously_is_ready_or_says_why_not;
@@ -41,6 +43,7 @@ mod an_occlusion_query_counts_only_the_samples_its_draws_pass;
 mod debug_groups_reach_the_host_and_must_balance;
 mod dismissed_anchored_views_are_heard_before_the_batchs_events;
 mod draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them;
+mod news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn;
 mod submitted_work_calls_back_once_the_gpu_has_done_it;
 mod texels_copied_through_two_textures_read_back_unchanged;
 mod timestamps_resolve_to_nanoseconds_coarsened_to_a_tenth_of_a_millisecond;
@@ -244,12 +247,16 @@ fn opening() -> Delivery {
         account_id: [3; 16],
         organization_id: [4; 16],
         client_id: [5; 16],
+        settings: Vec::new(),
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: OpeningKind::Block(OpenBlock {
             block_id: [1; 16],
             block_type: [2; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
@@ -301,7 +308,7 @@ impl Rig {
             docked: false,
             anchor_space: layers,
             fit: false,
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }];
         screens.deliver(opening());
         let surfaces = Surfaces::new(spec).expect("the test runner has a gpu");

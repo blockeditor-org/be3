@@ -28,12 +28,14 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
     let mut harness = Harness::new(document);
     // The toasts slide in before they can be pressed where they rest.
     harness.settle();
-    let output = harness.frame(Vec::new());
-    let first = output
-        .test_id_rect("toast.1")
+    harness.frame(Vec::new());
+    let first = harness
+        .test_ids()
+        .rect("toast.1")
         .expect("the first toast shows");
-    let second = output
-        .test_id_rect("toast.2")
+    let second = harness
+        .test_ids()
+        .rect("toast.2")
         .expect("the second toast shows");
     assert!(first.bottom() <= second.top(), "the toasts stack in order");
     assert!(
@@ -41,29 +43,30 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         "the toasts sit in the bottom corner, at {second:?}"
     );
 
-    let dismiss = output
-        .test_id_rect("toast.1.dismiss")
+    let dismiss = harness
+        .test_ids()
+        .rect("toast.1.dismiss")
         .expect("a toast has a dismiss button")
         .center();
     harness.click(dismiss);
     // It slides off before it goes.
     harness.settle();
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     assert!(
-        output.test_id_rect("toast.1").is_none(),
+        harness.test_ids().rect("toast.1").is_none(),
         "the dismissed toast is gone"
     );
     assert!(
-        output.test_id_rect("toast.2").is_some(),
+        harness.test_ids().rect("toast.2").is_some(),
         "the other toast stays"
     );
 
     harness.advance(TOAST_DURATION);
     harness.frame(Vec::new());
     harness.settle();
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     assert!(
-        output.test_id_rect("toast.2").is_none(),
+        harness.test_ids().rect("toast.2").is_none(),
         "a toast goes when its time is up"
     );
 }

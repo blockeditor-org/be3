@@ -133,13 +133,13 @@ impl Book {
             .filter(|header| !header.is_empty());
         be_block_client::authorize(&url, authorization.clone());
         let requested = url.clone();
-        let auth_url = be_host_base::platform::default_account_server()
+        let auth_url = super::default_server()
             .filter(|server| server.api_url == url)
             .map(|server| server.auth_url)
             .unwrap_or_else(|| format!("{}/auth", super::link_base(&url)));
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
-        be_host_base::platform::spawn_request(async move {
+        crate::spawn_request(async move {
             let notify = post.clone();
             let result = match token {
                 Some(token) => super::token_login(requested, token)

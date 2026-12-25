@@ -35,6 +35,10 @@ pub struct Switches {
     pub ime: Cell<bool>,
     pub hit_area: RefCell<Area>,
     pub capture_presses: RefCell<Area>,
+    /// Whether it leaves a primary or middle press on a control inside it to that control.
+    pub leaves_controls: Cell<bool>,
+    /// Whether it is such a control: it takes the focus, and does not leave its own presses.
+    pub control: Cell<bool>,
     /// Which presses it takes (projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md),
     /// set by `set_presses`.
     presses: Cell<beui_types::Presses>,
@@ -145,9 +149,10 @@ mod web {
         /// click ends it, or, when none follows its release, a cancel (`end_owned`).
         owning: Cell<Option<i32>>,
         /// Whether the browser's next click or `contextmenu` is not the node's: its owned press
-        /// already ended, as a hold that was a secondary press or a release the owner had taken
-        /// the pointer for.
+        /// already ended, as a release the owner had taken the pointer for.
         swallows_click: Cell<bool>,
+        /// Whether the last press on this node was left to a control inside it.
+        left: Cell<bool>,
         /// Whether the owner of the press took its pointer, answering a move: its release is
         /// then its end, not the click after it.
         taken: Cell<bool>,
@@ -221,12 +226,28 @@ mod web {
         )
     }
 
+    fn note_pressed(event: &web_sys::MouseEvent, pointer: Option<&str>) {
+        use crate::page::Pressed;
+
+        let pressed = match pointer {
+            Some("touch") => Pressed::Finger,
+            Some("pen") => Pressed::Pen,
+            Some("mouse") => Pressed::Mouse,
+            // A click nothing was pressed for is a key's, which was told of as it went down, or a
+            // screen reader's.
+            _ if event.detail() == 0 && !crate::page::keyed() => Pressed::Nothing,
+            _ => return,
+        };
+        crate::page::note_pressed(pressed);
+    }
+
     fn press(element: &web_sys::Element, event: &web_sys::MouseEvent) -> PointerPress {
         let at = placed(element, event.client_x().into(), event.client_y().into());
-        let touch = event
+        let pointer = event
             .dyn_ref::<web_sys::PointerEvent>()
-            .is_some_and(|event| event.pointer_type() == "touch");
-        crate::page::note_pointer(touch);
+            .map(web_sys::PointerEvent::pointer_type);
+        let touch = pointer.as_deref() == Some("touch");
+        note_pressed(event, pointer.as_deref());
         PointerPress {
             window: WindowId::MAIN,
             pos: at.pos,
@@ -384,6 +405,7 @@ mod web {
         /// its claim holds.
         fn keeps_held(&self) -> bool {
             self.keeps_hold()
+                && !self.left.get()
                 && self.holding.borrow().as_ref().is_some_and(|(_, _, press)| {
                     super::covers(&self.switches.within.borrow(), press.local)
                 })
@@ -404,7 +426,7 @@ mod web {
         /// Hands the owner of the held press its `PointerStage::Held`: with the primary button
         /// for an owner that keeps the finger, the secondary for one that takes it as a
         /// secondary press.
-        fn tell_held(&self, press: PointerPress, button: PointerButton) {
+        fn tell_held(&self, press: PointerPress, button: PointerButton) -> bool {
             self.handlers.on_pointer.call(PointerInput {
                 pointer: press.pointer,
                 button: Some(button),
@@ -419,7 +441,7 @@ mod web {
                 settles: None,
                 unclaimed: false,
                 press: Some(press),
-            });
+            })
         }
 
         /// Attaches the listeners of a node that times a hold (`times_hold`) to its element while
@@ -590,8 +612,11 @@ mod web {
             element: &web_sys::Element,
             event: &web_sys::PointerEvent,
         ) -> bool {
-            if !self.switches.press_focus.get() {
-                event.prevent_default();
+            match (self.switches.press_focus.get(), self.takes_text()) {
+                (true, true) => mark(event, TYPED_INTO),
+                (true, false) => {}
+                (false, _) if marked(event, TYPED_INTO) => {}
+                (false, _) => event.prevent_default(),
             }
             let mut done = self.pointer(event, PointerStage::Down);
             if event.button() == 0 {
@@ -613,7 +638,12 @@ mod web {
                     crate::ime::show_keyboard(true);
                 }
                 self.swallows_click.set(false);
-                let presses = self.switches.presses.get();
+                let mut presses = self.switches.presses.get();
+                self.left.set(self.left_to_control(event));
+                if self.left.get() {
+                    // What is left to the control is its click, not a hold that nothing keeps.
+                    (presses.primary, presses.middle) = (false, false);
+                }
                 if !presses.is_none() && !self.handlers.on_pointer.is_empty() {
                     own_press(self, event);
                 }
@@ -624,18 +654,32 @@ mod web {
                     self.settled.set(false);
                     self.watch_owned(element, event.pointer_id());
                 }
-                self.own(
-                    element,
-                    event,
-                    PointerButton::Primary,
-                    PointerStage::Down,
-                    None,
-                );
+                if presses.primary {
+                    self.own(
+                        element,
+                        event,
+                        PointerButton::Primary,
+                        PointerStage::Down,
+                        None,
+                    );
+                }
                 if super::covers(&self.switches.capture_presses.borrow(), at.local) {
                     done = true;
                 }
             }
             done
+        }
+
+        /// Whether `event`, a press or a click, is on a control inside this node that it is left
+        /// to (`Switches::leaves_controls`). Tells the nodes around this one, if it is a control.
+        fn left_to_control(&self, event: &web_sys::Event) -> bool {
+            if self.switches.leaves_controls.get() {
+                return marked(event, ON_CONTROL);
+            }
+            if self.switches.control.get() {
+                mark(event, ON_CONTROL);
+            }
+            false
         }
 
         fn watch_release(self: &Rc<Self>, element: &web_sys::Element, pointer: i32) {
@@ -966,6 +1010,15 @@ mod web {
         )
     }
 
+    /// Whether `event` is the click some browsers send after a finger lifts whose hold was a
+    /// secondary press or was kept. It is nobody's, not even what the press opened under the
+    /// finger or the browser's, which would follow a link or submit a form.
+    fn after_hold(event: &web_sys::MouseEvent) -> bool {
+        event
+            .dyn_ref::<web_sys::PointerEvent>()
+            .is_some_and(|event| HELD.get() == Some(event.pointer_id()))
+    }
+
     /// The owners of each pressing pointer, innermost first, which its hold is settled among
     /// once, as natively.
     #[derive(Default)]
@@ -978,6 +1031,8 @@ mod web {
     }
 
     thread_local! {
+        /// The last finger whose hold was a secondary press or was kept.
+        static HELD: Cell<Option<i32>> = const { Cell::new(None) };
         static OWNERS: RefCell<std::collections::HashMap<i32, Owners>> = RefCell::default();
     }
 
@@ -985,11 +1040,29 @@ mod web {
     /// pointer's owners afresh.
     const OWNED: &str = "beuiOwned";
 
+    /// Set on a press by a node typed into, which takes the focus inside one whose presses
+    /// leave it.
+    const TYPED_INTO: &str = "beuiTypedInto";
+
+    /// Marks a press or a click on a control (`Switches::control`).
+    const ON_CONTROL: &str = "beuiOnControl";
+
+    fn marked(event: &web_sys::Event, mark: &str) -> bool {
+        js_sys::Reflect::get(event, &mark.into()).is_ok_and(|held| held.is_truthy())
+    }
+
+    fn mark(event: &web_sys::Event, mark: &str) {
+        let _ = js_sys::Reflect::set(event, &mark.into(), &true.into());
+    }
+
     /// Notes `state` an owner of `event`'s press, after those inside it.
     fn own_press(state: &Rc<State>, event: &web_sys::PointerEvent) {
         let pointer = event.pointer_id();
-        let first = !js_sys::Reflect::get(event, &OWNED.into()).is_ok_and(|held| held.is_truthy());
-        let _ = js_sys::Reflect::set(event, &OWNED.into(), &true.into());
+        let first = !marked(event, OWNED);
+        mark(event, OWNED);
+        if first {
+            HELD.set(None);
+        }
         OWNERS.with(|owners| {
             let mut owners = owners.borrow_mut();
             let held = owners.entry(pointer).or_default();
@@ -1012,8 +1085,8 @@ mod web {
     /// (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md): the innermost owner that keeps a
     /// held finger takes it, hears `Held` with the primary button, and the others lose the
     /// press; with none, every owner loses the press and every one that takes secondary presses
-    /// hears `Held` with the secondary button, innermost last; with neither, the hold does
-    /// nothing, and lifting clicks.
+    /// hears `Held` with the secondary button, innermost first until one takes it; with neither,
+    /// the hold does nothing, and lifting clicks.
     fn settle_hold(pointer: i32) {
         let owners: Vec<Rc<State>> = OWNERS.with(|owners| {
             let mut owners = owners.borrow_mut();
@@ -1039,7 +1112,9 @@ mod web {
                 owner.let_go_of_hold();
                 owner.end_owned();
             }
-            // The finger is the keeper's from now on: the browser may no longer pan with it.
+            // The finger is the keeper's from now on: the browser may no longer pan with it, and
+            // no click follows it for the owners inside.
+            HELD.set(Some(pointer));
             keeper.hold_passed.set(true);
             if let Some(press) = held(keeper) {
                 keeper.tell_held(press, PointerButton::Primary);
@@ -1056,13 +1131,15 @@ mod web {
         }
         // The hold is a secondary press: the press it began ends for every owner, and no click
         // follows it.
+        HELD.set(Some(pointer));
         for owner in &owners {
             owner.let_go_of_hold();
-            owner.swallows_click.set(true);
             owner.end_owned();
         }
-        for (taker, press) in takers.into_iter().rev() {
-            taker.tell_held(press, PointerButton::Secondary);
+        for (taker, press) in takers {
+            if taker.tell_held(press, PointerButton::Secondary) {
+                break;
+            }
         }
     }
 
@@ -1465,6 +1542,13 @@ mod web {
                 if !held.hits(&element, event) {
                     return;
                 }
+                if after_hold(event) {
+                    handled(event, true);
+                    return;
+                }
+                if held.left_to_control(event) {
+                    return;
+                }
                 // The browser's click is the release its owner hears: one it makes for a
                 // screen reader comes with no press before it, and is over the node.
                 held.owning.set(None);
@@ -1497,7 +1581,10 @@ mod web {
                 else {
                     return;
                 };
-                if event.button() == 1 && held.switches.presses.get().middle {
+                if event.button() == 1
+                    && !held.left_to_control(event)
+                    && held.switches.presses.get().middle
+                {
                     held.own(
                         &element,
                         event,
@@ -1531,14 +1618,16 @@ mod web {
                 if !secondary {
                     return;
                 }
-                if !crate::keys::from_menu_key(event) {
-                    held.own(
+                let taken = !crate::keys::from_menu_key(event)
+                    && held.own(
                         &element,
                         event,
                         PointerButton::Secondary,
                         PointerStage::Down,
                         None,
                     );
+                if taken {
+                    event.stop_propagation();
                 }
                 event.prevent_default();
                 beui_reactive::flush();
@@ -1644,6 +1733,7 @@ mod web {
             hold: Cell::new(None),
             owning: Cell::new(None),
             swallows_click: Cell::new(false),
+            left: Cell::new(false),
             taken: Cell::new(false),
             settled: Cell::new(false),
             awaiting: Cell::new(None),

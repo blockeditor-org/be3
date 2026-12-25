@@ -1,18 +1,19 @@
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::{
-    Anchor, Change, Items, Kind, Malformed, Model, Object, ObjectId, Objects, Place, Sequence,
-    Shape, Touched, Value,
+    Anchor, Change, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence,
+    Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
 
-#[derive(Default, Deserialize, Serialize)]
+/// Where each sequence's elements are, for a replica that joins (`Document::session_state`).
+#[derive(Default, Schema)]
+#[schema(unfrozen)]
 struct Session {
     texts: BTreeMap<Place, State>,
     lists: BTreeMap<Place, ItemsState>,
@@ -20,7 +21,12 @@ struct Session {
     series: BTreeMap<Place, State>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+/// What `Tree::session_state`'s bytes are.
+pub(crate) fn session_schema() -> String {
+    be_wasm_schema::Descriptor::of::<Session>().to_string()
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Tree {
     objects: Objects,
 }
@@ -70,7 +76,7 @@ impl Tree {
         {
             return Vec::new();
         }
-        postcard::to_stdvec(&session).unwrap_or_default()
+        be_wasm_schema::encode(&session).expect(stored::ENCODES)
     }
 
     pub(crate) fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
@@ -81,7 +87,7 @@ impl Tree {
             series,
         } = match bytes.is_empty() {
             true => Session::default(),
-            false => postcard::from_bytes(bytes).map_err(|_| Malformed)?,
+            false => be_wasm_schema::decode(bytes).map_err(|_| Malformed)?,
         };
         let mut adopted = Vec::new();
         for (place, state) in texts {
@@ -89,34 +95,35 @@ impl Tree {
                 return Err(Malformed);
             };
             let sequence = Sequence::from_state(state, &held.visible()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::Text(sequence)));
+            adopted.push((place, Value::Text(Box::new(sequence))));
         }
         for (place, state) in lists {
             let Some(Value::List(held)) = self.value(place.object, place.field) else {
                 return Err(Malformed);
             };
             let items = Items::from_state(state, &held.ids()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::List(items)));
+            adopted.push((place, Value::List(Box::new(items))));
         }
         for (place, state) in riches {
             let Some(Value::Rich(held)) = self.value(place.object, place.field) else {
                 return Err(Malformed);
             };
             let rich = Rich::from_state(state, &held.text.visible()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::Rich(rich)));
+            if !stored::sound_rich(&rich) {
+                return Err(Malformed);
+            }
+            adopted.push((place, Value::Rich(Box::new(rich))));
         }
         for (place, state) in series {
             let Some(Value::Series(held)) = self.value(place.object, place.field) else {
                 return Err(Malformed);
             };
             let sequence = Sequence::from_state(state, &held.visible()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::Series(sequence)));
+            adopted.push((place, Value::Series(Box::new(sequence))));
         }
         self.refresh_sequences();
         for (place, value) in adopted {
-            if let Some(held) = self.value_mut(place.object, place.field) {
-                *held = value;
-            }
+            self.set_value(place.object, place.field, value);
         }
         Ok(())
     }
@@ -153,24 +160,25 @@ impl Tree {
         self.objects.get(&id)
     }
 
-    pub fn fields<M: Model>(&self, id: ObjectId) -> Vec<Cow<'_, Value>> {
-        let stored = self
-            .objects
-            .get(&id)
-            .map_or(&[][..], |object| &object.fields[..]);
-        M::blank()
-            .into_iter()
-            .enumerate()
-            .map(|(index, blank)| match stored.get(index) {
-                Some(held) if std::mem::discriminant(held) == std::mem::discriminant(&blank) => {
-                    Cow::Borrowed(held)
-                }
-                _ => Cow::Owned(blank),
-            })
-            .collect()
+    pub fn fields(&self, id: ObjectId) -> Option<&Fields> {
+        self.objects.get(&id).map(|object| &object.fields)
     }
 
+    /// Whether `change` may be made: nothing it changes is locked, what it puts in could be
+    /// saved (`stored::sound_change`), and nothing ends up nested too deep. Every replica
+    /// applies the same changes to the same tree, so each decides alike.
     fn permits(&self, root: fn() -> Kind, change: &Change) -> bool {
+        let shape = || {
+            let Change::Series { object, field, .. } = change else {
+                return None;
+            };
+            let mut kind = self.kind_of(root, *object)?;
+            let field = usize::from(*field);
+            (field < kind.properties.len()).then(|| kind.properties.swap_remove(field).shape)
+        };
+        if !stored::sound_change(change, shape) {
+            return false;
+        }
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
             self.objects
@@ -185,20 +193,33 @@ impl Tree {
             | Change::Put { object, .. }
             | Change::PutIf { object, .. }
             | Change::Paint { object, .. }
-            | Change::Reshape { object, .. }
             | Change::Stamp { object, .. }
             | Change::Text { object, .. }
             | Change::Mark { object, .. }
             | Change::Unmark { object, .. }
             | Change::Series { object, .. } => !locked(object),
-            Change::Insert { place, .. } | Change::MoveRange { place, .. } => {
-                !locked(&place.object)
+            Change::Reshape {
+                object,
+                field,
+                bounds,
+                ..
+            } => {
+                !locked(object)
+                    && matches!(self.value(*object, *field), Some(Value::Grid(held)) if held.takes(*bounds))
             }
+            Change::Insert { place, objects, .. } => {
+                !locked(&place.object)
+                    && self.listed(root, *place).is_some_and(|kind| {
+                        stored::sound_objects(kind, objects, self.depth(place.object) + 1)
+                    })
+            }
+            Change::MoveRange { place, .. } => !locked(&place.object),
             Change::Remove { object } | Change::RemoveIf { object, .. } => !parent_locked(object),
             Change::Move { object, place, .. } => {
                 !parent_locked(object)
                     && !locked(&place.object)
                     && self.same_kind(root, *object, *place)
+                    && self.nests_at(*object, *place)
             }
         }
     }
@@ -215,11 +236,125 @@ impl Tree {
     }
 
     fn listed_kind(&self, root: fn() -> Kind, place: Place) -> Option<&'static str> {
+        self.listed(root, place).map(|child| child().name)
+    }
+
+    /// The kind of the objects the list at `place` holds.
+    fn listed(&self, root: fn() -> Kind, place: Place) -> Option<fn() -> Kind> {
         let kind = self.kind_of(root, place.object)?;
-        let Shape::List(child) = kind.properties.get(usize::from(place.field))?.shape else {
-            return None;
-        };
-        Some(child().name)
+        match kind.properties.get(usize::from(place.field))?.shape {
+            Shape::List(child) => Some(child),
+            _ => None,
+        }
+    }
+
+    /// How many objects `object` is inside.
+    fn depth(&self, object: ObjectId) -> usize {
+        std::iter::successors(self.parent(object), |id| self.parent(*id)).count()
+    }
+
+    fn parent(&self, object: ObjectId) -> Option<ObjectId> {
+        Some(self.objects.get(&object)?.parent?.object)
+    }
+
+    /// Whether `object` and all it holds can be saved in the list at `place`.
+    fn nests_at(&self, object: ObjectId, place: Place) -> bool {
+        self.parent(object) == Some(place.object)
+            || self.nests(object, self.depth(place.object) + 1)
+    }
+
+    /// Whether `object` and all it holds can be saved `depth` below the root.
+    fn nests(&self, object: ObjectId, depth: usize) -> bool {
+        let mut pending = vec![(object, depth)];
+        while let Some((id, depth)) = pending.pop() {
+            let Some(held) = self.objects.get(&id) else {
+                continue;
+            };
+            if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&held.kept, depth) {
+                return false;
+            }
+            for value in held.fields.iter() {
+                if let Value::List(items) = value {
+                    pending.extend(items.iter().map(|child| (*child, depth + 1)));
+                }
+            }
+        }
+        true
+    }
+
+    /// Puts every object nested deeper than a document may be further up, until none is:
+    /// objects nest so deep only through one of their own kind, and the nearest above it that is
+    /// one makes way for it, so it lands right behind that. Returns how many it moved.
+    pub(crate) fn lift(&mut self, root: fn() -> Kind) -> usize {
+        let mut moved = 0;
+        while !self.nests(ObjectId::ROOT, 0)
+            && let Some((object, behind)) = self.too_deep(root)
+        {
+            let places =
+                [object, behind].map(|id| self.objects.get(&id).and_then(|object| object.parent));
+            let [Some(from), Some(to)] = places else {
+                break;
+            };
+            let mut left = self.list_ids(from);
+            left.retain(|id| *id != object);
+            self.set_list(from, left);
+            let mut items = self.list_ids(to);
+            let at = items.iter().position(|id| *id == behind);
+            items.insert(at.map_or(items.len(), |at| at + 1), object);
+            self.set_list(to, items);
+            if let Some(held) = self.objects.get_mut(&object) {
+                held.parent = Some(to);
+            }
+            moved += 1;
+        }
+        moved
+    }
+
+    /// Of the first path of objects that nests too deep, the lowest two of one kind, the lower
+    /// first.
+    fn too_deep(&self, root: fn() -> Kind) -> Option<(ObjectId, ObjectId)> {
+        struct Step {
+            id: ObjectId,
+            kind: fn() -> Kind,
+            depth: usize,
+        }
+        let mut path: Vec<(ObjectId, &'static str)> = Vec::new();
+        let mut pending = vec![Step {
+            id: ObjectId::ROOT,
+            kind: root,
+            depth: 0,
+        }];
+        while let Some(Step { id, kind, depth }) = pending.pop() {
+            let Some(object) = self.objects.get(&id) else {
+                continue;
+            };
+            let kind = kind();
+            path.truncate(depth);
+            path.push((id, kind.name));
+            if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&object.kept, depth) {
+                // The root is in no list to be put behind it.
+                let pair = (1..path.len()).rev().find_map(|low| {
+                    (1..low)
+                        .rev()
+                        .find(|high| path[*high].1 == path[low].1)
+                        .map(|high| (path[low].0, path[high].0))
+                });
+                if pair.is_some() {
+                    return pair;
+                }
+            }
+            for (value, property) in object.fields.iter().zip(&kind.properties).rev() {
+                if let (Value::List(items), Shape::List(child)) = (value, &property.shape) {
+                    let steps = items.ids().into_iter().rev();
+                    pending.extend(steps.map(|id| Step {
+                        id,
+                        kind: *child,
+                        depth: depth + 1,
+                    }));
+                }
+            }
+        }
+        None
     }
 
     /// Whether the list at `place` is marked `#[model(merge_appends)]`.
@@ -252,18 +387,62 @@ impl Tree {
     }
 
     pub(crate) fn apply(&mut self, root: fn() -> Kind, change: &Change) -> bool {
-        if !self.permits(root, change) {
+        if !self.permits(root, change) || !self.make(change) {
             return false;
         }
+        // What loading would not read is held at once as loading holds it, so a replica that
+        // made the change and one that loaded it since lock the same objects.
+        match change {
+            Change::Set { object, field, .. } | Change::SetIf { object, field, .. } => {
+                if let Some(kind) = self.kind_of(root, *object)
+                    && let Some(held) = self.objects.get_mut(object)
+                {
+                    stored::keep_unread(held, usize::from(*field), &kind);
+                }
+            }
+            Change::Insert { place, objects, .. } => {
+                if let (Some(kind), Some((top, _))) = (self.listed(root, *place), objects.first()) {
+                    self.keep_unread_under(*top, kind);
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// Holds what loading would not read of `top`, a `kind`, and all it holds as loading does.
+    fn keep_unread_under(&mut self, top: ObjectId, kind: fn() -> Kind) {
+        let mut pending = vec![(vec![top], kind)];
+        while let Some((ids, kind)) = pending.pop() {
+            let kind = kind();
+            for id in ids {
+                let Some(object) = self.objects.get_mut(&id) else {
+                    continue;
+                };
+                for index in 0..object.fields.len() {
+                    stored::keep_unread(object, index, &kind);
+                }
+                for (value, property) in object.fields.iter().zip(&kind.properties) {
+                    if let (Value::List(items), Shape::List(child)) = (value, &property.shape)
+                        && !items.is_empty()
+                    {
+                        pending.push((items.ids(), *child));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Makes `change`, which is permitted.
+    fn make(&mut self, change: &Change) -> bool {
         match change {
             Change::Set {
                 object,
                 field,
                 value,
-            } => match self.value_mut(*object, *field) {
+            } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held != value => {
-                    held.clone_from(value);
-                    true
+                    self.set_value(*object, *field, Value::Register(value.clone()))
                 }
                 _ => false,
             },
@@ -272,17 +451,16 @@ impl Tree {
                 field,
                 expected,
                 value,
-            } => match self.value_mut(*object, *field) {
+            } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held == expected && held != value => {
-                    held.clone_from(value);
-                    true
+                    self.set_value(*object, *field, Value::Register(value.clone()))
                 }
                 _ => false,
             },
-            Change::Add { object, field, by } => match self.value_mut(*object, *field) {
+            Change::Add { object, field, by } => match self.value(*object, *field) {
                 Some(Value::Count(held)) if *by != 0 => {
-                    *held = held.saturating_add(*by);
-                    true
+                    let count = Value::Count(held.saturating_add(*by));
+                    self.set_value(*object, *field, count)
                 }
                 _ => false,
             },
@@ -291,22 +469,20 @@ impl Tree {
                 field,
                 key,
                 value,
-            } => match self.value_mut(*object, *field) {
-                Some(Value::Map(entries)) => put(entries, key, value.as_ref()),
-                _ => false,
-            },
+            } => self.put(*object, *field, key, None, value.as_ref()),
             Change::PutIf {
                 object,
                 field,
                 key,
                 expected,
                 value,
-            } => match self.value_mut(*object, *field) {
-                Some(Value::Map(entries)) if entries.get(key) == expected.as_ref() => {
-                    put(entries, key, value.as_ref())
-                }
-                _ => false,
-            },
+            } => self.put(
+                *object,
+                *field,
+                key,
+                Some(expected.as_ref()),
+                value.as_ref(),
+            ),
             Change::Paint {
                 object,
                 field,
@@ -771,9 +947,12 @@ impl Tree {
         let object = spot.object();
         if let Spot::Field(_, field) = spot
             && let (Some(held), Some(source)) =
-                (self.value_mut(object, field), from.value(object, field))
+                (self.objects.get_mut(&object), from.objects.get(&object))
+            && held.fields.share(usize::from(field), &source.fields)
         {
-            held.clone_from(source);
+            if held.kept != source.kept {
+                held.kept.clone_from(&source.kept);
+            }
             return;
         }
         match from.objects.get(&object) {
@@ -805,21 +984,28 @@ impl Tree {
         out
     }
 
-    fn holds(&self, object: ObjectId, expected: &[Value]) -> bool {
+    fn holds(&self, object: ObjectId, expected: &Fields) -> bool {
         self.objects
             .get(&object)
-            .is_some_and(|held| held.fields == expected)
+            .is_some_and(|held| held.fields == *expected)
     }
 
     pub(crate) fn value(&self, object: ObjectId, field: u16) -> Option<&Value> {
         self.objects.get(&object)?.fields.get(usize::from(field))
     }
 
-    fn value_mut(&mut self, object: ObjectId, field: u16) -> Option<&mut Value> {
+    pub(crate) fn value_mut(&mut self, object: ObjectId, field: u16) -> Option<&mut Value> {
         self.objects
             .get_mut(&object)?
             .fields
             .get_mut(usize::from(field))
+    }
+
+    /// Makes a field `value`, without a copy of what it held if that is shared.
+    fn set_value(&mut self, object: ObjectId, field: u16, value: Value) -> bool {
+        self.objects
+            .get_mut(&object)
+            .is_some_and(|held| held.fields.set(usize::from(field), value))
     }
 
     fn list(&self, place: Place) -> Option<&Items> {
@@ -957,9 +1143,41 @@ impl Tree {
     }
 
     pub(crate) fn set_list(&mut self, place: Place, items: Vec<ObjectId>) {
-        if let Some(held) = self.list_mut(place) {
-            *held = Items::from_ids(items);
+        let same = |held: &Items| held.is_fresh() && held.iter().eq(&items);
+        if self.list(place).is_some_and(same) {
+            return;
         }
+        if self.list(place).is_some() {
+            let items = Value::List(Box::new(Items::from_ids(items)));
+            self.set_value(place.object, place.field, items);
+        }
+    }
+
+    /// Gives `key` of a map `value`, or removes it: only where it is as `expected`, if given.
+    /// What changes nothing is found out first, so that the map stays shared.
+    fn put(
+        &mut self,
+        object: ObjectId,
+        field: u16,
+        key: &[u8],
+        expected: Option<Option<&Vec<u8>>>,
+        value: Option<&Vec<u8>>,
+    ) -> bool {
+        let Some(Value::Map(entries)) = self.value(object, field) else {
+            return false;
+        };
+        let held = entries.get(key);
+        if held == value || expected.is_some_and(|expected| held != expected) {
+            return false;
+        }
+        let Some(Value::Map(entries)) = self.value_mut(object, field) else {
+            return false;
+        };
+        match value {
+            Some(value) => entries.insert(key.to_vec(), value.clone()),
+            None => entries.remove(key),
+        };
+        true
     }
 }
 
@@ -978,21 +1196,6 @@ fn conditional(object: ObjectId, field: u16, before: &[u8], after: &[u8]) -> (Ch
             value: after.to_vec(),
         },
     )
-}
-
-fn put(entries: &mut BTreeMap<Vec<u8>, Vec<u8>>, key: &[u8], value: Option<&Vec<u8>>) -> bool {
-    if entries.get(key) == value {
-        return false;
-    }
-    match value {
-        Some(value) => {
-            entries.insert(key.to_vec(), value.clone());
-        }
-        None => {
-            entries.remove(key);
-        }
-    }
-    true
 }
 
 fn conditional_entry(
@@ -1054,14 +1257,19 @@ fn whole(inside: &Objects, top: ObjectId) -> bool {
     })
 }
 
-fn refresh(fields: &mut [Value]) {
-    for value in fields {
-        match value {
-            Value::Text(sequence) if !sequence.is_fresh() => *sequence = sequence.refreshed(),
-            Value::List(items) if !items.is_fresh() => *items = items.refreshed(),
-            Value::Rich(rich) if !rich.is_fresh() => *rich = rich.refreshed(),
-            Value::Series(sequence) if !sequence.is_fresh() => *sequence = sequence.refreshed(),
-            _ => {}
-        }
+fn refresh(fields: &mut Fields) {
+    for index in 0..fields.len() {
+        let refreshed = match &fields[index] {
+            Value::Text(sequence) if !sequence.is_fresh() => {
+                Value::Text(Box::new(sequence.refreshed()))
+            }
+            Value::List(items) if !items.is_fresh() => Value::List(Box::new(items.refreshed())),
+            Value::Rich(rich) if !rich.is_fresh() => Value::Rich(Box::new(rich.refreshed())),
+            Value::Series(sequence) if !sequence.is_fresh() => {
+                Value::Series(Box::new(sequence.refreshed()))
+            }
+            _ => continue,
+        };
+        fields.set(index, refreshed);
     }
 }

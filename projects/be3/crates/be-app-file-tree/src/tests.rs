@@ -8,16 +8,21 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use uuid::Uuid;
 
 use crate::root::FileTreeRoot;
+use be_sdk_beui::beui::clipboard::{Blocks, formats};
+use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent};
+use be_sdk_test::HostCall;
 
 mod a_block_carried_in_from_elsewhere_drops_into_a_folder_row;
 mod a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dialog;
 mod a_block_only_an_open_tab_shows_is_not_used_anywhere;
 mod a_block_s_arrangement_is_kept_in_the_view;
 mod a_block_s_children_show_as_small_or_large_icons;
+mod a_block_selected_in_two_places_is_copied_and_moved_once;
 mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_left;
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
 mod a_folder_opened_from_elsewhere_is_revealed_open_and_selected;
 mod a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown;
+mod a_folder_selected_with_what_is_in_it_goes_once;
 mod a_folder_shown_as_icons_takes_a_paste_on_its_tiles;
 mod a_folder_sorted_by_size_reorders_as_a_child_grows;
 mod a_folder_still_loading_says_so_only_after_a_moment;
@@ -37,7 +42,9 @@ mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
 mod a_pinned_block_is_listed_first_in_its_workspace;
 mod a_rename_ends_as_left_once_the_keyboard_goes_to_another_block;
 mod a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop;
+mod a_row_dragged_out_is_a_block_elsewhere_and_is_taken_back_once_its_row_is_gone;
 mod a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place;
+mod a_row_dropped_into_an_open_folder_as_its_gap_closes_takes_what_is_left_of_it;
 mod a_row_in_a_folder_is_reordered_among_its_siblings;
 mod a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon;
 mod a_row_whose_container_keeps_no_order_only_moves_into_folders;
@@ -50,10 +57,12 @@ mod a_workspace_is_shown_with_what_it_holds_already_listed;
 mod a_workspace_s_rows_follow_the_order_it_lists_its_children_in;
 mod an_imported_file_opens_without_renaming_its_row;
 mod an_opened_folder_is_kept_open_in_the_view_and_reopens_open;
+mod arrows_from_the_filter_open_what_it_finds_in_content;
 mod cancelling_the_add_picker_adds_nothing;
 mod clicking_the_chevron_opens_and_closes_its_own_row;
 mod copy_and_cut_put_a_block_reference_on_the_clipboard;
 mod dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside;
+mod enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content;
 mod enter_right_after_choosing_a_new_block_confirms_its_name;
 mod expanding_a_folder_shows_its_children_without_more_input;
 mod export_as_offers_what_a_closed_editor_exports;
@@ -74,6 +83,11 @@ mod renaming_a_row_on_a_phone_edits_it_in_place;
 mod renaming_one_row_of_many_lays_out_and_paints_only_around_it;
 mod renaming_one_row_of_many_wakes_only_what_reads_that_row;
 mod reopening_a_folder_shows_its_children_at_once;
+mod rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them;
+mod rows_sorted_by_size_stay_under_a_finger_until_it_lifts;
+mod several_links_are_unlinked_and_several_deleted_blocks_restored_together;
+mod several_rows_are_carried_among_their_siblings_in_their_order;
+mod several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there;
 mod sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone;
 mod swiping_back_in_a_folder_shows_the_one_above_it;
 mod the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files;
@@ -85,7 +99,9 @@ mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
 mod the_folder_zoomed_into_is_kept_in_the_view_and_reopens_zoomed;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
+mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_new_menu_offers_each_workspace_then_a_new_workspace;
+mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
@@ -101,6 +117,14 @@ struct Fixture {
 impl Fixture {
     fn settle(&mut self) {
         self.test.run();
+    }
+
+    /// The host says what the blocks `container` lists take, each with nothing inside.
+    fn sizes<const N: usize>(&mut self, container: Uuid, sizes: [(Uuid, u64); N]) {
+        let sizes = sizes.map(|(id, own)| (id, be_sdk_beui::BlockSize { own, tree: own }));
+        self.host
+            .set_sizes(be_sdk_beui::BlockQuery::References(container), sizes);
+        self.settle();
     }
 
     fn choose(&mut self, block: Uuid, label: &str) {
@@ -171,22 +195,44 @@ impl Fixture {
         self.test.rect_of(&format!("file-tree.{block}.row"))
     }
 
+    /// The middle of each row that lists `block`.
+    fn places(&self, block: Uuid) -> Vec<Pos2> {
+        let document = self.test.document();
+        let rows = document.find_test_ids(&format!("file-tree.{block}.row"));
+        rows.into_iter()
+            .filter_map(|row| Some(document.node_rect(row)?.center()))
+            .collect()
+    }
+
+    /// Lifts the row of `block` and carries it out of the files, from where the host moves it.
     fn lift(&mut self, block: Uuid) {
-        let from = self.row(block).center();
+        self.lift_at(self.row(block).center());
+    }
+
+    fn lift_at(&mut self, from: Pos2) {
         self.test.down(from, PointerButton::Primary);
         self.test.hover(from + Vec2::new(0.0, 4.0));
         self.test.hover(from + Vec2::new(0.0, 10.0));
+        self.test.hover(Pos2::new(-20.0, from.y));
         self.settle();
     }
 
-    fn carry(&mut self, block: Uuid, block_type: Uuid, to: Pos2) -> Option<bool> {
-        self.test.drag_block(to, block, block_type, false);
+    /// Carries the row lifted to `to`: whether it can go there.
+    fn carry(&mut self, to: Pos2) -> bool {
+        self.test.drag_own(to, false);
         self.test.run();
-        self.test.take_drag_accepted()
+        self.test.said().accepts_drag
     }
 
-    fn put_down(&mut self, block: Uuid, block_type: Uuid, at: Pos2) {
-        self.test.drag_block(at, block, block_type, true);
+    /// Carries a block over the files from elsewhere: whether it can go where it is.
+    fn arrive(&mut self, block: Uuid, to: Pos2) -> bool {
+        self.test.drag_block(to, block, PLAIN, false);
+        self.test.run();
+        self.test.said().accepts_drag
+    }
+
+    fn put_down(&mut self, at: Pos2) {
+        self.test.drag_own(at, true);
         self.test.run();
         self.test.up(at, PointerButton::Primary);
         self.settle();
@@ -220,7 +266,7 @@ fn paste_into_folder(
         }],
     };
     fixture.test.step(vec![Input::Paste(
-        be_sdk_beui::beui::clipboard::ClipFormat::encode(&copied),
+        be_sdk_beui::beui::clipboard::ClipFormat::to_item(&copied),
     )]);
     fixture.settle();
     let asked = fixture
@@ -450,4 +496,40 @@ fn says_within(document: &Document, node: NodeId, words: &str) -> bool {
             .children(node)
             .into_iter()
             .any(|child| says_within(document, child, words))
+}
+
+struct Listed {
+    fixture: Fixture,
+    folder: BlockInfo,
+    inside: [BlockInfo; 4],
+}
+
+/// A folder of four blocks, open.
+fn listed() -> Listed {
+    let mut fixture = editor();
+    containers_hold_blocks(&mut fixture);
+    let folder = Uuid::from_u128(4);
+    let inside = [
+        named_block(5, PLAIN, folder, "First"),
+        named_block(6, PLAIN, folder, "Second"),
+        named_block(7, PLAIN, folder, "Third"),
+        named_block(8, PLAIN, folder, "Fourth"),
+    ];
+    let folder = folder_of(&mut fixture, 4, "Folder", inside.to_vec());
+    my_files(&mut fixture, vec![folder.clone()]);
+    fixture.settle();
+    expand(&mut fixture, &folder, inside.to_vec());
+    Listed {
+        fixture,
+        folder,
+        inside,
+    }
+}
+
+fn click_with(fixture: &mut Fixture, block: Uuid, held: Modifiers) {
+    let at = fixture.row(block).center();
+    fixture.test.step(vec![Input::Modifiers(held)]);
+    fixture.test.click(at);
+    fixture.test.step(vec![Input::Modifiers(Modifiers::NONE)]);
+    fixture.settle();
 }

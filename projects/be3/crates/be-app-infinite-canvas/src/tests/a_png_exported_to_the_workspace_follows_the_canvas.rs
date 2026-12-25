@@ -66,20 +66,24 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
         "the file saved is the image block's own file form"
     );
 
-    let artifacts = Artifacts::new(
-        EditorHost::default(),
-        Artifact {
-            block_id: image.id,
-            block_type: ImageContent::CONTENT_TYPE,
-            source: canvas,
-            exporter: "png".to_owned(),
-        },
-    );
-    let mut keeping = BeuiTest::<CanvasRoot>::settings(artifacts, artifact.settings.clone());
-    hold_canvas(&editor, &mut keeping, canvas);
-    keeping.store().add_block(image.clone());
-    keeping.hold(Some(image.id), first.clone());
-    keeping.run();
+    let open = |open: fn(Artifacts, Vec<u8>) -> BeuiTest<CanvasRoot>| {
+        let artifacts = Artifacts::new(
+            EditorHost::default(),
+            Artifact {
+                block_id: image.id,
+                block_type: ImageContent::CONTENT_TYPE,
+                source: canvas,
+                exporter: "png".to_owned(),
+            },
+        );
+        let mut opened = open(artifacts, artifact.settings.clone());
+        hold_canvas(&editor, &mut opened, canvas);
+        opened.store().add_block(image.clone());
+        opened.hold(Some(image.id), first.clone());
+        opened.run();
+        opened
+    };
+    let (mut keeping, mut showing) = (open(BeuiTest::keeping), open(BeuiTest::settings));
     let mut recoloured = card.clone();
     recoloured.style.fill_color = CanvasColor::Rgba {
         red: 200,
@@ -95,6 +99,19 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
     );
     keeping.edit::<CanvasContent>(Some(canvas), &edit);
     keeping.run();
+
+    // Its settings dialog, open meanwhile, makes nothing: it would write what its own copy of
+    // the settings makes over what the editor keeping the image made.
+    showing.edit::<CanvasContent>(Some(canvas), &edit);
+    showing.run();
+    showing.show_settings();
+    assert!(
+        showing
+            .seeded()
+            .iter()
+            .all(|seeded| seeded.block != image.id)
+    );
+
     let written: Vec<ImageContent> = keeping
         .seeded()
         .into_iter()

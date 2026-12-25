@@ -10,7 +10,7 @@ deletes it (projects/be3/decisions/a_blocks_records_that_only_grow_are_a_signed_
 
 ## The log
 
-`ChatEntry` (postcard) is what an entry says; who wrote it, when the server
+`ChatEntry` is what an entry says; who wrote it, when the server
 took it (its arrival) and who signed it are the log's (`LogItem`). A message
 is named by its place in the log (its seq).
 
@@ -53,7 +53,11 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
 - It opens on the newest page of the log (`PAGE`, 100 entries): a read from
   past the log's end names its length (`ContentProjection::log_size`), then it
   reads the page before it. Scrolled to its first message, "Earlier messages"
-  reads the page before what it holds. It keeps the latest
+  reads the page before what it holds, and so does one at each place where
+  messages are missing because the device was away for longer than a page
+  (`log_gaps`); each is a `ListItem rows_missing`, so what is read stays where
+  it is, and says so where its page couldn't be loaded. After the last message
+  it says while the newest can't be loaded (`log_unread`). It keeps the latest
   `editor::LOG_HELD` entries, and all it paged back to.
 - It sends, replies, edits and deletes its own messages and toggles reactions,
   each an `append` the host signs as the person's

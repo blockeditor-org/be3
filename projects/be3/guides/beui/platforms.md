@@ -6,12 +6,12 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
 
-- projects/be3/crates/beui-runner: `Platform`, `Runner`, `Layer`, the
+- projects/be3/crates/beui-runner: `Runner` (an `App`), `Layer`, the
   input intake (`intake.rs`), the `Renderer` trait and `environment`
   (`BEUI_PLATFORM`, `BEUI_RENDERER`, `BEUI_LAYERS`).
-- projects/be3/crates/beui-host-window: picks a native platform (`native_platform`), loads
+- projects/be3/crates/beui-host-window: picks a native platform, loads
   the renderer and stacks layers (`src/runner.rs`); projects/be3/crates/beui-host does the
-  same for the web (`web_platform`).
+  same for the web (`run_web`).
 - projects/be3/crates/beui-platform-winit (desktop), beui-platform-web (+ beui-web-input,
   the browser's event mapping), beui-platform-android (with its Java in
   `android/`), beui-platform-drm (displays and libinput with no display
@@ -24,14 +24,14 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
   (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
-  which beui's `Runner` is: `Launch::app`), `PlatformHandle` (what an app asks of the
+  which beui's `Runner` is), `PlatformHandle` (what an app asks of the
   platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
   `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
 A platform that runs an `App` (`be_lib_window_system::platform::Platform`: winit, the web,
-Android, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
+Android, DRM, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
 through a `PlatformHandle`, whose `surface` the app loads its renderer on in `App::resumed`. A
 `Surface` is a native window, one the OS takes back as it pleases (`Surface::Leased`,
 Android's, which a renderer draws to only while its `SurfaceLease` lasts), a window no one sees
@@ -39,13 +39,13 @@ Android's, which a renderer draws to only while its `SurfaceLease` lasts), a win
 which the web platform makes in its element. beui's loader (`beui_runner::renderer::Load`)
 returns a future: natively it is ready at once, on the web it waits for the GPU adapter, and
 the runner polls it again only as its waker fires, running no frame until it loaded.
-beui-host-window and beui-host run these platforms through `beui_runner::ThroughApp`, which
-turns the `Launch` into a `Runner` with `Launch::app`. DRM still takes the `Launch` itself.
+A program's `App` is `Runner::new(context, program)`, with its `main_window`, `layers` and
+`load`.
 
 ## The runner
 
-A platform owns the event loop and translates native input into `Incoming`s
-for `Runner::push`. Everything a frame does is `Runner::frame`: it applies
+A platform owns the event loop and translates native input into `Event`s
+for `App::event`. Everything a frame does is `Runner::frame`: it applies
 window reports, normalizes input, runs the program, publishes accessibility,
 and tells the platform's `PlatformHandle` what the program asked of the
 window. `Frame::wait` is how long the platform may sleep (`None` until woken);
@@ -72,17 +72,22 @@ platform with displays hands the app `Displays` through `Setup`
 opened at `displays.placement(id)` is listed, and its reports reach the program as
 `WindowReport`s. The dummy platform opens such a window offscreen at its display's size,
 scale and place (`Dummy::displays`, `BEUI_HEADLESS_DISPLAYS`, `Stepped::on_displays`). The
-runner draws only the main window so far (projects/be3/plans/beui_platforms_stand_alone.md
-step 5).
+runner draws each window to its own surface, at its own scale and with its own damage, through a
+renderer it makes on the main window's device (`Renderer::beside`) once the platform has the
+surface; a lost device is replaced by the main window's renderer and the others are made again.
+The fastest
+display's refresh paces the frames, which draw them all, and a driver shoots any of them
+(`drive shot FILE in WINDOW`). Accessibility is published for the main window alone.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
-`fullscreen` through its `WindowReports`, which a platform may clone and keep. A window drawn at another raster (a DRM display's, an app
-region's) reports `WindowReport::Rastered`. The runner applies reports at the
+`fullscreen` through its `WindowReports`, which a platform may clone and keep. A window beside the main one tells the
+program its scale as `WindowReport::Scaled`, which it is laid out at; one drawn finer or coarser
+than it is laid out (an app region's, a panel in Space) reports `WindowReport::Rastered`. The runner applies reports at the
 start of the next frame, resizing renderers and setting the context's pixels
 per point before layout, so platforms never resize a renderer or pass a scale
 themselves. Fullscreen goes both ways: the program asks with
-`Context::set_fullscreen`, and reads what the window did with
-`Context::fullscreen`.
+`Windows::set_fullscreen`, and reads what the window did with
+`Windows::fullscreen`.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
 circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors
@@ -100,10 +105,13 @@ min(content, max): `Document::refit_windows` measures the content before
 layout. An app view placed at its content's size is such a window
 (projects/be3/crates/be-sdk-api/PROTOCOL.md, `child-placement.fit`).
 
-**Accessibility** is published only while something listens
-(`Runner::accessibility_requested`), and a document redescribes only the nodes
-a change reached. Each layout space (a scroll's content, a canvas) is a
-container node with the space's transform, so scrolling changes one node.
+**Accessibility** is kept described whether or not a program reads it
+(projects/be3/decisions/accessibility_tree_always_built.md): one that starts to is
+given the whole tree (`Runner::accessibility_requested`) and then what changes. On
+the web none is given it (`beui-platform-web` publishes no tree), so there only a
+driver reads it. A document redescribes only the nodes a change reached. Each
+layout space (a scroll's content, a canvas) is a container node with the space's
+transform, so scrolling changes one node.
 
 **Closing and panics.** After the frame in which the program calls
 `close_window`, `frame` returns `None` with `Runner::exited` set and the
@@ -206,13 +214,13 @@ Per-device behaviour that spans platforms:
 
 A copy is a `Clip` (`beui-types/src/clip.rs`): representations of the same
 content, richest first, each a format id and its data, or a `Render` that makes
-the data only when a paste asks for it. Format ids and the be3 formats (serde
-types encoded with postcard: `TextFragment`, `Blocks`, `CanvasItems`, `Files`)
+the data only when a paste asks for it. Format ids and the be3 formats (types
+in be-wasm-schema's encoding: `TextFragment`, `Blocks`, `CanvasItems`, `Files`)
 are in `be-lib-ui-types/src/clipboard.rs`; standard ones keep their MIME type
 (`text/plain`, `text/html`, `image/png`). An item names blocks only in its
 `refs`, beside its bytes, which index them by position (a format's
-`ClipFormat::refs` and `set_refs`; its ids are `#[serde(skip)]`, as a `TextFragment`'s embeds are), so whoever
-carries a clip translates them without decoding it: be-host-runtime does for an
+`ClipFormat::refs` and `set_refs`; its data holds nil in their place, as for a `TextFragment`'s embeds), so whoever
+carries a clip translates them without decoding it: be-host-blocks does for an
 instance in a checkout on every path a clip crosses (a copy, a render on
 request, a drag, a paste into a screen). `reactive::copy(Clip)` or
 `Context::requests().copy` writes; `requests().watch_copies` hears every copy, and
@@ -289,7 +297,7 @@ Ctrl+V unanswered gets no paste on the web.
 `reactive::share(Clip)` hands a clip to the platform's share sheet, and
 `reactive::use_share_sheet()` says whether there is one: show a Share control
 only while it is true. The native core keeps the clip until the end of the frame
-(`Document::share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
+(`Document::requests().share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
 calls `PlatformHandle::share`, where `has_share_sheet`, read each frame, says
 there is a sheet. Call it from the press: the web shares only within a user
 gesture, which the end of the press's frame still is. The web
@@ -310,22 +318,21 @@ a raw window handle (`WindowSurface`) or made with its element
 target on one device, and a `Renderer` per target; give every window or panel
 on a device a renderer over the same `Resources`, as be-sdk-beui-platform does
 per app module, beui-layer-space for its panels and beui-platform-drm for its
-displays. `Renderer::capture` reads the presented frame back for a screenshot. A renderer
-`set_window` marks (present.rs's, each DRM display's) is composited while the program turns
-`beui_draw::compose` on, as be-host does: its UI goes into root textures (one more above each
-anchored view), with surfaces
-drawings show in place, and the window is drawn from its layer list (projects/be3/guides/apps/runtime.md,
-The layer list); `Renderer::scissors` is then where that pass drew.
+displays. `Resources` holds Vello's pipelines, whose shaders take tens of milliseconds to
+compile: the first renderer to draw makes them, and a view that opens later shares them. `Renderer::capture` reads the presented frame back for a screenshot.
 
-A lost GPU: whoever opens a device takes its one lost callback with `Lost::watch`, and hands the
+A lost GPU: whoever opens a device takes its one lost callback with `beui_renderer_wgpu::watch_loss`, and hands the
 `Lost` to `Resources::new` and to layers through `GpuSetup::lost`; install no second callback,
 and ignore uncaptured errors once it is set (a lost device's calls all fail). While it is set a
-renderer skips Vello, whose buffer uploads panic on a lost device. Then a window, Android and
+renderer skips Vello, whose buffer uploads panic on a lost device, and being set it wakes the
+window (`Lost::wakes`, which a renderer's `provide` asks for), as an idle one draws no frame to
+find it in. Then a window, Android and
 headless reopen the device (`Renderer::recover`) and set every layer up again on it, and the
 program too (`Program::renderer_replaced`: be-host starts its root again on the new device,
 which starts its instances again); the DRM session ends; the web canvas and apps stop drawing
 (an app's lost device stays lost). `drive lose-gpu` destroys a renderer's device
-(`Renderer::lose_device`, which a layer asks for with `Layer::take_device_loss`) to test it. wgpu
+(`Renderer::lose_device`, which a layer asks for with `Layer::take_device_loss`) to test it, and
+says there is none to lose under the DRM session, whose platform opens the device. wgpu
 reports a destroyed device only at its next poll, so a frame can still meet buffers with no
 mapped range: overlays in `third-party/rust/fixups.bzl` make wgpu's `create_buffer_init` and
 vello_gpu's staging writes skip rather than panic.
@@ -369,9 +376,9 @@ connection and AccessKit. It is a view so that TalkBack's touch exploration
 reaches it as hover events, which NativeActivity's input queue never delivers
 ([decision](../../decisions/beui_android_uses_its_own_view.md)). The library
 defines `#[unsafe(no_mangle)] fn android_main(program: AndroidApp)`, called on
-a thread of its own, which runs `run_program` with `block_on`. It draws edge to edge: the program
-fills the safe area, and the bars show its clear colour. projects/be3/guides/running/android.md
-builds it.
+a thread of its own, which runs `run_program` with `block_on`. It draws edge to edge: the window
+is the whole surface, and the safe area is what its document keeps clear (core.md, Insets).
+projects/be3/guides/running/android.md builds it.
 
 Android's surface comes and goes with the screen (locking, switching apps). The
 renderer is wrapped in `beui_runner::renderer::Leased`: `surfaceDestroyed`
@@ -381,14 +388,16 @@ is a `SurfaceHolder.Callback2`, and runs `surfaceRedrawNeededAsync`'s
 `drawingFinished` once a frame is presented on the new surface, so Android never
 shows it blank or stale. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
-unless a long frame is running. Before API 26 Android
+unless a long frame is running. The program goes on when its activity is closed, as
+Back does, until Android ends the process; an activity opened again shows it where it was.
+Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
-**Soft keyboards** take their room out of the window: on Android the inset
+**Soft keyboards** take their room out of what the document is laid out in: on Android the inset
 joins the safe area, following each frame of the keyboard's slide
 (`WindowInsetsAnimation`), and a keyboard up when the window lost focus (the
 phone locked) is shown again when it regains it; on the web the viewport asks for
-`interactive-widget=resizes-content`. When the shown rectangle shrinks while
+`interactive-widget=resizes-content`. When that room shrinks while
 the focus takes text, the document scrolls the focused field into what is
 left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 
@@ -441,22 +450,28 @@ projects/be3/plans/deferred/window_conformance.md.
 
 ## Displays under beui-platform-drm
 
-`Drm` (offered through `RunOptions::platforms`, picked with
+`Drm` (offered with the loader that draws on its device in `RunOptions::platforms`, picked with
 `BEUI_PLATFORM=drm`) drives the displays and input devices itself; the Linux
-login session runs on it (projects/be3/guides/desktop/login_session.md). It shows no main window
-and opens only windows it placed (`WindowHosting::Placed`), one per display.
+login session runs on it (projects/be3/guides/desktop/login_session.md). The main window is the
+first display's (the main display), and each other shows the window the program opened there
+(`WindowHosting::Placed`), at the display's size and scale; one with none is black.
 The program gets the contract's `be_lib_window_system::display::Displays` handle through
-`Setup` (and `beui_platform_drm::Screenshots`, the whole desktop as one picture), opens
-a `Window` at `displays.placement(id)` and the display's size for each
-display, and the platform matches it to the display in the same frame, so it
-lays out at the right size in the frame that first shows it. It reports each
-window's `Resized`, `Moved` and `Scaled`, but no placement, so a dock never
-reopens one; any other `Window` is an overlay. A display with no window shows
-the clear colour. The main window is the first display's size and scale.
+`Setup` (and `beui_platform_drm::Screenshots`, the whole desktop as one picture) and opens
+a `Window` at `displays.placement(id)` for each display past the first. The runner lists it in
+`App::windows`, where the platform finds it, and hears its size, scale and place through its
+`WindowReports`, but no placement, so a dock never reopens one; any other `Window` is an overlay.
+
+The program's renderer draws each window, on the device it opens for the displays
+(`OpensDevice`; be-host's `DisplayDevice`), into a picture of its own (`Surface::Pictured`,
+beui-renderer-wgpu's `OffscreenSurface::pictured`), and hands it over with where it changed each
+time it drew. The platform draws nothing but that picture and the cursor over it: each output
+free to flip copies its window's picture to its next buffer (`screen.rs`), turned if the display
+is, and tells the display where it changed since its last flip. A mirror shows the same picture
+scaled to fit.
 
 `DisplayConfig` arranges the displays: which are on the desktop, mirroring or
-off (`uses`), which is first (`main`), where each sits (`places`) and their
-scales (see its doc comment, `plan.rs` and `layout.rs`). `Monitor`s list every
+off (`DisplaySetup::used`), which is first (`main`), where each sits (`position`)
+and their scales (see its doc comment, `plan.rs` and `layout.rs`). `Monitor`s list every
 connected display, including those off or mirroring. Pointer input goes to the
 window of the display under the pointer, in points, and a press focuses that
 window. `Screenshots::take` reads every desktop display's last drawn picture

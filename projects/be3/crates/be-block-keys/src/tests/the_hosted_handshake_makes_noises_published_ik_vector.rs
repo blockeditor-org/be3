@@ -29,7 +29,8 @@ fn the_hosted_handshake_makes_noises_published_ik_vector() {
         &responder.public(),
         &prologue,
         &hex("4c756477696720766f6e204d69736573"),
-    );
+    )
+    .unwrap();
     assert_eq!(
         first,
         hex(
@@ -41,12 +42,14 @@ fn the_hosted_handshake_makes_noises_published_ik_vector() {
     let read = Responder::read_with(Cipher::ChaChaPoly, &responder, &prologue, &first).unwrap();
     assert_eq!(read.joiner, initiator.public());
     assert_eq!(read.payload, hex("4c756477696720766f6e204d69736573"));
-    let (hosting, answer) = read.accept_with(
-        StaticSecret::from(key(
-            "bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b",
-        )),
-        &hex("4d757272617920526f746862617264"),
-    );
+    let (hosting, answer) = read
+        .accept_with(
+            StaticSecret::from(key(
+                "bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b",
+            )),
+            &hex("4d757272617920526f746862617264"),
+        )
+        .unwrap();
     assert_eq!(
         answer,
         hex(

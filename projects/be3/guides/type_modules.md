@@ -5,7 +5,7 @@ A block type lives in its app's *type module*: a pure wasm guest
 every open block of its types (content, live session, undo stack), which
 talks to its host only through typed operations. be-host's peer, `be` and
 `be sync` hold every block through these modules (projects/be3/guides/blocks/host.md). An app names its module in its manifest's
-`block_types` (projects/be3/guides/adding_a_block.md); the types be-host applies itself
+`block_types` (projects/be3/guides/adding_a_block.md); the types the block stack reads itself
 (`projects/be3/crates/be-sdk-type-host`) run in process.
 
 - `projects/be3/crates/be-sdk-type-api`: the protocol, `be3:block-type`: `#[interface]` modules
@@ -30,25 +30,22 @@ apps (projects/be3/guides/app_libraries.md, Pure guests) and runs as a pure gues
 or C++ and no crate made for hosts. Its types crate depends
 on `projects/be3/crates/be-block-content` (`BlockContent` and the traits beside it,
 metadata, `Root`, blobs, settings kinds' `Layered`) and never on
-`projects/be3/crates/be-block`, which holds the types the host applies itself and their
+`projects/be3/crates/be-block`, which holds the types the block stack reads itself and their
 heavier dependencies, such as the search index's. What a type needs that
 only be-block has moves to be-block-content, or out of the type.
 
 ## Operations
 
-The apps', the type modules' and the server's protocols are `#[interface]` modules in Rust
-(be-wasm-interface's crate docs give their rules); the sandbox's and the GPU's are still written
-as WIT.
-Neither has a component model underneath: guests ride the pure-guest ABI
-(projects/be3/guides/app_libraries.md, The raw app interface), and how a function is declared only decides
-how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md):
+Every protocol a guest, its host or a server speaks is an `#[interface]` module in Rust
+(be-wasm-interface's crate docs give its rules), but the GPU, which is WIT for good
+(projects/be3/guides/app_libraries.md, The gpu).
+None has a component model underneath: guests ride the pure-guest ABI
+(projects/be3/guides/app_libraries.md, The raw app interface).
 
-- An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` (in WIT, an `async func`,
-  a `stream<T>` or a resource) is an *op* of the be-wasm-ops kernel: arguments in a frame,
-  answered later by whoever holds the other `Connection`, and cancelable.
-- A plain WIT `func` returns into the caller synchronously, which only a host on the
-  guest's own thread can answer, so it is allowed only in a `local` interface (the GPU);
-  the generator refuses it anywhere else.
+An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` is an *op* of the be-wasm-ops
+kernel: arguments in a frame, answered later by whoever holds the other `Connection`, and
+cancelable (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md). Only the GPU's
+calls return into their caller synchronously, which only a host on the guest's own thread can do.
 
 ### The kernel
 
@@ -56,12 +53,11 @@ how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_on
 `Yield`, `Complete`, `Cancel`, `Credit`). Every op ends with exactly one
 `Complete`, also after a `Cancel`, which is only a request: the callee answers
 `Canceled` or the real result. An op started under a parent is canceled when
-the parent ends. A frame is a postcard envelope with a length prefix, stable only within one
-source tree; what it carries (arguments, an answer, a stream's items) is in be-wasm-schema's
-format on an `#[interface]` protocol, and postcard on a WIT one. Every site names that
-encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
-`Wire` and its `Reply`, `Ticket` and `Outlets` with it. A stream or a resource that ends well
-ends with `Outcome::ended()`, no bytes in any protocol, as nothing decodes an end.
+the parent ends. A frame is its head (`FrameHead`: which frame, its op, a start's parent and
+method) behind a byte of its length, then what it carries (arguments, an answer, a stream's
+items) as its sender encoded it, so a hop that only relays reads the head alone. All of it is in
+be-wasm-schema's format, stable only within one source tree. A stream or a resource that ends
+well ends with `Outcome::ended()`, no bytes, as nothing decodes an end.
 
 Streams are back-pressured by a window of items and bytes; out of credit the
 producer's send answers `WouldBlock` and the producer keeps the item. A host
@@ -78,93 +74,33 @@ only asks to cancel. `Pending` is `#[must_use]`: `.detach()` says nobody
 waits for the answer. An import that only informs the host returns nothing
 and is detached.
 
-### The generator
+### The macro
 
-This and the traps below are for the protocols still written as WIT (the sandbox's, the GPU's).
-`projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser` (`generate!({ path,
-world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`, so the WIT files are buck `resources`, and
-another crate's package is a `foreign_resources` entry named in `deps`
-(projects/monorepo/guides/buck2.md); see be-wasm-gpu-abi's BUCK and `lib.rs` for a crate that uses
-several packages. Its options (`with`, `copy`, `encodings`, `standing`, `local`, `network`) are
-documented on the macro.
-
-It generates, per interface, the types, and:
-- for the guest, `guest::<import>` functions returning `Pending<T>` or
-  `Stream<T>`, and a `Guest` trait per export taking `&self` (not statics, so
-  tests can run many modules on one thread) whose methods return
-  `be_wasm_ops::guest::LocalFuture<T>`, a boxed future. An `impl Future`
-  returned from a trait method gets synthesized associated types, which
-  rustc's parallel front end (`-Zthreads`) numbers nondeterministically, so
-  callers in other crates failed to compile (an ICE, or a wrong type). The same
-  holds for any hand-written trait used across crates: return a boxed future
-  from its methods, not `impl Future`;
-- for the host, `embed::<import>::Call` (one case per function, accepted with
-  a `Reply` or `Producer`) and a world-wide `embed::Call`, so a host that
-  serves every import matches once.
+`#[interface]` generates, per interface, the guest's calls (`guest`), what its host takes them
+as (`embed::Call`, one case per function, accepted with a `Reply` or `Producer`) and, for an
+exported one, the `Guest` trait the guest implements. That trait's methods return
+`be_wasm_ops::guest::LocalFuture<T>`, a boxed future: an `impl Future`
+returned from a trait method gets synthesized associated types, which
+rustc's parallel front end (`-Zthreads`) numbers nondeterministically, so
+callers in other crates failed to compile (an ICE, or a wrong type). The same
+holds for any hand-written trait used across crates: return a boxed future
+from its methods, not `impl Future`.
 
 Traps:
 - A `Reply` dropped unanswered answers `Unanswered`, so a forgotten answer is
   an error the guest sees rather than an op left open.
-- A resource named `*-watch` with only `constructor()` and
-  `next: async func() -> T` becomes a latest-value watch
+- A resource named `*Watch` with only a constructor and
+  `async fn next(&self) -> T` becomes a latest-value watch
   (`be_wasm_ops::Watched`), which editors follow with `editor.watch::<W>()`.
-  One named `*-watch` that is not a constructor and such a `next` is refused.
-- `with` substitutes an existing Rust type for a WIT type, and the generator
-  does not check that their serde forms agree: keep the WIT's fields and cases
-  in the Rust type's order, and its byte fields on `serde_bytes`. Map an id one way in a
-  world: `hash` is `be_block_store::Hash` wherever a mapped type holds one.
-- Ids and access levels have one shape everywhere: `be3:shared`
-  (`projects/be3/crates/be-wasm-ops/wit`) holds `uuid`, `hash` and their named aliases.
-- WIT keywords are written with `%`, and a function may not share its name
-  with a type of its interface.
-- Every `list<u8>` travels as one run of bytes through a `be_wasm_ops::wire`
-  encoding, never byte by byte through serde; code generic over such a call
-  takes the encoding as a type parameter. A hand-written serde type on these
-  wires uses `serde_bytes` for its byte fields.
+  One named `*Watch` that is not a constructor and such a `next` is refused.
+- Ids and access levels have one shape everywhere: `be_wasm_ops::ids` holds `Uuid`, `Hash` and
+  their named aliases, `be_wasm_ops::access` the levels.
 
-### Local interfaces
+### Network interfaces
 
-An interface whose host runs inside the guest's own worker or thread on every
-platform (the GPU device: be-wasm-gpu-shim on the web, V8 fast-API functions
-natively) is named in `local`. Its functions are plain wasm imports returning
-their results: scalars and records of them flattened into wasm arguments,
-strings and lists as pointer and length, options of those as a tag, pointer
-and length, anything else postcard. A call that would take more than 16 wasm
-arguments has its widest flat records encoded instead. A `list<u8>` result is
-copied once, straight into a vector of the right length; a `result` with
-nothing on success answers 0, or its error's encoded length plus one.
-
-Async funcs, and funcs answering a `future` or a `stream`, answer a `u32`
-ticket at once (the host's `Caller::ticket`, unique within the interface), and
-the host is handed a `be_wasm_ops::local::Promise` or `Sender` to settle it
-with later; it settles every promise it holds, failing them when their device
-is lost. Ticket 0 (`REFUSED`) is what a call answers when the host refused it
-or had nothing to answer with (no gpu): the guest panics there, since nothing
-would ever settle it. Every local interface with tickets gets a `[poll]`
-import taking `wait`: the host's `Host::settle` answers what settled since the
-last poll (`Settled`, each value encoded), and the guest's generated
-`settle(wait)` hands it to the futures and streams waiting (`Ticket`, `Items`)
-and wakes them; `waiting()` says whether any still waits, and a dropped one
-stops waiting. `[poll]` also passes the tickets dropped since the last poll
-before they settled (`Settling::take_dropped`), and `Host::settle` is handed
-them first: it settles none of them and lets go of what it held for them, so
-a waiting poll does not wait for them. With `wait`, a host that can block
-blocks until at least one thing settles, or until nothing pending could (no
-async func or future is unsettled: a stream alone never holds it). A poll the host cannot answer
-answers nothing. So `settle` and `waiting` are names an interface's own free
-funcs may not take. Waking the app when anything settles is the host's part,
-not the generated glue's. A `result` with nothing on success is called with
-no room, answering 0, or its error's length plus one, the error fetched
-through `[returned]`; a call the host refused, or whose answer it could not
-write, answers 0 (success), and the refusal reaches the app's host through
-its own report (`Gpu::report`, which stops the app).
-projects/be3/crates/be-wasm-ops-local-test holds the tests of the generated glue.
-
-### Network worlds
-
-`network: true` generates a client and server that talk over a socket
-(`projects/be3/crates/be-block-protocol`): only async funcs, streams and resources;
-`client::<import>` functions over any `be_wasm_ops::net::Caller`, with
+`#[interface(package = "...", network)]` generates a client and server that talk over a socket
+(`projects/be3/crates/be-block-protocol`): only async functions and streams, no resources;
+`client` functions over any `be_wasm_ops::net::Caller`, with
 `net::Peer` as the usual one. A server answers through `peer.lock()`, a guard
 that sends what it queued when dropped; holding it across an await blocks
 every other task on that peer. A `Canceled` event may name an op already
@@ -191,7 +127,7 @@ except `merge-parts`, `search-text` and `unread`, which may read parts first
 `be_block_types!`): the type names the owner-only settings kind it keeps the
 account's read places in (`type-info.reads`). `places` picks each block's own
 place out of the account's layers of that kind, lowest first, in bytes only the
-type reads (`Unread::Place` in postcard), and `unread` is handed the commit as
+type reads (`Unread::Place`, encoded), and `unread` is handed the commit as
 the type loads it with that block's place alone, so the host counts a block
 again only when its head or its place's bytes move. Its manifest
 says `counts_unread`, so the host starts the module for a row before anything
@@ -262,22 +198,29 @@ host owes a replica (be-sdk-type-api documents each call):
   (`AnyReplica::late`), so none is made twice, and a page of the log read before
   it opened never undoes a redaction it has since taken. A released replica's
   calls carry to no replica: its editors are gone.
-- **The order.** `submit` hands the session's order a submission and answers
-  `held` once the server numbered it, `kept` when this device numbered it
-  offline, `failed` (it may go again once the replica reopens), or `refused`
-  when this account may not edit the block, which the replica gives up as one
-  the order passed over. A submission carries the opening that made it
-  (`epoch`), as `publish` and `keep-carried` do: the module runs apart, so a
-  call an earlier opening made can reach the host after it opened the replica
-  again. Such an operation goes unanswered and is never sent, as the opening
-  gave its edits again and the new replica submits them under its own
-  counters, which the server could not tell from the first; its other entries
-  (a stash to keep, a reload) go, as no opening makes them again. Such a
-  `keep-carried` is let go, and such a `publish` goes but answers the earlier
-  opening alone. Every replica hears what is numbered through
-  `replica.sequenced`, in order, its own too. The host keeps what it hears in
-  this device's journal, and opens a replica again (rejoining) when it fell
-  behind what the server sent.
+- **The order.** `submit` hands the session's order a submission and answers `held` once the server
+  numbered it, `kept` when this device numbered it offline, `not-taken` when the server refused it
+  for now (a full journal) or it failed before it was sent, so the replica sends it again once a
+  seal trims the journal, once the device goes offline, or after a while (`Sent::not_taken`, as nothing
+  else may tell that the cause passed), `unanswered` when
+  nothing says whether the order holds it (the connection went before the answer), so it waits until
+  the replica opens again, or `refused` when this account may not edit the block, which the replica
+  gives up as one the order passed over. A submission carries the opening that made it (`epoch`), as
+  `publish` and `keep-carried` do: the module runs apart, so a call an earlier opening made can
+  reach the host after it opened the replica again. Such an operation goes unanswered and is never
+  sent, as the opening gave its edits again and the new replica submits them under its own counters,
+  which the server could not tell from the first; its other entries (a stash to keep, a reload) go,
+  as no opening makes them again. Such a `keep-carried` is let go, and such a `publish` goes but
+  answers the earlier opening alone. Every replica hears what is numbered through
+  `replica.sequenced`, in order, its own too. The host keeps what it hears in this device's journal,
+  and opens a replica again (rejoining) when it fell behind what the server sent, or when it asks
+  (`rejoin`): a replica that hears of a seal it cannot place (of another order than its own, or one
+  a replacement it applied is newer than), or that gave up on what the journal names, cannot say
+  what the order goes on from. It sends and seals nothing until it is opened again, and asks again
+  on a timer (`rejoin_retry`). A join that fails while the host stays connected, the first or a
+  later one, is told to the replica (`replica.rejoin_failed`), which asks for it again on the same
+  timer and goes on editing and sealing meanwhile. One refused as this account lost the block is
+  not: the host gives the replica a made-up session until the account has the block back.
 - **What the server holds.** `publish` answers `kept` for a commit sealed on this device alone
   (offline, or behind others in its outbox), `drained` says those commits
   reached the server, or with `refused` lists the commits it refused (set aside, or
@@ -291,9 +234,11 @@ host owes a replica (be-sdk-type-api documents each call):
   `publication`: its outcome, and for a commit published, kept or unchanged
   what each part of `content` was saved as (`saved`, read from the commit's
   outline on this device), which the replica hands its content
-  (`BlockContent::saved`) so its next save reuses them. A replica waits on
+  (`BlockContent::saved`) so its next save reuses them. `refused` says the server will
+  never take that content: a holder makes no other seal until the order holds more, and tells
+  the person once. A replica waits on
   one answer at a time. `load` answers a commit's stored form with the parts it
-  was saved in (`loaded`, which becomes a `be_block_store::Stored`), only the
+  was saved in (`loaded`, which becomes a `be_lib_parts::Stored`), only the
   first part's bytes for a type that loads only that (`be_block_content::Loads`).
   It fails with a `load-error` (`be_sdk_type_api::LoadError`): `unreadable`
   for content that was had and does not read, on which the replica opens no
@@ -428,8 +373,12 @@ who signed them, `be_block_content::Signer`) changes what the content shows.
   error, and the replica describes its content without the log until it
   hears entries. A follow ends with its connection, and a read made offline
   makes none: as the device connects, the host reads each open replica's log
-  on from the head it kept (`Replicas::follow_logs`), which follows it again
-  and hands on what was appended meanwhile. An editor hears each entry as
+  on from what the replica was handed (`Open::handed`, `Replicas::follow_logs`),
+  never from the head it kept, which any read moves, and which follows it again
+  and hands on what was appended meanwhile. More than a page behind, it hands on
+  the newest page alone, which leaves a gap that its editors, or a replica that
+  folds the log, read. One the server refuses for now is made again after a
+  while (`Replicas::follows_at`). An editor hears each entry as
   `ToEditor::Logged` and reads more with `FromEditor::ReadLog`
   (`ToEditor::LogRead`, whose `LogPage::kept` also names the entries this
   device appended that the server has not taken, read from its outbox, and
@@ -515,7 +464,7 @@ finds the head moved) go the same way for a type that registered `merge_parts`: 
 each part the merge reads goes to the host as `Effect::ReadPart` (`read-part` with the replica as
 its parent, which fetches a part the device lacks from the server). The merge waits while it is
 read, and never resolves without its parts: a read that fails is asked again (three tries). A
-merge that still cannot have a part is dropped, so the replica's jobs go on, reported once
+merge that still cannot have a part, or could not be published, is dropped, so the replica's jobs go on, reported once
 (`error`), and the lease holder tries it again as a `Job::Reconcile` on a timer (5 s, doubling to a
 minute; a replica that stops holding the lease drops the timer), for as long as it fails: a
 `merge_parts` error that always recurs (a corrupt part) is retried for ever at the ceiling. Until
@@ -583,17 +532,18 @@ hears early waits in `ahead`. Peers also exchange `SessionMessage`s outside the
 order: presence, channel messages and held layers. The rules an agent most needs:
 
 - **Entries** (`wire::Entry`): `Operation`, an operation's bytes or the part they
-  were put as; `Reload`, the content becomes a commit at that place (`head`: the
-  holder merged a head moved from elsewhere; otherwise a stash every replica
-  remembers in `keep` until the holder seals it as a second parent), with the
-  operations numbered after the entry's base applied again on top unless it
-  `replace`s the content (a barrier) or `restart`s the session; `Keep`, a stash
-  to keep in history. Each entry carries a `floor`, the last barrier, and every
+  were put as; `Reload`, a barrier at which the content becomes a commit: a
+  replacement's stash, or the seal the session `restart`s from; `Keep`, a stash
+  to keep in history. Every replica remembers a stash in `keep` until the holder
+  seals it as a second parent. Each entry carries a `floor`, the last barrier, and every
   replica passes over an entry based below it, and one it cannot decode, alike,
   so their copies agree.
 - **Own edits.** A replica applies its edit to `visible` at once and submits it
   once nothing of its own is in flight; what it types meanwhile waits in `unsent`,
-  absorbed, and goes as one submission when the first comes back. An entry of
+  absorbed, and goes as one submission when the first comes back. One the server
+  does not take while the replica is in its session (its journal is full) stays
+  shown and kept, and goes again once a seal or a merge trims the journal
+  (`submit_not_taken`). An entry of
   its own coming back is compared with what it submitted; another's numbered
   first goes beneath its unconfirmed edits (`LiveEdit::apply_beneath`, told to
   editors as `Beneath`).
@@ -678,40 +628,41 @@ order: presence, channel messages and held layers. The rules an agent most needs
   (`received`); an entry a device numbered offline has none. Content never
   holds an arrival: records that need the server's time are a signed log's
   entries (`LogItem::arrival`).
-- **Sealing.** The lease holder commits at pauses: `QUIET_INTERVAL` (30 s) after
-  the last edit, at most `COMMIT_INTERVAL` (5 min) after it started owing, once
-  the order since the last seal passes `JOURNAL_BYTES` (1 MiB, an operation's
-  part counted), at once when a stash is to be kept, and when it closes. It
-  publishes `confirmed` on the head it last sealed, with the first stash in
-  `keep` as a second parent; `publish`'s `sealed-through` names the last sequence
-  it holds, which the host keeps with the commit (`Commit::sealed_through`), and
-  `journal-state` the session state as of it: the journal's base, which the host
-  hands the server with the publish (`Write::seals_journal`). A state past
-  `LARGEST_RELAYED_OPERATION` goes by the part the replica puts it as first
-  (`journal_state`; the seal waits for the put), which the base names
-  (`BaseState::part`, and `journal-parts`, whose objects the server keeps while
-  the base names them); a replica opening on the base reads it before it
-  replays. The server trims
-  its journal as the seal wins the head and tells every replica
-  (`replica.sealed`), which takes it as its base once it applied that far, so a
-  replica that takes the lease next seals on it even before the head reaches it
-  as the block's (`head-moved`); the host trims
-  this device's journal too. With nothing to commit, the host trims with no new
-  commit. It goes on applying the order while the seal is out, but for a reload: that reads its commit, a wait of its own, so it and what follows wait for the seal (`passes_a_seal`). A rejected seal reconciles
-  and seals once more; a head moved from elsewhere reconciles the holder, which
-  merges what it holds into whatever it fast-forwards or merges onto (a
-  fast-forward too: loaded as it is, the head would hold none of the
-  identities the edits on their way name), stashes its side when the merge
-  conflicts, publishes the result and submits it as a head `Reload` carrying
-  the merge's session state (inline, or past `LARGEST_RELAYED_OPERATION` by
-  the part it is put as, which every replica reads first), so every replica
-  takes those identities and what the order numbers after the merge lands on
-  it, edits not yet submitted included: they rely on it, and need no carrying
-  of their own. It seals nothing while that reload is on its way; one the
-  server refuses is let go, and the merge made again on its timer. A
-  fast-forward merges too, a pass over the content, unless nothing could name
-  what the replica holds (no editor, nothing on its way, alone in the session). A replica made
-  holder carries on from the last seal's head: nothing moves with the lease.
+- **Sealing.** The lease holder commits at pauses: `QUIET_INTERVAL` (30 s) after the last edit, at
+  most `COMMIT_INTERVAL` (5 min) after it started owing, once the order since the last seal passes
+  `JOURNAL_BYTES` (1 MiB, an operation's part counted), at once when a stash is to be kept, and when
+  it closes. It publishes `confirmed` on the head it last sealed, with the first stash in `keep` as
+  a second parent; `publish`'s `journal` is what the journal starts from with it: the last sequence
+  it holds, the session state as of it and the run of the order, which the host hands the server
+  with the publish (`Write::seals_journal`), and keeps with the commit (`Commit::sealed_through`). A
+  state past `LARGEST_RELAYED_OPERATION` goes by the part the replica puts it as first
+  (`journal_state`; the seal waits for the put), which the base names (`BaseState::part`, and
+  `journal-start.parts`, whose objects the server keeps while the base names them); a replica
+  opening on the base reads it before it replays. The server trims its journal as the seal wins the
+  head and tells every replica (`replica.sealed`), which takes it as its base once it applied that
+  far, so a replica that takes the lease next seals on it even before the head reaches it as the
+  block's (`head-moved`); the host trims this device's journal too. With nothing to commit, the host
+  trims with no new commit. In a made-up session, what the server numbered and what the device did
+  are sealed apart (`Boundary`). It goes on applying the order while the seal is out, but for a
+  reload: that reads its commit, a wait of its own, so it and what follows wait for the seal
+  (`passes_a_seal`). A rejected seal reconciles and seals once more; a head moved from elsewhere
+  reconciles the holder, which merges what it holds into whatever it fast-forwards or merges onto (a
+  fast-forward too: loaded as it is, the head would hold none of the identities the edits on their
+  way name), stashes its side first when it holds entries no seal does: the server's by themselves,
+  marked with the last sequence it holds (`stash_ordered`), and those only this device numbered on
+  that (`stash_ours`). It publishes the result as a seal through what it applied, unmarked
+  (`publish`'s `counts` is false: it holds a head no entry says). It takes the content once the
+  merge landed, and every replica that hears of a seal it does not hold (`take_heard_seal`) reads
+  its content under the session state it carries, so what the order numbers after the merge lands on
+  those identities, edits not yet submitted included. What it hears of the order meanwhile waits
+  (`awaits_heard_seal`). A merge the server cannot take is made again on its timer, on the newest
+  head. A merge starts a new run, as a restart does, so of two seals the later run's, or in one run
+  the later number's, holds all of the order the other does (projects/be3/decisions/a_merge_is_a_seal.md). A
+  merge made offline over what the server numbered and what this device did starts the server's
+  journal from the stash of the first (`publish`'s `numbered`). A fast-forward merges too, a pass
+  over the content, unless nothing could name what the replica holds (no editor, nothing on its way,
+  alone in the session). A replica made holder carries on from the last seal's head: nothing moves
+  with the lease.
 - **The lease.** The host hands the replica the session's membership
   (`replica.lease`, applying each membership entry as it hears it, and joining
   again on a gap), and the replica derives whether it holds the lease from it
@@ -719,25 +670,50 @@ order: presence, channel messages and held layers. The rules an agent most needs
   view by what is on its way, which at worst has two replicas seal at once, and
   the server's compare-and-swap takes one. There is nothing to renew, and a
   replica whose holder left holds it from that entry with no claim of its own.
-  Each seal names the replica's `restarts` as its run of the order, so the
-  server passes over a stale one. `claim` (a
+  Each seal says its run of the order, so the server refuses a stale one, and the holder
+  makes it again from what it hears. `claim` (a
   terminal host's) asks the server to write a claim, which takes the lease at
   once. A trim with no new commit (`rebase-journal`: the last one out restarting
-  the session, a new build starting the journal over) reaches the server only
+  the session, a build of other formats starting the journal over) reaches the server only
   from the holder.
 - **Opening.** A replica opens on the journal's base (`opening.journal`) and
   applies its entries, or, with `opening.sealed-head`, applies them on the commit
   the seal was made on and takes the seal as its head once it reached the seal's
-  sequence. `replay` does the same for a reader outside the session. A journal
-  by another build is handed over without its entries, at its last number, and
-  `lost` (`Journal::lost`, the one place a replica learns it), and the replica
-  reports them lost (`status.undo.lost-edits`); its holder starts the journal
-  over. It reads the parts the journal names first, again on a timer while reads
-  fail, its editors showing it loading meanwhile; one it could not read in
-  `JOURNAL_PART_TRIES` (about a minute) is given up, and a journal needing a
-  part it gave up (its base's state, an operation's, a restart's state) opens
-  the same way, on the commit with the journal's edits lost, rather than replay
-  without it.
+  sequence. It reads the commits the journal's reloads name first
+  (`journal_reload_commits`), and replays a restart and a replacement as applying
+  them does. `replay` does the same outside a replica: for a reader outside the session, and for
+  the base of a merge (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
+- **A journal that does not replay.** A replica opens on the commit, with the
+  journal's edits lost, in three cases. The journal is of another tag
+  (**Formats** below), or needs a commit that is gone (`openable`): the host
+  hands it over with neither its entries nor its session state, at its last
+  number (`opening.starts-over`), and `lost` when it had entries. Or the replica gives up
+  a part the journal needs (its base's state, an operation's, a restart's
+  state): it reads the parts the journal names first, again on a timer while
+  reads fail, its editors showing it loading meanwhile, and gives one up after
+  `JOURNAL_PART_TRIES` (about a minute). A journal already started over so says
+  that itself (`Journal::lost`). The replica reports the edits lost
+  (`status.undo.lost-edits`).
+- **Starting over.** The holder of such an opening starts the journal over
+  (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"),
+  and submits nothing until it hears the journal starts there, as the trim would
+  drop it. It trims again on each head it publishes and on a timer
+  (`start_over_retry`), as a trim may be refused or lost. One that gave a part up
+  asks to be opened again before it starts the order over, as the part may read
+  by then.
+- **Formats.** A session and its journal carry the tag of the block's type (`type-info.tag`,
+  `wire::session_tag`): a hash of the descriptors of its content, its operations, its session
+  state (`LiveEdit::session_schema`) and the journal's own entries. A build replays the journals
+  of its own tag, whatever code wrote them, so an update that leaves those formats alone keeps
+  every unsealed edit, the server's and a device's own; one that changes any of them loses the
+  edits no seal holds yet
+  (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md). The descriptors name types and
+  fields, so renaming one or moving its module is such a change too, though no byte differs.
+  **A change of what an operation means needs a change of its format**: a new build that applies
+  the same bytes otherwise replays a journal into something its author never saw, and no tag
+  says so. Rename the variant, or add one. The same goes for what a descriptor cannot see: a
+  field written by `#[schema(with = …)]` or a hand-written `Encode` describes only what it
+  travels as, `Rich`, `Cells`, `Items` and `Sequence` among them, inside operations too.
 - **Opening again.** A replica's `origin` is kept across its reopenings
   (`opening.origin`), and `opening.taken-before` says how many local edits the
   host no longer gives it, so it numbers the edits it is given again as before.
@@ -771,22 +747,23 @@ order: presence, channel messages and held layers. The rules an agent most needs
   before it replays it. A read that fails is tried again after 1 s, doubling to a
   minute, for as long as it fails, since every replica applies the entry; a part
   longer than `LARGEST_PART` is passed over by every replica unread. A put that
-  fails is tried again after 5 s, doubling to a minute (`put_retry_at`). No
+  fails is tried again after 5 s, doubling to a minute (`Retry`, as for a seal or a merge
+  that failed). No
   commit holds the part until the holder seals, so the server's hold on it
   lasts the whole upload grace. `replay`, for a reader outside the session,
   reads the parts the journal names (its base state's, an operation's) under
   its request, which the host serves only for parts sealed under that block's
   keys (`Scope::check`, which fetches a part this device lacks only as that
-  block's, `Peer::is_part_of`); it reloads no commit, so a journal holding a reload is read as the head
-  alone.
-- **Replacements.** A whole-content replacement (`Replace`, `FromFile`) wins
-  outright: the replica stashes what it shows, stashes the replacement on top and
-  submits a barrier `Reload` of it, so the holder's next seal has it as second
-  parent and both stay in history. A replica whose edits the barrier drops (not
-  yet numbered, or numbered after the replacement's base) stashes what it showed
-  and submits a `Keep`. Every editor is sent a new snapshot. The change is
-  answered once the server holds the reload, not when the order brings it back:
-  a host that waits on the answer may be what would hand the replica the order.
+  block's, `Peer::is_part_of`). It reloads the commits it is handed: a reader hands none, so it reads
+  a journal holding a reload as the head alone.
+- **Replacements.** A whole-content replacement (`Replace`, `FromFile`) wins outright: the replica
+  stashes what it shows, stashes the replacement on top and submits a barrier `Reload` of it, so the
+  holder's next seal has it as second parent and both stay in history. One numbered after a merge
+  landed replaces what the merge brought in too; before, the merge that lacks it is refused and made
+  again with it. A replica whose edits the barrier drops (not yet numbered, or numbered after the
+  replacement's base) stashes what it showed and submits a `Keep`. Every editor is sent a new
+  snapshot. The change is answered once the server holds the reload, not when the order brings it
+  back: a host that waits on the answer may be what would hand the replica the order.
 - **Who sends what.** The server takes submissions and claims only from editors,
   submissions of the session's build alone. Relayed messages are presence,
   channel messages and held layers, which any participant sends (held layers
@@ -852,7 +829,7 @@ already told an editor that same snapshot (its block's session joined once its c
 sent) does not tell it again: the replica keeps the hash of the snapshot each editor holds,
 until operations change what it shows, and carries it across the reopen, even when the
 editor is attached editable where it was read-only: editability is not in the snapshot, and
-the host tells an app editor that itself (`SetEditable`, projects/be3/guides/blocks/apps.md). A `Resend` is always
+the host tells an app editor that itself (`EditorContext::editable`, projects/be3/guides/blocks/apps.md). A `Resend` is always
 answered. A reload other than a replacement may give what an editor's edits
 name new identities (a restart does): each snapshot carries how many the
 replica took (`Snapshot::reloads`), the mirror answers a new count with
@@ -919,9 +896,8 @@ and in process in tests:
   projects/be3/guides/blocks/host.md (The peer and its registry) for any host.
 
 be-host stages each app's type module beside the app, and `be` reads them as
-be-host does, through be-host-staged's discovery (`be_host_stack::types::app_sources`):
+be-host does, through be-host-staged (`be_host_stack::types::app_sources`):
 from the apps staged beside it, or downloaded from its release by hash
 (projects/be3/guides/apps/runtime.md, "Headless"), so no type module is compiled into it. V8
-compiles each as it loads. A module's session tag is its SHA-256, so a `be` and a
-be-host built from one tree share sessions. Tests run every first-party types
+compiles each as it loads. Tests run every first-party types
 crate in process with `be_type_bundle::sources()`.

@@ -90,6 +90,7 @@ pub(crate) trait Backend: ActionsHost {
     fn node_focus_is_within(node: NodeId) -> bool;
     fn node_focus_pending_within(node: NodeId) -> bool;
     fn node_focusables_within(node: NodeId) -> Vec<NodeId>;
+    fn node_tab_stops_within(node: NodeId) -> Vec<NodeId>;
     fn node_raise_overlay(node: NodeId);
     fn node_close_overlay(node: NodeId);
     fn node_is_overlay_open(node: NodeId) -> bool;
@@ -99,7 +100,7 @@ pub(crate) trait Backend: ActionsHost {
     fn node_offset(node: NodeId) -> Option<f32>;
     fn node_scroll_position(node: NodeId) -> Option<ScrollPosition>;
     fn node_enclosing_scroll(node: NodeId) -> Option<ScrollPosition>;
-    fn node_drive_offset(node: NodeId, value: f32);
+    fn node_drive_offset(node: NodeId, value: f32, holds: bool);
     fn node_offset_to_end(node: NodeId);
     fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static);
     fn node_row_offset<K: Clone + Hash + Eq + 'static>(node: NodeId, key: &K) -> Option<f32>;
@@ -110,14 +111,16 @@ pub(crate) trait Backend: ActionsHost {
 }
 
 /// What the action registry (`crate::actions`) asks of a document, which each core answers its
-/// own way: the focus path, the key window and which window hosts which, listening for keys,
+/// own way: the focus path, the view with the keyboard and which window hosts which, listening for keys,
 /// running requested actions, publishing groups and intercepted keys, and the document's scope.
 /// `crate::actions_host` reaches the active core's.
 pub(crate) trait ActionsHost {
     /// The focused node and its ancestors, innermost first.
     fn focus_ancestry() -> Vec<NodeId>;
-    /// The window that has the keyboard, if any.
-    fn key_window() -> Option<WindowId>;
+    /// Whether `window` is of the view that has the keyboard.
+    fn in_key_view(window: WindowId) -> bool;
+    /// Whether both windows are of one view.
+    fn in_one_view(one: WindowId, other: WindowId) -> bool;
     /// Which window hosts which, as (hosted, host) pairs.
     fn window_hosts() -> Vec<(WindowId, WindowId)>;
     /// The focused node, as it changes.

@@ -1,28 +1,43 @@
 use super::*;
 
+fn loading(fixture: &Fixture) -> bool {
+    fixture
+        .test
+        .document()
+        .accessibility_view()
+        .expect("an accessibility tree")
+        .nodes()
+        .any(|node| node.label() == Some("Loading programs"))
+}
+
 #[test]
 fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
     let mut fixture = Fixture::new();
     fixture.settle();
     assert!(!fixture.test.shown("desktop.apps.panel"));
-
-    fixture.test.click("desktop.apps");
-    fixture.settle();
-    assert!(
+    let lists = |fixture: &mut Fixture| {
         matches!(
             fixture
                 .test
                 .take_host_calls(be_sdk_test::requested::program)[..],
             [ProgramAction::List { icon_size: 32 }]
-        ),
-        "opening the panel asks the host to list the programs, with icons at its scale"
+        )
+    };
+    assert!(
+        lists(&mut fixture),
+        "the host lists the programs before the panel opens, with icons at its scale"
     );
+
+    fixture.test.click("desktop.apps");
+    fixture.settle();
+    assert!(lists(&mut fixture), "and again as it opens");
     assert!(
         fixture.test.wants_keyboard(),
         "the open panel asks the host for the keyboard"
     );
+    fixture.test.pause(std::time::Duration::from_millis(1100));
     assert!(
-        fixture.says("Loading programs"),
+        loading(&fixture),
         "the panel says the programs are coming until the host lists them"
     );
     assert!(!fixture.says("No programs found."));
@@ -37,7 +52,7 @@ fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
         fixture.says("No programs found."),
         "a host that lists no programs is said to"
     );
-    assert!(!fixture.says("Loading programs"));
+    assert!(!loading(&fixture));
     fixture.test.snapshot("the_apps_panel_with_no_programs");
     assert!(
         fixture.says("Needs this workspace's settings block"),

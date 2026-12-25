@@ -1,6 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Key;
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, Search, SearchResults};
 use be_type_workspace::FolderContent;
 
 use super::*;
@@ -57,7 +57,19 @@ fn the_filter_shows_the_rows_that_match_and_what_holds_them() {
 
     fixture.test.type_text("zzz");
     fixture.settle();
+    fixture.host.set_search(
+        Search {
+            text: "planzzz".to_owned(),
+            within: None,
+        },
+        SearchResults {
+            hits: Vec::new(),
+            complete: true,
+        },
+    );
+    fixture.settle();
     assert!(fixture.says("Nothing matches"));
+    fixture.test.snapshot("the_filter_matches_nothing");
 
     fixture.test.key(Key::Escape, Modifiers::NONE);
     fixture.settle();

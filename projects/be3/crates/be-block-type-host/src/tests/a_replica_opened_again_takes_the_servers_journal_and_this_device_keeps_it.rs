@@ -2,7 +2,7 @@ use super::*;
 
 use be_block_protocol::{Journal, JournalBase};
 use be_block_session::{OpId, Submission};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 fn tag() -> Hash {
     Hash::from_bytes([1; 32])
@@ -18,7 +18,7 @@ fn held(journal: &Journal) -> Vec<(u64, Option<i64>, Vec<u8>)> {
 
 /// Starts this device's journal on `base` and numbers one entry per payload in it, offline.
 async fn numbered(peer: &Peer<MemoryStore>, block: Uuid, base: &JournalBase, payloads: &[u8]) {
-    peer.rebase_journal(block, tag(), 0, base.clone(), false)
+    peer.rebase_journal(block, tag(), peer.first_run(), base.clone())
         .await
         .expect("the journal starts");
     for (counter, payload) in payloads.iter().enumerate() {
@@ -66,7 +66,8 @@ fn a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it() {
         // This device numbered three of its own offline.
         numbered(&peer, block, &base, &[0xA, 0xA, 0xA]).await;
         let (journal, kept, load_at, _) =
-            crate::replicas::journal_for(&peer, block, None, false, head);
+            crate::replicas::journal_for(&peer, block, None, false, head)
+                .expect("the journal opens");
         assert!(
             kept,
             "offline, this device's journal holds what the server lacks"
@@ -75,7 +76,8 @@ fn a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it() {
         assert_eq!(journal.map(|journal| journal.entries.len()), Some(3));
 
         let (journal, kept, load_at, _) =
-            crate::replicas::journal_for(&peer, block, Some(server.clone()), true, head);
+            crate::replicas::journal_for(&peer, block, Some(server.clone()), true, head)
+                .expect("the journal opens");
         assert_eq!(load_at, head);
         assert!(!kept, "the server holds what it hands over");
         assert_eq!(held(&journal.expect("the server's")), held(&server));
@@ -87,14 +89,16 @@ fn a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it() {
             held(&server),
             "this device keeps the server's journal"
         );
-        let (journal, kept, _, _) = crate::replicas::journal_for(&peer, block, None, false, head);
+        let (journal, kept, _, _) = crate::replicas::journal_for(&peer, block, None, false, head)
+            .expect("the journal opens");
         assert!(!kept);
         assert_eq!(held(&journal.expect("this device's")), held(&server));
 
         let mut other = server.clone();
         other.base.commit = None;
         let (journal, _, load_at, sealed_head) =
-            crate::replicas::journal_for(&peer, block, Some(other), true, head);
+            crate::replicas::journal_for(&peer, block, Some(other), true, head)
+                .expect("the journal opens");
         assert_eq!(
             (load_at, sealed_head),
             (None, None),

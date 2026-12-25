@@ -5,7 +5,7 @@
 use be_block_protocol::{
     ClientId, JoinedParticipant, MembershipChange, MembershipEntry, Participant, SessionState,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 /// What a session's membership answers, over the `SessionState` the server and replicas hold.
 pub trait Membership {
@@ -26,7 +26,7 @@ pub trait Membership {
 
     /// The lease holder, who seals: of the participants with edit access that run the build
     /// the session speaks, the last claimant, else the earliest joined. None while there is no
-    /// such participant. One of another build never holds it, since it could not apply the
+    /// such participant. One of another tag never holds it, since it could not apply the
     /// session's entries, and with no expiry it would otherwise keep it.
     fn holder(&self) -> Option<ClientId>;
 
@@ -50,6 +50,11 @@ pub trait Membership {
 
     /// The participants, in the order they joined.
     fn clients(&self) -> Vec<ClientId>;
+
+    /// Whether the device's host made it up for a replica outside the server's session (its
+    /// index is 0, and a session the server answers holds the joiner's own entry at least):
+    /// nothing the server numbers reaches the replica, and the device numbers what it submits.
+    fn is_made_up(&self) -> bool;
 }
 
 impl Membership for SessionState {
@@ -118,6 +123,10 @@ impl Membership for SessionState {
         };
         self.apply(&entry);
         Some(entry)
+    }
+
+    fn is_made_up(&self) -> bool {
+        self.index == 0
     }
 
     fn holder(&self) -> Option<ClientId> {

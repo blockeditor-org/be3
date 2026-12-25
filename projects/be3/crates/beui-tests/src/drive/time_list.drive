@@ -8,12 +8,12 @@ click 'ListBoxOption "09:00"'
 wait 'value="Chose 09:00"'
 wait 'ListBoxOption "09:00" selected focused'
 key down
-wait 'ListBoxOption "09:30" focused'
+wait 'ListBoxOption "09:15" focused'
 key enter
-wait 'value="Chose 09:30"'
+wait 'value="Chose 09:15"'
 key end
-wait 'ListBoxOption "23:30" focused'
+wait 'ListBoxOption "23:45" focused'
 key enter
-wait 'value="Chose 23:30"'
+wait 'value="Chose 23:45"'
 key home
 wait 'ListBoxOption "00:00" focused'

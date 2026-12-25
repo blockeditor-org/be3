@@ -7,8 +7,8 @@ fn a_block_placed_in_another_is_listed_as_its_reference_before_the_server_hears_
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::References(canvas)]);
     graph.take_wanted();
-    graph.listed(Listing::References(canvas), Vec::new(), 1);
-    graph.listed(Listing::Block(canvas), vec![node(canvas)], 1);
+    graph.listed([(Listing::References(canvas), Vec::new(), 1)]);
+    graph.listed([(Listing::Block(canvas), vec![node(canvas)], 1)]);
 
     graph.placing(placed, true);
     graph.change(Node {
@@ -30,7 +30,7 @@ fn a_block_placed_in_another_is_listed_as_its_reference_before_the_server_hears_
 
     graph.refer(canvas, vec![placed]);
     graph.take_wanted();
-    graph.listed(Listing::References(canvas), Vec::new(), 2);
+    graph.listed([(Listing::References(canvas), Vec::new(), 2)]);
     assert!(graph.ready(Query::References(canvas)));
     assert_eq!(
         graph

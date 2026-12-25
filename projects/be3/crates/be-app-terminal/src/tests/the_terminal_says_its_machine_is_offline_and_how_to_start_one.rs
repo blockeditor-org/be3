@@ -4,7 +4,7 @@ use super::*;
 fn the_terminal_says_its_machine_is_offline_and_how_to_start_one() {
     let mut harness = Harness::new(true);
 
-    assert!(harness.shown("terminal.offline").contains("No machine"));
+    assert!(harness.says("No machine is running this terminal"));
     let command = harness.shown("terminal.command");
     assert!(
         command.contains(&format!("be {} terminal-host", harness.block)),

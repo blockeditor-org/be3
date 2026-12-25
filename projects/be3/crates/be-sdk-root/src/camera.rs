@@ -6,7 +6,7 @@
 //! the wheel, a pinch, a middle drag or a drag with Space held, and the editor's own
 //! `pan-drag`), and it keeps a fit the editor declares followed until something moves it. Each
 //! change tells the editor the part of its world it shows, at the camera's scale
-//! (`screen-request.view-frame`, `Embedded::set_view`).
+//! (`editor-shown.view-frame`, `Embedded::set_view`).
 //!
 //! A gesture is the camera's only over its content: its area less the floating chrome its
 //! editor reports (`frame-report.floating`), as be-host's `gesture_area` is, so a wheel over
@@ -926,7 +926,7 @@ impl Cameras {
     }
 
     /// Ends the mouse's pans, and with `all` every pointer's and the fingers' pinches.
-    fn let_go(&mut self, all: bool) {
+    pub(crate) fn let_go(&mut self, all: bool) {
         for camera in &mut self.cameras {
             if camera
                 .dragging

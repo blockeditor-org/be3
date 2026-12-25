@@ -23,22 +23,20 @@ pub(crate) fn host_functions<'s>(
     modules: &[Module],
 ) -> Result<Defined<'s>, String> {
     let mut defined = Defined::default();
-    crate::panic::define(scope, &mut defined, data)?;
-    crate::wake::define(scope, &mut defined, data)?;
+    crate::gpu::define_guest(scope, &mut defined, data, fast)?;
     let imports: Vec<Import> = modules
         .iter()
         .flat_map(|module| module.shape.imports.iter().cloned())
         .collect();
     match role {
         Role::Pure { gpu } => {
-            match gpu {
-                false => crate::gpu::define_transport(scope, &mut defined, data, fast)?,
-                true => crate::gpu::define_app(scope, &mut defined, data, fast)?,
+            if gpu {
+                crate::gpu::define_gpu(scope, &mut defined, data, fast)?;
             }
             crate::wasi::define_pure(scope, &mut defined, data, &imports)?;
         }
         Role::App => {
-            crate::gpu::define_app(scope, &mut defined, data, fast)?;
+            crate::gpu::define_gpu(scope, &mut defined, data, fast)?;
             crate::wasi::define(scope, &mut defined, data, &imports)?;
         }
     }

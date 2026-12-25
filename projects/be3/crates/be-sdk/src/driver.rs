@@ -148,8 +148,15 @@ impl<R: Regions> Driver<R> {
 
 impl<R: Regions> ViewHandler for Driver<R> {
     fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>) {
-        let id = region.id();
-        self.active = Some(self.regions.owner(id).unwrap_or(id));
+        // What comes under a resting pointer is hovered, not used, and what is covered is left.
+        let used = !matches!(
+            event.input,
+            be_sdk_api::Input::PointerRested(_) | be_sdk_api::Input::PointerLeft
+        );
+        if used {
+            let id = region.id();
+            self.active = Some(self.regions.owner(id).unwrap_or(id));
+        }
         self.services.serve(region.instance);
         self.regions.input(&mut self.services, region, event, over);
     }
@@ -196,6 +203,12 @@ impl<R: Regions> ViewHandler for Driver<R> {
             .filter(|id| shown.contains(id))
             .or_else(|| regions.first().map(ShownView::id));
         let fallback = regions.first().map(ShownView::id);
+        // The app's one frame is asked for by a view something shows: a hidden editor's waits.
+        let waits = regions
+            .iter()
+            .find(|region| !region.hidden)
+            .map(ShownView::id)
+            .or(fallback);
         let mut asks = ran.asks;
         regions
             .iter()
@@ -215,7 +228,7 @@ impl<R: Regions> ViewHandler for Driver<R> {
                     !here
                 });
                 let frame = Frame {
-                    repaint_after: ran.repaint_after.filter(|_| keyboard == Some(id)),
+                    repaint_after: ran.repaint_after.filter(|_| waits == Some(id)),
                     animating: ran.animating,
                     input_waiting: ran.input_waiting,
                     asks: mine,

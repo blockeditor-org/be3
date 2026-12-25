@@ -34,6 +34,8 @@ pub(super) struct Served {
     holding: Rc<RefCell<HashMap<Uuid, usize>>>,
     /// Commands for the loop that wait (see the module's doc).
     deferred: Rc<RefCell<VecDeque<Command>>>,
+    /// Commands that ask the server, sent while the device attached: they wait for that to end.
+    held: Vec<Command>,
     /// The trees and commits the loop's statuses and the lane's version commands share.
     objects: Objects,
 }
@@ -168,6 +170,19 @@ impl Served {
         }
         self.deferred.borrow_mut().push_back(command);
         None
+    }
+
+    /// Keeps `command` until the device attached, or failed to (`release`).
+    pub(super) fn hold(&mut self, command: Command) {
+        self.held.push(command);
+    }
+
+    pub(super) fn held(&self) -> usize {
+        self.held.len()
+    }
+
+    pub(super) fn release(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.held)
     }
 
     /// Commands for the loop that wait their turn: sent, but not yet carried out.

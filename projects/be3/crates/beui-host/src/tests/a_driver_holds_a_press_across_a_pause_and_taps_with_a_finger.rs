@@ -12,7 +12,7 @@ fn a_driver_holds_a_press_across_a_pause_and_taps_with_a_finger() {
             <List spacing=0.0>
                 <Button
                     label="Press"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicks.update(|clicks| *clicks += 1)}
                 />
             </List>

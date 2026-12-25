@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>an app without a plan of its link</title>
+<script type="module">
+    import { planned } from "./dylink.js";
+
+    // A module that imports `name` from "env", as a table of functions.
+    function importing(name) {
+        const text = (words) => [words.length, ...new TextEncoder().encode(words)];
+        const imports = [1, ...text("env"), ...text(name), 1, 0x70, 0, 0];
+        return new WebAssembly.Module(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 2, imports.length, ...imports]));
+    }
+
+    globalThis.outcome = (async () => {
+        const standalone = planned(new WebAssembly.Module(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])));
+        if (standalone !== null) return { error: `a standalone module has the plan ${JSON.stringify(standalone)}` };
+        try {
+            planned(importing("__indirect_function_table"));
+        } catch (error) {
+            if (error.message.includes("no link plan")) return { passed: true, message: error.message };
+            return { error: String(error?.stack ?? error) };
+        }
+        return { error: "an app linked to libraries was taken for a standalone one" };
+    })();
+</script>

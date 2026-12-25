@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 
-use be_wasm_gpu_abi::embed::webgpu::Host;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use crate::canonical::tickets::{self, Answer, Settled};
+use crate::canonical::webgpu::{self as web, Host};
 use be_wasm_gpu_convert::allowed::Allowed;
 use be_wasm_gpu_convert::{Convert, TryConvert, webgpu as convert};
-use be_wasm_ops::local::{Promise, Sender, Settled};
 
 use super::pipelines::{ComputeParts, Job, RenderParts};
 use super::{Failure, Kind, limits};
@@ -230,7 +229,7 @@ impl Gpu {
 
     fn pipeline_layout(
         &self,
-        layout: web::GpuLayoutMode,
+        layout: &web::GpuLayoutMode,
     ) -> Result<Option<wgpu::PipelineLayout>, Failure> {
         match layout {
             web::GpuLayoutMode::Auto => Ok(None),
@@ -283,7 +282,7 @@ impl Gpu {
             })
             .transpose()?;
         Ok(RenderParts {
-            layout: self.pipeline_layout(descriptor.layout)?,
+            layout: self.pipeline_layout(&descriptor.layout)?,
             vertex_module: self
                 .held(
                     &self.modules,
@@ -318,7 +317,7 @@ impl Gpu {
         descriptor: &web::GpuComputePipelineDescriptor,
     ) -> Result<ComputeParts, Failure> {
         Ok(ComputeParts {
-            layout: self.pipeline_layout(descriptor.layout)?,
+            layout: self.pipeline_layout(&descriptor.layout)?,
             module: self
                 .held(
                     &self.modules,
@@ -358,7 +357,7 @@ impl Gpu {
         }
         let mut held = Vec::with_capacity(descriptor.entries.len());
         for entry in &descriptor.entries {
-            held.push(match entry.resource {
+            held.push(match &entry.resource {
                 web::GpuBindingResource::GpuBuffer(buffer) => Held::Buffer(
                     self.held(&self.buffers, Kind::Buffer, buffer.0, "buffer")?
                         .clone(),
@@ -447,8 +446,8 @@ macro_rules! labels {
                 self.label_of(Kind::$kind, this.0)
             }
 
-            fn $set(&mut self, this: web::$ty, label: &str) {
-                self.relabel(Kind::$kind, this.0, label);
+            fn $set(&mut self, this: web::$ty, label: String) {
+                self.relabel(Kind::$kind, this.0, &label);
             }
         )*
     };
@@ -470,31 +469,31 @@ macro_rules! records {
             web::$ty(self.web.$table.insert(BTreeMap::new()))
         }
 
-        fn $add(&mut self, this: web::$ty, key: &str, value: $value) {
+        fn $add(&mut self, this: web::$ty, key: String, value: $value) {
             if let Ok(record) = self.web.$table.get_mut(this.0, "record") {
-                record.insert(key.to_owned(), value);
+                record.insert(key, value);
             }
         }
 
-        fn $get(&mut self, this: web::$ty, key: &str) -> Option<$value> {
+        fn $get(&mut self, this: web::$ty, key: String) -> Option<$value> {
             self.web
                 .$table
                 .get(this.0, "record")
                 .ok()?
-                .get(key)
+                .get(&key)
                 .copied()
         }
 
-        fn $has(&mut self, this: web::$ty, key: &str) -> bool {
+        fn $has(&mut self, this: web::$ty, key: String) -> bool {
             self.web
                 .$table
                 .get(this.0, "record")
-                .is_ok_and(|record| record.contains_key(key))
+                .is_ok_and(|record| record.contains_key(&key))
         }
 
-        fn $remove(&mut self, this: web::$ty, key: &str) {
+        fn $remove(&mut self, this: web::$ty, key: String) {
             if let Ok(record) = self.web.$table.get_mut(this.0, "record") {
-                record.remove(key);
+                record.remove(&key);
             }
         }
 
@@ -538,19 +537,6 @@ impl Host for Gpu {
         web::Gpu(self.web.gpus.insert(()))
     }
 
-    fn gpu_request_adapter(
-        &mut self,
-        _this: web::Gpu,
-        _options: Option<web::GpuRequestAdapterOptions>,
-        settle: Promise<Option<web::GpuAdapter>>,
-    ) {
-        // The host's one adapter, whatever was asked: the power preference and a fallback are
-        // hints, and every device it makes is core, which a compatibility request may get.
-        let adapter = web::GpuAdapter(self.web.adapters.insert(()));
-        self.web.settled.push(settle.settle(&Some(adapter)));
-        self.settling.wake();
-    }
-
     fn gpu_get_preferred_canvas_format(&mut self, _this: web::Gpu) -> web::GpuTextureFormat {
         web::GpuTextureFormat::Rgba8unorm
     }
@@ -563,14 +549,14 @@ impl Host for Gpu {
     fn wgsl_language_features_has(
         &mut self,
         _this: web::WgslLanguageFeatures,
-        value: &str,
+        value: String,
     ) -> bool {
         [
             "readonly_and_readwrite_storage_textures",
             "packed_4x8_integer_dot_product",
             "pointer_composite_access",
         ]
-        .contains(&value)
+        .contains(&value.as_str())
     }
 
     fn gpu_adapter_features(&mut self, _this: web::GpuAdapter) -> web::GpuSupportedFeatures {
@@ -585,17 +571,6 @@ impl Host for Gpu {
 
     fn gpu_adapter_info(&mut self, _this: web::GpuAdapter) -> web::GpuAdapterInfo {
         web::GpuAdapterInfo(self.web.infos.insert(()))
-    }
-
-    fn gpu_adapter_request_device(
-        &mut self,
-        _this: web::GpuAdapter,
-        descriptor: Option<web::GpuDeviceDescriptor>,
-        settle: Promise<Result<web::GpuDevice, web::RequestDeviceError>>,
-    ) {
-        let device = self.new_device(descriptor);
-        self.web.settled.push(settle.settle(&device));
-        self.settling.wake();
     }
 
     // Adapter information is what browsers give a page that did not ask for more: nothing that
@@ -628,7 +603,11 @@ impl Host for Gpu {
         self.device.adapter_info().device_type == wgpu::DeviceType::Cpu
     }
 
-    fn gpu_supported_features_has(&mut self, this: web::GpuSupportedFeatures, value: &str) -> bool {
+    fn gpu_supported_features_has(
+        &mut self,
+        this: web::GpuSupportedFeatures,
+        value: String,
+    ) -> bool {
         self.web
             .features
             .get(this.0, "supported features")
@@ -997,6 +976,7 @@ impl Host for Gpu {
             |gpu| &mut gpu.compute_pipelines,
             |gpu| gpu.try_compute_pipeline(&descriptor),
         );
+        self.web.drop_constants([descriptor.compute.constants]);
         web::GpuComputePipeline(handle)
     }
 
@@ -1012,49 +992,8 @@ impl Host for Gpu {
             |gpu| &mut gpu.pipelines,
             |gpu| gpu.try_render_pipeline(this.0, &descriptor),
         );
+        self.web.drop_constants(render_constants(&descriptor));
         web::GpuRenderPipeline(handle)
-    }
-
-    fn gpu_device_create_compute_pipeline_async(
-        &mut self,
-        this: web::GpuDevice,
-        descriptor: web::GpuComputePipelineDescriptor,
-        settle: Promise<Result<web::GpuComputePipeline, web::CreatePipelineError>>,
-    ) {
-        let job = self
-            .compute_parts(&descriptor)
-            .map(|parts| Job::Compute(Box::new(parts)));
-        self.compile(
-            this.0,
-            Kind::ComputePipeline,
-            descriptor.label,
-            job,
-            (
-                settle.ticket(),
-                Box::new(move |answer| settle.settle(&answer.map(web::GpuComputePipeline))),
-            ),
-        );
-    }
-
-    fn gpu_device_create_render_pipeline_async(
-        &mut self,
-        this: web::GpuDevice,
-        descriptor: web::GpuRenderPipelineDescriptor,
-        settle: Promise<Result<web::GpuRenderPipeline, web::CreatePipelineError>>,
-    ) {
-        let job = self
-            .render_parts(this.0, &descriptor)
-            .map(|parts| Job::Render(Box::new(parts)));
-        self.compile(
-            this.0,
-            Kind::RenderPipeline,
-            descriptor.label,
-            job,
-            (
-                settle.ticket(),
-                Box::new(move |answer| settle.settle(&answer.map(web::GpuRenderPipeline))),
-            ),
-        );
     }
 
     fn gpu_device_create_command_encoder(
@@ -1093,7 +1032,7 @@ impl Host for Gpu {
         descriptor: web::GpuQuerySetDescriptor,
     ) -> Result<web::GpuQuerySet, web::CreateQuerySetError> {
         let allowed = self.allowed(this.0);
-        let kind: wgpu::QueryType = descriptor.r#type.convert();
+        let kind: wgpu::QueryType = descriptor.type_.convert();
         if let Err(message) = allowed.query_set(kind) {
             return Err(web::CreateQuerySetError {
                 kind: web::CreateQuerySetErrorKind::TypeError,
@@ -1118,48 +1057,12 @@ impl Host for Gpu {
         );
         self.web
             .query_sets
-            .insert(handle, (descriptor.r#type, descriptor.count));
+            .insert(handle, (descriptor.type_, descriptor.count));
         Ok(web::GpuQuerySet(handle))
-    }
-
-    fn gpu_device_lost(&mut self, this: web::GpuDevice, settle: Promise<web::GpuDeviceLostInfo>) {
-        match self.web.devices.get_mut(this.0, "device") {
-            Ok(device) => device.losing.push(settle),
-            // A device that never was is lost from the start, so the app's wait ends.
-            Err(message) => {
-                let info = web::GpuDeviceLostInfo(
-                    self.web
-                        .lost_infos
-                        .insert((web::GpuDeviceLostReason::Unknown, message)),
-                );
-                self.web.settled.push(settle.settle(&info));
-            }
-        }
-        self.settling.wake();
     }
 
     fn gpu_device_push_error_scope(&mut self, this: web::GpuDevice, filter: web::GpuErrorFilter) {
         self.push_scope(this.0, filter);
-    }
-
-    fn gpu_device_pop_error_scope(
-        &mut self,
-        this: web::GpuDevice,
-        settle: Promise<Result<Option<web::GpuError>, web::PopErrorScopeError>>,
-    ) {
-        self.pop_scope(this.0, settle);
-        self.settling.wake();
-    }
-
-    fn gpu_device_on_uncaptured_error(
-        &mut self,
-        this: web::GpuDevice,
-        settle: Sender<web::GpuError>,
-    ) {
-        match self.web.devices.get_mut(this.0, "device") {
-            Ok(device) => device.uncaptured.push(settle),
-            Err(_) => self.web.settled.push(settle.end()),
-        }
     }
 
     fn gpu_device_lost_info_reason(
@@ -1236,70 +1139,6 @@ impl Host for Gpu {
         }
     }
 
-    fn gpu_buffer_map_async(
-        &mut self,
-        this: web::GpuBuffer,
-        mode: web::GpuMapMode,
-        offset: Option<u64>,
-        size: Option<u64>,
-        settle: Promise<Result<(), web::MapAsyncError>>,
-    ) {
-        let device = self.device_of(Kind::Buffer, this.0);
-        let refuse = |kind, message: String| Err(web::MapAsyncError { kind, message });
-        if device.is_some_and(|device| self.device_lost(device)) {
-            let answer = refuse(
-                web::MapAsyncErrorKind::OperationError,
-                "the buffer's device is lost".to_owned(),
-            );
-            self.web.settled.push(settle.settle(&answer));
-            return self.settling.wake();
-        }
-        let mapping = match (
-            mode.contains(web::GpuMapMode::READ),
-            mode.contains(web::GpuMapMode::WRITE),
-        ) {
-            (true, false) => Ok(wgpu::MapMode::Read),
-            (false, true) => Ok(wgpu::MapMode::Write),
-            _ => Err(Failure::validation(
-                "a map is for reading or for writing, not both or neither",
-            )),
-        };
-        // Mapping a destroyed buffer is a validation error wgpu raises on the device, so the
-        // map is made inside the host's scopes.
-        let started = mapping.and_then(|mapping| {
-            let (buffer, offset, size) = self.buffer_range(this.0, offset, size)?;
-            let end = offset
-                .checked_add(size)
-                .filter(|end| *end <= buffer.size())
-                .ok_or_else(|| {
-                    Failure::validation(format!(
-                        "a map of {size} bytes from {offset} runs past the end of its buffer"
-                    ))
-                })?;
-            let mapped = self.wrapped(device, |gpu| {
-                Ok(gpu
-                    .settling
-                    .map(&gpu.device, &buffer, this.0, mapping, offset..end))
-            });
-            mapped
-                .unwrap_or_else(|| Err(format!("buffer {} could not be mapped", this.0)))
-                .map_err(Failure::validation)
-        });
-        match started {
-            Ok(ticket) => {
-                self.web.maps.insert(ticket, (this.0, settle));
-            }
-            Err(failure) => {
-                let message = failure.message.clone();
-                self.raise(device, failure);
-                self.web
-                    .settled
-                    .push(settle.settle(&refuse(web::MapAsyncErrorKind::OperationError, message)));
-                self.settling.wake();
-            }
-        }
-    }
-
     fn gpu_buffer_get_mapped_range_get_with_copy(
         &mut self,
         this: web::GpuBuffer,
@@ -1329,7 +1168,7 @@ impl Host for Gpu {
     fn gpu_buffer_get_mapped_range_set_with_copy(
         &mut self,
         this: web::GpuBuffer,
-        data: &[u8],
+        data: Vec<u8>,
         offset: Option<u64>,
         size: Option<u64>,
     ) -> Result<(), web::GetMappedRangeError> {
@@ -1353,7 +1192,7 @@ impl Host for Gpu {
                 .slice(range)
                 .get_mapped_range_mut()
                 .map_err(|error| refuse(error.to_string()))?
-                .copy_from_slice(data);
+                .copy_from_slice(&data);
         }
         Ok(())
     }
@@ -1479,24 +1318,6 @@ impl Host for Gpu {
         _this: web::GpuTexture,
     ) -> Option<web::GpuTextureViewDimension> {
         None
-    }
-
-    fn gpu_shader_module_get_compilation_info(
-        &mut self,
-        this: web::GpuShaderModule,
-        settle: Promise<web::GpuCompilationInfo>,
-    ) {
-        match self.modules.get(this.0, "shader module") {
-            Ok(module) => {
-                let compiling: super::Compiling = Box::pin(module.get_compilation_info());
-                self.web.compiling.push((compiling, settle));
-            }
-            Err(_) => {
-                let info = web::GpuCompilationInfo(self.web.compilation_infos.insert(Vec::new()));
-                self.web.settled.push(settle.settle(&info));
-            }
-        }
-        self.settling.wake();
     }
 
     fn gpu_compilation_info_messages(
@@ -1874,7 +1695,7 @@ impl Host for Gpu {
     fn gpu_command_encoder_push_debug_group(
         &mut self,
         this: web::GpuCommandEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         let label = group_label.to_owned();
         self.record(this.0, |_| {
@@ -1895,7 +1716,7 @@ impl Host for Gpu {
     fn gpu_command_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuCommandEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         let label = marker_label.to_owned();
         self.record(this.0, |_| {
@@ -1972,10 +1793,10 @@ impl Host for Gpu {
     fn gpu_compute_pass_encoder_push_debug_group(
         &mut self,
         this: web::GpuComputePassEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         self.compute(this.0, |_, pass| {
-            pass.push_debug_group(group_label);
+            pass.push_debug_group(&group_label);
             Ok(())
         });
     }
@@ -1990,10 +1811,10 @@ impl Host for Gpu {
     fn gpu_compute_pass_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuComputePassEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         self.compute(this.0, |_, pass| {
-            pass.insert_debug_marker(marker_label);
+            pass.insert_debug_marker(&marker_label);
             Ok(())
         });
     }
@@ -2003,12 +1824,12 @@ impl Host for Gpu {
         this: web::GpuComputePassEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?;
@@ -2034,11 +1855,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuComputePassEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        match immediates(data, data_offset, data_size) {
+        match immediates(&data, data_offset, data_size) {
             Ok(data) => self.compute(this.0, |_, pass| {
                 pass.set_immediates(range_offset, data);
                 Ok(())
@@ -2123,7 +1944,7 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_execute_bundles(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        bundles: &[web::GpuRenderBundle],
+        bundles: Vec<web::GpuRenderBundle>,
     ) {
         self.render(this.0, |gpu, pass| {
             let bundles = bundles
@@ -2151,10 +1972,10 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_push_debug_group(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         self.render(this.0, |_, pass| {
-            pass.push_debug_group(group_label);
+            pass.push_debug_group(&group_label);
             Ok(())
         });
     }
@@ -2169,10 +1990,10 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         self.render(this.0, |_, pass| {
-            pass.insert_debug_marker(marker_label);
+            pass.insert_debug_marker(&marker_label);
             Ok(())
         });
     }
@@ -2182,12 +2003,12 @@ impl Host for Gpu {
         this: web::GpuRenderPassEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?;
@@ -2213,11 +2034,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuRenderPassEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        match immediates(data, data_offset, data_size) {
+        match immediates(&data, data_offset, data_size) {
             Ok(data) => self.render(this.0, |_, pass| {
                 pass.set_immediates(range_offset, data);
                 Ok(())
@@ -2393,7 +2214,7 @@ impl Host for Gpu {
     fn gpu_render_bundle_encoder_push_debug_group(
         &mut self,
         this: web::GpuRenderBundleEncoder,
-        _group_label: &str,
+        _group_label: String,
     ) {
         self.bundled(this.0, |_| Ok(crate::bundles::Command::PushDebugGroup));
     }
@@ -2405,7 +2226,7 @@ impl Host for Gpu {
     fn gpu_render_bundle_encoder_insert_debug_marker(
         &mut self,
         _this: web::GpuRenderBundleEncoder,
-        _marker_label: &str,
+        _marker_label: String,
     ) {
         // wgpu's bundle encoders have no markers, and a marker changes nothing drawn.
     }
@@ -2415,12 +2236,12 @@ impl Host for Gpu {
         this: web::GpuRenderBundleEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?
@@ -2446,11 +2267,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuRenderBundleEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        let data = immediates(data, data_offset, data_size).map(<[u8]>::to_vec);
+        let data = immediates(&data, data_offset, data_size).map(<[u8]>::to_vec);
         self.bundled(this.0, |_| {
             Ok(crate::bundles::Command::Immediates(range_offset, data?))
         });
@@ -2595,13 +2416,17 @@ impl Host for Gpu {
         });
     }
 
-    fn gpu_queue_submit(&mut self, this: web::GpuQueue, command_buffers: &[web::GpuCommandBuffer]) {
+    fn gpu_queue_submit(
+        &mut self,
+        this: web::GpuQueue,
+        command_buffers: Vec<web::GpuCommandBuffer>,
+    ) {
         let device = self.web.queues.get(this.0, "queue").ok().copied();
         if device.is_some_and(|device| self.device_lost(device)) {
             return;
         }
         self.wrapped(device, |gpu| {
-            for buffer in command_buffers {
+            for buffer in &command_buffers {
                 gpu.belongs(Kind::CommandBuffer, buffer.0)?;
             }
             let mut buffers = Vec::with_capacity(command_buffers.len());
@@ -2613,17 +2438,12 @@ impl Host for Gpu {
         });
     }
 
-    fn gpu_queue_on_submitted_work_done(&mut self, _this: web::GpuQueue, settle: Promise<()>) {
-        let ticket = self.settling.work_done(&self.device, &self.queue);
-        self.web.work.insert(ticket, settle);
-    }
-
     fn gpu_queue_write_buffer_with_copy(
         &mut self,
         this: web::GpuQueue,
         buffer: web::GpuBuffer,
         buffer_offset: u64,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         size: Option<u64>,
     ) -> Result<(), web::WriteBufferError> {
@@ -2660,7 +2480,7 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuQueue,
         destination: web::GpuTexelCopyTextureInfo,
-        data: &[u8],
+        data: Vec<u8>,
         data_layout: web::GpuTexelCopyBufferLayout,
         size: web::GpuExtent3D,
     ) {
@@ -2678,7 +2498,7 @@ impl Host for Gpu {
             )?;
             gpu.queue.write_texture(
                 texture_info(texture, &destination),
-                data,
+                &data,
                 wgpu::TexelCopyBufferLayout {
                     offset: data_layout.offset.unwrap_or(0),
                     bytes_per_row: data_layout.bytes_per_row,
@@ -2748,11 +2568,6 @@ impl Host for Gpu {
         this: web::GpuCanvasContext,
     ) -> web::GpuTexture {
         web::GpuTexture(self.current_texture(this.0))
-    }
-
-    fn settle(&mut self, wait: bool, dropped: &[u32]) -> Vec<Settled> {
-        self.let_go(dropped);
-        self.settle_web(wait)
     }
 
     fn gpu_drop(&mut self, this: web::Gpu) {
@@ -2891,6 +2706,200 @@ impl Host for Gpu {
     fn wgsl_language_features_drop(&mut self, this: web::WgslLanguageFeatures) {
         self.web.wgsl.remove(this.0);
     }
+}
+
+impl tickets::Host for Gpu {
+    fn request_adapter(
+        &mut self,
+        _this: web::Gpu,
+        _options: Option<web::GpuRequestAdapterOptions>,
+    ) -> u32 {
+        let ticket = self.web.ticket();
+        // The host's one adapter, whatever was asked: the power preference and a fallback are
+        // hints, and every device it makes is core, which a compatibility request may get.
+        let adapter = web::GpuAdapter(self.web.adapters.insert(()));
+        self.web.settle(ticket, Answer::Adapter(Some(adapter)));
+        self.settling.wake();
+        ticket
+    }
+
+    fn request_device(
+        &mut self,
+        _this: web::GpuAdapter,
+        descriptor: Option<web::GpuDeviceDescriptor>,
+    ) -> u32 {
+        let ticket = self.web.ticket();
+        let device = self.new_device(descriptor);
+        self.web.settle(ticket, Answer::Device(device));
+        self.settling.wake();
+        ticket
+    }
+
+    fn map_async(
+        &mut self,
+        this: web::GpuBuffer,
+        mode: web::GpuMapMode,
+        offset: Option<u64>,
+        size: Option<u64>,
+    ) -> u32 {
+        let ticket = self.web.ticket();
+        let device = self.device_of(Kind::Buffer, this.0);
+        let refused = |message| {
+            let kind = web::MapAsyncErrorKind::OperationError;
+            Answer::Mapped(Err(web::MapAsyncError { kind, message }))
+        };
+        if device.is_some_and(|device| self.device_lost(device)) {
+            let message = "the buffer's device is lost".to_owned();
+            self.web.settle(ticket, refused(message));
+            self.settling.wake();
+            return ticket;
+        }
+        let mapping = match (
+            mode.contains(web::GpuMapMode::READ),
+            mode.contains(web::GpuMapMode::WRITE),
+        ) {
+            (true, false) => Ok(wgpu::MapMode::Read),
+            (false, true) => Ok(wgpu::MapMode::Write),
+            _ => Err(Failure::validation(
+                "a map is for reading or for writing, not both or neither",
+            )),
+        };
+        // Mapping a destroyed buffer is a validation error wgpu raises on the device, so the
+        // map is made inside the host's scopes.
+        let started = mapping.and_then(|mapping| {
+            let (buffer, offset, size) = self.buffer_range(this.0, offset, size)?;
+            let end = offset
+                .checked_add(size)
+                .filter(|end| *end <= buffer.size())
+                .ok_or_else(|| {
+                    Failure::validation(format!(
+                        "a map of {size} bytes from {offset} runs past the end of its buffer"
+                    ))
+                })?;
+            let mapped = self.wrapped(device, |gpu| {
+                Ok(gpu
+                    .settling
+                    .map(&gpu.device, &buffer, this.0, mapping, offset..end))
+            });
+            mapped
+                .unwrap_or_else(|| Err(format!("buffer {} could not be mapped", this.0)))
+                .map_err(Failure::validation)
+        });
+        match started {
+            Ok(map) => {
+                self.web.maps.insert(map, (this.0, ticket));
+            }
+            Err(failure) => {
+                let message = failure.message.clone();
+                self.raise(device, failure);
+                self.web.settle(ticket, refused(message));
+                self.settling.wake();
+            }
+        }
+        ticket
+    }
+
+    fn create_compute_pipeline_async(
+        &mut self,
+        this: web::GpuDevice,
+        descriptor: web::GpuComputePipelineDescriptor,
+    ) -> u32 {
+        let ticket = self.web.ticket();
+        let job = self
+            .compute_parts(&descriptor)
+            .map(|parts| Job::Compute(Box::new(parts)));
+        self.web.drop_constants([descriptor.compute.constants]);
+        self.compile(this.0, Kind::ComputePipeline, descriptor.label, job, ticket);
+        ticket
+    }
+
+    fn create_render_pipeline_async(
+        &mut self,
+        this: web::GpuDevice,
+        descriptor: web::GpuRenderPipelineDescriptor,
+    ) -> u32 {
+        let ticket = self.web.ticket();
+        let job = self
+            .render_parts(this.0, &descriptor)
+            .map(|parts| Job::Render(Box::new(parts)));
+        self.web.drop_constants(render_constants(&descriptor));
+        self.compile(this.0, Kind::RenderPipeline, descriptor.label, job, ticket);
+        ticket
+    }
+
+    fn lost(&mut self, this: web::GpuDevice) -> u32 {
+        let ticket = self.web.ticket();
+        match self.web.devices.get_mut(this.0, "device") {
+            Ok(device) => device.losing.push(ticket),
+            // A device that never was is lost from the start, so the app's wait ends.
+            Err(message) => {
+                let info = web::GpuDeviceLostInfo(
+                    self.web
+                        .lost_infos
+                        .insert((web::GpuDeviceLostReason::Unknown, message)),
+                );
+                self.web.settle(ticket, Answer::Lost(info));
+            }
+        }
+        self.settling.wake();
+        ticket
+    }
+
+    fn pop_error_scope(&mut self, this: web::GpuDevice) -> u32 {
+        let ticket = self.web.ticket();
+        self.pop_scope(this.0, ticket);
+        self.settling.wake();
+        ticket
+    }
+
+    fn on_uncaptured_error(&mut self, this: web::GpuDevice) -> u32 {
+        let ticket = self.web.ticket();
+        match self.web.devices.get_mut(this.0, "device") {
+            Ok(device) => device.uncaptured.push(ticket),
+            Err(_) => self.web.settle(ticket, Answer::Uncaptured(None)),
+        }
+        ticket
+    }
+
+    fn on_submitted_work_done(&mut self, _this: web::GpuQueue) -> u32 {
+        let ticket = self.web.ticket();
+        let work = self.settling.work_done(&self.device, &self.queue);
+        self.web.work.insert(work, ticket);
+        ticket
+    }
+
+    fn get_compilation_info(&mut self, this: web::GpuShaderModule) -> u32 {
+        let ticket = self.web.ticket();
+        match self.modules.get(this.0, "shader module") {
+            Ok(module) => {
+                let compiling: super::Compiling = Box::pin(module.get_compilation_info());
+                self.web.compiling.push((compiling, ticket));
+            }
+            Err(_) => {
+                let info = web::GpuCompilationInfo(self.web.compilation_infos.insert(Vec::new()));
+                self.web.settle(ticket, Answer::CompilationInfo(info));
+            }
+        }
+        self.settling.wake();
+        ticket
+    }
+
+    fn poll(&mut self, wait: bool, dropped: Vec<u32>) -> Vec<Settled> {
+        self.let_go(&dropped);
+        // A browser settles nothing while a guest runs.
+        self.settle_web(wait && cfg!(not(target_arch = "wasm32")))
+    }
+}
+
+/// The constants a render pipeline's descriptor gave the host.
+fn render_constants(
+    descriptor: &web::GpuRenderPipelineDescriptor,
+) -> [Option<web::RecordGpuPipelineConstantValue>; 2] {
+    let fragment = descriptor.fragment.as_ref();
+    [
+        descriptor.vertex.constants,
+        fragment.and_then(|fragment| fragment.constants),
+    ]
 }
 
 /// The dynamic offsets `setBindGroup` names: `length` of them from `start`, or all of them.

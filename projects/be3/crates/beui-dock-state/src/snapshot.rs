@@ -1,7 +1,7 @@
 use super::{
     Bar, DockHome, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
-    DockSpecPlace, DockSpecWindow, DockState, Entry, Group, GroupId, Home, MIN_SIDEBAR_WIDTH, Node,
-    Split, SplitId, Surface, SurfaceId,
+    DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, Entry, Group, GroupId, Home,
+    MIN_SIDEBAR_WIDTH, Node, Split, SplitId, Surface, SurfaceId,
 };
 
 fn named(key: &str) -> Option<String> {
@@ -17,7 +17,7 @@ impl DockState {
                 (0, _) => spec.main = Some(root),
                 (_, Some(rect)) => spec.windows.push(DockSpecWindow {
                     key: surface.key.clone().unwrap_or_default(),
-                    rect,
+                    opens: DockWindowOpening::At(rect),
                     placed: surface.placed.clone(),
                     hidden: false,
                     root: Some(root),
@@ -46,6 +46,8 @@ impl DockState {
                 placement: bar.placement,
                 hidden: bar.hidden,
                 pane: bar.pane.clone(),
+                home: bar.home.clone(),
+                display: bar.display.clone(),
                 slot: bar.slot,
             })
             .collect();
@@ -130,7 +132,7 @@ impl DockState {
             state.surfaces.push(Surface {
                 id,
                 root,
-                window: Some(super::framed(window.rect)),
+                window: Some(super::framed(window.opens.rect())),
                 placed: window.placed.clone(),
                 key: named(&window.key),
             });
@@ -141,7 +143,8 @@ impl DockState {
             let Some(place) = state.place_of_spec(&home.place) else {
                 continue;
             };
-            if state.contains(home.tab) {
+            // A tab hosting a joined dock keeps its home while the dock's tabs stand in its place.
+            if state.contains(home.tab) || state.hosted_by(home.tab).is_some() {
                 state.homes.push(Home {
                     tab: home.tab,
                     place,
@@ -158,6 +161,8 @@ impl DockState {
                 placement: bar.placement,
                 hidden: bar.hidden,
                 pane: bar.pane.clone(),
+                home: bar.home.clone(),
+                display: bar.display.clone(),
                 slot: bar.slot,
             })
             .collect();

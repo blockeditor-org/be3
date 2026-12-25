@@ -1,5 +1,5 @@
 use super::*;
-use rustix::process::Pid;
+use rustix::process::{Pid, PidfdFlags, getpid, pidfd_open};
 
 #[test]
 fn a_process_the_compositor_launched_can_be_ended() {
@@ -29,18 +29,16 @@ fn a_process_the_compositor_launched_can_be_ended() {
     let _ = std::fs::remove_file(&fifo);
     let program = Pid::from_raw(told.trim().parse().expect("a pid")).expect("the pid is not zero");
 
+    let held = |pid| pidfd_open(pid, PidfdFlags::empty()).expect("the process runs");
+    let own = getpid();
     assert!(
-        harness.compositor().launched(program),
+        !harness.compositor().end_launched(own, &held(own)),
+        "a process the compositor did not launch goes on"
+    );
+    assert!(
+        harness.compositor().end_launched(program, &held(program)),
         "a descendant of a launched process counts as launched"
     );
-    assert!(
-        !harness
-            .compositor()
-            .launched(Pid::from_raw(std::process::id() as i32).unwrap()),
-        "a process the compositor did not launch does not"
-    );
-
-    assert!(harness.compositor().end_launched(program));
     harness
         .compositor()
         .exited

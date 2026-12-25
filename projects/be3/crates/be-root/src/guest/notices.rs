@@ -1,6 +1,8 @@
-//! Its host's notices and the stack's instance's as toasts, and the slow save's toast.
+//! Its host's notices and the stack's instance's as toasts, the slow save's toast, and the one
+//! that says this device's clock is ahead.
 
 use super::*;
+use be_wasm_ops::guest::Sender;
 
 /// A notice of its host's as a toast: one that says something failed is an alert, which stays
 /// until it is answered; it offers to copy its report and to open its link.
@@ -72,22 +74,39 @@ fn copy_report(report: String) {
 const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past the host's notices and the stack's
-/// (`STACK_NOTICES`), below `SLOW_SAVE_TOAST`.
+/// (`STACK_NOTICES`), below `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
 const COPY_REPORT: &str = "copy-report";
+/// The key of a toast's action that does what failed again.
+const RETRY: &str = "retry";
 
 /// A toast of the root's own, with the report its Copy report copies.
-#[derive(Clone, Debug, PartialEq)]
 pub(super) struct OwnToast {
     toast: Toast,
     report: String,
+    /// What does it again once the toast is gone, if it says it can be (`failure_toast`).
+    _retry: Option<Sender<()>>,
 }
 
 /// A toast of the root's own saying `what` failed for `why`: its first line after `what`, and
-/// Copy report, which copies all of it. Each is numbered after those in `own`.
-pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast {
+/// Copy report, which copies all of it. Each is numbered after those in `own`. With a `retry` it
+/// stays until the person presses Retry or dismisses it, either of which drops `retry`.
+pub(super) fn failure_toast(
+    own: &[OwnToast],
+    what: &str,
+    why: &str,
+    retry: Option<Sender<()>>,
+) -> OwnToast {
+    let retries = retry.iter().map(|_| ToastAction {
+        key: RETRY.to_owned(),
+        label: "Retry".to_owned(),
+    });
+    let copies = ToastAction {
+        key: COPY_REPORT.to_owned(),
+        label: "Copy report".to_owned(),
+    };
     let first = why.lines().next().unwrap_or_default();
     let id = own
         .iter()
@@ -99,32 +118,52 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
             id,
             message: format!("{what}: {first}"),
             danger: true,
-            actions: vec![ToastAction {
-                key: COPY_REPORT.to_owned(),
-                label: "Copy report".to_owned(),
-            }],
+            sticky: retry.is_some(),
+            actions: retries.chain([copies]).collect(),
             ..Toast::default()
         },
         report: why.to_owned(),
+        _retry: retry,
     }
 }
 
 /// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
-/// at the top right of `area`, its whole surface, each gone at once from here when dismissed,
+/// at the top right of its surface, each gone at once from here when dismissed,
 /// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
-/// gone when dismissed.
+/// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
+/// until it is dismissed.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
     cached: Cached,
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
-    area: Signal<Rect>,
+    clock_ahead: Signal<Option<String>>,
 ) -> NodeId {
     let slow = slow_save(saving);
+    let clock_dismissed = create_signal(false);
+    create_effect(move || {
+        if clock_ahead.with(Option::is_none) {
+            clock_dismissed.set(false);
+        }
+    });
     let shown = create_memo(move || {
         let mut shown: Vec<Toast> = notices.with(|notices| notices.iter().map(toast).collect());
         own.with(|own| shown.extend(own.iter().map(|own| own.toast.clone())));
+        if !clock_dismissed.get()
+            && let Some(message) = clock_ahead.get()
+        {
+            shown.insert(
+                0,
+                Toast {
+                    id: CLOCK_AHEAD_TOAST,
+                    message,
+                    danger: true,
+                    sticky: true,
+                    ..Toast::default()
+                },
+            );
+        }
         if slow.shown.get() {
             shown.insert(
                 0,
@@ -142,50 +181,62 @@ pub(super) fn Notices(
         shown
     });
     let dismissing = cached.clone();
+    let area = NodeRef::new();
     view! {
-        <Toasts
-            anchor={move || OverlayAnchor::Rect(area.get())}
-            edge=Edge::TopEnd
-            toasts={shown}
-            on_dismiss={move |id: u64| {
-                if id == SLOW_SAVE_TOAST {
-                    slow.dismissed.set(true);
-                    return;
-                }
-                if id >= OWN_TOASTS {
-                    own.update(|own| own.retain(|own| own.toast.id != id));
-                    return;
-                }
-                notices.update(|notices| notices.retain(|notice| notice.id != id));
-                dismiss(id, &dismissing);
-            }}
-            on_action={move |(id, key): (u64, String)| {
-                if id < OWN_TOASTS {
-                    // Done with its own host, either ends the notice.
-                    let Some(notice) = notices.with_untracked(|notices| {
-                        notices.iter().find(|notice| notice.id == id).cloned()
-                    }) else {
+        <Layers>
+            <Frame @node_ref=&area />
+            <Toasts
+                anchor=area
+                edge=Edge::TopEnd
+                toasts={shown}
+                on_dismiss={move |id: u64| {
+                    if id == SLOW_SAVE_TOAST {
+                        slow.dismissed.set(true);
                         return;
-                    };
-                    match (key.as_str(), notice.report, notice.link) {
-                        (COPY_REPORT, Some(report), _) => copy_report(report),
-                        (OPEN_LINK, _, Some(link)) => open_page(link),
-                        _ => return,
+                    }
+                    if id == CLOCK_AHEAD_TOAST {
+                        clock_dismissed.set(true);
+                        return;
+                    }
+                    if id >= OWN_TOASTS {
+                        own.update(|own| own.retain(|own| own.toast.id != id));
+                        return;
                     }
                     notices.update(|notices| notices.retain(|notice| notice.id != id));
-                    dismiss(id, &cached);
-                    return;
-                }
-                let report = own.with_untracked(|own| {
-                    own.iter()
-                        .find(|own| own.toast.id == id)
-                        .map(|own| own.report.clone())
-                });
-                if let (COPY_REPORT, Some(report)) = (key.as_str(), report) {
-                    copy_report(report);
-                }
-            }}
-        />
+                    dismiss(id, &dismissing);
+                }}
+                on_action={move |(id, key): (u64, String)| {
+                    if id < OWN_TOASTS {
+                        // Done with its own host, either ends the notice.
+                        let Some(notice) = notices.with_untracked(|notices| {
+                            notices.iter().find(|notice| notice.id == id).cloned()
+                        }) else {
+                            return;
+                        };
+                        match (key.as_str(), notice.report, notice.link) {
+                            (COPY_REPORT, Some(report), _) => copy_report(report),
+                            (OPEN_LINK, _, Some(link)) => open_page(link),
+                            _ => return,
+                        }
+                        notices.update(|notices| notices.retain(|notice| notice.id != id));
+                        dismiss(id, &cached);
+                        return;
+                    }
+                    if key == RETRY {
+                        own.update(|own| own.retain(|own| own.toast.id != id));
+                        return;
+                    }
+                    let report = own.with_untracked(|own| {
+                        own.iter()
+                            .find(|own| own.toast.id == id)
+                            .map(|own| own.report.clone())
+                    });
+                    if let (COPY_REPORT, Some(report)) = (key.as_str(), report) {
+                        copy_report(report);
+                    }
+                }}
+            />
+        </Layers>
     }
 }
 

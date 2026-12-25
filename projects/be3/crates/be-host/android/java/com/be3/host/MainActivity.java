@@ -36,7 +36,9 @@ public final class MainActivity extends BeuiActivity {
 
     /**
      * Keeps the system's splash screen (Android 12 on) up until the root's first frame shows
-     * something: the window draws nothing before then, which the splash stays over.
+     * something, however long that takes: until then the window is a plain colour, which says
+     * less than the splash. A root that stops instead ends the app. A draw refused is tried again
+     * on the next vsync, so whichever activity is current sees `rootShown` set.
      */
     private void keepSplashUntilRootShown() {
         if (Build.VERSION.SDK_INT < 31 || rootShown) return;
@@ -54,7 +56,6 @@ public final class MainActivity extends BeuiActivity {
     /** The root's first frame shows something; called by be-host on its thread. */
     void rootShown() {
         rootShown = true;
-        runOnUiThread(() -> findViewById(android.R.id.content).invalidate());
     }
 
     @Override

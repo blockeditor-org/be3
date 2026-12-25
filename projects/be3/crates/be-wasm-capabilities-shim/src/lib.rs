@@ -21,7 +21,8 @@ use std::{
     },
 };
 
-use be_wasm_capabilities_host::{Grants, Net, Regrant, Serving, Timers};
+use be_wasm_capabilities_host::{Grants, Net, Regrant, Role, Serving, Timers};
+use be_wasm_guest_host::pipe::{Change, End, Handed};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -47,12 +48,9 @@ pub fn start(
     sandbox: JsValue,
     step: Function,
 ) -> Result<(), JsError> {
-    let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
-        true => Vec::new(),
-        false => vec![(
-            "sandbox".to_owned(),
-            be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
-        )],
+    let sandbox = match sandbox.is_null() || sandbox.is_undefined() {
+        true => None,
+        false => Some(granted_sandbox(&sandbox)?),
     };
     STEP.set(Some(step));
     let serving = Serving::new(Grants {
@@ -62,7 +60,9 @@ pub fn start(
             crate::audio::start(page);
             Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>
         }),
-        interfaces,
+        sandbox,
+        // The web host offers no platform extension yet.
+        extensions: Vec::new(),
     });
     serving.set_step(Arc::new(|| {
         STEP.with_borrow(|step| {
@@ -76,9 +76,19 @@ pub fn start(
     Ok(())
 }
 
-/// Gives the instance `what` (`net`, `audio` or `sandbox`) while it runs, or takes it back
+/// The sandbox its spawner handed the instance, whose instances' sound goes through this worker's
+/// own channel to the page.
+fn granted_sandbox(value: &JsValue) -> Result<be_wasm_capabilities_host::MakeInterface, JsError> {
+    be_wasm_sandbox_host::granted_sandbox(value, crate::audio::reach)
+        .map_err(|why| JsError::new(&why))
+}
+
+/// Gives the instance `what` (`net`, `audio`, `sandbox`, `extension` or `sibling`) while it runs, or takes it back
 /// (`given`), as its spawner asked (`be3:sandbox`'s `instance.grant`): `value` is the page's end
-/// of a new channel to Web Audio for sound given, or the sandbox as `start` takes it. Taking one
+/// of a new channel to Web Audio for sound given, the sandbox as `start` takes it, the
+/// extension's name and whether it is held with its shell-only part, or the name of what it holds
+/// of another instance or serves it, whether it serves it, and what the spawner knows its end by
+/// and the end's port, or how many messages its holder had sent (`pipe::Change`). Taking one
 /// back ends what it holds with `denied`.
 #[wasm_bindgen]
 pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
@@ -92,16 +102,39 @@ pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
             }
             _ => None,
         }),
-        "sandbox" => Regrant::Interface(
-            "sandbox".to_owned(),
-            match given {
-                true => Some(
-                    be_wasm_sandbox_host::granted_sandbox(&value)
-                        .map_err(|why| JsError::new(&why))?,
-                ),
-                false => None,
-            },
-        ),
+        "sandbox" => Regrant::Sandbox(match given {
+            true => Some(granted_sandbox(&value)?),
+            false => None,
+        }),
+        // Its name, and whether it is held with its shell-only part.
+        "extension" => {
+            let held = Array::from(&value);
+            Regrant::Extension(
+                held.get(0).as_string().unwrap_or_default(),
+                given.then(|| be_wasm_capabilities_host::GivenExtension {
+                    shell: held.get(1).is_truthy(),
+                    interface: None,
+                }),
+            )
+        }
+        "sibling" => {
+            let value = Array::from(&value);
+            let serves = value.get(1).is_truthy();
+            let number = value.get(2).as_f64().unwrap_or_default() as u32;
+            Regrant::Sibling(
+                value.get(0).as_string().unwrap_or_default(),
+                match serves {
+                    true => Role::Serves,
+                    false => Role::Holds,
+                },
+                match value.get(3).dyn_into() {
+                    Ok(port) if given => {
+                        Change::Given(End::over(Handed { port, end: number }, !serves))
+                    }
+                    _ => Change::TakenBack { sent: number },
+                },
+            )
+        }
         _ => return Err(JsError::new(&format!("no grant is named {what}"))),
     };
     let audio_taken = matches!(regrant, Regrant::Audio(None));
@@ -144,6 +177,29 @@ pub fn route(frames: Array) -> Array {
         None => frames,
     });
     to_array(onward)
+}
+
+/// Whether its spawner is to wait for what the instance's capabilities have left to do as a step
+/// ends (`Serving::unsettled`).
+#[wasm_bindgen]
+pub fn busy() -> bool {
+    SERVING.with_borrow(|serving| {
+        serving
+            .as_ref()
+            .is_some_and(|serving| serving.unsettled().is_some())
+    })
+}
+
+/// Sends other instances what the step that ends sent them, and answers what its spawner is to
+/// hear of that and of what the step took in from them (`pipe::crossed`).
+#[wasm_bindgen]
+pub fn crossed() -> Array {
+    SERVING.with_borrow_mut(|serving| {
+        if let Some(serving) = serving {
+            serving.take_crossing().send();
+        }
+    });
+    be_wasm_guest_host::pipe::crossed()
 }
 
 /// Lets go of everything the instance held, once it stopped (it failed, or its worker is shutting
@@ -231,6 +287,11 @@ pub fn hold_clock() {
         for sleep in sleeps.held.values_mut() {
             scope().clear_timeout_with_handle(sleep.timeout);
             sleep.timeout = timeout(&sleep.called, sleep.at);
+        }
+    });
+    SERVING.with_borrow_mut(|serving| {
+        if let Some(serving) = serving {
+            serving.clock_held(held());
         }
     });
 }

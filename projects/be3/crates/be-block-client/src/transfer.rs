@@ -1,6 +1,7 @@
 use std::{collections::HashMap, hash::BuildHasherDefault};
 
 use be_block_content::{BlockMetadata, LOCAL_ID, THUMBNAIL};
+use be_block_model::rewrite_stored;
 use uuid::Uuid;
 
 pub const EXTENSION: &str = "block";
@@ -11,10 +12,12 @@ const MAGIC: &[u8] = b"be3 block file\n";
 const VERSION: u32 = 1;
 const TOP: u32 = u32::MAX;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SavedBlock {
     pub id: Uuid,
     pub block_type: Uuid,
+    #[schema(with = Option<u64>)]
     pub parent: Option<usize>,
     pub metadata: BlockMetadata,
     pub references: Vec<Uuid>,
@@ -341,7 +344,11 @@ pub fn renumber(blocks: Vec<SavedBlock>) -> Vec<SavedBlock> {
                     .iter()
                     .map(|reference| ids.get(reference).copied().unwrap_or(*reference))
                     .collect(),
-                content: block.content.map(|bytes| swap.apply(&bytes)),
+                content: block.content.map(|bytes| {
+                    // What is not a document (a file, a chat) names no parts of itself.
+                    rewrite_stored(&bytes, |document| swap.apply(document))
+                        .unwrap_or_else(|_| swap.apply(&bytes))
+                }),
                 // An import keeps the log as history from the block it was written in, which each
                 // entry names (`ExportedEntry::block`).
                 log: block.log,

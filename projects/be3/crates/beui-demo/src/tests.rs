@@ -12,7 +12,7 @@ use std::time::Duration;
 mod a_back_swipe_let_go_fast_carries_the_page_off_at_its_speed;
 mod a_banner_says_what_failed_until_it_is_dismissed;
 mod a_bar_carried_into_a_band_moves_the_bars_beside_its_slot_aside;
-mod a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_off_its_band;
+mod a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_their_grip_off_its_band;
 mod a_bar_hidden_from_its_grip_menu_takes_no_room_until_the_page_shows_it;
 mod a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows;
 mod a_button_pointed_at_on_a_shaded_area_shows_it_in_every_theme;
@@ -42,10 +42,12 @@ mod a_failure_shows_retry_and_retrying_waits_for_the_next_answer;
 mod a_fitted_sheet_holding_more_than_half_the_screen_rests_at_the_middle_stop;
 mod a_fitted_sheet_pulled_past_its_top_carries_its_surface_to_the_bottom;
 mod a_fixed_side_pane_keeps_its_width_when_the_window_resizes;
+mod a_folder_selected_in_the_tree_leaves_the_open_file_marked;
 mod a_fraction_wide_frame_keeps_its_width_where_its_parent_stretches;
 mod a_frame_moves_turns_and_fades_what_it_holds;
 mod a_joined_docks_bar_moves_to_the_edge_of_another_of_its_panes;
 mod a_list_leaves_no_gap_for_a_hidden_frame;
+mod a_list_with_nothing_offers_a_start_and_shows_a_bar_once_loading_takes_long;
 mod a_long_menu_page_scrolls_to_the_row_the_keyboard_is_on;
 mod a_long_press_on_the_code_of_a_sample_shows_its_selection_toolbar;
 mod a_long_sheet_fades_its_content_and_bounces_as_a_panel;
@@ -61,17 +63,19 @@ mod a_narrow_pane_moves_its_labelled_pin_into_its_menu;
 mod a_narrow_panes_clipped_tab_strip_fades_and_lists_every_tab_in_a_menu;
 mod a_nested_dock_page_joins_the_demo_dock_as_a_locked_group;
 mod a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again;
+mod a_page_and_its_form_fit_the_width_they_are_given;
 mod a_page_dropped_on_the_middle_of_a_pane_is_grouped_with_the_page_it_shows;
+mod a_page_scrolled_on_e_paper_fades_no_edge;
 mod a_page_tab_dragged_along_its_bar_parts_the_tabs_it_passes;
 mod a_pane_shows_its_tabs_as_icons_across_the_top_or_in_a_narrow_sidebar;
-mod a_popover_with_an_arrow_points_it_at_its_button;
+mod a_popover_without_a_button_opens_over_what_it_is_given;
 mod a_read_only_text_area_keeps_its_text_when_typed_into;
 mod a_row_dragged_to_a_place_moves_the_rows_between_and_a_chip_snaps_into_a_slot;
 mod a_sample_carries_the_source_it_was_written_with;
 mod a_sample_shows_its_code_when_asked;
+mod a_scroll_pulled_past_its_end_shows_it_as_its_face_draws_it;
 mod a_scrollbar_shows_over_a_page_as_it_scrolls_and_widens_to_a_track_under_the_pointer;
 mod a_select_in_a_narrow_side_pane_lists_as_wide_as_itself_within_the_pane;
-mod a_selected_row_stays_selected_under_the_pointer;
 mod a_sheet_handle_shows_its_focus_ring_when_tabbed_to;
 mod a_sheet_rises_from_the_bottom_on_a_phone;
 mod a_show_with_a_fallback_swaps_the_one_child_a_frame_holds;
@@ -114,12 +118,13 @@ mod editing_a_tree_row_keeps_a_name_on_enter_or_a_click_away_and_escape_puts_it_
 mod every_demo_page_paints_as_accepted;
 mod every_demo_page_paints_as_accepted_on_a_phone;
 mod every_placement_opens_on_its_side_of_the_anchor_lined_up_by_its_alignment;
-mod first_fit_lays_out_the_first_child_that_fits;
+mod frames_reach_into_the_insets_around_them;
 mod heading_for_a_submenu_across_another_row_keeps_it_open;
 mod holding_alt_and_pressing_q_switches_between_recent_tabs;
 mod holding_alt_moves_a_floating_demo_page_by_its_content;
 mod instant_indicators_hold_still_and_resume;
 mod near_the_windows_corner_a_placement_flips_and_shifts_clear_of_its_edges;
+mod one_collection_shows_as_a_tree_a_list_or_icons;
 mod overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other;
 mod paused_edits_wait_for_a_send_and_carry_presence;
 mod pressable_content_fills_on_hover_and_opens_on_a_press;
@@ -128,12 +133,11 @@ mod replacing_a_page_closes_the_dialogs_it_opened;
 mod resting_on_another_row_on_the_way_to_a_submenu_opens_that_row_instead;
 mod rich_text_styled_on_both_sides_converges_once_sent_both_ways;
 mod seeded_input_keeps_the_demo_painting_settled_and_deterministic;
+mod segments_ellipsize_without_room;
 mod swiping_back_on_a_phone_shows_the_catalog_behind_the_page;
 mod tabbing_through_every_page_shows_each_focus_ring_whole;
-mod tabs_and_segments_without_room_become_selects;
 mod text_breaks_end_lines_and_breaking_anywhere_fills_them;
 mod text_in_a_drawing_lands_where_a_text_node_puts_it;
-mod the_action_bar_sample_pins_what_fits_and_offers_the_rest;
 mod the_arrow_keys_move_across_a_menu_grid_and_on_to_the_rows_below;
 mod the_backdrop_sample_dims_the_window_behind_its_panel;
 mod the_bar_chart_sample_stacks_each_frame_and_picks_one;
@@ -158,9 +162,8 @@ mod the_on_screen_keyboard_opens_for_a_field_and_shows_what_its_modes_type;
 mod the_overlay_sample_closes_on_escape_and_a_click_outside;
 mod the_parting_sample_opens_a_gap_between_two_rows;
 mod the_rich_text_bar_styles_a_selection_and_shows_the_style_under_the_caret;
-mod the_rich_text_page_renders_its_blocks_and_voids_and_edits_them_through_them;
-mod the_runs_toggle_shows_where_each_side_typed_and_deleted;
-mod the_tile_grid_sample_moves_between_tiles_and_takes_a_paste;
+mod the_rich_text_page_renders_its_blocks_and_edits_them_through_them;
+mod the_toolbar_sample_pins_what_fits_and_offers_the_rest;
 mod the_tree_sample_opens_on_the_left_of_a_row_and_its_menu_from_its_button;
 mod the_treemap_sample_goes_into_a_folder_and_back_out;
 mod the_window_menu_cycles_a_groups_windows_hides_them_and_moves_one_to_the_other_area;
@@ -204,7 +207,7 @@ fn demo(size: Vec2) -> DocumentTest {
 fn demo_in(size: Vec2, theme: beui::ThemeKind) -> DocumentTest {
     let (year, month, day) = TODAY;
     let mut test = DocumentTest::new(demo_document(Date::new(year, month, day)), size);
-    test.context().set_preference_layer(
+    test.context().preferences().set_layer(
         beui::PreferenceSource::Program,
         beui::PreferenceLayer {
             theme: Some(theme),
@@ -303,7 +306,7 @@ fn selected_text(test: &mut DocumentTest, region: beui::NodeId) -> String {
 fn focused(test: &DocumentTest, test_id: &str) -> bool {
     let document = test.document();
     document.find_test_id(test_id).is_some()
-        && document.focused_node() == document.find_test_id(test_id)
+        && document.input().focused() == document.find_test_id(test_id)
 }
 
 fn dialog_id(index: u64) -> String {

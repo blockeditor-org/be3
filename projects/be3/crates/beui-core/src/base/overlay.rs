@@ -72,7 +72,7 @@ impl Pin {
 
 use beui_types::Placement;
 
-use beui_types::WindowSpec;
+use beui_types::{WindowReport, WindowSpec};
 
 const TIP_RADIUS: f32 = 2.0;
 
@@ -140,9 +140,18 @@ impl Element for BeakNode {
         let turned = painter
             .with_clip_rect(clip)
             .rotated(centre, std::f32::consts::FRAC_PI_4);
-        turned.rect_filled(square, tip, doc.resolve_color(self.style.fill));
+        turned.rect_filled(
+            square,
+            tip,
+            doc.preferences().resolve_color(self.style.fill),
+        );
         if let Some(outline) = self.style.outline {
-            turned.rect_stroke(square, tip, outline.width, doc.resolve_color(outline.color));
+            turned.rect_stroke(
+                square,
+                tip,
+                outline.width,
+                doc.preferences().resolve_color(outline.color),
+            );
         }
     }
 
@@ -168,6 +177,8 @@ impl Element for BeakNode {
 pub struct OverlayNode {
     pub(crate) content: Option<NodeId>,
     pub(crate) window: Option<WindowSpec>,
+    /// Hears what the host reports of the window it shows the layer as.
+    pub(crate) on_report: Callback<WindowReport>,
     pub(crate) shown_in: Option<WindowId>,
     scrim: NodeOf<FrameNode>,
     dims: bool,
@@ -185,7 +196,9 @@ pub struct OverlayNode {
     beak: NodeOf<BeakNode>,
     placement: Placement,
     pub(crate) inert_below: InertBelow,
-    pub(crate) takes_input: bool,
+    takes_input: bool,
+    /// The node in its content that shuts presses out, on a layer that then takes no input.
+    shuts_out: Option<NodeRef>,
     pub(crate) level: LayerLevel,
     pub(crate) contains_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
@@ -208,6 +221,7 @@ impl OverlayNode {
         Self {
             content: None,
             window: None,
+            on_report: Callback::empty(),
             shown_in: None,
             scrim,
             dims: false,
@@ -226,6 +240,7 @@ impl OverlayNode {
             placement,
             inert_below: InertBelow::Everything,
             takes_input: true,
+            shuts_out: None,
             level: LayerLevel::Normal,
             contains_focus: true,
             trigger: None,
@@ -241,7 +256,16 @@ impl OverlayNode {
 
     /// How it treats input, from its mechanisms.
     pub fn kind(&self) -> LayerKind {
-        LayerKind::of(self.inert_below, self.takes_input)
+        LayerKind::of(self.inert_below, self.takes_input())
+    }
+
+    /// Whether it takes input itself: a layer that only shuts presses out takes none.
+    pub(crate) fn takes_input(&self) -> bool {
+        self.takes_input && self.shuts_out.is_none()
+    }
+
+    pub(crate) fn shuts_out(&self) -> Option<NodeId> {
+        self.shuts_out.as_ref().and_then(NodeRef::try_get)
     }
 
     pub fn placement(&self) -> Placement {
@@ -284,13 +308,6 @@ impl OverlayNode {
         self.anchored = anchored;
         let target = match self.anchor.clone() {
             OverlayAnchor::Pinned { rect, .. } => Some(self.pinned_rect(rect, anchored)),
-            OverlayAnchor::Band { band, .. } => anchored.map(|node| {
-                band.try_get()
-                    .and_then(|band| out.get(&band))
-                    .map_or(node, |band| {
-                        beui_types::layer::banded(node, band, self.placement)
-                    })
-            }),
             OverlayAnchor::Node(_) | OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => anchored,
         };
         let space = doc.escape_space(self.placement, doc.viewport_window());
@@ -300,7 +317,7 @@ impl OverlayNode {
         let window_anchor = match &self.anchor {
             _ if centred => viewport,
             OverlayAnchor::Node(_) => anchored.unwrap_or(outer),
-            OverlayAnchor::Pinned { .. } | OverlayAnchor::Band { .. } => target.unwrap_or(outer),
+            OverlayAnchor::Pinned { .. } => target.unwrap_or(outer),
             OverlayAnchor::Point(pos) => Rect::from_min_size(*pos, Vec2::ZERO),
             OverlayAnchor::Rect(rect) => *rect,
         };
@@ -468,8 +485,7 @@ impl OverlayNode {
     pub(crate) fn scrim_covers(&self) -> bool {
         match self.kind() {
             LayerKind::BlocksAll => true,
-            LayerKind::BlocksParent => self.dims,
-            LayerKind::Pass | LayerKind::Inert => false,
+            LayerKind::BlocksParent | LayerKind::Pass | LayerKind::Inert => self.dims,
         }
     }
 
@@ -482,6 +498,10 @@ impl OverlayNode {
 
 impl Element for OverlayNode {
     fn paints_from_layout(&self) -> bool {
+        false
+    }
+
+    fn shows(&self, _doc: &Document) -> bool {
         false
     }
 
@@ -529,8 +549,13 @@ impl Element for OverlayNode {
             doc.swap_window_viewport(viewport)
         });
         let viewport = doc.viewport_rect();
-        if self.kind() == LayerKind::BlocksAll {
-            crate::layout::layout(doc, painter, self.scrim.id(), viewport, out);
+        // One that dims goes on dimming once it blocks nothing, as it leaves.
+        if self.scrim_covers() && self.kind() != LayerKind::BlocksParent {
+            let covered = match doc.viewport_window().is_main() {
+                true => doc.with_insets(viewport),
+                false => viewport,
+            };
+            crate::layout::layout(doc, painter, self.scrim.id(), covered, out);
         }
         self.place_content(doc, painter, content, out);
         if let Some(outer) = outer {
@@ -586,7 +611,6 @@ impl Element for OverlayNode {
                 "anchor",
                 match &self.anchor {
                     OverlayAnchor::Node(_) => "node".to_owned(),
-                    OverlayAnchor::Band { .. } => "node, past its band".to_owned(),
                     OverlayAnchor::Pinned { rect, .. } => format!(
                         "pinned to a node from {}, {} to {}, {}",
                         rect.min.x, rect.min.y, rect.max.x, rect.max.y
@@ -704,6 +728,14 @@ impl Document {
         }
     }
 
+    pub fn set_overlay_on_report(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        on_report: Callback<WindowReport>,
+    ) {
+        self.arena.touch_mut_as::<OverlayNode>(overlay).on_report = on_report;
+    }
+
     pub fn content_of_overlay(&self, node: NodeId) -> Option<NodeId> {
         let overlay = self.overlay_of(node)?;
         self.overlay_content(overlay)
@@ -721,7 +753,7 @@ impl Document {
         self.arena.kind_of::<OverlayNode>(node)
     }
 
-    pub fn overlay_window(&self, overlay: NodeOf<OverlayNode>) -> Option<&WindowSpec> {
+    pub(crate) fn overlay_window(&self, overlay: NodeOf<OverlayNode>) -> Option<&WindowSpec> {
         self.arena.get_as::<OverlayNode>(overlay).window.as_ref()
     }
 
@@ -842,6 +874,13 @@ impl Document {
         }
     }
 
+    pub fn set_overlay_shuts_out(&mut self, overlay: NodeOf<OverlayNode>, node: Option<NodeRef>) {
+        if self.arena.get_as::<OverlayNode>(overlay).shuts_out != node {
+            self.arena.get_mut_as::<OverlayNode>(overlay).shuts_out = node;
+            self.layers_changed();
+        }
+    }
+
     pub fn set_overlay_shown_in(&mut self, overlay: NodeOf<OverlayNode>, window: Option<WindowId>) {
         if self.arena.get_as::<OverlayNode>(overlay).shown_in != window {
             self.arena.get_mut_as::<OverlayNode>(overlay).shown_in = window;
@@ -893,7 +932,7 @@ impl Document {
             .is_some_and(|overlay| self.arena.get_as(overlay).open)
     }
 
-    pub fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
+    pub(crate) fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
         self.arena.get_as::<OverlayNode>(overlay).scrim.id()
     }
 

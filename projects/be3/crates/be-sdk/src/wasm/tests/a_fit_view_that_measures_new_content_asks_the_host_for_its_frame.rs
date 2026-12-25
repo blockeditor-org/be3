@@ -27,6 +27,7 @@ fn a_fit_view_that_measures_new_content_asks_the_host_for_its_frame() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
+            Delivery::New(INSTANCE),
             opening(),
         ],
     );
@@ -36,11 +37,10 @@ fn a_fit_view_that_measures_new_content_asks_the_host_for_its_frame() {
         Delivery::Draw {
             now_micros: 1,
             wall_micros: 1,
-            seen: true,
         },
     ];
     executor
-        .enter(|| runtime.step(batch, false, &wire))
+        .enter(|| runtime.step(batch, &wire))
         .expect("the frame runs");
     let mut sent = Vec::new();
     executor

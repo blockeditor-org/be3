@@ -22,17 +22,18 @@ use uuid::Uuid;
 use crate::geometry::{ResizeHandle, entity_bounds, resize_entities_axis};
 use crate::root::CanvasRoot;
 use crate::root::state::{attach_component, remove_component, set_component_value};
-use be_sdk_beui::be_block::DisplaySettingsContent;
-use be_sdk_beui::beui::TouchPhase;
 use be_sdk_beui::beui::{PenPhase, PointerButton};
 use be_type_infinite_canvas::CanvasContent;
 
+mod a_block_a_few_pixels_wide_is_shown_as_its_card;
+mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
+mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
 mod a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped;
 mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
-mod a_chosen_tool_is_kept_as_the_settings_and_the_profile_change;
+mod a_chosen_tool_is_kept_as_the_profile_changes;
 mod a_direct_editor_entity_draws_the_frame_it_reserves;
 mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
 mod a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place;
@@ -51,11 +52,14 @@ mod a_finger_on_the_pen_tool_draws_before_it_moves;
 mod a_frame_background_is_picked_in_the_sidebar;
 mod a_growing_stroke_writes_only_its_new_points;
 mod a_hand_drawn_shape_is_the_same_for_the_same_seed;
+mod a_hand_drawn_shape_stays_within_its_reach;
 mod a_held_finger_opens_the_context_menu_in_every_tool;
 mod a_held_resize_relays_one_small_message_a_frame;
+mod a_hovering_pen_draws_nothing_with_any_tool;
 mod a_layer_carried_up_the_panel_parts_the_layers_it_passes;
 mod a_letter_typed_into_a_field_picks_no_tool;
 mod a_line_is_bound_while_it_is_drawn_onto_a_shape;
+mod a_live_editor_a_few_pixels_wide_leaves_its_presses_to_the_canvas;
 mod a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clicked;
 mod a_long_stroke_being_drawn_shows_no_seams_between_its_pieces;
 mod a_moved_entity_is_drawn_where_it_was_dropped;
@@ -69,15 +73,17 @@ mod a_peer_sees_a_shape_while_it_is_dragged;
 mod a_peer_sees_a_stroke_while_it_is_drawn;
 mod a_peer_sees_where_another_is_writing;
 mod a_peer_types_into_the_text_being_edited;
-mod a_pen_draws_where_the_settings_have_it_until_a_tool_is_chosen;
+mod a_pen_draws_until_a_tool_is_chosen;
 mod a_pen_lift_catalogues_only_the_new_stroke;
 mod a_pen_move_paints_and_visits_no_entity_again;
+mod a_pen_selects_in_a_canvas_that_is_only_read;
 mod a_phone_canvas_keeps_its_tools_in_a_dock_and_zoom_pill;
 mod a_phone_canvas_unfolds_its_inspector_from_the_selection_bar;
 mod a_phone_opens_a_context_submenu_as_a_page_of_its_sheet;
 mod a_png_export_draws_formatted_text_as_the_canvas_does;
 mod a_png_exported_to_the_workspace_follows_the_canvas;
 mod a_preview_with_no_camera_fits_its_frame;
+mod a_preview_with_no_frame_shows_the_whole_of_a_thick_outline;
 mod a_raster_layer_copied_into_another_canvas_keeps_its_pixels_and_scale;
 mod a_raster_layer_is_drawn_pixel_sharp_with_its_grid;
 mod a_raster_layer_is_exported_pixel_sharp;
@@ -90,16 +96,21 @@ mod a_selected_bound_arrow_shows_where_each_end_is_anchored;
 mod a_selection_carried_from_the_keyboard_steps_and_drops_as_one_edit;
 mod a_selection_is_copied_and_exported_as_png;
 mod a_shape_carried_into_the_edge_band_scrolls_the_world_under_it;
+mod a_shape_dragged_from_another_canvas_leaves_it_unless_copied;
+mod a_shape_dragged_out_of_view_is_still_the_one_dragged;
 mod a_shape_is_drawn_while_dragged_as_it_lands;
 mod a_short_finger_stroke_keeps_every_point;
 mod a_sidebar_drag_whose_control_goes_lets_go_of_its_hold;
 mod a_size_told_after_an_add_is_undone_and_redone_adds_no_step;
+mod a_stand_in_is_drawn_until_a_shape_is_built;
 mod a_stroke_drawn_in_pieces_has_the_outline_of_the_whole_stroke;
 mod a_text_area_keeps_its_box_when_entered_and_typed_into;
 mod a_text_label_draws_its_lists_and_quotes;
 mod a_text_tapped_in_starts_at_the_tap;
+mod a_tools_badge_follows_a_hovering_mouse_and_not_a_pen;
 mod a_typed_transform_value_is_one_edit;
 mod a_view_the_host_sets_is_not_fitted_back;
+mod a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again;
 mod an_arrow_drawn_between_two_shapes_follows_them_when_they_move;
 mod an_artifact_made_again_writes_only_its_content_until_it_is_unlinked;
 mod an_export_draws_in_the_theme_the_host_shows;
@@ -141,8 +152,11 @@ mod fit_all_without_frames_zooms_to_everything;
 mod fit_all_zooms_to_the_first_frame;
 mod frames_hide_the_grid_outside_them_and_keep_a_hairline_outline;
 mod freehand_is_drawn_as_an_outline_that_follows_pressure;
+mod handwriting_is_drawn_as_it_was_written_however_small;
+mod ignoring_touch_before_the_settings_were_read_is_kept_once_they_are;
 mod once_a_pen_has_drawn_a_finger_in_the_pen_tool_selects;
 mod one_undo_takes_back_a_whole_gesture;
+mod opening_and_selecting_build_nothing_for_what_is_out_of_view;
 mod panning_and_zooming_paints_no_entity_again;
 mod panning_paints_no_frame_backdrop_again;
 mod panning_paints_no_grid_dot_again;
@@ -158,6 +172,7 @@ mod resizing_an_editor_that_cannot_resize_scales_it;
 mod rotating_with_the_handle_is_drawn;
 mod selections_are_shared_with_peers_and_theirs_are_drawn;
 mod setting_component_value_writes_the_same_value_to_all_selected_entities;
+mod shapes_that_were_deleted_hold_nothing_up_and_keep_no_signals;
 mod simulated_pressure_is_the_same_at_any_sample_rate;
 mod snapping_to_whole_pixels_is_on_in_raster_and_off_elsewhere;
 mod switching_the_profile_changes_this_viewers_chrome_and_the_default;
@@ -204,7 +219,12 @@ mod turned_text_is_drawn_turned_as_it_is_exported;
 mod turning_touch_off_in_the_dock_keeps_fingers_off_the_canvas;
 mod typed_text_grows_away_from_the_edges_it_is_aligned_to;
 mod typing_a_transform_value_and_pressing_escape_edits_nothing;
+mod what_a_peer_reorders_updates_the_order_buttons;
+mod what_a_zoom_brings_into_view_is_built_over_several_frames;
+mod what_is_being_drawn_is_built_at_once_on_a_crowded_board;
+mod what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes;
 mod with_binding_off_or_ctrl_held_a_line_drawn_onto_a_shape_stays_free;
+mod without_motion_a_zoom_builds_in_one_frame_when_it_rests;
 mod zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed;
 
 fn colored(red: u8, green: u8, blue: u8) -> CanvasColor {
@@ -379,14 +399,27 @@ fn phone(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
 }
 
 fn display_settings_here(editor: &mut BeuiTest<CanvasRoot>) -> Uuid {
-    let client = editor.host().client_id();
-    let (settings, profile, display) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-    let store = editor.store();
-    store.add_block(BlockInfo::new(
+    let settings = settings_listed(editor);
+    hold_settings(editor, settings)
+}
+
+/// Lists the account's settings, which hold nothing yet: they have yet to be read.
+fn settings_listed(editor: &mut BeuiTest<CanvasRoot>) -> Uuid {
+    let settings = Uuid::new_v4();
+    editor.store().add_block(BlockInfo::new(
         settings,
         Settings::CONTENT_TYPE,
         BlockParent::Root,
     ));
+    editor.run();
+    settings
+}
+
+/// Has the account's `settings` read, with display settings for the device.
+fn hold_settings(editor: &mut BeuiTest<CanvasRoot>, settings: Uuid) -> Uuid {
+    let client = editor.host().client_id();
+    let (profile, display) = (Uuid::new_v4(), Uuid::new_v4());
+    let store = editor.store();
     store.add_block(BlockInfo::new(
         profile,
         SettingsProfile::CONTENT_TYPE,
@@ -681,41 +714,4 @@ fn copied_export(editor: &mut BeuiTest<CanvasRoot>, name: &str, format: &str) ->
         );
     };
     item.data.clone()
-}
-
-const MOVE: Vec2 = Vec2::new(90.0, 40.0);
-/// A canvas in `profile` on a device whose settings have a pen draw.
-fn drawn_with_a_pen(profile: CanvasProfile) -> BeuiTest<CanvasRoot> {
-    let mut canvas = Canvas::default();
-    canvas.profile = profile;
-    let mut editor = open(&canvas, false, &[]);
-    let display = display_settings_here(&mut editor);
-    keep_pen_draws(&mut editor, display, true);
-    editor
-}
-fn keep_pen_draws(editor: &mut BeuiTest<CanvasRoot>, display: Uuid, draws: bool) {
-    let mut settings = DisplaySettingsContent::default();
-    let setting = DisplaySettings::canvas_pen_setting();
-    settings.apply(&setting.set(&settings.root(), Some(draws)));
-    editor.store().hold(Some(display), settings);
-    editor.run();
-}
-fn stroke(editor: &mut BeuiTest<CanvasRoot>) {
-    let from = editor.rect_of("infinite-canvas.canvas").center();
-    editor.pen(PenPhase::Down(PointerButton::Primary), from, 0.5);
-    editor.pen(PenPhase::Move, from + MOVE, 0.7);
-    editor.pen(PenPhase::Up(PointerButton::Primary), from + MOVE, 0.0);
-    editor.run();
-}
-/// Drags over the bare canvas with a finger, then with the mouse.
-fn finger_and_mouse(editor: &mut BeuiTest<CanvasRoot>) {
-    let from = editor.rect_of("infinite-canvas.canvas").center() - Vec2::new(0.0, 120.0);
-    editor.fingers(TouchPhase::Start, &[(1, from)]);
-    editor.fingers(TouchPhase::Move, &[(1, from + MOVE)]);
-    editor.fingers(TouchPhase::End, &[(1, from + MOVE)]);
-    editor.drag(from, from + MOVE);
-    editor.run();
-}
-fn selects(editor: &BeuiTest<CanvasRoot>) -> bool {
-    pressed(editor, "infinite-canvas.dock.tool.Select")
 }

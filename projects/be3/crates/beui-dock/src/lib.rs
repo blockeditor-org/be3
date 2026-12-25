@@ -25,6 +25,6 @@ pub use documents::{
 pub use link::{
     DockBarMove, DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog,
     DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockDragStage, DockHostEvent,
-    DockHostLink, DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest,
-    use_dock_join,
+    DockHostLink, DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockKeeper, DockKept,
+    DockRequest, DockSnap, DockWindowPlace, use_dock_join,
 };

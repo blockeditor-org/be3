@@ -1,6 +1,6 @@
 //! Conversions between wasi:webgpu's types and wgpu's.
 
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use be_wasm_gpu_abi::webgpu as web;
 
 use super::{Convert, TryConvert, astc};
 
@@ -345,38 +345,38 @@ impl Convert<wgpu::ColorWrites> for web::GpuColorWrite {
     fn convert(self) -> wgpu::ColorWrites {
         match self.contains(web::GpuColorWrite::ALL) {
             true => wgpu::ColorWrites::ALL,
-            false => wgpu::ColorWrites::from_bits_truncate(self.bits()),
+            false => wgpu::ColorWrites::from_bits_truncate(u32::from(self.bits())),
         }
     }
 }
 
 impl Convert<wgpu::BufferUsages> for web::GpuBufferUsage {
     fn convert(self) -> wgpu::BufferUsages {
-        wgpu::BufferUsages::from_bits_truncate(self.bits() & 0x3ff)
+        wgpu::BufferUsages::from_bits_truncate(u32::from(self.bits()))
     }
 }
 
 impl Convert<web::GpuBufferUsage> for wgpu::BufferUsages {
     fn convert(self) -> web::GpuBufferUsage {
-        web::GpuBufferUsage::from_bits(self.bits() & 0x3ff)
+        web::GpuBufferUsage::from_bits_truncate(self.bits() as u16)
     }
 }
 
 impl Convert<wgpu::TextureUsages> for web::GpuTextureUsage {
     fn convert(self) -> wgpu::TextureUsages {
-        wgpu::TextureUsages::from_bits_truncate(self.bits() & 0x3f)
+        wgpu::TextureUsages::from_bits_truncate(u32::from(self.bits()))
     }
 }
 
 impl Convert<web::GpuTextureUsage> for wgpu::TextureUsages {
     fn convert(self) -> web::GpuTextureUsage {
-        web::GpuTextureUsage::from_bits(self.bits() & 0x3f)
+        web::GpuTextureUsage::from_bits_truncate(self.bits() as u8)
     }
 }
 
 impl Convert<wgpu::ShaderStages> for web::GpuShaderStage {
     fn convert(self) -> wgpu::ShaderStages {
-        wgpu::ShaderStages::from_bits_truncate(self.bits() & 0x7)
+        wgpu::ShaderStages::from_bits_truncate(u32::from(self.bits()))
     }
 }
 
@@ -384,7 +384,7 @@ impl Convert<wgpu::BindingType> for &web::GpuBindGroupLayoutEntry {
     fn convert(self) -> wgpu::BindingType {
         if let Some(buffer) = &self.buffer {
             return wgpu::BindingType::Buffer {
-                ty: match buffer.r#type.unwrap_or(web::GpuBufferBindingType::Uniform) {
+                ty: match buffer.type_.unwrap_or(web::GpuBufferBindingType::Uniform) {
                     web::GpuBufferBindingType::Uniform => wgpu::BufferBindingType::Uniform,
                     web::GpuBufferBindingType::Storage => {
                         wgpu::BufferBindingType::Storage { read_only: false }
@@ -400,7 +400,7 @@ impl Convert<wgpu::BindingType> for &web::GpuBindGroupLayoutEntry {
         if let Some(sampler) = &self.sampler {
             return wgpu::BindingType::Sampler(
                 sampler
-                    .r#type
+                    .type_
                     .map_or(wgpu::SamplerBindingType::Filtering, Convert::convert),
             );
         }

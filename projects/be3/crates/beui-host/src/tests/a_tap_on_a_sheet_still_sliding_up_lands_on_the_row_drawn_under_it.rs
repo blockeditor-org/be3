@@ -17,7 +17,7 @@ fn a_tap_on_a_sheet_still_sliding_up_lands_on_the_row_drawn_under_it() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={open} fit=true on_close={move || open.set(false)}>
+                <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
                     <Button label="Text" @test_id="row" on_click={move || tapped.set(true)} />
                 </ModalSheet>
             </List>

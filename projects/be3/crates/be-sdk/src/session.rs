@@ -104,14 +104,12 @@ impl ClientSession {
                     )),
                 }
             }
-            (State::Running, Delivery::Open(opening)) => {
-                let instance = opening.instance;
-                match self.instances.insert(instance) {
-                    true => Ok(()),
-                    false => Err(format!("editor instance {} was opened twice", instance.0)),
-                }
-            }
-            (State::Running, Delivery::Close(instance)) => match self.instances.remove(instance) {
+            (State::Running, Delivery::New(instance)) => match self.instances.insert(*instance) {
+                true => Ok(()),
+                false => Err(format!("editor instance {} was opened twice", instance.0)),
+            },
+            (State::Running, Delivery::Close(instance, _)) => match self.instances.remove(instance)
+            {
                 true => Ok(()),
                 false => Err(format!(
                     "editor instance {} was closed without being open",

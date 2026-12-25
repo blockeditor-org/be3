@@ -3,11 +3,14 @@ pub use be_lib_ui_types::window::{
     HostPlacement, ImeArea, TabEnd, WindowEdge, WindowId, WindowLevel, WindowPlacement,
     WindowReport, WindowRequest, WindowRequests, WindowRole,
 };
-use beui_tree::reactive::Callback;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct WindowSpec {
     pub id: WindowId,
+    /// Windows of one group are one view for the keyboard, as an editor's page and its tool bars
+    /// are: Tab walks them all, and with nothing focused a key is heard in all of them and in no
+    /// other view. One of no group is a view with the windows opened within it.
+    pub group: Option<u64>,
     pub size: Vec2,
     pub placement: WindowPlacement,
     pub title: Option<String>,
@@ -15,18 +18,4 @@ pub struct WindowSpec {
     pub role: WindowRole,
     pub level: WindowLevel,
     pub fit: Option<Vec2>,
-    pub on_report: Callback<WindowReport>,
-}
-
-impl PartialEq for WindowSpec {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-            && self.size == other.size
-            && self.placement == other.placement
-            && self.title == other.title
-            && self.notice == other.notice
-            && self.role == other.role
-            && self.level == other.level
-            && self.fit == other.fit
-    }
 }

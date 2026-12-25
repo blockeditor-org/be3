@@ -1,9 +1,7 @@
 use beui::icons::{ICON_CHEVRON_DOWN, ICON_CLOUD, ICON_ELLIPSIS, ICON_MONITOR, ICON_PLUS};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Direction, Extent, Justify, NodeId, TextAlign};
-
-const COLUMN_WIDTH: f32 = 460.0;
+use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccountRow {
@@ -22,25 +20,9 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={text}>|text: ReadSignal<String>|
-                <Text style=TextStyle::PARAGRAPH color=TextColor::Danger>{text}</Text>
+                <Text color=TextColor::Danger>{text}</Text>
             </Show>
         </List>
-    }
-}
-
-#[component]
-pub fn Column(children: Children<ListItem>) -> NodeId {
-    view! {
-        <Scroll>
-            <List spacing=Space::None align=Align::Center>
-                <Frame
-                    width={Extent::at_most(COLUMN_WIDTH)}
-                    padding={Padding::symmetric(Space::Xl, Space::Xl3)}
-                >
-                    <List spacing=Space::Lg>{children}</List>
-                </Frame>
-            </List>
-        </Scroll>
     }
 }
 
@@ -61,38 +43,29 @@ pub fn AccountsScreen(
             .collect::<Vec<_>>()
     });
     view! {
-        <Column>
-            <Text style=TextStyle::TITLE>"be-host"</Text>
-            <Text style=TextStyle::CAPTION>"Choose an account to continue."</Text>
-            <ForEach
-                value={keys}
-                fallback={|| view! {
-                    <Card>
-                        <Text style=TextStyle::CAPTION>
-                            "No accounts yet. Add one to get started."
-                        </Text>
-                    </Card>
-                }}
-            >|key: String| {
-                let account = create_memo(move || {
-                    accounts
-                        .get()
-                        .into_iter()
-                        .find(|account| account.key == key)
-                        .unwrap_or_default()
-                });
-                view! {
-                    <AccountCard account on_open on_choose_organization on_log_out />
-                }
-            }</ForEach>
-            <Button
-                label="Add account"
-                glyph=ICON_PLUS
-                variant=ButtonVariant::Secondary
-                on_click={move || on_add.call(())}
-            />
-            <ErrorText text={error} />
-        </Column>
+        <Page narrow=true title="be-host" description="Choose an account to continue.">
+            <List spacing=Space::Lg>
+                <ForEach
+                    value={keys}
+                    fallback={|| view! {
+                        <EmptyState title="No accounts yet" message="Add one to get started." />
+                    }}
+                >|key: String| {
+                    let account = create_memo(move || {
+                        accounts
+                            .get()
+                            .into_iter()
+                            .find(|account| account.key == key)
+                            .unwrap_or_default()
+                    });
+                    view! {
+                        <AccountCard account on_open on_choose_organization on_log_out />
+                    }
+                }</ForEach>
+                <Button label="Add account" glyph=ICON_PLUS on_click={move || on_add.call(())} />
+                <ErrorText text={error} />
+            </List>
+        </Page>
     }
 }
 
@@ -112,13 +85,12 @@ fn AccountCard(
                     <ListItem grow=1.0>
                         <Text size=TextSize::Lg>{name}</Text>
                     </ListItem>
-                    <MenuButton
+                    <Button
                         label="Account options"
                         glyph=ICON_ELLIPSIS
                         icon_only=true
-                        arrow=false
                         @test_id={format!("account.options.{}", name.get_untracked())}
-                        items={view! {
+                        menu={view! {
                             <MenuItem
                                 label={move || leave_label(account.get().local).to_owned()}
                                 on_click={move || on_log_out.call(key.get_untracked())}
@@ -141,7 +113,7 @@ fn AccountCard(
                     >
                         <Button
                             label="Open"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={format!("account.open.{}", name.get_untracked())}
                             on_click={move || on_open.call(key.get_untracked())}
                         />

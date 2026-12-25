@@ -8,13 +8,15 @@
 //! A character none of those faces draws its documents ask the host for (`host.fallbacks`), and
 //! every document draws again with the faces the host answers.
 //! A host that does not draw (`be3:root`'s `host.draws`; be-host under `BEUI_RENDERER=none`)
-//! gives no device: its documents run with no renderer, so they paint (`BeuiSurface::painting`)
+//! gives no device: its documents run with no renderer, so they paint (`BeuiSurface::paintings`)
 //! but never draw or present, and the root spawns its apps not to draw either
 //! (`BeuiRoot::draws`).
 //! `BeuiSurface` is one document on one surface, one window of a beui program of its own: it
 //! hears what the root's router lands on the surface (be-sdk-root's `Embedding::input` and
 //! `drew`), in its points, and draws when it heard something, was woken (an async memo's wake),
-//! or asked for a frame by now (an animation, a repaint after a delay, a timer).
+//! or asked for a frame by now (an animation, a repaint after a delay, a timer). One shown across
+//! displays is still one document, laid out once at the lowest of their scales, and drawn on a
+//! surface for each (`Canvas`) at that display's own.
 //!
 //! A document that shows only overlays over a clear window, as the root's toasts do,
 //! is hit only where they are: its layer takes `BeuiSurface::overlay_area`, the rects its
@@ -43,26 +45,29 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
-use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
-use be_lib_window_system::clip::{Clip, ClipData};
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::platform::PlatformHandle;
-use be_sdk_root::{Delivery, OwnSurface};
+use be_lib_window_system::platform::{Lost, PlatformHandle};
+use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree};
 use be_wasm_root_api::host::guest as host;
+use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
+use beui_core::display::{Group, Layer as Drawing};
 use beui_core::frame_output::WindowOutput;
-use beui_core::painting::{Painting, Punches};
+use beui_core::painting::{Painting, Punches, painting};
 use beui_core::program::Program;
+use beui_core::rescaled::Rescaled;
 use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Incoming, Launch, Runner};
+use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
+use beui_types::{
+    ActionInfo, Color32, HostTransform, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2,
+};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -122,7 +127,7 @@ impl BeuiRoot {
                     ..Default::default()
                 })?;
                 Some(Gpu {
-                    lost: beui_renderer_wgpu::Lost::watch(&device),
+                    lost: beui_renderer_wgpu::watch_loss(&device),
                     device,
                     queue,
                 })
@@ -177,6 +182,11 @@ impl BeuiRoot {
         self.0.preferences.replace(preferences) != preferences
     }
 
+    /// The person's preferences, as they were last set (`set_preferences`).
+    pub fn preferences(&self) -> Preferences {
+        self.0.preferences.get()
+    }
+
     /// The frame clock's time the host handed last.
     pub fn time(&self) -> Duration {
         self.0.clock.get().0
@@ -226,7 +236,7 @@ impl BeuiRoot {
     fn pin(&self, context: &Context) {
         let (time, wall_clock) = self.0.clock.get();
         let now = self.0.epoch + time;
-        context.set_clock(now);
+        context.clock().set(now);
         beui_core::timer::pin_wall_clock(Some((now, wall_clock)));
     }
 }
@@ -237,15 +247,61 @@ struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     /// Set once the host reports the device lost.
-    lost: beui_renderer_wgpu::Lost,
+    lost: Lost,
 }
 
-/// A beui document drawn on one of the root's own surfaces.
+/// Where a document is drawn: `size` pixels laid out at `raster` pixels a point, each part of it
+/// on a surface of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Canvas {
+    pub size: (u32, u32),
+    pub raster: f32,
+    pub parts: Vec<CanvasPart>,
+}
+
+/// The surface `surface`, which shows `area` of the document, in its points, at `raster` pixels a
+/// point of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CanvasPart {
+    pub surface: u32,
+    pub area: Rect,
+    pub raster: f32,
+}
+
+impl Canvas {
+    /// All of it on `surface`.
+    fn whole(surface: u32, size: (u32, u32), raster: f32) -> Self {
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(size.0 as f32, size.1 as f32) / raster);
+        Self {
+            size,
+            raster,
+            parts: vec![CanvasPart {
+                surface,
+                area,
+                raster,
+            }],
+        }
+    }
+}
+
+impl CanvasPart {
+    /// The surface's size, in its pixels.
+    pub fn size(&self) -> (u32, u32) {
+        let side = |length: f32| ((length * self.raster).round() as u32).max(1);
+        (side(self.area.width()), side(self.area.height()))
+    }
+}
+
+/// A beui document drawn on one of the root's own surfaces, or on several, each showing a part
+/// of it.
 pub struct BeuiSurface {
     root: BeuiRoot,
     runner: Runner,
     drawn: Rc<Drawn>,
-    raster: f32,
+    id: u32,
+    canvas: Canvas,
+    /// How far in from each side its window is kept clear, in points (`set_safe_area`).
+    safe_area: Sides,
     /// Set by the document's waker: it wants a frame now.
     woken: Arc<AtomicBool>,
     /// Wakes the root, and so its host, for a frame of the document.
@@ -253,17 +309,15 @@ pub struct BeuiSurface {
     /// The frame clock's time the document wants its next frame at: none until it hears
     /// input or is woken.
     due: Option<Duration>,
-    /// Where its overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
-    /// Whether the root asks it for its accessibility tree (`set_describing`).
-    describing: bool,
-    /// What its frames changed of its tree since the root last took it (`take_description`).
-    described: Option<beui_core::accesskit::TreeUpdate>,
+    /// Where its document took input in its last frame.
+    areas: Rc<RefCell<Areas>>,
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
     /// The end of its document Tab went past since the root last took it (`take_tabbed_past`).
     tabbed_past: Option<TabEnd>,
+    /// The chords nothing in it took since the root last took them (`take_unheard_keys`).
+    unheard_keys: Vec<be_lib_ui_types::KeyChord>,
 }
 
 thread_local! {
@@ -273,41 +327,49 @@ thread_local! {
 
 /// What the renderer and the surface share.
 struct Drawn {
-    surface: std::cell::RefCell<OwnSurface>,
-    /// Why the last frame could not be drawn, until it is told.
-    failure: std::cell::RefCell<Option<String>>,
+    /// The size of all of the document, in its pixels.
+    size: Cell<(u32, u32)>,
+    parts: RefCell<Vec<DrawnPart>>,
+    /// Why the last frame could not be drawn on one of the surfaces, if it could not.
+    failed: RefCell<Option<String>>,
 }
 
-/// Hands `done` every representation of `clip`, in its order, once each is rendered: a lazy
-/// one too, as the stack's instance hands the root an editor's copy whole (be-host-blocks'
-/// `render_copy`). One that renders as nothing is left off.
-fn rendered_whole(clip: Clip, done: impl FnOnce(Vec<ClipItem>) + 'static) {
-    let count = clip.entries.len();
-    if count == 0 {
-        return done(Vec::new());
-    }
-    let rendered = Rc::new(RefCell::new((0..count).map(|_| None).collect::<Vec<_>>()));
-    let left = Rc::new(Cell::new(count));
-    let done = Rc::new(RefCell::new(Some(done)));
-    for (place, entry) in clip.entries.into_iter().enumerate() {
-        let rendered = Rc::clone(&rendered);
-        let left = Rc::clone(&left);
-        let done = Rc::clone(&done);
-        let format = entry.format;
-        let answer = move |body: Option<ClipBody>| {
-            rendered.borrow_mut()[place] = body.map(|body| ClipItem::of_body(format, body));
-            left.set(left.get() - 1);
-            if left.get() > 0 {
-                return;
-            }
-            if let Some(done) = done.borrow_mut().take() {
-                done(rendered.take().into_iter().flatten().collect());
-            }
-        };
-        match entry.data {
-            ClipData::Ready(body) => answer(Some(ClipBody::clone(&body))),
-            ClipData::Lazy(render) => render(Box::new(answer)),
+/// One surface a document is drawn on, and what its renderer keeps of it.
+struct DrawnPart {
+    surface: OwnSurface,
+    shows: CanvasPart,
+    renderer: Option<beui_renderer_wgpu::Renderer>,
+    rescaled: Rescaled,
+    /// Whether the surface needs drawing whole even if the output did not change: it was made
+    /// or resized, or could not be drawn.
+    stale: bool,
+    /// What each frame drawn damaged, the newest first (None for all of it), and the scale and
+    /// background they were drawn at: a texture `age` presents old is drawn again where the
+    /// frames since damaged it, as be-sdk's driver draws an app's screens.
+    history: std::collections::VecDeque<Option<Region>>,
+    look: Option<(f32, Color32)>,
+    /// What each of the document's frames changed of the surface's tree since the root last took it
+    /// (`take_descriptions`).
+    described: Vec<TreeUpdate>,
+}
+
+impl DrawnPart {
+    fn new(shows: CanvasPart) -> Self {
+        Self {
+            surface: OwnSurface::new(shows.surface, shows.size()),
+            shows,
+            renderer: None,
+            rescaled: Rescaled::default(),
+            stale: true,
+            history: std::collections::VecDeque::new(),
+            look: None,
+            described: Vec::new(),
         }
+    }
+
+    /// Its tree's number (`Accessibility::set_parts`).
+    fn number(&self) -> u64 {
+        self.shows.surface.into()
     }
 }
 
@@ -329,20 +391,9 @@ impl PlatformHandle for Window {
         self.paste_shortcut
     }
 
-    /// Copies the clip whole (`rendered_whole`), since the host never asks the root back for a
-    /// representation. A copy made since one whose renders were still waiting takes its place.
+    /// Copies the clip whole, since the host never asks the root back for a representation.
     fn copy(&mut self, clip: Clip) {
-        thread_local! {
-            static COPIES: Cell<u64> = const { Cell::new(0) };
-        }
-        let copy = COPIES.with(|copies| {
-            copies.set(copies.get() + 1);
-            copies.get()
-        });
-        rendered_whole(clip, move |items| {
-            if items.is_empty() || COPIES.with(Cell::get) != copy {
-                return;
-            }
+        clip.rendered_latest(|items| {
             let items: Vec<Vec<u8>> = items.iter().map(be_wasm_ops::encode).collect();
             be_wasm_ops::guest::spawn(async move {
                 // A host that cannot hear it has stopped, which the root hears from its frames.
@@ -351,9 +402,9 @@ impl PlatformHandle for Window {
         });
     }
 
-    /// Hands the clip whole (`rendered_whole`) to the host's share sheet (`host.share`).
+    /// Hands the clip whole to the host's share sheet (`host.share`).
     fn share(&mut self, clip: Clip) {
-        rendered_whole(clip, |items| {
+        clip.rendered(|items| {
             if items.is_empty() {
                 return;
             }
@@ -389,53 +440,85 @@ impl PlatformHandle for Window {
 /// A program that shows one document, filling its window.
 struct Showing {
     document: beui_core::document::Document,
-    /// Where the document's overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
+    areas: Rc<RefCell<Areas>>,
+}
+
+/// Where a document took input in its last frame, in its points.
+#[derive(Default)]
+struct Areas {
+    /// Its overlays (`BeuiSurface::overlay_area`).
+    overlays: Vec<Rect>,
+    /// Where it takes a press while the modifiers are held, ahead of what is placed over it
+    /// (`LayerInput::claims`).
+    claims: Vec<(Modifiers, Rect)>,
+    /// Where a press leaves the keyboard where it is (`LayerInput::keeps_focus`).
+    keeps_focus: Vec<Rect>,
 }
 
 impl Program for Showing {
     fn update(&mut self, context: &Context, rect: Rect) {
         self.document.show(context, rect);
-        *self.overlays.borrow_mut() = self.document.overlay_rects(WindowId::MAIN);
+        *self.areas.borrow_mut() = Areas {
+            overlays: self.document.overlay_rects(WindowId::MAIN),
+            claims: self.document.press_claims(WindowId::MAIN),
+            keeps_focus: self.document.press_keeps_focus(WindowId::MAIN),
+        };
     }
 }
 
 impl BeuiSurface {
-    /// Shows the document `build` makes on `surface`, at `raster` pixels a point. `wake` is
-    /// called on any thread when the document wants a frame, such as when one of its async memos
-    /// is woken: the root wakes itself, and so its host. Its first frame is due at once.
+    /// Shows the document `build` makes on the surface `id`, `size` pixels, at `raster` pixels a
+    /// point, as `over` says.
     pub fn new(
         root: &BeuiRoot,
-        surface: OwnSurface,
+        id: u32,
+        size: (u32, u32),
         raster: f32,
         wake: impl Fn() + Send + Sync + 'static,
         build: impl FnOnce() -> beui_host::primitives::Root,
     ) -> Result<Self, String> {
-        let (width, height) = surface.size();
+        Self::over(root, id, Canvas::whole(id, size, raster), wake, build)
+    }
+
+    /// Shows the document `build` makes on the surfaces `canvas` names. Input reaches it by the
+    /// surface `id`, which its layer names and which is all of it (`layer`). `wake` is
+    /// called on any thread when the document wants a frame, such as when one of its async memos
+    /// is woken: the root wakes itself, and so its host. Its first frame is due at once.
+    pub fn over(
+        root: &BeuiRoot,
+        id: u32,
+        canvas: Canvas,
+        wake: impl Fn() + Send + Sync + 'static,
+        build: impl FnOnce() -> beui_host::primitives::Root,
+    ) -> Result<Self, String> {
+        let (width, height) = canvas.size;
+        let parts = canvas.parts.iter().copied().map(DrawnPart::new).collect();
         let drawn = Rc::new(Drawn {
-            surface: std::cell::RefCell::new(surface),
-            failure: std::cell::RefCell::default(),
+            size: Cell::new(canvas.size),
+            parts: RefCell::new(parts),
+            failed: RefCell::default(),
         });
         let context = Context::new(SkrifaFonts::new(root.0.fonts.clone()));
         // Built at the host's time, so a timer the document starts counts from it.
         root.pin(&context);
         let document = beui_host::native::build(build);
-        let overlays = Rc::<RefCell<Vec<Rect>>>::default();
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow::default(),
+        let areas = Rc::<RefCell<Areas>>::default();
+        let mut runner = Runner::new(
             context,
-            program: Box::new(Showing {
+            Box::new(Showing {
                 document,
-                overlays: Rc::clone(&overlays),
+                areas: Rc::clone(&areas),
             }),
-            layers: Vec::new(),
-        });
+        );
         runner.windows()[0].reports.resized(width, height);
-        runner.windows()[0].reports.scaled(raster);
+        runner.windows()[0].reports.scaled(canvas.raster);
         // The host's preferences are the system's, as a platform's are to a program.
         runner.windows()[0]
             .reports
             .system_preferences(root.0.preferences.get().into());
+        // It has the keyboard only once the root's router gives it (`Input::Focus`): two of the
+        // root's surfaces may each have a field focused, as the lock screens of two displays do.
+        runner.push(Incoming::points(be_lib_ui_types::Input::Focus(false)));
         let woken = Arc::new(AtomicBool::new(false));
         let waking = Arc::clone(&woken);
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
@@ -447,12 +530,9 @@ impl BeuiSurface {
         let renderer: Box<dyn Renderer> = match &root.0.gpu {
             Some(gpu) => Box::new(OwnRenderer {
                 gpu: gpu.clone(),
+                context: runner.context().clone(),
                 drawn: Rc::clone(&drawn),
-                renderer: None,
                 pending: None,
-                stale: true,
-                history: std::collections::VecDeque::new(),
-                look: None,
             }),
             // It paints, and draws nothing: the surface never presents.
             None => Box::new(NoRenderer::new(width, height)),
@@ -469,51 +549,47 @@ impl BeuiSurface {
                 })),
             )
             .map_err(|error| error.to_string())?;
-        Ok(Self {
+        let surface = Self {
             root: root.clone(),
             runner,
             drawn,
-            raster,
+            id,
+            canvas,
+            safe_area: Sides::ZERO,
             woken,
             wake,
             due: Some(Duration::ZERO),
-            overlays,
-            describing: false,
-            described: None,
+            areas,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
-        })
+            unheard_keys: Vec::new(),
+        };
+        surface.describe_parts();
+        Ok(surface)
     }
 
-    /// Has its document describe itself, or stop: while it describes, each frame it runs keeps
-    /// what changed of its accessibility tree for the root to take (`take_description`), the
-    /// first after it starts the whole tree, which is due at once. While it does not, its
-    /// document builds no tree at all, as an app's does while its host asks none of it.
-    pub fn set_describing(&mut self, describing: bool) {
-        if self.describing == describing {
-            return;
-        }
-        self.describing = describing;
-        self.runner.context().accessibility().set_active(describing);
-        match describing {
-            true => {
-                self.runner.accessibility_requested();
-                self.due = Some(Duration::ZERO);
-                (self.wake)();
-            }
-            false => {
-                self.runner.accessibility_deactivated();
-                self.described = None;
-            }
-        }
+    /// The tree of each surface it is drawn on, with what changed of it since this was last asked:
+    /// an AccessKit update in the surface's pixels (its root scaled from the document's points),
+    /// with beui's ids, which the root grafts into the tree it hands its host
+    /// (`Embedding::describe`).
+    pub fn take_descriptions(&mut self) -> Vec<OwnTree> {
+        let mut parts = self.drawn.parts.borrow_mut();
+        let trees = parts.iter_mut().map(|part| OwnTree {
+            surface: part.surface.id(),
+            serial: self.serial,
+            updates: std::mem::take(&mut part.described),
+        });
+        trees.collect()
     }
 
-    /// What its frames changed of its accessibility tree since this was last asked, while it
-    /// describes itself (`set_describing`): an AccessKit update in the surface's pixels (its
-    /// root scaled from its points by its raster), with beui's ids, which the root grafts into
-    /// the tree it hands its host (`Embedding::describe`). None while nothing changed.
-    pub fn take_description(&mut self) -> Option<beui_core::accesskit::TreeUpdate> {
-        self.described.take()
+    /// Has the document describe itself in a tree for each surface it is drawn on.
+    fn describe_parts(&self) {
+        let parts = self.drawn.parts.borrow();
+        let shown = parts.iter().map(|part| (part.number(), part.shows.area));
+        self.runner
+            .context()
+            .accessibility()
+            .set_parts(shown.collect());
     }
 
     /// Does an assistive technology's action on a node of its document, in beui's ids, as a
@@ -524,31 +600,85 @@ impl BeuiSurface {
         (self.wake)();
     }
 
-    /// Which surface this is: a surface made in place of another, under the same id, is
-    /// another serial, and another tree.
-    pub fn serial(&self) -> u64 {
-        self.serial
+    /// The actions of its document that answer where its focus is, for the root's palette.
+    pub fn actions(&self) -> Vec<ActionInfo> {
+        let groups = self.runner.context().actions().every_document_action();
+        let actions = groups.into_iter().flat_map(|group| group.actions);
+        actions.filter(|action| action.live).collect()
+    }
+
+    /// Runs its document's action `id` at its next frame, which is due at once.
+    pub fn run_action(&mut self, id: String) {
+        self.runner.context().actions().request(id);
+        self.due = Some(Duration::ZERO);
+        (self.wake)();
+    }
+
+    /// What the root tells of it each frame it shows it in (`Embedding::own_surfaces`).
+    pub fn told(&self) -> OwnShown {
+        OwnShown {
+            surface: self.id,
+            serial: self.serial,
+            handles_back: self.requests().handles_back,
+        }
     }
 
     /// The surface's id, which its layers name as `Surface::Root`.
     pub fn id(&self) -> u32 {
-        self.drawn.surface.borrow().id()
+        self.id
     }
 
     /// The surface's size, in pixels, and its pixels a point.
     pub fn size(&self) -> ((u32, u32), f32) {
-        (self.drawn.surface.borrow().size(), self.raster)
+        (self.canvas.size, self.canvas.raster)
     }
 
-    /// Makes the surface `size` pixels at `raster` pixels a point: it is configured afresh now,
-    /// showing its last frame until the document draws it anew at its next frame, which is due
-    /// at once.
+    pub fn canvas(&self) -> &Canvas {
+        &self.canvas
+    }
+
+    /// Makes the surface `size` pixels at `raster` pixels a point, as `show_on` does.
     pub fn resize(&mut self, size: (u32, u32), raster: f32) {
-        self.raster = raster;
-        self.drawn.surface.borrow_mut().resize(size);
-        self.runner.windows()[0].reports.resized(size.0, size.1);
-        self.runner.windows()[0].reports.scaled(raster);
+        self.show_on(Canvas::whole(self.id, size, raster));
+    }
+
+    /// Draws the document on the surfaces `canvas` names from now on: one it was on already is
+    /// configured afresh if its size changed, showing its last frame until the document draws it
+    /// anew at its next frame, which is due at once.
+    pub fn show_on(&mut self, canvas: Canvas) {
+        let mut parts = self.drawn.parts.borrow_mut();
+        let mut held = std::mem::take(&mut *parts);
+        parts.extend(canvas.parts.iter().map(|shows| {
+            let at = held
+                .iter()
+                .position(|part| part.shows.surface == shows.surface);
+            let Some(at) = at else {
+                return DrawnPart::new(*shows);
+            };
+            let mut part = held.swap_remove(at);
+            if part.shows != *shows {
+                part.shows = *shows;
+                part.surface.resize(shows.size());
+                part.stale = true;
+            }
+            part
+        }));
+        drop(parts);
+        self.drawn.size.set(canvas.size);
+        let reports = &self.runner.windows()[0].reports;
+        reports.resized(canvas.size.0, canvas.size.1);
+        reports.scaled(canvas.raster);
+        self.canvas = canvas;
+        self.describe_parts();
         self.due = Some(Duration::ZERO);
+    }
+
+    /// Keeps the document clear of `area` at each side, in points, of the window it fills
+    /// (`frame-request.windows`' safe area): what takes it reaches into it, as a scroll does.
+    pub fn set_safe_area(&mut self, area: Sides) {
+        if std::mem::replace(&mut self.safe_area, area) != area {
+            self.due = Some(Duration::ZERO);
+        }
     }
 
     /// Hands the document what the root's router delivered to this surface, ignoring what is
@@ -560,7 +690,7 @@ impl BeuiSurface {
             if delivery.surface != Surface::Root(id) {
                 continue;
             }
-            let input = delivery.input.clone().scaled(1.0 / self.raster);
+            let input = delivery.input.clone().scaled(1.0 / self.canvas.raster);
             self.runner.push(Incoming::points(input));
             self.due = Some(Duration::ZERO);
         }
@@ -582,10 +712,11 @@ impl BeuiSurface {
     }
 
     /// Runs a frame of the document at the root's frame clock's time, if it wants one by then,
-    /// and if it changed, draws it and presents the surface. Says why it could not draw.
-    pub fn frame(&mut self) -> Result<(), String> {
+    /// and if it changed, draws it and presents the surface. One that cannot be drawn is tried
+    /// again shortly after: a display's surface may be lost and come back.
+    pub fn frame(&mut self) {
         if !self.wants_frame() {
-            return Ok(());
+            return;
         }
         self.woken.store(false, Ordering::Release);
         self.root.pin(self.runner.context());
@@ -597,44 +728,53 @@ impl BeuiSurface {
             paste_shortcut: self.root.0.paste_shortcut.get(),
             share_sheet: self.root.0.share_sheet.get(),
         };
-        let frame = self.runner.frame(&mut window, SafeArea::default());
+        let raster = self.canvas.raster;
+        let safe_area = SafeArea {
+            left: self.safe_area.left * raster,
+            top: self.safe_area.top * raster,
+            right: self.safe_area.right * raster,
+            bottom: self.safe_area.bottom * raster,
+        };
+        let frame = self.runner.frame(&mut window, safe_area);
         self.runner.present();
-        if let Some(past) = self.runner.windows()[0].state.requests.tabbed_past {
+        if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);
         }
-        if self.describing {
-            self.keep_description();
-        }
+        let unheard = self.requests().unheard_keys.clone();
+        self.unheard_keys.extend(unheard);
+        self.keep_descriptions();
         if let Some(failure) = self.runner.failure() {
-            return Err(failure.to_owned());
+            panic!("a surface of the root's own stopped: {failure}");
         }
         self.root.ask_fallbacks();
         let time = self.root.time();
-        self.due = frame.and_then(|frame| frame.wait()).map(|wait| time + wait);
-        match self.drawn.failure.borrow_mut().take() {
-            Some(failure) => Err(failure),
-            None => Ok(()),
-        }
+        let wait = frame.and_then(|frame| frame.wait());
+        let wait = match self.drawn.failed.borrow().is_some() {
+            true => Some(wait.map_or(REDRAW, |wait| wait.min(REDRAW))),
+            false => wait,
+        };
+        self.due = wait.map(|wait| time + wait);
     }
 
-    /// Keeps what the frame just run changed of the document's tree, after what earlier frames
-    /// changed that the root has yet to take: a node changed again replaces its earlier change.
-    fn keep_description(&mut self) {
-        let (width, height) = self.drawn.surface.borrow().size();
-        let points = beui_types::Vec2::new(width as f32, height as f32) / self.raster;
+    /// Keeps what the frame just run changed of each surface's tree.
+    fn keep_descriptions(&mut self) {
         let Some(output) = self.runner.output() else {
             return;
         };
-        let update = output.accessibility_tree("", points);
-        match &mut self.described {
-            Some(kept) => {
-                kept.nodes.extend(update.nodes);
-                kept.focus = update.focus;
-                if update.tree.is_some() {
-                    kept.tree = update.tree;
-                }
-            }
-            None => self.described = Some(update),
+        let mut parts = self.drawn.parts.borrow_mut();
+        for part in &mut *parts {
+            let CanvasPart { area, raster, .. } = part.shows;
+            let (width, height) = part.shows.size();
+            let to_surface = HostTransform {
+                origin: Pos2::ZERO,
+                scale: Vec2::splat(raster),
+            };
+            part.described.extend(output.escaped_accessibility_tree(
+                part.number(),
+                vec2(width as f32, height as f32),
+                to_surface.point(area.min),
+                to_surface,
+            ));
         }
     }
 
@@ -665,13 +805,11 @@ impl BeuiSurface {
     /// or while it shows none.
     pub fn overlay_area(&self) -> Area {
         let rects: Vec<Rect> = self
-            .overlays
+            .areas
             .borrow()
+            .overlays
             .iter()
-            .map(|rect| {
-                let pixels = |at: Pos2| Pos2::new(at.x * self.raster, at.y * self.raster);
-                Rect::from_min_max(pixels(rect.min), pixels(rect.max))
-            })
+            .map(|rect| self.pixels(*rect))
             .collect();
         match rects.is_empty() {
             true => Area::Nowhere,
@@ -679,25 +817,36 @@ impl BeuiSurface {
         }
     }
 
+    /// `rect` of the document in the surface's pixels.
+    fn pixels(&self, rect: Rect) -> Rect {
+        let pixels = |at: Pos2| Pos2::ZERO + at.to_vec2() * self.canvas.raster;
+        Rect::from_min_max(pixels(rect.min), pixels(rect.max))
+    }
+
     /// The input method's area in the window `layer` shows the surface in, in its points: where
     /// the document's focused field edits, as its last frame asked, which the root hands its
     /// host as `frame-done`'s `ime` while `layer` has the focus. None while no field edits text.
     pub fn ime(&self, layer: &Layer) -> Option<ImeArea> {
         let area = self.runner.windows()[0].state.requests.ime.clone()?;
-        Some(be_sdk_root::ime_in_window(area, self.raster, layer))
+        Some(be_sdk_root::ime_in_window(area, self.canvas.raster, layer))
     }
 
     /// Makes Tab hand on at the ends of the document rather than wrap
-    /// (`Document::set_tab_hands_on`), for a surface shown beside the root's others and its
+    /// (`DocumentInput::set_tab_hands_on`), for a surface shown beside the root's others and its
     /// apps' that does not keep the keyboard while open, as a dialog does.
     pub fn hand_tab_on(&mut self) {
-        self.showing().document.set_tab_hands_on(true);
+        self.showing().document.input().set_tab_hands_on(true);
     }
 
     /// The end of its document Tab went past in a frame since this was last asked, as that
     /// frame's window requests said: the root moves the keyboard on (`Embedding::tab_on`).
     pub fn take_tabbed_past(&mut self) -> Option<TabEnd> {
         self.tabbed_past.take()
+    }
+
+    /// The chords pressed in it since this was last asked that nothing in its document took.
+    pub fn take_unheard_keys(&mut self) -> Vec<be_lib_ui_types::KeyChord> {
+        std::mem::take(&mut self.unheard_keys)
     }
 
     /// Focuses the document's first Tab stop, or its last from `TabEnd::Last`, as Tab or
@@ -721,50 +870,72 @@ impl BeuiSurface {
             .expect("a root's surface runs only the program that shows its document")
     }
 
-    /// The clipboard formats the document's focus takes a paste in, preferred first, as its
-    /// last frame asked: what the root hands its host as `frame-done`'s `pastes` while the
-    /// surface has the focus.
-    pub fn pastes(&self) -> Vec<String> {
-        self.runner.windows()[0].state.requests.pastes.clone()
+    /// What its last frame asked of its window: the cursor, the formats its focus takes a paste
+    /// in, the chords it takes ahead of what it shows of others (`KeyAt::Window`'s `capture`).
+    pub fn requests(&self) -> &be_lib_ui_types::WindowRequests {
+        &self.runner.windows()[0].state.requests
+    }
+
+    /// Reads the document as its last frame laid it out.
+    pub fn read<R>(&mut self, read: impl FnOnce(&beui_core::document::Document) -> R) -> R {
+        read(&self.showing().document)
     }
 
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's
     /// points. It takes input over all of it.
     pub fn layer(&self, id: LayerId, origin: Pos2) -> Layer {
-        self.drawn.surface.borrow().layer(id, origin, self.raster)
+        let whole = OwnSurface::new(self.id, self.canvas.size);
+        let mut layer = whole.layer(id, origin, self.canvas.raster);
+        let areas = self.areas.borrow();
+        let claims = areas.claims.iter();
+        layer.input.claims = claims
+            .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
+            .collect();
+        let keeps = areas.keeps_focus.iter();
+        layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
+        layer
     }
 
-    /// What the document painted in its last frame, in the surface's pixels, as beui-paint-format
-    /// keeps a painting: what the host's tests compare. None before it drew.
-    pub fn painting(&self) -> Option<Painting> {
-        let output = self.runner.output()?.window(WindowId::MAIN)?;
-        beui_core::painting::painting(
-            output,
-            output.size,
-            output.pixels_per_point,
-            output.window.appearance.clear_color.into(),
-            Punches::Erase,
-        )
-        .ok()
+    /// What the document painted in its last frame on each surface it is drawn on, by its id, in
+    /// its pixels, as beui-paint-format keeps a painting: what the host's tests compare. None
+    /// before it drew.
+    pub fn paintings(&self) -> Vec<(u64, Painting)> {
+        let output = self.runner.output();
+        let Some(output) = output.and_then(|output| output.window(WindowId::MAIN)) else {
+            return Vec::new();
+        };
+        let background: Color32 = output.window.appearance.clear_color.into();
+        let parts = self.canvas.parts.iter();
+        parts
+            .filter_map(|part| {
+                let CanvasPart { area, raster, .. } = *part;
+                let mut output = Rescaled::default().output(output, raster, self.runner.context());
+                let within = Group::Transform {
+                    offset: -area.min.to_vec2(),
+                    scale: 1.0,
+                };
+                let layers = output.layers.iter();
+                let layers = layers.filter(|layer| layer.bounds().intersects(area));
+                let layers = Drawing::Group(within, layers.cloned().collect());
+                output.layers = Rc::new(vec![layers]);
+                let painting = painting(&output, area.size(), raster, background, Punches::Erase);
+                Some((u64::from(part.surface), painting.ok()?))
+            })
+            .collect()
     }
 }
+
+/// How long after a frame that could not be drawn it is tried again.
+const REDRAW: Duration = Duration::from_millis(500);
 
 /// Draws the document's window into the surface: beui's wgpu renderer on the root's device, as
 /// be-sdk-beui-platform draws an app's screens.
 struct OwnRenderer {
     gpu: Gpu,
+    context: Context,
     drawn: Rc<Drawn>,
-    renderer: Option<beui_renderer_wgpu::Renderer>,
     /// The output the next present draws.
-    pending: Option<(WindowOutput, f32, Color32)>,
-    /// Whether the surface needs drawing whole even if the output did not change: it was made
-    /// or resized.
-    stale: bool,
-    /// What each frame drawn damaged, the newest first (None for all of it), and the scale and
-    /// background they were drawn at: a texture `age` presents old is drawn again where the
-    /// frames since damaged it, as be-sdk's driver draws an app's screens.
-    history: std::collections::VecDeque<Option<Region>>,
-    look: Option<(f32, Color32)>,
+    pending: Option<(WindowOutput, Color32)>,
 }
 
 /// How many frames' damage `OwnRenderer` keeps: a texture older than that is drawn whole.
@@ -791,19 +962,53 @@ fn repaint(
 /// screens hold them.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-impl OwnRenderer {
+impl DrawnPart {
+    /// Whether it draws all of its part whatever changed, over `background`.
+    fn fresh(&self, background: Color32) -> bool {
+        self.stale || self.look != Some((self.shows.raster, background))
+    }
+
+    /// What of its part `output` changed, `Some(None)` for all of it and none for nothing, which
+    /// it draws nothing for.
+    fn changed(&self, output: &WindowOutput, background: Color32) -> Option<Option<Region>> {
+        if self.fresh(background) {
+            return Some(None);
+        }
+        let damage = output
+            .damaged()
+            .map(|damage| damage.clipped(self.shows.area));
+        damage
+            .is_none_or(|damage| !damage.is_empty())
+            .then_some(damage)
+    }
+
+    /// Draws its part of `output` and presents it, if it changed.
     fn draw(
         &mut self,
+        gpu: &Gpu,
+        context: &Context,
         output: &WindowOutput,
-        scale: f32,
         background: Color32,
     ) -> Result<(), String> {
+        // Only where this frame and those the texture missed damaged it: a root's own surface
+        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
+        // What a scroll moved is copied on a texture that holds the frame before, as an app's
+        // screens copy it, and painted again where it landed on an older one.
+        let Some(unmoved) = self.changed(output, background) else {
+            return Ok(());
+        };
+        let fresh = self.fresh(background);
+        let CanvasPart {
+            area,
+            raster: scale,
+            ..
+        } = self.shows;
         let Gpu {
             device,
             queue,
             lost,
-        } = &self.gpu;
-        let surface = self.drawn.surface.borrow();
+        } = gpu;
+        let surface = &self.surface;
         let (width, height) = surface.size();
         let texture = be_wasm_gpu_guest::texture(surface.acquire()?)?;
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -811,23 +1016,15 @@ impl OwnRenderer {
             beui_renderer_wgpu::Renderer::new(&Resources::shared(device, FORMAT, lost))
         });
         let screen = vec2(width as f32, height as f32);
-        let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
-        let whole = Repaint::Region {
-            region: Region::from(frame),
-            background,
-        };
-        // Only where this frame and those the texture missed damaged it: a root's own surface
-        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
-        // What a scroll moved is copied on a texture that holds the frame before, as an app's
-        // screens copy it, and painted again where it landed on an older one.
-        let fresh = self.stale || self.look != Some((scale, background));
-        let unmoved = match fresh {
-            true => None,
-            false => output.damaged(),
-        };
-        let shift = output
-            .moved()
-            .filter(|_| !fresh && surface.age() == 1 && !output.damage.is_empty());
+        let origin = area.min.to_vec2() * scale;
+        renderer.set_origin(vec2(origin.x.round(), origin.y.round()));
+        let shift = output.moved().filter(|moved| {
+            !fresh
+                && surface.age() == 1
+                && !output.damage.is_empty()
+                && moved.whole_pixels(scale)
+                && area.contains_rect(moved.from.union(moved.to()))
+        });
         let damage = match shift {
             Some(_) => Some(output.damage),
             None => unmoved,
@@ -836,12 +1033,9 @@ impl OwnRenderer {
         self.history.push_front(unmoved);
         self.history.truncate(REMEMBERED_DAMAGE);
         self.look = Some((scale, background));
-        let repaint = match region {
-            Some(region) => Repaint::Region {
-                region: region.clipped(frame),
-                background,
-            },
-            None => whole,
+        let repaint = Repaint::Region {
+            region: region.map_or(Region::from(area), |region| region.clipped(area)),
+            background,
         };
         let landed = shift.and_then(|shift| {
             let mut encoder =
@@ -853,9 +1047,9 @@ impl OwnRenderer {
         renderer.draw_onto(
             device,
             queue,
-            output,
+            &self.rescaled.output(output, scale, context),
             (screen, scale),
-            (repaint, whole),
+            repaint,
             &view,
             (texture.width(), texture.height()),
         );
@@ -872,43 +1066,56 @@ impl Renderer for OwnRenderer {
         RendererInfo { rows: Vec::new() }
     }
 
-    fn resize(&mut self, width: u32, height: u32) {
-        self.drawn.surface.borrow_mut().resize((width, height));
-        self.stale = true;
-    }
+    /// Its surfaces were sized with the document (`BeuiSurface::show_on`).
+    fn resize(&mut self, _width: u32, _height: u32) {}
 
     fn physical(&self) -> Option<Vec2> {
-        let (width, height) = self.drawn.surface.borrow().size();
+        let (width, height) = self.drawn.size.get();
         Some(vec2(width as f32, height as f32))
     }
 
-    fn prepare(&mut self, output: &WindowOutput, scale: f32, background: Color32) -> bool {
-        if !output.changed && !self.stale {
+    fn prepare(&mut self, output: &WindowOutput, _scale: f32, background: Color32) -> bool {
+        let mut parts = self.drawn.parts.borrow_mut();
+        if !output.changed && !parts.iter().any(|part| part.stale) {
             return false;
         }
-        // An output prepared and never drawn damaged what this one may not: the surface is
+        // An output prepared and never drawn damaged what this one may not: the surfaces are
         // drawn whole.
-        self.stale |= self.pending.is_some();
-        self.pending = Some((output.clone(), scale, background));
+        if self.pending.is_some() {
+            parts.iter_mut().for_each(|part| part.stale = true);
+        }
+        self.pending = Some((output.clone(), background));
         true
     }
 
     /// An unseen frame (`Runner::set_occluded`): its damage is not kept, so the next drawn
-    /// frame draws the surface whole.
+    /// frame draws the surfaces whole.
     fn note(&mut self, output: &WindowOutput, scale: f32, background: Color32) {
-        self.stale = true;
+        for part in &mut *self.drawn.parts.borrow_mut() {
+            part.stale = true;
+        }
         self.prepare(output, scale, background);
     }
 
     fn present(&mut self, _background: Color32) -> bool {
-        if let Some((output, scale, background)) = self.pending.take() {
-            match self.draw(&output, scale, background) {
-                Ok(()) => self.stale = false,
-                // What the failed draw left in the texture is unknown: drawn whole next.
-                Err(failure) => {
-                    self.stale = true;
-                    *self.drawn.failure.borrow_mut() = Some(failure);
+        let Some((output, background)) = self.pending.take() else {
+            return false;
+        };
+        let failed_before = self.drawn.failed.take();
+        for part in &mut *self.drawn.parts.borrow_mut() {
+            // An output kept for a stale surface alone changed nothing of the others.
+            if !output.changed && !part.stale {
+                continue;
+            }
+            let drawn = part.draw(&self.gpu, &self.context, &output, background);
+            // What a failed draw left in the texture is unknown: drawn whole next.
+            part.stale = drawn.is_err();
+            if let Err(failure) = drawn {
+                let failure = failure.to_string();
+                if failed_before.as_ref() != Some(&failure) {
+                    eprintln!("a surface of the root's could not be drawn: {failure}");
                 }
+                self.drawn.failed.replace(Some(failure));
             }
         }
         false

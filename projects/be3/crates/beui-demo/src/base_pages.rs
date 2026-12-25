@@ -1,4 +1,5 @@
 use super::*;
+use crate::unstyled_pages::PlainScroll;
 use be_lib_motion::{Spring, SpringMotion};
 use beui::KeyPress;
 use beui::Sides;
@@ -10,15 +11,17 @@ use beui::primitives::Drawing;
 use beui::primitives::Frame;
 use beui::primitives::Gap;
 use beui::primitives::Icon;
+use beui::primitives::Interactive;
 use beui::primitives::Span;
 use beui::primitives::Text;
 use beui::primitives::{Grid, List};
 use beui::reactive::Painter;
-use beui::styled::Glide;
-use beui::unstyled::FirstFit;
+use beui::unstyled;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::Window;
-use beui::{Align, Align2, Corners, Dismiss, Extent, Justify, Outline, Placement, Track};
+use beui::{
+    Align, Align2, Corners, Dismiss, Extent, InsetSides, Justify, Outline, Placement, Track,
+};
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
 use beui::{Overflow, TextLayout, WrapAt};
@@ -52,6 +55,31 @@ pub(crate) fn FramesPage() -> NodeId {
             </Sample>
             <Sample title="Size limits and aspect ratio" code={vec![FrameSizes::SOURCE]}>
                 <FrameSizes />
+            </Sample>
+            <Sample
+                title="Insets"
+                code={vec![
+                    MiddlePicture::SOURCE,
+                    TopPicture::SOURCE,
+                    NestedPicture::SOURCE,
+                    CardInACard::SOURCE,
+                    ScrollInACard::SOURCE,
+                    HighlightedRow::SOURCE,
+                ]}
+            >
+                <Grid
+                    @test_id="demo.frames.insets"
+                    columns={vec![Track::Fraction(1.0); 2]}
+                    column_spacing={ROW_SPACING.px()}
+                    row_spacing={ROW_SPACING.px()}
+                >
+                    <MiddlePicture />
+                    <TopPicture />
+                    <NestedPicture />
+                    <CardInACard />
+                    <ScrollInACard />
+                    <HighlightedRow />
+                </Grid>
             </Sample>
         </ScrollPage>
     }
@@ -139,6 +167,136 @@ fn FrameSizes() -> NodeId {
                 radius={Radius::Md.px()}
             />
         </List>
+    }
+}
+
+/// A padded card, for what reaches into its padding.
+#[component]
+fn InsetCard(children: Children<ListItem>) -> NodeId {
+    let theme = use_theme();
+    view! {
+        <Frame fill={theme.control} radius={Radius::Md.px()} padding=16.0>
+            <List spacing={ROW_SPACING.px()}>{children}</List>
+        </Frame>
+    }
+}
+
+/// A picture between two paragraphs, out to both sides of what holds it.
+#[sample]
+#[component]
+fn MiddlePicture() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame takes_insets={InsetSides::HORIZONTAL} height=BADGE fill={theme.accent} />
+            <Text color={theme.text}>"In the padding"</Text>
+        </InsetCard>
+    }
+}
+
+/// A picture that comes first, out to the top too.
+#[sample]
+#[component]
+fn TopPicture() -> NodeId {
+    let theme = use_theme();
+    let corners = Corners::new(Radius::Md.px(), Radius::Md.px(), 0.0, 0.0);
+    view! {
+        <InsetCard>
+            <Frame
+                takes_insets={InsetSides::ALL}
+                height=TILE_HEIGHT
+                fill={theme.accent}
+                radius={corners}
+            />
+            <Text color={theme.text}>"In the padding"</Text>
+        </InsetCard>
+    }
+}
+
+/// A picture in a section padded inside the card, out through both paddings.
+#[sample]
+#[component]
+fn NestedPicture() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame padding={Sides::horizontal(16.0)}>
+                <List spacing={ROW_SPACING.px()}>
+                    <Text color={theme.text}>"In both"</Text>
+                    <Frame takes_insets={InsetSides::HORIZONTAL} height=BADGE fill={theme.accent} />
+                </List>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A picture in a card in a card, out to its own card's sides and no further.
+#[sample]
+#[component]
+fn CardInACard() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Frame fill={theme.background} padding=8.0>
+                <List spacing={ROW_SPACING.px()}>
+                    <Text color={theme.text}>"In the inner card"</Text>
+                    <Frame takes_insets={InsetSides::ALL} height=BADGE fill={theme.accent} />
+                </List>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A scroll out to its card's edges, whose content keeps clear of them at rest.
+#[sample]
+#[component]
+fn ScrollInACard() -> NodeId {
+    let theme = use_theme();
+    let taken = create_signal(Sides::ZERO);
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame
+                takes_insets={InsetSides::ALL}
+                on_insets={taken}
+                height=CARD_HEIGHT
+                outline={move || Some(Outline::new(theme.accent.get(), 1.0))}
+            >
+                <Scroll>
+                    <Frame padding={taken}>
+                        <List spacing={ROW_SPACING.px()}>
+                            <ForEach value={PLANETS.to_vec()}>|planet: &'static str|
+                                <Text color={theme.text}>{planet}</Text>
+                            </ForEach>
+                        </List>
+                    </Frame>
+                </Scroll>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A row whose highlight reaches the sides while its words line up with those around it.
+#[sample]
+#[component]
+fn HighlightedRow() -> NodeId {
+    let theme = use_theme();
+    let taken = create_signal(Sides::ZERO);
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"Not picked"</Text>
+            <Frame
+                takes_insets={InsetSides::HORIZONTAL}
+                on_insets={taken}
+                fill={theme.accent_soft}
+                padding={taken}
+            >
+                <Text color={theme.text}>"Picked"</Text>
+            </Frame>
+            <Text color={theme.text}>"Not picked"</Text>
+        </InsetCard>
     }
 }
 
@@ -391,12 +549,9 @@ pub(crate) fn ListsPage() -> NodeId {
             <Sample title="measure" code={vec![ColumnsForWidth::SOURCE, Tile::SOURCE]}>
                 <ColumnsForWidth />
             </Sample>
-            <Sample title="FirstFit" code={vec![FittingLabels::SOURCE, Tile::SOURCE]}>
-                <FittingLabels />
-            </Sample>
             <Sample
                 title="Sticky items"
-                code={vec![StickyHeaders::SOURCE, StickyHeader::SOURCE, Tile::SOURCE]}
+                code={vec![StickyHeaders::SOURCE, PlainScroll::SOURCE, StickyHeader::SOURCE, Tile::SOURCE]}
             >
                 <StickyHeaders />
             </Sample>
@@ -418,27 +573,6 @@ fn Tile(label: Prop<String>) -> NodeId {
         >
             <Text color={theme.text}>{label}</Text>
         </Frame>
-    }
-}
-
-#[sample]
-#[component]
-fn FittingLabels() -> NodeId {
-    view! {
-        <List @test_id="demo.lists.first_fit" direction=Direction::Horizontal spacing=8.0>
-            <Frame width={Extent::px(PANEL_WIDTH)}>
-                <FirstFit>
-                    <Tile label="Mercury, Venus, Earth" />
-                    <Tile label="Mercury" />
-                </FirstFit>
-            </Frame>
-            <Frame width={Extent::px(PANEL_WIDTH / 2.0)}>
-                <FirstFit>
-                    <Tile label="Mercury, Venus, Earth" />
-                    <Tile label="Mercury" />
-                </FirstFit>
-            </Frame>
-        </List>
     }
 }
 
@@ -541,21 +675,22 @@ fn StickyHeaders() -> NodeId {
             width={Extent::px(PANEL_WIDTH)}
             height={Extent::px(180.0)}
         >
-            <beui::unstyled::Scroll
-                offset=60.0
-                style={beui::styled::scroll::scroll_style().fading(0.0)}
-            >
-                <ForEach value={groups}>|(name, planets): (&'static str, &'static [&'static str])|
-                    <List spacing=8.0>
-                        <ListItem sticky=true>
-                            <StickyHeader label={name.to_owned()} />
-                        </ListItem>
-                        <ForEach value={planets.to_vec()}>|planet: &'static str|
-                            <Tile label={planet.to_owned()} />
-                        </ForEach>
-                    </List>
-                </ForEach>
-            </beui::unstyled::Scroll>
+            <PlainScroll offset=60.0>
+                <List spacing=0.0>
+                    <ForEach
+                        value={groups}
+                    >|(name, planets): (&'static str, &'static [&'static str])|
+                        <List spacing=8.0>
+                            <ListItem sticky=true>
+                                <StickyHeader label={name.to_owned()} />
+                            </ListItem>
+                            <ForEach value={planets.to_vec()}>|planet: &'static str|
+                                <Tile label={planet.to_owned()} />
+                            </ForEach>
+                        </List>
+                    </ForEach>
+                </List>
+            </PlainScroll>
         </Frame>
     }
 }
@@ -687,12 +822,10 @@ fn PlanetList() -> NodeId {
             <List direction=Direction::Horizontal spacing=8.0>
                 <Button
                     label="Remove one"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = count.saturating_sub(1))}
                 />
                 <Button
                     label="Add one"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = (*count + 1).min(PLANETS.len()))}
                 />
             </List>
@@ -716,17 +849,9 @@ fn ShowPicked() -> NodeId {
         <List spacing={SECTION_SPACING.px()}>
             <List direction=Direction::Horizontal spacing=8.0>
                 <ForEach value={PLANETS[..3].to_vec()}>|planet: &'static str|
-                    <Button
-                        label={planet.to_owned()}
-                        variant=ButtonVariant::Secondary
-                        on_click={move || picked.set(Some(planet))}
-                    />
+                    <Button label={planet.to_owned()} on_click={move || picked.set(Some(planet))} />
                 </ForEach>
-                <Button
-                    label="None"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || picked.set(None)}
-                />
+                <Button label="None" on_click={move || picked.set(None)} />
             </List>
             <Show
                 value={picked}
@@ -766,12 +891,10 @@ fn CounterList() -> NodeId {
             <List direction=Direction::Horizontal spacing=8.0>
                 <Button
                     label="Count an apple"
-                    variant=ButtonVariant::Secondary
                     on_click={move || counters.update(|counters| counters[0].count += 1)}
                 />
                 <Button
                     label="Swap"
-                    variant=ButtonVariant::Secondary
                     on_click={move || counters.update(|counters| counters.swap(0, 1))}
                 />
             </List>
@@ -803,7 +926,6 @@ fn MatchShape() -> NodeId {
         <List spacing={SECTION_SPACING.px()}>
             <Button
                 label="Next shape"
-                variant=ButtonVariant::Secondary
                 on_click={move || shape.update(|shape| {
                     *shape = match shape {
                         Shape::Caption => Shape::Square,
@@ -847,11 +969,7 @@ fn DynamicCount() -> NodeId {
     let count = create_signal(1u32);
     view! {
         <List spacing={SECTION_SPACING.px()}>
-            <Button
-                label="Add one"
-                variant=ButtonVariant::Secondary
-                on_click={move || count.update(|count| *count += 1)}
-            />
+            <Button label="Add one" on_click={move || count.update(|count| *count += 1)} />
             <Dynamic value={count}>|count: u32|
                 <Tile label={format!("Built again for {count}")} />
             </Dynamic>
@@ -872,7 +990,6 @@ fn KeptCounter() -> NodeId {
         view! {
             <Button
                 label={move || format!("Clicked {} times", count.get())}
-                variant=ButtonVariant::Secondary
                 on_click={move || count.update(|count| *count += 1)}
             />
         }
@@ -884,12 +1001,22 @@ fn KeptCounter() -> NodeId {
                 <LabelledSwitch label="In the right column" on={right} />
                 <List direction=Direction::Horizontal spacing={SECTION_SPACING.px()}>
                     <Frame width=180.0>
-                        <Show value={left_shown}>
+                        <Show
+                            value={left_shown}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <Kept>{counter()}</Kept>
                         </Show>
                     </Frame>
                     <Frame width=180.0>
-                        <Show value={right_shown}>
+                        <Show
+                            value={right_shown}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <Kept>{counter()}</Kept>
                         </Show>
                     </Frame>
@@ -1113,27 +1240,26 @@ fn GlidingPlanets() -> NodeId {
         order.update(change);
         moved.notify();
     };
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <List @test_id="demo.layering.glide" spacing=12.0>
             <List direction=Direction::Horizontal spacing=8.0>
                 <Button
                     @test_id="demo.glide.rotate"
                     label="Rotate"
-                    variant=ButtonVariant::Secondary
                     on_click={move || reorder(|order| order.rotate_left(1))}
                 />
                 <Button
                     @test_id="demo.glide.reverse"
                     label="Reverse"
-                    variant=ButtonVariant::Secondary
                     on_click={move || reorder(|order| order.reverse())}
                 />
             </List>
             <List direction=Direction::Horizontal spacing=8.0>
                 <ForEach value={order}>|planet: usize|
-                    <Glide on={moved}>
+                    <unstyled::Glide on={moved}>
                         <Tile label={PLANETS[planet].to_owned()} />
-                    </Glide>
+                    </unstyled::Glide>
                 </ForEach>
             </List>
         </List>
@@ -1711,7 +1837,6 @@ fn AnimationSample() -> NodeId {
             <Button
                 @test_id="animation.retarget"
                 label="Move or retarget"
-                variant=ButtonVariant::Secondary
                 on_click={move || {
                     from.set(position.get_untracked());
                     target.set(if target.get() == 0.0 { 220.0 } else { 0.0 });
@@ -1727,7 +1852,6 @@ fn AnimationSample() -> NodeId {
             <Button
                 @test_id="animation.stop"
                 label="Stop"
-                variant=ButtonVariant::Secondary
                 on_click={move || { transition.stop(); spring.stop(); }}
             />
             <Text color={theme.text}>"Tween"</Text>

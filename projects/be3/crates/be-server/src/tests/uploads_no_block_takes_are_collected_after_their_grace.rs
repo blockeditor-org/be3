@@ -17,7 +17,7 @@ async fn uploads_no_block_takes_are_collected_after_their_grace() {
     };
     let kept = b"an upload still within its grace".to_vec();
     let hashes = lasting
-        .put_objects(identity, vec![kept.clone()])
+        .put_objects(identity, Uuid::now_v7(), vec![kept.clone()])
         .await
         .unwrap();
     assert_eq!(lasting.collect_uploads().await.unwrap(), 0);

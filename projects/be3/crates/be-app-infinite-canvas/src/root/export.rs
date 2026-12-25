@@ -21,18 +21,16 @@ use be_type_infinite_canvas::{
     CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTextWeight,
 };
 use be_type_workspace::{FileContent, FileHeader};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::geometry::{TEXT_INSET, entity_bounds, point};
+use crate::geometry::{TEXT_INSET, WorldRect, entity_bounds, point};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
-use super::paint::{EntityPaint, Palette, resolve_color, with_opacity};
+use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
-use super::text::{
-    font_px, prose, rich_state, text_box, text_region, text_style, text_turn, writes,
-};
+use super::text::{font_px, prose, rich_state, text_region, text_style, text_turn, writes};
 use crate::raster::nearest_upscaled;
 use be_sdk_beui::{BlockInfo, BlockQuery, ContentProjection};
 use be_type_image::{ImageContent, ImageHeader};
@@ -44,18 +42,21 @@ const MAX_SIDE: f32 = 16_384.0;
 const MAX_PIXELS: f32 = 64.0 * 1024.0 * 1024.0;
 
 /// What the canvas's PNG and SVG exporters draw, and how (projects/be3/guides/apps/editor.md, "Exporting").
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct ImageExport {
     /// Pixels per canvas unit, for a PNG.
+    #[schema(default = 2.0)]
     pub(crate) scale: f32,
     /// The canvas's background is drawn behind the items.
+    #[schema(default = true)]
     pub(crate) background: bool,
     /// The items drawn: every item for none, or what one frame frames.
     pub(crate) items: Vec<Uuid>,
     /// The theme the export draws in: the host's when the Export dialog opened. It is stored
     /// with the settings, never read from the device making the export, so an artifact made
     /// again on any device that shows it has the same bytes.
+    #[schema(default = ThemeKind::Dark)]
     pub(crate) theme: ThemeKind,
 }
 
@@ -119,10 +120,12 @@ impl Scene {
             .collect();
         let (entities, area, clipped, background, name) = match selected.as_slice() {
             [frame] if frame.is_frame() => {
-                let area = world_rect(entity_bounds(frame));
+                let area = entity_bounds(frame).rect();
                 let inside = all
                     .into_iter()
-                    .filter(|entity| !entity.is_frame() && reach(entity).intersects(area))
+                    .filter(|entity| {
+                        !entity.is_frame() && drawn_bounds(entity).rect().intersects(area)
+                    })
                     .collect();
                 let background = frame.style.filled().map_or(theme.background, |fill| {
                     resolve_color(fill, theme.background)
@@ -146,8 +149,7 @@ impl Scene {
                     .into_iter()
                     .filter(|entity| !entity.is_frame())
                     .collect();
-                let Some(area) = chosen.iter().map(reach).reduce(|all, next| all.union(next))
-                else {
+                let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union) else {
                     return Err(Pending::Failed("There is nothing to export.".to_owned()));
                 };
                 let name = state
@@ -157,7 +159,13 @@ impl Scene {
                     .and_then(|info| info.name())
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| "Canvas".to_owned());
-                (chosen, area.expand(PADDING), false, theme.background, name)
+                (
+                    chosen,
+                    area.expanded(PADDING).rect(),
+                    false,
+                    theme.background,
+                    name,
+                )
             }
         };
         if entities.is_empty() {
@@ -233,20 +241,6 @@ impl Scene {
             })
             .collect();
         format!("{stem}.{extension}")
-    }
-}
-
-fn world_rect(bounds: crate::geometry::WorldRect) -> Rect {
-    Rect::from_min_max(
-        pos2(bounds.min.x, bounds.min.y),
-        pos2(bounds.max.x, bounds.max.y),
-    )
-}
-
-fn reach(entity: &CanvasEntity) -> Rect {
-    match entity.shape {
-        CanvasShape::Text => text_box(entity),
-        _ => super::canvas::item_bounds(entity),
     }
 }
 
@@ -518,7 +512,7 @@ fn draw(
         text_turn(entity),
     );
     if entity.shape == CanvasShape::Text {
-        paint_written(&turned, scene, entity, ink, camera);
+        paint_written(&turned, entity, ink, camera);
         return;
     }
     let embed = entity.block.and_then(|block| scene.embeds.get(&block));
@@ -557,21 +551,15 @@ fn draw(
         ),
     }
     .draw(painter);
-    paint_written(&turned, scene, entity, ink, camera);
+    paint_written(&turned, entity, ink, camera);
 }
 
-fn paint_written(
-    painter: &Painter,
-    scene: &Scene,
-    entity: &CanvasEntity,
-    ink: Color32,
-    camera: CanvasView,
-) {
+fn paint_written(painter: &Painter, entity: &CanvasEntity, ink: Color32, camera: CanvasView) {
     for Written {
         origin,
         layout,
         missing,
-    } in written(painter, &scene.theme, entity, ink, camera)
+    } in written(painter, entity, ink, camera)
     {
         for rect in missing {
             painter.rect_filled(rect, 0.0, MISSING);
@@ -602,7 +590,6 @@ struct Written {
 
 fn written(
     painter: &Painter,
-    theme: &Theme,
     entity: &CanvasEntity,
     ink: Color32,
     camera: CanvasView,
@@ -622,18 +609,15 @@ fn written(
             .rect(),
         )
         .shrink(TEXT_INSET * camera.scale);
-    let colors = TextAreaColors {
-        syntax: SyntaxColors::uniform(ink.into()),
-        ..text_area_colors(&ThemeTokens::literal(theme))
-    };
     let square = line_height(px);
     let Some(lines) = rich_state(entity).lay_out_prose(
         px,
         prose,
         "",
         inner.width(),
-        &colors,
-        text_area_geometry(),
+        ink.into(),
+        document_geometry(),
+        core_painter(painter).ctx().pixels_per_point(),
         square,
         |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),
     ) else {
@@ -742,7 +726,7 @@ fn svg_entity(
         return;
     }
     if entity.shape == CanvasShape::Text {
-        svg_written(out, painter, scene, entity, ink, &turn);
+        svg_written(out, painter, entity, ink, &turn);
         return;
     }
     if entity.shape.embeds_block() {
@@ -823,7 +807,6 @@ fn svg_entity(
     svg_written(
         out,
         painter,
-        scene,
         entity,
         ink,
         &turn_by(entity, text_turn(entity)),
@@ -835,14 +818,12 @@ const MISSING: Color32 = Color32::from_rgb(255, 105, 180);
 fn svg_written(
     out: &mut String,
     painter: &Painter,
-    scene: &Scene,
     entity: &CanvasEntity,
     ink: Color32,
     turn: &str,
 ) {
     let lines = written(
         painter,
-        &scene.theme,
         entity,
         ink,
         CanvasView::from_corner(Pos2::ZERO, 1.0),
@@ -1102,9 +1083,9 @@ fn ScaleSetting(settings: ExportSettings<ImageExport>) -> NodeId {
             </ListItem>
             <Select
                 options={view! {
-                    <ChoiceOption value=1.0f32 label="1x" />
-                    <ChoiceOption value=2.0f32 label="2x" />
-                    <ChoiceOption value=3.0f32 label="3x" />
+                    <ChoiceItem value=1.0f32 label="1x" />
+                    <ChoiceItem value=2.0f32 label="2x" />
+                    <ChoiceItem value=3.0f32 label="3x" />
                 }}
                 selected={Binding::new(scale, choose_scale)}
                 label="Scale"

@@ -19,7 +19,7 @@ fn removing_a_node_with_an_open_tooltip_leaves_nothing_to_paint() {
                     <Tooltip
                         label="Add a root block"
                         delay={Duration::ZERO}
-                        content={move |handle: TooltipHandle| {
+                        face={move |handle: TooltipHandle| {
                             view! {
                                 <Text @test_id={format!("tip.{row}")}>{handle.label}</Text>
                             }

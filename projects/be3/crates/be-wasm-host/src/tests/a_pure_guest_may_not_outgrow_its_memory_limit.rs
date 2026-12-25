@@ -10,9 +10,6 @@ fn a_pure_guest_may_not_outgrow_its_memory_limit() {
         vec![be_wasm_guest_echo::STARTED.to_vec()]
     );
     guest.deliver(vec![be_wasm_guest_echo::GROW.to_vec()]);
-    assert!(
-        guest.step().is_err(),
-        "a guest that grows past its limit traps"
-    );
+    assert_eq!(guest.step(), Err("the app ran out of memory".to_owned()));
     assert!(guest.take_outbound().is_empty());
 }

@@ -8,8 +8,8 @@ itself (the gateway's credential, which takes the place of any a guest sent), an
 what it cannot carry (a header HTTP cannot hold fails the request), but it guards against no
 hostile guest.
 
-What a guest may reach at all is still decided by its grants (`be3:sandbox`'s `grant`s and the
-host's `Server::with_capabilities`): a capability not
+What a guest may reach at all is still decided by its grants (`be3:sandbox`'s `grant`s, and
+what the host starts the root holding, be-wasm-sandbox-host's `Holds`): a capability not
 granted is refused. Grants are the extension point for untrusted plugins later.
 
 ## Why

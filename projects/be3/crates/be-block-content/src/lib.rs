@@ -6,8 +6,8 @@
 use std::{collections::HashSet, error::Error, fmt};
 
 use be_block_commit::MergeResult;
-pub use be_block_store::{LoadedPart, Part, PartRef, Stored};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+pub use be_lib_parts::{LoadedPart, Part, PartRef, Stored};
+use be_wasm_schema::{Decode, Encode};
 use uuid::Uuid;
 
 pub mod blob;
@@ -95,22 +95,22 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Part::from(self.encode())
     }
 
-    /// It in the written form an editor hands the host (`be_block_store::WrittenContent`): in
+    /// It in the written form an editor hands the host (`be_lib_parts::WrittenContent`): in
     /// its parts when one is reused by its ref alone (a blob of a dropped file, `Blob::stored`),
     /// else whole, as one part, which a replica loading only the first part reads all of.
-    fn written(&self) -> be_block_store::WrittenContent {
+    fn written(&self) -> be_lib_parts::WrittenContent {
         let parts = self.parts();
         match parts.flatten() {
-            Some(whole) => be_block_store::WrittenContent::whole(whole),
-            None => be_block_store::WrittenContent::of(&parts)
-                .unwrap_or_else(|| be_block_store::WrittenContent::whole(self.encode())),
+            Some(whole) => be_lib_parts::WrittenContent::whole(whole),
+            None => be_lib_parts::WrittenContent::of(&parts)
+                .unwrap_or_else(|| be_lib_parts::WrittenContent::whole(self.encode())),
         }
     }
 
     /// A save of `parts` wrote them as `saved` says, in the tree's pre-order
     /// (`Part::saved_as`): content that hands back unchanged parts as `Reused` keeps them, as
     /// `from_stored` does, so its next save sends only what changed since.
-    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+    fn saved(&mut self, saved: &[be_lib_parts::SavedPart]) {
         let _ = saved;
     }
 
@@ -140,6 +140,9 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         None
     }
 
+    /// What the metadata tells of the content besides its name. The server refuses a commit whose
+    /// metadata is large, and the edit that made it so is ordered by then: a value the content
+    /// bounds no length of is cut (`metadata::clip_name`).
     fn describe(&self, metadata: &mut BlockMetadata) {
         let _ = metadata;
     }
@@ -177,7 +180,7 @@ pub trait Unread: BlockContent {
     type Reads: Layered;
     /// Where the account read one block up to: all `count_unread` reads of `Reads`. A block
     /// `places` leaves out has the default place.
-    type Place: Serialize + DeserializeOwned + Default;
+    type Place: be_wasm_schema::Encode + for<'de> be_wasm_schema::Decode<'de> + Default;
 
     /// Each block's place in `reads`. Each block at most once, and its place the same for the
     /// same reads, since the host recounts a block when the place's bytes change.
@@ -195,7 +198,7 @@ pub trait Unread: BlockContent {
 pub const UNREAD_ENTRIES: u32 = 100;
 
 /// A searchable document of a block's content (`BlockContent::search_text`).
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SearchDocument {
     /// Stable across edits and rekeys, unlike a part's ref: a database row's id, a long text's
@@ -221,7 +224,7 @@ impl SearchDocument {
 }
 
 pub fn schema_fingerprint<C: BlockContent>() -> String {
-    be_block_store::Hash::of(C::schema().as_bytes()).to_hex()[..16].to_owned()
+    be_lib_parts::Hash::of(C::schema().as_bytes()).to_hex()[..16].to_owned()
 }
 
 pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
@@ -234,7 +237,7 @@ pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
     metadata.derived
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum ChildChange {
     Add(Uuid),
@@ -249,7 +252,7 @@ pub enum ChildChange {
 /// block and the same each time the entry is appended again, so it is told once. `several` is
 /// the text when it goes together with others of the block (an outbox drained at once), with
 /// `{count}` for how many (chat: "{count} new messages").
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Announcement {
     pub key: String,
@@ -259,7 +262,7 @@ pub struct Announcement {
 }
 
 pub trait LiveEdit: BlockContent {
-    type Op: Clone + Serialize + DeserializeOwned + Send + Sync + 'static;
+    type Op: Clone + Encode + for<'a> Decode<'a> + Send + Sync + 'static;
 
     fn apply(&mut self, operation: &Self::Op);
 
@@ -309,11 +312,11 @@ pub trait LiveEdit: BlockContent {
     }
 
     fn encode_operation(operation: &Self::Op) -> Vec<u8> {
-        postcard::to_stdvec(operation).unwrap_or_default()
+        be_wasm_schema::encode(operation).unwrap_or_default()
     }
 
     fn decode_operation(bytes: &[u8]) -> Result<Self::Op, ContentError> {
-        postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("operation"))
+        be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("operation"))
     }
 
     /// An operation made on `before`, as `client` applies it to `after`: the same visible
@@ -332,6 +335,12 @@ pub trait LiveEdit: BlockContent {
 
     fn session_state(&self) -> Vec<u8> {
         Vec::new()
+    }
+
+    /// What `session_state`'s bytes are, as `BlockContent::schema` says of `encode`'s: a journal
+    /// is read only by a build whose formats are its writer's.
+    fn session_schema() -> String {
+        String::new()
     }
 
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {

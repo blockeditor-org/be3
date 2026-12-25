@@ -3,6 +3,7 @@ use be_block_model::{Document, Model};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Scene3d {}
 
 impl Root for Scene3d {

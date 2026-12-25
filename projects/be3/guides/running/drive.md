@@ -27,7 +27,8 @@ A command goes where it can only mean one thing:
 
 - the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`,
   `network`, which tells the program its network changed (`Lifecycle::NetworkChanged`), as a
-  platform does when it comes back, and `lose-gpu`, which destroys the device the wgpu renderer
+  platform does when it comes back, `background` and `foreground`, which put it out of sight and
+  bring it back as a phone does (`Lifecycle::Background`), and `lose-gpu`, which destroys the device the wgpu renderer
   draws with, as a lost GPU is, and settles once the program goes on on the one opened in its
   place;
 - reading the program: `tree`, `ids`, `find`, `paint`, `overflows`, `windows`, `actions`, ...;
@@ -51,6 +52,9 @@ driven without code of its own:
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
 - `BEUI_HEADLESS_DISPLAYS=WxH[@SCALE],WxH[@SCALE]...`, headless only: displays side by side, the
   main window the first's (projects/be3/guides/beui/platforms.md, Windows).
+- `BEUI_HEADLESS_EPAPER=1`, headless only: an e-paper tablet, as the PineNote is
+  (projects/be3/guides/pinenote.md): no keyboard attached, a touchscreen, the E-paper theme and
+  instant motion.
 - `BEUI_RENDERER=none`: headless with no GPU. Frames are laid out and painted but not drawn, so
   `drive paint` works and `drive shot` does not; be-host's root and apps then get no device and
   draw nothing either (`be3:root`'s `host.draws`), and only paint.
@@ -66,7 +70,7 @@ file. Arguments after `--` go to it:
 - `--latency=MS` adds MS to every round trip to the server. `settle` does not wait for the
   server, so wait for what should appear. be-host's `:dev` signs in to a local account, which
   has no server (its history, for one, is what the device holds), unless it is given
-  `--dev-workspace=URL` and `BE_DEV_TOKEN` (a token the server issued for a device of the
+  `--dev-workspace=URL` and `BE_ROOT_SECRET` (a token the server issued for a device of the
   account), as projects/be3/crates/be-host-tests does for a test's server.
 - `--pin-clock` starts the wall clock at the moment tests use (2026-03-02 09:41 UTC) in UTC,
   moving with the program's clock. Without it `:dev` runs on real time.
@@ -125,19 +129,26 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
-- `frames` gives the frame count and longest wall time since it was last asked, with each app's
-  steps on a line of its own; it is wall time, for benchmarks (projects/be3/guides/performance.md).
+- `frames` gives the frame count and the longest frame since it was last asked, with each app's
+  steps on a line of its own. The window's and `root passes` are wall time, for benchmarks
+  (projects/be3/guides/performance.md). An app's step is the CPU time of the thread that ran it
+  (wall time on Windows and the web), so a test can compare steps on a busy machine. The `input`
+  line says how many frames after input, and how long, what shows first changed, at the most, and
+  how long after the last input it last did.
 - `record start DIR` draws every frame, live clock and all, until `record stop`, keeping each
   one that changes what shows as a grey PGM, and a line per frame in `frames.tsv`: when, whether
   it animated, whether input was held or let go, and the pen's samples (projects/be3/crates/beui-layer-drive's
   `record.rs`). `drive epaper DIR` reads it back as an e-paper panel would draw it, paced as
   beui-platform-drm's `epaper.rs` paces it (projects/be3/crates/be-tool-drive's `epaper.rs`): every update
   drawn in the slow four-grey mode, the same place drawn so twice in a row, a state drawn over a
-  frame or two later, and how many frames ink trails the pen; `--strips` saves a picture of each.
+  frame or two later, and pen samples inked in a later frame than theirs or never; `--strips` saves a
+  picture of each. Under a stopped clock two frames at one time count as drawn apart, the first
+  settled: what lands in the second was late, however soon it came.
   Drawing each frame makes frames slower than a person would see them, so record a release
   build (`-m release`) and repeat a gesture once its apps' code is warm.
 - `actions [all]` lists the command palette's actions where focus is (projects/be3/guides/beui_keyboard.md).
-- `shot FILE.png [TARGET]` is a PNG of what the platform shows (under space, the 3D view).
+- `shot FILE.png [TARGET] [in WINDOW]` is a PNG of what the platform shows (under space, the 3D
+  view), of the main window or the one another display shows.
 - `paint FILE.paint [TARGET] [in WINDOW]` is a paint snapshot (projects/be3/guides/testing_a_gui.md, 4) with
   every app's painting where the host composites it, which compares exactly where a PNG would
   not; `paint FILE.png` draws it flat. What an app draws through its own `Drawing`
@@ -145,7 +156,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `overflows` lists what the window shows out of bounds, host and apps included.
 - `running` lists what the program runs (`Program::running`): under be-host's root, each editor
   the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
-  which a test reads to see an editor closed or which editors share an app.
+  which a test reads to see an editor closed or which editors share an app, then each app that
+  stopped since the root started, and why (`APP stopped: WHY`), though what it showed opened again.
 - `opened` lists the pages the program was asked to open in a browser (a browser sign-in's, an
   app's link), which a test's in-process be-host keeps rather than opens
   (`be_host_base::platform::keep_opened_pages`).
@@ -160,8 +172,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - text in one line of the tree: `'"Send invitation"'`, `'Button "Create"'`. A match inside
   another match is the same target; unrelated matches are an error that lists them.
 
-Targets are found in the main window; `in WINDOW` at the end of an input command picks another
-from `drive windows` (each display's window in a login session, say).
+Targets are found in the main window; `in WINDOW` at the end of an input command or `shot` picks another
+from `drive windows` (each display's window in a login session, say). A press gives the window it
+lands in the keyboard, as a platform does.
 
 A command that presses, points or types at a target first scrolls it into view when a scroll
 hides or cuts it (the accessibility `ScrollIntoView`), then aims at the middle of the part that
@@ -189,7 +202,8 @@ can land beside it, or outside the sheet and close it. Wait for it to settle fir
 button gives (projects/be3/guides/beui/overlays.md, Back and `BackSlide`). `back left` or `back right` starts
 one from that edge and holds it; `back PROGRESS` (0 to 1) moves it there, starting one from the
 left if none is under way; `back commit` ends it as invoked, `back cancel` as cancelled, so a
-test can stop part way and see what the gesture previews.
+test can stop part way and see what the gesture previews. While nothing the program shows goes
+back, a gesture is refused, as a phone's back leaves the app then and never reaches it.
 
 `pen draw` packs PER_FRAME samples into each frame, as a fast stylus or a backed-up program
 delivers them. `motion DX DY` is relative motion for a locked pointer. `a11y` acts through the
@@ -213,7 +227,9 @@ after that the program has answered the painting in (be-host under a root, which
 for what its surfaces painted: `Program::painting_pending`). A root that never answers makes it
 time out, busy naming "owes a painting". With the clock
 stopped and `step on`, a test steps frame by frame with commands (The clock, below). A command gives up after 30 s
-(`--timeout=SECONDS`) and names what kept the program busy.
+(`--timeout=SECONDS`) and names what kept the program busy and how many frames it drew meanwhile:
+none or hardly any is a program nothing woke, or one stuck in a frame, and many is one that
+never came to rest or was slow.
 
 A program has settled once a frame asks for no other and `Program::busy` gives no reason.
 Under the root (be-host's default), what runs as wasm reports itself: be-host is busy while an
@@ -247,12 +263,10 @@ block store's loop, so the commands queued behind it keep the host busy until it
 the connection is declared lost; the busy reason names the step the loop is in. It is never
 busy on its error screen.
 
-Under a root, the block store's reasons for `busy`, `synced` and `offline`, with its transfers
-under way, are those of the block stack the root reaches. be-host watches which one that is
-(`be3:root`'s `stack-state.in-step`, answered as it changes): while the root reaches the stack's
-instance, be-host waits on what the instance said last (`be3:stack`'s `in-step`), beside its own
-reasons. Until the root first answers, be-host is
-busy saying so. A hurried stretch reaches the instance as `Lifecycle::Hurried` and `Unhurried`,
+The block store's reasons for `busy`, `synced` and `offline`, with its transfers under way, are
+the root's to say (`be3:root`'s `status.in-step`, answered as it changes), which be-host waits on
+beside its own reasons: be-root says what the stack's instance it reaches said last (`be3:stack`'s
+`in-step`). Until the root first answers, be-host is busy saying so. A hurried stretch reaches the instance as `Lifecycle::Hurried` and `Unhurried`,
 and while it lasts the instance seals what its blocks owe as each of its steps ends.
 
 `drive synced` waits for more: settled, and `Program::out_of_step` gives no reason. be-host gives
@@ -379,8 +393,9 @@ With other layers in the stack, drive has a tap under each. Input still reaches 
 default; `--into=LAYER` sends it into that layer from below, as the platform's input would
 come: `drive --into=space click '"Save"'` clicks through space's projection wherever the panel
 is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on beui-demo's `:dev` runs
-`drive,space,drive` (projects/be3/guides/beui/space.md); be-host offers no Space until its root does
-(projects/be3/plans/host_as_platform_adapter.md, step 30).
+`drive,space,drive` (projects/be3/guides/beui/space.md). On be-host Space is no layer but the root its
+window shows, so there is no `--into`: a target is clicked where its panel shows it, `X,Y` is the
+3D view's own point, and `drive paint` paints the view, its panels blank.
 
 - `drive shot` takes the 3D view; `drive paint` still paints the program's own window flat.
 - Space's steering takes keys and motion from below: `drive --into=space keydown ctrl shift w`

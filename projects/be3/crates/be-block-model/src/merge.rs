@@ -114,6 +114,8 @@ pub(crate) fn merge3(
     restore_ancestors(&mut kept, [ours, theirs, base], &mut conflicts);
     let mut merged = Tree::from_objects(kept);
     rebuild_lists(root, &mut merged, base, ours, theirs, &mut conflicts);
+    // Moves each side could make may nest too deep together.
+    conflicts.count += merged.lift(root);
     // Its sequences keep ours's identities where the merge left them as they were (`spliced`):
     // an edit made on ours and applied after the merge still lands.
     (merged, conflicts)
@@ -154,7 +156,7 @@ fn same_content(before: &Object, after: &Object) -> bool {
         && before
             .fields
             .iter()
-            .zip(&after.fields)
+            .zip(after.fields.iter())
             .all(|(before, after)| match (before, after) {
                 (Value::List(_), Value::List(_)) => true,
                 _ => before == after,
@@ -167,6 +169,9 @@ fn merge_object(
     theirs: Option<&Object>,
     conflicts: &mut Conflicts,
 ) -> Option<Object> {
+    if theirs == ours {
+        return ours.cloned();
+    }
     if ours == base {
         // Their change, made into ours field by field: our sequences keep their identities
         // (`spliced`), which the session's edits name.
@@ -177,7 +182,7 @@ fn merge_object(
             _ => theirs.cloned(),
         };
     }
-    if theirs == base || theirs == ours {
+    if theirs == base {
         return ours.cloned();
     }
     match (base, ours, theirs) {
@@ -203,60 +208,49 @@ fn merge_fields(
     conflicts: &mut Conflicts,
 ) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
-    let fields = ours
-        .fields
-        .iter()
-        .enumerate()
-        .map(|(index, mine)| {
-            let (Some(before), Some(other)) = (base.fields.get(index), theirs.fields.get(index))
-            else {
-                return mine.clone();
-            };
-            match (before, mine, other) {
-                (Value::Count(before), Value::Count(mine), Value::Count(other)) => Value::Count(
-                    before
-                        .saturating_add(mine.saturating_sub(*before))
-                        .saturating_add(other.saturating_sub(*before)),
-                ),
-                (Value::Register(_), Value::Register(_), Value::Register(_)) => {
-                    pick(before, mine, other, conflicts)
-                }
-                (Value::Map(before), Value::Map(mine), Value::Map(other)) => {
-                    Value::Map(merge_entries(before, mine, other, conflicts))
-                }
-                (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
-                    Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
-                }
-                (Value::Latest(before), Value::Latest(mine), Value::Latest(other)) => {
-                    Value::Latest(match conflicts.toward {
-                        true => crate::latest::merged_toward(before, mine, other),
-                        false => crate::latest::merge(mine, other),
-                    })
-                }
-                (Value::Text(before), Value::Text(mine), Value::Text(other)) => {
-                    Value::Text(merge_text(before, mine, other, conflicts))
-                }
-                (Value::Rich(before), Value::Rich(mine), Value::Rich(other)) => {
-                    Value::Rich(merge_rich(before, mine, other, conflicts))
-                }
-                (Value::Series(before), Value::Series(mine), Value::Series(other)) => {
-                    Value::Series(merge_series(before, mine, other, conflicts))
-                }
-                _ => mine.clone(),
+    let fields = ours.fields.mapped(|index, mine| {
+        if base.fields.same_at(index, &theirs.fields) {
+            return None;
+        }
+        let (before, other) = (base.fields.get(index)?, theirs.fields.get(index)?);
+        Some(match (before, mine, other) {
+            (Value::Count(before), Value::Count(mine), Value::Count(other)) => Value::Count(
+                before
+                    .saturating_add(mine.saturating_sub(*before))
+                    .saturating_add(other.saturating_sub(*before)),
+            ),
+            (Value::Register(_), Value::Register(_), Value::Register(_)) => {
+                pick(before, mine, other, conflicts)
             }
+            (Value::Map(before), Value::Map(mine), Value::Map(other)) => {
+                Value::Map(merge_entries(before, mine, other, conflicts))
+            }
+            (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
+                Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
+            }
+            (Value::Latest(before), Value::Latest(mine), Value::Latest(other)) => {
+                Value::Latest(match conflicts.toward {
+                    true => crate::latest::merged_toward(before, mine, other),
+                    false => crate::latest::merge(mine, other),
+                })
+            }
+            (Value::Text(before), Value::Text(mine), Value::Text(other)) => {
+                Value::Text(Box::new(merge_text(before, mine, other, conflicts)))
+            }
+            (Value::Rich(before), Value::Rich(mine), Value::Rich(other)) => {
+                Value::Rich(Box::new(merge_rich(before, mine, other, conflicts)))
+            }
+            (Value::Series(before), Value::Series(mine), Value::Series(other)) => {
+                Value::Series(Box::new(merge_series(before, mine, other, conflicts)))
+            }
+            _ => return None,
         })
-        .collect();
+    });
     let kept = Kept {
-        kind: pick(
-            &base.kept.kind,
-            &ours.kept.kind,
-            &theirs.kept.kind,
-            conflicts,
-        ),
-        properties: merge_entries(
-            &base.kept.properties,
-            &ours.kept.properties,
-            &theirs.kept.properties,
+        fields: merge_entries(
+            &base.kept.fields,
+            &ours.kept.fields,
+            &theirs.kept.fields,
             conflicts,
         ),
     };
@@ -282,7 +276,7 @@ fn merge_client(ours: &[Vec<u8>], merged: &[Vec<u8>]) -> u64 {
             bytes.extend_from_slice(unit);
         }
     }
-    let hash = be_block_store::Hash::of(&bytes);
+    let hash = be_lib_parts::Hash::of(&bytes);
     let mut first = [0; 8];
     first.copy_from_slice(&hash.as_bytes()[..8]);
     let client = u64::from_le_bytes(first) | 1 << 63;
@@ -644,7 +638,7 @@ impl RichLine {
     }
 
     fn seeds(&self) -> Vec<Seed> {
-        postcard::from_bytes(&self.marks).unwrap_or_default()
+        be_wasm_schema::decode(&self.marks).unwrap_or_default()
     }
 }
 
@@ -679,7 +673,7 @@ fn rich_lines(rich: &Rich) -> Vec<RichLine> {
             .collect();
         lines.push(RichLine {
             bytes: bytes[start..end].to_vec(),
-            marks: postcard::to_stdvec(&within).unwrap_or_default(),
+            marks: be_wasm_schema::encode(&within).expect(crate::stored::ENCODES),
         });
         match terminator {
             Some(_) => start = end,
@@ -771,31 +765,29 @@ fn merge_rich(base: &Rich, ours: &Rich, theirs: &Rich, conflicts: &mut Conflicts
 fn blank_like(object: &Object) -> Object {
     Object {
         parent: None,
-        fields: object
-            .fields
-            .iter()
-            .map(|value| match value {
+        fields: object.fields.mapped(|_, value| {
+            Some(match value {
                 Value::Register(_) => Value::Register(Vec::new()),
                 Value::Count(_) => Value::Count(0),
-                Value::List(_) => Value::List(Items::default()),
+                Value::List(_) => Value::List(Box::new(Items::default())),
                 Value::Map(_) => Value::Map(BTreeMap::new()),
                 Value::Grid(cells) => Value::Grid(cells.emptied()),
                 Value::Latest(_) => Value::Latest(BTreeMap::new()),
-                Value::Text(_) => Value::Text(Sequence::default()),
-                Value::Rich(_) => Value::Rich(Rich::default()),
-                Value::Series(_) => Value::Series(Sequence::default()),
+                Value::Text(_) => Value::Text(Box::new(Sequence::default())),
+                Value::Rich(_) => Value::Rich(Box::new(Rich::default())),
+                Value::Series(_) => Value::Series(Box::new(Sequence::default())),
             })
-            .collect(),
+        }),
         kept: Kept::default(),
     }
 }
 
-fn merge_entries<K: Clone + Ord>(
-    base: &BTreeMap<K, Vec<u8>>,
-    ours: &BTreeMap<K, Vec<u8>>,
-    theirs: &BTreeMap<K, Vec<u8>>,
+fn merge_entries<K: Clone + Ord, V: Clone + PartialEq>(
+    base: &BTreeMap<K, V>,
+    ours: &BTreeMap<K, V>,
+    theirs: &BTreeMap<K, V>,
     conflicts: &mut Conflicts,
-) -> BTreeMap<K, Vec<u8>> {
+) -> BTreeMap<K, V> {
     let keys: BTreeSet<&K> = base
         .keys()
         .chain(ours.keys())

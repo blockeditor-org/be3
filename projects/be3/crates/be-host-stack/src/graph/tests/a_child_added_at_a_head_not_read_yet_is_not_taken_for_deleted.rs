@@ -1,7 +1,7 @@
 use super::*;
 
 fn commit(name: &[u8]) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name))
+    CommitId::from_hash(be_lib_parts::Hash::of(name))
 }
 
 /// Another device adds a child to a folder: the folder's new head is not read yet, so what it
@@ -24,28 +24,28 @@ fn a_child_added_at_a_head_not_read_yet_is_not_taken_for_deleted() {
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::Children(folder)]);
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::Children(BlockParent::Block(folder)),
         vec![child(first, true)],
         1,
-    );
+    )]);
     assert_eq!(graph.take_to_read(), [(folder, one)]);
     graph.read_references(folder, one, vec![first]);
 
-    graph.listed(Listing::Block(folder), vec![changed_at(at(two), 2)], 2);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(two), 2)], 2)]);
     graph.put(changed_at(child(added, true), 2), 2);
     assert_eq!(
-        graph.deleted_root(added),
+        graph.deletions().root(added),
         None,
         "held as the server says until the folder's new head is read"
     );
     assert_eq!(graph.take_to_read(), [(folder, two)]);
     graph.read_references(folder, two, vec![first, added]);
-    assert_eq!(graph.deleted_root(added), None);
+    assert_eq!(graph.deletions().root(added), None);
 
     // One neither the content read nor the server holds is deleted.
     let gone = Uuid::from_u128(4);
     graph.put(changed_at(child(gone, false), 3), 3);
-    assert_eq!(graph.deleted_root(gone), Some(gone));
+    assert_eq!(graph.deletions().root(gone), Some(gone));
 }

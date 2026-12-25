@@ -175,39 +175,32 @@ pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let settings = create_memo(move || Some(block));
     let locked = create_memo(move || !editor.blocks().access(block).can_manage());
     view! {
-        <SettingsPage>
-            <SettingsSection title="Sharing and workspaces" description={ABOUT}>
-                <List spacing=Space::None>
-                    <PolicyRow editor settings policy={&SHARING} locked separated=false />
-                    <PolicyRow editor settings policy={&SHARE_LINKS} locked separated=true />
-                    <PolicyRow editor settings policy={&WORKSPACES} locked separated=true />
-                </List>
-            </SettingsSection>
-            <SettingsSection title="History and storage">
-                <List spacing=Space::None>
-                    <PolicyRow editor settings policy={&HISTORY} locked separated=false />
-                    <PolicyRow editor settings policy={&QUOTA} locked separated=true />
-                </List>
-            </SettingsSection>
-            <SettingsSection title="Devices">
-                <List spacing=Space::None>
-                    <PolicyRow editor settings policy={&OFFLINE} locked separated=false />
-                    <PolicyRow editor settings policy={&LOST_ACCESS} locked separated=true />
-                    <PolicyRow editor settings policy={&GRACE} locked separated=true />
-                </List>
-            </SettingsSection>
-        </SettingsPage>
+        <Page>
+            <Section grouped=true title="Sharing and workspaces" description={ABOUT}>
+                <PolicyRow editor settings policy={&SHARING} locked />
+                <PolicyRow editor settings policy={&SHARE_LINKS} locked />
+                <PolicyRow editor settings policy={&WORKSPACES} locked />
+            </Section>
+            <Section grouped=true title="History and storage">
+                <PolicyRow editor settings policy={&HISTORY} locked />
+                <PolicyRow editor settings policy={&QUOTA} locked />
+            </Section>
+            <Section grouped=true title="Devices">
+                <PolicyRow editor settings policy={&OFFLINE} locked />
+                <PolicyRow editor settings policy={&LOST_ACCESS} locked />
+                <PolicyRow editor settings policy={&GRACE} locked />
+            </Section>
+        </Page>
     }
 }
 
-/// One policy's row, given whether the page is locked and whether a row is above it.
+/// One policy's row, given whether the page is locked.
 #[component]
 fn PolicyRow<R, V>(
     editor: Editor,
     settings: Memo<Option<Uuid>>,
     policy: &'static Policy<R, V>,
     locked: Memo<bool>,
-    separated: bool,
 ) -> NodeId
 where
     R: Root + Default + Clone + 'static,
@@ -242,9 +235,8 @@ where
         <SettingsRow
             label={policy.label.to_owned()}
             description={policy.description.to_owned()}
-            separated={separated}
             locked={locked}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}
@@ -252,7 +244,7 @@ where
                         <ForEach value={options}>|option: usize| {
                             let (value, label) = policy.options[option];
                             view! {
-                                <ChoiceOption value=value label={label.to_owned()} />
+                                <ChoiceItem value=value label={label.to_owned()} />
                             }
                         }</ForEach>
                     }}
@@ -282,14 +274,14 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
     let layered = LayeredSettings::<OfflineSettings>::this_device(editor);
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
     view! {
-        <SettingsPage>
-            <SettingsSection title="Offline" description={OFFLINE_ABOUT}>
+        <Page>
+            <Section grouped=true title="Offline" description={OFFLINE_ABOUT}>
                 <ForEach
                     value={workspaces}
                     fallback={|| view! {
-                        <SettingsRow label="No workspaces yet" compact=true />
+                        <EmptyState title="No workspaces yet" />
                     }}
-                >|workspace: Uuid, index: ReadSignal<usize>| {
+                >|workspace: Uuid| {
                     let setting = keep_setting(workspace);
                     let personal = create_memo(move || editor.organization_settings().is_none());
                     let choice = create_memo(move || {
@@ -306,10 +298,9 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                                 true => FIXED.to_owned(),
                                 false => String::new(),
                             }}
-                            separated={move || index.get() != 0}
                             locked={fixed}
                             compact=true
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(on, move |keep: bool| layered.set(&setting, Some(keep)))}
                                 label="Keep for offline use"
@@ -319,7 +310,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                         </SettingsRow>
                     }
                 }</ForEach>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }

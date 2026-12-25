@@ -1,6 +1,7 @@
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block::OrganizationPolicies;
 use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
     ICON_CAST, ICON_CROWN, ICON_LINK, ICON_LOCK, ICON_TRIANGLE_ALERT, ICON_USER, ICON_USER_PLUS,
     ICON_X,
@@ -8,11 +9,12 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockParent, ChildId, ChildMode, ChildState, DialogAnswer,
-    ExportRequest, LinkAdmits, ShareLink, Subregion, SubregionContent,
+    AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
+    ShareLink, Subregion, SubregionContent,
 };
 use uuid::Uuid;
 
+use super::program::END_PROGRAM;
 use super::share::{Member, Offered, OwnershipOffer, Person, Share, ShareAction};
 use super::workspace::Workspace;
 use be_sdk_beui::beui::TextAlign;
@@ -31,6 +33,8 @@ pub(crate) enum OpenDialog {
     Unlink(Uuid),
     /// The Export dialog of a block (`ShellDialog::Export`).
     Export(Uuid, ExportRequest),
+    /// Whether to end the program of the window a tab shows, which stopped answering.
+    EndProgram(TabId),
 }
 
 #[component]
@@ -42,6 +46,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
             <ExportDialog workspace />
             <UnlinkDialog workspace />
             <UnreadableLayoutDialog workspace />
+            <EndProgramDialog workspace />
         </List>
     }
 }
@@ -54,7 +59,6 @@ fn UnreadableLayoutDialog(workspace: Workspace) -> NodeId {
             open={move || report.with(Option::is_some)}
             kind=DialogKind::Alert
             title="The layout of this session could not be read"
-            width=Size::Dialog
             id="workspace.layout"
             level=be_sdk_beui::beui::LayerLevel::Raised
             actions={vec![
@@ -70,12 +74,12 @@ fn UnreadableLayoutDialog(workspace: Workspace) -> NodeId {
             ]}
             on_dismiss={|| {}}
         >
-            <Text style=TextStyle::PARAGRAPH>
-                "Its windows, tabs and panels were saved in a form this version cannot read, so they are not shown."
-            </Text>
-            <Text style=TextStyle::PARAGRAPH>
-                "Reset layout starts the session with a fresh layout and saves it in place of the old one. Exit leaves the saved layout as it is."
-            </Text>
+            <DialogMessage
+                text="Its windows, tabs and panels were saved in a form this version cannot read, so they are not shown."
+            />
+            <DialogMessage
+                text="Reset layout starts the session with a fresh layout and saves it in place of the old one. Exit leaves the saved layout as it is."
+            />
         </Dialog>
     }
 }
@@ -96,7 +100,6 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             open={move || block.with(Option::is_some)}
             kind=DialogKind::Alert
             title="Unlink from the source block?"
-            width=Size::Dialog
             id="workspace"
             actions={vec![
                 DialogAction::destructive("Unlink", move || {
@@ -109,10 +112,67 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             ]}
             on_dismiss={move || workspace.close_dialog()}
         >
-            <Text style=TextStyle::PARAGRAPH>
-                "This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
-            </Text>
-            <Text style=TextStyle::PARAGRAPH>"The link and its settings cannot be restored."</Text>
+            <DialogMessage
+                text="This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
+            />
+            <DialogMessage text="The link and its settings cannot be restored." />
+        </Dialog>
+    }
+}
+
+/// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`).
+#[component]
+fn EndProgramDialog(workspace: Workspace) -> NodeId {
+    let dialog = workspace.dialog;
+    let tab = create_memo(move || match dialog.get() {
+        Some(OpenDialog::EndProgram(tab)) => Some(tab),
+        _ => None,
+    });
+    // A program that answers again, or whose window closed, has nothing left to ask about.
+    create_effect(move || {
+        let answers = |tab| {
+            !workspace
+                .heard
+                .with(|heard| heard.get(&tab).is_some_and(|heard| heard.unresponsive))
+        };
+        if tab.get().is_some_and(answers) {
+            untrack(|| workspace.close_dialog());
+        }
+    });
+    let title = create_memo(move || {
+        let name = tab.get().and_then(|tab| workspace.program_title(tab));
+        format!("End {}?", name.as_deref().unwrap_or("this program"))
+    });
+    let lost = create_memo(move || {
+        match tab.get().is_some_and(|tab| workspace.program_foreign(tab)) {
+            true => {
+                "It isn't responding. Its windows close, but it may go on running: it wasn't started from here."
+            }
+            false => {
+                "It isn't responding. Ending it closes all its windows, and whatever it hasn't saved is lost."
+            }
+        }
+        .to_owned()
+    });
+    view! {
+        <Dialog
+            open={move || tab.with(Option::is_some)}
+            kind=DialogKind::Alert
+            title
+            id="workspace.end-program"
+            actions={vec![
+                DialogAction::destructive(END_PROGRAM, move || {
+                    if let Some(tab) = tab.get_untracked() {
+                        workspace.end_program(tab);
+                    }
+                    workspace.close_dialog();
+                })
+                .named("end"),
+                DialogAction::cancel("Cancel"),
+            ]}
+            on_dismiss={move || workspace.close_dialog()}
+        >
+            <DialogMessage text={lost} />
         </Dialog>
     }
 }
@@ -133,20 +193,11 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
     let height = create_signal(SETTINGS_HEIGHT);
     let answered = Callback::new(move |state: ChildState| {
         child.set(state.child);
-        if let Some(size) = state.intrinsic_size {
+        if let Some(size) = state.said.intrinsic {
             height.set(size.y.max(1.0));
         }
-        match state.dialog.answer {
-            Some(DialogAnswer::Accepted) => {
-                if let Some(child) = state.child {
-                    workspace
-                        .host()
-                        .commit_child(child, BlockParent::Root, None);
-                }
-                workspace.close_dialog();
-            }
-            Some(DialogAnswer::Dismissed) => workspace.close_dialog(),
-            None => {}
+        if state.answer.is_some() {
+            workspace.close_dialog();
         }
     });
     let dismiss = move || match child.get_untracked() {
@@ -198,10 +249,10 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
     let height = create_signal(SETTINGS_HEIGHT);
     let answered = Callback::new(move |state: ChildState| {
         child.set(state.child);
-        if let Some(size) = state.intrinsic_size {
+        if let Some(size) = state.said.intrinsic {
             height.set(size.y.max(1.0));
         }
-        if state.dialog.answer.is_some() {
+        if state.answer.is_some() {
             workspace.close_dialog();
         }
     });
@@ -442,7 +493,6 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
         <Dialog
             open={open}
             title={title}
-            width={Size::Custom(460.0)}
             size=DialogSize::Large
             anchor={move || DialogAnchor::Rect(tab.get())}
             id="share"
@@ -465,7 +515,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                             <ForEach
                                 value={move || suggestions.with(|suggestions| suggestions.iter().map(|person| person.id).collect::<Vec<_>>())}
                                 fallback={|| view! {
-                                    <Text style=TextStyle::CAPTION>"No matching contacts."</Text>
+                                    <EmptyState title="No matching contacts." />
                                 }}
                             >|id: Uuid| {
                                 let person = create_memo(move || {
@@ -497,13 +547,14 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                         spacing=Space::Xs2
                                     >
                                         <Chip label={name} />
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_X
-                                            label="Do not add"
-                                            size=ButtonSize::Small
-                                            on_click={move || act.call(ShareAction::Unpick(id))}
-                                        />
+                                        <Toolbar>||
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_X
+                                                label="Do not add"
+                                                on_click={move || act.call(ShareAction::Unpick(id))}
+                                            />
+                                        </Toolbar>
                                     </List>
                                 }
                             }</ForEach>
@@ -518,7 +569,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 label="Access to grant"
                                 options={view! {
                                     <ForEach value={grantable}>|level: AccessLevel|
-                                        <ChoiceOption
+                                        <ChoiceItem
                                             value=level
                                             label={move || offered.with(|offered| offered.name(level))}
                                         />
@@ -529,7 +580,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                             <Button
                                 label="Add"
                                 glyph=ICON_USER_PLUS
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"share.add"}
                                 on_click={move || act.call(ShareAction::AddPending)}
                             />
@@ -546,7 +597,6 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         <Button
                             label="Invite someone new"
                             glyph=ICON_LINK
-                            variant=ButtonVariant::Secondary
                             busy={inviting}
                             @test_id={"share.invite"}
                             on_click={move || act.call(ShareAction::InviteNew)}
@@ -598,14 +648,13 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Spacer />
                                 <Button
                                     label="Cancel"
-                                    variant=ButtonVariant::Secondary
                                     @test_id={"share.transfer.cancel"}
                                     on_click={move || act.call(ShareAction::CancelOwnership)}
                                 />
                                 <Button
                                     label="Offer ownership"
                                     glyph=ICON_CROWN
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     @test_id={"share.transfer"}
                                     on_click={move || act.call(ShareAction::ConfirmOwnership)}
                                 />
@@ -638,7 +687,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Button
                                     label="Accept ownership"
                                     glyph=ICON_CROWN
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     @test_id={"share.accept"}
                                     on_click={move || act.call(ShareAction::AcceptOwnership)}
                                 />
@@ -654,13 +703,13 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         <ListItem grow=1.0>
                             <Text style=TextStyle::CAPTION @test_id={"share.offered"}>{offer}</Text>
                         </ListItem>
-                        <Button
-                            label="Withdraw"
-                            variant=ButtonVariant::Secondary
-                            size=ButtonSize::Small
-                            @test_id={"share.withdraw"}
-                            on_click={move || act.call(ShareAction::WithdrawOwnership)}
-                        />
+                        <Toolbar>||
+                            <Button
+                                label="Withdraw"
+                                @test_id={"share.withdraw"}
+                                on_click={move || act.call(ShareAction::WithdrawOwnership)}
+                            />
+                        </Toolbar>
                     </List>
                 </Show>
                 <Show value={links}>|links: ReadSignal<Vec<ShareLink>>|
@@ -685,10 +734,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                     </List>
                 </Show>
                 <Show value={loading}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Progress width=INLINE_PROGRESS_WIDTH />
-                        <Text style=TextStyle::CAPTION>"Loading members…"</Text>
-                    </List>
+                    <LoadingState label="Loading the members" @test_id="share.loading" />
                 </Show>
                 <Show value={company}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
@@ -806,14 +852,13 @@ fn LinksSection(
                             <Spacer />
                             <Button
                                 label="Cancel"
-                                variant=ButtonVariant::Secondary
                                 @test_id={"share.links.revoke.cancel"}
                                 on_click={move || act.call(ShareAction::CancelRevoke)}
                             />
                             <Button
                                 label="Revoke link"
                                 glyph=ICON_X
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"share.links.revoke.confirm"}
                                 on_click={move || act.call(ShareAction::ConfirmRevoke)}
                             />
@@ -844,7 +889,7 @@ fn LinksSection(
                         label="Access the link grants"
                         options={view! {
                             <ForEach value={levels}>|level: AccessLevel|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value=level
                                     label={move || offered.with(|offered| offered.name(level))}
                                 />
@@ -861,10 +906,7 @@ fn LinksSection(
                             label="Who can open it"
                             options={view! {
                                 <ForEach value={choices}>|admits: LinkAdmits|
-                                    <ChoiceOption
-                                        value=admits
-                                        label={Share::admits_label(admits)}
-                                    />
+                                    <ChoiceItem value=admits label={Share::admits_label(admits)} />
                                 </ForEach>
                             }}
                         />
@@ -873,7 +915,6 @@ fn LinksSection(
                     <Button
                         label="Make link"
                         glyph=ICON_LINK
-                        variant=ButtonVariant::Secondary
                         busy={making}
                         @test_id={"share.links.make"}
                         on_click={move || act.call(ShareAction::MakeLink)}
@@ -917,19 +958,19 @@ fn LinkRow(
                     <ListItem grow=1.0>
                         <Text style=TextStyle::CAPTION>{described}</Text>
                     </ListItem>
-                    <Button
-                        label="Revoke"
-                        glyph=ICON_X
-                        variant=ButtonVariant::Secondary
-                        size=ButtonSize::Small
-                        busy={pending}
-                        @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
-                        on_click={move || {
-                            if let Some(link) = link.get_untracked() {
-                                act.call(ShareAction::OfferRevoke(link.id));
-                            }
-                        }}
-                    />
+                    <Toolbar>||
+                        <Button
+                            label="Revoke"
+                            glyph=ICON_X
+                            busy={pending}
+                            @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
+                            on_click={move || {
+                                if let Some(link) = link.get_untracked() {
+                                    act.call(ShareAction::OfferRevoke(link.id));
+                                }
+                            }}
+                        />
+                    </Toolbar>
                 </List>
                 <Show value={kept}>
                     <TextInput
@@ -959,10 +1000,9 @@ fn SuggestionButton(person: Memo<Option<Person>>, act: ShareAct) -> NodeId {
             .unwrap_or_default()
     };
     view! {
-        <Button
+        <ActionRow
             label={label}
             glyph=ICON_USER
-            variant=ButtonVariant::Ghost
             on_click={move || {
                 if let Some(person) = person.get_untracked() {
                     act.call(ShareAction::Pick(person.id));
@@ -992,6 +1032,13 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
             .unwrap_or_default()
     });
     let selected = create_memo(move || Some(member.get()?.access));
+    let offers = create_memo(move || {
+        member.with(|member| member.as_ref().is_some_and(|member| member.may_own))
+    });
+    let removes = create_memo(move || {
+        member.with(|member| member.as_ref().is_some_and(|member| member.removable))
+    });
+    let manageable = create_memo(move || offers.get() || removes.get());
     view! {
         <Frame padding={Padding::vertical(Space::Xs)}>
             <Card>
@@ -1044,7 +1091,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                                 label="Access"
                                 options={view! {
                                     <ForEach value={choices}>|level: AccessLevel|
-                                        <ChoiceOption
+                                        <ChoiceItem
                                             value=level
                                             label={move || offered.with(|offered| offered.name(level))}
                                         />
@@ -1053,43 +1100,36 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                             />
                         }}
                     >
-                        <Button
-                            label={access_label}
-                            variant=ButtonVariant::Secondary
-                            disabled=true
-                            on_click={|| {}}
-                        />
+                        <Button label={access_label} disabled=true on_click={|| {}} />
                     </Show>
-                    <Show
-                        value={move || member.with(|member| member.as_ref().is_some_and(|member| member.may_own))}
-                    >
-                        <Button
-                            icon_only=true
-                            glyph=ICON_CROWN
-                            label="Offer ownership"
-                            size=ButtonSize::Small
-                            @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
-                            on_click={move || {
-                                if let Some(member) = member.get_untracked() {
-                                    act.call(ShareAction::OfferOwnership(member.id));
-                                }
-                            }}
-                        />
-                    </Show>
-                    <Show
-                        value={move || member.with(|member| member.as_ref().is_some_and(|member| member.removable))}
-                    >
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Remove access"
-                            size=ButtonSize::Small
-                            on_click={move || {
-                                if let Some(member) = member.get_untracked() {
-                                    act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
-                                }
-                            }}
-                        />
+                    <Show value={manageable}>
+                        <Toolbar label="Member">||
+                            <Show value=offers>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CROWN
+                                    label="Offer ownership"
+                                    @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
+                                    on_click={move || {
+                                        if let Some(member) = member.get_untracked() {
+                                            act.call(ShareAction::OfferOwnership(member.id));
+                                        }
+                                    }}
+                                />
+                            </Show>
+                            <Show value=removes>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Remove access"
+                                    on_click={move || {
+                                        if let Some(member) = member.get_untracked() {
+                                            act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
+                                        }
+                                    }}
+                                />
+                            </Show>
+                        </Toolbar>
                     </Show>
                 </List>
             </Card>

@@ -13,6 +13,8 @@ branch; the rest is here. Where this differs from AGENTS.md, this wins.
   Apply formatting, run the tests relevant to the change with `./scripts/test NAME` (host tests
   are filtered the same way; projects/be3/guides/testing_a_gui.md), and accept the paintings the change needs
   with `--update`.
+- Run one build or test command at a time: the build server gives each its own share of its slots
+  (projects/monorepo/guides/build_server.md), so several at once take them from the others.
 - Remove the step the task finishes from its plan in projects/be3/plans/, in the same branch, and fix the
   `Depends on:` lines that named it. Don't write other plan items; put them in the report.
 - Review for simplicity as you go: remove more code than you add where you can, and when an API

@@ -98,11 +98,16 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
     let readout = create_memo(move || format!("{:.0}%", scale.get() * 100.0));
     view! {
         <Frame>
-            <Show value={actions}>|zoom: ReadSignal<ZoomActions>| {
+            <Show
+                value={actions}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >|zoom: ReadSignal<ZoomActions>| {
                 let zoom = zoom.get_untracked();
                 let reset = zoom.reset.clone();
                 view! {
-                    <DockBarSurface @test_id={"editor.zoom_bar"}>
+                    <DockBarSurface label="Zoom" @test_id={"editor.zoom_bar"}>||
                         <Frame @test_id={"editor.zoom_bar.grip"}>
                             <DockBarGrip />
                         </Frame>
@@ -113,7 +118,6 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                         />
                         <Button
                             label={readout}
-                            variant=ButtonVariant::Ghost
                             on_click={move || {
                                 reset.run();
                             }}

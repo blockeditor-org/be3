@@ -16,7 +16,7 @@ buck = none
 
 # The prelude comes out of the buck2 binary rather than out of a submodule, so
 # there is no second thing to check out and no prelude version to keep in step
-# with the binary: the release scripts/internal/pins names pins both.
+# with the binary: the release third-party/dependencies.json names pins both.
 [external_cells]
 prelude = bundled
 

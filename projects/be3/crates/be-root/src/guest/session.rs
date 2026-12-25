@@ -3,20 +3,20 @@
 //! (`Embedded::spawn_block`), filling the window under the root's own surfaces. While its app
 //! loads, or once it stopped or could not start, a notice shows over it (`Failure`); Reload
 //! starts an app that stopped again. An app that stopped once it ran asks for the session
-//! picker, and says so in a toast unless it was killed.
+//! picker, and says so in a toast unless the person ended it.
 
-use std::{cell::Cell, future::Future, pin::Pin, rc::Rc, task::Poll, time::Duration};
+use std::{cell::Cell, pin::Pin, rc::Rc, time::Duration};
 
 use be_lib_geometry::pos2;
-use be_lib_layers::{Area, Layer, LayerId, LayerInput};
+use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_sdk_api::{
-    AnchorSpace, EditorInstanceId, HostTransform, ParentView, Pos2 as ViewPos2, ScreenId,
+    AnchorSpace, EditorInstanceId, HostTransform, HostView, ParentView, Pos2 as ViewPos2, ScreenId,
     ScreenRequest, SurfaceFormat, SurfaceSpec, Vec2 as ViewVec2, ViewId, ViewPlacement,
     ViewportMetrics,
 };
 use be_sdk_root::{
-    AnchoredView, BlockSpawn, Children, Delivery, Embedded, Hosted, KeyboardMove, Pressed,
-    SpawnFailure, Spawning,
+    AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, KeyboardMove,
+    Pressed, SpawnFailure, Spawning, WindowRoom, display_screen,
 };
 use beui::icons::{ICON_CIRCLE_ALERT, ICON_REFRESH_CW};
 use beui::reactive::*;
@@ -25,8 +25,8 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
-use super::{CoreCommand, Root, RootView, Window, ask_core, host, waits_for};
-use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
+use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
+use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER, lock_layer};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
 /// under everything else it shows. Its app may run the session's children too (be-sdk-root's
@@ -36,7 +36,7 @@ pub(super) fn session_screen(editor: EditorInstanceId) -> ScreenId {
 }
 
 /// The surface the session's editor's app, and those of the children it places, draw to: drawn
-/// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
+/// only when the root's own surfaces are (`Root::draws`), since a host that gave the root no
 /// device has none for its apps either, and shows only what they paint.
 fn session_surface(draws: bool) -> SurfaceSpec {
     SurfaceSpec {
@@ -98,23 +98,42 @@ pub(super) struct Failure {
     pub(super) reload: bool,
 }
 
-/// What the session's notice shows where the organization's blocks would be, while this device's
-/// clock reads too far past the server's for them to open (core-view's `clock-ahead`): none once
-/// a session shows, or the stack waits for the person.
-fn clock_ahead_notice(view: &RootView) -> Option<SessionShown> {
-    if waits_for(view).is_some() || view.stack.showing.is_some() {
+/// Says this device's clock reads too far past the server's for it to take what is made here
+/// (core-view's `clock-ahead`): none while the stack waits for the person.
+fn clock_ahead(view: &RootView) -> Option<String> {
+    if waits_for(view).is_some() {
         return None;
     }
-    let ahead = view.stack.clock_ahead?;
+    let ahead = roughly(Duration::from_millis(view.stack.clock_ahead?));
+    Some(format!(
+        "This device's clock is {ahead} ahead of the server's."
+    ))
+}
+
+/// What the session's notice shows where the organization's blocks would be, while this device's
+/// clock keeps them from opening: none once a session shows, over which a toast says it
+/// (`clock_ahead_toast`).
+fn clock_ahead_notice(view: &RootView) -> Option<SessionShown> {
+    if view.stack.showing.is_some() {
+        return None;
+    }
+    let ahead = clock_ahead(view)?;
     Some(SessionShown::Failed(Failure {
         title: CLOCK_AHEAD_TITLE.to_owned(),
-        detail: format!(
-            "This device's clock is {} ahead of the server's. Set the date and time, then sign \
-             in again.",
-            roughly(Duration::from_millis(ahead))
-        ),
+        detail: format!("{ahead} Set the date and time."),
         reload: false,
     }))
+}
+
+/// What a toast says while a session shows and this device's clock keeps the server from taking
+/// what is made in it.
+pub(super) fn clock_ahead_toast(view: &RootView) -> Option<String> {
+    view.stack.showing?;
+    let ahead = clock_ahead(view)?;
+    Some(format!(
+        "{ahead} Your changes are kept on this device and are not sent until you set the date and \
+         time."
+    ))
 }
 
 /// How long `ahead` is, roughly, in the largest unit that reads plainly: "about 8 months".
@@ -139,11 +158,16 @@ pub(super) enum SessionShown {
 }
 
 impl Showing {
-    fn notice(&self) -> Option<SessionShown> {
+    /// What the notice says, `drawn` as its views are: an editor still loads until it painted its
+    /// main view, except in a frame no one sees, which it paints nothing for.
+    fn notice(&self, drawn: bool) -> Option<SessionShown> {
         match self {
             Self::Loading => Some(SessionShown::Loading),
-            Self::Running(hosted) if !hosted.app.started() => Some(SessionShown::Loading),
-            Self::Running(_) => None,
+            Self::Running(hosted) => {
+                let main = hosted.app.painted_size(session_screen(hosted.editor));
+                let loads = !hosted.app.started() || drawn && main.is_none();
+                loads.then_some(SessionShown::Loading)
+            }
             Self::Failed(failure) => Some(SessionShown::Failed(failure.clone())),
         }
     }
@@ -153,7 +177,7 @@ impl Root {
     /// Shows the editor of the block the session shows, once the organization's blocks are
     /// open: started when that block changes, or again when Reload asked, and let go once the
     /// block goes. An app that stopped shows why. Its screen follows the window.
-    pub(super) fn settle_session(&self, time: Duration) {
+    pub(super) fn settle_session(&self, time: Duration, draws: bool) {
         let showing = {
             let core = self.core.borrow();
             waits_for(&core)
@@ -162,6 +186,8 @@ impl Root {
                 .flatten()
         };
         let reload = self.session_reload.take();
+        // What the root's own surfaces hear of the presses windows in its dock handed on.
+        let mut grabbed = Vec::new();
         let mut session = self.session.borrow_mut();
         let current = session.as_ref().map(|session| session.block);
         if current != showing || reload {
@@ -185,7 +211,7 @@ impl Root {
                     state: Showing::Loading,
                     children: Children::default(),
                 });
-                be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time));
+                be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time, draws));
             }
         }
         if let Some(Session {
@@ -199,25 +225,20 @@ impl Root {
             let mut embedding = self.embedding.borrow_mut();
             match hosted.app.failure() {
                 Some(why) => {
-                    // An app that stopped once it ran ends the session: it says so unless it was
-                    // killed, and asks which session to show, where keeping this one starts its app
-                    // again. A kill is heard once: the app is let go of with it.
-                    let killed = {
-                        let mut killed = self.killed.borrow_mut();
-                        let was = killed.contains(&hosted.app.instance());
-                        killed.retain(|instance| *instance != hosted.app.instance());
-                        was
-                    };
+                    // An app that stopped once it ran ends the session, and asks which session to
+                    // show, where keeping this one starts its app again. That covers the notice, so
+                    // a toast says it stopped, unless the person ended it.
                     if hosted.app.started() {
-                        if !killed {
-                            self.toast_stopped(&hosted.name, &why);
+                        if !hosted.app.ended() {
+                            self.toast_failure(&format!("{} stopped", hosted.name), &why);
                         }
                         ask_core(CoreCommand::ChooseSession);
                     }
                     let failure = Failure {
-                        title: match hosted.app.started() {
-                            true => format!("{} stopped", hosted.name),
-                            false => format!("{} could not start", hosted.name),
+                        title: match (hosted.app.started(), hosted.app.ended()) {
+                            (_, true) => format!("{} was ended", hosted.name),
+                            (true, false) => format!("{} stopped", hosted.name),
+                            (false, false) => format!("{} could not start", hosted.name),
                         },
                         detail: why,
                         reload: hosted.app.started(),
@@ -228,39 +249,69 @@ impl Root {
                     *state = Showing::Failed(failure);
                 }
                 None => {
-                    let mut screens = vec![screen(
-                        hosted.editor,
-                        self.window.get(),
-                        hosted.hosts_windows,
-                    )];
+                    let shown = displays_of(hosted, &self.windows.borrow());
+                    let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
-                    be_sdk_root::set_window(screens[0].metrics);
+                    be_sdk_root::set_window(views[0].metrics, shown[0].clear().min);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
-                    be_sdk_root::set_window_room(match hosted.hosts_windows {
-                        true => be_sdk_root::WindowRoom::Displays,
-                        false => be_sdk_root::WindowRoom::HostWindow,
+                    embedding.set_window_room(match hosted.hosts_windows {
+                        true => WindowRoom::Displays(
+                            shown.iter().map(|shown| self.room_of(shown)).collect(),
+                        ),
+                        false => WindowRoom::HostWindow,
                     });
-                    children.withdraw_chrome(&hosted.app, &mut screens);
-                    hosted.app.show_editor(hosted.editor, screens);
-                    let spawning = self.spawning();
-                    children.settle(
-                        &hosted.app,
-                        hosted.editor,
-                        &[*block],
-                        &mut embedding,
-                        &spawning,
-                        time,
+                    let spawning = self.spawning(draws);
+                    embedding.place_carried(
+                        || self.carries_window(),
+                        |embedding| {
+                            // Settled again once its editor said something of its dock, whose bodies are
+                            // then placed in the frame that shows them.
+                            for _ in 0..2 {
+                                let docked = self.place_dock(hosted, children, &shown);
+                                let mut screens: Vec<_> =
+                                    views.iter().cloned().chain(docked).collect();
+                                children.withdraw_chrome(&hosted.app, &mut screens);
+                                hosted.app.show_editor(hosted.editor, screens);
+                                children.settle(
+                                    &hosted.app,
+                                    hosted.editor,
+                                    &[*block],
+                                    embedding,
+                                    &spawning,
+                                    time,
+                                );
+                                if !self.hear_dock(hosted, children, &shown) {
+                                    break;
+                                }
+                            }
+                        },
                     );
-                    children.tell_focus(&hosted.app, hosted.editor);
+                    grabbed = self.serve_windows(children, &mut embedding);
                 }
             }
         }
-        let notice = session
-            .as_ref()
-            .and_then(|session| session.state.notice())
-            .or_else(|| clock_ahead_notice(&self.core.borrow()));
+        if !matches!(
+            &*session,
+            Some(Session {
+                state: Showing::Running(_),
+                ..
+            })
+        ) {
+            *self.dock.borrow_mut() = None;
+        }
+        let notice = session.as_ref().map_or_else(
+            || {
+                let core = self.core.borrow();
+                clock_ahead_notice(&core).or_else(|| {
+                    // The stack has yet to say which session it shows.
+                    waits_for(&core).is_none().then_some(SessionShown::Loading)
+                })
+            },
+            |session| session.state.notice(draws),
+        );
         drop(session);
+        self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which
         // go once nothing names them, as those of a session that ended.
         let waker = self.waker.clone();
@@ -310,14 +361,6 @@ impl Root {
             self.waker.wake();
             return;
         }
-        // The kills of apps let go of since say nothing any more.
-        self.killed.borrow_mut().retain(|instance| {
-            self.embedding
-                .borrow()
-                .apps()
-                .iter()
-                .any(|app| app.instance() == *instance)
-        });
         let apps: Vec<Embedded> = self
             .embedding
             .borrow()
@@ -331,10 +374,7 @@ impl Root {
                 true => {
                     embedded.stop("It was crashed from be-host's Running Apps panel.".to_owned());
                 }
-                false => {
-                    self.killed.borrow_mut().push(embedded.instance());
-                    embedded.stop("It was killed.".to_owned());
-                }
+                false => embedded.end(),
             }
         }
         self.waker.wake();
@@ -351,19 +391,28 @@ impl Root {
         }
     }
 
-    /// Says the app `name` stopped for `why` in a toast of its own, as be-host says one of its
-    /// own did.
-    pub(super) fn toast_stopped(&self, name: &str, why: &str) {
-        self.toast_failure(&format!("{name} stopped"), why);
-    }
-
     /// Shows a toast of its own saying `what` failed for `why`, with Copy report.
     pub(super) fn toast_failure(&self, what: &str, why: &str) {
+        self.toast_own(what, why, None);
+    }
+
+    /// Shows a toast as `toast_failure` does, with Retry, and waits until the person asks for it
+    /// again. Shown once the root's toasts are, which nothing is before its first frame.
+    pub(super) async fn retry_failure(&self, what: &str, why: &str) {
+        while self.toasts.borrow().is_none() {
+            be_sdk_root::next_frame().await;
+        }
+        let (retry, asked) = be_wasm_ops::guest::oneshot();
+        self.toast_own(what, why, Some(retry));
+        asked.await;
+    }
+
+    fn toast_own(&self, what: &str, why: &str, retry: Option<be_wasm_ops::guest::Sender<()>>) {
         if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
         {
             surface.enter(|| {
                 own.update(|own| {
-                    let toast = super::notices::failure_toast(own, what, why);
+                    let toast = super::notices::failure_toast(own, what, why, retry);
                     own.push(toast);
                 });
             });
@@ -372,10 +421,10 @@ impl Root {
 
     /// What the apps of the children the session's editor places are spawned with: the surface
     /// and fonts its own app is, and a frame asked for once one opened.
-    fn spawning(&self) -> Spawning {
+    fn spawning(&self, draws: bool) -> Spawning {
         let waker = self.waker.clone();
         Spawning {
-            surface: session_surface(self.draws()),
+            surface: session_surface(draws),
             fonts: self.fonts.borrow().clone().unwrap_or_default(),
             wake: Rc::new(move || waker.wake()),
         }
@@ -392,22 +441,16 @@ impl Root {
         if apps.is_empty() || self.load_fonts().await.is_err() {
             return;
         }
-        let spawning = self.spawning();
+        let spawning = self.spawning(self.asked_draws().await);
         let mut embedding = self.embedding.borrow_mut();
         for app in apps {
-            be_sdk_root::warm_app(
-                app.app,
-                app.module,
-                app.extensions,
-                &spawning,
-                &mut embedding,
-            );
+            be_sdk_root::warm_app(app, &spawning, &mut embedding);
         }
     }
 
     /// Spawns the app that edits `block` and has the host open its editor in it, for the
     /// session shown as `round` at the frame clock's `time`.
-    async fn load_session(self, block: [u8; 16], round: u64, time: Duration) {
+    async fn load_session(self, block: [u8; 16], round: u64, time: Duration, draws: bool) {
         let window = self.window.clone();
         let spawned = Embedded::spawn_block(
             BlockSpawn {
@@ -417,8 +460,10 @@ impl Root {
                     view_block: None,
                 },
                 // Asked with windows once the host says it shows them (`settle_session`).
-                screens: Box::new(move |editor| vec![screen(editor, window.get(), false)]),
-                surface: session_surface(self.draws()),
+                screens: Box::new(move |editor| {
+                    vec![screen(editor, &DisplayShown::main(window.get()), false)]
+                }),
+                surface: session_surface(draws),
                 fonts: self.fonts.borrow().clone().unwrap_or_default(),
             },
             time,
@@ -450,26 +495,9 @@ impl Root {
     /// Fills its own surface, under everything, with the backdrop of the session's view: the
     /// color its app clears it to (`Embedded::backdrop`), which be-host fills a view's laid box
     /// with under it (its `Backdrop`); the view fills the window, so the surface does. A view
-    /// that shows what is behind it, or none, shows `ROOT_COLOR`.
+    /// that shows what is behind it, or none, shows the theme's background.
     pub(super) fn settle_backdrop(&self) {
-        let backdrop = match &*self.session.borrow() {
-            Some(Session {
-                state: Showing::Running(hosted),
-                ..
-            }) => hosted
-                .app
-                .backdrop(session_screen(hosted.editor))
-                .map(|color| {
-                    beui::color::Color32::from_rgba_unmultiplied(
-                        color.red,
-                        color.green,
-                        color.blue,
-                        color.alpha,
-                    )
-                }),
-            _ => None,
-        };
-        let color = backdrop.unwrap_or_else(super::root_color);
+        let color = self.backdrop_of(0);
         let (Some(signal), Some(own)) = (self.backdrop.get(), &mut *self.own.borrow_mut()) else {
             return;
         };
@@ -478,30 +506,91 @@ impl Root {
         }
     }
 
-    /// The session's editor's app and the apps of the children it places, while it runs: each
-    /// asked for a frame for `time`, which waits for them until the frame's deadline at the
-    /// latest. The layers showing its screen and its children where it placed them.
-    pub(super) async fn session_frame(&self, time: Duration) -> Vec<Layer> {
-        let (app, children) = match &*self.session.borrow() {
+    /// The backdrop of the session's view of the desktop's display `display`, counted from the
+    /// host's own window's.
+    fn backdrop_of(&self, display: u32) -> beui::color::Color32 {
+        let session = self.session.borrow();
+        let backdrop = match &*session {
             Some(Session {
                 state: Showing::Running(hosted),
-                children,
                 ..
-            }) => (hosted.app.clone(), children.frame(time, &hosted.app)),
-            _ => return Vec::new(),
+            }) => hosted.app.backdrop(display_screen(hosted.editor, display)),
+            _ => None,
         };
-        let deadline = std::pin::pin!(host::deadline());
-        let drawn = std::pin::pin!(async move {
-            let children = std::pin::pin!(children);
-            let session = std::pin::pin!(app.frame(time));
-            both(session, children).await;
-        });
-        first(drawn, deadline).await;
+        backdrop.map_or(self.theme_background.get(), |color| {
+            beui::color::Color32::from_rgba_unmultiplied(
+                color.red,
+                color.green,
+                color.blue,
+                color.alpha,
+            )
+        })
+    }
+
+    /// A layer filling each display's window but the host's own under everything it shows, with
+    /// the backdrop of the session's view there.
+    pub(super) fn display_backdrops(&self) -> Vec<Layer> {
+        let shown = self.windows.borrow();
+        let further = shown.iter().filter(|shown| shown.window.is_some());
+        further
+            .map(|shown| {
+                let size = shown.size.rect();
+                Layer {
+                    id: LayerId::fill_of(lock_layer(shown.window)),
+                    surface: Surface::Fill,
+                    size: (size.width().ceil() as u32, size.height().ceil() as u32),
+                    transform: Affine {
+                        x: shown.at.x,
+                        y: shown.at.y,
+                        ..Affine::IDENTITY
+                    },
+                    clip: size,
+                    corner_radius: 0.0,
+                    opacity: 1.0,
+                    fill: Some(self.backdrop_of(shown.display).to_array()),
+                    shown: true,
+                    input: LayerInput {
+                        hit: Area::Nowhere,
+                        focuses: false,
+                        ..LayerInput::default()
+                    },
+                }
+            })
+            .collect()
+    }
+
+    /// The session's editor's app and the apps of the children it places, while it runs: each
+    /// asked for a frame for `time`, which waits for them until the frame's `deadline` at the
+    /// latest, or once it drew, those it told something since, in the `rounds` it has left. The
+    /// layers showing its screen and its children where it placed them, and whether it has time for
+    /// more.
+    pub(super) async fn session_frame(
+        &self,
+        time: Duration,
+        rounds: &mut usize,
+        deadline: Pin<&mut impl Future>,
+    ) -> (Vec<Layer>, bool) {
+        if self.session_editor().is_none() {
+            return (Vec::new(), true);
+        }
+        let draws = self.asked_draws().await;
         // What the editors placed in the frames just awaited is settled before it is drawn, as
         // be-host lays out again with its apps' answers in the frame they answer: settled only
         // from what had come by the frame's start, a child would show where it is placed now in
         // this frame or the next by how soon its placer's app answered on its thread.
-        self.settle_session(time);
+        let settle = || self.settle_session(time, draws);
+        let apps = || self.session_apps();
+        let in_time = be_sdk_root::frame_rounds(apps, settle, time, rounds, deadline).await;
+        (self.session_layers(), in_time)
+    }
+
+    /// Whether an app of the session was told something since it was last asked for a frame.
+    pub(super) fn session_told(&self) -> bool {
+        self.session_apps().iter().any(Embedded::retold)
+    }
+
+    /// The layers showing the session's editor and the children it places, back to front.
+    fn session_layers(&self) -> Vec<Layer> {
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),
@@ -511,35 +600,43 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted
-            .app
-            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
-        else {
+        let shown = displays_of(hosted, &self.windows.borrow());
+        let views: Vec<(ScreenRequest, Layer)> = views(hosted, &shown)
+            .into_iter()
+            .filter_map(|view| {
+                let at = view.anchor_space?.to_host.origin;
+                let layer = hosted.app.layer(view.screen, at)?;
+                Some((view, layer))
+            })
+            .collect();
+        if views.is_empty() {
             return Vec::new();
-        };
+        }
         // The host panels its children place, which the root draws itself.
-        children.show_panels(&self.settle_panels(children.panels()));
-        let session_layer = layer.id;
+        children.show_panels(&self.settle_panels(children.panels(), &children.docked_screens()));
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
         let mut escaping = be_sdk_root::Escaping::default();
-        children.layers(
-            &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
-            layer,
-            &mut layers,
-            &mut escaping,
-        );
         // Its overlays as the children it placed left its layer, cut where they show.
-        let overlays = layers
-            .iter()
-            .find(|layer| layer.id == session_layer)
-            .map(|layer| {
-                hosted
-                    .app
-                    .overlay_layers(session_screen(hosted.editor), layer)
-            })
-            .unwrap_or_default();
+        let mut overlays = Vec::new();
+        let main: Vec<_> = views.iter().map(|(_, layer)| layer.id).collect();
+        for (view, layer) in views {
+            let id = layer.id;
+            children.layers(&view, layer, &mut layers, &mut escaping);
+            if let Some(layer) = layers.iter().find(|layer| layer.id == id) {
+                overlays.extend(hosted.app.overlay_layers(view.screen, layer));
+            }
+        }
+        if let Some(dock) = &*self.dock.borrow() {
+            // The dock is over all of the session's views, which no pointer lands on then.
+            for layer in &mut layers {
+                if main.contains(&layer.id) {
+                    layer.input.hit = Area::Nowhere;
+                }
+            }
+            children.docked_layers(dock.layer(), &mut layers, &mut escaping);
+        }
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
@@ -555,11 +652,35 @@ impl Root {
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers, &mut escaping);
         // The popups of program windows, over every window.
         layers.extend(escaping.popups);
-        // The editors that present fill the window in its place: what they cover is left out of
-        // the frame, so a presentation draws none of the workspace under it.
-        match escaping.presented {
-            presented if presented.is_empty() => layers,
-            presented => presented,
+        // The editors that present fill the host's window in its place: what they cover is left
+        // out of the frame, so a presentation draws none of the workspace under it, but on the
+        // other displays.
+        if !escaping.presented.is_empty() {
+            layers.retain(|layer| {
+                let further = shown.iter().filter(|shown| shown.window.is_some());
+                let mut areas = further.map(DisplayShown::area);
+                areas.any(|area| layer.bounds().intersect(area).is_positive())
+            });
+            layers.extend(escaping.presented);
+        }
+        layers
+    }
+
+    /// The apps showing the session's editor and the children it places, each once, while it runs.
+    fn session_apps(&self) -> Vec<Embedded> {
+        match &*self.session.borrow() {
+            Some(Session {
+                state: Showing::Running(hosted),
+                children,
+                ..
+            }) => {
+                let mut apps = children.apps();
+                // The children's apps are a pool the session's editor's is one of.
+                apps.retain(|app| app.instance() != hosted.app.instance());
+                apps.push(hosted.app.clone());
+                apps
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -605,12 +726,17 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted
-            .app
-            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
-        else {
+        let shown = displays_of(hosted, &self.windows.borrow());
+        let views: Vec<(ScreenId, Layer)> = views(hosted, &shown)
+            .into_iter()
+            .filter_map(|view| {
+                let layer = hosted.app.layer(view.screen, pos2(0.0, 0.0))?;
+                Some((view.screen, layer))
+            })
+            .collect();
+        if views.is_empty() {
             return Vec::new();
-        };
+        }
         let anchored = anchored(hosted, children)
             .into_iter()
             .map(|(app, view)| (app, view.screen, view.layer.id));
@@ -619,18 +745,16 @@ impl Root {
             .window_layers()
             .into_iter()
             .map(|(request, layer)| (hosted.app.clone(), request.screen, layer.id));
-        let overlays = hosted
-            .app
-            .overlay_layers(session_screen(hosted.editor), &layer)
-            .into_iter()
-            .map(|overlay| {
-                (
-                    hosted.app.clone(),
-                    session_screen(hosted.editor),
-                    overlay.id,
-                )
-            });
-        std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
+        let overlays = views.iter().flat_map(|(screen, layer)| {
+            let overlays = hosted.app.overlay_layers(*screen, layer);
+            overlays
+                .into_iter()
+                .map(|overlay| (hosted.app.clone(), *screen, overlay.id))
+        });
+        views
+            .iter()
+            .map(|(screen, layer)| (hosted.app.clone(), *screen, layer.id))
+            .chain(children.docked_screens())
             .chain(windows)
             .chain(children.screens())
             .chain(overlays)
@@ -670,7 +794,7 @@ impl Root {
     }
 
     /// Does `act` with the children the session's editor places, while it runs.
-    fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
+    pub(super) fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {
             Some(Session {
                 state: Showing::Running(_),
@@ -705,11 +829,22 @@ impl Root {
 
     /// Moves the keyboard where the session's editor's children ask it to go
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
-    /// from and to hear.
+    /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        let (trapped, opened) = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.traps_keyboard(),
+            None => (false, false),
+        };
+        let mut heard = Vec::new();
+        if opened {
+            heard = self.embedding.borrow_mut().focus(None, Some(DOCK_LAYER));
+        }
+        let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {
+                if trapped {
+                    children.focus_docked(None);
+                }
                 children.keyboard(
                     &|editor| hosted.app.traps_keyboard(editor),
                     focused,
@@ -717,13 +852,15 @@ impl Root {
                 )
             })
             .flatten();
-        match moved {
-            Some(KeyboardMove::Into(layer)) if Some(layer) != focused => {
-                self.embedding.borrow_mut().focus(None, Some(layer))
-            }
-            Some(KeyboardMove::Out) => self.embedding.borrow_mut().focus(None, None),
-            Some(KeyboardMove::Into(_)) | None => Vec::new(),
+        let into = match moved {
+            Some(KeyboardMove::Into(layer)) => Some(layer),
+            Some(KeyboardMove::Out) => None,
+            None => focused,
+        };
+        if into != focused {
+            heard.extend(self.embedding.borrow_mut().focus(None, into));
         }
+        heard
     }
 
     /// Tells the editors placing the child the keyboard went into, each time it goes into one,
@@ -746,8 +883,11 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
+        let docked = self.with_children(|children| children.docked_into(focused));
+        if let Some((dock, body)) = self.dock.borrow_mut().as_mut().zip(docked.flatten()) {
+            dock.focused_into(body);
+        }
         let told = self.focused_children.replace(into.clone());
-        let mut telling = false;
         for (instance, editor, child) in into {
             if told.contains(&(instance, editor, child)) {
                 continue;
@@ -755,48 +895,92 @@ impl Root {
             be_sdk_root::tell_editor(
                 instance,
                 editor,
-                &be_sdk_api::app::EditorEvent::ChildFocused(child),
+                be_sdk_api::shell_types::SurfaceEvent::ChildFocused(child),
             );
-            telling = true;
-        }
-        // Its host takes what it was told with the next frame.
-        if telling {
-            self.waker.wake();
         }
     }
 
-    /// The session's notice over its editor, while it shows one: taking every press, for its
-    /// Reload.
+    /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of
+    /// the root's dock there.
+    fn room_of(&self, shown: &DisplayShown) -> DisplayRoom {
+        let area = shown.clear();
+        let dock = self.dock.borrow();
+        let work = dock.as_ref().and_then(|dock| dock.work(shown.display));
+        DisplayRoom {
+            area,
+            work: work.unwrap_or(area),
+            pixels_per_point: shown.size.pixels_per_point,
+        }
+    }
+
+    /// Whether its notice says that the session loads, in place of what the session is to show.
+    pub(super) fn shows_loading(&self) -> bool {
+        let notice = self.session_notice_shown.get();
+        notice.is_some_and(|notice| notice.get_untracked() == Some(SessionShown::Loading))
+    }
+
+    /// The session's notice over its editor, while it shows one: taking every press once it says
+    /// why it failed, for its Reload.
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {
-        let shown = self.session_notice_shown.get()?;
-        shown.get_untracked()?;
+        let hit = match self.session_notice_shown.get()?.get_untracked()? {
+            SessionShown::Loading => Area::Nowhere,
+            SessionShown::Failed(_) => Area::Whole,
+        };
         let surface = self.session_notice.borrow();
         let mut layer = surface
             .as_ref()?
             .layer(SESSION_NOTICE_LAYER, pos2(0.0, 0.0));
         layer.input = LayerInput {
-            hit: Area::Whole,
+            hit,
             ..LayerInput::default()
         };
         Some(layer)
     }
 }
 
-/// The screen the session's editor `editor` is asked for: the whole window, at its pixels per
-/// point, with the windows it opens floated by the root where the host shows them as its own
-/// (`windows`).
-fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequest {
-    let (pixel_width, pixel_height) = window.whole();
+/// Those of `shown` the session `hosted` shows on: the host's own window, and the further
+/// displays while it shows the desktop's windows.
+fn displays_of(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<DisplayShown> {
+    let shown = shown.iter();
+    shown
+        .filter(|shown| shown.window.is_none() || hosted.hosts_windows)
+        .cloned()
+        .collect()
+}
+
+/// The screens the session's editor `hosted` is asked for on the displays `shown`
+/// (`displays_of`): its main view on the first, its view of each further one there.
+fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+    shown
+        .iter()
+        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .collect()
+}
+
+/// The screen the session's editor `editor` is asked for in `shown`: what is clear of it, at its
+/// pixels per point, with the windows it opens floated by the root where the host shows them as
+/// its own (`windows`).
+fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> ScreenRequest {
+    let window = shown.size;
+    let clear = shown.clear();
+    let (pixel_width, pixel_height) = window.pixels(clear.width(), clear.height());
+    let (view, placement) = match shown.display {
+        0 => (ViewId::MAIN, ViewPlacement::Parent(ParentView::Main)),
+        display => (
+            ViewId::display(display),
+            ViewPlacement::Host(HostView::Display(display)),
+        ),
+    };
     ScreenRequest {
-        screen: session_screen(editor),
+        screen: display_screen(editor, shown.display),
         instance: editor,
-        view: ViewId::MAIN,
-        placement: ViewPlacement::Parent(ParentView::Main),
+        view,
+        placement,
         frame: None,
         metrics: ViewportMetrics {
             logical: ViewVec2 {
-                x: window.width,
-                y: window.height,
+                x: clear.width(),
+                y: clear.height(),
             },
             visible: ViewPos2::ZERO,
             pixel_width,
@@ -806,53 +990,23 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
         },
         windows,
         host_place: None,
-        docked: false,
-        // The session's views anchor theirs anywhere in the window, in its points.
+        // The root's dock hosts the one it declares.
+        docked: true,
+        // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {
-                origin: ViewPos2::ZERO,
+                origin: clear.min,
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
-            bounds: be_lib_geometry::Rect::from_min_max(
-                pos2(0.0, 0.0),
-                pos2(window.width, window.height),
-            ),
+            bounds: clear,
         }),
         fit: false,
         // A session that hosts windows is told where its view is among them, as be-host tells
         // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
         // what a window drags out of it to where it lands (a tab docked on the desktop).
-        origin: windows.then_some(ViewPos2::ZERO),
-        view_frame: None,
+        origin: windows.then_some(clear.min),
+        shown: be_sdk_api::EditorShown::default(),
     }
-}
-
-/// Waits for both `left` and `right`, polling each until it finished.
-async fn both<A: Future, B: Future>(mut left: Pin<&mut A>, mut right: Pin<&mut B>) {
-    let (mut left_done, mut right_done) = (false, false);
-    std::future::poll_fn(|context| {
-        left_done = left_done || left.as_mut().poll(context).is_ready();
-        right_done = right_done || right.as_mut().poll(context).is_ready();
-        match left_done && right_done {
-            true => Poll::Ready(()),
-            false => Poll::Pending,
-        }
-    })
-    .await;
-}
-
-/// Whether `left` finished before `right`, polling both until one does.
-async fn first<A: Future, B: Future>(mut left: Pin<&mut A>, mut right: Pin<&mut B>) -> bool {
-    std::future::poll_fn(|context| {
-        if left.as_mut().poll(context).is_ready() {
-            return Poll::Ready(true);
-        }
-        match right.as_mut().poll(context).is_ready() {
-            true => Poll::Ready(false),
-            false => Poll::Pending,
-        }
-    })
-    .await
 }
 
 /// The session's notice: its app loading, or why it shows nothing with Reload when it can
@@ -884,15 +1038,13 @@ pub(super) fn SessionNotice(
             <Show
                 value={failure}
                 fallback={move || view! {
-                    <Show value={loading}>
-                        <Frame padding=Space::Lg>
-                            <List spacing=Space::Md align=Align::Center>
-                                <Text align=TextAlign::Center color=TextColor::Muted>
-                                    {LOADING_APP}
-                                </Text>
-                                <Progress width=INLINE_PROGRESS_WIDTH />
-                            </List>
-                        </Frame>
+                    <Show
+                        value={loading}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
+                        <LoadingState label={LOADING_APP} />
                     </Show>
                 }}
             >|failure: ReadSignal<Failure>| {
@@ -915,7 +1067,6 @@ pub(super) fn SessionNotice(
                                         @test_id="session.crashed.reload"
                                         label="Reload"
                                         glyph=ICON_REFRESH_CW
-                                        variant=ButtonVariant::Secondary
                                         on_click={move || reload.set(true)}
                                     />
                                 }

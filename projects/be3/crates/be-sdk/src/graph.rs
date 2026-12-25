@@ -1,6 +1,6 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use be_block_content::{BlockMetadata, Definition, Entries};
@@ -8,7 +8,8 @@ use be_sdk_api::{AccessLevel, BlockLocation};
 use uuid::Uuid;
 
 use crate::host::Waker;
-use crate::state::{Callbacks, Subscription, Unready};
+use crate::link::Subject;
+use crate::state::{Callbacks, Counted, Subscription, Unready};
 
 const RETIRED: usize = 64;
 
@@ -115,16 +116,31 @@ pub struct BlockInfo {
     pub locked: bool,
     pub deleted: bool,
     pub sets_access: bool,
-    /// Bytes the server keeps for this block alone, history included.
-    pub size: u64,
-    /// `size` plus each child's `tree_size`, as the server counts them.
-    pub tree_size: u64,
     /// The host is offline and holds no version of the block's content whole, so the block can
     /// be neither opened nor changed until it reconnects.
     pub out_of_reach: bool,
     /// How many things in the block's content this account has not read, for a type that
     /// counts them (a chat's new messages): what a row shows as a badge. Zero otherwise.
     pub unread: u32,
+}
+
+/// What a block takes on the server: known only while a `SizesWatch` follows it, as it changes
+/// with every edit in the block or below it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BlockSize {
+    /// Bytes the server keeps for this block alone, history included.
+    pub own: u64,
+    /// `own` plus each child's `tree`, as the server counts them.
+    pub tree: u64,
+}
+
+impl From<be_sdk_api::BlockSize> for BlockSize {
+    fn from(size: be_sdk_api::BlockSize) -> Self {
+        Self {
+            own: size.own,
+            tree: size.tree,
+        }
+    }
 }
 
 impl BlockInfo {
@@ -140,8 +156,6 @@ impl BlockInfo {
             locked: false,
             deleted: false,
             sets_access: false,
-            size: 0,
-            tree_size: 0,
             out_of_reach: false,
             unread: 0,
         }
@@ -228,8 +242,6 @@ impl BlockInfo {
             locked: self.locked,
             deleted: self.deleted,
             sets_access: self.sets_access,
-            size: self.size,
-            tree_size: self.tree_size,
             out_of_reach: self.out_of_reach,
             unread: self.unread,
         }
@@ -250,8 +262,6 @@ impl BlockInfo {
             locked: info.locked,
             deleted: info.deleted,
             sets_access: info.sets_access,
-            size: info.size,
-            tree_size: info.tree_size,
             out_of_reach: info.out_of_reach,
             unread: info.unread,
         }
@@ -279,7 +289,7 @@ pub enum GraphCommand {
         block_type: Uuid,
         parent: BlockParent,
         defined: Entries,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         /// Readable by this account alone (`KindVisibility::Owner`).
         owner_only: bool,
     },
@@ -310,8 +320,9 @@ pub enum GraphCommand {
 
 #[derive(Default)]
 pub(crate) struct GraphState {
-    watched: RefCell<BTreeMap<BlockQuery, usize>>,
-    watch_changed: Cell<bool>,
+    /// What the editor watches through `block-watch`, but for what it watches as a whole
+    /// (`EditorHost::take_block_subjects`).
+    pub(crate) watches: Counted<Subject>,
     results: RefCell<HashMap<BlockQuery, Result<Vec<BlockInfo>, Unready>>>,
     retired: RefCell<VecDeque<(BlockQuery, Vec<BlockInfo>)>>,
     known: RefCell<HashMap<Uuid, BlockInfo>>,
@@ -327,6 +338,10 @@ pub(crate) struct GraphState {
     on_query: Callbacks<BlockQuery, dyn Fn()>,
     on_order: Callbacks<BlockQuery, dyn Fn()>,
     on_info: Callbacks<Uuid, dyn Fn()>,
+    /// The sizes the host said of the blocks each query lists, while a `SizesWatch` follows it.
+    sizes: RefCell<HashMap<BlockQuery, HashMap<Uuid, BlockSize>>>,
+    changed_sizes: RefCell<BTreeSet<(BlockQuery, Uuid)>>,
+    on_size: Callbacks<(BlockQuery, Uuid), dyn Fn()>,
 }
 
 impl GraphState {
@@ -346,16 +361,20 @@ impl GraphState {
         let queries = std::mem::take(&mut *self.changed_queries.borrow_mut());
         let orders = std::mem::take(&mut *self.changed_orders.borrow_mut());
         let blocks = std::mem::take(&mut *self.changed_blocks.borrow_mut());
-        if queries.is_empty() && blocks.is_empty() {
+        let sizes = std::mem::take(&mut *self.changed_sizes.borrow_mut());
+        if queries.is_empty() && blocks.is_empty() && sizes.is_empty() {
             return;
         }
-        self.revision.set(self.revision.get() + 1);
+        if !(queries.is_empty() && blocks.is_empty()) {
+            self.revision.set(self.revision.get() + 1);
+        }
         let runs = self
             .on_query
             .of(&queries)
             .into_iter()
             .chain(self.on_order.of(&orders))
-            .chain(self.on_info.of(&blocks));
+            .chain(self.on_info.of(&blocks))
+            .chain(self.on_size.of(&sizes));
         for run in runs.collect::<Vec<_>>() {
             run();
         }
@@ -365,12 +384,9 @@ impl GraphState {
         self.announce();
     }
 
-    pub(crate) fn watch(&self, query: BlockQuery) {
-        let mut watched = self.watched.borrow_mut();
-        let count = watched.entry(query).or_default();
-        *count += 1;
-        if *count == 1 {
-            self.watch_changed.set(true);
+    fn watch(&self, query: BlockQuery) -> Subscription {
+        let subject = Subject::Blocks(query);
+        if !self.watches.holds(&subject) {
             let mut retired = self.retired.borrow_mut();
             if let Some(at) = retired.iter().position(|(held, _)| *held == query)
                 && let Some((_, blocks)) = retired.remove(at)
@@ -378,33 +394,47 @@ impl GraphState {
                 self.results.borrow_mut().insert(query, Ok(blocks));
             }
         }
+        self.watches.hold(subject)
     }
 
-    pub(crate) fn unwatch(&self, query: BlockQuery) {
-        let mut watched = self.watched.borrow_mut();
-        let Some(count) = watched.get_mut(&query) else {
-            return;
-        };
-        *count -= 1;
-        if *count == 0 {
-            watched.remove(&query);
-            if let Some(Ok(blocks)) = self.results.borrow_mut().remove(&query) {
-                let mut retired = self.retired.borrow_mut();
-                retired.push_back((query, blocks));
-                if retired.len() > RETIRED {
-                    retired.pop_front();
-                }
+    /// Forgets what was heard of the queries nothing watches any more, but for the blocks of the
+    /// latest `RETIRED`.
+    pub(crate) fn let_go(&self) {
+        let mut retired = self.retired.borrow_mut();
+        self.results.borrow_mut().retain(|query, blocks| {
+            let held = self.watches.holds(&Subject::Blocks(*query));
+            if !held && let Ok(blocks) = blocks {
+                retired.push_back((*query, std::mem::take(blocks)));
             }
-            self.watch_changed.set(true);
+            held
+        });
+        while retired.len() > RETIRED {
+            retired.pop_front();
         }
+        let watched = |query: &BlockQuery| self.watches.holds(&Subject::Sizes(*query));
+        self.sizes.borrow_mut().retain(|query, _| watched(query));
     }
 
-    pub(crate) fn take_watch_changed(&self) -> bool {
-        self.watch_changed.replace(false)
-    }
-
-    pub(crate) fn watched(&self) -> Vec<BlockQuery> {
-        self.watched.borrow().keys().copied().collect()
+    pub(crate) fn set_sizes(&self, query: BlockQuery, sizes: HashMap<Uuid, BlockSize>) {
+        self.watches.heard(&Subject::Sizes(query));
+        let was = self.sizes.borrow_mut().insert(query, sizes);
+        let (said, mut changed) = (self.sizes.borrow(), self.changed_sizes.borrow_mut());
+        match was {
+            // Everyone who asked is answered, for a block the query does not list too.
+            None => changed.extend(
+                self.on_size
+                    .keys()
+                    .into_iter()
+                    .filter(|(of, _)| *of == query),
+            ),
+            Some(was) => {
+                let ids: BTreeSet<Uuid> = was.keys().chain(said[&query].keys()).copied().collect();
+                let differs = |id: &Uuid| was.get(id) != said[&query].get(id);
+                changed.extend(ids.into_iter().filter(differs).map(|id| (query, id)));
+            }
+        }
+        drop((said, changed));
+        self.changed();
     }
 
     fn know(&self, block: BlockInfo) {
@@ -416,6 +446,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_result(&self, query: BlockQuery, blocks: Vec<BlockInfo>) {
+        self.watches.heard(&Subject::Blocks(query));
         let reordered = match self.results.borrow().get(&query) {
             Some(Ok(was)) => {
                 was.len() != blocks.len()
@@ -444,6 +475,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_failure(&self, query: BlockQuery, error: String) {
+        self.watches.heard(&Subject::Blocks(query));
         self.results
             .borrow_mut()
             .insert(query, Err(Unready::Failed(error)));
@@ -468,21 +500,53 @@ impl GraphState {
         self.revision.get()
     }
 
+    /// Asks `command` of the host. What it makes or names is known so at once, so an editor
+    /// never shows the old name between a rename and the host's answer.
     pub(crate) fn push(&self, command: GraphCommand) {
-        if let GraphCommand::Create {
-            id,
-            block_type,
-            parent,
-            defined,
-            ..
-        } = &command
-        {
-            let mut info = BlockInfo::new(*id, *block_type, *parent);
-            info.metadata.defined.clone_from(defined);
+        let known = match &command {
+            GraphCommand::Create {
+                id,
+                block_type,
+                parent,
+                defined,
+                ..
+            } => {
+                let mut info = BlockInfo::new(*id, *block_type, *parent);
+                info.metadata.defined.clone_from(defined);
+                Some(info)
+            }
+            GraphCommand::Define { id, key, value } => self.known(*id).map(|mut info| {
+                let defined = &mut info.metadata.defined;
+                match value {
+                    Some(value) => defined.insert(*key, value.clone()),
+                    None => defined.remove(key),
+                };
+                info
+            }),
+            _ => None,
+        };
+        if let Some(info) = known {
             self.know(info);
             self.changed();
         }
         self.commands.borrow_mut().push(command);
+    }
+
+    /// The host refused a `Define` of block `id`, so what it last said of the block stands.
+    pub(crate) fn refused(&self, id: Uuid) {
+        let last = {
+            let (results, retired) = (self.results.borrow(), self.retired.borrow());
+            let answered = results.values().filter_map(|result| result.as_ref().ok());
+            answered
+                .chain(retired.iter().rev().map(|(_, blocks)| blocks))
+                .flatten()
+                .find(|block| block.id == id)
+                .cloned()
+        };
+        if let Some(info) = last {
+            self.know(info);
+            self.changed();
+        }
     }
 
     pub(crate) fn take_commands(&self) -> Vec<GraphCommand> {
@@ -532,7 +596,7 @@ impl BlockGraph {
     pub fn create_with(
         &self,
         block_type: Uuid,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
     ) -> Uuid {
@@ -546,7 +610,7 @@ impl BlockGraph {
         &self,
         id: Uuid,
         block_type: Uuid,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
         owner_only: bool,
@@ -573,7 +637,7 @@ impl BlockGraph {
             id,
             parent,
             name: file.name.clone(),
-            stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&file.stored),
+            stored: be_sdk_api::ops::encode(&file.stored),
         });
         self.waker.wake();
         id
@@ -594,9 +658,10 @@ impl BlockGraph {
     }
 
     pub fn watch(&self, query: BlockQuery) -> BlockWatch {
-        self.graph.watch(query);
+        let held = self.graph.watch(query);
         self.waker.wake();
         BlockWatch {
+            _held: held,
             graph: Rc::clone(&self.graph),
             query,
         }
@@ -616,6 +681,17 @@ impl BlockGraph {
 
     pub fn on_info(&self, id: Uuid, run: impl Fn() + 'static) -> Subscription {
         self.graph.on_info.add(id, Rc::new(run))
+    }
+
+    /// Follows the sizes of the blocks `query` lists, until dropped.
+    pub fn watch_sizes(&self, query: BlockQuery) -> SizesWatch {
+        let held = self.graph.watches.hold(Subject::Sizes(query));
+        self.waker.wake();
+        SizesWatch {
+            _held: held,
+            graph: Rc::clone(&self.graph),
+            query,
+        }
     }
 }
 
@@ -701,6 +777,7 @@ impl SearchResults {
 }
 
 pub struct BlockWatch {
+    _held: Subscription,
     graph: Rc<GraphState>,
     query: BlockQuery,
 }
@@ -734,8 +811,27 @@ impl BlockWatch {
     }
 }
 
-impl Drop for BlockWatch {
-    fn drop(&mut self) {
-        self.graph.unwatch(self.query);
+/// Follows the sizes of the blocks a query lists, until dropped (`BlockGraph::watch_sizes`).
+pub struct SizesWatch {
+    _held: Subscription,
+    graph: Rc<GraphState>,
+    query: BlockQuery,
+}
+
+impl SizesWatch {
+    /// The size of block `id`: loading until the host answers, and none of a block the query does
+    /// not list or one whose size the host cannot say.
+    pub fn of(&self, id: Uuid) -> Result<Option<BlockSize>, Unready> {
+        let sizes = self.graph.sizes.borrow();
+        let said = sizes.get(&self.query).ok_or(Unready::Loading)?;
+        Ok(said.get(&id).copied())
+    }
+
+    /// Runs `run` when what `of` says of block `id` changes.
+    pub fn on_change(&self, id: Uuid, run: impl Fn() + 'static) -> Subscription {
+        self.graph.on_size.add((self.query, id), Rc::new(run))
     }
 }
+
+#[cfg(test)]
+mod tests;

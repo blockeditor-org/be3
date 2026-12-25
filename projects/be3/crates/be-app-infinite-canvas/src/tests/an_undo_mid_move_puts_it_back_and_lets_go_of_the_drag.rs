@@ -4,6 +4,7 @@ use super::*;
 fn an_undo_mid_move_puts_it_back_and_lets_go_of_the_drag() {
     let shape = card();
     let mut editor = editor(std::slice::from_ref(&shape));
+    editor.click("infinite-canvas.dock.tool.Select");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let resting = editor.rect_of(&item);
     editor.store().take_written(None);

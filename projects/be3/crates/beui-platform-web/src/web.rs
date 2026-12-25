@@ -160,7 +160,7 @@ async fn transferred_item(wanted: &[String], transferred: Transferred) -> Option
                         data: file_bytes(file).await?,
                     });
                 }
-                Some(be_lib_ui_types::clipboard::Files { files }.encode())
+                Some(be_lib_ui_types::clipboard::Files { files }.to_item())
             }
             format if formats::is_be3(format) => read_custom(format).await,
             _ => None,
@@ -268,7 +268,10 @@ fn push_at(input: Input, at: Instant) {
 }
 
 fn push_drag(drag: FileDrag) {
-    push_event(drag.into());
+    push_event(Event::FileDrag {
+        window: be_lib_ui_types::WindowId::MAIN,
+        drag,
+    });
 }
 
 fn push_sample(input: Input, sample: &web_sys::Event) {
@@ -716,12 +719,6 @@ fn waker() -> Waker {
         wake.woken.store(true, Ordering::Release);
         wake.waker.wake();
     })
-}
-
-pub fn accessibility_tree() -> Option<String> {
-    let runner = RUNNER.with(|runner| runner.borrow().clone())?;
-    let runner = runner.try_borrow().ok()?;
-    runner.app.accessibility_text()
 }
 
 fn show_appearance(appearance: &Appearance) {

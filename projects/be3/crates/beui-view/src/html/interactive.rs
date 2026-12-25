@@ -34,6 +34,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         cursor_image,
         pointer_locked,
         capture_presses,
+        leaves_controls,
         presses,
         takes,
         touch_target,
@@ -85,6 +86,10 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         set_style(node, "cursor", cursor.map(|cursor| cursor.css().to_owned()));
     });
     let switches = Rc::new(Switches::default());
+    switches.leaves_controls.set(leaves_controls);
+    switches
+        .control
+        .set(focusable && !yields_tab_stop && !leaves_controls);
     let held = switches.clone();
     bind(press_focus, move |press_focus| {
         held.press_focus.set(press_focus)

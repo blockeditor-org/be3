@@ -1,7 +1,7 @@
+use beui::canvas::PanZoomView;
 use std::rc::Rc;
 
 use beui::reactive::*;
-use beui::styled::PanZoomView;
 
 use crate::Fetch;
 use crate::images::Images;

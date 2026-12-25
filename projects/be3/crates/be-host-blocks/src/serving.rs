@@ -1,20 +1,22 @@
 //! What the host serves an app's editors of their blocks, apart from drawing them
 //! (`Serving`): their block calls, graph queries, replicas, host services and network, for
-//! be-host-runtime's apps and those a root embeds. It reaches what stays with the host that runs
+//! the apps a root embeds. It reaches what stays with the host that runs
 //! it through `ServingHost`.
+
+use std::rc::Rc;
 
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_app_host::blocks::Subject;
-use be_sdk_app_host::calls::Outbound;
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
 use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
 use be_host_grants::published::Published;
+use be_host_stack::Device;
 
 /// Counts every instance that came or went, in any app: what the host looks at to know the
 /// blocks editors show may have changed (`roles_revision`).
@@ -30,21 +32,19 @@ fn roles_changed() {
 }
 
 mod blocks;
+mod channel;
 mod children;
+mod http;
 mod instance;
 mod lifecycle;
 mod network;
 mod pass;
 mod services;
-mod shell;
 mod state;
 mod telling;
 
 pub use blocks::Translate;
-pub use children::{HostChildStatus, report_statuses};
-pub use instance::MENU_PICK_COMMITS;
-pub use pass::{ScreenTelling, Screens};
-pub use state::{ArtifactState, EditorView, Focus, InstanceState};
+pub use state::InstanceState;
 pub use telling::Telling;
 
 /// The block types an app is told of, with the debug templates.
@@ -65,7 +65,10 @@ pub struct EditorBlock {
 pub enum InstanceRole {
     Editor(Uuid, EditorBlock),
     Creation(Uuid, std::sync::Arc<str>),
+    /// An artifact's exporter, which keeps it made, the artifact and its source.
     Artifact(Uuid, EditorBlock, Uuid),
+    /// The dialog of an artifact's settings: its exporter, the artifact and its source.
+    ArtifactSettings(Uuid, EditorBlock, Uuid),
     Picker(Uuid),
     Rename(Uuid, Uuid, bool),
     /// The Export dialog of a block (`ask_export` says what it runs), in the app of the
@@ -79,9 +82,10 @@ pub enum InstanceRole {
 impl InstanceRole {
     pub fn block(&self) -> Option<EditorBlock> {
         match self {
-            Self::Editor(_, block) | Self::Artifact(_, block, _) | Self::Host(_, block) => {
-                Some(*block)
-            }
+            Self::Editor(_, block)
+            | Self::Artifact(_, block, _)
+            | Self::ArtifactSettings(_, block, _)
+            | Self::Host(_, block) => Some(*block),
             Self::Creation(..) | Self::Picker(..) | Self::Rename(..) | Self::Export(..) => None,
         }
     }
@@ -97,23 +101,17 @@ pub struct Serving {
     /// The mail the serving code hears (`ServingMail`).
     pub mail: ServingMail,
     /// Where the person's focus is, which each instance hears when it changes.
-    focus: Focus,
+    focus: Option<be_sdk_api::Focus>,
     /// The device its instances open for (`Serving::connect`).
-    client: Option<Uuid>,
-    /// The app's block types, which it hears once, and again after a restart.
-    block_types: Option<std::sync::Arc<AppCatalog>>,
-    /// Whether the block types are due to the app.
-    block_types_due: bool,
+    device: Option<Rc<Device>>,
     /// What the host stack changed since the last pass.
     stack_changes: be_host_stack::ChangeWatch,
-    /// The messages for each instance not taken in yet, held until it is.
-    waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
-    /// The instances that closed, which nothing waits for.
+    /// The instances that closed, which hear nothing more.
     gone: HashSet<EditorInstanceId>,
     /// The shell among its instances, which alone hears some interfaces.
     shell: Option<EditorInstanceId>,
     /// Whether the shell said it lays out as on a phone (`set-phone-layout`), as a root's host
-    /// hears it of the root's shell (`Forwarded::phone_layout`).
+    /// hears it of the root's shell (`ServedApp::phone_layout`).
     phone_layout: bool,
     /// What the host publishes its editors (`Published`).
     published: Published,
@@ -144,6 +142,7 @@ pub struct InstanceBlocks {
     /// only the block's host channel: one whose access crosses between Join and View is closed
     /// at the app and opened again as the other kind.
     pub joined: bool,
+    channel: channel::ChannelNews,
     pub heads: Heads,
     members: Members,
     revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
@@ -199,40 +198,10 @@ pub enum ServedEvent {
     },
     /// The artifact blocks it watches now.
     ArtifactWatch(Vec<Uuid>),
-    /// It asked to show the details of what it shows.
-    Details,
-    /// It set a view's frame menu.
-    Menu {
-        view: be_sdk_api::ViewId,
-        items: Vec<be_sdk_api::MenuItem>,
-    },
-    /// It asked to leave the frame it is shown in.
-    Leaving,
-    /// It asked the host to move its view.
-    ViewChange(be_sdk_api::ViewChange),
-    /// Where its focus is now.
-    Focused(Focus),
-    /// The person asked to dismiss a child it shows as a dialog.
-    ChildDismissed(be_sdk_api::ChildId),
-    /// The person asked to close a child it placed.
-    ChildClosed(be_sdk_api::ChildId),
-    /// It made a block of a child it placed.
-    ChildCommitted(be_sdk_api::shell_types::ChildCreation),
-    /// It started dragging a block out of itself.
-    BlockDrag { block_id: Uuid, block_type: Uuid },
     /// The block its creation dialog made, or why it could not.
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),
-    /// It closed.
-    Closed,
-    /// Its run at the app ended, and an ask it made for the keyboard stands no more.
-    KeyboardWithdrawn,
-    /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
-    Rendered {
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    },
 }
 
 /// Saves a file the person names (`ServingHost::file_saver`), and hands on how that went.
@@ -240,19 +209,14 @@ pub type FileSaver =
     Box<dyn FnOnce(be_sdk_api::SavedFile, Box<dyn FnOnce(be_sdk_api::FileSave) + Send>) + Send>;
 
 /// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
-/// stack: what the host that runs it keeps (be-host-runtime's `Outside`).
+/// stack: what the host that runs it keeps (`InstanceHost`).
 pub trait ServingHost {
     /// Something `instance` did that the host acts on.
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
-    /// It offered what it copied (`shell-message.copy`).
-    fn copy(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        clip: be_sdk_api::shell_types::ClipOffer,
-    );
-    /// Its editor `instance` asked for what the person pastes.
-    fn paste(&self, app_id: &str, instance: EditorInstanceId);
+    /// It started its copy `copy` (`shell-message.copying`).
+    fn copying(&self, instance: EditorInstanceId, copy: u64);
+    /// What a copy of its holds (`shell-message.copy`).
+    fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`.
@@ -275,8 +239,8 @@ pub trait ServingHost {
         on: bool,
         deliver: Box<dyn FnOnce(Result<(), String>)>,
     );
-    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-stack's
-    /// `discovery::read_data`): its listing for no `path`, else the file `path` among its files,
+    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-staged's
+    /// `read_data`): its listing for no `path`, else the file `path` among its files,
     /// or why not.
     fn read_data(
         &self,
@@ -293,69 +257,16 @@ pub trait ServingHost {
     fn page_origin(&self) -> String;
     /// Whether the host draws the command palette, not the app.
     fn host_draws_palette(&self) -> bool;
-    /// Whether this device hosts `block` (`editor-event.hosting`).
+    /// Whether this device hosts `block` (`editor-context.hosting`).
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere;
-    /// The shell asked the host to lay out as on a phone, or not.
-    fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool);
-    /// Whether `instance` is to hear it is visible to others (`editor-event.presence`).
-    fn presence_wanted(&self, instance: EditorInstanceId) -> bool;
-    /// Makes `instance` visible to its block's others or not, as `presence_wanted` answers.
-    fn want_presence(&self, instance: EditorInstanceId, visible: bool);
     /// Where the person's focus is, as the host has it.
-    fn focus(&self) -> Focus;
-    /// The shell reported where the person's focus is, which becomes the host's.
-    fn set_focus(&self, focus: Focus);
+    fn focus(&self) -> Option<be_sdk_api::Focus>;
 }
 
 impl Serving {
-    /// The device `client_id` its instances open for, and the app's block types, kept from the
-    /// first instance taken in.
-    pub fn connect(&mut self, client_id: Uuid, block_types: &std::sync::Arc<AppCatalog>) {
-        self.client = Some(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(std::sync::Arc::clone(block_types));
-            self.block_types_due = true;
-        }
-    }
-
-    /// Holds each of `messages` for an instance not taken in yet until it is, and drops one for
-    /// an instance that closed; hands back the rest.
-    pub fn hold_unreported(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
-        let mut passed = Vec::with_capacity(messages.len());
-        for message in messages {
-            match message.instance() {
-                Some(instance) if !message.closes() && !self.blocks.contains_key(&instance) => {
-                    if !self.gone.contains(&instance) {
-                        self.waiting.entry(instance).or_default().push(message);
-                    }
-                }
-                _ => passed.push(message),
-            }
-        }
-        passed
-    }
-
-    /// The messages held for instances taken in since.
-    pub fn take_reported(&mut self) -> Vec<Outbound> {
-        if self.waiting.is_empty() {
-            return Vec::new();
-        }
-        let reported: Vec<EditorInstanceId> = self
-            .waiting
-            .keys()
-            .copied()
-            .filter(|instance| self.blocks.contains_key(instance))
-            .collect();
-        reported
-            .into_iter()
-            .flat_map(|instance| self.waiting.remove(&instance).unwrap_or_default())
-            .collect()
-    }
-
-    /// Forgets what waits for `instance`, which closed and is waited for no more.
-    pub fn forget_closed(&mut self, instance: EditorInstanceId) {
-        self.waiting.remove(&instance);
-        self.gone.insert(instance);
+    /// The `device` its instances open for.
+    pub fn connect(&mut self, device: Device) {
+        self.device = Some(Rc::new(device));
     }
 
     /// Which of its instances is the shell; whether that changed. A new shell lays out as on a
@@ -404,23 +315,6 @@ impl Serving {
                 entry.held.offer(Subject::Members, &value);
             }
         }
-    }
-}
-
-impl InstanceBlocks {
-    /// Whether its block's content, or a block's it watches besides its own (its view's state,
-    /// where the text app keeps where it was left), is attached and has yet to reach it.
-    pub fn awaits_content(&self) -> bool {
-        let own = self
-            .role
-            .block()
-            .zip(self.content.as_ref())
-            .map(|(block, link)| (block.id, link));
-        own.into_iter()
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
-            .any(|(block, link)| {
-                link.attached.is_some() && !link.delivered && be_host_stack::may_load(block)
-            })
     }
 }
 
@@ -494,12 +388,7 @@ impl ContentLink {
             });
         }
         for goodbye in goodbyes {
-            be_host_stack::from_editor(
-                block,
-                instance.0,
-                app,
-                &be_sdk_type_api::encode_frame(&goodbye),
-            );
+            be_host_stack::from_editor(block, instance.0, app, &goodbye.encode());
         }
         be_host_stack::detach(block, instance.0);
     }
@@ -529,7 +418,7 @@ impl InstanceBlocks {
         self.shows.clear();
         self.blocks_due = true;
         self.version_sent = None;
-        self.state.reported_size = None;
+        self.channel = channel::ChannelNews::default();
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;
         }
@@ -569,6 +458,7 @@ impl InstanceBlocks {
             state: InstanceState::default(),
             made: HashSet::default(),
             joined: false,
+            channel: channel::ChannelNews::default(),
             heads: Heads::default(),
             members: Members::default(),
             revision_previews: HashMap::default(),
@@ -589,6 +479,7 @@ impl InstanceBlocks {
                 }
                 InstanceRole::Creation(..)
                 | InstanceRole::Artifact(..)
+                | InstanceRole::ArtifactSettings(..)
                 | InstanceRole::Picker(..)
                 | InstanceRole::Rename(..)
                 | InstanceRole::Export(..) => None,
@@ -606,32 +497,40 @@ impl InstanceBlocks {
         if !std::mem::take(&mut self.blocks_due) {
             return;
         }
-        let queries: Vec<_> = self
-            .held
-            .watching()
-            .filter_map(|watched| match watched {
-                Subject::Blocks(query) => Some(query),
-                _ => None,
-            })
-            .collect();
-        for query in queries {
+        let watched: Vec<_> = self.held.watching().collect();
+        for subject in watched {
+            let (Subject::Blocks(query) | Subject::Sizes(query)) = subject else {
+                continue;
+            };
             let graph_query = be_host_stack::app_graph::query_of(query);
-            let mut answer = match be_host_stack::ready(graph_query) {
-                true => Ok(be_host_stack::app_graph::answer(query)),
+            let listed = match be_host_stack::ready(graph_query) {
+                true => Ok(()),
                 false => match be_host_stack::failure(graph_query) {
                     Some(error) => Err(be_sdk_api::Failure::Failed(error)),
                     None => continue,
                 },
             };
-            if let Ok(blocks) = &mut answer {
-                Serving::translated(scope, false, |visit| {
-                    for block in blocks.iter_mut() {
-                        block.visit_block_ids(visit);
-                    }
-                });
-            }
-            self.held
-                .offer(Subject::Blocks(query), &BlockValue::Blocks(answer));
+            let value = match subject {
+                Subject::Sizes(_) => BlockValue::Sizes(listed.map(|()| {
+                    let mut sizes = be_host_stack::app_graph::sizes(query);
+                    Serving::translated(scope, false, |visit| {
+                        for size in &mut sizes {
+                            size.visit_block_ids(visit);
+                        }
+                    });
+                    sizes
+                })),
+                _ => BlockValue::Blocks(listed.map(|()| {
+                    let mut blocks = be_host_stack::app_graph::answer(query);
+                    Serving::translated(scope, false, |visit| {
+                        for block in &mut blocks {
+                            block.visit_block_ids(visit);
+                        }
+                    });
+                    blocks
+                })),
+            };
+            self.held.offer(subject, &value);
         }
     }
 
@@ -682,7 +581,9 @@ impl InstanceBlocks {
             .held
             .watching()
             .filter_map(|watched| match watched {
-                Subject::Blocks(query) => Some(be_host_stack::app_graph::query_of(query)),
+                Subject::Blocks(query) | Subject::Sizes(query) => {
+                    Some(be_host_stack::app_graph::query_of(query))
+                }
                 _ => None,
             })
             .collect();
@@ -850,7 +751,7 @@ impl InstanceBlocks {
         let Some(link) = self.link_mut(block) else {
             return true;
         };
-        let message = be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes));
+        let message = ToEditor::decode(frame);
         let snapshot = matches!(message, Some(ToEditor::Snapshot(_)));
         if link.resuming && !snapshot {
             return true;
@@ -946,12 +847,13 @@ fn can_view(block: Uuid) -> bool {
 
 impl Serving {
     fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let editable = editable(block);
+        // An editor of a revision preview only reads the blocks it names, by whatever ids.
+        let editable = editable(block) && !self.previewing(instance);
         let viewable = be_host_stack::may_load(block);
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        let message = be_host_stack::unframe(&frame).and_then(|bytes| FromEditor::decode(&bytes));
+        let message = FromEditor::decode(&frame);
         if let Some(FromEditor::ShowPresence { kind, value }) = &message {
             match value.is_some() {
                 true => entry.shown.insert((block, *kind)),

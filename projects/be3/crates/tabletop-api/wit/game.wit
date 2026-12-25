@@ -1,0 +1,23 @@
+/// The boundary a game's module is run through (projects/be3/guides/adding_a_game.md).
+package tabletop:game@0.1.0;
+
+/// What a game's host answers.
+interface host {
+  /// The next command, a `tabletop_api::Command`. The game waits here between moves: its host
+  /// leaves it paused in this call until there is one.
+  next: func() -> list<u8>;
+  /// Answers a command to show the game with its screen, a `tabletop_api::GameScreen`.
+  present: func(screen: list<u8>);
+}
+
+/// What the host calls.
+interface program {
+  name: func() -> string;
+  /// Plays one game, from its start and for as long as its host keeps it.
+  play: func();
+}
+
+world game {
+  import host;
+  export program;
+}

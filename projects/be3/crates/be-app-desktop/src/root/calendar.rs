@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
 
 use be_sdk_beui::be_block_content::Root;
@@ -14,11 +15,11 @@ use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use beui::{Align, Direction, Extent};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// The desktop's calendar, a child block the clock shows.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct KeptCalendar(pub(crate) ViewRef);
 
 impl ViewStateKind for KeptCalendar {
@@ -42,7 +43,7 @@ fn today() -> Date {
 }
 
 #[component]
-pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopoverHandle) -> NodeId {
+pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> NodeId {
     let editor = workspace.editor();
     let block = calendar_block(editor);
     let today = today();
@@ -77,13 +78,12 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopoverHandle) -> N
                             </ForEach>
                         }}
                     >
-                        <Text style=TextStyle::CAPTION>"No events"</Text>
+                        <EmptyState title="No events" />
                     </Show>
                 </List>
                 <Button
                     label="Open calendar"
                     glyph=ICON_CALENDAR_DAYS
-                    variant=ButtonVariant::Ghost
                     disabled={move || block.with(Option::is_none)}
                     @test_id={"desktop.calendar.open"}
                     on_click={open}

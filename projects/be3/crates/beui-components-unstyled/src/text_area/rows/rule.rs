@@ -1,9 +1,9 @@
 use std::ops::Range;
 
-use beui_view::types::{Color, FontId, GapWidth, SpanStyle};
+use beui_view::types::{FontId, GapWidth};
 
 use super::table::{text_width, unseen_width};
-use super::{Builder, SpanKind, UNSEEN_SIZE};
+use super::{Builder, Lettering, SpanKind, UNSEEN_SIZE};
 
 /// Room each of a rule's characters leaves, so the browser's measure of a character, which may
 /// differ a little from this one, never pushes the rule onto a second line.
@@ -20,22 +20,13 @@ impl Builder<'_> {
         characters: Range<usize>,
         shared: bool,
         gutter: f32,
-        body: SpanStyle,
+        body: Lettering,
     ) -> Range<usize> {
         let bytes = &self.inputs.snapshot.bytes;
-        let hidden = SpanStyle {
-            color: Color::TRANSPARENT,
-            underline: false,
-            strikethrough: false,
-            ..body
-        };
-        let hidden = match shared {
-            true => SpanStyle {
-                font: FontId::proportional(UNSEEN_SIZE),
-                ..hidden
-            },
-            false => hidden,
-        };
+        let hidden = Lettering::unseen(match shared {
+            true => FontId::proportional(UNSEEN_SIZE),
+            false => body.font,
+        });
         let first = self.row.spans.len();
         self.row.rule_start = gutter;
         let share = 1.0 / characters.len().max(1) as f32;
@@ -43,8 +34,8 @@ impl Builder<'_> {
         for at in characters {
             let text = String::from_utf8_lossy(&bytes[at..at + 1]).into_owned();
             let width = match shared {
-                true => unseen_width(&text, hidden.font),
-                false => text_width(&text, hidden.font),
+                true => unseen_width(&self.inputs.options, &text, hidden.font),
+                false => text_width(&self.inputs.options, &text, hidden.font),
             };
             self.push(&text, at..at + 1, true, hidden, SpanKind::Text);
             if shared {
@@ -65,6 +56,7 @@ impl Builder<'_> {
             .iter()
             .map(|span| match span.kind {
                 SpanKind::Text => text_width(
+                    &self.inputs.options,
                     row.display.get(span.range.clone()).unwrap_or_default(),
                     span.style.font,
                 ),

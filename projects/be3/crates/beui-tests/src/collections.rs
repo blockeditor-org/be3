@@ -48,34 +48,36 @@ pub fn TreeFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
-                <Tree
-                    keys
-                    item={move |row: usize| TreeItem {
+                <Collection
+                    item={move |row: usize| CollectionItem {
                         label: NODES[row].0.to_owned(),
                         depth: NODES[row].1,
                         expandable: has_children(row),
                         expanded: !collapsed.with_untracked(|collapsed| collapsed.contains(&row)),
+                        ..CollectionItem::default()
                     }}
-                    selected
-                    row_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
-                    menu={|_: usize| Some(ItemMenu {
-                        items: view! {
-                            <MenuItem label="Rename" />
-                            <MenuItem label="Delete" />
-                        },
-                    })}
-                    on_select={move |row: usize| selected.set(Some(row))}
-                    on_expand={move |(row, expanded): (usize, bool)| {
-                        collapsed.update(|collapsed| {
-                            collapsed.retain(|candidate| *candidate != row);
-                            if !expanded {
-                                collapsed.push(row);
-                            }
-                        });
-                    }}
-                >|row: TreeRowFace<usize>|
-                    <Text>{NODES[row.key].0}</Text>
-                </Tree>
+                    current={selected}
+                    menu={|_: usize| Some(ItemMenu::new(move || view! {
+                        <MenuItem label="Rename" />
+                        <MenuItem label="Delete" />
+                    }))}
+                    on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<usize>| selected.set(Some(row))}
+                >||
+                    <CollectionTree
+                        keys
+                        entry_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
+                        on_expand={move |(row, expanded): (usize, bool)| {
+                            collapsed.update(|collapsed| {
+                                collapsed.retain(|candidate| *candidate != row);
+                                if !expanded {
+                                    collapsed.push(row);
+                                }
+                            });
+                        }}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{NODES[row.key].0}</Text>
+                    </CollectionTree>
+                </Collection>
             </Frame>
             <Text>{report}</Text>
         </List>
@@ -88,20 +90,20 @@ pub fn TableFixture() -> NodeId {
     let report = create_memo(move || format!("About open {}", about.get()));
     view! {
         <List spacing=Space::Md>
-            <Accordion title="About" open={about}>
+            <Disclosure title="About" open={about}>
                 <Text>"Retained nodes, composed."</Text>
-            </Accordion>
+            </Disclosure>
             <Text>{report}</Text>
             <Table
                 label="Planets"
                 heading="Planet"
                 columns={vec![TableColumn::new("Year"), TableColumn::new("Moons")]}
             >
-                <TableRow label="Earth" @test_id="table.earth">
+                <TableRow label="Earth" @test_id="table.earth">||
                     <TableCell text="365 days" @test_id="table.earth.year" />
                     <TableCell text="1" @test_id="table.earth.moons" />
                 </TableRow>
-                <TableRow label="Mars" @test_id="table.mars">
+                <TableRow label="Mars" @test_id="table.mars">||
                     <TableCell text="687 days" @test_id="table.mars.year" />
                     <TableCell text="2" @test_id="table.mars.moons" />
                 </TableRow>
@@ -138,7 +140,7 @@ fn DatesScreen(
     let today = Date::new(2026, 3, 10);
     view! {
         <List spacing=Space::Md>
-            <DateTimeField value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
             <Calendar selected={booked} today={Some(today)} show={Some(today)} />
             <Text>{report}</Text>
         </List>

@@ -152,7 +152,7 @@ impl Harness {
             vec![PeerPresence {
                 client: HOST,
                 kind: TerminalHost::ID,
-                value: serde_json::to_vec(&shown).unwrap(),
+                value: shown.encoded(),
             }],
         );
         self.editor.run();

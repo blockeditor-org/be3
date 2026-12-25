@@ -1,12 +1,10 @@
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::dock::use_dock_bar;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::popover::{PANEL_MAX_WIDTH, PANEL_PADDING};
 use be_sdk_beui::beui::styled::*;
-use beui::{Direction, Placement};
 
-use super::bar::{bar_bounds, bar_direction};
+use super::bar::BarArea;
 
 #[component]
 pub(crate) fn BarPopup(
@@ -16,35 +14,16 @@ pub(crate) fn BarPopup(
     #[prop(default = PANEL_MAX_WIDTH)] width: Prop<Size>,
     #[prop(default = false)] open: Binding<bool>,
     leading: Option<Child>,
-    #[prop(children)] content: RenderFn<PopoverHandle, NodeId>,
+    #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
-    let direction = bar_direction();
-    let bar = use_dock_bar();
-    let band = bar.map(|bar| bar.surface());
-    let bounds = bar_bounds();
+    let area = use_context::<BarArea>();
     let max_length = create_memo(move || {
         let inset = 2.0 * (PANEL_PADDING.px() + Border::DEFAULT.width.px());
-        bounds
-            .get()
-            .map(|bounds| Size::Custom((bounds.height() - inset).max(0.0)))
+        area.map(|BarArea(area)| Size::Custom((area.get().height() - inset).max(0.0)))
     });
     view! {
-        <Popover
-            label
-            glyph
-            icon_only
-            variant=ButtonVariant::Ghost
-            max_width=width
-            open
-            placement={move || match direction.get() {
-                Direction::Horizontal => Placement::BELOW_START,
-                Direction::Vertical => Placement::RIGHT_START,
-            }}
-            band
-            bounds
-            leading
-        >|handle: PopoverHandle|
-            <Scroll max_length bleed=Bleed::POPOVER>{content.call(handle)}</Scroll>
-        </Popover>
+        <Button label glyph icon_only popover_width=width open leading>|handle: PopupHandle|
+            <Scroll max_length>{content.call(handle)}</Scroll>
+        </Button>
     }
 }

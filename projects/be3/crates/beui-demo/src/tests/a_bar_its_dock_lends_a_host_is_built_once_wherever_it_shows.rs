@@ -103,6 +103,10 @@ fn a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows() {
         fullscreen: None,
         mode: DockMode::Tiled,
         covers: Vec::new(),
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
     }));
     test.frame(Vec::new());
     let bodies = lender

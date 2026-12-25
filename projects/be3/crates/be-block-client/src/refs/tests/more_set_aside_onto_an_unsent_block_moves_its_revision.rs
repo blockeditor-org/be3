@@ -1,5 +1,5 @@
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;
@@ -30,6 +30,8 @@ fn more_set_aside_onto_an_unsent_block_moves_its_revision() {
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
+        numbered: Vec::new(),
     };
     let first = CommitId::from_hash(Hash::of(b"first"));
     refs.push_publish(publish(first, remote)).unwrap();

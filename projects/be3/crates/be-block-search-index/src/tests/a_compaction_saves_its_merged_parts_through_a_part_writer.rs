@@ -1,7 +1,8 @@
 use std::{cell::RefCell, collections::HashMap};
 
 use super::*;
-use be_block_store::{ContentKey, Keyring, MemoryStore, PartRef, Vault};
+use be_block_store::{ContentKey, Keyring, MemoryStore, Vault};
+use be_lib_parts::PartRef;
 use be_lib_search::{Error, MemoryParts, PartKind, PartName, PartsOut};
 
 use crate::{AsyncRead, MERGES_PER_PASS, REMEMBERED, SavedParts};

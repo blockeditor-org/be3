@@ -3,7 +3,6 @@ use super::*;
 fn asking(drawing: bool, now: Duration, pass: u64, held: bool, holds_input: bool) -> Asking {
     Asking {
         drawing,
-        seen: true,
         now,
         pass,
         held,
@@ -38,7 +37,7 @@ fn a_frame_is_asked_once_per_host_frame() {
 
     pacing.need();
     assert!(
-        !pacing.will_draw(true, now, 1),
+        !pacing.will_draw(now, 1),
         "the frame in flight has not timed out"
     );
     pacing.laid_out();

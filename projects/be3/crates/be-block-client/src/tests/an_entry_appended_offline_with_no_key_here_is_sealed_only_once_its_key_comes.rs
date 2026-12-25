@@ -59,11 +59,8 @@ async fn an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_
     // and sends nothing of the entry.
     relay.refuse(Some(std::sync::Arc::new(|method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<
-                be_wasm_ops::wire::Schema,
-                be_block_protocol::server::__args::ServerReadArgs,
-            >(args)
-            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Keys { .. }))
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+                .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Keys { .. }))
     })));
     // Connecting reads its keys, which ends the connection as it does.
     let _ = attach(&relay, &phone, owner.token()).await;
@@ -118,5 +115,5 @@ async fn attach(
         Connection::connect(&relay.url(), &Clock::real(), &Credentials::Token(token))
             .await
             .expect("the server signs the device in");
-    phone.attach(connection, signed_in.token).await
+    phone.attach(connection, signed_in.token.0).await
 }

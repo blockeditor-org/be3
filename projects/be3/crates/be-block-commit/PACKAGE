@@ -18,8 +18,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -38,8 +38,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -58,8 +58,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -78,8 +78,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -95,8 +95,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -115,8 +115,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -131,26 +131,12 @@ write_package_value("rust.crate", {
                 "store",
             ],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:similar-3.1.1",
-                "//third-party/rust:uuid-1.29.1",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -166,8 +152,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -186,8 +172,8 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:uuid-1.29.1",
             ],

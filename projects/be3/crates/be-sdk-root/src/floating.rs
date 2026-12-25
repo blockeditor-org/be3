@@ -4,12 +4,13 @@
 //! (`HostView::Window`) once it opens (`window-request.open`), where its placement says (at the
 //! pointer, or over its opener), above its opener in the stack, until it closes.
 
+use std::cell::RefCell;
 use std::time::Duration;
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::Band;
-use be_lib_ui_types::input::{Input, TouchId};
+use be_lib_ui_types::input::{Input, PenPhase, TouchId, TouchPhase};
 use be_sdk_api::{
     AnchorSpace, EditorInstanceId, HostTransform, HostView, ScreenId, ScreenRequest, ViewId,
     ViewPlacement, ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
@@ -24,18 +25,19 @@ pub(crate) struct Floating {
     pub view: ViewId,
     /// The screen the app opened it with, which the root asks for.
     pub screen: ScreenId,
-    /// Where it shows, in the root's window's points.
+    /// Where it shows, in the root's points.
     pub rect: Rect,
     /// Where it was last put, which keeping it on the window leaves alone.
     wanted: Rect,
-    /// The view it opened from, whose request its pixels per point and bounds follow.
+    /// The view it opened from, whose request its pixels per point and bounds follow in the
+    /// host's window, as they do its display's on a desktop.
     opener: ViewRef,
     /// The window it opened over, if it opened from one.
     parent: Option<ViewId>,
     level: WindowLevel,
     /// The pixels per point it is laid out at: its opener's.
     raster: f32,
-    /// Where it may anchor views, in the root's window's points: its opener's bounds.
+    /// Where it may anchor views, in the root's points: its opener's bounds.
     bounds: Rect,
     /// Whether the person moved it, which in the host window keeps only its grip within reach
     /// rather than all of it (`WindowRoom::HostWindow`).
@@ -52,6 +54,22 @@ impl Floating {
         }
     }
 
+    /// Follows the display of the desktop it is mostly on, if the root keeps its windows on one:
+    /// it is laid out at that display's pixels per point, and anchors views within it, whichever
+    /// display it opened from.
+    fn follow_display(&mut self) {
+        ROOM.with_borrow(|room| {
+            let WindowRoom::Displays(displays) = room else {
+                return;
+            };
+            let areas: Vec<Rect> = displays.iter().map(|display| display.area).collect();
+            if let Some(at) = be_sdk_window_stack::home(&areas, self.wanted) {
+                self.raster = displays[at].pixels_per_point.max(f32::EPSILON);
+                self.bounds = displays[at].area;
+            }
+        });
+    }
+
     /// The screen it is asked for: a window (`HostView::Window`) of its size, which opens
     /// windows of its own, anchoring views anywhere its opener may.
     pub(crate) fn request(&self) -> ScreenRequest {
@@ -65,8 +83,8 @@ impl Floating {
             metrics: ViewportMetrics {
                 logical: size,
                 visible: Pos2::ZERO,
-                pixel_width: (size.x * self.raster).ceil().max(1.0) as u32,
-                pixel_height: (size.y * self.raster).ceil().max(1.0) as u32,
+                pixel_width: crate::pixels_over(size.x, self.raster),
+                pixel_height: crate::pixels_over(size.y, self.raster),
                 scale_factor: self.raster,
                 raster: self.raster,
             },
@@ -83,10 +101,9 @@ impl Floating {
             }),
             fit: false,
             // Where it is among its opener's windows, as be-host tells a window it floats: in the
-            // root's window's points, which are those of the session that opens windows, since
-            // be-root tells that session its view is at (0, 0) of the window (its `screen`).
+            // root's points, the desktop's, which be-root tells the session's views theirs in.
             origin: Some(self.rect.min),
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }
     }
 }
@@ -129,7 +146,7 @@ impl Stacked for Floating {
 /// Opens an app's windows: from the screens it is asked for, which name where its views are.
 struct Opener<'a> {
     screens: &'a [ScreenRequest],
-    /// Where the pointer is in the root's main window, in its points.
+    /// Where the pointer is, in the root's points: on the desktop, whichever window it is in.
     pointer: Pos2,
 }
 
@@ -224,6 +241,36 @@ pub(crate) struct Pressed {
     /// Where the window was then.
     rect: Rect,
     pointer: Option<Pointer>,
+    /// Where the pointer let go again, if it did before its app asked.
+    released: Option<Pos2>,
+}
+
+impl Pressed {
+    /// Takes in that the pointer that pressed let go at `at`, if `input` says so. The window
+    /// losing the pointer or the keyboard does not: the button may still be held.
+    pub(crate) fn release(&mut self, input: &Input, at: Pos2) {
+        let lets_go = match input {
+            Input::PointersCancelled => true,
+            Input::PointerButton { pressed: false, .. }
+            | Input::Touch {
+                phase: TouchPhase::End | TouchPhase::Cancel,
+                ..
+            }
+            | Input::Pen {
+                phase: PenPhase::Up(_) | PenPhase::Gone,
+                ..
+            } => Pointer::of(input) == self.pointer,
+            _ => false,
+        };
+        if lets_go && self.released.is_none() {
+            self.released = Some(at);
+        }
+    }
+
+    /// Where it let go, if it did.
+    pub(crate) fn released(&self) -> Option<Pos2> {
+        self.released
+    }
 }
 
 /// A move or resize of a window under way (`window-request.begin-move`, `begin-resize`), which
@@ -328,6 +375,7 @@ pub(crate) fn press(
         at,
         rect: windows[index].rect,
         pointer,
+        released: None,
     };
     be_sdk_window_stack::raise(windows, index);
     Some(pressed)
@@ -497,11 +545,16 @@ fn rest(windows: &mut [Floating], view: ViewId, areas: &[Vec<(Rect, Rect)>]) {
     }
 }
 
-/// The displays `window` may show on, each with its work area, given its opener's `work` area:
-/// the bounds it anchors views within, inset by that.
-pub(crate) fn areas_of(window: &Floating, work: Option<Rect>) -> Vec<(Rect, Rect)> {
-    let work = work.unwrap_or(window.bounds);
-    vec![(window.bounds, window.bounds.intersect(work))]
+/// The displays `window` may show on, each with its work area: the desktop's, or what it anchors
+/// views within of the host's window.
+pub(crate) fn areas_of(window: &Floating) -> Vec<(Rect, Rect)> {
+    ROOM.with_borrow(|room| match room {
+        WindowRoom::Displays(displays) => displays
+            .iter()
+            .map(|display| (display.area, display.work))
+            .collect(),
+        WindowRoom::HostWindow => vec![(window.bounds, window.bounds)],
+    })
 }
 
 /// Each of `windows` follows its opener's request among `screens` (the screens asked for and
@@ -517,6 +570,7 @@ pub(crate) fn follow_openers(windows: &mut [Floating], screens: &[ScreenRequest]
         if let Some(request) = request {
             windows[index].follow(&request);
         }
+        windows[index].follow_display();
     }
 }
 
@@ -524,21 +578,35 @@ pub(crate) fn follow_openers(windows: &mut [Floating], screens: &[ScreenRequest]
 /// (projects/be3/decisions/a_host_window_and_a_desktop_window_shrink_by_different_rules.md): the host's
 /// window, with nothing past its edges, or the displays of a desktop, which a window may hang
 /// off. The root says which (`set_window_room`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum WindowRoom {
     #[default]
     HostWindow,
-    Displays,
+    Displays(Vec<DisplayRoom>),
+}
+
+/// A display a window may show on, in the desktop's points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisplayRoom {
+    pub area: Rect,
+    /// The part of it its bars leave windows.
+    pub work: Rect,
+    pub pixels_per_point: f32,
 }
 
 thread_local! {
-    static ROOM: std::cell::Cell<WindowRoom> = const { std::cell::Cell::new(WindowRoom::HostWindow) };
+    static ROOM: RefCell<WindowRoom> = const { RefCell::new(WindowRoom::HostWindow) };
 }
 
 /// Tells the root's apps where the windows they open are kept: on the displays while the session
 /// shows a desktop (its editor hosts windows), else in the host's window.
-pub fn set_window_room(room: WindowRoom) {
-    ROOM.with(|held| held.set(room));
+/// Says whether that changed.
+pub(crate) fn set_window_room(room: WindowRoom) -> bool {
+    ROOM.with_borrow_mut(|held| {
+        let changed = *held != room;
+        *held = room;
+        changed
+    })
 }
 
 /// The smallest a window shrinks to from below in the host's window before it moves up
@@ -560,8 +628,8 @@ pub(crate) fn clamped(rect: Rect, room: Rect) -> Rect {
 }
 
 /// Shows each of `windows` but the one `moving` where it is wanted, kept where the root keeps its
-/// windows (`set_window_room`). On the displays, within the work area of its opener
-/// (`frame-report.work-area`), as be-host's desktop keeps one clear of its bars: fitted to it
+/// windows (`set_window_room`). On the displays, within the work area of the one it is mostly
+/// on (`DisplayRoom::work`), as be-host's desktop keeps one clear of its bars: fitted to it
 /// where it is inset, its grip on it. In the host's window, one never moved wholly within it
 /// (`clamped`), and one the person moved with its grip on it. `areas` gives each window's
 /// displays with their work areas, in order (`areas_of`). Answers whether any moved.
@@ -570,7 +638,7 @@ pub(crate) fn keep_in_work_areas(
     moving: Option<ViewId>,
     areas: &[Vec<(Rect, Rect)>],
 ) -> bool {
-    let room = ROOM.with(std::cell::Cell::get);
+    let in_host_window = ROOM.with_borrow(|room| *room == WindowRoom::HostWindow);
     let of: Vec<(ViewId, Vec<(Rect, Rect)>)> = windows
         .iter()
         .map(|window| window.view)
@@ -578,7 +646,7 @@ pub(crate) fn keep_in_work_areas(
         .collect();
     let moving_at = moving.and_then(|view| windows.iter().position(|window| window.view == view));
     let mut kept = false;
-    if room == WindowRoom::HostWindow {
+    if in_host_window {
         for (index, window) in windows.iter_mut().enumerate() {
             if window.moved || window.pinned() || window.fullscreen() || Some(index) == moving_at {
                 continue;
@@ -592,21 +660,14 @@ pub(crate) fn keep_in_work_areas(
     }
     // One clamped is on no display of the stack's, which leaves it alone.
     let stacked = be_sdk_window_stack::keep_in_work_areas(windows, moving_at, |window| {
-        if room == WindowRoom::HostWindow && !window.moved {
+        if in_host_window && !window.moved {
             return Vec::new();
         }
         of.iter()
             .find(|(view, _)| *view == window.view)
-            .map_or_else(|| areas_of(window, None), |(_, areas)| areas.clone())
+            .map_or_else(|| areas_of(window), |(_, areas)| areas.clone())
     });
     kept || stacked
-}
-
-impl Floating {
-    /// The view it opened from, whose work area it is kept within.
-    pub(crate) fn opener(&self) -> ViewRef {
-        self.opener
-    }
 }
 
 /// A window keeps a size it can be laid out at, where it is wanted too.

@@ -8,10 +8,9 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::display::Displays;
-use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::{Resize, WindowSize};
 use beui_core::context::Context;
 use beui_core::context::RendererInfo;
@@ -21,14 +20,14 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
+use beui_runner::{Incoming, Layer, LayerFrame, Runner, Shown};
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};
 use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2};
 
 use be_lib_window_dummy::Simulation;
-use beui_core::program::accessibility_dump::Rendered;
+use beui_core::program::accessibility_dump::{AccessibilityDump, Rendered};
 
 mod find;
 mod gui;
@@ -50,6 +49,15 @@ enum Hosting {
 impl Renderer for Screen {
     fn info(&self) -> RendererInfo {
         RendererInfo::default()
+    }
+
+    fn beside(
+        &self,
+        _surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn std::error::Error>> {
+        Ok(Box::new(Self(Vec2::new(width as f32, height as f32))))
     }
 
     fn resize(&mut self, width: u32, height: u32) {
@@ -181,16 +189,9 @@ impl Windows {
     }
 
     fn opened(&mut self, id: WindowId, placement: &WindowPlacement, size: Vec2) {
-        // It shows every window it opens: one asked offscreen (only a root asks so of its
-        // host) it refuses, as closed at once.
-        if *placement == WindowPlacement::Offscreen {
-            self.reports.push(WindowReport::Closed(id));
-            return;
-        }
         let placement = match placement {
             WindowPlacement::Host(placement) => placement.clone(),
             WindowPlacement::AtPointer => HostPlacement("at the pointer".to_owned()),
-            WindowPlacement::Offscreen => return,
             WindowPlacement::Over { window, at } => {
                 HostPlacement(format!("over {} at {} {}", window.raw(), at.x, at.y))
             }
@@ -277,6 +278,8 @@ pub struct Stepped<A: Program = Showing> {
     runner: Runner,
     windows: Option<Rc<RefCell<Windows>>>,
     window: Window,
+    /// How far in from each side its platform keeps the window clear, in pixels.
+    pub safe_area: SafeArea,
     size: Vec2,
     painted: bool,
     settling: bool,
@@ -285,6 +288,8 @@ pub struct Stepped<A: Program = Showing> {
     closed: bool,
     latest: Option<Latest>,
     seen: Seen,
+    /// The accessibility tree of the last frame painted (`Drive::tree`).
+    tree: AccessibilityDump,
     wakes: Arc<Wakes>,
     recording: Recording,
     /// Whether each frame moves the stopped clock on by `FRAME_INTERVAL`; else only drive moves
@@ -306,7 +311,6 @@ const BETWEEN_COMMANDS: usize = 16;
 /// What the last frame painted said, kept from every frame however it was painted.
 #[derive(Default)]
 struct Seen {
-    tree: Rc<Rendered>,
     changed: bool,
     repaint: bool,
     repaint_after: Duration,
@@ -464,15 +468,12 @@ impl<A: Program + 'static> Stepped<A> {
                 (None, Some(host), setup)
             }
         };
-        let layers = std::iter::once(Box::new(Drive::new(inbox.clone())) as Box<dyn Layer>)
+        let drive = Drive::new(inbox.clone());
+        let tree = drive.tree();
+        let layers = std::iter::once(Box::new(drive) as Box<dyn Layer>)
             .chain(host)
             .collect();
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow::default(),
-            context,
-            program: Box::new(program),
-            layers,
-        });
+        let mut runner = Runner::new(context, Box::new(program)).layers(layers);
         let mut window = window(&runner);
         let mut setup = setup;
         match &mut window {
@@ -488,12 +489,13 @@ impl<A: Program + 'static> Stepped<A> {
                 setup,
             )
             .expect("a program starts on a renderer that loaded");
-        runner.context().stop_clock();
+        runner.context().clock().stop();
         Self {
             program: PhantomData,
             runner,
             windows,
             window,
+            safe_area: SafeArea::default(),
             size,
             painted: false,
             settling: true,
@@ -502,6 +504,7 @@ impl<A: Program + 'static> Stepped<A> {
             closed: false,
             latest: None,
             seen: Seen::default(),
+            tree,
             wakes,
             recording: Recording::default(),
             frames_move_clock: true,
@@ -545,9 +548,7 @@ impl<A: Program + 'static> Stepped<A> {
     pub fn clock_moved_by_drive_alone(&mut self) {
         self.frames_move_clock = false;
         // Run again (`drive clock run`), it moves a frame's interval each frame.
-        self.runner
-            .context()
-            .step_running_clock(Some(FRAME_INTERVAL));
+        self.runner.context().clock().run_in_steps(FRAME_INTERVAL);
         self.drive(&["clock", "stop"]);
     }
 
@@ -649,7 +650,8 @@ impl<A: Program + 'static> Stepped<A> {
                     open.placement = placement.clone();
                 }
             }
-            WindowReport::Rastered { .. }
+            WindowReport::Scaled { .. }
+            | WindowReport::Rastered { .. }
             | WindowReport::Moved { .. }
             | WindowReport::Focused { .. } => {}
             WindowReport::Closed(window) => {
@@ -706,14 +708,14 @@ impl<A: Program + 'static> Stepped<A> {
         self.painted = true;
         self.framed_wakes = self.wakes.count();
         if self.frames_move_clock {
-            self.runner.context().advance_clock(FRAME_INTERVAL);
+            self.runner.context().clock().advance(FRAME_INTERVAL);
         }
         let platform: &mut dyn PlatformHandle = match &mut self.window {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
         };
         // Presented at once, as a window's event loop presents a frame with something to draw.
-        let frame = self.runner.frame(platform, SafeArea::default());
+        let frame = self.runner.frame(platform, self.safe_area);
         if frame.is_some_and(|frame| frame.pending) {
             self.runner.present();
         }
@@ -723,7 +725,6 @@ impl<A: Program + 'static> Stepped<A> {
         }
         if let Some(output) = self.runner.output() {
             self.seen = Seen {
-                tree: output.tree(),
                 changed: output.main().changed,
                 repaint: output.repaint,
                 repaint_after: output.repaint_after,
@@ -892,7 +893,7 @@ impl Gui for Stepped<Showing> {
     }
 
     fn tree(&self) -> Rc<Rendered> {
-        Rc::clone(&self.seen.tree)
+        self.tree.rendered()
     }
 
     fn size(&self) -> Vec2 {
@@ -927,7 +928,7 @@ impl Gui for Stepped<Showing> {
     }
 
     fn advance(&mut self, by: Duration) {
-        self.runner.context().advance_clock(by);
+        self.runner.context().clock().advance(by);
     }
 
     /// As `drive pause`: a frame at a time, each only once the program has nothing to
@@ -1058,7 +1059,7 @@ pub fn assert_fits(name: &str, mut found: Vec<String>) {
         return;
     }
     panic!(
-        "the painting {name} shows {} element(s) out of bounds, cut off where nothing scrolls to them, drawn outside their own box, or with an outline cut while their box shows (give a ring room: padding inside the scroll around its content, or `bleed` on a scroll inside a padded surface):\n  {}",
+        "the painting {name} shows {} element(s) out of bounds, cut off where nothing scrolls to them, drawn outside their own box, or with an outline cut while their box shows (give a ring room: padding inside the scroll around its content, or around the scroll, which takes it as insets):\n  {}",
         found.len(),
         found.join("\n  ")
     );

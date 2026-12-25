@@ -13,11 +13,9 @@ use uuid::Uuid;
 const CELL_PADDING_HORIZONTAL: Space = Space::Xl;
 const CELL_PADDING_VERTICAL: Space = Space::Md;
 const ACTION_SPACING: Space = Space::Md;
-const HEADER_INSET: Space = Space::Xl3;
-const HEADER_SPACING: Space = Space::Xs;
 
-const SET_UP: &str = "Set up this device";
-const SET_UP_CAPTION: &str = "This device starts with settings that suit its kind. Keep them here, or use the settings your other devices use.";
+pub(super) const SET_UP: &str = "Set up this device";
+pub(super) const SET_UP_CAPTION: &str = "This device starts with settings that suit its kind. Keep them here, or use the settings your other devices use.";
 
 #[derive(Clone, Copy)]
 pub(super) struct DeviceSetup {
@@ -163,18 +161,6 @@ struct DeviceSetupCell<'a> {
 }
 
 #[component]
-pub(super) fn SetUpHeading() -> NodeId {
-    view! {
-        <Frame padding={Padding::horizontal(HEADER_INSET)}>
-            <List spacing=HEADER_SPACING>
-                <Text style=TextStyle::HEADING>{SET_UP}</Text>
-                <Text style=TextStyle::CAPTION>{SET_UP_CAPTION}</Text>
-            </List>
-        </Frame>
-    }
-}
-
-#[component]
 pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let editor = setup.editor;
     let block = editor.block_id();
@@ -189,8 +175,8 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     });
     let class = setup.class;
     view! {
-        <SettingsSection title="Device">
-            <SettingsRow label="Name" locked={blocked}>
+        <Section grouped=true title="Device">
+            <SettingsRow label="Name" locked={blocked}>||
                 <ListItem grow=1.0>
                     <TextInput
                         value={Binding::new(name, move |text: String| {
@@ -207,15 +193,14 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
             <SettingsRow
                 label="Kind of device"
                 description="Each kind starts with the settings that suit it, kept on this device."
-                separated=true
                 locked={blocked}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={DeviceClass::ALL.to_vec()}>|class: DeviceClass|
-                                <ChoiceOption value=class label={class.name().to_owned()} />
+                                <ChoiceItem value=class label={class.name().to_owned()} />
                             </ForEach>
                         }}
                         selected={Binding::new(class, move |chosen: Option<DeviceClass>| {
@@ -230,7 +215,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                     />
                 </ListItem>
             </SettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }
 
@@ -238,7 +223,8 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
 pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let rows = setup.rows;
     view! {
-        <SettingsSection
+        <Section
+            grouped=true
             title="Where this device differs"
             description="Everything else follows your other devices."
         >
@@ -252,43 +238,37 @@ pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> Nod
                     let everywhere = setup.cell(key.clone(), |cell| cell.default.every_device(cell.every));
                     let here = setup.cell(key.clone(), |cell| cell.default.kept(cell.own).unwrap_or_default());
                     view! {
-                        <TableRow label={name} @test_id={format!("setup.differs.{key}")}>
+                        <TableRow label={name} @test_id={format!("setup.differs.{key}")}>||
                             <TableCell text={everywhere} color=TextColor::Muted />
                             <TableCell text={here} />
                         </TableRow>
                     }
                 }</ForEach>
             </Table>
-            <Frame padding={Padding::horizontal(CELL_PADDING_HORIZONTAL)}>
-                <Separator />
-            </Frame>
             <Frame padding={Padding::symmetric(CELL_PADDING_HORIZONTAL, CELL_PADDING_VERTICAL)}>
                 <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
                     <Button
                         label="Use my usual settings"
-                        variant=ButtonVariant::Secondary
                         disabled={blocked}
                         @test_id={"setup.usual"}
                         on_click={move || setup.use_usual()}
                     />
                 </List>
             </Frame>
-        </SettingsSection>
+        </Section>
     }
 }
 
 #[component]
 pub(super) fn SetUpDone(on_done: Callback<()>) -> NodeId {
     view! {
-        <Frame padding={Padding::horizontal(HEADER_INSET)}>
-            <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
-                <Button
-                    label="Done"
-                    variant=ButtonVariant::Primary
-                    @test_id={"setup.done"}
-                    on_click={on_done}
-                />
-            </List>
-        </Frame>
+        <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
+            <Button
+                label="Done"
+                role=ButtonRole::Primary
+                @test_id={"setup.done"}
+                on_click={on_done}
+            />
+        </List>
     }
 }

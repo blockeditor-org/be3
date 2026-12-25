@@ -48,21 +48,21 @@ fn answering_a_toast_from_the_keyboard_gives_the_focus_back() {
     let edit = edit.get();
     harness.click(harness.rect(edit).center());
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused_node(), Some(edit));
+    assert_eq!(harness.document().input().focused(), Some(edit));
 
     let reply = harness
         .document()
         .find_test_id("toast.7.action.reply")
         .expect("the toast shows its action");
     for _ in 0..8 {
-        if harness.document().focused_node() == Some(reply) {
+        if harness.document().input().focused() == Some(reply) {
             break;
         }
         harness.key(Key::Tab, Modifiers::NONE);
         harness.frame(Vec::new());
     }
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(reply),
         "Tab reaches the toast's action"
     );
@@ -73,7 +73,7 @@ fn answering_a_toast_from_the_keyboard_gives_the_focus_back() {
     assert!(harness.document().find_test_id("toast.7").is_none());
     assert!(harness.document().find_test_id("toast.8").is_some());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(edit),
         "the focus goes back where it was before it went into the toast"
     );

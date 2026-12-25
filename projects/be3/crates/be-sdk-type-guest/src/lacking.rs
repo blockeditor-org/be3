@@ -56,10 +56,14 @@ pub(crate) struct Carried {
     /// The commits kept in the outbox, oldest first.
     pub(crate) kept: Vec<CommitId>,
     /// The snapshot the replica told each editor last (`Replica::snapshots_shown`).
-    pub(crate) snapshots_shown: BTreeMap<EditorId, be_block_store::Hash>,
+    pub(crate) snapshots_shown: BTreeMap<EditorId, be_lib_parts::Hash>,
     /// What replicas of the block were doing for their editors that the host had not
     /// answered as the next opened: a release carries none of it (`EditorCalls`).
     pub(crate) editor_calls: EditorCalls,
+    /// The replica opened again as its holder started the order over without entries it had
+    /// applied. The server's journal says so too, but only until its next commit
+    /// (`Journal::lost`).
+    pub(crate) lost_edits: bool,
 }
 
 /// The calls a replica made for its editors whose answers the next replica, opened again
@@ -321,17 +325,25 @@ impl Lacking {
         self.changed |= self.entries.len() != before;
     }
 
-    /// The kept commits up to those named reached the server, or it refused them: those edits
-    /// then show as failed rather than sending for ever.
+    /// The kept commits up to those named reached the server, or it refused those named: the
+    /// edits in them then show as failed rather than sending for ever.
     pub(crate) fn drained(&mut self, refused: bool, commits: &[CommitId]) {
         if !refused {
             return self.forget_kept(commits);
         }
+        // An earlier replica may have kept one without a word of what is in it: edits carried
+        // from it may be, and nothing else would ever settle them.
+        let unknown = commits
+            .iter()
+            .any(|commit| !self.refused.contains(commit) && !self.kept.contains(commit));
         self.refused.extend(commits.iter().copied());
-        // Edits carried from an earlier replica may be among the refused commits, and
-        // nothing else would ever settle them.
         for entry in &mut self.entries {
-            if matches!(entry.until, Until::Kept(_) | Until::Carried) && !entry.failed {
+            let refused = match entry.until {
+                Until::Kept(Some(commit)) => commits.contains(&commit),
+                Until::Kept(None) | Until::Carried => unknown,
+                _ => false,
+            };
+            if refused && !entry.failed {
                 entry.until = Until::Kept(None);
                 entry.failed = true;
                 self.changed = true;
@@ -400,6 +412,7 @@ impl Lacking {
             kept: std::mem::take(&mut self.kept),
             snapshots_shown: BTreeMap::new(),
             editor_calls: EditorCalls::default(),
+            lost_edits: false,
         }
     }
 

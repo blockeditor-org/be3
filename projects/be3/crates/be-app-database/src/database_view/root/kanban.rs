@@ -11,7 +11,10 @@ use uuid::Uuid;
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
-use crate::database_view::root::list::{Parts, group_test_key, row_name, row_parts, row_title};
+use crate::database_view::root::list::{
+    Carried, Parts, group_test_key, row_name, row_parts, row_title,
+};
+use beui::drag::Carry;
 use beui::{Align, Direction};
 
 const COLUMN_WIDTH: f32 = 272.0;
@@ -116,15 +119,15 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
             <List align=Align::Center spacing=Space::Md>
                 <ChoiceMark option={option} size=MARK />
                 <Text style=TextStyle::CAPTION>{count}</Text>
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRONS_UP_DOWN
-                    label={name}
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Small
-                    @test_id={format!("database-view.kanban.unfold.{}", group_test_key(key))}
-                    on_click={unfold}
-                />
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRONS_UP_DOWN
+                        label={name}
+                        @test_id={format!("database-view.kanban.unfold.{}", group_test_key(key))}
+                        on_click={unfold}
+                    />
+                </Toolbar>
             </List>
         </Frame>
     }
@@ -177,122 +180,121 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
     };
     let column_id = format!("database-view.kanban.column.{test_key}");
     let add_id = format!("database-view.kanban.add.{test_key}");
-    let sorted = create_memo(move || data.sort.with(Option::is_some));
-    let moved = move |moved: ReorderMove<ObjectId, ObjectId>| {
-        data.move_row(moved.payload, key, moved.after);
+    let among = |after: Option<ObjectId>| RowDrop::Among {
+        parent: None,
+        after,
     };
-    let slot = Func::new(move |row: ObjectId| data.slot_in(row, key));
-    let name = move |row: ObjectId| row_name(data, row);
-    let ghost = move |row: ObjectId| {
-        view! {
-            <Frame width={Size::Custom(COLUMN_WIDTH - 16.0)} @test_id="database-view.card-ghost">
-                <CardFace data={data} row={row} />
-            </Frame>
-        }
+    // A sorted column puts a card where the sort has it, and does nothing with one of its own.
+    let sorted_place = move |row: ObjectId| {
+        keys.with_untracked(|keys| {
+            if keys.contains(&row) {
+                return None;
+            }
+            let slot = data.slot_in(row, key)?.min(keys.len());
+            Some(among(slot.checked_sub(1).map(|at| keys[at])))
+        })
     };
+    let drops = RowDrops::placed(
+        move |Carried(row): Carried| match data.sort.with_untracked(Option::is_some) {
+            true => RowPlaces::sorted(move || sorted_place(row)),
+            false => RowPlaces::pointed(move || {
+                move |drop: &RowDrop<ObjectId>| match drop {
+                    RowDrop::Among { after, .. } => data.moves(row, key, *after),
+                    RowDrop::Into(_) => false,
+                }
+            }),
+        },
+        move |Carried(row): Carried, drop| {
+            if let RowDrop::Among { after, .. } = drop {
+                data.move_row(row, key, after);
+            }
+        },
+    );
+    let drag = move |rows: Vec<ObjectId>| {
+        let row = *rows.first()?;
+        (!data.read_only.get_untracked()).then(|| {
+            Carry::new(Carried(row)).preview(move || {
+                view! {
+                    <Frame
+                        width={Size::Custom(COLUMN_WIDTH - 16.0)}
+                        @test_id="database-view.card-ghost"
+                    >
+                        <CardFace data={data} row={row} />
+                    </Frame>
+                }
+            })
+        })
+    };
+    let collection = ComponentRef::<CollectionApi<ObjectId>>::new();
     view! {
-        <Reorder
-            value={keys}
-            payload={Func::new(|row: ObjectId| Some(row))}
-            accepts={Func::new(|_: ObjectId| true)}
-            disabled={read_only}
-            fixed={sorted}
-            slot={slot}
-            lifts_on_long_press=true
-            text={name}
-            preview={ghost}
-            on_move={moved}
-        >|reorder: ReorderHandle<ObjectId, ObjectId>| {
-            let visited = reorder.visited;
-            let gap = reorder.gap;
-            let landing = create_memo(move || {
-                keys.with(Vec::is_empty)
-                    .then(|| gap.with(|gap| gap.as_ref().map(|gap| gap.size)))
-                    .flatten()
-            });
-            let (column_id, add_id) = (column_id.clone(), add_id.clone());
-            view! {
-                <Frame
-                    width={Size::Custom(COLUMN_WIDTH)}
-                    fill=ColorRole::Surface
-                    border={move || visited.get().then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))}
-                    radius=Radius::Lg
-                    padding={Padding::horizontal(Space::Md).bottom(Space::Md)}
-                    @test_id={column_id}
-                >
-                    <List spacing=CARD_SPACING>
-                        <Frame padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <ChoiceMark option={option} size=MARK />
-                                <Text>{label}</Text>
-                                <Text style=TextStyle::CAPTION>{count}</Text>
-                                <ListItem grow=1.0>
-                                    <Frame />
-                                </ListItem>
+        <Collection
+            api={collection}
+            label={label}
+            item={move |row: ObjectId| CollectionItem {
+                label: row_name(data, row),
+                ..CollectionItem::default()
+            }}
+            current={move || data.selected_row()}
+            drag={drag}
+            drops={vec![drops]}
+            on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<ObjectId>| {
+                if let Some(index) = data.index_of(row) {
+                    data.select(index, None);
+                }
+            }}
+        >||
+            <Frame
+                width={Size::Custom(COLUMN_WIDTH)}
+                fill=ColorRole::Surface
+                border={move || {
+                    let visited = collection.get().visited();
+                    visited.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
+                }}
+                radius=Radius::Lg
+                padding={Padding::horizontal(Space::Md).bottom(Space::Md)}
+                @test_id={column_id}
+            >
+                <List spacing=CARD_SPACING>
+                    <Frame padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                            <ChoiceMark option={option} size=MARK />
+                            <Text>{label}</Text>
+                            <Text style=TextStyle::CAPTION>{count}</Text>
+                            <ListItem grow=1.0>
+                                <Frame />
+                            </ListItem>
+                            <Toolbar>||
                                 <Button
                                     icon_only=true
                                     glyph=ICON_PLUS
                                     label="Add card"
-                                    variant=ButtonVariant::Ghost
-                                    size=ButtonSize::Small
                                     disabled={read_only}
                                     @test_id={add_id}
                                     on_click={add}
                                 />
-                            </List>
-                        </Frame>
-                        <Show value={landing}>|landing: ReadSignal<f32>|
-                            <Frame height={move || Length::Size(Size::Custom(landing.get()))} />
-                        </Show>
-                        <ListItem grow=1.0>
-                            <Scroll>
-                                <VirtualList
-                                    value={reorder.order}
-                                    handle={reorder.rows}
-                                    item_size=CARD_HEIGHT
-                                    overscan=CARD_HEIGHT
-                                >|row: ReadSignal<ObjectId>|
-                                    <ReorderItem
-                                        reorder
-                                        item={row}
-                                        margin={Padding::ZERO.bottom(CARD_SPACING)}
-                                        on_click={move || pick(data, row.get_untracked())}
-                                    >|_: ReorderItemHandle|
-                                        <KanbanCard data={data} row={row} />
-                                    </ReorderItem>
-                                </VirtualList>
-                            </Scroll>
-                        </ListItem>
-                    </List>
-                </Frame>
-            }
-        }</Reorder>
-    }
-}
-
-#[component]
-fn KanbanCard(data: Data, row: ReadSignal<ObjectId>) -> NodeId {
-    let selected = create_memo(move || data.selected_row() == Some(row.get()));
-    let element_test_id =
-        create_memo(move || format!("database-view.card.{}", row.get().as_uuid()));
-    view! {
-        <ListRow
-            selected={selected}
-            @test_id={element_test_id}
-            on_activate={move || pick(data, row.get_untracked())}
-        >
-            <CardLines data={data} row={row} />
-        </ListRow>
-    }
-}
-
-fn pick(data: Data, row: ObjectId) {
-    if let Some(index) = data.index_of(row) {
-        data.select(index, None);
+                            </Toolbar>
+                        </List>
+                    </Frame>
+                    <ListItem grow=1.0>
+                        <Scroll>
+                            <CollectionList
+                                keys
+                                spacing=CARD_SPACING
+                                item_size=CARD_HEIGHT
+                                entry_test_id={|row: ObjectId| {
+                                    format!("database-view.card.{}", row.as_uuid())
+                                }}
+                            >|handle: CollectionEntryHandle<ObjectId>| {
+                                let lines = format!("database-view.card.{}.lines", handle.key.as_uuid());
+                                view! {
+                                    <CardLines data={data} row={handle.key} @test_id={lines} />
+                                }
+                            }</CollectionList>
+                        </Scroll>
+                    </ListItem>
+                </List>
+            </Frame>
+        </Collection>
     }
 }
 
@@ -311,14 +313,12 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
 }
 
 #[component]
-fn CardLines(data: Data, row: Prop<ObjectId>) -> NodeId {
+fn CardLines(data: Data, row: ObjectId) -> NodeId {
     let entry = create_memo(move || {
-        let index = data
-            .row_index
-            .with(|indices| indices.get(&row.get()).copied())?;
+        let index = data.row_index.with(|indices| indices.get(&row).copied())?;
         data.rows.with(|rows| rows.get(index).cloned())
     });
-    let code = create_memo(move || short_id(&data.prefix.get(), row.get().as_uuid()));
+    let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();
         entry.with(|entry| row_title(entry.as_deref(), field))

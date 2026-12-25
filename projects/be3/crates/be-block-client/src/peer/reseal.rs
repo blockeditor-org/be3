@@ -7,7 +7,8 @@
 use std::collections::HashMap;
 
 use be_block_commit::{COMMIT_CLOCK_SLACK, Commit, CommitId};
-use be_block_store::{ObjectStore, Part};
+use be_block_store::ObjectStore;
+use be_lib_parts::Part;
 use uuid::Uuid;
 
 use super::{Peer, scope_of};
@@ -63,7 +64,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Whether a log the keys of `block` this device holds are judged by is short of a lowering
     /// this device appended, or unsure of one (`Peer::awaiting`).
-    fn withholding(&self, block: Uuid) -> bool {
+    pub(super) fn withholding(&self, block: Uuid) -> bool {
         let Some(scope) = self
             .refs
             .summary(block)
@@ -114,15 +115,14 @@ impl<S: ObjectStore> Peer<S> {
         .await
     }
 
-    fn waiting_publishes(&self, block: Uuid) -> Vec<(u64, Pending)> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(sequence, op)| match op {
-                Op::Publish(pending) => Some((sequence, pending)),
+    pub(super) fn waiting_publishes(&self, block: Uuid) -> Vec<(u64, Pending)> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Publish(pending) => Some((sequence, pending.clone())),
                 _ => None,
             })
             .collect()
+        })
     }
 
     /// Seals every commit of `block` waiting in the outbox again under `key`, each on the

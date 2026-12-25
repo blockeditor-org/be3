@@ -84,10 +84,13 @@ struct HostPublishArgs
   2 expected
   3 merging
   4 content
-  5 sealed_through
-  6 journal_state
-  7 journal_parts
-  8 restarts
+  5 retired sealed_through
+  6 retired journal_state
+  7 retired journal_parts
+  8 retired restarts
+  9 journal
+  10 numbered
+  11 counts
 
 struct HostReadLogArgs
   1 from
@@ -98,15 +101,22 @@ struct HostReadPartArgs
   2 range
 
 struct HostRebaseJournalArgs
-  1 base
-  2 restarts
-  3 parts
+  1 epoch
+  2 journal
+
+struct HostRejoinArgs
+  1 epoch
 
 struct HostReportStatusArgs
   1 status
 
 struct HostResumeSessionArgs
   1 local
+  2 on
+  3 sealed
+  4 retired restarts
+  5 run
+  6 remote
 
 struct HostSendArgs
   1 to
@@ -118,10 +128,20 @@ struct HostSleepUntilArgs
 struct HostStashArgs
   1 parent
   2 content
+  3 sealed_through
+  4 retired restarts
+  5 run
 
 struct HostSubmitArgs
   1 epoch
   2 submission
+
+struct JournalStart
+  1 commit
+  2 sequence
+  3 state
+  4 run
+  5 parts
 
 enum KeptCommits
   1 None
@@ -139,6 +159,10 @@ enum LoadError
 struct Loaded
   1 bytes
   2 parts
+
+struct LoadedCommit
+  1 commit
+  2 content
 
 struct LoadedPart
   1 part
@@ -190,6 +214,8 @@ struct Opening
   22 epoch
   23 shown
   24 restart_limit
+  25 starts_over
+  26 first_run
 
 enum Plain
   1 None
@@ -210,6 +236,7 @@ enum PublishOutcome
   1 Published
   2 Kept
   3 Rejected
+  4 Refused
 
 enum Recipients
   1 One
@@ -256,8 +283,12 @@ struct ReplicasPlacesArgs
 
 struct ReplicasReplayArgs
   1 content_type
-  2 bytes
+  2 retired bytes
   3 journal
+  4 content
+  5 held
+  6 commits
+  7 organization
 
 struct ReplicasReplicaAttachArgs
   1 editor
@@ -286,6 +317,7 @@ struct ReplicasReplicaLeaseArgs
 
 struct ReplicasReplicaLoggedArgs
   1 items
+  2 size
 
 struct ReplicasReplicaMessageArgs
   1 from
@@ -297,6 +329,8 @@ struct ReplicasReplicaNewArgs
 
 struct ReplicasReplicaRefusedArgs
   1 entries
+
+struct ReplicasReplicaRejoinFailedArgs
 
 struct ReplicasReplicaReopenArgs
   1 opening
@@ -310,7 +344,10 @@ struct ReplicasReplicaSealArgs
 struct ReplicasReplicaSealedArgs
   1 commit
   2 through
-  3 restarts
+  3 retired restarts
+  4 on
+  5 run
+  6 state
 
 struct ReplicasReplicaSequencedArgs
   1 entries
@@ -371,8 +408,9 @@ struct Submission
 enum Submitted
   1 Held
   2 Kept
-  3 Failed
-  4 Refused
+  3 NotTaken
+  4 Unanswered
+  5 Refused
 
 struct TypeInfo
   1 content_type
@@ -386,6 +424,7 @@ struct TypeInfo
   9 blank
   10 blank_description
   11 reads
+  12 tag
 
 struct UndoState
   1 can_undo
@@ -436,6 +475,7 @@ interface host
   21 described
   22 conflict
   23 error
+  24 rejoin
 
 interface replicas
   1 replica.new
@@ -448,23 +488,24 @@ interface replicas
   8 replica.lease
   9 replica.sealed
   10 replica.sequenced
-  11 replica.claim
-  12 replica.change
-  13 replica.logged
-  14 replica.refused
-  15 replica.content
-  16 replica.seal
-  17 replica.drained
-  18 start
-  19 replay
-  20 merge3
-  21 merge_parts
-  22 describe
-  23 to_file
-  24 search_text
-  25 places
-  26 search_log
-  27 unread
-  28 claims
-  29 apply
-  30 of_stored_file
+  11 replica.rejoin_failed
+  12 replica.claim
+  13 replica.change
+  14 replica.logged
+  15 replica.refused
+  16 replica.content
+  17 replica.seal
+  18 replica.drained
+  19 start
+  20 replay
+  21 merge3
+  22 merge_parts
+  23 describe
+  24 to_file
+  25 search_text
+  26 places
+  27 search_log
+  28 unread
+  29 claims
+  30 apply
+  31 of_stored_file

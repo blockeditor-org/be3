@@ -1,6 +1,7 @@
 use be_lib_stable_hash::HashMap;
 use std::error::Error;
 use std::ffi::CString;
+use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,7 @@ use wgpu::hal::api::Vulkan as Api;
 
 use crate::controllers::Controllers;
 use crate::gpu::Vulkan;
+use crate::queue;
 use crate::runtime::{self, Loaded};
 use crate::{Fill, Fov, Frame, Layers, MOST_LAYERS, Quad, Target, View};
 use beui_types::WindowId;
@@ -211,8 +213,18 @@ struct Begun {
     views: Vec<xr::View>,
 }
 
+/// A swapchain of the runtime's, which it destroys alone with the queue.
+struct Alone(ManuallyDrop<xr::Swapchain<xr::Vulkan>>);
+
+impl Drop for Alone {
+    // unsafe(memory)
+    fn drop(&mut self) {
+        queue::alone(|| unsafe { ManuallyDrop::drop(&mut self.0) });
+    }
+}
+
 struct Swapchain {
-    handle: xr::Swapchain<xr::Vulkan>,
+    handle: Alone,
     size: (u32, u32),
     format: wgpu::TextureFormat,
     textures: Vec<wgpu::Texture>,
@@ -285,6 +297,23 @@ impl Session {
         })
     }
 
+    /// Ends it: what it drew to first, which are wgpu's textures.
+    pub fn close(self) {
+        let Self {
+            controllers,
+            session,
+            waiter,
+            stream,
+            space,
+            swapchains,
+            chains,
+            retired,
+            ..
+        } = self;
+        drop((swapchains, chains, retired));
+        queue::alone(|| drop((controllers, space, waiter, stream, session)));
+    }
+
     fn retire(&mut self, window: WindowId) {
         if let Some(chain) = self.chains.remove(&window) {
             self.retired.push((self.shown, chain));
@@ -298,9 +327,10 @@ impl Session {
 
     fn end_unsubmitted(&mut self, blend: xr::EnvironmentBlendMode) {
         if let Some(begun) = self.begun.take() {
-            let _ = self
-                .stream
-                .end(begun.state.predicted_display_time, blend, &[]);
+            let _ = queue::alone(|| {
+                self.stream
+                    .end(begun.state.predicted_display_time, blend, &[])
+            });
         }
     }
 }
@@ -312,7 +342,9 @@ const RETIRED_FRAMES: u64 = 3;
 impl Drop for Headset {
     fn drop(&mut self) {
         let session = self.xr.0.state().session.take();
-        drop(session);
+        if let Some(session) = session {
+            session.close();
+        }
     }
 }
 
@@ -409,7 +441,9 @@ impl Headset {
             timeout: None,
         });
         let mut state = shared.state();
-        state.session = None;
+        if let Some(session) = state.session.take() {
+            session.close();
+        }
         let (Some(vulkan), Some(made)) = (&state.vulkan, state.device) else {
             self.lost = Some(Lost::Ended);
             return false;
@@ -447,14 +481,16 @@ impl Headset {
             };
             match event {
                 xr::Event::SessionStateChanged(changed) => match changed.state() {
-                    xr::SessionState::READY => match session.session.begin(VIEWS) {
-                        Ok(_) => session.running = true,
-                        Err(error) => {
-                            eprintln!("beui-layer-xr: the session did not begin: {error}")
+                    xr::SessionState::READY => {
+                        match queue::alone(|| session.session.begin(VIEWS)) {
+                            Ok(_) => session.running = true,
+                            Err(error) => {
+                                eprintln!("beui-layer-xr: the session did not begin: {error}")
+                            }
                         }
-                    },
+                    }
                     xr::SessionState::STOPPING => {
-                        let _ = session.session.end();
+                        let _ = queue::alone(|| session.session.end());
                         session.running = false;
                         session.waited = None;
                     }
@@ -532,7 +568,7 @@ impl Headset {
         let mut state = xr.0.state();
         let session = state.session.as_mut()?;
         let waited = session.waited.take()?;
-        if let Err(error) = session.stream.begin() {
+        if let Err(error) = queue::alone(|| session.stream.begin()) {
             eprintln!("beui-layer-xr: the frame did not begin: {error}");
             return None;
         }
@@ -545,15 +581,19 @@ impl Headset {
             false => Vec::new(),
         };
         if views.len() != session.swapchains.len() && !session.swapchains.is_empty() {
-            let _ = session
-                .stream
-                .end(waited.predicted_display_time, xr.0.blend, &[]);
+            let _ = queue::alone(|| {
+                session
+                    .stream
+                    .end(waited.predicted_display_time, xr.0.blend, &[])
+            });
             return None;
         }
         if views.is_empty() || !self.swapchains(session, device) {
-            let _ = session
-                .stream
-                .end(waited.predicted_display_time, xr.0.blend, &[]);
+            let _ = queue::alone(|| {
+                session
+                    .stream
+                    .end(waited.predicted_display_time, xr.0.blend, &[])
+            });
             return None;
         }
         let display = match self.display.take() {
@@ -648,7 +688,7 @@ impl Headset {
         };
         let mut images = Vec::new();
         for swapchain in &mut session.swapchains {
-            match acquire(&mut swapchain.handle) {
+            match acquire(&mut swapchain.handle.0) {
                 Some(image) => images.push(image),
                 None => break,
             }
@@ -683,17 +723,17 @@ impl Headset {
         }
         queue.submit([commands.finish()]);
         for swapchain in session.swapchains.iter_mut().take(images.len()) {
-            let _ = swapchain.handle.release_image();
+            let _ = queue::alone(|| swapchain.handle.0.release_image());
         }
         for &(quad, _) in &filled {
             if let Some(chain) = session.chains.get_mut(&quads[quad].window) {
-                let _ = chain.swapchain.handle.release_image();
+                let _ = queue::alone(|| chain.swapchain.handle.0.release_image());
                 chain.version = Some(quads[quad].version);
             }
         }
         let time = begun.state.predicted_display_time;
         if !complete {
-            let _ = session.stream.end(time, xr.0.blend, &[]);
+            let _ = queue::alone(|| session.stream.end(time, xr.0.blend, &[]));
             return;
         }
         let views: Vec<_> = begun
@@ -706,7 +746,7 @@ impl Headset {
                     .fov(view.fov)
                     .sub_image(
                         xr::SwapchainSubImage::new()
-                            .swapchain(&swapchain.handle)
+                            .swapchain(&swapchain.handle.0)
                             .image_rect(whole(swapchain.size)),
                     )
             })
@@ -720,7 +760,7 @@ impl Headset {
                 continue;
             };
             let image = xr::SwapchainSubImage::new()
-                .swapchain(&chain.swapchain.handle)
+                .swapchain(&chain.swapchain.handle.0)
                 .image_rect(whole(chain.swapchain.size));
             let radius = quad.metres.0 / quad.bend;
             match quad.bend > FLAT && radius.is_finite() {
@@ -770,7 +810,7 @@ impl Headset {
             })
             .collect();
         layers.push(&projection);
-        match session.stream.end(time, xr.0.blend, &layers) {
+        match queue::alone(|| session.stream.end(time, xr.0.blend, &layers)) {
             Ok(()) => {
                 session.shown += 1;
                 session.layered = order.len();
@@ -830,7 +870,7 @@ fn layers(session: &mut Session, device: &wgpu::Device, quads: &[Quad]) -> Chose
             shown.push(index);
             continue;
         }
-        if let Some(image) = acquire(&mut chain.swapchain.handle) {
+        if let Some(image) = acquire(&mut chain.swapchain.handle.0) {
             filled.push((index, image));
             shown.push(index);
         }
@@ -839,7 +879,7 @@ fn layers(session: &mut Session, device: &wgpu::Device, quads: &[Quad]) -> Chose
 }
 
 fn acquire(handle: &mut xr::Swapchain<xr::Vulkan>) -> Option<usize> {
-    let image = match handle.acquire_image() {
+    let image = match queue::alone(|| handle.acquire_image()) {
         Ok(image) => image as usize,
         Err(error) => {
             eprintln!("beui-layer-xr: no swapchain image: {error}");
@@ -848,7 +888,7 @@ fn acquire(handle: &mut xr::Swapchain<xr::Vulkan>) -> Option<usize> {
     };
     if let Err(error) = handle.wait_image(xr::Duration::INFINITE) {
         eprintln!("beui-layer-xr: the swapchain image never came: {error}");
-        let _ = handle.release_image();
+        let _ = queue::alone(|| handle.release_image());
         return None;
     }
     Some(image)
@@ -901,7 +941,7 @@ fn reopen(
     if vk::PhysicalDevice::from_raw(picked as u64) != physical {
         return Err("it wants another GPU".into());
     }
-    let (session, waiter, stream) = unsafe {
+    let (session, waiter, stream) = queue::alone(|| unsafe {
         shared.instance.create_session::<xr::Vulkan>(
             system,
             &xr::vulkan::SessionCreateInfo {
@@ -912,7 +952,7 @@ fn reopen(
                 queue_index: 0,
             },
         )
-    }?;
+    })?;
     Session::new(&shared.instance, system, session, waiter, stream)
 }
 
@@ -935,7 +975,7 @@ fn swapchain(
     size: (u32, u32),
     (vk_format, format): (vk::Format, wgpu::TextureFormat),
 ) -> Result<Swapchain, Box<dyn Error>> {
-    let handle = session.session.create_swapchain(&xr::SwapchainCreateInfo {
+    let info = xr::SwapchainCreateInfo {
         create_flags: xr::SwapchainCreateFlags::EMPTY,
         usage_flags: xr::SwapchainUsageFlags::COLOR_ATTACHMENT,
         format: vk_format.as_raw() as u32,
@@ -945,8 +985,11 @@ fn swapchain(
         face_count: 1,
         array_size: 1,
         mip_count: 1,
-    })?;
+    };
+    let handle = queue::alone(|| session.session.create_swapchain(&info))?;
+    let handle = Alone(ManuallyDrop::new(handle));
     let textures = handle
+        .0
         .enumerate_images()?
         .into_iter()
         .map(|image| import(device, image, size, format))

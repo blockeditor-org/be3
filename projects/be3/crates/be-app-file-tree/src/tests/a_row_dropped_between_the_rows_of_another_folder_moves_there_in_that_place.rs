@@ -23,8 +23,8 @@ fn a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place() 
 
     fixture.lift(loose.id);
     let above_second = across(fixture.row(second.id), 0.2);
-    assert_eq!(fixture.carry(loose.id, PLAIN, above_second), Some(true));
-    fixture.put_down(loose.id, PLAIN, above_second);
+    assert!(fixture.carry(above_second));
+    fixture.put_down(above_second);
     assert_eq!(
         fixture.test.take_block_commands(),
         vec![

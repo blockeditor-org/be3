@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::{HostWindowId, MenuAsk, Picture, Pos2, Subregion, SubregionContent};
+use be_sdk_beui::{HostWindowId, Picture, Subregion, SubregionContent};
 use std::cell::RefCell;
 
 thread_local! {
@@ -48,19 +48,15 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
         height: 1,
         rgba: vec![9, 8, 7, 255],
     };
-    let ask = MenuAsk {
-        asked: 1,
-        at: Pos2::new(10.0, 20.0),
-    };
     test.report_child(placement.child, |status| {
         status.title = Some("Terminal".to_owned());
         status.icon = Some(icon.clone());
         status.group = Some("org.example.Terminal".to_owned());
         status.raised = 2;
         status.rung = 1;
-        status.fullscreen = true;
-        status.notice = Some("Not responding".to_owned());
-        status.menu_asked = Some(ask);
+        status.state.presents = true;
+        status.unresponsive = true;
+        status.notice = Some("Click to use this window".to_owned());
     });
     test.run();
     let state = WINDOW_STATE.with(|held| held.borrow().clone());
@@ -68,9 +64,9 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
     assert_eq!(state.icon, Some(icon));
     assert_eq!(state.group.as_deref(), Some("org.example.Terminal"));
     assert_eq!((state.raised, state.rung), (2, 1));
-    assert!(state.fullscreen);
-    assert_eq!(state.notice.as_deref(), Some("Not responding"));
-    assert_eq!(state.menu_asked, Some(ask));
+    assert!(state.said.presents);
+    assert!(state.unresponsive);
+    assert_eq!(state.notice.as_deref(), Some("Click to use this window"));
 
     test.host().close_child(placement.child);
     test.run();

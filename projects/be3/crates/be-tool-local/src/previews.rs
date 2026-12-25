@@ -11,7 +11,8 @@ use sha2::{Digest as _, Sha256};
 use be_lib_git::git_bytes;
 use be_lib_sha256::{finish, sha256};
 
-pub const PAINTINGS: &str = ":(glob)projects/*/crates/**/snapshots/*.paint";
+/// Wherever the crates are, so that a painting whose crate moved is compared with itself.
+pub const PAINTINGS: &str = ":(glob)**/crates/**/snapshots/*.paint";
 const ROOT: &str = "PREVIEW_ROOT";
 const MAX_FRAMES: usize = 500;
 const MAX_LISTED: usize = 100;

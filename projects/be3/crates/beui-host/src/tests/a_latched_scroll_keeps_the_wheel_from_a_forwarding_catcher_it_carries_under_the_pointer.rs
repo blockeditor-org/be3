@@ -2,7 +2,6 @@ use super::*;
 use crate::ForwardedInput;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_the_pointer() {
@@ -14,7 +13,7 @@ fn a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_t
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <Frame height=60.0 />
                         <Interactive
                             on_forward={move |input: ForwardedInput| {
@@ -33,7 +32,7 @@ fn a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_t
                             <Frame height=200.0 />
                         </Interactive>
                         <Rows count=40 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

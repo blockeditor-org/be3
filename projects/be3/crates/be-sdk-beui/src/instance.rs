@@ -34,7 +34,6 @@ impl<A: BeuiRoot> be_sdk::App for BeuiApp<A> {
 pub(crate) struct BeuiInstance<A: BeuiRoot> {
     host: EditorHost,
     parts: Rc<Parts<A>>,
-    keeps_accessibility: bool,
     shown: Option<(Rc<Module>, EditorInstanceId)>,
     /// A host component's run (`BeuiRoot::host`), kept for as long as it is open.
     hosting: Option<beui::reactive::Scope>,
@@ -160,8 +159,7 @@ impl<A: BeuiRoot> Parts<A> {
         let tabs = Rc::clone(&self.docked);
         let host = self.host.clone();
         RenderFn::new(move |_: WindowHandle| {
-            let link = tabs.link(host.clone(), editor, chrome.listed(), docked);
-            tabs.provide_slot(link, docked, &host, editor);
+            tabs.provide_slot(&host, editor, chrome.listed(), docked);
             let custom = Rc::clone(&custom);
             let view: Rc<dyn Fn() -> beui::styled::Root> =
                 Rc::new(move || match custom.borrow_mut().take() {
@@ -216,9 +214,17 @@ impl<A: BeuiRoot> Parts<A> {
             return empty();
         };
         RenderFn::new(move |_: WindowHandle| {
+            let shown = editor.shown_on_displays();
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
-                    <A::Display editor display />
+                    <beui::reactive::Show
+                        value={shown}
+                        fallback={|| beui::reactive::view! {
+                            <beui::styled::Frame />
+                        }}
+                    >|shown: beui::reactive::ReadSignal<crate::editor::OnDisplays>| {
+                        shown.get_untracked().on(display)
+                    }</beui::reactive::Show>
                 </beui::styled::Root>
             }
             .child()
@@ -240,7 +246,7 @@ impl<A: BeuiRoot> Parts<A> {
                 .into_iter()
                 .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
                 .collect(),
-            work_area: document.work_area(window),
+            keeps_focus: document.press_keeps_focus(window),
             fitted: document.fitted_window_size(window),
             shows_through: false,
             loading: false,
@@ -269,7 +275,7 @@ impl<A: BeuiRoot> Parts<A> {
                                 let settings = artifacts.settings();
                                 let value = beui::reactive::create_memo(move || settings.get());
                                 let edit = beui::reactive::Callback::new(move |data: Vec<u8>| {
-                                    artifacts.edit_settings(data);
+                                    artifacts.edit_settings(&data);
                                 });
                                 match crate::export::named(&A::exporters(), inner.exporter()) {
                                     Some(exporter) => beui::reactive::view! {
@@ -305,6 +311,7 @@ impl<A: BeuiRoot> Parts<A> {
             editor.end_frame(document, window);
             editor.fit_intrinsic(document, context);
         }
+        self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
         let rect = beui::Rect::from_min_size(beui::Pos2::ZERO, fitted.unwrap_or(view.size));
         let report = Report {
@@ -324,7 +331,7 @@ impl<A: BeuiRoot> Parts<A> {
                 .into_iter()
                 .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
                 .collect(),
-            work_area: document.work_area(window),
+            keeps_focus: document.press_keeps_focus(window),
             fitted,
             shows_through: shows_through(editor.as_ref()),
             loading: false,
@@ -402,15 +409,8 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     }
 
     fn fit(&self) -> beui::native::WindowFit {
-        let views = self.views.borrow();
-        let Some(editor) = views.editor.as_deref() else {
-            return beui::native::WindowFit::Content;
-        };
-        match (editor.fitted_node(), editor.intrinsic_size()) {
-            (Some(node), _) => beui::native::WindowFit::Node(node),
-            (None, Some(size)) => beui::native::WindowFit::Size(size),
-            (None, None) => beui::native::WindowFit::Content,
-        }
+        let editor = self.views.borrow().editor.as_deref().copied();
+        editor.map_or(beui::native::WindowFit::Content, |editor| editor.fitted())
     }
 
     fn window_id(&self, view: ShownView) -> Option<WindowId> {
@@ -431,10 +431,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         }
     }
 
-    fn before(&self, view: &View, context: &beui::native::Context, document: &mut Document) {
+    fn before(&self, view: &View, document: &mut Document) {
         self.scale.set(crate::PointScale {
             ratio: view.ratio,
-            pixels_per_point: context.pixels_per_point(),
+            pixels_per_point: view.pixels_per_point(),
         });
         let views = self.views.borrow();
         match view.placement {
@@ -492,11 +492,9 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             }
             ViewPlacement::Host(_) | ViewPlacement::Anchored => {}
             ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                if let (Some(artifacts), Some(settings)) =
-                    (views.artifacts.as_ref(), self.host.settings_draft())
-                {
+                if let Some(artifacts) = views.artifacts.as_ref() {
                     beui::native::with_reactive_scope(document, || {
-                        artifacts.receive_settings(&settings.saved, &settings.draft);
+                        artifacts.receive_settings(&self.host.saved_settings());
                     });
                 }
                 steer(document, self.settings_control.get(), &self.host, view);
@@ -522,7 +520,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     source.end_frame(document, window);
                 }
                 if self.dialog_control.get().is_some() {
-                    context.want_keyboard();
+                    context.text_input().want_keyboard();
                 }
                 Report {
                     content: measured(document, context, self.dialog.get(), view.size.x),
@@ -557,13 +555,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 }
             }
             ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                if let Some(artifacts) = self.views.borrow().artifacts.as_ref() {
-                    let draft = artifacts
-                        .take_settings_edit()
-                        .unwrap_or_else(|| artifacts.settings().get_untracked());
-                    self.host.set_settings_draft(draft);
-                }
-                context.want_keyboard();
+                context.text_input().want_keyboard();
                 Report {
                     content: measured(document, context, self.settings.get(), view.size.x),
                     ..Report::default()
@@ -575,8 +567,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
 
 impl<A: BeuiRoot> BeuiInstance<A> {
     pub(crate) fn adopting(adopted: crate::headless::Adopted) -> Self {
-        let mut instance = Self::new(adopted.host());
-        instance.keeps_accessibility = true;
+        let instance = Self::new(adopted.host());
         {
             let mut views = instance.parts.views.borrow_mut();
             match adopted {
@@ -613,7 +604,6 @@ impl<A: BeuiRoot> BeuiInstance<A> {
                 preview_loads: crate::loading::Loads::default(),
             }),
             host,
-            keeps_accessibility: false,
             shown: None,
             hosting: None,
         }
@@ -716,15 +706,21 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
     }
 
     fn connect_artifact(&mut self, artifact: Artifact, data: &[u8]) {
+        self.connect_artifact_settings(artifact);
+        let mut views = self.parts.views.borrow_mut();
+        let run = views.artifacts.as_ref().map(|artifacts| {
+            let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
+            crate::export::ArtifactRun::start(artifacts, exporter, data)
+        });
+        views.artifact_run = run;
+    }
+
+    fn connect_artifact_settings(&mut self, artifact: Artifact) {
         let mut views = self.parts.views.borrow_mut();
         let artifacts = match views.artifacts.take() {
             Some(artifacts) if *artifacts.artifact() == artifact => artifacts,
             _ => Artifacts::new(self.host.clone(), artifact),
         };
-        let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
-        views.artifact_run = Some(crate::export::ArtifactRun::start(
-            &artifacts, exporter, data,
-        ));
         views.artifacts = Some(artifacts);
     }
 
@@ -801,7 +797,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
             return;
         };
         let parts: Rc<dyn Shown> = self.parts.clone();
-        module.show(instance, parts, &self.host, self.keeps_accessibility);
+        module.show(instance, parts, &self.host);
         self.shown = Some((module, instance));
     }
 }

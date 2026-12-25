@@ -1,4 +1,5 @@
 use super::*;
+use crate::root::export::ImageExport;
 use be_sdk_beui::be_block_content::{ARTIFACT, ARTIFACT_MADE, BlockContent};
 use be_sdk_beui::{Artifact, Artifacts};
 use be_type_image::ImageContent;
@@ -30,7 +31,7 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     let artifact = image.metadata.get(&ARTIFACT).expect("an artifact");
     let made = dialog.content::<ImageContent>(Some(image.id));
 
-    let mut keeping = BeuiTest::<CanvasRoot>::settings(
+    let mut keeping = BeuiTest::<CanvasRoot>::keeping(
         Artifacts::new(
             EditorHost::default(),
             Artifact {
@@ -54,7 +55,11 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
 
     // Applied in the settings dialog: the host stores the new settings, then asks for a remake,
     // which may run before what the instance reads of the block says so.
-    keeping.regenerate(br#"{"scale":2.0,"background":false,"items":[]}"#.to_vec());
+    let chosen = ImageExport {
+        background: false,
+        ..ImageExport::default()
+    };
+    keeping.regenerate(be_wasm_schema::encode(&chosen).unwrap());
     assert_eq!(
         remade(&keeping, image.id),
         1,
@@ -78,8 +83,8 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     keeping.edit::<CanvasContent>(Some(canvas), &emptied);
     keeping.run();
     assert_eq!(
-        keeping.take_artifact_failures(),
-        vec![Some("There is nothing to export.".to_owned())],
+        keeping.said().artifact_failure.as_deref(),
+        Some("There is nothing to export."),
         "a remake that fails as the source changes says why, though no one asked for it"
     );
     let restored = Canvas::edit_in(
@@ -91,7 +96,7 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     );
     keeping.edit::<CanvasContent>(Some(canvas), &restored);
     keeping.run();
-    assert_eq!(keeping.take_artifact_failures(), vec![None]);
+    assert_eq!(keeping.said().artifact_failure, None);
     let before = remade(&keeping, image.id);
     let mut unlinked = keeping.store().block(image.id).expect("the image is known");
     unlinked.metadata.remove(&ARTIFACT);

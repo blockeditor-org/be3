@@ -58,6 +58,8 @@ impl StackState {
                     offerable: unsent.offerable,
                     aside: unsent.aside.map(set_aside),
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
+                    entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
+                    made_in: u32::try_from(unsent.made_in).unwrap_or(u32::MAX),
                 })
                 .collect(),
             waits_for,
@@ -128,7 +130,7 @@ impl StackState {
             recovery: {
                 let recovery = self.keys.recovery_view();
                 RecoveryArea {
-                    words: u32::try_from(recovery.words.len()).unwrap_or(u32::MAX),
+                    words: u32::try_from(recovery.words).unwrap_or(u32::MAX),
                     // The stack counts the words from 0; the root, as the person does, from 1.
                     checked: recovery
                         .checked
@@ -170,12 +172,10 @@ impl StackState {
             }),
             escrow_warning: be_host_stack::escrow_warning(),
             clock_ahead: be_host_stack::clock_ahead().and_then(|ahead| u64::try_from(ahead).ok()),
-            default_server: be_host_base::platform::default_account_server().map(|server| {
-                DefaultServer {
-                    name: server.name,
-                    url: server.api_url,
-                    gateway_required: server.gateway_required,
-                }
+            default_server: be_host_stack::accounts::default_server().map(|server| DefaultServer {
+                name: server.name,
+                url: server.api_url,
+                gateway_required: server.gateway_required,
             }),
             choosing_session: self.choosing_session,
             sessions: SessionsArea {
@@ -296,5 +296,7 @@ fn set_aside(aside: be_block_client::Aside) -> SetAside {
         be_block_client::Aside::KeyOutdated => SetAside::KeyOutdated,
         be_block_client::Aside::Withheld => SetAside::Withheld,
         be_block_client::Aside::Misplaced => SetAside::Misplaced,
+        be_block_client::Aside::Uncombined => SetAside::Uncombined,
+        be_block_client::Aside::Entries => SetAside::Entries,
     }
 }

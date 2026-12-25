@@ -1,0 +1,16 @@
+# An Offset keeps what is read in place as rows above it grow, wherever a frame in it draws
+# them: a frame's translation moves nothing in the content, setting out or coming back.
+# Padding opening over them does move them: the scroll does not take it back.
+#web css '* { overflow-anchor: none !important; }'
+clock stop
+wait 'Offset 100, moved 0, gap 0'
+click '#offset.move'
+wait 'Offset 100, moved -40, gap 0'
+click '#offset.grow'
+wait 'Offset 130, moved -40, gap 0'
+click '#offset.back'
+wait 'Offset 160, moved 0, gap 0'
+click '#offset.part'
+wait 'Offset 160, moved 0, gap 20'
+click '#offset.grow'
+wait 'Offset 190, moved 0, gap 20'

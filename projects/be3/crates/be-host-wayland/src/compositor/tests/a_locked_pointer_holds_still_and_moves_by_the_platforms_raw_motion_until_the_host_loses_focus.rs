@@ -8,7 +8,7 @@ fn a_locked_pointer_holds_still_and_moves_by_the_platforms_raw_motion_until_the_
     let pointer = harness.client.pointer();
     let _relative = harness.client.relative_pointer(&pointer);
     let (window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     let locked = harness.client.lock_pointer(&window.surface, &pointer);
     harness.settle();
     assert_eq!(

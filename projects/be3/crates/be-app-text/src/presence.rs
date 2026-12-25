@@ -1,13 +1,13 @@
 use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
 use be_sdk_text::SharedCaret;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 const TEXT_CURSOR: Uuid = Uuid::from_u128(0x7465_7874_5f63_7572_736f_725f_5f5f_5f5f);
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct TextCursor {
-    #[serde(flatten)]
     pub caret: SharedCaret,
     pub color: PresenceColor,
 }

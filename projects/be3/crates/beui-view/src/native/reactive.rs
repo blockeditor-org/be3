@@ -1,11 +1,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::types::{Direction, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
+use crate::types::{KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_tree::reactive::*;
 
-use beui_core::document::Document;
-use beui_types::Key;
 use beui_types::Vec2;
 
 pub(crate) use beui_core::timer::{
@@ -18,19 +16,19 @@ pub(crate) use beui_core::current::{
 };
 
 pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.copy(clip));
+    with_document(|document| document.requests().copy(clip));
 }
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.share(clip));
+    with_document(|document| document.requests().share(clip));
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
-    with_document(|document| document.watch_share_sheet())
+    with_document(|document| document.requests().watch_share_sheet())
 }
 
 pub(crate) fn request_paste() {
-    with_document(Document::request_paste);
+    with_document(|document| document.requests().request_paste());
 }
 
 pub(crate) fn pixels_per_point() -> ReadSignal<f32> {
@@ -42,7 +40,11 @@ pub(crate) fn use_viewport_size() -> ReadSignal<Vec2> {
 }
 
 pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
-    with_document(|document| document.watch_fullscreen())
+    with_document(|document| document.windows().watch_fullscreen())
+}
+
+pub(crate) fn keys_at_hand() -> bool {
+    try_with_document(|document| document.input().keys_at_hand()).unwrap_or(false)
 }
 
 pub(crate) fn touched_by_finger() -> bool {
@@ -120,15 +122,17 @@ pub(crate) fn on_paste(
         let formats = formats.get();
         *held.formats.borrow_mut() = formats;
     });
-    with_document(|document| document.pastes.listen(Rc::downgrade(&listener)));
+    with_document(|document| document.pastes().listen(Rc::downgrade(&listener)));
     on_cleanup(move || drop(listener));
 }
 
 fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -> bool + 'static) {
     let handler: Rc<beui_types::keys::KeyHandler> = Rc::new(handler);
-    let window = crate::window::use_window().map(|window| window.id);
+    let window = crate::window::use_opened_window().map(|window| window.id);
     with_document(|document| {
-        document.listen_keys(at, phase, reveal, Rc::downgrade(&handler), window)
+        document
+            .keys()
+            .listen(at, phase, reveal, Rc::downgrade(&handler), window)
     });
     on_cleanup(move || drop(handler));
 }
@@ -157,59 +161,13 @@ pub(crate) fn to_host(window: crate::types::WindowId) -> Option<crate::types::Ho
     try_with_document(|document| Some(document.layer_space(window)?.to_host)).flatten()
 }
 
-pub(crate) fn arrow_focus(row: NodeRef, direction: Prop<Direction>) {
-    on_key(
-        KeyAt::Node(row),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let Some(press) = event.press() else {
-                return false;
-            };
-            let (back, forth) = match direction.get_untracked() {
-                Direction::Horizontal => (Key::ArrowLeft, Key::ArrowRight),
-                Direction::Vertical => (Key::ArrowUp, Key::ArrowDown),
-            };
-            if press.modifiers.ctrl || press.modifiers.alt || press.modifiers.shift {
-                return false;
-            }
-            with_document(|document| {
-                let Some(row) = row.try_get() else {
-                    return false;
-                };
-                let stops = document.tab_stops_within(row);
-                let Some(at) = document
-                    .focused_node()
-                    .and_then(|focused| stops.iter().position(|stop| *stop == focused))
-                else {
-                    return false;
-                };
-                let to = match press.key {
-                    key if key == back => at.checked_sub(1),
-                    key if key == forth => Some(at + 1).filter(|to| *to < stops.len()),
-                    Key::Home => Some(0),
-                    Key::End => Some(stops.len() - 1),
-                    _ => None,
-                };
-                let Some(to) = to else {
-                    return false;
-                };
-                if press.pressed {
-                    document.focus_focusable(stops[to]);
-                }
-                true
-            })
-        },
-    );
-}
-
 pub(crate) fn held_modifiers() -> ReadSignal<beui_types::Modifiers> {
     with_document(|document| document.input().watch_modifiers())
 }
 
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
-    let tap: Rc<beui_core::document::FingerTap> = Rc::new(tap);
-    with_document(|document| document.register_finger_tap(Rc::downgrade(&tap)));
+    let tap: Rc<beui_core::document_input::FingerTap> = Rc::new(tap);
+    with_document(|document| document.input().register_finger_tap(Rc::downgrade(&tap)));
     on_cleanup(move || drop(tap));
 }
 

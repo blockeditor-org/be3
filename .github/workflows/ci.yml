@@ -34,23 +34,20 @@ env:
 
 # One job does the work: ci is ./scripts/ci, which verifies and on a pull
 # request renders the paint previews, and uploads what each of those produced.
-# It builds nothing for a device: the build helper builds the apps when
-# be-launcher asks (projects/monorepo/guides/build_server.md), so CI downloads as little from the
-# build server as it can. It is also the gate: ci is
-# the one check the ruleset on main requires, on the pull request and on the
-# merge group GitHub's merge queue builds from it. It runs the pull
-# request's code, so it holds no credential beyond the build server's token
-# (BE3_NL_TOKEN) and
-# the tracker's header, all of which a build can already read. This workflow
-# also runs on the code of
-# pull requests opened before it changed, so it hands that code no secret it
-# did not hand it before, and writes none into the checkout.
-# The jobs after it each run nothing from the pull request and hold the one
-# credential they write with: autofix pushes the fixes, publish-summary
-# comments with the summary, publish-bootstrap uploads a new release of
-# projects/monorepo/crates/be-tool-bootstrap. Everything builds on the
-# build server, so what a runner needs is buck2 and whatever runs here rather
-# than there.
+# It is also the gate: ci is the one check the ruleset on main requires, on
+# the pull request and on the merge group GitHub's merge queue builds from it.
+# It builds nothing for a device: android does that beside it, so nobody waits
+# for an APK to merge. Both run the pull request's code, so they hold no
+# credential beyond the build server's token (BE3_NL_TOKEN) and the tracker's
+# header, all of which a build can already read. This workflow also runs on the
+# code of pull requests opened before it changed, so it hands that code no
+# secret it did not hand it before, and writes none into the checkout.
+# The other jobs each run nothing from the pull request and hold the one
+# credential they work with: sign-android signs the APK, autofix pushes the
+# fixes, publish-summary comments with the summary, publish-bootstrap uploads
+# a new release of projects/monorepo/crates/be-tool-bootstrap. Everything
+# builds on the build server, so what a runner needs is buck2 and whatever
+# runs here rather than there.
 jobs:
   # ./scripts/ci, the way a person runs it: one buck2 command builds the
   # fixes and runs the lints, the tests and the app tests on the build
@@ -69,7 +66,7 @@ jobs:
   # The paint previews are every painting a pull request changes, drawn
   # before, after, and with what changed marked, for one comment on the pull
   # request that each run edits rather than adding to, which also counts the
-  # lines of Rust the pull request adds and removes outside its tests. The paintings
+  # lines the pull request adds and removes, by kind and by crate. The paintings
   # compared are the ones committed on the head, so a painting the autofix job
   # accepts shows up in the run its commit starts. A fork's run has no build
   # server token to build with and no token to comment with, so it has no previews.
@@ -223,6 +220,117 @@ jobs:
         run: |
           echo '::error::Verification changed the checkout. The autofix job pushes the change to this branch when it can; otherwise run ./scripts/verify and commit what it changes.'
           exit 1
+
+  # be-host for a phone, with every app, built from a pull request's head. It
+  # runs the pull request's code, so it holds the build server's token as ci
+  # does, and not the key the APK is signed with: apk-sign puts a key made on
+  # the spot on it, and sign-android replaces that signature. It is no part of
+  # the gate. A fork's run has no token to build with, so it has no APK.
+  android:
+    name: build the Android app
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      - name: Build the APK
+        run: ./scripts/buck run -m release //projects/be3/crates/be-host:android-dist -- --signing dev
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-to-sign
+          path: target/android/be-host.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Starts the app android built in an emulator and fails if it stops or shows
+  # nothing. It runs on GitHub's machines because the emulator needs KVM, which
+  # neither the build server's actions nor an agent's container has. Its logs and
+  # a screenshot are the android-emulator artifact. It is no part of the gate.
+  run-android:
+    name: run the Android app
+    needs: [android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-to-sign
+          path: ${{ runner.temp }}/apk
+
+      - name: Run the app
+        run: |
+          sudo chmod 666 /dev/kvm
+          OUT_DIR="$RUNNER_TEMP/out" ./scripts/android-emulator \
+            --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-emulator
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  # Signs what android built with CI's key, ANDROID_CI_KEYSTORE_BASE64, which
+  # the build helper's APKs are signed with too, so each installs over the
+  # other. The APK is only data here, and nothing from the pull request runs
+  # beside the key: apksigner is the runner's own.
+  sign-android:
+    name: sign the Android app
+    needs: [android]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-to-sign
+          path: ${{ runner.temp }}/unsigned
+
+      # v2 alone, as projects/be3/decisions/android_apks_signed_with_v2_only.md has it.
+      - name: Sign the APK
+        id: sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_CI_KEYSTORE_BASE64 }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore="$RUNNER_TEMP/ci.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode --ignore-garbage > "$keystore"
+          apk="$RUNNER_TEMP/be-host-$NUMBER-${HEAD:0:10}.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" sign --ks "$keystore" --ks-pass pass:android \
+            --v1-signing-enabled false --v3-signing-enabled false --v4-signing-enabled false \
+            --out "$apk" "$RUNNER_TEMP/unsigned/be-host.apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --print-certs "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      # As it is rather than in a zip, so that a phone can install the download.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.sign.outputs.apk }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
 
   # A pull request's verification fixes what it can and accepts what the tests
   # paint, and if that changed anything the ci job uploads the change as a

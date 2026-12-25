@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::{ICON_EYE, ICON_EYE_OFF};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -47,7 +48,7 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
                         value={reorder.order}
                         handle={reorder.rows}
                         fallback={|| view! {
-                            <Text style=TextStyle::CAPTION>"Nothing on the canvas yet."</Text>
+                            <EmptyState title="Nothing on the canvas yet." />
                         }}
                     >|id: Uuid|
                         <LayerRow state reorder id />
@@ -88,25 +89,26 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
     let toggle = move || state.set_hidden(id, !hidden.get_untracked());
     let select = move || state.select(id, false);
     view! {
-        <ReorderItem
+        <ReorderEntry
             reorder
             item=id
             radius=ROW_RADIUS
             cursor=CursorIcon::PointingHand
             on_click={select}
-        >|_: ReorderItemHandle|
+        >|_: ReorderEntryHandle|
             <Frame fill={fill} radius=ROW_RADIUS>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                    <Button
-                        icon_only=true
-                        glyph={glyph}
-                        label={toggle_label}
-                        size=ButtonSize::Small
-                        variant=ButtonVariant::Ghost
-                        capture_presses=true
-                        @test_id={format!("infinite-canvas.layer.{id}.visibility")}
-                        on_click={toggle}
-                    />
+                    <Interactive capture_presses=true>
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph={glyph}
+                                label={toggle_label}
+                                @test_id={format!("infinite-canvas.layer.{id}.visibility")}
+                                on_click={toggle}
+                            />
+                        </Toolbar>
+                    </Interactive>
                     <ListItem grow=1.0>
                         <Frame
                             padding={Padding::vertical(ROW_PADDING)}
@@ -117,7 +119,7 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
                     </ListItem>
                 </List>
             </Frame>
-        </ReorderItem>
+        </ReorderEntry>
     }
 }
 
@@ -134,7 +136,7 @@ fn LayerGhost(label: String) -> NodeId {
     }
 }
 
-fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String {
+pub(super) fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String {
     let text = entity.text.to_str_lossy();
     let written = text.lines().next().filter(|line| !line.trim().is_empty());
     match (entity.shape, written, entity.block) {

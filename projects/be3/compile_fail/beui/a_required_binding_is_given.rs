@@ -4,5 +4,5 @@ use beui::styled::*;
 
 #[component]
 fn Case() -> NodeId {
-    view! { <Tabs options={view! { <ChoiceOption value=1 label="One" /> }} /> } //~ ERROR missing required prop `selected`
+    view! { <SegmentedControl options={view! { <ChoiceItem value=1 label="One" /> }} /> } //~ ERROR missing required prop `selected`
 }

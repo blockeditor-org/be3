@@ -12,13 +12,14 @@ fn a_failed_power_call_ends_the_ending_as_cancelling_does() {
     power.frame(&mut control);
     control.windows = 0;
     power.frame(&mut control);
+    assert!(!power.close(&mut control));
     assert_eq!(control.calls, vec![LogindCall::PowerOff]);
     power.called(
         LogindCall::PowerOff,
         Err("Interactive authentication required.".to_owned()),
         &mut control,
     );
-    assert_eq!(control.exits, 0);
+    assert_eq!(control.exits, 1, "the window is not asked to close again");
     assert_eq!(
         control.problems,
         vec!["Could not power off: Interactive authentication required.".to_owned()]

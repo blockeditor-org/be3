@@ -1,6 +1,5 @@
 use super::*;
 use crate::primitives::Frame;
-use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::*;
 
@@ -11,18 +10,14 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
     let closed = create_signal(0);
     let document = build_node(move || {
         view! {
-            <List spacing=0.0>
-                <ListItem grow=1.0>
-                    <Frame />
-                </ListItem>
-                <Sheet
-                    @node_ref=&sheet
-                    extent=600.0
-                    on_close={move || closed.update(|closed| *closed += 1)}
-                >
-                    <Frame height=1000.0 />
-                </Sheet>
-            </List>
+            <ModalSheet
+                @node_ref=&sheet
+                open=true
+                detent=Detent::Middle
+                on_close={move || closed.update(|closed| *closed += 1)}
+            >
+                <Frame height=1000.0 />
+            </ModalSheet>
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));
@@ -40,7 +35,7 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
     harness.click(harness.center(handle));
     harness.settle();
     assert_ne!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(handle),
         "a press never focuses the handle, so a drag keeps the field being edited"
     );
@@ -53,7 +48,7 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
     harness.key(Key::Tab, Modifiers::NONE);
     harness.settle();
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(handle),
         "Tab reaches it"
     );

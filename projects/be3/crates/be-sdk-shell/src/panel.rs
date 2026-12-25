@@ -306,7 +306,7 @@ fn RevisionPreview(editor: Editor, preview: Prop<Option<ChildTarget>>) -> NodeId
             top_bar=TopBar::Hidden
             @test_id={"workspace.revision.preview"}
         >|handle: ChildBlockHandle|
-            <PanelStatus state={handle.state} loading="Loading revision…" />
+            <PanelStatus editor state={handle.state} loading="Loading the revision" />
         </ChildBlock>
     }
 }
@@ -347,7 +347,7 @@ fn BlockChild(
             create_effect(move || menu.set(own.get()));
             on_cleanup(move || menu.set(Vec::new()));
             view! {
-                <PanelStatus state={handle.state} loading="This block is loading…" />
+                <PanelStatus editor state={handle.state} loading="Loading the block" />
             }
         }</ChildBlock>
     }

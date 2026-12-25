@@ -32,6 +32,7 @@ fn rename_and_host_menu_children_round_trip() {
             child(2, ChildContent::Host(HostPanel::Menu)),
         ],
         occluders: Vec::new(),
+        after: None,
     });
     round_trips(&message);
 

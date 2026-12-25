@@ -16,11 +16,11 @@ fn two_nodes_on_screen_with_one_test_id_are_an_error() {
         }
     });
     let mut harness = Harness::new(document);
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
 
-    assert!(output.test_id_rect("single").is_some());
+    assert!(harness.test_ids().rect("single").is_some());
     assert!(
-        catch_unwind(AssertUnwindSafe(|| output.test_id_rect("twin"))).is_err(),
+        catch_unwind(AssertUnwindSafe(|| harness.test_ids().rect("twin"))).is_err(),
         "a painted id that names two nodes fails when asked for"
     );
     assert!(

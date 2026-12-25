@@ -14,6 +14,7 @@ use be_sdk_beui::{Creation, Editor};
 use uuid::Uuid;
 
 pub(crate) mod actions;
+mod arrival;
 pub(crate) mod canvas;
 pub(crate) mod carry;
 pub(crate) mod components;
@@ -30,6 +31,7 @@ pub(crate) mod raster;
 pub(crate) mod selection_bar;
 pub(crate) mod sidebar;
 pub(crate) mod sketch;
+pub(crate) mod stand_in;
 pub(crate) mod state;
 pub(crate) mod style;
 pub(crate) mod text;

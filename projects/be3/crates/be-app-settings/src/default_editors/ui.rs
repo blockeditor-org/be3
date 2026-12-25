@@ -38,8 +38,9 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
     });
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
-            <SettingsSection
+        <Page @node_ref=&page>
+            <Section
+                grouped=true
                 title="Default editors"
                 description="The editor a block of each type opens in. Open with, in Files, opens one in another."
             >
@@ -48,17 +49,12 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
                     fallback={|| view! {
                         <SettingsRow label="Every block type has one editor." />
                     }}
-                >|block_type: Uuid, index: ReadSignal<usize>|
-                    <DefaultEditor
-                        editor={editor}
-                        settings={settings}
-                        block_type={block_type}
-                        separated={move || index.get() != 0}
-                    />
+                >|block_type: Uuid|
+                    <DefaultEditor editor={editor} settings={settings} block_type={block_type} />
                 </ForEach>
-            </SettingsSection>
+            </Section>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }
 
@@ -67,7 +63,6 @@ fn DefaultEditor(
     editor: Editor,
     settings: LayeredSettings<EditorSettings>,
     block_type: Uuid,
-    separated: Prop<bool>,
 ) -> NodeId {
     let choices = create_memo(move || {
         let catalog = editor.block_types();
@@ -116,15 +111,14 @@ fn DefaultEditor(
         <LayeredSettingsRow
             setting={row}
             label={name}
-            separated={separated}
             locked={read_only}
             id={format!("default-editors.{block_type}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}
                     options={view! {
-                        <ChoiceOption value=None label={inherited_label} />
+                        <ChoiceItem value=None label={inherited_label} />
                         <ForEach value={ids}>|id: Uuid| {
                             let label = create_memo(move || {
                                 choices.with(|choices| {
@@ -137,11 +131,11 @@ fn DefaultEditor(
                                 })
                             });
                             view! {
-                                <ChoiceOption value={Some(id)} label={label} />
+                                <ChoiceItem value={Some(id)} label={label} />
                             }
                         }</ForEach>
                         <ForEach value={custom}>|id: Uuid|
-                            <ChoiceOption value={Some(id)} label="Unknown editor" />
+                            <ChoiceItem value={Some(id)} label="Unknown editor" />
                         </ForEach>
                     }}
                     selected={Binding::new(selected, move |chosen: Option<Option<Uuid>>| {

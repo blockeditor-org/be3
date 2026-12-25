@@ -26,13 +26,14 @@ client freezes it, to see "not responding"; `kill -CONT` brings it back.
 
 ## Windows
 
-A toplevel is a `be_host_wayland::WindowView`: a forwarding catcher the shell places like any
-other node (projects/be3/guides/beui_keyboard.md, One input path). `Windows` (`windows.rs`) is the window list;
-`WindowInfo` what is known of each. X11 toplevels are the same: `ClientWindow` holds a smithay
+`Windows` (`windows.rs`) is the window list, `WindowInfo` what is known of each. The compositor
+draws none: be-host, whose root places program windows as layers, says where each shows
+(`Windows::place`), composites its pictures (`picture`) and hands it what the root's router found
+is for it (`deliver`; projects/be3/guides/desktop.md, Drawing). X11 toplevels are the same: `ClientWindow` holds a smithay
 `desktop::Window` that is either an xdg toplevel or an `X11Surface`, so everything below applies to
 both unless it says otherwise.
 
-**Size.** A window is configured to the rect its view is placed at, always, with the tiled states.
+**Size.** A window is configured to the size it is placed at, always, with the tiled states.
 The dock decides sizes; there is no negotiation. Until first placed it is configured 0×0 so it
 picks its own size: `WindowInfo::size` is the size it last chose itself (a commit not answering a
 size the compositor asked for), which becomes the window child's `intrinsic` and the listing's
@@ -45,29 +46,28 @@ maximized state and listed (`host-window.maximized`), and a window that asked be
 listed opens snapped to fill its area. Firefox does: it asks to be maximized, then commits GTK's
 148×200 default, under its own 500×120 min size, before it is configured.
 
-**Drawing.** `render.rs` draws a window's last buffer top-left at its own size, clipped to the view,
-never stretched, until the client commits the new size
-(`a_resized_window_is_drawn_unscaled_until_it_commits_the_new_size`). A self-committing surface
+**Drawing.** A picture (`render.rs`) shows a window's last buffer top-left at its own size, never
+stretched, until the client commits the new size
+(`a_resized_window_shows_unscaled_until_it_commits_the_new_size`); the host clips it. A self-committing surface
 that changes only its viewport keeps its old view (`held_view.rs`).
 
 **Lifecycle.**
 
 - A toplevel that commits with no buffer leaves the list until it maps again
   (`ServerEvent::Unmapped`).
-- A window placed nowhere (its tab hidden: placed hidden, which mounts no view) is told it is
+- A window placed nowhere (its tab hidden) is told it is
   suspended: xdg `suspended` (`xdg_wm_base` v6) or `_NET_WM_STATE_HIDDEN` (`Windows::suspended`).
 - Minimizing (`set_minimized`, X11 iconify) counts up `Windows::minimized`; `show_window_menu`
-  becomes the child's `menu-asked`; `xdg_system_bell_v1` counts up `Windows::rung`.
+  becomes the window's `window-state.menu-asked`; `xdg_system_bell_v1` counts up `Windows::rung`.
 - `xdg_activation_v1` (`activation.rs`) bumps the window's `raised` through `Windows::activate`;
   programs the compositor starts get a token as `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`.
 - The compositor pings a client when its window is clicked, typed into, focused or asked to close;
-  no answer within `PING_TIMEOUT` (`state.rs`) is "not responding". Closing such a window kills
-  the process if the compositor launched it, and disconnects the client. X11 windows have no ping.
+  no answer within `PING_TIMEOUT` (`state.rs`) is "not responding", and only then can its
+  program be ended (`Windows::end_program`, projects/be3/guides/desktop.md). X11 windows have no
+  ping, so theirs are never found not responding.
 
-**Focus.** The catcher's focus is the window's keyboard focus (`Windows::focus`); a view's `focus`
-counter gives its window the keyboard each time it counts up. A view rebuilt elsewhere (into or out
-of fullscreen) takes the focus back if the one it replaces had it
-(`Windows::unmounted_focused`). For X11 `focus::KeyboardFocus` also sets the X input focus.
+**Focus.** The root's router says which window has the keyboard (`Input::Focus`, which `deliver`
+takes out); a window placed nowhere loses it. For X11 `focus::KeyboardFocus` also sets the X input focus.
 
 **Parents and dialogs.** `xdg_toplevel.set_parent`, an X11 `WM_TRANSIENT_FOR`, and `xdg-foreign`
 v2 (a portal's file chooser) give a window a parent; `State::parent` reports the nearest shown
@@ -76,7 +76,7 @@ ancestor. `xdg-dialog-v1` (`dialog.rs`) or `_NET_WM_STATE_MODAL` sets `WindowInf
 parent's pointer input.
 
 **Popups** (xdg-popup, X11 override-redirect windows) are fitted to the monitor their window is
-mostly on and drawn in a floating overlay above the document, so a menu can pass its window's edge.
+mostly on and shown over every window (`ShownSurface::popup`), so a menu can pass its window's edge.
 A grabbing popup holds the keyboard until dismissed; on destroy the keyboard returns to the parent
 before the client's next request is answered (`XdgShellHandler::grab` explains why). An X11
 override-redirect window is a layer of the toplevel it belongs to (`WM_TRANSIENT_FOR`, else the
@@ -84,9 +84,11 @@ window under the pointer or with the keyboard).
 
 **Moving and resizing from the program.** `xdg_toplevel.move`/`resize` (X11
 `_NET_WM_MOVERESIZE`) are honoured only while the press they name is still held
-(`ServerEvent::Grabbed`); the view hands them to its `Carrier`, which be-host gives the views of a
-floating window (`be_host_desktop::carrier`) and which begins the same gesture as the window's bar.
-A docked window has no carrier and does not move.
+(`ServerEvent::Grabbed`), and counted (`Windows::grab`), which reaches the root as
+`window-state.grab-asked`. While the window holds a primary press, of the mouse, a finger or the pen, the
+root hands the press to its dock (`Children::take_dock_asks`, be-lib-input-router's `hand_over`),
+which ends cancelled in the program; the dock goes on with it (`DockTabControl::carry_window`). A
+docked window stays where it is.
 
 **Icons and names.** `xdg-toplevel-icon-v1` gives the tab's icon (pixels shrunk to 64, or a theme
 name). Without one, be-host-desktop's `linux.rs` uses the desktop entry the window was launched
@@ -107,9 +109,10 @@ one-pixel textures. `ext-session-lock-v1` is not implemented.
 
 ## Input
 
-beui decides which window a press, motion, scroll or key goes to; `Compositor::after` turns what
-each `WindowView` was forwarded into `wl_pointer` and `wl_keyboard` events. Where the shell draws
-over a window it takes nothing (`occluders`), and a press stays with the window it began on.
+The root's router decides which window a press, motion, scroll or key goes to, and `Compositor::after`
+turns what each was handed (`Windows::deliver`) into `wl_pointer` and `wl_keyboard` events. A press
+stays with the window it began on, and a key's release comes for the window its press went to, even
+once another has the keyboard.
 Buttons beyond beui's five are `PointerButton::Other` with their evdev code
 (`drive down TARGET button:0x115`).
 
@@ -125,8 +128,7 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   touchscreen is attached or a finger has been seen, because GTK, SDL and browsers change their
   interfaces when they see the capability.
 - **Pointer constraints** (`pointer.rs`): a lock or confinement holds only while its surface has
-  the pointer and its window the keyboard. A lock sets `pointer_locked` on the view, so the platform
-  hides and holds the cursor (projects/be3/guides/beui/components.md, holding the pointer) and raw motion arrives as relative motion.
+  the pointer and its window the keyboard. `WindowInfo::pointer` says which.
   `zwp_pointer_gestures_v1` carries touchpad gestures.
 - **Held keys**: xkb lets a modifier go only after as many releases as presses, so one lost
   release would hold Ctrl for good. `State::key` drops a press of a key the seat already holds and
@@ -134,22 +136,30 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   and releasing a key always lets it go. Keys reach the seat only while a window has the keyboard,
   so `focus_keyboard(None)`, and closing the window with the keyboard, let go of every held key,
   placeless ones too, without telling any window. A window the keyboard moves to straight from
-  another enters with the held keys and hears their release. A key still physically held when the
+  another enters with the held keys and hears their release, unless the other is no longer shown,
+  whose keys are let go of first. `Windows::place(None)` lets go of the pointers held on a window
+  too, since the root's router tells a layer that went nothing. A key still physically held when the
   keyboard comes back to a window is not held there until pressed again: deliberately, since
   guessing which key (Left or Right Ctrl) beui's modifiers mean could itself leave one stuck.
-- **Keys taken from a window**: a press a capturing action takes (Alt+Tab) arrives as
-  `Forwarded::KeyTaken`, and while the window holds keys `State::interrupt_keys` makes its keyboard
+- **What a window asks of the desktop** goes to the root as an app's screen asks it, in
+  `window-state.asks` (be-lib-ui-types' `WindowRequests`, filled in by be-host-desktop's
+  `linux.rs`): a locked pointer, every key while it inhibits shortcuts, and its text field. The
+  root grants the lock and the keys as it does an app's (be-sdk-root's `Windows::lock` and
+  `intercept.rs`), and Super+Escape takes both back, and lets a confined pointer (which
+  the compositor alone keeps) out, until the window is pressed or given the keyboard again
+  (`State::take_back`, on `Input::PointerUnlocked`).
+- **Keys taken from a window**: a press the root or the session's editor takes (Alt+Tab) reaches
+  the window with the keyboard as `Input::InterceptedKey`, and while the window holds keys `State::interrupt_keys` makes its keyboard
   leave and enter again, as an X11 grab would, so their release is no lone tap (Alt alone shows
   Firefox's menu bar).
-- **Shortcuts inhibitor** (`shortcuts_inhibit.rs`): while its window has the keyboard, the view
-  sets `inhibits_shortcuts` and beui keeps window listeners from it (projects/be3/guides/beui_keyboard.md).
-  Super+L always locks, and Super+Escape (`register_restore_shortcuts`) takes the shortcuts back and
-  releases a held pointer until the window is pressed again.
-- **Window drags** (`wl_data_device.start_drag`) go to the window beui finds under the pointer;
-  under a root, to the one the root's router says the held pointer is over (`host-input.over`).
-  Only a shown window takes a drop, and the drag icon is not drawn (BE3-296). Files dragged in from
-  the platform (`drive grab FILE`, `drive drop`) become the compositor's own drag
-  (`selection/files.rs`) offering `text/uri-list`.
+- **Shortcuts inhibitor** (`shortcuts_inhibit.rs`): while its window has the keyboard,
+  `WindowInfo::inhibits_shortcuts` says so.
+- **Window drags** (`wl_data_device.start_drag`) go to the window the root's router says the
+  held pointer, pen or finger is over (`host-input.over`). Only a shown window takes a drop, and
+  the drag icon is not drawn (BE3-296). Files dragged in from the platform (`drive grab FILE`,
+  `drive drop`) become the compositor's own drag (`selection/files.rs`) offering `text/uri-list`:
+  the root hands on those over a program's window (be-sdk-root's `Embedding::over_program`, then
+  `DesktopHost::drag_files`, in order with the window's input) and keeps the rest.
 
 ## Keyboard layouts
 
@@ -170,9 +180,8 @@ Status bar button open it regardless. The host draws it along the bottom of the 
 window and lays that window out above it.
 
 Programs reach it through `zwp_text_input_v3` (`text_input.rs`; there is no input-method protocol,
-since the keyboard is the compositor's own). While a focused window's text input is enabled, its
-`WindowView` is a text field whose `keyboard` asks count enables, so re-enabling (GTK, on a tap)
-asks again. Its keys have no physical place, so `layout.rs` types each with the key that makes it in
+since the keyboard is the compositor's own). While a focused window's text input is enabled,
+`Windows::typing` counts its enables, so re-enabling (GTK, on a tap) asks again. Its keys have no physical place, so `layout.rs` types each with the key that makes it in
 the active layout, at whatever Shift/AltGr/level-5 level, with modifiers just around the press: a
 German y comes from the US z key. Shortcuts with a letter no key makes (Ctrl+C on Russian), and named
 keys, go from their US place. Text no key types (é on US, emoji) is sent as `commit_string`, so a

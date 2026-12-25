@@ -12,7 +12,7 @@ fn a_driver_cancels_the_fingers_the_system_takes_back() {
             <List spacing=0.0>
                 <Button
                     label="Press"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicks.update(|clicks| *clicks += 1)}
                 />
             </List>

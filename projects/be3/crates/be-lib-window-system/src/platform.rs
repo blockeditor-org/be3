@@ -4,7 +4,7 @@
 use std::error::Error;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use accesskit::TreeUpdate;
 use be_lib_ui_types::WindowId;
@@ -58,9 +58,79 @@ pub enum Surface {
     /// A window no one sees, `width` by `height` pixels, which a renderer draws offscreen (the
     /// dummy platform's): the app treats it as covered, drawing each frame without presenting it.
     Offscreen { width: u32, height: u32 },
+    /// The window `window`, `width` by `height` pixels, which the platform shows itself from the
+    /// picture the renderer hands it each time it drew (the displays' platform, under a cursor).
+    Pictured {
+        window: WindowId,
+        width: u32,
+        height: u32,
+    },
     /// A canvas in a web page, which a renderer opens asynchronously.
     #[cfg(target_arch = "wasm32")]
     Canvas(web_sys::HtmlCanvasElement),
+}
+
+/// Whether the device a program draws on is lost: set by whoever opened it, as it hears of the
+/// loss, and read by what draws on it and by a platform that shows its pictures. The opener may
+/// hear of it on any thread, between frames, so the window drawn on the device is woken for a frame.
+#[derive(Clone, Default, Debug)]
+pub struct Lost(Arc<Mutex<Loss>>);
+
+#[derive(Default, Debug)]
+struct Loss {
+    lost: bool,
+    wakes: Option<Waker>,
+}
+
+impl Lost {
+    pub fn set(&self) {
+        let wakes = {
+            let mut loss = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            loss.lost = true;
+            loss.wakes.take()
+        };
+        if let Some(waker) = wakes {
+            waker.wake();
+        }
+    }
+
+    pub fn is_lost(&self) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).lost
+    }
+
+    /// Has the loss wake `waker` once, at once if it came already.
+    pub fn wakes(&self, waker: Waker) {
+        let mut loss = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !loss.lost {
+            loss.wakes = Some(waker);
+            return;
+        }
+        drop(loss);
+        waker.wake();
+    }
+}
+
+/// Where drawing a window changed its picture (`Surface::Pictured`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    Everything,
+    /// These parts of its pixels, `[x, y, width, height]` each.
+    Parts(Vec<[u32; 4]>),
+}
+
+impl Changed {
+    pub const NOTHING: Self = Self::Parts(Vec::new());
+
+    /// What this and then `other` changed.
+    pub fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Parts(mut parts), Self::Parts(more)) => {
+                parts.extend(more);
+                Self::Parts(parts)
+            }
+            _ => Self::Everything,
+        }
+    }
 }
 
 /// A native window a renderer can draw into.

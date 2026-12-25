@@ -1,5 +1,6 @@
 use super::*;
 use beui::dock::{DockAlign, DockBarPane, DockBarPlacement, DockEdge, DockSpecBar};
+use beui::dock::{DockSpecEntry, DockSpecNode};
 
 fn pane(key: &str, entries: Vec<DockSpecEntry>) -> DockSpecNode {
     DockSpecNode::Pane(DockSpecPane {
@@ -32,6 +33,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
             tab: TabId::new(21),
         }),
         slot: Some(1),
+        home: None,
+        display: None,
     };
     let own = DockSpecBar {
         bar: TabId::new(8),
@@ -40,6 +43,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
         hidden: false,
         pane: None,
         slot: Some(0),
+        home: None,
+        display: None,
     };
     let spec = DockSpec {
         main: Some(pane("main", vec![DockSpecEntry::Tab(host)])),
@@ -50,8 +55,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
     let snapshot = DockingSnapshot::new(state, [host, own.bar, deeper.bar].map(|tab| (tab, tab)));
 
     let saved = SavedDockLayout::of(&snapshot);
-    let text = serde_json::to_string(&saved).expect("a saved layout serializes");
-    let back: SavedDockLayout = serde_json::from_str(&text).expect("and reads back");
+    let bytes = be_wasm_schema::encode(&saved).expect("a saved layout encodes");
+    let back: SavedDockLayout = be_wasm_schema::decode(&bytes).expect("and reads back");
     assert_eq!(back, saved);
     let bars = back.snapshot().state().spec().bars;
     let restored = |bar: TabId| {

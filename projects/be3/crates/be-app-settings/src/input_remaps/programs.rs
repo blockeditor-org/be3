@@ -4,13 +4,14 @@
 
 use be_lib_remap::rules::exe_name;
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_LAYOUT_GRID, ICON_SEARCH};
+use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_LAYOUT_GRID, ICON_SEARCH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::desktop;
 use be_sdk_beui::{
     Editor, HostProgram, OpenProgram, OpenProgramsWatch, ProgramAction, ProgramsWatch,
 };
+use beui::TextAlign;
 
 const SPACING: Space = Space::Lg;
 const FIELD_SPACING: Space = Space::Xs2;
@@ -163,11 +164,15 @@ pub(super) fn ProgramDialog(
         let query = query.get().trim().to_lowercase();
         catalog.with(|catalog| {
             windows.with(|windows| {
-                windows
-                    .iter()
-                    .map(|window| open_program(window, &catalog.programs))
-                    .filter(|listed| matches(listed, &query))
-                    .collect::<Vec<_>>()
+                let mut listed: Vec<Listed> = Vec::new();
+                for window in windows {
+                    // One program run with other arguments is still that program.
+                    let open = open_program(window, &catalog.programs);
+                    if matches(&open, &query) && listed.iter().all(|known| known.key != open.key) {
+                        listed.push(open);
+                    }
+                }
+                listed
             })
         })
     });
@@ -270,8 +275,8 @@ pub(super) fn ProgramDialog(
             ]}
             on_dismiss={move || scoping.set(None)}
         >
-            <List spacing=SPACING>
-                <Text style=TextStyle::PARAGRAPH>
+            <Form>
+                <Text color=TextColor::Muted>
                     "They apply only while that program's window has the keyboard."
                 </Text>
                 <Show value={listing}>
@@ -287,7 +292,7 @@ pub(super) fn ProgramDialog(
                         <Show value={any_running}>
                             <ProgramList
                                 title="Open now"
-                                kind="open"
+                                glyph=ICON_APP_WINDOW
                                 listed={running}
                                 chosen={chosen}
                                 choose={choose}
@@ -296,7 +301,7 @@ pub(super) fn ProgramDialog(
                         <Show value={any_installed}>
                             <ProgramList
                                 title="Installed"
-                                kind="installed"
+                                glyph=ICON_LAYOUT_GRID
                                 listed={shown}
                                 chosen={chosen}
                                 choose={choose}
@@ -306,14 +311,14 @@ pub(super) fn ProgramDialog(
                             <Text style=TextStyle::CAPTION>"Search to find more programs."</Text>
                         </Show>
                         <Show value={none}>
-                            <Text style=TextStyle::CAPTION>"No program matches."</Text>
+                            <EmptyState title="No program matches." />
                         </Show>
                     </List>
                 </Show>
                 <Field label="Name">
                     <TextInput value={name} label="Name" @test_id={"input-remaps.programs.name"} />
                 </Field>
-                <Accordion
+                <Disclosure
                     title="Match a pattern instead"
                     detail={summary}
                     size=TextSize::Base
@@ -349,64 +354,63 @@ pub(super) fn ProgramDialog(
                             "* matches anything. Every field filled in must match."
                         </Text>
                     </List>
-                </Accordion>
-            </List>
+                </Disclosure>
+            </Form>
         </Dialog>
-    }
-}
-
-#[component]
-fn Field(label: &'static str, children: Child) -> NodeId {
-    view! {
-        <List spacing=FIELD_SPACING>
-            <Text style=TextStyle::CAPTION>{label}</Text>
-            {children}
-        </List>
     }
 }
 
 #[component]
 fn ProgramList(
     title: &'static str,
-    kind: &'static str,
+    glyph: Glyph,
     listed: Memo<Vec<Listed>>,
     chosen: Signal<Option<String>>,
     choose: Callback<Listed>,
 ) -> NodeId {
-    let indices = create_memo(move || (0..listed.with(Vec::len)).collect::<Vec<usize>>());
-    let glyph = match kind {
-        "open" => ICON_APP_WINDOW,
-        _ => ICON_LAYOUT_GRID,
+    let keys = create_memo(move || {
+        listed.with(|listed| {
+            listed
+                .iter()
+                .map(|item| item.key.clone())
+                .collect::<Vec<_>>()
+        })
+    });
+    let find = move |key: &String| {
+        listed.with(|listed| listed.iter().find(|item| item.key == *key).cloned())
     };
     view! {
         <List spacing=FIELD_SPACING>
             <Text style=TextStyle::CAPTION>{title}</Text>
-            <List spacing=Space::None>
-                <ForEach value={indices}>|index: usize| {
-                    let item = create_memo(move || listed.with(|listed| listed.get(index).cloned()));
-                    let name = move || item.get().map(|item| item.name).unwrap_or_default();
-                    let detail = move || item.get().map(|item| item.detail).unwrap_or_default();
-                    let selected = move || {
-                        item.get().is_some_and(|item| chosen.get().as_deref() == Some(item.key.as_str()))
-                    };
-                    view! {
-                        <ListItem grow=1.0>
-                            <ListRow
-                                label={name}
-                                detail={detail}
-                                glyph={Some(glyph)}
-                                selected={selected}
-                                @test_id={format!("input-remaps.programs.{kind}.{index}")}
-                                on_click={move || {
-                                    if let Some(item) = item.get_untracked() {
-                                        choose.call(item);
-                                    }
-                                }}
-                            />
-                        </ListItem>
+            <Collection
+                label={title}
+                item={move |key: String| {
+                    let item = find(&key);
+                    CollectionItem {
+                        label: item.as_ref().map(|item| item.name.clone()).unwrap_or_default(),
+                        description: item.map(|item| item.detail).unwrap_or_default(),
+                        ..CollectionItem::default()
                     }
-                }</ForEach>
-            </List>
+                }}
+                current={chosen}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<String>| {
+                    if let Some(item) = untrack(|| find(&key)) {
+                        choose.call(item);
+                    }
+                }}
+            >||
+                <CollectionList
+                    keys={keys}
+                    entry_test_id={|key: String| format!("input-remaps.programs.{key}")}
+                    leading={move |_| {
+                        Children::from([into_segment(view! {
+                            <Text color=TextColor::Muted align=TextAlign::Center>
+                                <Icon glyph={glyph} />
+                            </Text>
+                        })])
+                    }}
+                />
+            </Collection>
         </List>
     }
 }

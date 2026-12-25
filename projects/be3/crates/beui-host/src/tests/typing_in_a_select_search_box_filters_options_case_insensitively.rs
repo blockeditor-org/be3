@@ -5,9 +5,9 @@ use crate::styled::*;
 fn typing_in_a_select_search_box_filters_options_case_insensitively() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Grape" label="Grape" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Grape" label="Grape" />
         };
         [view! {
             <Select options selected=None />

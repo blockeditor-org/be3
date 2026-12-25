@@ -1,5 +1,3 @@
 use super::*;
 
 mod a_handed_cursor_is_uploaded_once_and_sized_by_its_scale;
-mod beui_hands_each_cursor_over_drawn_around_its_hotspot;
-mod every_cursor_shows_on_light_and_dark;

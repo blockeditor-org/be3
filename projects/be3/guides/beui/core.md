@@ -58,21 +58,21 @@ the view is built is plain Rust, `cond.then(|| view! {..})`, since a plain
 `fallback`, a `Dynamic` or `Keyed` `value` must already be an `Option`.
 
 **Their forms.** `Show`, `Dynamic`, `Keyed` and `Loading` return a lazy form
-whose type says how many children it builds, read from what the branches build:
-`OneOf<C>` (exactly one: a `Show` with a `fallback` whose branches each build
-one, a `Dynamic` or `Keyed` building one), `ZeroOrOne<C>` (a `Show` without a
-`fallback`, or a `Dynamic` or `Keyed` over an `Option` given `fallback=()`,
-which builds nothing on `None`), or a run, `DynamicSegment<C>` (several
-children; `ForEach` and `Match` always). Among a parent's run every form fills
+whose type says whether they always build one child, read from what the branches
+build: `OneOf<C>` (exactly one: a `Show` with a `fallback` whose branches each
+build one, a `Dynamic` or `Keyed` building one), or a run, `DynamicSegment<C>`
+(any other number: several, or none, as a `Show` without a `fallback` or a
+`Dynamic` or `Keyed` given `fallback=()` may build; `ForEach` and `Match`
+always). Among a parent's run every form fills
 its place with no node of its own, so a hidden `Show` takes no room and no
-spacing. In a slot that takes one node, `OneOf` (and `ZeroOrOne` where the slot
-is `Option<Child>`) becomes a host node holding the child it swaps: natively a
-bare `Frame` that sizes to its child, on HTML a `display: contents` element
-that passes its placed styles on to its child. `@test_id` and `@node_ref` on
-`OneOf` or `ZeroOrOne` name that host, which it then becomes even among a run;
-focusing a host focuses the child it holds. A run where one node goes, and a
-`Show` without a `fallback` where a node must always be, are compile errors
-saying what to add. An either/or is one `Show` with a `fallback`, never two
+spacing. In a slot that takes one node (`Child` or `Option<Child>`), `OneOf`
+becomes a host node holding the child it swaps: natively a bare `Frame` that
+sizes to its child, on HTML a `display: contents` element that passes its placed
+styles on to its child. `@test_id` and `@node_ref` on `OneOf` name that host,
+which it then becomes even among a run; focusing a host focuses the child it
+holds. A run where one node goes, or where a node is named, is a compile error
+saying what to add: what is there only sometimes is given `<Frame />` as its
+`fallback`. An either/or is one `Show` with a `fallback`, never two
 `Show`s on a condition and its negation, and a choice among several is a
 `Match`, never a `Show` per case
 ([decision](../../decisions/control_flow_in_single_child_slots_is_held_by_a_host_node.md)).
@@ -85,7 +85,7 @@ body ending in `x.into()` or `Default::default()` names its type
 **Modifiers.** `@test_id` (a one-word `Prop<String>`, carried on the node's
 accessibility node as AccessKit's `author_id`, so it reaches `drive` and tests
 only where the tree shows the node) and `@node_ref`. `@test_id` also names a
-value child that implements `TakesTestId` (`ChoiceOption`, `MenuItem`): its
+value child that implements `TakesTestId` (`ChoiceItem`, `MenuItem`): its
 parent binds the id on the row it builds for it. Any `@path=value` expands to
 `path(built, value)` after the component is built, in source order, and may
 change the output type. A modifier works on the node itself (`NamesNode`); how a parent places
@@ -102,7 +102,7 @@ control flow build any tree (`beui-html`'s DOM, a chat message):
 [Building a tree](#building-a-tree).
 
 **Value components** return a value instead of a node (`unstyled::MenuItem`,
-`ChoiceOption`); they get a scope as long as their builder's, so data items can
+`ChoiceItem`); they get a scope as long as their builder's, so data items can
 hold context, memos and cleanups. Declare the type with `value_child_type!`.
 `ComponentRef::fill`, `component_accessibility` and `component_placed` panic in
 them, as they do outside any component.
@@ -246,8 +246,7 @@ through `Show`, `ForEach`, `Keyed` and `KeepAlive`.
    each prop with `create_binding`, and calls `children.mount(host)` on its
    `Children<C>` slot. A slot that takes one node is `Child` or
    `Option<Child>`; control flow there needs a host node, which the tree gives
-   by implementing `IntoChild` for `OneOf<C>` and `AtMostOneChild` for
-   `SingleChild<ZeroOrOne<C>>` (the mock's `host`).
+   by implementing `IntoChild` for `OneOf<C>` (the mock's `host`).
 4. **Kept.** A tree's `Kept` is `keep::kept` given a child of its own that
    shows a child it does not own while a prop holds it (the mock's `portal`
    element; a value tree's variant that reads the prop when it is written out)
@@ -279,6 +278,68 @@ being laid out, keeping scrolling to one layout a frame.
 
 A new window size lays out from the root, but every node offered the space it
 had keeps its measurement, placement and paint.
+
+## Insets
+
+A `Frame`'s `padding` is offered to what it holds as insets. A child that doesn't take them is
+placed inside them, as padding places it anywhere. A `Frame` with `takes_insets` reaches out over
+them on the sides it names, to the edge they were cut from, and `on_insets` hears by how much, so
+its content can keep clear (a scroll pads its content by it, a highlighted row its text):
+
+```rust
+<Frame padding=16.0 fill={theme.control}>
+    <List>
+        <Text>"In the padding"</Text>
+        <Frame takes_insets={InsetSides::HORIZONTAL}>{picture}</Frame>
+        <Frame takes_insets={InsetSides::HORIZONTAL} on_insets={taken} fill={theme.accent_soft} padding={taken}>
+            <Text>"Lined up with the text above"</Text>
+        </Frame>
+    </List>
+</Frame>
+```
+
+So a child never repeats its container's padding, as a negative margin would. `on_insets` is a
+callback the caller fills with a signal of its own, since a `Frame`'s children are built before it.
+
+What reaches a frame depends on where it sits:
+
+- A `List` offers the insets across it to every child, the one at its start to the first shown and
+  the one at its end to the last. A child that shows nothing in its place is neither (an overlay,
+  a dialog: `Element::shows`). A wrapping list offers none. Order along the list decides, not
+  position: in a card taller than its list, the last child still reaches down by the card's bottom
+  padding, short of its edge.
+- A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
+  `Interactive` all to its child, and a `VirtualList` the ones across it to its rows.
+- A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
+  section reaches the card's edge. One given a fill, a radius, an outline or faded edges is a
+  surface: it offers its own padding and nothing from outside it. What it is given decides, not how
+  it looks: a row filled only under the pointer is a surface always, so nothing in it moves.
+  One given a width or a height of its own, a fraction of its place included, passes on nothing
+  from outside it along that, so a scroll in a box of 200 is 200 long. To bound a scroll that
+  should still reach the edge of the surface it is in, give its `ListItem` a `length` or a `max`:
+  the scroll reaches past those.
+- Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
+
+A document's root is offered what its window keeps clear beside it (`Windows::set_safe_area`: the
+system's bars, a cutout, a soft keyboard). The document is laid out clear of all that, and what
+takes insets at the window's edge reaches under it: a page's scroll, whose content rests clear of
+the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay clear, while a
+dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
+page clear itself.
+
+A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
+its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a
+reveal, a sticky child, a page of the keyboard or of the scrollbar's track, a drag's edge band and
+the scrollbar itself keep to.
+
+A frame that takes insets measures as what is left of it without them, so its parent lays out as
+if it reached nowhere; its own `width`, a fraction of its parent and its `measure` are of all of
+it. A frame narrower than its parent still reaches out by what it is offered, on both sides.
+
+Both cores work out what is taken with `beui_types::insets`, over their own trees, before laying
+out: only when a document has a frame that takes insets, going over the children of what holds
+one once each. A container of a new kind says what its children are offered in
+`Element::pass_insets`, and in a `Role` on the HTML core (`beui-core-html/src/insets.rs`).
 
 ## Measurement
 
@@ -350,20 +411,21 @@ mutates a `Document` directly. The `base` module is private: re-export what is
 meant for composition from `beui::reactive`, and keep helpers for one unstyled
 control crate-private.
 
-`Document` is being split into a struct per concern (projects/be3/plans/beui_core_split.md),
-each a crate-private field of `Document`:
+`Document` keeps a struct per concern, each a private field of it:
 
-- `DocumentRequests` (`requests.rs`): what it asks of the platform (the clipboard, the
+- `DocumentRequests` (`requests.rs`, `Document::requests`): what it asks of the platform (the clipboard, the
   share sheet, a paste, file dialogs).
 - `NodeTestIds` (`test_ids.rs`): the test ids its nodes carry.
 - `FrameTimers` (`timer.rs`): its timers, those armed and the frame each fires
   in.
 - `DocumentActions` (`actions.rs`, `Document::actions`): the hooks that run requested actions, the
   groups it publishes, and which window hosts which.
-- `DocumentPreferences` (`preferences.rs`): theme, motion, canvas touch and
+- `DocumentPreferences` (`preferences.rs`, `Document::preferences`): theme, motion, canvas touch and
   colour definitions.
-- `DocumentInput` (`document_input.rs`): where the focus is and is going,
+- `DocumentInput` (`document_input.rs`, `Document::input`): where the focus is and is going,
   what the keyboard and the input method hold, and where the pointer last was.
+- `DocumentWindows` (`window/hosted.rs`, `Document::windows`): its windows as
+  its host opens, places and shows them.
 - `NodeComponents` (`component_records.rs`): the records of the components
   that built each node, and the state they leave on it (`api`).
 - `Measurements` (`measurements.rs`): what layout measured of each node
@@ -371,17 +433,26 @@ each a crate-private field of `Document`:
   same ask again; `Document` decides when an answer is current.
 - `Placements` (`placements.rs`): what each node was placed with, the
   children it placed, and the nodes placed so far in a pass.
-- `Culling` (`culling.rs`): the lines of the open overlays and the focused
-  node (down to a scroll within it), walked once a layout pass, which layout
-  never culls.
+- `Culling` (`culling.rs`): the lines of the open overlays, of what is to be
+  revealed and of the focused node (down to a scroll within it), walked once a
+  layout pass, which layout never culls.
 
-`Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
-`focused_node`, ...) stay the one way in; put new state of such a concern in
-its struct, not on `Document`.
+A concern is reached one way: through the accessor named above
+(`document.requests().copy(clip)`, `document.preferences().motion()`), never
+also through a method of `Document` that forwards to it; the context's are
+reached through `Document::context()`. `Document`'s own public methods are the
+tree, layout and paint, and what walks or marks the tree or makes its layout
+stale (`find_test_id`, `window_of`, `focus_ancestry`), which one concern's
+struct cannot do alone. Put new state of a concern in its struct and new
+methods on it, public only where something outside beui-core calls them.
+`Context` follows the same rule through its handles (`ctx.clock()`,
+`ctx.windows()`).
 
 Views read a document's input on `Document::input()` (focus, keyboard, touch,
-modifiers, intercepted keys), follow its preferences as they change on
-`Document::preference_state()`, and read its frames' measurements on
+finger taps, modifiers, intercepted keys) and what its host does with its
+windows on `Document::windows()` (whether it opens or places them, fullscreen,
+work areas), listen for keys on `Document::keys()`, follow its preferences as
+they change on `Document::preferences()`, and read its frames' measurements on
 `Document::performance()`; a platform answers the program's clipboard, share
 sheet and file dialogs on `Context::requests()`.
 
@@ -391,8 +462,7 @@ each an `impl Document`: `document/frame.rs` (a frame's phases,
 `document/arena.rs` (removing subtrees) and `document/paint_check.rs` (the
 core's half of checking paint).
 
-`Context` is split the same way, each a crate-private field of its inner state
-behind `Context`'s methods:
+`Context` is split the same way, each a crate-private field of its inner state:
 
 - `SimulationState` (`simulation.rs`): what it simulates for development and tests
   (touch with the mouse, the inspector's input simulation, another screen's
@@ -409,7 +479,7 @@ behind `Context`'s methods:
   each frame, each document's as it last published them, and those it is
   asked to run.
 - `AccessibilityState` (`context_accessibility.rs`): its accessibility
-  fragments, actions and kept dump.
+  fragments and actions.
 - `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
   (layers, groups, the frame of each node painting, reported damage and moves)
   and what the frame before was painted at; it settles the moves.
@@ -418,15 +488,17 @@ behind `Context`'s methods:
 - `PacingState` (`pacing.rs`): whether its window is seen, the refresh interval,
   the next present and the last prepared frame: display pacing only.
 
-Each of these concerns a platform or host reaches is a handle `Context` lends
-(`ctx.windows()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
-`drive()`, `actions()`, `software_keyboard()`), a thin value borrowing the context that holds all of the
-concern's methods, those that ask for a frame included; nothing stays on
-`Context` only because it asks for a frame. `Context` keeps the frame's own
-request API (fullscreen, closing and raising a window, the cursor, the input
-method's area, pointer lock, `want_*`, `accept_pastes`, `request_window`,
-`show_window`, `window_painter`) and what belongs to no
-concern.
+A concern is reached one way: a handle `Context` lends, a thin value borrowing
+it that holds all of the concern's methods, those that ask for a frame
+included. They are `ctx.clock()`, `preferences()`, `windows()` (what the
+program asks of its windows and what they report), `cursor()` (its icon and the
+pointer's lock), `text_input()`, `requests()`, `accessibility()`,
+`simulation()`, `pacing()`, `drive()`, `actions()` and `software_keyboard()`.
+`Context` itself keeps running a frame, drawing in one (`painter`, `push`,
+`layout`, `clipped`, `scaled`, damage), its input, its pixels per point, asking
+for a frame (`request_repaint`), what it is told once (its fonts, renderer and
+waker), and whether a touchscreen is attached, which a platform reports as its
+devices come and go. What only beui-core calls is crate-private.
 
 What a frame produces (`FrameOutput`, `WindowOutput`, `EscapedOutput`,
 `Moved`) is `beui_core::frame_output`.
@@ -580,6 +652,10 @@ of their own (`scroll`, `rows`, `canvas`, `overlay`, `portal`, `text`) are
 modules of `beui-core-html`, each registering a pass with `frame::on_layout`
 that runs before paint; `ResizeObserver`s call `frame::relayout()` so a resize
 is corrected in the same frame.
+
+A `Frame` that takes insets has a second element, its slot (`document::create_reaching`): what its
+parent sets to place it and its own lengths go on the slot, less what it takes, and its element
+fills the slot and past it by negative margins.
 
 An `Interactive` that drags captures the pointer on press, so the drag goes on outside it,
 unless a node inside it takes that press's click (a button in a `Reorder` row, a dock tab):

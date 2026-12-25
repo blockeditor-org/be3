@@ -3,7 +3,7 @@
 A restart (projects/be3/decisions/sessions_restart_when_their_state_outgrows_the_content.md) is due at a
 seal, and the holder submits it right then, whatever the order numbered after that seal.
 The `Reload` names the seal's commit, and its base is the seal's `through` (T). It carries the
-session state as of the seal (`sealed_state`), as a merge's reload carries its own. Every
+session state as of the seal (`sealed_state`), as the journal's base does. Every
 replica applies it at S in the same way (`carried_from_seal` in be-sdk-type-guest's replica.rs):
 
 1. Build what the entries after T were made on: the commit loaded, with that state adopted.
@@ -17,7 +17,7 @@ Every replica holds the same entries and the same content at S, so all of them r
 content. No commit holds that content until the next seal, so the journal is not rebased at
 the restart. A replica opening on the journal replays the restart entry in the same way,
 whatever seal the journal starts from (a server that lost a seal's rebase keeps it on an
-earlier one): it reads the commit the entry names before it replays (`journal_restart_commits`),
+earlier one): it reads the commit the entry names before it replays (`journal_reload_commits`),
 and builds what the entries after T were made on from that commit and the state the entry
 carries (`replay_restart`).
 

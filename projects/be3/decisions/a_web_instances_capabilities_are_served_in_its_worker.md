@@ -23,7 +23,9 @@ reads and out what it writes, by one table of what each call's arguments are (`F
 beside `FILE_CALLS`), and splits a read or write longer than the window into calls of what fits.
 be-wasm-guest-host's `WebGuest`, which starts the instance's worker, joins it to its directory's
 files worker (`Files`), started for the first instance granted the directory and ended with the
-last, which lets go of what an instance held open as it leaves.
+last, which lets go of what an instance held open as it leaves. An instance that spawns others hands
+them directories inside its own, so the worker that answers it answers them too, reached through a
+port that comes with its sandbox (`Files::nest`).
 
 Sound is answered in the worker too, but plays on the page, as only a window reaches Web Audio:
 `WebGuest` hands the worker one end of a channel (`Grants::audio`), and the page's end opens an
@@ -37,9 +39,13 @@ person's first press where the browser holds it until then.
 A grant given to a running instance, or taken back (`instance.grant`, `instance.revoke`), is a
 `regrant` message to its worker, which the shim serves as natively `Serving::regrant` does. The
 page posts it once the frames sent before it are on their way, so the worker takes it between
-the steps of the frames before and after it. A staged app's worker loads the shim even when it
-starts with no grant, so a grant given later has it to join. Sound given later is a new channel
-to the page's Web Audio, and taken back, that channel closes with its streams.
+the steps of the frames before and after it. A worker loads the shim even when its instance
+starts with no grant, unless it runs a pure guest, so a grant given later has it to join. Sound given later is a new channel
+to the page's Web Audio, and taken back, that channel closes with its streams. What one instance
+serves another (`Grant::Sibling`) comes with a port to the other's worker, over which the two
+shims pass the frames; the page, or the worker that spawned them, sees none. Each worker says with
+its step's report how many it sent and took in and which calls it waits on, so `settled` and
+`drive` wait for them as natively.
 
 ## One spawn API; a guest's children run wherever its own capabilities are served
 
@@ -48,8 +54,8 @@ granted the sandbox is served it as `granted_interface`, wherever that guest's c
 served: natively on its own thread, on the web in its worker, by be-wasm-capabilities-shim's
 `Serving`, which links the sandbox's web half (`granted_sandbox`). Its children are then that
 worker's own nested workers, started as the page starts its own. The page hands the grant on as
-it hands on the others: be-wasm-sandbox-host makes it (the staged modules it may spawn, each at the
-URL it is staged at, made absolute on the page since the worker runs from a blob),
+it hands on the others: be-wasm-sandbox-host makes it (what the guest holds, each module at the
+URL it is shipped at, made absolute on the page since the worker runs from a blob),
 be-wasm-guest-host's `Grants::sandbox` and `guest.js` carry it without reading it, and the shim
 gives it back to be-wasm-sandbox-host. Native and web differ only inside be-wasm-sandbox-host;
 nothing outside it names what the granted guest spawns.

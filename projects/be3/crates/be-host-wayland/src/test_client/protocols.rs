@@ -382,7 +382,10 @@ impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for Received {
                 tool_type: WEnum::Value(tool_type),
             } => PenSeen::Eraser(tool_type == Type::Eraser),
             Event::ProximityIn { .. } => PenSeen::In,
-            Event::Down { .. } => PenSeen::Down,
+            Event::Down { serial } => {
+                state.serial = Some(serial);
+                PenSeen::Down
+            }
             Event::Motion { x, y } => PenSeen::Motion(x, y),
             Event::Pressure { pressure } => PenSeen::Pressure(pressure),
             Event::Tilt { tilt_x, tilt_y } => PenSeen::Tilt(tilt_x, tilt_y),

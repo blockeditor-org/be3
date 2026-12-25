@@ -4,12 +4,12 @@ Space (`projects/be3/crates/beui-layer-space`) is a beui `Layer` that shows a pr
 windows as panels in a first-person 3D scene. It is both the VR simulator,
 which runs on any wgpu adapter with a mouse and keyboard, and the scene an
 OpenXR headset shows through `projects/be3/crates/beui-layer-xr`. `BEUI_LAYERS=space` stacks
-the simulator over a beui program's native or headless (`:dev`) run, beui-demo's for now: be-host
-offers no Space until its root does (projects/be3/plans/host_as_platform_adapter.md, step 30); `BEUI_LAYERS=xr` uses a
-headset instead and falls back to the simulator while there is none. Layers in
+the simulator over a beui program's native or headless (`:dev`) run, beui-demo's say; be-host runs it as a
+root guest instead ([Under be-host](#under-be-host)). `BEUI_LAYERS=xr` uses a
+headset instead and falls back to the simulator while there is none, on be-host not yet. Layers in
 general, `LayerView` and `RunOptions` are in [programs](programs.md); windows,
 `WindowRequest` and `WindowReport` in [docking](docking.md). What remains to
-build is in projects/be3/plans/deferred/vr.md.
+build is in projects/be3/plans/space_in_a_guest.md and projects/be3/plans/deferred/vr.md.
 
 No platform knows about space, and all its 3D math (`glam`) stays in its crate.
 It works entirely through the `Layer` hooks: it opens every window itself
@@ -25,13 +25,53 @@ the cursor, composition); `panel.rs` a window's surface in the world and its
 placement string; `head.rs` the head, views and the body; `carry.rs`,
 `contact.rs`, `resize.rs` and `chrome.rs` moving and reshaping panels;
 `laser.rs` controllers; `scale.rs` raster density; `layers.rs` headset
-composition layers; `render.rs` and `space.wgsl` the GPU compositor;
-`picture.rs` the scene as a painting for tests.
+composition layers; `sheet.rs` what space draws of its own; `render.rs` and
+`space.wgsl` the GPU compositor; `picture.rs` the scene as a painting for tests.
 
 beui-layer-xr: `host.rs` (`XrSpace`, the layer wrapping `Space`), `link.rs`
 (finding a headset, opening the GPU), `runtime.rs` (loading the OpenXR
 runtime), `headset.rs` (session, frames, swapchains, layers), `controllers.rs`,
 and `unsupported.rs` for every platform but Linux and Windows.
+
+## Under be-host
+
+Under `BEUI_LAYERS=space` be-host (natively) runs two root guests: be-root, the compositor, as
+ever, and `be-space`, whose frame the host's window shows (`RunOptions::shows_space` keeps the
+layer out). `be-space/src/guest.rs` runs the same `Space` over `be3:root/compositor`
+(`be-wasm-root-api/src/compositor.rs`), which the host serves the root shown over another and
+which knows nothing of panels or 3D: a root that lays another's windows out any other way uses it
+as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
+`be-host/src/root/space.rs`.
+
+- `set-windows` says what the compositor's windows should be: sizes, scales, the focused one and,
+  for the accessibility tree and drive, the affine map nearest to where each shows. `deliver` hands
+  one its input, in its own pixels.
+- `pictures(seen)` answers each window's latest picture once they differ from those seen: an image
+  (`be3:gpu/host`'s `import-texture`), how often it was drawn, and what the compositor asks of the
+  window. The host composites a window into its image, mipmaps included, only when it changed.
+- Space never waits for the compositor or its apps, nor they for it. The host steps the compositor
+  on its frame thread as far as its apps have answered (`RootShell::step_compositor`), and Space
+  draws from the latest pictures on a thread of its own (`be-host-space`), as it has something to
+  draw and at most once a refresh. The two threads exchange the latest of each kind (pictures,
+  input, the frame drawn) under a lock held only to swap them. While drive's clock is stopped, and
+  always in a host test, they take turns (`Pace::Turns`): the compositor draws its whole frame,
+  then the host waits for Space's, so each run is the same. be-host-space's own tests run the two
+  out of step.
+- A picture is one texture, drawn again in place. Everything is submitted to the device's one
+  queue and a picture is drawn in one submit, so Space samples it as one compositor frame left it.
+  One it withdraws (its window closed, or is another size) leaves with the pictures that take its
+  place, in one step, and the host empties and frees it once Space drew without it
+  (`Taken::withdrawn`).
+- Space trapping, or its thread ending, leaves the session in the host's window
+  (`RootShell::leave_space`). The compositor stopping ends be-host, as with no Space.
+- The host enforces the lock on the pictures: as the session locks every image
+  Space may hold is emptied (`Space::images`), with new ones only of frames drawn with the lock screen. A frame
+  Space began before then is dropped, and the window shows nothing of the last one. Input waits
+  for the first. A root that copied a picture into a texture of its own, or presents an old
+  surface of its own again, is not held back.
+
+A host test runs it with `Options::space` (projects/be3/guides/testing_a_gui.md): `be_host_root::BE_SPACE`, or
+`be_space_testing::ENTRY`, a root that goes on drawing pictures it was given.
 
 ## Panels and windows
 
@@ -83,8 +123,7 @@ under a resting cursor sends a move to whatever the cursor is now over
 
 **Steering.** Ctrl and Shift held together steer: mouse motion turns the head,
 W, A, S and D walk, Q and E roll. Nothing pressed while steering reaches the
-program, so a program in space never sees a Ctrl+Shift chord; nor do
-Ctrl+Alt+M and Ctrl+Alt+arrows (`tuning.rs`).
+program, so a program in space never sees a Ctrl+Shift chord.
 
 **Pointers.** The mouse and each controller's laser are separate pointers
 (`space::Pointer`), each with its own held state (`space::Held`), so both hands
@@ -133,6 +172,15 @@ title is the `Window` component's `title`; its `notice` (which the dock sets for
 a tab that wants attention) shows in the title's place. Input on chrome never
 reaches the program.
 
+What space draws of its own (a panel's chrome, `chrome::Bars`; the cursor,
+`cursor::Cursor`; a notice, `notice::NoticeCard`) is styled components, each in a
+small document of its own (`sheet::Sheet`) with a context beside the program's
+(`Context::beside`), so in the program's fonts and following its preferences. It
+hears no input: `chrome::layout` says in metres where each part is, for the rays
+and the components alike, and what is pointed at or held comes to them as a
+signal. Chrome is laid out at `chrome::DENSITY` points a metre whatever its size,
+which only changes its pixels per point.
+
 ## Drawing
 
 Space draws through a list of `head::View`s. The simulator has one, the head over the platform window; an XR
@@ -159,7 +207,7 @@ region's window as `Rastered`, so app content is as sharp as the window without
 relayout.
 
 **Cursor.** While space holds the pointer, or a program locks it, space hides
-the platform's cursor and draws its own in the scene (`cursor::Sprite`, with
+the platform's cursor and draws its own in the scene (`cursor::Cursor`, with
 `beui_core::drawn_cursor::paint`), showing the icon the window under it asks
 for. Once the grab lets go, the platform draws the cursor.
 
@@ -184,6 +232,16 @@ Windows; elsewhere the `Link` fails at once and space stays the simulator.
   `Gpu::reopen`), the runner hands the new device to the program
   (`Program::renderer_replaced`) and the layers, and `XrSpace::setup` takes the
   `Headset`.
+- **The queue's lock.** Vulkan lets one thread at a time use a queue, and the runtime uses the
+  same one as wgpu, so `queue.rs` has one lock for it. The device is made with functions that take
+  it, so whatever submits, presents or waits for the queue through wgpu or its device takes it
+  with no code of its own. beui-layer-xr alone takes it by hand, around the OpenXR calls that may
+  use the queue (`queue::alone`), one call at a time: never across `xrWaitFrame` or a wait for a
+  swapchain's image, nor around anything of wgpu's, which would lock it twice. xrBeginFrame and
+  xrEndFrame may block a little as the runtime likes, and submits wait for them. A device opened
+  without OpenXR has no such lock: wgpu's own is all that uses its queue. Neither lock spans two
+  calls, so a semaphore given to wgpu for "the next submit" goes with any thread's
+  (be-lib-dmabuf's `SyncFiles::submit`).
 - **Losing it.** `headset::Lost`: a lost session reopens on the same device, a
   lost instance starts the search again, and an ended session leaves the
   simulator for the rest of the run.
@@ -251,6 +309,11 @@ is in, lays that window's content out above it, and paints the keyboard there
 space) it takes nothing off the screen and shows in a `Window` with
 `WindowRole::Keyboard` instead; window reports go only to the document holding
 the window, so the keyboard's document hears its own `Rastered`.
+
+A program that lays its windows out before it shows its document, as be-host asks its root for a
+frame, asks for the same before: `software_keyboard().follow()` once it knows what the frame edits,
+then `room` for what is left of each window. be-host steps the root again in the same frame when
+that changed.
 
 **Opening and closing.** `toggle_keyboard()` is the one way to ask for an
 on-screen keyboard, whichever shows it: beui's where enabled, else the platform's

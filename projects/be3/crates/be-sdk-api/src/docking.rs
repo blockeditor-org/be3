@@ -1,14 +1,19 @@
-use be_lib_stable_hash::HashSet;
+use std::hash::BuildHasher;
+
+use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockBar, DockBarPlacement, DockCompact, DockDeclaration, DockGroup,
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
-    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockRequest, DockSplit, DockSplitSize,
-    DockTab, DockTabPath, DockTree, DockUpdate, DockWindow, Rect, collection, nesting, string,
+    DockOutsidePlace, DockPane, DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow,
+    DockWindowOpening, DockWindowPlace, Pos2, Rect, collection, nesting, string,
 };
 
+mod children;
 mod splice;
 
+pub use children::ChildDocks;
 pub use splice::{dock_prefix, dock_prefix_block};
 
 pub const MAX_DOCK_DEPTH: usize = 32;
@@ -344,6 +349,9 @@ fn built(kind: DockItemKind, children: Vec<Built>) -> Result<Built, DecodeError>
         }
         DockItemKind::Group(group) => {
             string(&group.key)?;
+            if let Some(host) = &group.host {
+                host.validate()?;
+            }
             let [Built::Node(root)] =
                 <[Built; 1]>::try_from(children).map_err(|_| DecodeError::MalformedPayload)?
             else {
@@ -356,7 +364,12 @@ fn built(kind: DockItemKind, children: Vec<Built>) -> Result<Built, DecodeError>
         }
         DockItemKind::Window(window) => {
             string(&window.key)?;
-            finite(window.rect)?;
+            match window.opens {
+                DockWindowOpening::At(rect) => finite(rect)?,
+                DockWindowOpening::Sized(size) | DockWindowOpening::Filling(size) => {
+                    finite(Rect::from_min_size(Pos2::ZERO, size))?;
+                }
+            }
             let mut children = children.into_iter();
             let root = match (children.next(), children.next()) {
                 (None, _) => None,
@@ -383,6 +396,37 @@ impl DockDeclaration {
         self.tabs.iter().find(|declared| declared.tab == *tab)
     }
 
+    /// This as it is sent after `before`: without the pixels of the pictures that one has.
+    pub fn sent_after(mut self, before: Option<&Self>) -> Self {
+        for picture in self.pictures_mut() {
+            if before.is_some_and(|before| before.pixels(picture.name).is_some()) {
+                picture.pixels = None;
+            }
+        }
+        self
+    }
+
+    /// This, `sent_after` the one before it, `before`, whole again.
+    pub fn heard_after(mut self, before: Option<&Self>) -> Self {
+        for picture in self.pictures_mut() {
+            if picture.pixels.is_none() {
+                let held = before.and_then(|before| before.pixels(picture.name));
+                picture.pixels = held.cloned();
+            }
+        }
+        self
+    }
+
+    fn pictures_mut(&mut self) -> impl Iterator<Item = &mut DockPicture> {
+        self.tabs.iter_mut().filter_map(|tab| tab.picture.as_mut())
+    }
+
+    fn pixels(&self, name: u64) -> Option<&crate::Picture> {
+        let pictures = self.tabs.iter().filter_map(|tab| tab.picture.as_ref());
+        let mut named = pictures.filter(|picture| picture.name == name);
+        named.find_map(|picture| picture.pixels.as_ref())
+    }
+
     pub fn nest(&self) -> Result<DockNodes, DecodeError> {
         let nodes = self.tree.nest()?;
         let keys = nodes.keys();
@@ -401,12 +445,23 @@ impl DockDeclaration {
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
-            collection(tab.menu.len())?;
-            crate::MenuEntry::nest(tab.menu.clone())?;
+            for said in [&tab.group, &tab.notice].into_iter().flatten() {
+                string(said)?;
+            }
+            let picture = tab.picture.as_ref();
+            let pixels = picture.and_then(|picture| picture.pixels.as_ref());
+            if !pixels.is_none_or(crate::Picture::whole) {
+                return Err(DecodeError::MalformedPayload);
+            }
         }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
-        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().collect();
+        // A tab a group took the place of is described too, so the group can stand for it.
+        let hosts = nodes
+            .groups()
+            .into_iter()
+            .filter_map(|group| group.host.as_ref());
+        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().chain(hosts).collect();
         if declared.len() != self.tabs.len()
             || keys.len() != self.tabs.len()
             || keys.contains("")
@@ -420,6 +475,9 @@ impl DockDeclaration {
             dialog.tab.validate()?;
             dialog.parent.validate()?;
             string(&dialog.title)?;
+            if let Some(notice) = &dialog.notice {
+                string(notice)?;
+            }
             string(&dialog.glyph)?;
             let size = [dialog.size.x, dialog.size.y];
             if !size.iter().all(|side| side.is_finite() && *side >= 0.0) {
@@ -516,8 +574,15 @@ impl DockLayout {
         self.unlocked.iter().try_for_each(DockPlace::validate)?;
         collection(self.compact.len())?;
         self.compact.iter().try_for_each(DockCompact::validate)?;
-        collection(self.auto_hidden.len())
+        collection(self.auto_hidden.len())?;
+        let mut bands = self.auto_hidden.iter();
+        bands.try_for_each(|band| named(&band.display))
     }
+}
+
+/// A display's name, where there is one.
+fn named(display: &Option<String>) -> Result<(), DecodeError> {
+    display.as_deref().map_or(Ok(()), string)
 }
 
 impl DockCompact {
@@ -555,6 +620,7 @@ impl DockBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -568,6 +634,8 @@ impl DockPlacedBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.home)?;
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -597,6 +665,34 @@ impl DockPlace {
     }
 }
 
+impl DockPicture {
+    pub fn of(pixels: crate::Picture) -> Self {
+        let seen = (pixels.width, pixels.height, &pixels.rgba);
+        Self {
+            name: State::default().hash_one(seen),
+            pixels: Some(pixels),
+        }
+    }
+}
+
+impl crate::Picture {
+    /// Whether it has pixels, and as many as it says.
+    pub fn whole(&self) -> bool {
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        pixels > 0 && pixels.checked_mul(4) == Some(self.rgba.len() as u64)
+    }
+}
+
+impl DockPlacedWindow {
+    fn validate(&self) -> Result<(), DecodeError> {
+        self.tab.validate()?;
+        match &self.place {
+            DockWindowPlace::Hidden | DockWindowPlace::Snapped(_) => Ok(()),
+            DockWindowPlace::At(at) => finite(at.rect),
+        }
+    }
+}
+
 impl DockHosted {
     pub fn validate(&self) -> Result<(), DecodeError> {
         self.layout.validate()?;
@@ -608,6 +704,18 @@ impl DockHosted {
         for cover in &self.covers {
             cover.tab.validate()?;
             finite(cover.rect)?;
+        }
+        collection(self.areas.len())?;
+        for area in &self.areas {
+            string(&area.name)?;
+            finite(area.rect)?;
+        }
+        collection(self.windows.len())?;
+        self.windows
+            .iter()
+            .try_for_each(DockPlacedWindow::validate)?;
+        if let Some(called) = &self.called {
+            called.tab.validate()?;
         }
         [&self.focused, &self.shown, &self.fullscreen]
             .into_iter()
@@ -621,11 +729,7 @@ impl DockRequest {
         match self {
             Self::Show(tab) => tab.validate(),
             Self::Restore(layout) => layout.validate(),
-            Self::Fullscreen(None) => Ok(()),
-            Self::Fullscreen(Some(fullscreen)) => {
-                fullscreen.tab.validate()?;
-                fullscreen.area.map_or(Ok(()), finite)
-            }
+            Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;
                 place
@@ -634,6 +738,7 @@ impl DockRequest {
                     .map_or(Ok(()), DockBarPlacement::validate)
             }
             Self::HideBar(hide) => hide.bar.validate(),
+            Self::PlaceWindow(window) => window.validate(),
             Self::MoveBar(moved) => {
                 moved.bar.validate()?;
                 match moved.at.x.is_finite() && moved.at.y.is_finite() {
@@ -658,10 +763,6 @@ impl DockMessage {
                 DockHold::Placing | DockHold::Released => Ok(()),
             },
             Self::Close(close) => close.tab.validate(),
-            Self::Pick(pick) => {
-                pick.tab.validate()?;
-                string(&pick.id)
-            }
         }
     }
 }
@@ -669,8 +770,8 @@ impl DockMessage {
 impl DockUpdate {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Hosted(hosted) => hosted.hosted.as_ref().map_or(Ok(()), DockHosted::validate),
-            Self::Close(close) => close.tab.validate(),
+            Self::Hosted(hosted) => hosted.as_ref().map_or(Ok(()), DockHosted::validate),
+            Self::Close(tab) => tab.validate(),
             Self::Child(child) => child
                 .declaration
                 .as_ref()
@@ -683,14 +784,21 @@ impl DockUpdate {
             }
         }
     }
-}
 
-impl DockUpdate {
-    pub fn queue(updates: &mut Vec<Self>, update: Self) {
+    /// Adds `update` to `updates`, which wait to be told: the latest of its own or a child's dock
+    /// replaces the one before.
+    pub fn queue(updates: &mut Vec<Self>, mut update: Self) {
+        // One still waiting is never heard, so the one in its place has the pictures it brought.
+        if let Self::Child(child) = &mut update
+            && let Some(Self::Child(waiting)) = updates
+                .iter()
+                .find(|waiting| matches!(waiting, Self::Child(held) if held.child == child.child))
+        {
+            let before = waiting.declaration.as_ref();
+            child.declaration = child.declaration.take().map(|now| now.heard_after(before));
+        }
         match &update {
-            Self::Hosted(hosted) => updates.retain(
-                |waiting| !matches!(waiting, Self::Hosted(held) if held.view == hosted.view),
-            ),
+            Self::Hosted(_) => updates.retain(|waiting| !matches!(waiting, Self::Hosted(_))),
             Self::Child(child) => updates.retain(
                 |waiting| !matches!(waiting, Self::Child(held) if held.child == child.child),
             ),

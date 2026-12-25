@@ -36,6 +36,37 @@ export async function signIn(page, serverLog, invite, timeout, account = DEV) {
         throw new Error(`${error.message}\nThe portal at ${portal.url()} shows:\n${shown}`);
     }
     await portal.close();
+    await writeDownPhrase(page, timeout);
+}
+
+// Types back the words a new account's recovery phrase screen asks for, as a person who wrote it
+// down does; an account that has a phrase shows none.
+async function writeDownPhrase(page, timeout) {
+    await page.evaluate(async (timeoutMs) => {
+        const app = await import(new URL("be_host.js", document.baseURI).href);
+        const deadline = performance.now() + timeoutMs;
+        const shown = async (found) => {
+            while (performance.now() < deadline) {
+                const tree = await app.automate(["tree"], 1000).catch(() => "");
+                const answer = found(tree);
+                if (answer) return answer;
+                await new Promise(requestAnimationFrame);
+            }
+            throw new Error("The app showed neither its workspace nor a recovery phrase after signing in.");
+        };
+        const asked = await shown((tree) => {
+            if (tree.includes('"My files"')) return { positions: [] };
+            const words = [...(tree.match(/value="(1\. [^"]*)"/)?.[1] ?? "").matchAll(/\d+\. ([a-z]+)/g)];
+            const positions = [...tree.matchAll(/TextInput "Word (\d+)"/g)].map((match) => Number(match[1]));
+            return words.length === 12 && positions.length === 3 && { positions, words: words.map((word) => word[1]) };
+        });
+        if (asked.positions.length === 0) return;
+        for (const position of asked.positions) {
+            await app.automate(["click", `TextInput "Word ${position}"`], timeoutMs);
+            await app.automate(["type", asked.words[position - 1]], timeoutMs);
+        }
+        await app.automate(["click", 'Button "I saved them"'], timeoutMs);
+    }, timeout * 1000);
 }
 
 async function approve(portal, url, serverLog, invite, { name, email }) {

@@ -11,7 +11,7 @@ the shared enums (`InertBelow`, `LayerLevel`, `Placement`, `OverlayAnchor`,
 `Overlay` (`layer_stack.rs`) puts the layer policy, presence and
 `OverlaysWithin` (`presence.rs`) over it; every component that floats uses it, and
 `styled::Overlay` is it. Components built on it (`Modal`,
-`Dialog`, `Toasts`, `BackSlide`, `Floating`, `Tree`, menus, popovers) are in
+`Dialog`, `Toasts`, `BackSlide`, `Floating`, `Collection`, menus, popovers) are in
 beui-components-unstyled with faces in beui-components-styled. Tests are in
 `projects/be3/crates/beui-host/src/tests/`.
 
@@ -33,19 +33,16 @@ Stacking:
 - `LayerLevel` puts a layer and everything above it over every layer of a lower
   level: `Raised` (a dock's floating tool bars; a `Normal` layer that blocks
   everything counts as `Raised`, see `LayerLevel::stacked`, so menus and modals
-  still open over those bars), `Top` (drag preview, volume OSD, toasts, so a
-  toast stays pressable while a dialog is open), `Lock` (the lock screen).
+  still open over those bars), `Top` (drag preview, the level toast, toasts, so a
+  toast stays pressable while a dialog is open).
 - Opening a layer raises it and every layer it hangs in, so a menu opened in a
   covered window brings that window up. An `Inert` layer rises alone, so a
   tooltip leaves its window where it was.
 
 ## Anchors and placement
 
-An overlay is anchored (`OverlayAnchor`) to a node, a point, a rect, a
-`Pinned` rect that follows a node as it moves, or a `Band`: the node pushed out
-to a band's edges on the axis the placement opens along (`layer::banded`), so
-a button's panel in a bar opens just past the whole bar while lining up with
-the button.
+An overlay is anchored (`OverlayAnchor`) to a node, a point, a rect, or a
+`Pinned` rect that follows a node as it moves.
 
 `Placement::Beside { side, align, gap, margin }` is the anchored placement:
 `side` is `AnchorSide::{Above, Below, Left, Right}`, `align` lines it up with
@@ -64,10 +61,8 @@ content in that room, and content can size itself to it before it opens.
 `Placement::Menu`, which menus (`MenuPopup`, context menus) use,
 instead covers its anchor when neither side has room, as low as the window
 allows, and shrinks only when it is taller than the window
-(`layer::resolve_rect`). A menu that must keep clear of what opened it passes
-`placement=Placement::BELOW_START` to its `MenuButton` or `ContextMenu`: a dock
-bar's grip and the desktop bar's own menus (tray, layouts, window chips), which
-must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
+(`layer::resolve_rect`). In a `PopupArea` menus and popovers go to its
+`placement` instead: the desktop bar's own, which must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
 measured size through `layer::resolve_rect`, as the native core does: CSS
 anchor positioning cannot cover an anchor, and its fallbacks re-align a box
 instead of shifting it and ignore the margin. So an open one there moves only
@@ -77,8 +72,9 @@ cores agree near the window's corner. Something placed at a point rather than
 beside anything (the dock's drop marker) is `At`.
 
 `bounds` (window coordinates) narrows the room an overlay is placed, flipped,
-shifted and shrunk in; a menu passes it to its submenus, and a panel that must
-not cover a dock's bands takes the dock's area. The HTML core ignores it, and
+shifted and shrunk in. No popup component takes it: a part of the window whose popups must stay
+in some area (a desktop's bar, on its own display and clear of itself) provides that area once,
+as a `PopupArea` context. The HTML core ignores it, and
 caps menus and `Beside` overlays with a `max-width` and `max-height` from
 `layer::room`.
 
@@ -100,9 +96,7 @@ A document knows nothing of monitors. Every overlay is laid out within the
 window it was opened in (less any on-screen keyboard): `Center` and `Fill`
 take that area, anchored placements are kept inside it, and a `Center` overlay
 is never larger than its window. Where a program shows one window per monitor
-(be-host's login session), a dialog stays on its monitor; be-host's
-keep-changes prompt (an alert `DialogFrame`, a `Window`) and its lock screen (a
-`Modal`) are one per display window.
+(be-host's login session), a dialog stays on its monitor.
 `shown_in` moves a non-window overlay into another of the document's windows
 (`Document::window_of` counts it there). `use_viewport_size()` is the size of
 the window the caller is built in, which is what makes a `Dialog` a sheet in a
@@ -127,9 +121,12 @@ nodes may not exist.
 The base `Overlay` shows its content exactly while `open` holds. An animated
 close belongs to unstyled's overlay, not its owner: the content calls
 `use_overlay_presence()` and hands `linger_while` a memo that stays true until
-its exit finishes, and the overlay keeps the base one open until then. The
-owner just writes `open` false. `ModalSheet` leaves this
-way; a `Modal` and a `Window` show and go at once, with no motion of their own.
+its exit finishes, with its panel. The overlay keeps the base one open until
+then and names the panel its `shuts_out`, which makes the layer `Inert` (still
+dimming) but for the panel, which swallows presses, so
+none reaches what it hides, and one beside it goes to what is there. The owner
+just writes `open` false. `ModalSheet` leaves this way; a `Modal` and a `Window`
+show and go at once, with no motion of their own.
 
 Whatever an overlay is opened from can hear whether any is open beneath it:
 provide an `OverlaysWithin` and read `any()`. Every unstyled `Overlay` and
@@ -157,7 +154,7 @@ The base `Overlay` takes three mechanisms, which say nothing about why:
   Copy/Paste menu) leaves focus in the field beneath.
 
 Each core turns the two first into a layer kind (`LayerKind::of`). A layer that
-shuts out everything and draws a scrim or sits at `LayerLevel::Lock` is also
+shuts out everything and draws a scrim is also
 modal to assistive technology (`Layer::modal`, `Document::inert`): what it
 covers is hidden, actions aimed into it are refused, and an `Embed` beneath
 hears `EmbedSlot::on_inert` so its host leaves that app out of its description.
@@ -170,8 +167,9 @@ content over what the layer makes inert (the window, or the node it hangs
 from), counts it in the layer's covers for presses and embeds, makes the layer
 modal to assistive technology while it dims, and hands it to a host that paints
 scrims itself across other apps (`Context::windows().hosts_scrims()`) as a colour and a
-radius. `Modal`, `Dialog`, `ModalSheet`, `Window` and the command palette place
-one from their `scrim` colour.
+radius. No component draws one of its own: the face of a `Modal`, `Dialog`,
+`ModalSheet` or `Window` places it, always as a `Backdrop` (the styled one names a `Scrim` and
+a `Radius`; Modals and dialogs).
 
 Components name a layer by its role with unstyled's `LayerPolicy`, which
 `unstyled::Overlay` maps onto those mechanisms and which the layer stack uses
@@ -226,8 +224,8 @@ owner alone when it has one, to everything when it has none, and it passes
 input otherwise. Anything else registers with `use_layer`. Closing is
 requested, not done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
 overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
-its parent flashes instead). Without `on_dismiss`, with `dismissable` false, or
-at `LayerLevel::Lock`, a layer can't be dismissed. Each request goes to one
+its parent flashes instead). Without `on_dismiss`, or with `dismissable` false,
+a layer can't be dismissed. Each request goes to one
 layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 
 - Escape nothing on the focus path took: the nearest dismissable layer from the
@@ -245,7 +243,7 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
   nested in, so a menu's rows stay pressable under its submenu. A mouse asks on
   press, a finger on tap, so a scroll starting outside leaves it open.
 - A press that goes on to the `trigger` of a layer is left to that trigger, so
-  a `MenuButton` or `Select` closes on a second click instead of reopening.
+  a `Button`'s menu or a `Select` closes on a second click instead of reopening.
   Every component whose button opens an overlay names the button as `trigger`
   and toggles on click. A root closes its apps' anchored views by the same rule
   (be-sdk-app-host's `anchored::dismissed_by_press`, which be-sdk-root runs on a press).
@@ -265,7 +263,8 @@ is told afterwards (`Dismiss::WithParent`). The owner writing `open` false
 `unstyled::on_back(enabled, handler)` is a hook like `on_key` that only routes:
 the handler hears every phase of the back gesture, or `BackGesture::Invoked`
 alone for a key, Escape or press outside. `unstyled::BackSlide` supplies the
-motion, as the stacked dock's tabs use it. Whether back is taken is worked out
+motion, as the stacked dock's tabs use it, and hands `behind` how much of the
+page back goes to is still covered, which its face shades it by. Whether back is taken is worked out
 again whenever a layer or handler changes, and once more after the next input
 pass, when what registered has been built.
 
@@ -296,12 +295,8 @@ Components rely on this instead of refocusing their triggers; a forwarding
 catcher gets the keyboard back the same way.
 
 What a layer remembers is a focus scope; the document keeps one stack of them
-(`focus_scope.rs`). Anything else that takes the focus for a while pushes its
-own with `Document::push_focus_scope(holder)` and pops it with
-`pop_focus_scope(holder)`, which refocuses only if focus is still inside
-`holder` (be-host's region does this when an app asks for the keyboard). A
-non-trapping layer (toasts) also gives focus back when its focused part is
-removed while it stays open.
+(`focus_scope.rs`), which only layers push. A non-trapping layer (toasts) also
+gives focus back when its focused part is removed while it stays open.
 
 Focus requested beneath the topmost trapping layer never lands, so nothing
 beneath hears it. It is remembered until the next input event: if the layer
@@ -310,12 +305,6 @@ dialog's button can close the dialog and focus something outside in either
 order.
 
 ## The lock screen
-
-A `BlocksAll` layer at `LayerLevel::Lock` (be-host's `LockScreen`) is above
-everything, so anything opened while it is up opens beneath it. It is never
-dismissable, focus can't leave it (not even to nothing), `Document::locked` is
-true, and listeners above the tree (`on_key` at `KeyAt::Window`, window and host actions)
-hear only media keys (`Key::is_media`).
 
 A root guest's lock screen is a layer of its own over every other, toasts
 hidden, which takes the focus once drawn while the root intercepts none of its
@@ -330,8 +319,8 @@ points at its anchor or is centred on its frame and blocks it (a window of its
 own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
 rises. `unstyled::Modal` is only what is not a window and must never move or be
-covered: an overlay over its whole window on a scrim, which be-host's lock
-screen (at `LayerLevel::Lock`) and `Fullscreen` use. be-host's other host-level
+covered: an overlay over its whole window, on the scrim its content places, which
+`Fullscreen` uses. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,
 windows that block the host window and are never moved. Escape, back and
 the scrim ask the owner at once
@@ -342,22 +331,32 @@ sliding down out of sight.
 A dialog's buttons are data
 ([decision](../../decisions/beui_dialog_actions_are_data_with_roles.md)):
 `actions` is a list of `DialogAction`s with an `ActionRole`, and the dialog
-places, orders, focuses and binds them (`unstyled::DialogBody`, painted by
+places, orders, focuses and binds them (`unstyled::DialogContent`, painted by
 `styled::DialogBody`). Cancel, Escape, back, the scrim and the close button
-all run the dialog's `on_dismiss`, but a dialog given
-`dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
+all run the dialog's `on_dismiss`, but a `DialogFrame`
+given `dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
 secret it cannot show again (an agent's credentials, a contact link) sets it
 while the secret shows, so a stray press does not lose it. A confirmation
 inside a dialog is an alert of its own opened over it.
 
-`styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
+An `unstyled::Dialog` holds its `body` and hands its face a `DialogHandle` for each form it
+opens in, as an anchored popup does (`sheet`, `shown`, `close`), which places the body in a card on a
+`Backdrop` or in a `ModalSheet`. The body is a `DialogContent`, the dialog node, holding the
+actions, with a `DialogTitle` and `DialogDescription`s that name and describe it: say an alert's
+question, and any message about the dialog as a whole, with `styled::DialogMessage`. A `Window` that
+`blocks` shows the scrim of the `Backdrop` around its content over what it covers while it is an
+overlay, and over its owner, in the owner's window, while it is a window of its own; `dims=false`
+(a dialog pointing at its control) leaves that bright.
+
+A dialog is `DialogSize::Small` or `Large`, which decides its width as well as how it presents,
+and takes no width. `styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
 scrolling content, pinned footer); `DialogFrame` alone presents a body of the
 caller's own. It is the one place that presents a dialog by its kind
 (projects/be3/decisions/dialogs_are_presented_by_kind.md), in one `Window`: an alert
 centred with a scrim (`WindowAnchor::Centre`), a small form beside its control
 (`WindowAnchor::Node`) or rect with a beak, or at the top of its window when
 neither shows (`Top`), a large one centred on its frame; or a `ModalSheet` (a
-narrow window, below `SHEET_BELOW`, or one a finger opened). The command
+narrow window, below 400 points, or one a finger opened). The command
 palette is a blocking window at the top centre. Which anchor to pass:
 
 - A small form about one control: `DialogAnchor::Control` of that control
@@ -369,7 +368,7 @@ palette is a blocking window at the top centre. Which anchor to pass:
   `Rect(use_frame_anchor().get())`, so it points at its tab (canvas Export).
   `use_frame_anchor` is where the window's frame shows to the user;
   be-sdk-beui provides the editor's tab, or `None` when nothing of it shows.
-- A large form or embedded editor: `DialogSize::Large`, with the frame anchor
+- A large form, a list or an embedded editor: `DialogSize::Large`, with the frame anchor
   when it belongs to a frame (be-sdk-shell's Share); host-drawn ones with no
   frame (be-host's Members) pass none and stay centred.
 - Alerts and program-level modals pass no anchor.
@@ -391,6 +390,10 @@ first; while it is open and the focus is elsewhere, the root intercepts Escape
 field's input method area is the one the root hands its host
 (`BeuiSurface::ime`).
 
+As any layer that captures presses comes over others, what those hold ends: their keys are let
+go, their pointers cancelled and a touchpad's gesture ended (`Router::let_go`), and the keyboard
+one of them asks for meanwhile is its own once that layer goes (`Windows::keyed`).
+
 ## Toasts and `Floating`
 
 `unstyled::Toasts` is a `Pass` overlay at an `Inside*` edge with a live region;
@@ -404,8 +407,7 @@ A toast is never wider than its anchor's part of the window, on either core
 (`Placement::inside`: native measures an `Inside*` overlay in that room, the
 HTML core holds it there with `max-width`), so on a narrow window it narrows
 and its text wraps rather than running past the window's edge.
-Each toast slides in from the side of its `edge` on the unstyled `spring`
-(the styled one's is `Movement::Settle`) and is dragged across by a finger
+Each toast slides in from the side of its `edge` as `provide_settle` says and is dragged across by a finger
 (`gestures::scroll_drag` along the horizontal, so a vertical drag still
 scrolls the stack) or the mouse; let go past `TOAST_SWIPE_SHARE` of its width
 or faster than `TOAST_SWIPE_SPEED`, it flies off at the speed it was let go
@@ -417,57 +419,131 @@ after that collapses. A toast its owner takes out of `toasts` (after
 the stack until it is off. A test settles (or pauses a stopped clock) after a
 toast is dismissed or taken away before it looks for it gone, and before it
 presses one that has just come in.
+A toast its owner changes under the same `id` changes in place, and its time begins again.
+
+A stack given no `on_dismiss` asks something: its toasts' own buttons are the only way out, so
+they have no X and are not swiped, and the last button, the one that does what is asked about,
+looks primary. A toast its owner changes as its time runs out comes back; one a person sent off
+does not.
+
 `unstyled::Floating` pins a child
-to the top or bottom edge of another node, taking no space (`styled::Tree`'s
+to the top or bottom edge of another node, taking no space (`styled::CollectionTree`'s
 reveal button).
 
-## Trees
+## Collections
 
-`unstyled::Tree` gives rows the tree's keyboard and `TreeItem` accessibility
-and nothing more; where a pointer selects is the face's choice, through the
-handle. `styled::Tree` is the face program code uses. Choosing a row never
-expands, collapses or scrolls anything; given `ancestors`, the tree offers a
-reveal button and reports `on_reveal` for the caller to expand. The file tree
-and the beui inspector are the full examples (row menus, renaming through
-`editing`, `TreeApi`).
+`Collection` (unstyled and styled) is items named by keys: it holds the selection, renaming,
+menus, pastes, dragging and opening, and lays out nothing. In it goes an arrangement, which says
+which keys are shown, how they are laid out and what the arrow keys do. Everything else is the
+collection's, so a program that changes the arrangement (the files pane's tree and icons, the demo's)
+puts one `Collection` around a `Dynamic` and keeps what was selected.
 
-The tree takes the clipboard formats `pastes` names for the focused row's key and
-reports a paste as `on_paste` with that key: one paste listener on the tree, which a
+- `CollectionTree`: rows indented by their `depth`, Up and Down along them, Left and Right to
+  collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
+  given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
+  reports `on_reveal` for the caller to expand.
+- `CollectionGrid`: tiles in rows that wrap, Left and Right along them, Up and Down to the nearest
+  tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
+  assistive technology. `container` is the item whose children the tiles are, for what is dropped
+  among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
+- `CollectionList`: rows along a `direction`, down a column or side by side (a strip of slides, which
+  Left and Right walk), none beneath another. Styled's rows measure as an `ActionRow` does and show the
+  item's label over its description unless given `content`, and a button for its menu; it has no
+  `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
+  catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
+  board's columns).
+- Styled's `CollectionTable`: the cells of a table its children lay out, a `CollectionCell` for each
+  key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
+  have headings and empty places (a game's moves). A cell shows its label alone; the item's
+  `description` says its row and column to a screen reader. Nothing is dropped among them.
+- Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its items
+  that are a `heading` are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
+  shows them; it builds only the rows in view (the database's list).
+
+In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
+places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
+`CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
+`CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
+given its handle's `entries` and, as its `node_ref`, `virtual_list`: a `CollectionEntry` builds its
+face anew for each key its row is handed, and the focus sent to a row not built, or
+`CollectionApi::reveal`, scrolls to it. `CollectionReveal` goes after a tree. Styled's arrangements are given
+`leading` and `content` for an entry, each called with its `CollectionEntryHandle`. A tree's rows
+end in a button for the entry's menu; elsewhere `content` places a `CollectionEntryMenuButton`
+where it wants one (the filmstrip's, on the slide's name line).
+
+A collection behaves one way, whatever its arrangement:
+
+- A click, Space and Enter select an item alone and open it (`on_open`).
+- A middle click and Ctrl+Enter open an item `beside` what is shown and select nothing, and a
+  middle click leaves the keyboard where it was.
+- The arrows, Home, End and typing move the focus alone.
+- An item that is `disabled` is muted and never selected, and the keyboard, presses, pastes, drags
+  and a selection of all or of a range pass it by. Its chevron still shows what is beneath it, and
+  its menu opens, so give it one (`menu`) only for what can be done with it.
+
+One given `on_select` selects several, which is all that tells it to; any other picks one item, and
+in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
+nothing. Where several are selected, none of these opens anything:
+
+- A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
+- A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
+  selected), and Shift with a key that moves the focus selects as far as it went.
+- Ctrl+A selects every item shown.
+- An item that is a `heading` over others is never one of several: all of these pass it by, and a
+  finger held on it opens its menu.
+- A finger held on an item selects it, and taps then put items in or take them out, while
+  a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
+  many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
+  first in an item's menu unless a mouse or a key opened it (`keys_at_hand`), starts the same. It ends with its close
+  button, Escape, back, no selected item being shown any more, or a drag that dropped them somewhere,
+  and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
+  goes in the collection, not around it, or the bar is at the scroll's far end.
+
+`on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
+`clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
+selects on one. `current` is the item that is open, which is not the selection: it is what gets
+selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
+reports what is selected of the entries shown, in their order, for what acts on all of it, as the
+menu of any of several selected rows does in the files pane. An item's `menu` is an `ItemMenu`, which
+builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name, and Escape and back do not. The file tree
+and the beui inspector are the full examples.
+
+The collection takes the clipboard formats `pastes` names for the focused item's key and
+reports a paste as `on_paste` with that key: one paste listener on it, which a
 paste reaches along the focus path (projects/be3/guides/beui/platforms.md, Clipboard and paste).
-A row menu's Paste calls `TreeApi::focus` on its row before `request_paste`, as
+A menu's Paste calls `CollectionApi::focus` on its item before `request_paste`, as
 the file tree's does.
 
-`TileGrid` (unstyled and styled) is the tree's sibling for tiles that wrap into
-rows, a file manager's icons, with the tree's props for the same things (`keys`,
-`item`, `selected`, `menu`, `pastes` and `on_paste`, `on_select`, `on_open`,
-`on_edit`): one Tab stop, Left and Right along the tiles, Up and Down to the
-nearest tile of the row above or below as they wrapped (measured, so tiles of any
-width), PageUp and PageDown a window's height of rows, typing to jump, a list box with an
-option per tile for accessibility. The two share their keyed focus
-(`beui-components-unstyled`'s `Roving`): the Tab stop, typing, each item's node and menu,
-the one paste listener, and, when the focused item is taken away, the keyboard handed to
-the item now in its place. The
-calendar and the treemap keep their own arrows: a calendar steps through dates
+A collection's focus is a `Roving` (projects/be3/guides/beui/components.md, "Composites"). The calendar
+and the treemap keep their own arrows: a calendar steps through dates
 (paging months), and a treemap moves to the nearest of the rectangles it lays out
 itself, neither of which is a list of keys that wraps.
 
-Given `reorder`, rows part to show where a dragged row would land. The tree
-does not carry the drag: whoever follows it (the tree's own `on_drag_move` and
-`on_drop`, or a host's block drag an app only hears as positions) hands each
-window point to `TreeApi::drag_over(Some(point), allow)`, which answers a
-`TreeDrop` (`Into(row)`, or `Among { parent, after }`, the shape of
-be-block-model's `Anchor`) and opens a gap for `Among`; `drag_end(settle)`
-closes it, or keeps it until the keys change. The file tree drags rows this way.
-`TileGrid` takes drags the same way: `on_drag_start` (a press that travels the drag
-threshold, which then clicks nothing), `reorder`, styled `outline`, and
-`TileGridApi::drag_over` and `drag_end`, which answer a `TileDrop` (`Into(tile)`, or
-`Among { after }`: the grid shows one container's children, so no parent), from a
-tile's middle or its left or right side, and part the tiles along their rows.
+A collection drags on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
+what the items of some keys lift, a `Carry`, floating as the entry pressed: all that is selected
+when the drag begins on a selected entry, else that entry alone, which is then what is selected where several can be. `drops` lists what lands in it, a
+`RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
+(`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
+after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes
+no drop into it. The entries part where it would go among them, and `commit` moves it there at
+once, so the gap closes with it in it. `allows` is given
+what is carried once, as it is lifted, and answers what turns down a place that would change
+nothing, which it asks of each place the pointer comes to: work out there what is the same for
+every place. All of the collection takes what is carried over it, and nothing beside it does: past
+the last entry is the last place, and an empty one has a first place, which its face holds `room`
+open for. One that may sort its entries gives `RowDrops::placed(places, commit)`, which says as an
+item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is) or to the one
+place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
+change under a carry give it its place anew. `CollectionApi::visited` is whether what is
+carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
+or where that opens its `menu` or selects it, by dragging it across the way the entries scroll;
+along it, the finger scrolls. Where a hold selects, moving on from it lifts all that is selected.
 
 ## Claiming presses
 
-`capture_presses` on `unstyled::Button` wins a press from a pressable surface
-around it (a tab's close cross). An `Interactive` with `claims` takes every
+`capture_presses` on an `Interactive` around a control wins its presses from a
+pressable surface around it (a tab's close cross); a surface with
+`leaves_controls` leaves every control inside it its own (a collection's entry). An `Interactive` with `claims` takes every
 press in an area while given modifiers are held, before `capture_presses` and
 outermost first, and the press never reaches a forwarding catcher beneath: that
 is how the window manager takes Super+drag from apps and Wayland programs.

@@ -9,26 +9,17 @@
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
-use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::input::Modifiers;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// A layer's identity, stable across frames while it shows the same thing, so damage can tell
 /// a layer that moved from one that came.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Schema)]
+#[schema(unfrozen)]
 pub struct LayerId(pub u64);
 
 impl LayerId {
-    /// The layer showing the root's surface `Surface::Root(index)`: hashed from its index under
-    /// a tag of its own, as the host hashes a drawing's pieces, so it is no other layer's id.
-    pub fn root(index: u32) -> Self {
-        Self(std::hash::BuildHasher::hash_one(
-            &be_lib_stable_hash::State::default(),
-            ("root", index),
-        ))
-    }
-
     /// The layer showing only the fill of `layer`'s place before `layer` shows (`Surface::Fill`):
     /// hashed from it under a tag of its own, so it is no other layer's id and never `layer`'s,
     /// which the keyboard may already be handed to.
@@ -41,7 +32,8 @@ impl LayerId {
 }
 
 /// What a layer shows, by handle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Surface {
     /// One of the root guest's own surfaces. It may have several, such as one below its children
     /// and one above.
@@ -54,9 +46,6 @@ pub enum Surface {
     Anchored { instance: u64, surface: u32 },
     /// A surface the host owns, such as a program window.
     Host(u64),
-    /// What an offscreen window the root opened shows (`WindowPlacement::Offscreen`), by the id
-    /// it opened it with: the texture its host draws that window's layers into.
-    Offscreen(u64),
     /// No surface: the layer shows only its fill (`Layer::fill`), as a child's place does before
     /// its app first draws it.
     Fill,
@@ -67,14 +56,15 @@ impl Surface {
     pub fn instance(self) -> Option<u64> {
         match self {
             Self::Screen { instance, .. } | Self::Anchored { instance, .. } => Some(instance),
-            Self::Root(_) | Self::Host(_) | Self::Offscreen(_) | Self::Fill => None,
+            Self::Root(_) | Self::Host(_) | Self::Fill => None,
         }
     }
 }
 
 /// A 2D affine transform, from a surface's pixels to its window's points:
 /// `x' = xx·x + yx·y + x`, `y' = xy·x + yy·y + y`, CSS's `matrix(xx, xy, yx, yy, x, y)`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Affine {
     pub xx: f32,
     pub xy: f32,
@@ -185,7 +175,8 @@ impl Affine {
 }
 
 /// Where a layer takes input, in its surface's pixels.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Area {
     /// All of what the layer shows.
     #[default]
@@ -209,7 +200,8 @@ impl Area {
 /// Where a layer that `LayerInput::hit` says is hit is not: the place of a child that takes the
 /// presses there, shown through it, in its pixels. A convex quad (a child's place, turned as
 /// it is drawn) within `clip`, but where `occluders`, the layer's own over the child, are.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Hole {
     /// Its corners in order around it, either way.
     pub corners: [Pos2; 4],
@@ -246,7 +238,8 @@ impl Hole {
 }
 
 /// How a layer takes input (projects/be3/plans/host_as_platform_adapter.md, Input).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct LayerInput {
     /// Where a pointer lands on it.
     pub hit: Area,
@@ -255,10 +248,15 @@ pub struct LayerInput {
     /// Where its placer's camera takes wheel, pinch and pan-drag first.
     pub gestures: Area,
     /// Whether it captures presses, as a scrim or a popup does: a press anywhere outside it goes
-    /// to its placer, to dismiss it, and to nothing under it.
+    /// to its placer, to dismiss it, and to nothing under it. Nothing under it has the keyboard
+    /// either, while it shows (`WindowLayers::keyable`).
     pub captures: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
+    /// Where a press leaves the keyboard where it is all the same, in its pixels: an app's screen
+    /// (its tool bars) with another of the app's, so that the text one of them edits keeps it, and
+    /// a surface of the root's own (a dock's tab bars) with whatever has it.
+    pub keeps_focus: Vec<Rect>,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
     /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
@@ -275,6 +273,7 @@ impl Default for LayerInput {
             gestures: Area::Nowhere,
             captures: false,
             focuses: true,
+            keeps_focus: Vec::new(),
             placer: None,
             claims: Vec::new(),
         }
@@ -282,7 +281,8 @@ impl Default for LayerInput {
 }
 
 /// One surface placed in a window.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Layer {
     pub id: LayerId,
     pub surface: Surface,
@@ -315,6 +315,27 @@ impl Layer {
         self.transform.bounds(self.clip)
     }
 
+    /// This layer as `surface` shows it, `size` pixels, whose pixels `to` takes to those of the
+    /// surface it names: at the same place in the window, but nothing of it past that surface.
+    /// Only to be drawn: it takes no input, which the layer itself does.
+    pub fn shown_by(&self, surface: Surface, size: (u32, u32), to: &Affine) -> Self {
+        let Some(back) = to.inverse() else {
+            return self.clone();
+        };
+        let whole = Rect::from_min_size(Pos2::ZERO, vec2(size.0 as f32, size.1 as f32));
+        Self {
+            surface,
+            size,
+            transform: to.then(&self.transform),
+            clip: back.bounds(self.clip).intersect(whole),
+            input: LayerInput {
+                hit: Area::Nowhere,
+                ..LayerInput::default()
+            },
+            ..self.clone()
+        }
+    }
+
     /// A point of the window in the surface's pixels.
     pub fn local(&self, at: Pos2) -> Option<Pos2> {
         Some(self.transform.inverse()?.apply(at))
@@ -335,6 +356,17 @@ impl Layer {
             })
     }
 
+    /// Whether a pointer lands on it anywhere: not on one a child it places fills, all of which is
+    /// that child's.
+    pub fn reached(&self) -> bool {
+        let inside = self.clip.shrink(0.5);
+        let corners = Affine::IDENTITY.corners(inside);
+        let fills = |hole: &Hole| {
+            hole.occluders.is_empty() && corners.iter().all(|corner| hole.contains(*corner))
+        };
+        self.input.hit != Area::Nowhere && !self.input.holes.iter().any(fills)
+    }
+
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the
     /// corners `corner_radius` rounds.
     pub fn rounded(&self) -> [bool; 4] {
@@ -345,23 +377,11 @@ impl Layer {
         let bottom = self.clip.max.y >= height;
         [left && top, right && top, right && bottom, left && bottom]
     }
-
-    /// Whether this layer and `other` place their surfaces alike: same surface, transform,
-    /// clip, rounding, opacity, fill and visibility.
-    fn placed_as(&self, other: &Self) -> bool {
-        self.surface == other.surface
-            && self.size == other.size
-            && self.transform == other.transform
-            && self.clip == other.clip
-            && self.corner_radius == other.corner_radius
-            && self.opacity == other.opacity
-            && self.fill == other.fill
-            && self.shown == other.shown
-    }
 }
 
 /// One window's layers, bottom first.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct WindowLayers {
     pub window: Option<WindowId>,
     pub layers: Vec<Layer>,
@@ -381,6 +401,27 @@ impl WindowLayers {
             }
         }
         None
+    }
+
+    /// The topmost shown layer that captures presses (a dialog, the lock screen), which holds the
+    /// keyboard too: only it, what it placed and what is over it may have it (`keyable`).
+    pub fn capturing(&self) -> Option<&Layer> {
+        let mut layers = self.layers.iter().rev();
+        layers.find(|layer| layer.shown && layer.input.captures)
+    }
+
+    /// Whether the layer `id` may have the keyboard: it is drawn, and not beneath the layer that
+    /// captures presses (`capturing`).
+    pub fn keyable(&self, id: LayerId) -> bool {
+        let Some(capturing) = self.capturing().map(|layer| layer.id) else {
+            return self.layer(id).is_some();
+        };
+        let mut above = self.layers.iter().rev();
+        above
+            .by_ref()
+            .take_while(|layer| layer.id != capturing)
+            .any(|layer| layer.id == id)
+            || self.placers(id).any(|placer| placer.id == capturing)
     }
 
     /// `id`'s layer, then each layer that placed it, innermost first. A placer met twice ends
@@ -407,76 +448,6 @@ impl WindowLayers {
 
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
         self.layers.iter().find(|layer| layer.id == id)
-    }
-
-    /// What changed on the window between `self` and `next`, in its points, for a display that
-    /// redraws only part of itself (e-paper's `FB_DAMAGE_CLIPS`): each shown surface's own
-    /// damage (`damage`, in its pixels) through its layer, the old and new bounds of every layer
-    /// that moved, appeared, went or changed its opacity, clip or visibility, and where two layers
-    /// that both lists place alike overlap and swapped order. `damage` answers `None` for a
-    /// surface redrawn whole.
-    pub fn damage(
-        &self,
-        next: &WindowLayers,
-        damage: impl Fn(&Layer) -> Option<Vec<Rect>>,
-    ) -> Vec<Rect> {
-        let before: HashMap<LayerId, (usize, &Layer)> = self
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(rank, layer)| (layer.id, (rank, layer)))
-            .collect();
-        let after: HashMap<LayerId, &Layer> =
-            next.layers.iter().map(|layer| (layer.id, layer)).collect();
-        let mut out = Vec::new();
-        let whole = |out: &mut Vec<Rect>, layer: &Layer| {
-            if layer.shown && layer.bounds().is_positive() {
-                out.push(layer.bounds());
-            }
-        };
-        // The shown layers placed alike in both lists, in their new order, with their old rank.
-        let mut kept: Vec<(usize, &Layer)> = Vec::new();
-        for layer in &next.layers {
-            match before.get(&layer.id) {
-                None => whole(&mut out, layer),
-                Some((_, old)) if !old.placed_as(layer) => {
-                    whole(&mut out, old);
-                    whole(&mut out, layer);
-                }
-                Some((rank, _)) => {
-                    if layer.shown {
-                        kept.push((*rank, layer));
-                    }
-                }
-            }
-        }
-        for layer in &self.layers {
-            if !after.contains_key(&layer.id) {
-                whole(&mut out, layer);
-            }
-        }
-        // A pair that swapped order shows differently only where both show. A layer that moved
-        // or changed is damaged whole already, which covers any pair it is in.
-        for (index, (rank, lower)) in kept.iter().enumerate() {
-            for (other, upper) in &kept[index + 1..] {
-                if other < rank {
-                    let overlap = lower.bounds().intersect(upper.bounds());
-                    if overlap.is_positive() {
-                        out.push(overlap);
-                    }
-                }
-            }
-        }
-        for (_, layer) in kept {
-            match damage(layer) {
-                None => whole(&mut out, layer),
-                Some(rects) => out.extend(rects.into_iter().filter_map(|rect| {
-                    let shown = rect.intersect(layer.clip);
-                    shown.is_positive().then(|| layer.to_window(shown))
-                })),
-            }
-        }
-        out
     }
 }
 
@@ -517,8 +488,22 @@ impl HitTest for WindowLayers {
         })
     }
 
-    fn takes_focus(&self, target: LayerId) -> bool {
-        self.layer(target).is_some_and(|layer| layer.input.focuses)
+    fn takes_focus(&self, target: LayerId, at: Pos2, focused: Option<LayerId>) -> bool {
+        self.layer(target).is_some_and(|layer| {
+            let keeps = || {
+                let mut keeps = layer.input.keeps_focus.iter();
+                (layer.local(at)).is_some_and(|local| keeps.any(|rect| rect.contains(local)))
+            };
+            let leaves = || match layer.surface {
+                Surface::Screen { instance, .. } => focused
+                    .and_then(|focused| self.layer(focused))
+                    .is_some_and(|focused| {
+                        matches!(focused.surface, Surface::Screen { instance: of, .. } if of == instance)
+                    }),
+                _ => true,
+            };
+            layer.input.focuses && !(keeps() && leaves())
+        })
     }
 
     /// The layer's surface's pixels a window point covers: a zoomed screen's or program
@@ -531,7 +516,8 @@ impl HitTest for WindowLayers {
 }
 
 /// The layers of every window the root shows, the root's answer each frame.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct LayerList {
     pub windows: Vec<WindowLayers>,
 }
@@ -539,12 +525,12 @@ pub struct LayerList {
 impl LayerList {
     /// The list as the root guest's frame carries it (be-wasm-root-api's `frame-done`).
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_allocvec(self).expect("a layer list always encodes")
+        be_wasm_schema::encode(self).expect("a layer list always encodes")
     }
 
     /// A list `encode` made, or why the bytes are not one.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        postcard::from_bytes(bytes).map_err(|error| format!("not a layer list: {error}"))
+        be_wasm_schema::decode(bytes).map_err(|error| format!("not a layer list: {error}"))
     }
 }
 

@@ -7,21 +7,18 @@ mod win32_content;
 #[cfg(any(windows, test))]
 mod win32_map;
 #[cfg(any(windows, test))]
-mod win32_overlay;
-#[cfg(any(windows, test))]
 mod win32_shape;
 
-use std::time::Duration;
+use std::time::Instant;
 
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostWindow, HostWindowId};
+use beui::Rect;
 use beui::native::{Context, Document};
 use beui::reactive::*;
-use beui::styled::*;
-use beui::{NodeId, Rect};
 
 use crate::programs::ProgramSource;
-use crate::window_body::{WindowBody, WindowStatus};
+use crate::window_status::WindowStatus;
 
 #[cfg(target_os = "linux")]
 pub use linux::{Linux as Host, screenshot, set_keyboard, set_layout};
@@ -33,28 +30,12 @@ pub struct Host;
 
 /// How the host runs the desktop, set by different parts of be-host and handed to the
 /// platform whole whenever one changes ([`configure`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DesktopSettings {
     /// Whether a desktop shell owns the program windows: without one they get no input.
     pub owned: bool,
-    /// How long the session idles before the screens blank, if ever.
-    pub blank_after: Option<Duration>,
-    /// How long the session idles before it locks, if ever.
-    pub lock_after: Option<Duration>,
     /// Whether middle-click pastes the primary selection.
     pub primary_selection: bool,
-}
-
-impl Default for DesktopSettings {
-    fn default() -> Self {
-        let display = be_block::DisplaySettings::default();
-        Self {
-            owned: false,
-            blank_after: display.screen_off().after(),
-            lock_after: display.lock_time(),
-            primary_selection: false,
-        }
-    }
 }
 
 thread_local! {
@@ -111,7 +92,6 @@ impl DesktopHost for Host {
     type Source = ();
 }
 
-#[component]
 pub trait DesktopHost {
     type Source: ProgramSource;
 
@@ -127,9 +107,12 @@ pub trait DesktopHost {
         false
     }
 
+    /// The frame about to be shown carries the person's input.
+    fn used() {}
+
     fn before(_context: &Context, _rect: Rect, _document: &mut Document) {}
 
-    fn after(_context: &Context, _document: &mut Document) {}
+    fn after(_context: &Context) {}
 
     fn frame() {}
 
@@ -139,16 +122,25 @@ pub trait DesktopHost {
 
     fn configure(_settings: &DesktopSettings) {}
 
-    fn take_lock_due() -> bool {
-        false
+    /// When the session was last used, or showed something that keeps it awake, on the frame
+    /// clock; none where the platform cannot tell.
+    fn idle_since() -> Option<Instant> {
+        None
     }
 
-    /// Whether the person has left the session alone past its blank time (the screens off).
-    fn idle() -> bool {
+    /// Turns the platform's displays off until somebody uses the session or something it shows
+    /// keeps it awake, where the platform can.
+    fn turn_displays_off() {}
+
+    /// Whether they are off (`turn_displays_off`).
+    fn displays_off() -> bool {
         false
     }
 
     fn set_locked(_locked: bool) {}
+
+    /// The host has the platform's keyboard again: something outside it may have copied since.
+    fn refocused() {}
 
     /// The program windows listed, tracking what they are read from, so an effect over them
     /// (`publish_windows`) runs again when they change.
@@ -166,25 +158,22 @@ pub trait DesktopHost {
         Vec::new()
     }
 
-    /// What `window` shows, for a host that composites program windows itself rather than in
-    /// their views (be-host's `RootShell`): none until it drew, and none on a platform whose
-    /// windows are not textures.
+    /// What `window` shows, which the host composites (be-host's `RootShell`): none until it
+    /// drew.
     fn picture(_window: HostWindowId) -> Option<WindowPicture> {
         None
     }
 
-    /// The program windows a host that composites them itself shows this frame, each with its
-    /// size in its logical pixels and the transform from them to the host window's points (its
-    /// layer's, which may zoom or turn it): each configured to its size, as a view laid out there
-    /// configures it, with its popups kept on the screen as it shows there, and every other one
-    /// it showed before let go of, as a view's going does.
+    /// The program windows the host shows this frame, each with its size in its logical pixels
+    /// and the transform from them to the host window's points (its layer's, which may zoom or
+    /// turn it): each configured to its size, with its popups kept on the screen as it shows
+    /// there, and every other one it showed before let go of.
     fn place_windows(_placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {}
 
-    /// Hands `window`, which a host that composites windows itself shows (`place_windows`),
-    /// what its router delivered to it, in the window's logical pixels, each with when it was
-    /// sampled: the pointer, the keys and the keyboard's focus, as its view would catch them.
-    /// `over` is another window the pointer is over while a press on this one holds it, the
-    /// positions in its pixels, which a drag the program began enters.
+    /// Hands `window`, which the host shows (`place_windows`), what the root's router delivered
+    /// to it, in the window's logical pixels, each with when it was sampled: the pointer, the keys
+    /// and the keyboard's focus. `over` is another window the pointer is over while a press on this
+    /// one holds it, which a drag the program began enters.
     fn deliver(
         _window: HostWindowId,
         _input: Vec<(beui::Input, std::time::Instant)>,
@@ -192,8 +181,12 @@ pub trait DesktopHost {
     ) {
     }
 
-    /// The cursor the program showing `window` asks for while the pointer is over it, which a
-    /// host that composites it itself (`place_windows`) shows there: a shape, and the image a
+    /// What files dragged from outside the host do over `window` after what it was delivered so
+    /// far (`deliver`), those dropped together at once.
+    fn drag_files(_window: HostWindowId, _drags: Vec<be_lib_window_system::event::FileDrag>) {}
+
+    /// The cursor the program showing `window` asks for while the pointer is over it, which
+    /// be-host shows there: a shape, and the image a
     /// program drew for it, if it drew one.
     fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
         (beui::CursorIcon::Default, None)
@@ -207,28 +200,14 @@ pub trait DesktopHost {
 
     fn close(_window: HostWindowId) {}
 
+    /// Ends the program of `window`, which stopped answering, with whatever it had not saved: its
+    /// own process alone. One that answered since goes on.
+    fn end_program(_window: HostWindowId) {}
+
     fn fullscreen(_window: HostWindowId, _fullscreen: bool) {}
 
     fn exec(_arguments: Vec<String>, _launch: Option<u64>) -> bool {
         false
-    }
-
-    #[component]
-    fn WindowActions() -> NodeId {
-        view! {
-            <Frame />
-        }
-    }
-
-    /// Draws `window`. `focus` fires when the shell gives the window the keyboard: it gives the
-    /// surface's node beui's keyboard focus and nothing more, so on Windows it never starts focus
-    /// mode, which only a click on the content does (`win32_content`).
-    #[component]
-    fn WindowSurface(window: HostWindowId, focus: Trigger) -> NodeId {
-        let _ = (window, focus);
-        view! {
-            <Frame />
-        }
     }
 }
 
@@ -267,8 +246,7 @@ impl WindowPicture {
         self.source.key() == other.source.key()
     }
 
-    /// It was drawn, which the program hears with its next frame callbacks, as when its view
-    /// draws it.
+    /// It was drawn, which the program hears with its next frame callbacks.
     pub fn painted(&self) {
         self.source.painted();
     }
@@ -277,17 +255,6 @@ impl WindowPicture {
     /// cannot read back.
     pub fn pixels(&self, texture: &wgpu::Texture) -> Option<beui::native::painting::Pixels> {
         self.source.pixels(texture)
-    }
-}
-
-#[component]
-pub fn PlacedWindow(window: HostWindowId, focus: Trigger) -> NodeId {
-    let status = create_memo(move || Host::window_status(window));
-    let on_force_close = Callback::new(move |()| Host::close(window));
-    view! {
-        <WindowBody status on_force_close>
-            <Host::WindowSurface window focus />
-        </WindowBody>
     }
 }
 

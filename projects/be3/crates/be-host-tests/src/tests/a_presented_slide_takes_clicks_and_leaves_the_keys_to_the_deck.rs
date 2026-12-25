@@ -45,8 +45,8 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
         host.shown("#workspace.files"),
         "the workspace comes back under the deck once it stops presenting"
     );
-    host.click("TextInput \"Filter files\"");
+    host.click("SearchInput \"Filter files\"");
     host.type_text("Pres");
-    host.wait("TextInput \"Filter files\" value=\"Pres\"");
+    host.wait("SearchInput \"Filter files\" value=\"Pres\"");
     host.close();
 }

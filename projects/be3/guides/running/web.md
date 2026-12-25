@@ -23,9 +23,10 @@ again reopens the same organization, which is how to pick up a rebuild.
   server's to `server.log`.
 
 The launcher opens `/?dev-workspace&automation`, and both parameters work on any page serving
-the bundle: `dev-workspace` signs in through the ordinary portal against the page's own server
-(the launcher completes the portal flow; by hand you would), and `automation` answers `drive`
-through the bundle's `automate` export.
+the bundle: `dev-workspace` signs in through the ordinary portal (the launcher completes the
+portal flow and types the recovery phrase's words back; by hand you would), always against the page's own server, as a link that names
+another (`dev-workspace=URL`) opens nothing, and `automation` answers `drive` through the bundle's
+`automate` export.
 
 `./scripts/buck run //projects/be3/crates/be-host:web` serves the bundle with every app and a be-server
 behind it on http://127.0.0.1:8080 without a browser (`-- --backend HOST:PORT` moves the
@@ -81,7 +82,7 @@ its presents, which the page draws into the canvases of the root's layers (A roo
 below). A layer that shows another surface of the same app keeps its canvas, which shows what it
 did until a picture of the new surface is drawn there (`retarget` in `root/page.rs`). A canvas
 whose layer leaves the list is handed to a new layer that shows the same surface (a view mounted
-anew), else kept hidden while its surface is retained, else removed (be-host-runtime's
+anew), else kept hidden while its surface is retained, else removed (be-host's
 `Canvases`). Canvases carry `data-kind="root"`, `"screen"` or, for an anchored view, `"overlay"`.
 
 An app's workers (projects/be3/guides/adding_an_app.md, Workers) are Web Workers too, one each, started
@@ -90,7 +91,7 @@ from the app's own worker (be-wasm-sandbox-host's `web`) from `workers/<app id>/
 
 ## A root on the page
 
-The page runs be-root (`be3.root`), as be-host does natively (be-host's `src/root.rs`); every
+The page runs be-root, as be-host does natively (be-host's `src/root.rs`); every
 bundle stages it, as `:web` and `:web-dist` do (CI's, whose editing apps ship beside it).
 The root runs on the page, linked through app.js on a WASI of
 its own, and draws its own surfaces on the page's gpu shim, one linked root a page
@@ -102,7 +103,9 @@ each present in shows its layers, projects/be3/guides/apps/runtime.md), placed b
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, projects/be3/guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
-the background; the root fills its own surface, under everything, with the backdrop of the view
+the background. `root/page.rs` and `root/window.rs` each define the `Surfaces` be-host's root.rs
+calls, and `./scripts/verify` builds only the latter: compile `//projects/be3/crates/be-host:web`
+before pushing a change to `root.rs` or `root/`. The root fills its own surface, under everything, with the backdrop of the view
 its session shows. The host asks the root for frames only as its answers want them, none while
 one it asked for is still being drawn, and one more when the root rang between frames (an app's
 answer arriving after the root's frame ended, which only a step of its next frame takes in:
@@ -142,11 +145,11 @@ no channel (`refuseFiles`): a file call on it fails at once and says so on the c
 the call (`own-memory-web-host-test`). Traps that shape this code:
 
 - SQLite's WASI build locks with a `NAME.lock` directory, which a reload mid-transaction leaves
-  behind, so `be_lib_sqlite_schema::open` uses the `unix-none` VFS on WASI; the `block-files`
+  behind, so `be_lib_sqlite_schema::open` uses the `unix-none` VFS on WASI, in exclusive locking mode so the
+  rollback journal's file stays between commits; the `block-files`
   Web Lock keeps one tab as owner (a second tab waits for it).
 - The page runs no block stack: the root's stack instance does, as a guest of its own. The
-  host's own files (`host.sqlite3`, `accounts.sqlite3` and the organizations each account last
-  listed) are kept from start-up by the host's worker, `web/be-worker.js` (be-host's
+  host's own state (`host.sqlite3`) is kept from start-up by the host's worker, `web/be-worker.js` (be-host's
   `host_files`, started through `host_worker`): the module instantiated again on a memory of the
   worker's own, which shares nothing with the page's. A first instance makes that memory and
   stays idle as its main thread; a second on it runs the work on an 8 MiB stack, since
@@ -187,13 +190,28 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   natively it keeps in `host.sqlite3` itself, not the stack's.
 - Every context counts the monotonic clock from `performance.timeOrigin`, so an `Instant` means
   the same time in the page and the worker.
-- `web/sw.js`, the service worker, keeps what the page fetched (network first, except `/api` and
-  `/auth`; a network silent for 3 s gets the kept answer), so a page opened once opens offline.
+- `web/sw.js`, the service worker, keeps the files a page asked for, each under the SHA-256 the
+  bundle's `hashes.json` lists and checked against it, so a new build fetches only the files that
+  changed. It answers the host's own page alone, no other below its scope (the downloads). The page
+  comes from the network, or after 3 s of silence from the build that is kept; one that came too
+  late is answered at the next start that waits as long. Neither the page nor its files wait longer
+  for a list that is late. A build becomes the kept one, its page and its list in one entry, once
+  its host settled for the first time (`beSettled`) and every file it asked for, and every one the
+  kept build before it had used, is there: from the second start on, since the worker sees nothing
+  of the first. Where there is no room for two builds the kept one's files go as the next one's
+  come, and a build that does not fit even alone is remembered as such: only what its page asks for
+  is fetched, until another build is deployed. Then what is listed neither by it nor by a build whose page is open goes, which the
+  worker tells from the Web Lock each page holds on its build (host.js).
+  A new build's worker waits until no page is open (no `skipWaiting`): replacing the old one under
+  a loading page could leave a request of it unanswered for good. So who never closes the last tab
+  stays on an old worker, through any number of builds: a new build's page must work with old
+  workers, in what it posts to them, its `<base>`, `hashes.json` and `build-info.json`.
+  `//projects/be3/crates/be-host:kept-web-test` holds it to this.
 - Push notifications (projects/be3/plans/deferred/notifications_on_a_device.md). The browser decrypts a Web Push payload before
   `sw.js` sees it, so the worker holds a `PushMessage`'s bytes, never a key.
   - *Showing.* The worker asks every open window to open the push (`web/push.js`, bound in
-    `host.js` to the module's `push_open`, which runs `Peer::open_notification` and names the
-    sender and block from the host's contacts and graph, `be-host/src/web_push.rs`) and shows the
+    `host.js` to the module's `push_open`, `be-host/src/web_push.rs`, which asks the root: the
+    stack's instance runs `Peer::open_notification` and names the sender and block) and shows the
     first answer, or "New message" after 3 s, with no window or without the key.
   - *Repeats.* A hash of the sealed bytes and the block it was about, never its text, is kept
     in IndexedDB. A repeat is not opened again: what is on screen stays, and one dismissed or
@@ -269,8 +287,8 @@ sure the page reloaded, and `kill -CONT` the server before stopping web-dev.
 
 ## Hosted web build
 
-The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/web` loads the
-build matching the deployed server while keeping the address at `/web`, so relative asset URLs
+The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/` loads the
+build matching the deployed server while keeping the address at `/`, so relative asset URLs
 resolve against a document base pointing at the build directory, and page navigation resolves
 against the page URL instead. Add account offers the deployed `build-info.json`'s default
 server; local and CI builds have none. Bunny's setup is in projects/be3/guides/hosting.md.

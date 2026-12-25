@@ -21,19 +21,25 @@ fn a_long_value_typed_into_crosses_as_its_edit() {
     let mut graft = Graft::new(3);
     let mut nodes = vec![(1, area(&text))];
     nodes.extend(rows());
-    let whole = sent.describe(update(nodes, Some(1), 1));
+    let whole = sent
+        .describe(update(nodes, Some(1), 1))
+        .expect("it is all new");
     assert!(whole.kept.is_empty(), "the first description is whole");
     graft
-        .update(whole.tree.unwrap(), &whole.kept)
+        .update(whole.tree, &whole.kept)
         .expect("the update is a tree");
 
     let typed = format!("{}!{}", &text[..40], &text[40..]);
-    let edit = sent.describe(update(
-        [(1, area(&typed))].into_iter().chain(rows()).collect(),
-        Some(1),
-        1,
-    ));
-    let tree = edit.tree.clone().unwrap();
+    let now = || {
+        update(
+            [(1, area(&typed))].into_iter().chain(rows()).collect(),
+            Some(1),
+            1,
+        )
+    };
+    let edit = sent.describe(now()).expect("it was typed into");
+    assert_eq!(sent.describe(now()), None, "all of it is held");
+    let tree = edit.tree.clone();
     assert_eq!(tree.nodes.len(), 1, "only the area changed");
     let (_, node) = &tree.nodes[0];
     assert!(node.value().is_none() && node.children().is_empty());

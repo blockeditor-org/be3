@@ -1,49 +1,24 @@
 //! A pass over an app's instances (`Serving::pass`): what the host stack changed reaches them,
 //! an editor whose access crossed Join opens again as the other kind, and each instance is
-//! opened and told what changed, as far as its screens (`Screens`) let it be.
+//! opened and told what changed.
 
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::{ChildStatus, EditorInstanceId};
-use be_sdk_app_host::calls::{AppCall, Outbound};
+use be_sdk_api::EditorInstanceId;
+use be_sdk_app_host::calls::Outbound;
 use uuid::Uuid;
 
-use super::{
-    ContentLink, InstanceRole, ServedEvent, Serving, ServingHost, Telling, own_content_type,
-};
-
-/// What a pass asks of the screens the host keeps of an app's instances, which a root's host
-/// keeps none of.
-pub trait Screens {
-    /// `instance`'s run at its app ended and it opens again: what the run had of its screens
-    /// goes, as it is to hear everything afresh.
-    fn forget_run(&mut self, app_id: &str, instance: EditorInstanceId);
-    /// What only its screens know that the pass tells `instance`, or `None` to tell it
-    /// nothing in this pass.
-    fn telling(
-        &mut self,
-        instance: EditorInstanceId,
-        role: InstanceRole,
-        opened: bool,
-    ) -> Option<ScreenTelling>;
-    /// The pass told `instance`.
-    fn told(&mut self, instance: EditorInstanceId);
-}
-
-/// What only the screens know that a pass tells an instance (`Screens::telling`).
-pub struct ScreenTelling {
-    /// The statuses its screens last reported of the children it placed, which it hears again
-    /// as it opens.
-    pub screen_statuses: Vec<ChildStatus>,
-    /// Whether it is visible to others (`editor-event.presence`), read only as it opens.
-    pub presence: bool,
-}
+use super::{ContentLink, InstanceRole, Serving, ServingHost, Telling, own_content_type};
 
 impl Serving {
-    /// One pass over the app's instances: what to send the app, in order.
-    pub fn pass(&mut self, host: &impl ServingHost, screens: &mut impl Screens) -> Vec<Outbound> {
-        let client = self
-            .client
-            .map(|client_id| (client_id, be_host_stack::identity().unwrap_or_default()));
+    /// One pass over the app's instances: what to send the app, in order. What a host channel
+    /// carried waits until the instance `listens` for more.
+    pub fn pass(
+        &mut self,
+        host: &impl ServingHost,
+        listens: &dyn Fn(EditorInstanceId) -> bool,
+    ) -> Vec<Outbound> {
+        let device = self.device.clone();
+        let identity = be_host_stack::identity().unwrap_or_default();
         let mut instances: Vec<_> = self.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
         let changes = self.stack_changes.take();
@@ -59,18 +34,10 @@ impl Serving {
             HashMap::default();
         let mut opened = Vec::new();
         self.relaying.clear();
-        if let Some(block_types) = &self.block_types
-            && std::mem::take(&mut self.block_types_due)
-        {
-            let debug_templates = block_types.debug_templates.clone();
-            let block_types = block_types.catalog.clone();
-            opened.push(Outbound::App(AppCall::BlockTypes(block_types)));
-            opened.push(Outbound::App(AppCall::DebugTemplates(debug_templates)));
-        }
         // An editor whose block's access crossed between Join and View opens again as the
         // other kind: closed at the app first, once, before anything else is sent it.
         for instance in &instances {
-            opened.extend(self.switch_kind(host, screens, *instance));
+            opened.extend(self.switch_kind(host, *instance));
         }
         for instance in instances {
             let Some(blocks) = self.blocks.get(&instance) else {
@@ -91,27 +58,22 @@ impl Serving {
                 be_host_stack::Owner::Editor(instance.0),
                 blocks.versions_wanted(),
             );
-            let Some(screen) = screens.telling(instance, blocks.role.clone(), blocks.state.opened)
-            else {
-                continue;
-            };
-            let Some((client_id, (account, organization))) = client else {
+            let Some(device) = &device else {
                 continue;
             };
             self.tell(
                 host,
                 Telling {
                     instance,
-                    client: (client_id, account, organization),
+                    device,
+                    identity,
                     graph_moved,
                     contacts_moved,
-                    screen_statuses: screen.screen_statuses,
-                    presence: screen.presence,
+                    listening: listens(instance),
                 },
                 &mut channel_news,
                 &mut opened,
             );
-            screens.told(instance);
         }
         opened
     }
@@ -119,32 +81,13 @@ impl Serving {
     /// Forgets what a run of the app had of `instance` once the app no longer has it open (it
     /// was closed there to open as another kind), so it is opened again and sent its content,
     /// blocks, keyboard focus and children's statuses afresh.
-    fn forget_run_of(
-        &mut self,
-        host: &impl ServingHost,
-        screens: &mut impl Screens,
-        instance: EditorInstanceId,
-    ) {
+    fn forget_run_of(&mut self, host: &impl ServingHost, instance: EditorInstanceId) {
         let Some(blocks) = self.blocks.get_mut(&instance) else {
             return;
         };
         blocks.state.opened = false;
-        for request in blocks.state.renders.drain() {
-            host.emit(
-                &self.app_id,
-                instance,
-                ServedEvent::Rendered {
-                    request,
-                    body: None,
-                },
-            );
-        }
-        blocks.state.deferred.clear();
-        screens.forget_run(&self.app_id, instance);
-        blocks.state.reported_focus = None;
-        blocks.state.reported_editable = None;
-        blocks.state.reported_hosting = None;
-        blocks.state.reported_presenting = false;
+        blocks.state.said = None;
+        blocks.state.context = None;
         blocks.state.published.forget_reported();
         blocks.forget_run(host, &self.app_id, instance);
     }
@@ -157,7 +100,6 @@ impl Serving {
     fn switch_kind(
         &mut self,
         host: &impl ServingHost,
-        screens: &mut impl Screens,
         instance: EditorInstanceId,
     ) -> Vec<Outbound> {
         let Some(served) = self.blocks.get(&instance) else {
@@ -173,12 +115,11 @@ impl Serving {
         let was_open = served.state.opened;
         let mut closed = Vec::new();
         if was_open {
-            closed.push(Outbound::Close(instance));
+            closed.push(Outbound::Anew(instance));
             self.withdraw_all(instance);
-            self.waiting.remove(&instance);
             self.early_shows.remove(&instance);
             self.owners.retain(|_, owner| *owner != instance);
-            self.forget_run_of(host, screens, instance);
+            self.forget_run_of(host, instance);
         }
         let Some(blocks) = self.blocks.get_mut(&instance) else {
             return closed;

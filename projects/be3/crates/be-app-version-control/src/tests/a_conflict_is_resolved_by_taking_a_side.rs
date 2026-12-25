@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::beui::Vec2;
 
 #[test]
 fn a_conflict_is_resolved_by_taking_a_side() {
@@ -37,4 +38,7 @@ fn a_conflict_is_resolved_by_taking_a_side() {
             })
         )]
     );
+
+    editor.set_size(Vec2::new(390.0, 720.0));
+    editor.snapshot("a_conflict_is_resolved_on_a_phone");
 }

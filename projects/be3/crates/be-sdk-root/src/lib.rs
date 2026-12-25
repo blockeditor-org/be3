@@ -14,9 +14,8 @@
 //!   the screens it embeds.
 //! - `Embedded::spawn_block` embeds a block's editor the stack's instance opens and serves
 //!   (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): `be3:stack`'s
-//!   `editor-of` names the app, `stack.open-editor` opens the editor, and everything the app
-//!   sends under it the root forwards (`stack.forward`) and relays what the stack's instance answers
-//!   (`stack.forwarded`), as be-wasm-ops frames it never reads.
+//!   `editor-of` names the app, `stack.open-editor` opens the editor, and the app reads and
+//!   writes it over a grant of the stack's (`Grant::Sibling`), whose frames never reach the root.
 //! - `Children` shows the block children the editors of an embedded app place: each is its
 //!   block's editor, opened by the stack's instance in the one app running its staged app
 //!   (`Embedded::open_editor`) and composited where it was placed, with its own children
@@ -24,10 +23,10 @@
 //! - `Embedding` holds the `Embedded`s and `Windows`: what is routed to an app's screen reaches
 //!   the app as `AppCall::Input`, in the screen's points; what lands on the root's own surfaces
 //!   the root gets back. What its apps ask of their windows (a cursor shape, the pointer lock,
-//!   every sample) it answers as the window's (`Embedding::requests`). A block an editor drags
-//!   out of itself (`drag-block`) the router of its window carries over the views under the
-//!   pointer (`Windows::start_drag`), as be-host's drag board does, and each hears it through
-//!   its host (`tell_editor`, `editor-event.drag`).
+//!   every sample) it answers as the window's (`Embedding::requests`). What an editor drags
+//!   out of itself (`shell-message.drag`) the router of its window carries over the views under
+//!   the pointer (`Windows::start_drag`), and each hears it from the root (`tell_editor`,
+//!   `surface-event.drag`); the root draws it (`Embedding::carried`, `take_landed`).
 //! - The views an app's editors anchor outside their groups (menus, popovers, sheets), in the
 //!   anchor space each screen is asked for with, are `Surface::Anchored` layers
 //!   (`Embedded::anchored`) the root draws over what it places (`Children::anchored_layers`).
@@ -40,6 +39,9 @@
 //!   (`Root::blocked`).
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
+//!
+//! `settings` is the settings for the device itself, as the stack resolves them: what the root
+//! has its host set up, and what it does itself.
 //!
 //! An app it embeds copies through the stack's instance (`shell-message.copy`, which the root
 //! relays as its shell would) and has pastes read for it by the root: the paste shortcut routed to one of its
@@ -62,100 +64,96 @@
 
 mod camera;
 mod children;
+mod desktop;
+pub use desktop::{DisplayWindow, Piece};
 mod embedded;
 mod floating;
-pub use floating::{WindowRoom, set_window_room};
+pub use floating::{DisplayRoom, WindowRoom};
 mod handoff;
 pub mod headless;
 mod intercept;
 mod opened;
 pub use opened::OpenedWindows;
 mod own;
+pub mod settings;
 pub mod stack;
+pub mod staged;
+mod unheard;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
-    PanelReport, Spawning, apps_in_use, child_screen, embed_pooled, framing_screen, let_go_of_apps,
-    main_screen, preview_screen, preview_screen_of, release_pooled, set_host_popups,
-    set_memory_pressure, set_passes_pictures, set_window, settle_pictures, stop_idle_apps,
-    warm_app,
+    ALREADY_OPEN_ABOVE, Around, Children, DockAsk, Escaping, FRAME_ROUNDS, KeyboardMove,
+    NOT_SHOWN_YET, OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, WindowAsk, apps_in_use,
+    child_screen, closes_answered, closing_app, display_screen, embed_pooled, frame_rounds,
+    framing_screen, input_taken, let_go_of_apps, main_screen, preview_screen, preview_screen_of,
+    release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
+    stop_idle_apps, stops::take_unsaid, waits_for_apps, warm_app,
 };
 pub use embedded::{
-    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
-    next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
-    staged_apps, take_in_deferred, tell_editor, when_apps_change,
+    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
+    next_document, next_frame, now, phone, set_clock, set_drive, set_preferences, staged_apps,
+    take_in_deferred, tell_editor, when_apps_change,
 };
+pub use intercept::Interceptor;
 pub use own::OwnSurface;
+use unheard::Unheard;
 pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
-use be_lib_input_router::Drag;
-use be_lib_layers::{Area, Layer, LayerId, LayerList, Surface, WindowLayers};
+use be_lib_input_router::{Drag, Pointer};
+use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
-    DropAction, EditorInstanceId, Pos2 as ViewPos2,
-    app::EditorEvent,
-    clipboard::{Blocks, ClipBlock, ClipFormat, StoredFile, StoredFiles},
-    shell_types::{DragOver, DragStart},
+    ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
+    clipboard::{ClipFormat, StoredFile, StoredFiles},
+    shell_types::{DragOver, DragPointer, DragStart, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
-use uuid::Uuid;
+
+/// One of the root's own surfaces, as the root shows it (`Embedding::own_surfaces`).
+pub struct OwnShown {
+    /// Its id, which its layers name as `Surface::Root`.
+    pub surface: u32,
+    /// Which surface this is: one made in place of another under its id is another serial.
+    pub serial: u64,
+    /// Whether what it shows goes back on the system's back.
+    pub handles_back: bool,
+}
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
 /// name (`Surface::Root`), its serial, which a surface made in place of another under the same
-/// id changes (`BeuiSurface::serial`), and what changed of its tree since last heard.
+/// id changes (`OwnShown::serial`), and what each frame since last heard changed of its tree.
 pub struct OwnTree {
     pub surface: u32,
     pub serial: u64,
-    pub update: Option<be_sdk_api::accesskit::TreeUpdate>,
-}
-
-/// An app that stopped once it started, as a root says so (`Embedding::take_stopped`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct StoppedApp {
-    /// Its handle (`Embedded::instance`).
-    pub instance: u64,
-    /// Its name in words, else its id.
-    pub name: String,
-    /// Why it stopped.
-    pub why: String,
-}
-
-impl StoppedApp {
-    /// `app`, if it stopped once it started.
-    pub fn of(app: &Embedded) -> Option<Self> {
-        let why = app.failure().filter(|_| app.started())?;
-        Some(Self {
-            instance: app.instance(),
-            name: app.name().unwrap_or_else(|| app.app()),
-            why,
-        })
-    }
+    pub updates: Vec<be_sdk_api::accesskit::TreeUpdate>,
 }
 
 /// The apps a root embeds and the routing of its windows' input to them.
 pub struct Embedding {
     apps: Vec<Embedded>,
-    /// Apps it let go of that had stopped (`remove`), for the root to say so once
-    /// (`take_stopped`), though it no longer runs them.
-    stopped: Vec<StoppedApp>,
+    /// The names of the apps that did not finish closing an editor, for the root to say so once
+    /// (`take_given_up`).
+    given_up: Vec<String>,
     /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
     cameras: camera::Cameras,
     /// The press that promotes a child, replayed in it (`handoff`).
     handoff: handoff::Handoff,
     windows: Windows,
-    /// The block an app's editor drags out of itself, carried over the screens under the
-    /// pointer until it is dropped (`Embedding::carry`).
+    /// The root's own surfaces as it last said (`own_surfaces`).
+    own_surfaces: Vec<OwnShown>,
+    /// The windows showing parts of the one space the root lays out as its host's own window's
+    /// (`show_in`).
+    desktop: desktop::Desktop,
+    /// What an app's editor drags out of itself, or files dragged over a window from outside it,
+    /// carried over the screens under the pointer until it is dropped and answered
+    /// (`Embedding::carry`).
     carried: Option<Carried>,
-    /// Files dragged over a window from outside it, carried over the screens under the pointer
-    /// until they are dropped or the drag ends (`Embedding::drag_files`).
-    files: Option<FilesOver>,
+    /// Where the last one carried went, until the root shows it (`take_landed`).
+    landed: Option<Landed>,
     /// Files dropped on an editor's view, until its root stored them (`take_dropped`).
     dropped: Vec<Dropped>,
-    /// Where the pointer last was in each window, in its points.
-    pointers: Vec<(Option<u64>, Pos2)>,
     /// The anchored views that ask for the keyboard (`anchored-placement.keyboard`), while
     /// their apps keep them open.
     keyed: Vec<Keyed>,
@@ -172,7 +170,9 @@ pub struct Embedding {
     grafted: be_lib_stable_hash::HashMap<Option<u64>, be_lib_stable_hash::HashSet<Surface>>,
     /// What was routed to surfaces the host owns (`Surface::Host`: program windows) since it
     /// was last taken (`take_host_input`), in order.
-    host_input: Vec<Delivery>,
+    host_input: Vec<ToHost>,
+    /// Where the pointer or a finger last was on the desktop.
+    pointer: Option<Pos2>,
     /// The chords taken ahead of the focus: the root's own, and the session's editor's
     /// (`Embedding::intercept_for`).
     intercepting: intercept::Intercepting,
@@ -200,31 +200,152 @@ struct Keyed {
     given: bool,
 }
 
-/// A block an editor drags out of itself, as be-host's drag board carries it: the router of
-/// the window its press is in carries it (`Windows::start_drag`), and the views under the
-/// pointer that take a drag hear it.
+/// What is dragged over the screens: the router of the window the pointer is in carries it
+/// (`Windows::start_drag`, `Windows::carry_in`), and the views under the pointer that take a drag
+/// hear it.
 struct Carried {
-    block: DragStart,
-    /// The editor's view it is over, and the layer showing it, which hears it
-    /// (`editor-event.drag`).
-    over: Option<Over>,
+    from: Origin,
+    /// Where the pointer that carries it is, in its window's points.
+    at: Pos2,
+    /// The editor's view it is over and where in it, and the layer showing it, which hears it
+    /// (`surface-event.drag`).
+    over: Option<(Over, ViewPos2)>,
+    /// Whether it was dropped on `over`.
+    dropped: bool,
 }
 
-/// The view of an editor a carried block is over.
+/// What a program window the host owns is handed (`Embedding::take_host_input`).
+enum ToHost {
+    Input(Delivery),
+    /// What files dragged from outside do over the window.
+    Files(u64, be_wasm_root_api::input::FileDrag),
+}
+
+/// Where what is carried came from.
+enum Origin {
+    /// An app's editor dragged it out of itself: the root draws it (`Embedding::carried`), and
+    /// the editor it is dropped on says where it put it (`answer`).
+    Editor {
+        source: Embedded,
+        editor: EditorInstanceId,
+        start: DragStart,
+        /// Where the item was as it was lifted, in its window's points.
+        home: Rect,
+        answer: Option<Option<Rect>>,
+    },
+    /// Files dragged over `window` from outside it (`input.drag-files`), which the view they are
+    /// over hears with none named until its root stored them (`Embedding::take_dropped`).
+    Outside {
+        window: Option<u64>,
+        files: Vec<be_wasm_root_api::input::DroppedFile>,
+        /// The program window they are over, which hears of them what the root did, and takes
+        /// those dropped on it itself.
+        program: Option<u64>,
+    },
+}
+
+impl Carried {
+    /// Whether `over` is a view of the editor it was dragged out of.
+    fn is_from(&self, over: &Over) -> bool {
+        match &self.from {
+            Origin::Editor { source, editor, .. } => {
+                (over.app.instance(), over.editor) == (source.instance(), *editor)
+            }
+            Origin::Outside { .. } => false,
+        }
+    }
+
+    /// What the view it comes over hears of it.
+    fn items(&self) -> Vec<ClipItem> {
+        match &self.from {
+            Origin::Editor { start, .. } => start.items.clone(),
+            Origin::Outside { .. } => {
+                vec![ClipFormat::to_item(&StoredFiles { files: Vec::new() })]
+            }
+        }
+    }
+
+    /// Takes `put` as the answer of the editor it was dropped on, unless it answered.
+    fn answered(&mut self, put: Option<Rect>) {
+        if let Origin::Editor { answer, .. } = &mut self.from {
+            answer.get_or_insert(put);
+        }
+    }
+
+    /// Tells the view it is over that it left it without being dropped.
+    fn leave(&mut self) {
+        if let Some((over, _)) = self.over.take() {
+            over.leave();
+        }
+    }
+}
+
+/// Where something an editor dragged out of itself goes once it is carried no more: from the
+/// pointer to where the editor it was dropped on put it, or back where it came from when none
+/// took it (`Embedding::take_landed`).
+pub struct Landed {
+    pub from: Pos2,
+    pub to: Rect,
+}
+
+/// The view of an editor something is dragged over.
 struct Over {
     layer: LayerId,
     app: Embedded,
     editor: EditorInstanceId,
     view: be_sdk_api::ViewId,
+    unheard: Unheard,
 }
 
-/// Files dragged over a window from outside it (`input.drag-files`), as be-host's views hear
-/// them (be-host-runtime's `file_drop`): the view of an app's editor under the pointer that
-/// takes a drag hears them there, with no files yet, and the files once they are dropped.
-struct FilesOver {
-    window: Option<u64>,
-    /// The editor's view they are over, the layer showing it, and where in it, in its points.
-    over: Option<(Over, ViewPos2)>,
+impl Over {
+    fn same(&self, other: &Self) -> bool {
+        (self.app.instance(), self.editor, self.view)
+            == (other.app.instance(), other.editor, other.view)
+    }
+
+    /// Tells the editor `drag`, the first of what `source`'s editor `from` dragged over it, its
+    /// items naming their blocks by the ids this editor knows them by, which differ within a
+    /// checkout: the stack is asked for those, and the editor hears where it is by then.
+    fn enter(&self, drag: DragOver, source: &Embedded, from: EditorInstanceId) {
+        let blocks = self.unheard.enter(drag);
+        let (instance, editor, unheard) = (self.app.instance(), self.editor, self.unheard.clone());
+        let hear = move |known| {
+            if let Some(drag) = unheard.named(known) {
+                tell_editor(instance, editor, SurfaceEvent::Drag(Some(drag)));
+            }
+        };
+        if blocks.is_empty() {
+            hear(blocks);
+            return;
+        }
+        let asked = stack::reached(|stack| {
+            stack.known_as(blocks, (source.instance(), from.0), (instance, editor.0))
+        });
+        be_wasm_ops::guest::spawn(async move {
+            // A host that stopped answering stops the root too.
+            if let Ok(known) = asked.await {
+                hear(known);
+            }
+        });
+    }
+
+    /// Tells the editor `drag`, after what it is yet to hear.
+    fn tell(&self, drag: DragOver) {
+        if let Some(drag) = self.unheard.moved(drag) {
+            tell_editor(
+                self.app.instance(),
+                self.editor,
+                SurfaceEvent::Drag(Some(drag)),
+            );
+        }
+    }
+
+    /// Tells the editor what is dragged over it left without being dropped, if it heard of it.
+    fn leave(&self) {
+        if self.unheard.left() {
+            tell_editor(self.app.instance(), self.editor, SurfaceEvent::Drag(None));
+        }
+    }
 }
 
 /// Files dropped on the view of an app's editor (`Embedding::drag_files`), which its root
@@ -281,19 +402,21 @@ impl Embedding {
     pub fn new(compositor: LayerId) -> Self {
         Self {
             apps: Vec::new(),
-            stopped: Vec::new(),
+            given_up: Vec::new(),
             cameras: camera::Cameras::default(),
             handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
+            desktop: desktop::Desktop::default(),
             carried: None,
-            files: None,
+            landed: None,
             dropped: Vec::new(),
-            pointers: Vec::new(),
             keyed: Vec::new(),
             wanting: Vec::new(),
             own_trees: Default::default(),
+            own_surfaces: Vec::new(),
             grafted: Default::default(),
             host_input: Vec::new(),
+            pointer: None,
             intercepting: intercept::Intercepting::default(),
             paste_shortcut: false,
             owned_paste: None,
@@ -306,6 +429,31 @@ impl Embedding {
     /// reaches (`Embedded::paste_shortcut`).
     pub fn set_paste_shortcut(&mut self, delivers: bool) {
         self.paste_shortcut = delivers;
+    }
+
+    /// Has `windows` each show the part of one space, the desktop, its area covers, the host's
+    /// own first: what the root draws, routes and focuses as its host's own window's (none) is
+    /// then the desktop's, in its points, and shows in each window it is in the area of. Until
+    /// this is called the host's own window is the only one, and its points the space's.
+    pub fn show_in(&mut self, windows: Vec<DisplayWindow>) {
+        self.desktop.show_in(windows);
+    }
+
+    /// The root's surface `whole` is drawn in `pieces` from now on, one for each window showing
+    /// part of it: its layers go on naming it, and so input reaches it whole, but its host shows
+    /// the pieces. Whole again with none.
+    pub fn show_pieces(&mut self, whole: u32, pieces: Vec<Piece>) {
+        self.desktop.show_pieces(whole, pieces);
+    }
+
+    /// Where the windows its apps open are kept from now on, which moves those it keeps out of
+    /// where they were wanted, or lets them back.
+    pub fn set_window_room(&mut self, room: WindowRoom) {
+        if floating::set_window_room(room) {
+            for app in &self.apps {
+                app.keep_windows();
+            }
+        }
     }
 
     /// Embeds `app`: input routed to its screens reaches it.
@@ -395,17 +543,41 @@ impl Embedding {
         self.forward(replay);
     }
 
+    /// The program window `layer` has `to`, which it is placed in, go on with the press it holds,
+    /// if it holds one: `tell` tells that what for before the press reaches it. Answers what the
+    /// root's own surfaces hear.
+    pub fn hand_over(&mut self, layer: LayerId, to: LayerId, tell: impl FnOnce()) -> Vec<Delivery> {
+        let told = self.windows.hand_over(layer, to);
+        if told.is_empty() {
+            return told;
+        }
+        tell();
+        self.forward(told).own
+    }
+
+    /// Has `place` place what the session shows. While `carries`, as a window is moved or resized,
+    /// no app hears of its screens' places but one with a view anchored to one (a menu, a sheet),
+    /// which follows it. The rest hear where they went once `place` lets it go, each once.
+    pub fn place_carried(&mut self, carries: impl Fn() -> bool, place: impl FnOnce(&mut Self)) {
+        let hold = |embedding: &mut Self, held| {
+            for app in &embedding.apps {
+                app.hold_places(held);
+            }
+        };
+        embedded::place_carried(self, carries, hold, place);
+    }
+
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
         let before = self.apps.len();
-        let stopped = &mut self.stopped;
+        let given_up = &mut self.given_up;
         self.apps.retain(|app| {
             let kept = app.instance() != instance;
             if !kept {
                 app.let_go();
-                if let Some(app) = StoppedApp::of(app) {
-                    stopped.push(app);
+                if app.failure().is_some() && !app.ended() && app.closes_any() {
+                    given_up.push(app.in_words());
                 }
             }
             kept
@@ -415,11 +587,16 @@ impl Embedding {
         }
     }
 
-    /// The apps it let go of since this was last asked that had stopped: one that stopped on
-    /// its own is let go of as the children showing it close, perhaps before the root heard
-    /// it stop, which it still says.
-    pub fn take_stopped(&mut self) -> Vec<StoppedApp> {
-        std::mem::take(&mut self.stopped)
+    /// The root gave up on `app` finishing closing an editor (`Embedded::give_up_closes`).
+    fn gave_up_on(&mut self, app: &Embedded) {
+        self.given_up.push(app.in_words());
+        embedded::apps_changed();
+    }
+
+    /// The names of the apps that did not finish closing an editor, in time or before they
+    /// stopped, since this was last asked: their last changes may be lost.
+    pub fn take_given_up(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.given_up)
     }
 
     /// The apps embedded, in the order they were.
@@ -473,7 +650,8 @@ impl Embedding {
     /// physical pixels at `scale` to a point, as `be3:root`'s `input.deliver` carries it), read in
     /// points, over the layers drawn last: what lands on an app's screen goes
     /// to the app, at the time it was sampled; what lands on the root's own surfaces is
-    /// answered, for the root to take in.
+    /// answered, for the root to take in. A window showing part of the desktop (`show_in`) is
+    /// routed as the desktop.
     pub fn input(
         &mut self,
         window: Option<u64>,
@@ -486,7 +664,24 @@ impl Embedding {
                 event.input = event.input.clone().scaled(1.0 / scale);
             }
         }
-        // Where the pointer is in the main window, where a window an app opens at the pointer
+        if self.desktop.shows(window) {
+            events.retain(|event| self.desktop.hears(window, &event.input));
+            for event in &mut events {
+                event.input = event.input.clone().translated(self.origin(window));
+            }
+        }
+        Ok(self.route(self.space(window), events))
+    }
+
+    /// Where the pointer or a finger last was on the desktop.
+    pub fn pointer(&self) -> Option<Pos2> {
+        self.pointer
+    }
+
+    /// Routes `events`, in the points of `window`, whose layers are its own (`space`), as `input`
+    /// says.
+    fn route(&mut self, window: Option<u64>, mut events: Vec<input::Timed>) -> Routed {
+        // Where the pointer is on the desktop, where a window an app opens at the pointer
         // opens and a move or resize of one follows it; the moves that move or resize one the
         // root takes itself (`Embedded::follow_held`).
         if window.is_none() {
@@ -502,6 +697,7 @@ impl Embedding {
                 | input::Input::Touch { pos: at, .. }
                 | input::Input::Pen { pos: at, .. } = &event.input
                 {
+                    self.pointer = Some(*at);
                     for app in &self.apps {
                         app.note_pointer(*at);
                     }
@@ -511,41 +707,38 @@ impl Embedding {
         }
         let blocked = self.blocked(window);
         self.dismiss_outside(window, &events);
-        let lifted = self.lift();
-        // Where the pointer is in each window, which files dragged there are over.
-        for event in &events {
-            if let input::Input::PointerMoved(at) | input::Input::PointerButton { pos: at, .. } =
-                &event.input
-            {
-                self.pointers.retain(|(held, _)| *held != window);
-                self.pointers.push((window, *at));
-            }
+        // A drop its app never answers holds nothing up: the next press lets go of it.
+        if events.iter().any(|event| presses(&event.input).is_some())
+            && let Some(carried) = &mut self.carried
+            && carried.dropped
+        {
+            carried.answered(None);
+            self.land();
         }
+        let lifted = self.lift();
         // Each event is routed by itself, so what the root's layer hands on of it (the chords the
         // session's editor intercepts) keeps its place among the rest.
         let mut routed = Vec::new();
         for event in events {
-            let modifiers = match event.input {
-                input::Input::Modifiers(modifiers) => Some((modifiers, event.time)),
-                _ => None,
-            };
-            let raw = event.input.clone();
-            let mut delivered = self.windows.route(window, vec![event]);
+            let mut delivered = self.windows.route(window, vec![event.clone()]);
             delivered.retain(|delivery| {
                 !(points(&delivery.input) && blocked.contains(&delivery.target))
             });
-            let delivered = self.hand_intercepted(window, delivered, modifiers);
+            if !blocked.is_empty() {
+                self.windows.unheard(window, &blocked);
+            }
+            let delivered = self.hand_intercepted(window, &event, delivered);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
                 let windows = &self.windows;
                 delivered = self
                     .cameras
-                    .gestures(&raw, delivered, |layer| windows.layer(None, layer));
+                    .gestures(&event.input, delivered, |layer| windows.layer(None, layer));
                 let modifiers = delivered
                     .first()
                     .map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
-                self.handoff.heard(&raw, modifiers);
+                self.handoff.heard(&event.input, modifiers);
                 let windows = &self.windows;
                 delivered = delivered
                     .into_iter()
@@ -560,34 +753,18 @@ impl Embedding {
         self.tell_views();
         routed.splice(0..0, lifted);
         self.carry();
-        self.follow_files(window, &routed);
-        let pressed = routed
-            .iter()
-            .filter_map(|delivery| {
-                Some(Pressed {
-                    layer: delivery.target,
-                    escape: presses(&delivery.input)?,
-                })
-            })
-            .collect();
-        Ok(Routed {
-            own: self.forward(routed),
-            pressed,
-        })
+        self.forward(routed)
     }
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
     /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
-    /// as be-host gives it to the topmost view that handles it: unless a surface of the root's
-    /// own that captures presses (a dialog or menu of its) is over it, which the root's layer
-    /// answers for, as it does while an editor presents.
+    /// as be-host gives it to the topmost view that handles it, or to the root's own surface that
+    /// shows what the apps are in (`intercept_by`), which goes back once nothing in it does. A
+    /// surface of the root's own that captures presses (a dialog, the lock screen) takes it from
+    /// everything beneath, and while an editor presents, the root's layer answers for it.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
-        // While an editor presents, back stops it, as be-host's presentation overlay takes it
-        // first: the root's layer answers for it.
-        if self.apps.iter().any(Embedded::is_presenting) {
-            return delivered;
-        }
+        let takes = self.takes_back(window);
         delivered
             .into_iter()
             .map(|delivery| {
@@ -595,27 +772,7 @@ impl Embedding {
                 {
                     return delivery;
                 }
-                let taker = self
-                    .windows
-                    .layers(window)
-                    .iter()
-                    .rev()
-                    .filter(|layer| layer.shown)
-                    .find_map(|layer| match app_surface(layer.surface) {
-                        Some((instance, surface)) => {
-                            let takes = self
-                                .apps
-                                .iter()
-                                .find(|app| app.instance() == instance)
-                                .and_then(|app| app.window(surface))
-                                .is_some_and(|requests| requests.handles_back);
-                            takes.then_some(Some(layer))
-                        }
-                        None if layer.input.captures && layer.id != compositor => Some(None),
-                        None => None,
-                    })
-                    .flatten();
-                match taker {
+                match takes {
                     Some(layer) => Delivery {
                         target: layer.id,
                         surface: layer.surface,
@@ -625,6 +782,51 @@ impl Embedding {
                 }
             })
             .collect()
+    }
+
+    /// Whether something in `window` goes back on the system's back now: a layer
+    /// (`takes_back`), or the presenting, which it ends. A surface of the root's own over
+    /// everything answers for itself: the accounts someone signs in at have nowhere to go back to,
+    /// so back leaves the program.
+    pub fn handles_back(&self, window: Option<u64>) -> bool {
+        if let Some(over) = self.windows.own_capturing(window) {
+            let mut own = self.own_surfaces.iter();
+            return own.any(|own| own.handles_back && over.surface == Surface::Root(own.surface));
+        }
+        self.takes_back(window).is_some() || self.apps.iter().any(Embedded::is_presenting)
+    }
+
+    /// The layer in `window` the system's back goes to, if one goes back: a surface of the root's
+    /// own over everything, else, while no app presents, the topmost app that goes back, else the
+    /// root's dock.
+    fn takes_back(&self, window: Option<u64>) -> Option<&Layer> {
+        if let Some(over) = self.windows.own_capturing(window) {
+            return Some(over);
+        }
+        if self.apps.iter().any(Embedded::is_presenting) {
+            return None;
+        }
+        let mut shown = self.windows.layers(window).iter().rev();
+        let taker = shown.find(|layer| {
+            layer.shown
+                && app_surface(layer.surface).is_some_and(|(instance, surface)| {
+                    let mut apps = self.apps.iter();
+                    apps.find(|app| app.instance() == instance)
+                        .and_then(|app| app.window(surface))
+                        .is_some_and(|requests| requests.handles_back)
+                })
+        });
+        taker.or_else(|| {
+            let by = self.intercepting.by.as_ref().filter(|by| by.handles_back)?;
+            let mut shown = self.windows.layers(window).iter();
+            shown.find(|layer| layer.shown && layer.id == by.layer)
+        })
+    }
+
+    /// The surface of the root's own that captures presses over everything in `window` (a dialog,
+    /// the lock screen), if one does.
+    pub fn own_capturing(&self, window: Option<u64>) -> Option<&Layer> {
+        self.windows.own_capturing(window)
     }
 
     /// The layers in `window` a view an app anchored that blocks its owner
@@ -678,7 +880,8 @@ impl Embedding {
     /// (be-sdk-app-host's `anchored::dismissed_by_press`, over each chain's views in the order
     /// they opened, where they take presses): the app hears which closed on the screen of the
     /// view the chain hangs from (`input-batch.dismissed`), before the press, which still
-    /// reaches what it landed on.
+    /// reaches what it landed on. One beneath a layer that captures presses (the lock screen)
+    /// stays open.
     fn dismiss_outside(&self, window: Option<u64>, events: &[input::Timed]) {
         let presses: Vec<Pos2> = events
             .iter()
@@ -702,11 +905,9 @@ impl Embedding {
         if presses.is_empty() {
             return;
         }
-        let drawn = self.windows.layers(window);
         for app in &self.apps {
             for chain in anchored_chains(app.anchored()) {
-                let shown =
-                    |view: &AnchoredView| drawn.iter().any(|layer| layer.id == view.layer.id);
+                let shown = |view: &AnchoredView| self.windows.keyable(window, view.layer.id);
                 if !chain.views.iter().any(shown) {
                     continue;
                 }
@@ -749,28 +950,21 @@ impl Embedding {
     /// Gives the keyboard to each window an app opened that asks for it
     /// (`window-requests.wants-keyboard`, a settings window, a dialog) once it shows, the latest to
     /// ask taking it; once one no longer asks or goes, the layer that had the keyboard before takes
-    /// it back, if nothing has it then. Answers what the root's own surfaces hear of it.
-    fn key_windows(&mut self) -> Vec<Delivery> {
-        let asking: Vec<LayerId> = self
-            .apps
-            .iter()
-            .flat_map(Embedded::windows_wanting_keyboard)
-            .collect();
+    /// it back, if nothing has it then. `asking` are the layers of those that ask. Answers what the
+    /// root's own surfaces hear of it.
+    fn key_windows(&mut self, asking: Vec<LayerId>) -> Vec<Delivery> {
         let mut told = Vec::new();
         for (window, layer, before) in std::mem::take(&mut self.wanting) {
             if asking.contains(&layer) && self.windows.layer(window, layer).is_some() {
                 self.wanting.push((window, layer, before));
                 continue;
             }
-            let lost = self
-                .windows
-                .focused(window)
-                .is_none_or(|focused| focused.id == layer);
-            if lost
-                && let Some(before) =
-                    before.filter(|before| self.windows.layer(window, *before).is_some())
+            let shown = before.filter(|before| self.windows.layer(window, *before).is_some());
+            if let Some(before) = shown
+                && let keyed = self.windows.keyed_with(window, before)
+                && keyed.is_none_or(|keyed| keyed == layer)
             {
-                told.extend(self.windows.focus(window, Some(before)));
+                told.extend(self.windows.give_back(window, before));
             }
         }
         for layer in asking {
@@ -780,15 +974,14 @@ impl Embedding {
             let Some(window) = self.windows.window_of(layer) else {
                 continue;
             };
-            let before = self.windows.focused(window).map(|focused| focused.id);
+            let before = self.windows.keyed_with(window, layer);
             self.wanting.push((window, layer, before));
-            told.extend(self.windows.focus(window, Some(layer)));
+            told.extend(self.windows.hand(window, layer));
         }
         told
     }
 
-    /// Gives the keyboard as the anchored views that ask for it open and close, as be-host does
-    /// (be-host-runtime's `gives_keyboard`): to the child placed in one, once it shows, else to
+    /// Gives the keyboard as the anchored views that ask for it open and close: to the child placed in one, once it shows, else to
     /// the screen of the view it hangs from, which keeps it; once one closes, that screen takes
     /// it back if nothing has it. Answers what the root's own surfaces hear of it.
     fn key_anchored(&mut self) -> Vec<Delivery> {
@@ -803,10 +996,10 @@ impl Embedding {
                 self.keyed.push(keyed);
                 continue;
             }
-            if self.windows.focused(keyed.window).is_none()
-                && let Some(owner) = keyed.owner
+            if let Some(owner) = keyed.owner
+                && self.windows.keyed_with(keyed.window, owner).is_none()
             {
-                told.extend(self.windows.focus(keyed.window, Some(owner)));
+                told.extend(self.windows.give_back(keyed.window, owner));
             }
         }
         let mut giving = Vec::new();
@@ -859,167 +1052,400 @@ impl Embedding {
             }
         }
         for (window, target) in giving {
-            told.extend(self.windows.focus(window, Some(target)));
+            told.extend(self.windows.hand(window, target));
         }
         told
     }
 
-    /// Lifts a block an app's editor began to drag out of itself, as be-host's drag board lifts
-    /// it: the window whose layer of that app holds the mouse's press carries it from then on
-    /// (`Windows::start_drag`), and that layer's press ends cancelled. One that arrives once
-    /// nothing presses (the app's word came after the release) lifts nothing. Answers what the
-    /// layers hear of it.
+    /// Lifts what an app's editor began to drag out of itself: the window whose layer showing
+    /// the view it was pressed in holds that pointer's press carries it from then on
+    /// (`Windows::start_drag`), and that press ends cancelled there. One that arrives once the
+    /// pointer lifted, or while another is carried, is told it ended. One taken back, or whose
+    /// editor or app is gone, is put down. Answers what the layers hear of it.
     fn lift(&mut self) -> Vec<Delivery> {
-        let started: Vec<(u64, DragStart)> = self
+        let said: Vec<(Embedded, EditorInstanceId, Option<DragStart>)> = self
             .apps
             .iter()
-            .filter_map(|app| Some((app.instance(), app.take_drag()?)))
+            .flat_map(|app| {
+                let drags = app.take_drags().into_iter();
+                drags.map(|(editor, start)| (app.clone(), editor, start))
+            })
             .collect();
+        let gone = self.carried.as_ref().is_some_and(|carried| {
+            let Origin::Editor { source, editor, .. } = &carried.from else {
+                return false;
+            };
+            !self.runs(source)
+                || said.iter().any(|(app, of, start)| {
+                    start.is_none() && (app.instance(), of) == (source.instance(), editor)
+                })
+        });
+        if gone {
+            self.windows.put_down();
+            self.carry();
+        }
         let mut delivered = Vec::new();
-        for (instance, block) in started {
-            let cancelled = self.windows.start_drag(instance);
-            if !cancelled.is_empty() {
-                self.end_carry();
-                self.carried = Some(Carried { block, over: None });
-                delivered.extend(cancelled);
-            }
+        for (source, editor, start) in said {
+            let Some(start) = start else {
+                continue;
+            };
+            let pointer = match start.pointer {
+                DragPointer::Mouse => Pointer::Mouse,
+                DragPointer::Pen => Pointer::Pen,
+                DragPointer::Touch(id) => Pointer::Touch(id),
+            };
+            let home = self.in_window(&source, editor, start.view, start.rect);
+            let surface = source.view_surface(editor, start.view);
+            let lifted = match (&self.carried, home, surface) {
+                (None, Some(home), Some((surface, _))) => self
+                    .windows
+                    .start_drag(surface, pointer)
+                    .map(|cancelled| (cancelled, home)),
+                _ => None,
+            };
+            let Some((cancelled, home)) = lifted else {
+                tell_editor(
+                    source.instance(),
+                    editor,
+                    SurfaceEvent::DragEnded { taken: false },
+                );
+                continue;
+            };
+            delivered.extend(cancelled);
+            self.carried = Some(Carried {
+                at: self.windows.carried_at().unwrap_or(home.center()),
+                from: Origin::Editor {
+                    source,
+                    editor,
+                    start,
+                    home,
+                    answer: None,
+                },
+                over: None,
+                dropped: false,
+            });
         }
         delivered
     }
 
-    /// Tells the views the lifted block was carried over what the router saw of it
-    /// (`Windows::take_dragged`): the view of an app's editor under the pointer that takes a
-    /// drag (`Embedded::drop_site`) hears it there (`editor-event.drag`), with what the keys held
-    /// make of a drop, and once the pointer is released over it, that it was dropped there; the
-    /// view it left, or that Escape put it down over, hears it left. The stack's instance sends each what
-    /// the root tells it (`stack.tell-editor`).
+    /// Whether `app` is still embedded and runs.
+    fn runs(&self, app: &Embedded) -> bool {
+        self.apps
+            .iter()
+            .any(|held| held.instance() == app.instance())
+            && app.failure().is_none()
+    }
+
+    /// `rect`, in the points of the view `view` of `app`'s editor `editor`, in the points of the
+    /// window that shows it.
+    fn in_window(
+        &self,
+        app: &Embedded,
+        editor: EditorInstanceId,
+        view: be_sdk_api::ViewId,
+        rect: Rect,
+    ) -> Option<Rect> {
+        let (surface, raster) = app.view_surface(editor, view)?;
+        let to_window = self.windows.showing(surface)?.transform;
+        let corner = |at: Pos2| to_window.apply(pos2(at.x * raster, at.y * raster));
+        Some(Rect::from_points(&[corner(rect.min), corner(rect.max)]))
+    }
+
+    /// The view of an app's editor that takes a drag (`Embedded::drop_site`) at the point `at` of
+    /// `surface`, which `layer` shows, and that point in the view's points.
+    fn drag_view(&self, layer: LayerId, surface: Surface, at: Pos2) -> Option<(Over, ViewPos2)> {
+        let Surface::Screen { instance, surface } = surface else {
+            return None;
+        };
+        let app = self.apps.iter().find(|app| app.instance() == instance)?;
+        let (editor, view, at) = app.drop_site(surface, at)?;
+        let over = Over {
+            layer,
+            app: app.clone(),
+            editor,
+            view,
+            unheard: Unheard::default(),
+        };
+        Some((over, ViewPos2 { x: at.x, y: at.y }))
+    }
+
+    /// Tells the views what is dragged was carried over what the router saw of it
+    /// (`Windows::take_dragged`): the view under the pointer that takes a drag (`drag_view`) hears
+    /// it there (`surface-event.drag`), with what the keys held make of a drop, and once the
+    /// pointer is released over it, that it was dropped there (files once their root stored them,
+    /// `deliver_dropped`); the view it left, or that Escape put it down over, hears it left.
+    /// Once it is carried no more its source hears so (`drag-ended`).
     fn carry(&mut self) {
+        if let (Some(carried), Some(at)) = (&mut self.carried, self.windows.carried_at()) {
+            carried.at = at;
+        }
+        for app in &self.apps {
+            for (editor, put) in app.take_dropped() {
+                if let Some(carried) = &mut self.carried
+                    && carried.dropped
+                    && carried.over.as_ref().is_some_and(|(over, _)| {
+                        (over.app.instance(), over.editor) == (app.instance(), editor)
+                    })
+                {
+                    carried.answered(put);
+                }
+            }
+        }
         for dragged in self.windows.take_dragged() {
-            let Some(carried) = self.carried.as_ref() else {
-                continue;
-            };
-            let block = carried.block;
+            // What a view shown over it keeps the pointer from, it keeps a drag from too.
+            let blocked = self
+                .windows
+                .window_of(dragged.target)
+                .is_some_and(|window| self.blocked(window).contains(&dragged.target));
+            self.over_program(&dragged, blocked);
             let (at, dropped) = match dragged.drag {
                 Drag::Over(at) => (at, false),
-                Drag::Dropped { at, .. } => (at, true),
+                Drag::Dropped(at) => (at, true),
                 Drag::Left => {
-                    if carried
-                        .over
-                        .as_ref()
-                        .is_some_and(|over| over.layer == dragged.target)
+                    if let Some(carried) = &mut self.carried
+                        && let Some((over, _)) = &carried.over
+                        && over.layer == dragged.target
                     {
-                        self.end_carry();
+                        carried.leave();
                     }
                     continue;
                 }
             };
-            let site = match dragged.surface {
-                Surface::Screen { instance, surface } => self
-                    .apps
-                    .iter()
-                    .find(|app| app.instance() == instance)
-                    .and_then(|app| {
-                        let (editor, view, at) = app.drop_site(surface, at)?;
-                        Some((app.clone(), editor, view, at))
-                    }),
-                _ => None,
+            let at_view = match blocked {
+                true => None,
+                false => self.drag_view(dragged.target, dragged.surface, at),
+            };
+            let Some(carried) = &mut self.carried else {
+                continue;
             };
             // Over another view than before, the one it was over hears it left, by view as well
             // as by layer: moving from an editor's main view to a view of its dock is leaving.
-            let moved = carried.over.as_ref().is_some_and(|over| {
-                site.as_ref().is_none_or(|(app, editor, view, _)| {
-                    (over.app.instance(), over.editor, over.view)
-                        != (app.instance(), *editor, *view)
-                })
-            });
-            if moved {
-                self.end_carry();
+            let left = carried
+                .over
+                .as_ref()
+                .is_some_and(|(was, _)| at_view.as_ref().is_none_or(|(over, _)| !was.same(over)));
+            if left {
+                carried.leave();
             }
-            let Some((app, editor, view, at)) = site else {
+            carried.dropped = dropped;
+            let Some((mut over, pos)) = at_view else {
                 continue;
             };
-            let blocks = Blocks {
-                blocks: vec![ClipBlock {
-                    id: Uuid::from_bytes(block.block_id),
-                    organization: None,
-                    block_type: Uuid::from_bytes(block.block_type),
-                    title: String::new(),
-                }],
-            };
-            let over = DragOver {
-                view,
-                pos: ViewPos2 { x: at.x, y: at.y },
-                items: vec![ClipFormat::encode(&blocks)],
-                action: DropAction::of(dragged.modifiers),
+            let own = carried.is_from(&over);
+            let enters = carried.over.is_none();
+            let outside = matches!(carried.from, Origin::Outside { .. });
+            let drag = DragOver {
+                view: over.view,
+                pos,
+                items: (enters && !own).then(|| carried.items()),
+                action: match outside {
+                    true => DropAction::Copy,
+                    false => DropAction::of(dragged.modifiers),
+                },
                 dropped,
+                own,
             };
-            tell_editor(app.instance(), editor, &EditorEvent::Drag(Some(over)));
-            let Some(carried) = self.carried.as_mut() else {
-                continue;
-            };
-            match dropped {
-                true => {
-                    app.end_drag(editor);
-                    carried.over = None;
-                }
-                false => {
-                    carried.over = Some(Over {
-                        layer: dragged.target,
-                        app,
-                        editor,
-                        view,
-                    })
-                }
+            if let Some((was, _)) = &carried.over {
+                over.unheard = was.unheard.clone();
             }
+            match &carried.from {
+                Origin::Outside { .. } if dropped => {}
+                Origin::Editor { source, editor, .. } if enters => {
+                    over.enter(drag, source, *editor);
+                }
+                _ => over.tell(drag),
+            }
+            carried.over = Some((over, pos));
         }
-        // Dropped, or put down: nothing carries it any more.
         if !self.windows.carrying() {
-            self.end_carry();
-            self.carried = None;
+            self.land();
         }
     }
 
-    /// Takes files dragged over `window` from outside it, as the host says
-    /// (`input.drag-files`): from when they are over it, the view under the pointer that takes a
-    /// drag hears them as the pointer moves (`follow_files`); dropped, that view hears them as
-    /// a copy once its root stored them (`take_dropped`); put down or gone, it hears them leave.
-    pub fn drag_files(&mut self, window: Option<u64>, drag: be_wasm_root_api::input::FileDrag) {
+    /// Files from outside the host over a program window are the program's to take: it hears where
+    /// the pointer is with them, and that they came over it or left it, as they do once it is
+    /// `blocked`.
+    fn over_program(&mut self, dragged: &windows::Dragged, blocked: bool) {
         use be_wasm_root_api::input::FileDrag;
-        match drag {
-            FileDrag::Hovered => {
-                if self
-                    .files
-                    .as_ref()
-                    .is_none_or(|files| files.window != window)
-                {
-                    self.leave_files();
-                    self.files = Some(FilesOver { window, over: None });
-                    // Over whatever the pointer is over already: no move may come before a drop.
-                    self.files_at_pointer(window);
-                }
+        let Some(Carried {
+            from: Origin::Outside { program, .. },
+            ..
+        }) = &mut self.carried
+        else {
+            return;
+        };
+        let heard = |input| {
+            ToHost::Input(Delivery {
+                target: dragged.target,
+                surface: dragged.surface,
+                input,
+                time: None,
+                modifiers: dragged.modifiers,
+                over: None,
+            })
+        };
+        let at = match (dragged.surface, &dragged.drag) {
+            (Surface::Host(window), Drag::Over(at) | Drag::Dropped(at)) if !blocked => {
+                Some((window, *at))
             }
-            FileDrag::Cancelled => {
-                self.leave_files();
-                self.files = None;
+            (Surface::Host(_), _) => {
+                self.host_input.push(heard(be_sdk_api::Input::PointerLeft));
+                None
             }
-            FileDrag::Dropped(dropped) => {
-                // Dropped with no hover first (a host that says only the drop): as if hovered.
-                if self
-                    .files
-                    .as_ref()
-                    .is_none_or(|files| files.window != window)
-                {
-                    self.drag_files(window, FileDrag::Hovered);
-                }
-                self.files_at_pointer(window);
-                // Dropped where no editor takes them, they are only let go of.
-                let over = self.files.take().and_then(|files| files.over);
-                self.dropped.push(Dropped {
-                    over,
-                    files: dropped,
-                });
+            _ => None,
+        };
+        let was = std::mem::replace(program, at.map(|(window, _)| window));
+        if let Some(was) = was.filter(|was| Some(*was) != *program) {
+            self.host_input
+                .push(ToHost::Files(was, FileDrag::Cancelled));
+        }
+        if let Some((window, at)) = at {
+            self.host_input
+                .push(heard(be_sdk_api::Input::PointerMoved(at)));
+            if was != Some(window) {
+                (self.host_input).push(ToHost::Files(window, FileDrag::Hovered));
             }
         }
+    }
+
+    /// Ends the carry its pointer let go of: at once when it was put down or dropped where no
+    /// editor takes a drag, else once the editor it was dropped on says where it put it, or goes,
+    /// or a new press lets go of it (`route`). Files dropped are the root's to store.
+    fn land(&mut self) {
+        let Some(mut carried) = self.carried.take() else {
+            return;
+        };
+        if !carried.dropped {
+            carried.leave();
+        }
+        let (source, editor, home, answer) = match carried.from {
+            Origin::Outside {
+                files,
+                program: Some(program),
+                ..
+            } => {
+                use be_wasm_root_api::input::FileDrag;
+                let drag = match carried.dropped {
+                    true => FileDrag::Dropped(files),
+                    false => FileDrag::Cancelled,
+                };
+                self.host_input.push(ToHost::Files(program, drag));
+                return;
+            }
+            Origin::Outside { files, .. } => {
+                if !files.is_empty() {
+                    let over = carried.over;
+                    self.dropped.push(Dropped { over, files });
+                }
+                return;
+            }
+            Origin::Editor {
+                ref source,
+                editor,
+                home,
+                answer,
+                ..
+            } => (source.instance(), editor, home, answer),
+        };
+        let put = match (&carried.over, answer) {
+            (Some((over, _)), None) if self.runs(&over.app) => {
+                self.carried = Some(carried);
+                return;
+            }
+            // Taken by a view that shows no more, it goes nowhere from the pointer.
+            (Some((over, _)), Some(Some(put))) => Some(
+                self.in_window(&over.app, over.editor, over.view, put)
+                    .unwrap_or(Rect::from_min_size(carried.at, Vec2::ZERO)),
+            ),
+            _ => None,
+        };
+        // Let go of before the editor it was dropped on heard of it, it is not dropped there.
+        if let Some((over, _)) = &carried.over {
+            over.unheard.left();
+        }
+        let taken = put.is_some();
+        tell_editor(source, editor, SurfaceEvent::DragEnded { taken });
+        self.landed = Some(Landed {
+            from: carried.at,
+            to: put.unwrap_or(home),
+        });
+    }
+
+    /// What an editor dragged out of itself while it is carried, or until the editor it was
+    /// dropped on answers: its label, and where the pointer is, in the window's points. None over
+    /// that editor's own views, which draw it themselves.
+    pub fn carried(&self) -> Option<(&str, Pos2)> {
+        let carried = self.carried.as_ref()?;
+        let Origin::Editor { start, .. } = &carried.from else {
+            return None;
+        };
+        let over = carried.over.as_ref();
+        let at_home = over.is_some_and(|(over, _)| carried.is_from(over));
+        (!at_home).then_some((&*start.label, carried.at))
+    }
+
+    /// Where what was carried went, once, since the last call.
+    pub fn take_landed(&mut self) -> Option<Landed> {
+        self.landed.take()
+    }
+
+    /// Takes files dragged over `window` from outside it, as the host says
+    /// (`input.drag-files`): from when they are over it they are carried as what an editor drags
+    /// is (`carry`), until they are dropped, put down or gone. Nothing carries them while an
+    /// editor's is carried.
+    pub fn drag_files(&mut self, window: Option<u64>, drag: be_wasm_root_api::input::FileDrag) {
+        use be_wasm_root_api::input::FileDrag;
+        let window = self.space(window);
+        let ends = matches!(drag, FileDrag::Cancelled);
+        match &mut self.carried {
+            Some(Carried {
+                from: Origin::Outside { window: over, .. },
+                ..
+            }) if ends || *over != window => {
+                self.windows.put_down();
+                self.carry();
+            }
+            // A drop its app never answers holds these up no more than a press.
+            Some(carried) if carried.dropped => {
+                carried.answered(None);
+                self.land();
+            }
+            _ => {}
+        }
+        if ends {
+            return;
+        }
+        // A host may say only the drop.
+        if self.carried.is_none() {
+            self.carried = Some(Carried {
+                from: Origin::Outside {
+                    window,
+                    files: Vec::new(),
+                    program: None,
+                },
+                at: Pos2::ZERO,
+                over: None,
+                dropped: false,
+            });
+            self.windows.carry_in(window);
+        }
+        if let FileDrag::Dropped(dropped) = drag {
+            match &mut self.carried {
+                Some(Carried {
+                    from: Origin::Outside { files, .. },
+                    ..
+                }) => {
+                    *files = dropped;
+                    self.windows.drop_in(window);
+                }
+                // Dropped where no editor takes them, they are only let go of.
+                _ => self.dropped.push(Dropped {
+                    over: None,
+                    files: dropped,
+                }),
+            }
+        }
+        self.carry();
     }
 
     /// The files dropped on an editor's view since the last call, which the root stores
@@ -1035,147 +1461,28 @@ impl Embedding {
             return;
         };
         if files.is_empty() {
-            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-            over.app.end_drag(over.editor);
+            over.leave();
             return;
         }
         let dropped = DragOver {
             view: over.view,
             pos: at,
-            items: vec![ClipFormat::encode(&StoredFiles { files })],
+            items: Some(vec![ClipFormat::to_item(&StoredFiles { files })]),
             action: DropAction::Copy,
             dropped: true,
+            own: false,
         };
-        tell_editor(
-            over.app.instance(),
-            over.editor,
-            &EditorEvent::Drag(Some(dropped)),
-        );
-        over.app.end_drag(over.editor);
+        over.tell(dropped);
     }
 
-    /// Files dragged over `window` are over what the pointer is over there, as it last was,
-    /// which hears them (`follow_files`).
-    fn files_at_pointer(&mut self, window: Option<u64>) {
-        let Some(at) = self
-            .pointers
-            .iter()
-            .find(|(held, _)| *held == window)
-            .map(|(_, at)| *at)
-        else {
-            return;
-        };
-        let Some(layer) = self.windows.layer_at(window, at) else {
-            return;
-        };
-        let Some(local) = layer.transform.inverse().map(|into| into.apply(at)) else {
-            return;
-        };
-        let delivery = Delivery {
-            target: layer.id,
-            surface: layer.surface,
-            input: input::Input::PointerMoved(local),
-            time: None,
-            modifiers: input::Modifiers::default(),
-            over: None,
-        };
-        self.follow_files(window, &[delivery]);
-    }
-
-    /// Follows files dragged over `window` with the pointer's moves `routed` there: the view of
-    /// an app's editor it is over that takes a drag hears them there (`editor-event.drag`, with
-    /// no files yet), and the one it left hears them leave.
-    fn follow_files(&mut self, window: Option<u64>, routed: &[Delivery]) {
-        if self
-            .files
-            .as_ref()
-            .is_none_or(|files| files.window != window)
-        {
-            return;
-        }
-        for delivery in routed {
-            let input::Input::PointerMoved(at) = delivery.input else {
-                continue;
-            };
-            let site = match delivery.surface {
-                Surface::Screen { instance, surface } => self
-                    .apps
-                    .iter()
-                    .find(|app| app.instance() == instance)
-                    .and_then(|app| {
-                        let (editor, view, at) = app.drop_site(surface, at)?;
-                        Some((app.clone(), editor, view, at))
-                    }),
-                _ => None,
-            };
-            let moved = self
-                .files
-                .as_ref()
-                .and_then(|files| files.over.as_ref())
-                .is_some_and(|(over, _)| {
-                    site.as_ref().is_none_or(|(app, editor, view, _)| {
-                        (over.app.instance(), over.editor, over.view)
-                            != (app.instance(), *editor, *view)
-                    })
-                });
-            if moved {
-                self.leave_files();
-            }
-            let Some((app, editor, view, at)) = site else {
-                continue;
-            };
-            let pos = ViewPos2 { x: at.x, y: at.y };
-            let hovering = DragOver {
-                view,
-                pos,
-                items: vec![ClipFormat::encode(&StoredFiles { files: Vec::new() })],
-                action: DropAction::Copy,
-                dropped: false,
-            };
-            tell_editor(app.instance(), editor, &EditorEvent::Drag(Some(hovering)));
-            if let Some(files) = self.files.as_mut() {
-                files.over = Some((
-                    Over {
-                        layer: delivery.target,
-                        app,
-                        editor,
-                        view,
-                    },
-                    pos,
-                ));
-            }
-        }
-    }
-
-    /// Tells the view the files dragged from outside are over that they left it.
-    fn leave_files(&mut self) {
-        let Some((over, _)) = self.files.as_mut().and_then(|files| files.over.take()) else {
-            return;
-        };
-        tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-        over.app.end_drag(over.editor);
-    }
-
-    /// Tells the view the carried block is over that it left it.
-    fn end_carry(&mut self) {
-        let Some(over) = self
-            .carried
-            .as_mut()
-            .and_then(|carried| carried.over.take())
-        else {
-            return;
-        };
-        tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-        over.app.end_drag(over.editor);
-    }
-
-    /// The editor whose view has the keyboard in `window`, with the app running it and the
-    /// screen showing that view: what the root's command palette lists the actions of first.
+    /// The editor whose view has the keyboard in `window`, with the app running it and the screen
+    /// showing that view, the session's own while the root's dock has it: what the root's command
+    /// palette lists the actions of first.
     pub fn focused_editor(
         &self,
         window: Option<u64>,
     ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::ScreenId)> {
-        let focused = self.focused(window)?.id;
+        let focused = self.acting_for(window, self.focused(window)?.id);
         self.apps.iter().find_map(|app| {
             let (editor, screen) = app.screen_at(focused)?;
             Some((app.clone(), editor, screen))
@@ -1215,10 +1522,22 @@ impl Embedding {
         self.windows.focused(window)
     }
 
+    /// The layer that has the keyboard in `window`, or gets it once the surface of the root's own
+    /// over it goes (`Windows::keyed`).
+    pub fn keyed(&self, window: Option<u64>) -> Option<LayerId> {
+        self.windows.keyed(window)
+    }
+
     /// The layer a mouse press at `at` in `window` would reach now, as the window's router
     /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
     pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
-        self.windows.reaches(window, at)
+        let origin = self.origin(window);
+        self.windows.reaches(self.space(window), at + origin)
+    }
+
+    /// The window whose routing `window` shares: the host's own for each showing the desktop.
+    fn space(&self, window: Option<u64>) -> Option<u64> {
+        window.filter(|_| !self.desktop.shows(window))
     }
 
     /// What was routed to the surfaces the host owns since the last call (`Surface::Host`
@@ -1227,65 +1546,100 @@ impl Embedding {
     pub fn take_host_input(&mut self) -> Vec<be_wasm_root_api::HostInput> {
         let delivered = std::mem::take(&mut self.host_input);
         delivered
-            .chunk_by(|left, right| (left.surface, left.over) == (right.surface, right.over))
+            .chunk_by(|left, right| match (left, right) {
+                (ToHost::Input(left), ToHost::Input(right)) => {
+                    (left.surface, left.over) == (right.surface, right.over)
+                }
+                _ => false,
+            })
             .filter_map(|run| {
-                let Surface::Host(surface) = run[0].surface else {
+                let first = match &run[0] {
+                    ToHost::Input(first) => first,
+                    ToHost::Files(surface, drag) => {
+                        return Some(be_wasm_root_api::HostInput {
+                            surface: *surface,
+                            events: input::encode(&[]),
+                            over: None,
+                            files: Some(drag.clone()),
+                        });
+                    }
+                };
+                let Surface::Host(surface) = first.surface else {
                     return None;
                 };
-                let over = match run[0].over {
+                let over = match first.over {
                     Some(Surface::Host(over)) => Some(over),
                     _ => None,
                 };
                 let events: Vec<input::Timed> = run
                     .iter()
-                    .map(|delivery| input::Timed {
-                        input: delivery.input.clone(),
-                        time: delivery.time,
+                    .filter_map(|delivered| match delivered {
+                        ToHost::Input(delivery) => Some(input::Timed {
+                            input: delivery.input.clone(),
+                            time: delivery.time,
+                        }),
+                        ToHost::Files(..) => None,
                     })
                     .collect();
                 Some(be_wasm_root_api::HostInput {
                     surface,
                     events: input::encode(&events),
                     over,
+                    files: None,
                 })
             })
             .collect()
     }
 
     /// Moves the keyboard in `window` to the layer `target`, or takes it from every layer there
-    /// (`Windows::focus`): a dialog of the root's own takes it once drawn, and gives it back to
-    /// the layer that had it once it closes. An app whose screen lost or got it hears so; what
-    /// the root's own surfaces hear of it is answered.
+    /// (`Windows::focus`): a layer that captures presses (a dialog, the lock screen) takes it once
+    /// drawn, and holds it from every layer beneath until it goes. An app whose screen lost or got
+    /// it hears so; what the root's own surfaces hear of it is answered.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
         let told = self.windows.focus(window, target);
-        self.forward(told)
+        self.forward(told).own
+    }
+
+    /// Takes in the root's own surfaces, `own`, before what the root drew with them (`drew`). One
+    /// made in place of another under its id, such as a dialog a question replaced, heard nothing of
+    /// its layer's input: it is told of the keyboard if the layer has it, which is answered.
+    pub fn own_surfaces(&mut self, own: Vec<OwnShown>) -> Vec<Delivery> {
+        let before = std::mem::take(&mut self.own_surfaces);
+        let mut told = Vec::new();
+        for OwnShown {
+            surface, serial, ..
+        } in &own
+        {
+            let mut before = before.iter();
+            if before.any(|before| before.surface == *surface && before.serial != *serial) {
+                told.extend(self.windows.remade(*surface));
+            }
+        }
+        self.own_surfaces = own;
+        self.forward(told).own
     }
 
     /// Moves the keyboard in `window` to the next app's screen that takes it, in the order the
     /// layers drawn last show them, or the previous while `back`, wrapping, as F6 and
     /// Shift+F6 move it between the views of be-host's apps (beui's `forward::cycle_focus`):
-    /// from a surface of the root's own, or from none, to the first or the last. Only screens
-    /// count: a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is
-    /// skipped, as is a layer hidden, one that never takes the keyboard or one no pointer
-    /// lands on. Over a layer that captures presses (a modal dialog, a menu), only the screens
-    /// from it up take part, as beui cycles only the views of its topmost focus-trapping layer.
+    /// from another surface of the root's own, or from none, to the first or the last. Only
+    /// screens and `dock`, the layer of the root's dock standing in for its session's view, count:
+    /// a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is skipped, as is a
+    /// layer hidden, one that never takes the keyboard or one no pointer lands on
+    /// (`Layer::reached`). Over a layer that captures presses (a modal dialog, a menu), only the
+    /// screens from it up take part, as beui cycles only the views of its topmost focus-trapping
+    /// layer.
     /// Nothing moves while no screen takes the keyboard.
-    pub fn cycle_focus(&mut self, window: Option<u64>, back: bool) -> Vec<Delivery> {
+    pub fn cycle_focus(&mut self, window: Option<u64>, dock: LayerId, back: bool) -> Vec<Delivery> {
         let layers = self.windows.layers(window);
-        // Over a layer that captures presses (a modal dialog, a menu, a scrim), only the screens
-        // from it up take part, as beui cycles only the views in its topmost focus-trapping
-        // layer: F6 never leaves an open dialog.
-        let from = layers
-            .iter()
-            .rposition(|layer| layer.shown && layer.input.captures)
-            .unwrap_or(0);
-        let screens: Vec<LayerId> = layers[from..]
+        let screens: Vec<LayerId> = layers
             .iter()
             .filter(|layer| {
-                matches!(layer.surface, Surface::Screen { .. })
+                (layer.id == dock || matches!(layer.surface, Surface::Screen { .. }))
+                    && self.windows.keyable(window, layer.id)
                     && layer.shown
                     && layer.input.focuses
-                    && layer.input.hit != Area::Nowhere
+                    && layer.reached()
             })
             .map(|layer| layer.id)
             .collect();
@@ -1319,18 +1673,15 @@ impl Embedding {
         past: be_lib_ui_types::window::TabEnd,
     ) -> (Vec<Delivery>, Option<u32>) {
         let layers = self.windows.layers(window);
-        let first = layers
-            .iter()
-            .rposition(|layer| layer.shown && layer.input.captures)
-            .unwrap_or(0);
-        let order: Vec<&Layer> = layers[first..]
+        let order: Vec<&Layer> = layers
             .iter()
             .filter(|layer| {
                 layer.id == from
                     || matches!(layer.surface, Surface::Screen { .. } | Surface::Root(_))
+                        && self.windows.keyable(window, layer.id)
                         && layer.shown
                         && layer.input.focuses
-                        && layer.input.hit != Area::Nowhere
+                        && layer.reached()
             })
             .collect();
         let Some(at) = order.iter().position(|layer| layer.id == from) else {
@@ -1351,34 +1702,11 @@ impl Embedding {
         (told, own)
     }
 
-    /// What changed of the root's accessibility tree for `window`, `size` points large, in its
-    /// points, while the root's host asks for it (`set_describing`): a window node whose
-    /// children are what each layer drawn last shows, in z-order, each grafted in a document of
-    /// its own (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the
-    /// first time it is sent. The trees are the root's own surfaces', `own`, every surface it
-    /// has now with what its frames changed (`BeuiSurface::take_description`), each kept
-    /// whether its layer shows or not, and those of the screens its apps described. Its focus
-    /// is the node an app's screen with the keyboard says is focused (one in a view it anchored
-    /// over the focused layer's), else the focused layer's. What the root hands its host (`frame-done.accessibility`) for
-    /// drive and screen readers. None while the host asks for none, when every graft is let
-    /// go, so the next tree asked for is whole.
-    pub fn describe(
-        &mut self,
-        window: Option<u64>,
-        size: Vec2,
-        own: Vec<OwnTree>,
-    ) -> Option<be_sdk_api::accesskit::TreeUpdate> {
-        use be_sdk_api::accesskit::{
-            Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
-        };
-        use be_sdk_app_host::accessibility::{Graft, Placing};
-        if !describing() {
-            self.own_trees.clear();
-            self.grafted.clear();
-            return None;
-        }
-        let before = self.grafted.remove(&window).unwrap_or_default();
-        let mut grafted_now = be_lib_stable_hash::HashSet::default();
+    /// Takes in the trees of the root's own surfaces, `own`: every surface it has now with what
+    /// its frames changed (`BeuiSurface::take_descriptions`), each kept whether its layer shows or
+    /// not, for `describe` to graft in the windows showing them.
+    pub fn own_described(&mut self, own: Vec<OwnTree>) {
+        use be_sdk_app_host::accessibility::Graft;
         // A surface that went lets its tree go; one made in place of another under its id is a
         // new tree.
         self.own_trees.retain(|surface, (serial, _)| {
@@ -1392,16 +1720,58 @@ impl Embedding {
                 .or_insert_with(|| (tree.serial, Graft::new(embedded::next_document())));
             // The root's own document describes it: a tree that is not one is the root's
             // failure, which stops it.
-            if let Some(update) = tree.update
-                && let Err(invalid) = graft.update(update, &[])
-            {
-                panic!(
-                    "the root's own surface described an accessibility tree that is not one: {invalid}"
-                );
+            for update in tree.updates {
+                if let Err(invalid) = graft.update(update, &[]) {
+                    panic!(
+                        "the root's own surface described an accessibility tree that is not one: {invalid}"
+                    );
+                }
             }
         }
-        let focused = self.focused(window).map(|layer| layer.id);
-        let layers = self.windows.layers(window).to_vec();
+    }
+
+    /// What changed of the root's accessibility tree for `window`, `size` points large, in its
+    /// points: a window node whose children
+    /// are what each layer drawn last shows, in z-order, each grafted in a document of its own
+    /// (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the first time
+    /// it is sent. The trees are the root's own surfaces' (`own_described`) and those of the
+    /// screens its apps described. A layer of the desktop is in the tree of the window it shows
+    /// most in alone, and one beneath a layer that captures presses (a dialog, the lock screen) in
+    /// none. Its focus is the node an app's screen with the keyboard says is focused (one
+    /// in a view it anchored over the focused layer's), else the focused layer's. What the root
+    /// hands its host (`frame-done.accessibility`) for drive and screen readers.
+    pub fn describe(
+        &mut self,
+        window: Option<u64>,
+        size: Vec2,
+    ) -> be_sdk_api::accesskit::TreeUpdate {
+        use be_sdk_api::accesskit::{
+            Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
+        };
+        use be_sdk_app_host::accessibility::Placing;
+        let before = self.grafted.remove(&window).unwrap_or_default();
+        let mut grafted_now = be_lib_stable_hash::HashSet::default();
+        let space = self.space(window);
+        let focused = self.focused(space).map(|layer| layer.surface);
+        // Of the desktop, the layers this window shows most of, in its points; but those a press
+        // could not reach, as the lock screen is over them.
+        let origin = self.origin(window);
+        // A surface drawn in several layers is all in the window of its first.
+        let mut told = be_lib_stable_hash::HashSet::default();
+        let layers: Vec<(bool, Surface, Layer)> = self
+            .windows
+            .layers(space)
+            .iter()
+            .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
+            .filter(|layer| told.insert(layer.surface))
+            .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
+            .map(|layer| {
+                let mut shown = self.desktop.pieced(window, layer);
+                shown.transform.x -= origin.x;
+                shown.transform.y -= origin.y;
+                (focused == Some(layer.surface), layer.surface, shown)
+            })
+            .collect();
         let mut nodes = Vec::new();
         let mut children = Vec::new();
         let mut focus = None;
@@ -1413,12 +1783,7 @@ impl Embedding {
         // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
-        for layer in layers.iter().filter(|layer| layer.shown) {
-            // A surface drawn again over others (a screen's overlays,
-            // `Embedded::overlay_layers`) is described once, where its first layer shows it.
-            if grafted_now.contains(&layer.surface) {
-                continue;
-            }
+        for &(focused, own, ref layer) in &layers {
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {
@@ -1431,7 +1796,7 @@ impl Embedding {
             let grafted = match layer.surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
                     let full = left_out || !graft.grafted_yet();
-                    graft.grafted(placing, focused == Some(layer.id), full)
+                    graft.grafted(placing, focused, full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
@@ -1439,7 +1804,7 @@ impl Embedding {
                         .find(|app| app.instance() == instance)
                         .and_then(|app| app.grafted(surface, placing, left_out))
                 }
-                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
+                Surface::Host(_) | Surface::Fill => None,
             };
             let Some(grafted) = grafted else {
                 continue;
@@ -1451,8 +1816,10 @@ impl Embedding {
             );
             children.push(grafted.root);
             nodes.extend(grafted.nodes);
-            if focused == Some(layer.id) {
-                focus = grafted.focus.or(Some(grafted.root));
+            if focused {
+                // Of a surface shown in pieces, only the piece holding the focus says it has it.
+                let whole = self.desktop.pieces(own).is_empty();
+                focus = grafted.focus.or(whole.then_some(grafted.root));
             }
             inner = grafted.focus.or(inner);
         }
@@ -1462,12 +1829,12 @@ impl Embedding {
         node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
         node.set_children(children);
         nodes.insert(0, (root, node));
-        Some(TreeUpdate {
+        TreeUpdate {
             nodes,
             tree: Some(Tree::new(root)),
             tree_id: TreeId::ROOT,
             focus: inner.or(focus).unwrap_or(root),
-        })
+        }
     }
 
     /// Does an assistive technology's action (`be3:root`'s `input.act`) on the node of the tree
@@ -1476,13 +1843,15 @@ impl Embedding {
     /// Either takes the keyboard first for an action that focuses, as be-host gives an app's
     /// view the keyboard for one (`description`'s `request_focus`), if its layer takes the
     /// keyboard as a press on it would (`LayerInput::focuses`). Nothing for a node the tree no
-    /// longer holds.
+    /// longer holds, or one on a layer beneath one that captures presses (a dialog, the lock
+    /// screen), which a press would not reach either.
     pub fn act(
         &mut self,
         window: Option<u64>,
         request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
+        let window = self.space(window);
         let focuses = matches!(
             request.action,
             Action::Focus | Action::Click | Action::SetValue | Action::ReplaceSelectedText
@@ -1500,16 +1869,18 @@ impl Embedding {
             .windows
             .layers(window)
             .iter()
-            .filter(|layer| layer.shown)
+            .filter(|layer| layer.shown && self.windows.keyable(window, layer.id))
             .cloned()
             .collect();
         for layer in layers {
             match layer.surface {
                 Surface::Root(surface) => {
-                    let mapped = self
-                        .own_trees
-                        .get(&surface)
-                        .and_then(|(_, graft)| graft.app_request(request.clone()));
+                    let pieces = self.desktop.pieces(layer.surface).iter();
+                    let mapped = pieces
+                        .map(|piece| piece.surface)
+                        .chain([surface])
+                        .filter_map(|shown| self.own_trees.get(&shown))
+                        .find_map(|(_, graft)| graft.app_request(request.clone()));
                     if let Some(mapped) = mapped {
                         let told = take_keyboard(self, &layer);
                         return Acted::Own(surface, mapped, told);
@@ -1532,7 +1903,7 @@ impl Embedding {
                     app.node_action(screen, mapped);
                     return Acted::App(told);
                 }
-                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => {}
+                Surface::Host(_) | Surface::Fill => {}
             }
         }
         Acted::Nothing
@@ -1543,11 +1914,15 @@ impl Embedding {
     /// while the root's own surface has the focus, or the focused app edits no text.
     pub fn ime(&self, window: Option<u64>) -> Option<ImeArea> {
         let layer = self.windows.focused(window)?;
-        let Some((instance, surface)) = app_surface(layer.surface) else {
-            return None;
+        // A program window's points are its layer's.
+        let (area, raster) = match layer.surface {
+            Surface::Host(_) => (asks(&self.apps, layer.surface)?.ime?, 1.0),
+            surface => {
+                let (instance, surface) = app_surface(surface)?;
+                let app = self.apps.iter().find(|app| app.instance() == instance)?;
+                app.ime(surface)?
+            }
         };
-        let app = self.apps.iter().find(|app| app.instance() == instance)?;
-        let (area, raster) = app.ime(surface)?;
         Some(ime_in_window(area, raster, layer))
     }
 
@@ -1570,25 +1945,24 @@ impl Embedding {
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while
-    /// a screen it shows asks for them. Over the root's own surfaces the cursor is the default
-    /// one: a root that draws its own controls sets its own.
-    pub fn requests(&self, window: Option<u64>) -> Requests {
-        let mut requests = requests(&self.windows, window, |surface| {
-            let Some((instance, surface)) = app_surface(*surface) else {
-                return None;
-            };
-            let app = self.apps.iter().find(|app| app.instance() == instance)?;
-            app.window(surface)
+    /// a screen it shows asks for them. `own` says what a surface of the root's own asks.
+    pub fn requests(
+        &self,
+        window: Option<u64>,
+        own: impl Fn(u32) -> Option<WindowRequests>,
+    ) -> Requests {
+        let mut requests = requests(&self.windows, window, |surface| match surface {
+            Surface::Root(surface) => own(*surface),
+            surface => asks(&self.apps, *surface),
         });
-        // A block carried over an editor that takes it shows that it would land there, as
-        // under be-host.
+        // Something carried over an editor that takes it shows that it would land there.
         let accepted = self.carried.as_ref().is_some_and(|carried| {
-            carried.over.as_ref().is_some_and(|over| {
+            carried.over.as_ref().is_some_and(|(over, _)| {
                 self.windows
                     .layers(window)
                     .iter()
                     .any(|layer| layer.id == over.layer)
-                    && over.app.accepts(over.editor)
+                    && over.app.said(over.editor, |said| said.accepts_drag)
             })
         });
         if accepted {
@@ -1605,6 +1979,7 @@ impl Embedding {
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
         // A press on what a view blocking its owner covers gives it no keyboard (`blocked`).
+        let mut shut = Vec::new();
         for window in &mut list.windows {
             let blocked = self.blocked_in(&window.layers);
             for layer in &mut window.layers {
@@ -1612,6 +1987,7 @@ impl Embedding {
                     layer.input.focuses = false;
                 }
             }
+            shut.extend(blocked);
         }
         let mut told = self.windows.drew(list);
         // A press handed to a child that took its placer's frame is replayed once it is drawn
@@ -1627,22 +2003,41 @@ impl Embedding {
         told.extend(self.lift());
         self.carry();
         told.extend(self.key_anchored());
-        told.extend(self.key_windows());
+        let asking = self.apps.iter();
+        let asking = asking
+            .flat_map(Embedded::windows_wanting_keyboard)
+            .collect();
+        told.extend(self.key_windows(asking));
+        told.extend(self.windows.settle_focus());
+        if self.windows.take_covered(None) {
+            // What follows a pointer without the router ends with the presses it cancelled.
+            for app in &self.apps {
+                app.follow_held(&input::Input::PointersCancelled);
+            }
+            self.cameras.let_go(true);
+            self.handoff.let_go();
+            self.carry();
+        }
+        told.extend(self.windows.rest(&shut));
+        self.carry();
         self.follow_interceptor();
         let apps = &self.apps;
-        told.extend(self.windows.lock(|layer| {
-            let Some((instance, surface)) = app_surface(layer.surface) else {
-                return false;
-            };
-            apps.iter()
-                .find(|app| app.instance() == instance)
-                .and_then(|app| app.window(surface))
-                .is_some_and(|window| window.pointer_locked)
-        }));
+        let taken_back = self.intercepting.taken_back.map(|(_, layer)| layer);
+        self.windows.lock(|layer| {
+            taken_back != Some(layer.id)
+                && asks(apps, layer.surface).is_some_and(|asks| asks.pointer_locked)
+        });
         Drawn {
             layers,
-            own: self.forward(told),
+            own: self.forward(told).own,
+            moved: self.windows.take_moved(None),
         }
+    }
+
+    /// Where the points of `window` start on the desktop (`show_in`), which its input method's
+    /// area is moved by: at none for a window that shows none of it.
+    pub fn origin(&self, window: Option<u64>) -> Vec2 {
+        self.desktop.origin(window).unwrap_or(Vec2::ZERO)
     }
 
     /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app keeps
@@ -1665,7 +2060,7 @@ impl Embedding {
             .filter(|layer| !named.contains(&layer.id))
             .collect();
         if kept.is_empty() {
-            return list.encode();
+            return self.desktop.spread(list).encode();
         }
         let named_main = list
             .windows
@@ -1680,7 +2075,7 @@ impl Embedding {
         });
         let shown = list.windows[main].layers.len();
         list.windows[main].layers.extend(kept);
-        let encoded = list.encode();
+        let encoded = self.desktop.spread(list).encode();
         list.windows[main].layers.truncate(shown);
         // A main window the list did not name goes again.
         if named_main.is_none() {
@@ -1690,11 +2085,18 @@ impl Embedding {
     }
 
     /// Sends each app what is for its screens, and answers the rest.
-    fn forward(&mut self, deliveries: Vec<Delivery>) -> Vec<Delivery> {
+    fn forward(&mut self, deliveries: Vec<Delivery>) -> Routed {
         let mut own = Vec::new();
+        let mut pressed = Vec::new();
         for delivery in deliveries {
+            if let Some(escape) = presses(&delivery.input) {
+                pressed.push(Pressed {
+                    layer: delivery.target,
+                    escape,
+                });
+            }
             if let Surface::Host(_) = delivery.surface {
-                self.host_input.push(delivery);
+                self.host_input.push(ToHost::Input(delivery));
                 continue;
             }
             let Some((instance, surface)) = app_surface(delivery.surface) else {
@@ -1729,7 +2131,7 @@ impl Embedding {
                 }
             }
         }
-        own
+        Routed { own, pressed }
     }
 }
 
@@ -1831,6 +2233,18 @@ fn anchored_chains(mut views: Vec<AnchoredView>) -> Vec<Chain> {
     chains
 }
 
+/// What `surface` asks of its window: a screen of one of `apps`, as its last layout applied
+/// said, or a program window, as its host last told. The root's own ask nothing here.
+pub(crate) fn asks(apps: &[Embedded], surface: Surface) -> Option<WindowRequests> {
+    if let Surface::Host(window) = surface {
+        return children::windows::asks(window);
+    }
+    let (instance, surface) = app_surface(surface)?;
+    apps.iter()
+        .find(|app| app.instance() == instance)?
+        .window(surface)
+}
+
 /// The app instance and its surface a layer showing `surface` shows: one of its screens, or a
 /// view it anchored, which hears input as a screen does.
 fn app_surface(surface: Surface) -> Option<(u64, u32)> {
@@ -1838,7 +2252,7 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
             Some((instance, surface))
         }
-        Surface::Root(_) | Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
+        Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
     }
 }
 
@@ -1932,6 +2346,14 @@ pub(crate) fn requests(
     }
 }
 
+/// How many pixels cover `length` points at `raster` pixels a point. A length laid out on whole
+/// pixels is a hair off them once it was subtracted, and is not to be covered by one more: an app
+/// would lay itself out at a slightly different scale.
+pub fn pixels_over(length: f32, raster: f32) -> u32 {
+    const HAIR: f32 = 1.0 / 64.0;
+    (length * raster - HAIR).ceil().max(1.0) as u32
+}
+
 /// `area`, an input method's area in a surface's points, in the window's points: the surface
 /// is painted at `raster` pixels per point and shown by `layer`. An app's screen's area
 /// (`Embedding::ime`), or a field in a document of the root's own.
@@ -1969,6 +2391,10 @@ pub struct Drawn {
     pub layers: Vec<u8>,
     /// What the root's own surfaces hear of it: the focus a window that went took with it.
     pub own: Vec<Delivery>,
+    /// Whether the keyboard went where something asked it to go in the host's own window: a view
+    /// or a window an app opened asked for it, or what covered the layer it was moved to
+    /// (`Embedding::focus`) went. Otherwise a layer that came took it or one that went gave it back.
+    pub moved: bool,
 }
 
 #[cfg(test)]

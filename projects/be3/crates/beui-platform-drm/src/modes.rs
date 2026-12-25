@@ -151,12 +151,18 @@ pub fn identity(edid: &[u8]) -> Option<Identity> {
     })
 }
 
-pub fn monitor_id(identity: Option<&Identity>, connector: &str) -> String {
-    match identity {
+/// What the monitor on `connector` is known by, by itself or, where it says it is one of those in
+/// `taken`, as two sold with one serial do, by its connector too.
+pub fn monitor_id(identity: Option<&Identity>, connector: &str, taken: &[&str]) -> String {
+    let id = match identity {
         Some(identity) if !identity.serial.is_empty() => {
             format!("{}|{}|{}", identity.make, identity.model, identity.serial)
         }
-        _ => connector.to_owned(),
+        _ => return connector.to_owned(),
+    };
+    match taken.contains(&id.as_str()) {
+        true => format!("{id}|{connector}"),
+        false => id,
     }
 }
 

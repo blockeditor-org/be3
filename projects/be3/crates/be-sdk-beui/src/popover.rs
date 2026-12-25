@@ -1,6 +1,5 @@
 use be_sdk_api::{ChildLayer, ChildMode};
 use beui::reactive::*;
-use beui::styled::theme::POINTER_REACH;
 use beui::styled::*;
 use beui::unstyled;
 use beui::unstyled::LayerPolicy;
@@ -39,7 +38,7 @@ pub(crate) fn ChildPopover(
     let ready = create_memo(move || shown == Shown::Sheet || sized.get());
     let window = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
-        PickAnchor::Centre | PickAnchor::Rect(_) => None,
+        PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
     }
     .or_else(|| editor.content_window());
     let room = create_signal(None::<Vec2>);
@@ -129,6 +128,9 @@ fn AnchoredPopover(
         match anchor {
             PickAnchor::Node(node) => (OverlayAnchor::Node(node), placement, carded.get()),
             PickAnchor::Rect(rect) => (OverlayAnchor::Rect(rect), placement, carded.get()),
+            PickAnchor::Point(point) => {
+                (OverlayAnchor::Point(point.get()), placement, carded.get())
+            }
             PickAnchor::Centre => (
                 OverlayAnchor::Rect(viewport.get()),
                 Placement::CenterOn,
@@ -145,8 +147,9 @@ fn AnchoredPopover(
         .flatten()
         .unwrap_or_else(|| viewport.get());
         let anchored = match anchor {
-            PickAnchor::Node(node) => crate::node_anchor(&node),
+            PickAnchor::Node(node) => crate::editor::node_anchor(&node),
             PickAnchor::Rect(rect) => Some(rect),
+            PickAnchor::Point(point) => Some(Rect::from_min_size(point.get(), Vec2::ZERO)),
             PickAnchor::Centre => None,
         };
         // The card's room whichever face shows, so a child that turns into a card or back
@@ -168,24 +171,12 @@ fn AnchoredPopover(
     let height = create_memo(move || Size::Custom(shown.get().y));
     let at = create_memo(move || placed.get().0);
     let placement = create_memo(move || placed.get().1);
-    let beak = create_memo(move || match placed.get().2 && ready.get() {
-        true => POINTER_REACH,
-        false => 0.0,
-    });
+    let beak = create_memo(move || placed.get().2 && ready.get());
     let fill = move || match drawn.get() {
         true => ColorRole::Surface,
         false => ColorRole::None,
     };
     let border = move || drawn.get().then_some(Border::DEFAULT);
-    let surface = AnchoredStyle::new(
-        move |dropdown: Dropdown| {
-            let pointer = dropdown.pointer;
-            view! {
-                <Frame @node_ref=&pointer fill border radius=Radius::Lg>{dropdown.content}</Frame>
-            }
-        },
-        |handle: AnchoredSheetHandle| handle.content.call(),
-    );
     // Every dismissal closes it. `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
     let open = Binding::new(true, move |open: bool| {
@@ -194,15 +185,19 @@ fn AnchoredPopover(
         }
     });
     view! {
-        <unstyled::Popover
-            anchor={at}
-            placement
-            beak
-            open
-            sheet=SheetWhen::Never
-            surface
-        >|_: PopoverHandle|
-            <Frame width height>{child}</Frame>
+        <unstyled::Popover open>||
+            <List spacing=Space::None>
+                <unstyled::PopoverPopup anchor={at} placement beak>|popup: PopupHandle| {
+                    let pointer = popup.pointer;
+                    view! {
+                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
+                            <unstyled::PopoverContent>
+                                <Frame width height>{child}</Frame>
+                            </unstyled::PopoverContent>
+                        </Frame>
+                    }
+                }</unstyled::PopoverPopup>
+            </List>
         </unstyled::Popover>
     }
 }
@@ -261,12 +256,13 @@ fn PoppedChild(editor: Editor, popped: Popped) -> NodeId {
     let serial = popped.serial;
     let on_state = Callback::new(move |state: ChildState| {
         if let Some(wanted) = state
-            .intrinsic_size
+            .said
+            .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0)
         {
             size.set(wanted);
         }
-        if state.dialog.answer.is_some() {
+        if state.answer.is_some() {
             editor.close_popped(serial);
         }
     });

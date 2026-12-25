@@ -13,7 +13,6 @@ use crate::accessibility::{self, Fragment};
 use crate::display::Layer;
 use crate::filter::Filter;
 use crate::painter::Shape;
-use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::{ClipboardRead, PasteRequest};
 use be_lib_window_system::file_picker::FilePickRequest;
@@ -94,7 +93,6 @@ pub struct FrameOutput {
     pub windows: Vec<WindowOutput>,
     pub escaped: Vec<EscapedOutput>,
     pub window_requests: Vec<WindowRequest>,
-    pub(crate) dump: Option<AccessibilityDump>,
     pub fullscreen: Option<bool>,
     pub close_requested: bool,
     pub raise_requested: bool,
@@ -136,24 +134,16 @@ impl FrameOutput {
         self.windows.iter().find(|window| window.id == id)
     }
 
+    /// Whether what the window shows changed in this frame: what it draws, or what its
+    /// accessibility tree says, which is all a frame changes of an app's screen that a window
+    /// without a GPU holds no picture of.
+    pub fn shows_anew(&self) -> bool {
+        self.accessibility.iter().any(|said| !said.nodes.is_empty())
+            || self.windows.iter().any(|window| window.damaged().is_some())
+    }
+
     pub fn pixels_per_point(&self) -> f32 {
         self.pixels_per_point
-    }
-
-    /// The accessibility tree as `drive` reads it, empty unless the frame was automated.
-    pub fn tree(&self) -> Rc<Rendered> {
-        self.dump
-            .as_ref()
-            .map(AccessibilityDump::rendered)
-            .unwrap_or_default()
-    }
-
-    pub fn test_ids(&self) -> Rc<TestIds> {
-        Rc::clone(self.tree().test_ids())
-    }
-
-    pub fn test_id_rect(&self, test_id: &str) -> Option<Rect> {
-        self.test_ids().rect(test_id)
     }
 
     pub fn accessibility_tree(&self, title: &str, viewport: beui_types::Vec2) -> TreeUpdate {
@@ -186,12 +176,8 @@ impl FrameOutput {
         title: &str,
         viewport: beui_types::Vec2,
     ) -> TreeUpdate {
-        accessibility::window_tree_update(
-            window,
-            title,
-            viewport,
-            self.pixels_per_point,
-            &self.accessibility,
-        )
+        let shown = self.windows.iter().find(|shown| shown.id == window);
+        let scale = shown.map_or(self.pixels_per_point, |shown| shown.pixels_per_point);
+        accessibility::window_tree_update(window, title, viewport, scale, &self.accessibility)
     }
 }

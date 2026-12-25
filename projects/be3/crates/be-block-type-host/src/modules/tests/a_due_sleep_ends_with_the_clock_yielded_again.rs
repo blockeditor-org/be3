@@ -5,7 +5,6 @@ use super::*;
 /// sleep ended without one would leave them waiting.
 #[test]
 fn a_due_sleep_ends_with_the_clock_yielded_again() {
-    be_lib_build_id::install("test");
     let mut modules = Modules::new(
         vec![in_process::<Ticked>("ticked").declaring(vec![FIRST])],
         be_block_client::Clock::real(),

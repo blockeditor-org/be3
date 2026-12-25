@@ -1,20 +1,10 @@
 use std::collections::BTreeMap;
 
-pub use be_block_commit::CommitId;
+pub use be_block_commit::{CommitId, Run};
 pub use be_block_protocol::{ClientId, Participant, SessionState};
 pub use be_block_session::Resume;
-pub use be_wasm_ops::{self as ops, FrameError, OpError, OpId, decode_frame, encode_frame};
-use serde::{Deserialize, Serialize};
+pub use be_wasm_ops::{self as ops, OpError, OpId, Outlets, Reply, Ticket};
 pub use uuid::Uuid;
-
-/// How this protocol's arguments, answers and items travel: be-wasm-schema's format.
-pub type Wire = ops::wire::Schema;
-/// A call's answer on this protocol, which its host gives.
-pub type Reply<T> = ops::Reply<T, Wire>;
-/// An answer on this protocol, awaited.
-pub type Ticket<T> = ops::Ticket<T, Wire>;
-/// Streams of this protocol's items, routed by `K`.
-pub type Outlets<K> = ops::Outlets<K, Wire>;
 
 /// The shapes a host and a type module share.
 pub mod types {
@@ -25,8 +15,8 @@ pub mod types {
     };
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
-    use be_block_store::WrittenPart;
-    pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
+    use be_lib_parts::WrittenPart;
+    pub use be_lib_parts::{ChunkRef, Hash, NodeRef, PartRef};
     use be_wasm_schema::Schema;
 
     /// A participant of a block's session, numbered by the server.
@@ -36,20 +26,7 @@ pub mod types {
     pub type EditorId = u64;
 
     /// The plain form a type has outside the host.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Plain {
         #[default]
@@ -58,12 +35,14 @@ pub mod types {
         Directory,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TypeInfo {
         pub content_type: uuid::Uuid,
         pub frozen: bool,
         pub schema: String,
+        /// The tag of its blocks' sessions.
+        pub tag: crate::SessionTag,
         pub undo: bool,
         pub plain: Plain,
         /// The type loads only its first part (`be_block::Loads::FirstPart`), so a
@@ -87,18 +66,14 @@ pub mod types {
         pub reads: Option<uuid::Uuid>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Description {
         pub derived: crate::Entries,
         pub references: Vec<uuid::Uuid>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PlainFile {
         pub bytes: Vec<u8>,
@@ -109,7 +84,7 @@ pub mod types {
 
     /// Content to write as a commit: references unresolved, derived metadata
     /// computed. The host resolves, seals and uploads.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Written {
         pub bytes: Vec<u8>,
@@ -120,39 +95,28 @@ pub mod types {
         pub derived: crate::Entries,
     }
 
+    /// What a block's journal starts from (`journal-base`), and the run of the order it counts
+    /// in. `parts` are those this replica put (`part-writer`) that the state names: the server
+    /// keeps their objects while the journal's base names them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct JournalStart {
+        pub commit: Option<be_block_commit::CommitId>,
+        pub sequence: u64,
+        pub state: Vec<u8>,
+        pub run: be_block_commit::Run,
+        pub parts: Vec<be_lib_parts::PartRef>,
+    }
+
     /// A publish that merges: `ours` becomes the second parent.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Merging {
         pub base: Option<be_block_commit::CommitId>,
         pub ours: be_block_commit::CommitId,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ByteRange {
         pub offset: u64,
@@ -161,28 +125,36 @@ pub mod types {
 
     /// One part of a loaded stored form, in pre-order: the part, how many
     /// child parts follow it, and the blocks it references itself.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct LoadedPart {
-        pub part: be_block_store::PartRef,
+        pub part: be_lib_parts::PartRef,
         pub children: u32,
         pub references: Vec<uuid::Uuid>,
     }
 
-    /// A commit's stored form as a replica loads it (`be_block_store::Stored`):
+    /// A commit's stored form as a replica loads it (`be_lib_parts::Stored`):
     /// its bytes from the start, all of them or only its first part, and the
     /// parts it was saved in.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Loaded {
         pub bytes: Vec<u8>,
         pub parts: Vec<LoadedPart>,
     }
 
+    /// A commit a journal to replay needs (`replay`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct LoadedCommit {
+        pub commit: be_block_commit::CommitId,
+        pub content: Loaded,
+    }
+
     /// A submission a replica made of its local edits: its counter under the
     /// replica's origin, the last local edit it holds (`through`), and its
     /// payload as the module wrote it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct KeptSubmission {
         pub counter: u64,
@@ -190,9 +162,7 @@ pub mod types {
         pub payload: Vec<u8>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Status {
         pub head: Option<be_block_commit::CommitId>,
@@ -232,19 +202,7 @@ pub mod types {
         pub epoch: u64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Endpoint {
         Peer(ClientId),
@@ -252,19 +210,7 @@ pub mod types {
         Host,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Recipients {
         One(Endpoint),
@@ -272,14 +218,14 @@ pub mod types {
         Peers,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FileChange {
         pub name: String,
         pub bytes: Vec<u8>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Change {
         Child(be_block_content::ChildChange),
@@ -290,7 +236,7 @@ pub mod types {
     }
 
     /// Why a commit's stored form did not load (`host.load`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum LoadError {
         /// Its objects are not to be had now: the server dropped the commit as a newer
@@ -305,7 +251,7 @@ pub mod types {
     }
 
     /// Why a stateless request has no answer.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Failure {
         UnknownType,
@@ -314,18 +260,7 @@ pub mod types {
 
     /// What keeps a replica's edits out of the journal (`status.unjournaled`),
     /// with the timers that may bring them in, on the replica's clock.
-    #[derive(
-        Clone,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Unjournaled {
         pub loaded: bool,
@@ -352,19 +287,7 @@ pub mod types {
     }
 
     /// What undo and redo can do on this device, and why they cannot.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct UndoState {
         pub can_undo: bool,
@@ -372,8 +295,8 @@ pub mod types {
         /// Undo and redo stopped at the session restart that committed this:
         /// steps made before it no longer apply.
         pub restarted_at: Option<be_block_commit::CommitId>,
-        /// Edits written by another build of this type were dropped when the
-        /// block opened, since this build cannot replay them.
+        /// Edits this build cannot replay, of other formats of this type, were
+        /// dropped when the block opened.
         pub lost_edits: bool,
     }
 
@@ -381,7 +304,7 @@ pub mod types {
     /// `counter`), the last sequence number it had applied (`base`), whether
     /// nothing based before it applies once it is numbered (`barrier`), and
     /// the entry the module wrote.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Submission {
         pub origin: u64,
@@ -391,7 +314,7 @@ pub mod types {
         pub payload: Vec<u8>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Merged {
         pub bytes: Vec<u8>,
@@ -401,7 +324,7 @@ pub mod types {
 
     /// Where the account read one block up to (`be_block_content::Unread::places`),
     /// in bytes only the type reads.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockPlace {
         pub block: uuid::Uuid,
@@ -410,7 +333,7 @@ pub mod types {
 
     /// A merge over parts: the commit to write, which reuses the parts the merge kept as
     /// they were.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct MergedParts {
         pub content: Written,
@@ -427,6 +350,7 @@ pub mod types {
 pub mod host {
     use super::types::ByteRange;
     use super::types::Description;
+    use super::types::JournalStart;
     use super::types::KeptSubmission;
     use super::types::LoadError;
     use super::types::Loaded;
@@ -462,44 +386,35 @@ pub mod host {
         /// a hash of them the operation carries) or reading the part with
         /// `read-part`. Fails when no byte was written, when a write failed,
         /// offline, and for a block the server does not have yet.
-        async fn finish(&self) -> Result<be_block_store::PartRef, String>;
+        async fn finish(&self) -> Result<be_lib_parts::PartRef, String>;
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PublishOutcome {
         Published(be_block_commit::CommitId),
         Kept(be_block_commit::CommitId),
         Rejected(Option<be_block_commit::CommitId>),
+        /// The server will never take this content, and says why. Nothing was kept of it: the
+        /// session's order holds every edit in it.
+        Refused(String),
     }
 
     /// A publish's answer: its outcome, and what each part of `content` was saved as for one
-    /// published or kept (`be_block_store::Part::saved_as`), which the replica hands its
+    /// published or kept (`be_lib_parts::Part::saved_as`), which the replica hands its
     /// content (`BlockContent::saved`) so its next save sends only what changed. Empty when
     /// the host cannot tell.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Publication {
         pub outcome: PublishOutcome,
-        pub saved: Vec<be_block_store::SavedPart>,
+        pub saved: Vec<be_lib_parts::SavedPart>,
     }
 
     /// Why an entry was not appended. `id` names one the server refused,
     /// which the device keeps until let go (`log-page.refused`); none for
     /// one the device never made (too large, or no key to seal it with).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct NotAppended {
         pub id: Option<uuid::Uuid>,
@@ -508,45 +423,21 @@ pub mod host {
 
     /// Where an entry went: its id, and its place and arrival once the server
     /// took it, none while it waits on this device for the server.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Appended {
         pub id: uuid::Uuid,
         pub place: Option<LogPlace>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct LogPlace {
         pub seq: u64,
         pub arrival: i64,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Submitted {
         /// The server numbered it.
@@ -554,9 +445,13 @@ pub mod host {
         /// Numbered in this device's own order, offline: the server lacks it
         /// until a commit that holds it reaches it.
         Kept,
-        /// It did not reach the order (the connection dropped, or the server
-        /// refused it for now): the replica hears nothing of it.
-        Failed(String),
+        /// The order lacks it: the server refused it for now (its journal is full,
+        /// say), or it failed before it was sent. The replica submits it again.
+        NotTaken(String),
+        /// Nothing says whether the order holds it: the connection went before the
+        /// server answered, say. Submitted again it might be numbered twice, so it
+        /// waits until the replica opens again on what the order holds.
+        Unanswered(String),
         /// The server refused it because this account may not edit the block:
         /// it never reaches the order, so the replica gives it up as one the
         /// order passed over.
@@ -589,38 +484,44 @@ pub mod host {
         /// its first part reads on demand. Under a stateless request, only a part
         /// of the `loaded` content that request was handed; any other is refused.
         async fn read_part(
-            part: be_block_store::PartRef,
+            part: be_lib_parts::PartRef,
             range: ByteRange,
         ) -> Result<Vec<u8>, String>;
         /// A compare-and-swap on `expected`, whose commit is the first parent. An
         /// unchanged save answers `published` with the same head; one sealed on
         /// this device alone, offline or behind others in its outbox, answers
         /// `kept`, and the replica hears `drained` once it reaches the server.
-        /// `sealed-through`, for a seal of the lease holder, is the last sequence number of the
-        /// session's order the content holds: kept with the commit, so what the order numbered
-        /// past it while the commit was on its way replays on top of it when the journal is still
-        /// on the commit's parent.
-        /// `journal-state`, with it, is the session state as of that number: the server's
-        /// journal starts from the commit with it only if the publish wins the head, and every
-        /// replica hears `replica.sealed`. The host keeps this device's journal likewise.
-        /// `journal-parts` are the parts this replica put (`part-writer`) that the state names: the
-        /// server keeps them while the journal's base names them.
+        /// `journal` is what the block's journal starts from with the commit (its `commit`,
+        /// this one, left out): the server's only if the publish wins the head, and every
+        /// replica hears `replica.sealed`. The host keeps this device's journal likewise. In an
+        /// order this device numbered the end of, `numbered` is what the server's starts from
+        /// instead: a stash that holds just what the server numbered.
+        /// `counts` marks the commit as holding what `journal`'s order made through its base's
+        /// number, and nothing else, so a journal still on an earlier commit replays only what
+        /// comes after. A merge is not marked: it holds a head no entry of the order brought in.
+        /// Rejected with the head `expected` was: the order numbered a barrier past what the
+        /// publish holds, which is on its way here and goes before it.
         /// `epoch` is the opening that asked it (`opening.epoch`): one an earlier
-        /// opening asked is still published, but answers that opening alone.
+        /// opening asked is still published, but answers that opening alone; one it asked in a
+        /// session the host made up, heard only once a join opened the replica again, is let go.
         async fn publish(
             epoch: u64,
             expected: Option<be_block_commit::CommitId>,
             merging: Option<Merging>,
             content: Written,
-            sealed_through: Option<u64>,
-            journal_state: Option<Vec<u8>>,
-            journal_parts: Vec<be_block_store::PartRef>,
-            restarts: u64,
+            journal: JournalStart,
+            numbered: Option<JournalStart>,
+            counts: bool,
         ) -> Result<Publication, String>;
-        /// Writes a commit that moves no head.
+        /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
+        /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
+        /// `run`: the merge goes over it, and the server's journal holds its entries until the
+        /// merge lands.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
+            sealed_through: Option<u64>,
+            run: be_block_commit::Run,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither
@@ -636,13 +537,26 @@ pub mod host {
         /// Lets go of an entry the server refused (`log-page.refused`): sent
         /// again as a new one, or given up.
         async fn let_go_refused(id: uuid::Uuid);
-        /// At most `limit` entries of the block's signed log from `from`, verified
-        /// against the head the device holds; reading follows the log, so what is
-        /// appended after reaches the replica through `replica.logged`.
-        async fn read_log(from: u64, limit: u32) -> Result<be_block_content::LogPage, String>;
-        /// The host fetches both histories and runs `be_session::resume`.
+        /// At most `limit` entries of the block's signed log from `from`, or its newest `limit` for
+        /// none, verified against the head the device holds; reading follows the log, so what is
+        /// appended after reaches the replica through `replica.logged`. The newest are those the
+        /// device kept, if it kept any, what the server has past them following the same way. While
+        /// the device kept none and cannot reach the server the page has no size (`log-page.size`);
+        /// it reads them once it does, and the replica hears them.
+        async fn read_log(
+            from: Option<u64>,
+            limit: u32,
+        ) -> Result<be_block_content::LogPage, String>;
+        /// How `local`, which holds the order through `sealed` in its run `run`, relates to
+        /// `remote`, or to the block's newest head for none: the host fetches both histories and
+        /// runs `be_block_session::resume`. It is `on`, the commit the replica is on, or a stash
+        /// made on it.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
+            on: Option<be_block_commit::CommitId>,
+            sealed: u64,
+            run: be_block_commit::Run,
+            remote: Option<be_block_commit::CommitId>,
         ) -> Result<be_block_session::Resume, String>;
         /// Claims the lease, as a terminal host does: the server writes the claim
         /// into the session's order, and this replica holds the lease from it.
@@ -664,16 +578,16 @@ pub mod host {
         /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
         /// as the opening after it carries what it holds itself.
         async fn keep_carried(epoch: u64, restarts: u64, submissions: Vec<KeptSubmission>);
-        /// The journal starts from `base` with no new commit: the last one out
-        /// restarting it, or a new build starting it over. `restarts` is the run
-        /// of the order it is in (`status.restarts`). The server takes it only
-        /// from the lease holder while `base.commit` is the head; this device's
-        /// journal takes it either way. `parts` are as `publish`'s `journal-parts`.
-        async fn rebase_journal(
-            base: be_block_protocol::JournalBase,
-            restarts: u64,
-            parts: Vec<be_block_store::PartRef>,
-        );
+        /// The journal starts from `journal` with no new commit: the last one out
+        /// restarting it, or a new build starting it over. The server takes it only
+        /// from the lease holder while its `commit` is the head; this device's
+        /// journal takes it either way. `epoch` is the opening that asked it, as `publish`'s: one
+        /// an earlier opening asked is let go.
+        async fn rebase_journal(epoch: u64, journal: JournalStart);
+        /// Joins the session again and opens this replica again (`replica.reopen`) on the journal
+        /// the server holds then: what it holds is not what the order goes on from, and what it
+        /// heard does not say what is. Asked again until it is opened, as a join may fail.
+        async fn rejoin(epoch: u64);
         /// Opaque bytes for a peer, every peer, an editor or the host.
         async fn send(to: Recipients, bytes: Vec<u8>);
         async fn report_status(status: Status);
@@ -705,13 +619,15 @@ pub mod replicas {
     use super::types::Failure;
     use super::types::KeptSubmission;
     use super::types::Loaded;
+    use super::types::LoadedCommit;
     use super::types::Merged;
     use super::types::MergedParts;
     use super::types::PlainFile;
     use super::types::TypeInfo;
+    use super::types::Written;
     use be_wasm_schema::Schema;
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Opening {
         pub block: uuid::Uuid,
@@ -757,12 +673,17 @@ pub mod replicas {
         /// The head the host just read; the replica reads it itself.
         pub head: Option<be_block_commit::CommitId>,
         pub session: be_block_protocol::SessionState,
-        /// The block's journal by this module's build, when its base is
-        /// `head`: the replica loads the base and replays it. A journal by
-        /// another build comes without its entries, at its last number, and
-        /// `lost` when it held some or the server marked edits lost since the
-        /// last commit: edits of this block made with another build were lost.
+        /// The block's journal in this type's formats, when its base is
+        /// `head`: the replica loads the base and replays it. It is
+        /// `lost` when `starts-over` drops entries, or the server marked edits lost since the
+        /// last commit: edits of this block were lost.
         pub journal: Option<be_block_protocol::Journal>,
+        /// `journal` cannot go on in this session (a build of other formats wrote it, or a commit
+        /// it needs is gone): it comes with neither entries nor session state, at its last
+        /// number, and the lease holder starts the order over from there (`rebase-journal`).
+        pub starts_over: bool,
+        /// The run the block's order starts in, for one with no `journal`.
+        pub first_run: be_block_commit::Run,
         /// `journal` is this device's, numbered offline: the server lacks it.
         pub journal_kept: bool,
         /// Whether this device keeps commits of the block the server lacks: an
@@ -800,38 +721,14 @@ pub mod replicas {
         pub restart_limit: Option<u64>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct SealedHead {
         pub commit: be_block_commit::CommitId,
         pub through: u64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum KeptCommits {
         /// None: what an earlier replica kept reached the server.
@@ -874,23 +771,38 @@ pub mod replicas {
         async fn head_moved(&self, head: be_block_commit::CommitId);
         /// The session's membership changed: the lease follows from it.
         async fn lease(&self, session: be_block_protocol::SessionState);
-        /// The server took a seal: `commit` holds the order through
-        /// `through` in the run `restarts` (`status.restarts`), and the
-        /// server's journal starts from it. A replica that does not hold the
-        /// lease takes it as its base once it applied that far in that run; the
-        /// head still reaches it as the block's too (`head-moved`).
-        async fn sealed(&self, commit: be_block_commit::CommitId, through: u64, restarts: u64);
+        /// The server took a seal: `commit`, published over `on`, holds the
+        /// order through `through` in `run`,
+        /// and the server's journal starts from it, with `state` when it did
+        /// not start from `on` before. A replica on `on` takes `commit` as its
+        /// base once it applied that far in that run; any other reads its
+        /// content, which holds a head it never had. The head still reaches it
+        /// as the block's too (`head-moved`).
+        async fn sealed(
+            &self,
+            commit: be_block_commit::CommitId,
+            on: Option<be_block_commit::CommitId>,
+            through: u64,
+            run: be_block_commit::Run,
+            state: Option<Vec<u8>>,
+        );
         /// The order numbered these submissions, in order, this replica's own
         /// among them: the host hands on every one it hears, and reopens the
         /// replica when it missed some.
         async fn sequenced(&self, entries: Vec<be_block_protocol::JournalEntry>);
+        /// The host failed to join the session, though it is connected: the replica stays in
+        /// the session it is in, and asks for the join again after a while (`host.rejoin`).
+        async fn rejoin_failed(&self);
         /// Claim the lease once the replica has loaded, as a terminal host does.
         async fn claim(&self);
         /// False when it did not apply.
         async fn change(&self, change: Change) -> bool;
         /// Entries appended to the block's signed log since the replica read it,
-        /// in order: those the device heard of from the server, its own too.
-        async fn logged(&self, items: Vec<be_block_content::LogItem>);
+        /// in order: those the device heard of from the server, its own too; and `size`, the
+        /// log's length as the device verified it. No entries once a log the device had not read yet
+        /// is known to hold none; no size once what the server has past them keeps failing to be
+        /// read, until a size says that it was.
+        async fn logged(&self, size: Option<u64>, items: Vec<be_block_content::LogItem>);
         /// Entries this device appended that the server refused as the device's
         /// outbox drained: every such entry of the block the device keeps until
         /// it is let go (`host.let-go-refused`), as `log-page.refused` lists them.
@@ -913,17 +825,22 @@ pub mod replicas {
         /// and that content's description. Its randomness is its host's
         /// (projects/be3/guides/app_libraries.md, Pure guests).
         async fn start() -> Vec<TypeInfo>;
-        /// Content bytes (none for the type's default) with a journal of this
-        /// build replayed on top, for a reader outside the session. The module
-        /// reads the parts the journal names (its base state's, an operation's)
-        /// with `read-part` under this request, which serves only parts sealed
-        /// under the block's keys. It reloads no commit, so it fails on a journal
-        /// holding a reload: such a reader reads the head alone.
+        /// `content` (none for the type's default) with a journal of these
+        /// formats replayed on top, past `held`, the last of its numbers `content`
+        /// holds already: for a reader outside the session, or the base of a
+        /// merge. The module reads the parts the journal names (its base state's,
+        /// an operation's) with `read-part` under this request, which serves only
+        /// parts sealed under the block's keys. `commits` are those the journal
+        /// needs: each one a reload in it names, and its base's where `held` is
+        /// past that. It fails without one, before it reads any part.
         async fn replay(
             content_type: uuid::Uuid,
-            bytes: Option<Vec<u8>>,
+            content: Option<Loaded>,
             journal: be_block_protocol::Journal,
-        ) -> Result<Vec<u8>, Failure>;
+            held: u64,
+            commits: Vec<LoadedCommit>,
+            organization: uuid::Uuid,
+        ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
         async fn merge3(
             content_type: uuid::Uuid,
@@ -963,7 +880,7 @@ pub mod replicas {
             content_type: uuid::Uuid,
             content: Loaded,
             keys: Option<Vec<String>>,
-            indexed: Vec<be_block_store::PartRef>,
+            indexed: Vec<be_lib_parts::PartRef>,
         ) -> Result<Vec<be_block_content::SearchDocument>, Failure>;
         /// Each block's place in the account's reads (`be_block_content::Unread`), for a
         /// type with `type-info.reads`: `reads` is the account's layers of the `reads`
@@ -1009,8 +926,8 @@ pub mod replicas {
         async fn of_stored_file(
             content_type: uuid::Uuid,
             name: String,
-            part: be_block_store::PartRef,
-        ) -> Result<Option<be_block_store::WrittenContent>, Failure>;
+            part: be_lib_parts::PartRef,
+        ) -> Result<Option<be_lib_parts::WrittenContent>, Failure>;
         /// A child or file change made to content bytes, or to the type's default
         /// for none. None when it does not apply.
         async fn apply(
@@ -1043,8 +960,8 @@ pub type ReplicaId = OpId;
 pub const HOST_EDITOR: EditorId = u64::MAX;
 
 impl Loaded {
-    pub fn of(stored: be_block_store::Stored) -> Self {
-        fn flatten(part: &be_block_store::LoadedPart, parts: &mut Vec<LoadedPart>) {
+    pub fn of(stored: be_lib_parts::Stored) -> Self {
+        fn flatten(part: &be_lib_parts::LoadedPart, parts: &mut Vec<LoadedPart>) {
             parts.push(LoadedPart {
                 part: part.reference,
                 children: u32::try_from(part.children.len()).unwrap_or(u32::MAX),
@@ -1065,12 +982,12 @@ impl Loaded {
     }
 
     /// The `Stored` this was made from; none when its parts don't form one tree.
-    pub fn into_stored(self) -> Option<be_block_store::Stored> {
+    pub fn into_stored(self) -> Option<be_lib_parts::Stored> {
         fn rebuild(
             parts: &mut std::slice::Iter<'_, LoadedPart>,
             start: u64,
             depth: usize,
-        ) -> Option<be_block_store::LoadedPart> {
+        ) -> Option<be_lib_parts::LoadedPart> {
             let part = parts.next()?;
             let reference = part.part;
             let mut children = Vec::new();
@@ -1086,7 +1003,7 @@ impl Loaded {
             if !children.is_empty() && Some(at) != start.checked_add(reference.length()) {
                 return None;
             }
-            Some(be_block_store::LoadedPart {
+            Some(be_lib_parts::LoadedPart {
                 reference,
                 start,
                 children,
@@ -1101,7 +1018,7 @@ impl Loaded {
         if parts.next().is_some() {
             return None;
         }
-        Some(be_block_store::Stored {
+        Some(be_lib_parts::Stored {
             bytes: self.bytes,
             root,
         })
@@ -1110,25 +1027,14 @@ impl Loaded {
 
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
-/// A type module's hash (`session-tag`), on the wire as the WIT's other hashes are
-/// (`be_block_store::Hash`).
+/// A hash of a type's formats (`be_sdk_type_guest::wire::session_tag`): its content's, its
+/// operations', its session state's and its journal's. Builds with the same one read each other's
+/// journals.
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct SessionTag(pub [u8; 32]);
-
-impl Serialize for SessionTag {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        be_block_store::Hash::from_bytes(self.0).serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for SessionTag {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        be_block_store::Hash::deserialize(deserializer).map(|hash| Self(*hash.as_bytes()))
-    }
-}
 
 #[cfg(test)]
 mod tests;

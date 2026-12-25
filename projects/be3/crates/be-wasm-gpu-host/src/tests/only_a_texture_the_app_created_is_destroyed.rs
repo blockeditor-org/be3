@@ -49,7 +49,7 @@ fn only_a_texture_the_app_created_is_destroyed() {
         );
         gpu.gpu_render_pass_encoder_end(pass);
         let commands = gpu.gpu_command_encoder_finish(encoder, None);
-        gpu.gpu_queue_submit(queue, &[commands]);
+        gpu.gpu_queue_submit(queue, vec![commands]);
     });
     assert!(used.is_some(), "drawing into it is what fails");
 }

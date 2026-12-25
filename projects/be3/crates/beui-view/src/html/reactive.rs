@@ -155,7 +155,7 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 }
 
 pub(crate) use beui_core_html::frame::after_input;
-pub(crate) use beui_core_html::page::touched_by_finger;
+pub(crate) use beui_core_html::page::{keys_at_hand, touched_by_finger};
 
 pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     create_signal(true).read_only()
@@ -175,53 +175,6 @@ pub(crate) fn above_embeds(_node: NodeId, _above: Prop<Option<crate::types::Abov
 
 pub(crate) fn to_host(_window: crate::types::WindowId) -> Option<crate::types::HostTransform> {
     None
-}
-
-pub(crate) fn arrow_focus(row: NodeRef, direction: Prop<crate::types::Direction>) {
-    on_key(
-        KeyAt::Node(row),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let Some(press) = event.press() else {
-                return false;
-            };
-            let (back, forth) = match direction.get_untracked() {
-                crate::types::Direction::Horizontal => {
-                    (crate::types::Key::ArrowLeft, crate::types::Key::ArrowRight)
-                }
-                crate::types::Direction::Vertical => {
-                    (crate::types::Key::ArrowUp, crate::types::Key::ArrowDown)
-                }
-            };
-            if press.modifiers.ctrl || press.modifiers.alt || press.modifiers.shift {
-                return false;
-            }
-            let Some(row) = row.try_get() else {
-                return false;
-            };
-            let stops = beui_core_html::nodes::focusables_within(row);
-            let Some(at) =
-                focused_node().and_then(|focused| stops.iter().position(|stop| *stop == focused))
-            else {
-                return false;
-            };
-            let to = match press.key {
-                key if key == back => at.checked_sub(1),
-                key if key == forth => Some(at + 1).filter(|to| *to < stops.len()),
-                crate::types::Key::Home => Some(0),
-                crate::types::Key::End => Some(stops.len() - 1),
-                _ => None,
-            };
-            let Some(to) = to else {
-                return false;
-            };
-            if press.pressed {
-                set_focus(Some(stops[to]));
-            }
-            true
-        },
-    );
 }
 
 pub(crate) use beui_core_html::typing::{

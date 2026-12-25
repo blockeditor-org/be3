@@ -12,6 +12,7 @@ fn a_child_placed_in_a_dock_tabs_body_joins_its_placers_dock() {
         view: ViewId::MAIN,
         children: vec![tabbed, card],
         occluders: Vec::new(),
+        after: None,
     }];
     let docked = docked_children(&placements);
     let children = &docked[&EditorInstanceId(1)];

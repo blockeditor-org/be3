@@ -13,12 +13,7 @@ struct Tree {
 
 impl Tree {
     fn follow(&mut self, frame: &Frame) {
-        let Some((update, kept)) = frame.description.as_ref().and_then(|description| {
-            description
-                .tree
-                .as_ref()
-                .map(|tree| (tree, description.kept.as_slice()))
-        }) else {
+        let Some(be_sdk::Description { tree: update, kept }) = &frame.description else {
             return;
         };
         if let Some(tree) = &update.tree {
@@ -67,7 +62,7 @@ fn spaced(region: &ShownView) -> ShownView {
 fn sheet_program() -> Windowed {
     Windowed::new(move |_| {
         view! {
-            <styled::ModalSheet open=true fit=true on_close={|| {}}>
+            <styled::ModalSheet open=true detent=styled::Detent::Fit on_close={|| {}}>
                 <styled::Button label="Row" on_click={|| {}} />
             </styled::ModalSheet>
         }

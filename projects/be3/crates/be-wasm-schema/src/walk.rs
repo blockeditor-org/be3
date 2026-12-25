@@ -7,11 +7,12 @@ use crate::describe::{Definition, Descriptor, Member, Shape};
 use crate::wire::{ItemsReader, Key, Reader, Reference, Value, Wire};
 use crate::{Encode, Error};
 
-/// Every block reference in `message` (an encoded message, as `encode` wrote it), in the order
-/// they are written, wherever they are: in fields and lists, in fields no type knows.
-pub fn references(message: &[u8]) -> Result<Vec<Reference>, Error> {
+/// Every block reference in `bytes` (a value of wire type `wire` alone, as `encode` wrote it),
+/// in the order they are written, wherever they are: in fields and lists, in fields no type
+/// knows.
+pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     let mut found = Vec::new();
-    walk(Value::outermost(Wire::Message, message)?, &mut |value| {
+    walk(Value::outermost(wire, bytes)?, 0, &mut |value, _| {
         if let Value::Reference(reference) = value {
             found.push(reference);
         }
@@ -19,19 +20,82 @@ pub fn references(message: &[u8]) -> Result<Vec<Reference>, Error> {
     Ok(found)
 }
 
-fn walk<'de>(value: Value<'de>, visit: &mut impl FnMut(Value<'de>)) -> Result<(), Error> {
-    visit(value);
+/// `bytes` (a value of wire type `wire` alone, as `encode` wrote it) with each block reference
+/// `references` finds replaced by what `map` makes of it. A reference is as long as any other,
+/// so nothing else moves; only a set or map ordered by one is no longer canonical.
+pub fn map_references(
+    wire: Wire,
+    bytes: &[u8],
+    mut map: impl FnMut(Reference) -> Reference,
+) -> Result<Vec<u8>, Error> {
+    let mut mapped = bytes.to_vec();
+    let start = bytes.as_ptr() as usize;
+    walk(
+        Value::outermost(wire, bytes)?,
+        start + bytes.len(),
+        &mut |value, end| {
+            if let Value::Reference(reference) = value {
+                let end = end - start;
+                mapped[end - reference.0.len()..end].copy_from_slice(&map(reference).0);
+            }
+        },
+    )?;
+    Ok(mapped)
+}
+
+/// How many levels of messages and lists nest in `bytes` (a value of wire type `wire` alone, as
+/// `encode` wrote it), that one counted. Refuses what no walk gets through: a value cut short,
+/// a list that does not hold what it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`,
+/// which only what saves a value in parts writes.
+pub fn levels(wire: Wire, bytes: &[u8]) -> Result<u32, Error> {
+    fn below(value: Value<'_>) -> Result<u32, Error> {
+        let mut deepest = 0;
+        match value {
+            Value::Message(_) => {
+                let mut reader = Reader::of(value)?;
+                while !reader.is_empty() {
+                    deepest = deepest.max(below(reader.field()?.1)?);
+                }
+            }
+            // Its items take no bytes, so a few bytes may claim billions: nothing to step through.
+            Value::List(items) if items.wire == Wire::Empty => ItemsReader::any(items)?.finish()?,
+            Value::List(items) => {
+                let mut items = ItemsReader::any(items)?;
+                while let Some(item) = items.next() {
+                    deepest = deepest.max(below(item?)?);
+                }
+                items.finish()?;
+            }
+            Value::Parts(_) => return Err(value.mismatch(Wire::Message)),
+            _ => return Ok(0),
+        }
+        Ok(deepest + 1)
+    }
+    below(Value::outermost(wire, bytes)?)
+}
+
+/// Visits `value`, whose bytes end at the address `end`, and every value in it, each with where
+/// its bytes end.
+fn walk<'de>(
+    value: Value<'de>,
+    end: usize,
+    visit: &mut impl FnMut(Value<'de>, usize),
+) -> Result<(), Error> {
+    visit(value, end);
     match value {
         Value::Message(_) => {
             let mut reader = Reader::of(value)?;
             while !reader.is_empty() {
-                walk(reader.field()?.1, visit)?;
+                let value = reader.field()?.1;
+                walk(value, reader.address(), visit)?;
             }
         }
+        // As in `levels`.
+        Value::List(items) if items.wire == Wire::Empty => ItemsReader::any(items)?.finish()?,
         Value::List(items) => {
             let mut items = ItemsReader::any(items)?;
             while let Some(item) = items.next() {
-                walk(item?, visit)?;
+                walk(item?, items.address(), visit)?;
             }
             items.finish()?;
         }
@@ -79,10 +143,10 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             let _ = writeln!(out, ": {value}");
         }
         Value::Fixed32(value) => {
-            let _ = writeln!(out, ": {value} ({})", f32::from_bits(value));
+            let _ = writeln!(out, ": {value} ({:e})", f32::from_bits(value));
         }
         Value::Fixed64(value) => {
-            let _ = writeln!(out, ": {value} ({})", f64::from_bits(value));
+            let _ = writeln!(out, ": {value} ({:e})", f64::from_bits(value));
         }
         Value::Fixed128(value) => {
             let _ = writeln!(out, ": {value:#034x}");
@@ -108,6 +172,11 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             dump_fields(value, indent + 2, out)?;
             let _ = writeln!(out, "{:indent$}}}", "");
         }
+        // As in `levels`.
+        Value::List(items) if items.wire == Wire::Empty => {
+            let _ = writeln!(out, ": [{} {:?}]", items.count, items.wire);
+            ItemsReader::any(items)?.finish()?;
+        }
         Value::List(items) => {
             let _ = writeln!(out, ": [{} {:?}", items.count, items.wire);
             let mut items = ItemsReader::any(items)?;
@@ -117,6 +186,9 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             }
             items.finish()?;
             let _ = writeln!(out, "{:indent$}]", "");
+        }
+        Value::Parts(parts) => {
+            let _ = writeln!(out, ": in parts {}", hex(parts));
         }
         Value::Packed(packed) => {
             let _ = writeln!(
@@ -175,6 +247,9 @@ impl Typed<'_> {
             return dump_value(value, indent, self.out);
         };
         match (shape, value) {
+            (_, Value::List(items)) if items.wire == Wire::Empty => {
+                dump_value(value, indent, self.out)
+            }
             (Shape::Named(path), _) => match self.descriptor.definitions.get(path) {
                 Some(Definition::Struct { fields, .. }) => {
                     self.out.push_str(": {\n");

@@ -2,7 +2,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use be_lib_prompt::{Choice, Saved, choose, config_directory, interactive, save_private, text};
+use be_lib_prompt::{
+    Choice, Saved, choose, config_directory, interactive, save_config, save_private, text,
+};
 
 use crate::{Result, repository};
 
@@ -19,7 +21,8 @@ pub const RELAY_LOG: &str = "target/re-relay.log";
 
 pub fn configure(buck2: &Path) -> Result<()> {
     let path = repository().join(GENERATED);
-    if std::fs::exists(repository().join(".buckconfig.local")).unwrap_or(false) {
+    if let Ok(theirs) = std::fs::read_to_string(repository().join(".buckconfig.local")) {
+        says_where_to_build(&theirs)?;
         // A person's: buck2 builds where it says, on the build server it names
         // or here, and the generated addresses and header would only be mixed
         // into theirs.
@@ -86,9 +89,26 @@ pub fn configure(buck2: &Path) -> Result<()> {
     if std::fs::read(&path).is_ok_and(|existing| existing == config.as_bytes()) {
         return Ok(());
     }
-    write_private(&path, &config)?;
+    save_private(&path, &config)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     kill_daemon(buck2);
     Ok(())
+}
+
+/// Refuses a .buckconfig.local that says nothing of where buck2 builds: it stands in for the
+/// generated file, so every action would fail for want of an address.
+pub(crate) fn says_where_to_build(theirs: &str) -> Result<()> {
+    let says = theirs.lines().any(|line| {
+        let name = line.split('=').next().unwrap_or_default().trim();
+        ["engine_address", "execution_platforms"].contains(&name)
+    });
+    says.then_some(()).ok_or_else(|| {
+        format!(
+            ".buckconfig.local replaces {GENERATED}, which says where buck2 builds, so it has to name a build server \
+             ([buck2_re_client] engine_address) or this machine ([build] execution_platforms): \
+             projects/monorepo/guides/running/local_buck2.md. Delete it to build where ./scripts/buck says."
+        )
+    })
 }
 
 fn proxy() -> bool {
@@ -104,10 +124,6 @@ pub fn kill_daemon(buck2: &Path) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
-}
-
-fn write_private(path: &Path, text: &str) -> Result<()> {
-    save_private(path, text).map_err(|error| format!("could not write {}: {error}", path.display()))
 }
 
 fn saved_server_file() -> PathBuf {
@@ -177,8 +193,8 @@ fn ask_for_server(saved: &Path) -> Option<String> {
 }
 
 fn save(path: &Path, text: &str) {
-    if let Err(error) = write_private(path, text) {
-        eprintln!("{error}");
+    if let Err(error) = save_config(path, text) {
+        eprintln!("could not write {}: {error}", path.display());
     }
 }
 

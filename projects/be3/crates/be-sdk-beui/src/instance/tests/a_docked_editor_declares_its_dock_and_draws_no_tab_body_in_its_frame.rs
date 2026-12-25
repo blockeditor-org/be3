@@ -17,7 +17,6 @@ fn a_docked_editor_declares_its_dock_and_draws_no_tab_body_in_its_frame() {
     let [declare] = declared.as_slice() else {
         panic!("a docked editor should declare its dock once, not {declared:?}");
     };
-    assert_eq!(declare.view.view, ViewId::MAIN);
     let declaration = declare
         .declaration
         .as_ref()

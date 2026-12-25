@@ -61,10 +61,7 @@ fn turning_touch_off_in_the_dock_keeps_fingers_off_the_canvas() {
     editor.pen(PenPhase::Move, center, 0.0);
     editor.pen(PenPhase::Down(PointerButton::Primary), center, 0.5);
     editor.pen(PenPhase::Up(PointerButton::Primary), center, 0.0);
-    assert!(
-        editor.shown("infinite-canvas.selection-bar"),
-        "the pen still selects"
-    );
+    assert_eq!(entities(&editor).len(), 2, "the pen still draws");
 
     editor.reveal(toggle);
     let at = editor.point_of(toggle);

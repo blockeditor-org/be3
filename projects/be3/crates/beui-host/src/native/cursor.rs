@@ -4,13 +4,14 @@
 //! (projects/be3/decisions/our_own_cursors_where_we_draw_them.md).
 
 use be_lib_texture_readback::Alpha;
+use be_lib_window_system::platform::Lost;
 use be_lib_window_system::window::{CursorPixels, Rgba};
 use beui::native::WindowOutput;
 use beui::{Color32, CursorIcon, Pos2, Vec2};
 use beui_core::context::Context;
 use beui_core::drawn_cursor;
 
-use super::{Lost, Renderer, Repaint, Resources};
+use super::{Renderer, Repaint, Resources};
 
 /// The colour every icon is drawn in, over its own outline and shadow.
 pub const COLOR: Color32 = Color32::WHITE;
@@ -102,3 +103,6 @@ pub fn cursor_pixels(
         rgba: pixels.rgba.into(),
     })
 }
+
+#[cfg(test)]
+mod tests;

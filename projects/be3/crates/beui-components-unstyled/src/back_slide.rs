@@ -1,13 +1,14 @@
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::{BackEdge, BackGesture};
 use beui_view::types::{Vec2, Velocity, pos2, vec2};
+
+use crate::settle::{Settle, use_settle};
 
 pub const BACK_DRAG_SHARE: f32 = 0.3;
 const ENTER_SHARE: f32 = 0.25;
@@ -36,19 +37,8 @@ struct State {
     tracked: Option<Velocity>,
 }
 
-/// How a back slide's motions look: the springs a page slides in on (`enter`),
-/// carries on off the edge on (`leave`), and comes back to rest on when a
-/// gesture is cancelled (`settle`). Each starts at the speed the back gesture
-/// was let go at, or at rest after a back with no gesture.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct SlideCurves {
-    pub enter: Spring,
-    pub leave: Spring,
-    pub settle: Spring,
-}
-
 struct Slide {
-    curves: SlideCurves,
+    settle: Settle,
     state: RefCell<State>,
     animation: Cell<Option<Animation>>,
     shift: Signal<Vec2>,
@@ -57,11 +47,7 @@ struct Slide {
     cover: Signal<f32>,
     revealing: Signal<bool>,
     behind: bool,
-    enters: bool,
-    open: Option<Prop<bool>>,
     on_back: Callback<()>,
-    on_gone: Callback<()>,
-    on_presence: Callback<f32>,
 }
 
 impl Slide {
@@ -80,7 +66,6 @@ impl Slide {
         let behind = -direction * BEHIND_SHARE * (1.0 - position.clamp(0.0, 1.0)) * width;
         self.behind_shift.set(vec2(behind, 0.0));
         self.cover.set(1.0 - position.clamp(0.0, 1.0));
-        self.on_presence.call(1.0 - position.clamp(0.0, 1.0));
     }
 
     /// Follows the gesture's progress on the frame clock, so a release knows
@@ -102,7 +87,7 @@ impl Slide {
             .borrow_mut()
             .tracked
             .take()
-            .map_or(0.0, |tracked| tracked.get().x)
+            .map_or(0.0, |tracked| tracked.at(now()).x)
     }
 
     fn start(&self, phase: Phase, velocity: f32) {
@@ -174,30 +159,8 @@ impl Slide {
                 if phase == Phase::Still {
                     self.state.borrow_mut().direction = 1.0;
                 }
-                match self.open {
-                    None => self.start(Phase::Leaving, velocity),
-                    Some(open) => {
-                        self.on_back.call(());
-                        match open.get_untracked() {
-                            true if phase == Phase::Dragging => {
-                                self.start(Phase::Returning, velocity)
-                            }
-                            true => {}
-                            false => self.leave(velocity),
-                        }
-                    }
-                }
+                self.start(Phase::Leaving, velocity);
             }
-        }
-    }
-
-    fn leave(&self, velocity: f32) {
-        let (phase, position) = {
-            let state = self.state.borrow();
-            (state.phase, state.position)
-        };
-        if phase != Phase::Leaving && position < 1.0 {
-            self.start(Phase::Leaving, velocity);
         }
     }
 
@@ -209,21 +172,16 @@ impl Slide {
 
     fn gone(&self) {
         let thrown = self.state.borrow().thrown;
-        if self.open.is_some() {
-            self.start(Phase::Still, 0.0);
-            self.on_gone.call(());
-            return;
-        }
         self.on_back.call(());
-        match self.enters && !self.behind {
-            true => {
+        match self.behind {
+            false => {
                 self.state.borrow_mut().direction *= -1.0;
                 self.place(ENTER_SHARE);
                 // The page coming in carries on the way the gesture threw the
                 // one going: toward its rest, at the speed it was let go at.
                 self.start(Phase::Entering, -thrown.max(0.0));
             }
-            false => self.reset(),
+            true => self.reset(),
         }
     }
 
@@ -246,16 +204,15 @@ impl Slide {
         };
         let width = self.width();
         let seconds = frame.delta.as_secs_f32();
-        let (spring, target) = match phase {
+        let target = match phase {
             Phase::Still | Phase::Dragging => return None,
-            Phase::Returning => (self.curves.settle, 0.0),
-            Phase::Leaving => (self.curves.leave, 1.0),
-            Phase::Entering => (self.curves.enter, 0.0),
+            Phase::Leaving => 1.0,
+            Phase::Returning | Phase::Entering => 0.0,
         };
         // It stops at its target (gone, or at rest without showing what is beside it) the
         // moment it reaches it, which the motion finds within the step however long it is.
         motion.displacement = (position - target) * width;
-        let moving = motion.advance(spring, seconds);
+        let moving = self.settle.advance(&mut motion, seconds);
         let position = target + motion.displacement / width;
         match phase {
             Phase::Leaving if position >= 1.0 || !moving => {
@@ -286,37 +243,29 @@ impl Slide {
 
 /// The motion for [`on_back`](beui_view::reactive::on_back), which only routes.
 ///
-/// Held, the page follows the finger; let go, it carries on off the edge on
-/// the `leave` spring, at the speed it was let go at, before `on_back` runs,
-/// and the next page comes in on `enter` at that speed; a cancelled gesture
-/// springs it back on `settle`; a back with no gesture carries it off from
-/// rest. The gesture's speed is read from its progress on the frame clock.
+/// Held, the page follows the finger; let go, it carries on off the edge at
+/// the speed it was let go at, before `on_back` runs, and the next page comes in
+/// at that speed; a cancelled gesture brings it back; a back with no gesture
+/// carries it off from rest. Each moves as `provide_settle` says. The gesture's
+/// speed is read from its progress on the frame clock.
 /// `behind` builds the page back goes to under the moving one for the
-/// gesture's length, so `on_back` swaps in what was already showing; the
-/// moving page needs an opaque background, and a page that must keep its state
-/// is built once and handed to a `Portal` in both places. Given `open`, a back
-/// only asks: `on_back` runs at once, a held page springs back, and the page
-/// slides away when `open` falls, calling `on_gone` once it's off.
+/// gesture's length, handed how much of it that one still covers (1 to 0), so
+/// `on_back` swaps in what was already showing; the moving page needs an opaque
+/// background, and a page that must keep its state is built once and handed to a
+/// `Portal` in both places.
 #[component]
 pub fn BackSlide(
-    curves: SlideCurves,
     #[prop(default = true)] enabled: Prop<bool>,
-    #[prop(default = true)] enters: bool,
     #[prop(default = Callback::default())] on_back: Callback<()>,
-    open: Option<Prop<bool>>,
-    #[prop(default = Callback::default())] on_gone: Callback<()>,
-    #[prop(default = Callback::default())] on_presence: Callback<f32>,
-    behind: Option<BuildFn<NodeId>>,
-    #[prop(default = Color::TRANSPARENT)] shade: Prop<Color>,
+    behind: Option<RenderFn<ReadSignal<f32>, NodeId>>,
     children: Child,
 ) -> NodeId {
     let shift = create_signal(Vec2::ZERO);
     let behind_shift = create_signal(Vec2::ZERO);
     let cover = create_signal(1.0_f32);
-    let shade = create_memo(move || shade.get().scale_alpha(cover.get()));
     let revealing = create_signal(false);
     let slide = store(Slide {
-        curves,
+        settle: use_settle(),
         state: RefCell::new(State {
             phase: Phase::Still,
             position: 0.0,
@@ -332,11 +281,7 @@ pub fn BackSlide(
         cover,
         revealing,
         behind: behind.is_some(),
-        enters,
-        open,
         on_back,
-        on_gone,
-        on_presence,
     });
     let animation = create_animation(
         move |frame| slide.value().step(frame).is_some(),
@@ -354,21 +299,6 @@ pub fn BackSlide(
             });
         }
     });
-    if let Some(open) = open {
-        create_effect_on(
-            move || open.get(),
-            move |&open, was| {
-                if open == was.copied().unwrap_or(true) {
-                    return;
-                }
-                let slide = slide.value();
-                match open {
-                    true => slide.reset(),
-                    false => slide.leave(0.0),
-                }
-            },
-        );
-    }
     let page = view! {
         <Frame translate={shift}>{children}</Frame>
     };
@@ -378,17 +308,9 @@ pub fn BackSlide(
     };
     view! {
         <Layers>
-            <Show value={revealing}>|| {
-                let page = behind.call();
-                view! {
-                    <Frame translate={behind_shift}>
-                        <Layers>
-                            {page}
-                            <Frame fill=shade />
-                        </Layers>
-                    </Frame>
-                }
-            }</Show>
+            <Show value={revealing}>||
+                <Frame translate={behind_shift}>{behind.call(cover.read_only())}</Frame>
+            </Show>
             {page}
         </Layers>
     }

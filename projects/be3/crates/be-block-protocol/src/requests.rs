@@ -3,7 +3,7 @@
 
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
 
 use crate::{
@@ -14,8 +14,9 @@ use crate::{
     KeyWork, Link, LinkId, LinkKind, Listed, Listing, LogEntry, LogHead, LogKind, LogPage, Logged,
     Member, MemberKind, Message, NewEntry, NotifyMode, ObjectChange, ObjectLength, Organization,
     OrganizationId, OrganizationRole, OwnerOffer, PairingMessage, PublicKey, PublishOutcome,
-    PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, ServerInfo,
-    SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey, UploadUrl,
+    PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, Secret,
+    ServerInfo, SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey,
+    UploadUrl,
 };
 
 /// A browser sign-in's step, made as a one-shot call (`POST .../call`) alone; a signed-in
@@ -28,7 +29,7 @@ pub enum DeviceLoginStep {
     /// Where the sign-in begun with this code and secret stands. Polled again sooner than its
     /// interval, it fails with `ErrorCode::SlowDown`, and the interval grows by five seconds (RFC
     /// 8628).
-    Poll { code: String, secret: String },
+    Poll { code: String, secret: Secret },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -376,8 +377,9 @@ pub enum Op {
     /// either is `PublishOutcome::Rejected` with the head when it is not `expected`. `references`
     /// is a change from what `expected` holds (with none, the whole list), so a commit that changes
     /// little sends little. With `journal`, a seal of the block's live session, which needs a
-    /// commit: its base names `commit`, and the journal starts from it only if this publish moves
-    /// the head, which every participant hears as `SessionEvent::Sealed`. A trim with no new commit
+    /// commit: its base names `commit`, or a seal that one merges, and the journal starts from it
+    /// only if this publish moves the head, which every participant hears as
+    /// `SessionEvent::Sealed`. A trim with no new commit
     /// (a commit that is `expected` and the head) needs the caller to be in the session and its
     /// lease holder at the order's tip.
     Publish {
@@ -491,9 +493,8 @@ pub enum Op {
     },
     /// Accepts a link, leaving the caller's `card` in its owner's mailbox (`Letter::Accepted`) and
     /// its record of the owner, sealed to itself, in its own (`contact`, as `Letter::Contact`).
-    /// `key` is, for a contact link with a grant, the granted key sealed to the caller; for an
-    /// invitation, what it pins for the organization sealed to itself, left in its mailbox
-    /// (`Letter::Pinned`); otherwise empty. An invitation also takes `member`, the member record
+    /// `key` is, for an invitation, what it pins for the organization sealed to itself, left in
+    /// its mailbox (`Letter::Pinned`); otherwise empty. An invitation also takes `member`, the member record
     /// signing the caller in with the keys the server holds for it, signed with the key the code
     /// derives after the head of the organization's log (`Link::head`;
     /// be_block_keys::Entry::accepted), which the server appends. The account's own.
@@ -550,7 +551,7 @@ pub enum Op {
         revocations: Vec<Vec<u8>>,
     },
     /// Moves the account to a new recovery key and the signing key derived with it, with everything
-    /// sealed to the old one sealed again, a key change for each contact, left in its mailbox
+    /// sealed to the old one sealed again (but `unopened`, `RecoveryKeyPart`), a key change for each contact, left in its mailbox
     /// (`Letter::KeyChange`), and an entry retiring the old keys in every access log the account
     /// signed in (`be_block_keys::Entry::retirement`). The account's own; a write naming the
     /// personal organization carries beside it the new key epoch of the account's block
@@ -560,6 +561,7 @@ pub enum Op {
         public: PublicKey,
         signing: PublicKey,
         sealed: Vec<SealedKey>,
+        unopened: Vec<SealedKey>,
         changes: Vec<KeyChange>,
         retirements: Vec<Retirement>,
     },
@@ -672,8 +674,10 @@ pub enum PutKeys {
     Escrow { escrow: EscrowKey, keys: KeySet },
     /// Seals keys sealed to the account again, to its current recovery key: each names its
     /// organization, and as its sender either the account the row already names (a contact's key
-    /// stays the contact's) or the account itself. One the server no longer holds is skipped.
-    Reseal(Vec<SealedKey>),
+    /// stays the contact's) or the account itself. One the server no longer holds is skipped, and
+    /// so is every one when `to`, the key they are sealed to, is not the account's now: another
+    /// device took a new phrase meanwhile.
+    Reseal { to: PublicKey, keys: Vec<SealedKey> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -682,6 +686,9 @@ pub struct RecoveryKeyPart {
     pub public: PublicKey,
     pub signing: PublicKey,
     pub sealed: Vec<SealedKey>,
+    /// Seals the account made itself that its phrase does not open, as the device read them: each
+    /// stays as it is, and answers for its key only while the server still holds that seal.
+    pub unopened: Vec<SealedKey>,
     pub retirements: Vec<Retirement>,
 }
 
@@ -707,7 +714,7 @@ pub enum Done {
     Organization(Organization),
     Agent(CreatedAgent),
     /// `Op::RotateAgentToken`: the agent's new token.
-    Token(String),
+    Token(Secret),
     /// `Op::Append`: where each entry went, in order.
     Logged(Vec<Logged>),
 }

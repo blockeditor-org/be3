@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::context::scale_shape;
+use crate::damage::with_edge;
 use crate::fade::Fade;
 use crate::filter::Filter;
 use crate::node::SpaceId;
@@ -35,16 +36,18 @@ pub enum Group {
 }
 
 impl Group {
+    /// Where what paints in `rect` inside the group paints outside it.
     pub fn place(&self, rect: Rect) -> Rect {
+        let scaled = |scale: f32| with_edge(rect.scaled(scale), scale);
         match *self {
-            Self::Transform { offset, scale } => rect.scaled(scale).translate(offset),
+            Self::Transform { offset, scale } => scaled(scale).translate(offset),
             Self::Clip(clip) => rect.intersect(clip),
             Self::Scroll {
                 viewport,
                 offset,
                 scale,
                 ..
-            } => rect.scaled(scale).translate(offset).intersect(viewport),
+            } => scaled(scale).translate(offset).intersect(viewport),
             Self::Mask { .. } => rect,
             Self::Filter(filter) => match filter.blur > 0.0 && rect.is_positive() {
                 true => rect.union(rect.expand(filter.blur * 3.0).intersect(filter.region)),
@@ -116,9 +119,6 @@ pub struct Display {
     pub parts: Box<[Part]>,
     pub bounds: Rect,
     pub count: usize,
-    /// How many drawings (`Shape::Drawing`) this display and its children hold, so a renderer
-    /// that must visit every drawing each frame skips the subtrees that hold none.
-    pub drawings: usize,
 }
 
 pub enum Part {
@@ -143,20 +143,6 @@ pub fn bounds_of(parts: &[Part]) -> Rect {
         .fold(Rect::NOTHING, |bounds, part| bounds.union(part.bounds()))
 }
 
-fn drawings_of(shapes: &[Shape], parts: &[Part]) -> usize {
-    parts
-        .iter()
-        .map(|part| match part {
-            Part::Shapes { start, end, .. } => shapes[*start as usize..*end as usize]
-                .iter()
-                .filter(|shape| matches!(shape, Shape::Drawing { .. }))
-                .count(),
-            Part::Child(_, _, display) => display.drawings,
-            Part::Group(_, parts) => drawings_of(shapes, parts),
-        })
-        .sum()
-}
-
 fn count_of(parts: &[Part]) -> usize {
     parts
         .iter()
@@ -176,7 +162,6 @@ impl Display {
             document,
             node,
             key: KEYS.fetch_add(1, Ordering::Relaxed),
-            drawings: drawings_of(&shapes, &parts),
             shapes: shapes.into(),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
@@ -193,9 +178,27 @@ impl Display {
             shapes: Rc::clone(&self.shapes),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
-            drawings: drawings_of(&self.shapes, &parts),
             parts,
         })
+    }
+
+    /// This display with `shapes` for its own, each at the place of the one it stands for, and
+    /// what `child` gives for its children.
+    pub(crate) fn redrawn(
+        &self,
+        shapes: Rc<[Shape]>,
+        child: &impl Fn(NodeId) -> Option<Rc<Display>>,
+    ) -> Self {
+        let parts = rechilded(&self.parts, child).unwrap_or_else(|| copied(&self.parts));
+        Self {
+            document: self.document,
+            node: self.node,
+            key: self.key,
+            shapes,
+            bounds: bounds_of(&parts),
+            count: self.count,
+            parts,
+        }
     }
 
     pub fn children(&self) -> Vec<(NodeId, Vec2, &Rc<Display>)> {

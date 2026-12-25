@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
+use be_lib_ui_types::KeyboardConfig;
+use rustix::process::{PidfdFlags, pidfd_open};
 use smithay::backend::renderer::utils::{RendererSurfaceStateUserData, on_commit_buffer_handler};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -177,6 +180,19 @@ fn rectangle(rect: beui::Rect) -> Rectangle<i32, Logical> {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor: CompositorClientState,
+    /// The process that connected, held so that its number is never taken for another's.
+    process: Option<OwnedFd>,
+}
+
+impl ClientState {
+    pub(crate) fn connected(stream: &UnixStream) -> Self {
+        let process = rustix::net::sockopt::socket_peercred(stream)
+            .and_then(|peer| pidfd_open(peer.pid, PidfdFlags::empty()));
+        Self {
+            compositor: CompositorClientState::default(),
+            process: process.ok(),
+        }
+    }
 }
 
 impl ClientData for ClientState {
@@ -226,6 +242,8 @@ pub struct State {
     /// Fingers are on a trackpad, scrolling, between `ScrollStarted` and
     /// `ScrollEnded`.
     fingers_scrolling: bool,
+    /// How the touchpad gesture in progress ends when it is cancelled.
+    pub(crate) gesture_end: Option<beui::TouchpadGesture>,
     pub(crate) keyboard_window: Option<WindowId>,
     pings: Vec<Ping>,
     unresponsive: Vec<ClientId>,
@@ -234,18 +252,11 @@ pub struct State {
     pub(crate) tablet: crate::tablet::Tablet,
     pub(crate) touch: crate::touch::Touch,
     pub(crate) constraints: crate::pointer::Constraints,
+    /// The window with the keyboard while what it holds is taken back (`take_back`).
+    pub(crate) taken_back: Option<WindowId>,
 }
 
 pub(crate) type SurfaceAt = (WlSurface, Point<f64, Logical>);
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct KeyboardConfig {
-    pub layout: String,
-    pub variant: String,
-    pub options: String,
-    pub repeat_delay: i32,
-    pub repeat_rate: i32,
-}
 
 /// Window ids start from the compositor's start time in microseconds, so an id never names
 /// two windows across runs and a saved placeholder's window id is only adopted by that window.
@@ -334,6 +345,7 @@ impl State {
             pointer_target: None,
             buttons: Vec::new(),
             fingers_scrolling: false,
+            gesture_end: None,
             keyboard_window: None,
             pings: Vec::new(),
             unresponsive: Vec::new(),
@@ -342,6 +354,7 @@ impl State {
             tablet: crate::tablet::Tablet::new(handle),
             touch: crate::touch::Touch::default(),
             constraints: crate::pointer::Constraints::default(),
+            taken_back: None,
         };
         state.set_heads(vec![crate::heads::HeadSpec {
             id: "be-wayland".to_owned(),
@@ -848,7 +861,7 @@ impl State {
         })
     }
 
-    pub fn close(&self, id: WindowId) {
+    pub fn close(&mut self, id: WindowId) {
         if let Some(toplevel) = self.toplevel(id) {
             toplevel.send_close();
         } else if let Some(surface) = self.find(id).and_then(|window| window.window.x11_surface()) {
@@ -938,6 +951,13 @@ impl State {
         }
         let client = self.client(id)?;
         Some(client.get_credentials(&self.handle).ok()?.pid)
+    }
+
+    /// The process that connected as the client of `id`: none for an X11 program's window.
+    pub(crate) fn client_process(&self, id: WindowId) -> Option<OwnedFd> {
+        let client = self.client(id)?;
+        let process = client.get_data::<ClientState>()?.process.as_ref()?;
+        process.try_clone().ok()
     }
 
     pub fn disconnect(&mut self, id: WindowId) {
@@ -1167,6 +1187,9 @@ impl State {
         }
         self.dismiss_popups();
         self.keyboard_window = id;
+        if let Some(had) = self.taken_back.take() {
+            self.changed(had);
+        }
         self.activation.focus_moved();
         let focus = id.and_then(|id| self.keyboard_focus(id));
         let keyboard = self.keyboard();
@@ -1200,7 +1223,10 @@ impl State {
 
     pub fn set_keyboard(&mut self, keyboard: &KeyboardConfig) -> bool {
         let handle = self.seat.get_keyboard().expect("the seat has a keyboard");
-        handle.change_repeat_info(keyboard.repeat_rate, keyboard.repeat_delay);
+        handle.change_repeat_info(
+            keyboard.repeat_rate.cast_signed(),
+            keyboard.repeat_delay.cast_signed(),
+        );
         let xkb = XkbConfig {
             layout: &keyboard.layout,
             variant: &keyboard.variant,
@@ -1766,7 +1792,10 @@ impl State {
         let Some(id) = self.window_of(surface).map(|window| window.id) else {
             return;
         };
-        if self.pointer().has_grab(serial) || self.touch_holds(id, serial) {
+        if self.pointer().has_grab(serial)
+            || self.touch_holds(id, serial)
+            || self.pen_holds(id, Some(serial))
+        {
             self.events.push(ServerEvent::Grabbed(id, grab));
         }
     }

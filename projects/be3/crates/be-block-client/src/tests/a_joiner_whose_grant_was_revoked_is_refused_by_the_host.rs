@@ -47,7 +47,8 @@ async fn a_joiner_whose_grant_was_revoked_is_refused_by_the_host() {
         &host,
         &prologue,
         player.account().as_bytes(),
-    );
+    )
+    .unwrap();
     let posing = [head, &posing].concat();
     assert!(
         owner.admit(world, &posing).await.is_err(),

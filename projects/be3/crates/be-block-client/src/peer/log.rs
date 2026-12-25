@@ -5,9 +5,11 @@
 //! O(log n) hashes, and a server that cut, rewrote or forked a log is caught.
 
 use be_block_content::Signer;
+use be_block_graph::Access;
 use be_block_keys::merkle::{self, TreeHash};
 use be_block_protocol::{ErrorCode, LogEntry, LogHead, LogPage, Logged, NewEntry, Op as Call};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Drained, Peer};
@@ -15,6 +17,10 @@ use crate::{
     ClientError,
     refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
 };
+
+const MAY_NOT_APPEND: &str = "you may no longer write to this";
+/// Why what this device kept nothing of in a log cannot be read without the server.
+const NOT_READ: &str = "this device kept nothing of this part of the log";
 
 /// Where an entry `Peer::append` made went.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -65,7 +71,10 @@ pub const LOG_SALT_BYTES: usize = 32;
 /// An entry's payload opened: what the app wrote, and the random salt sealed with it, which
 /// what its author signed commits to (`Said::hash`) so the signature tells nothing of a guessed
 /// payload to whoever lacks the block's key, even once the entry is redacted.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct Said {
     pub salt: [u8; LOG_SALT_BYTES],
     /// The payload as the app wrote it.
@@ -75,10 +84,18 @@ pub struct Said {
 
 impl Said {
     /// What the author of an entry that says this signs as the app `app`'s
-    /// (`be_block_protocol::log_signed`): the hash of the salt, then the bytes framed by the
-    /// app's id (`by_app`).
+    /// (`be_block_protocol::log_signed`): the hash of `SAID`, so what an importer signs
+    /// (`ExportedEntry::sealed`) never reads as something it said, then the salt, then the bytes
+    /// framed by the app's id (`by_app`).
     pub fn hash(&self, app: &str) -> Hash {
-        Hash::of(&[&self.salt[..], &super::by_app(app, &self.bytes)].concat())
+        Hash::of(
+            &[
+                &[SAID][..],
+                &self.salt[..],
+                &super::by_app(app, &self.bytes),
+            ]
+            .concat(),
+        )
     }
 
     /// What an entry's payload seals: `SAID`, the salt, then the bytes.
@@ -124,7 +141,10 @@ impl ExportedEntry {
 /// An entry of a block's signed log as an export carries it (`transfer::SavedBlock::log`): opened,
 /// with what its author signed, so it verifies against the block it was written in
 /// (`Peer::verify_exported`) wherever the file goes.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct ExportedEntry {
     /// The block it was written in, which its signature binds.
     pub block: Uuid,
@@ -154,7 +174,7 @@ pub struct LogRead {
 const READS_WHILE_MOVING: usize = 4;
 
 /// The entries one drain sends of a block in one `append`.
-const ENTRIES_PER_SEND: usize = 64;
+pub(crate) const ENTRIES_PER_SEND: usize = 64;
 /// The sealed bytes of entries one drain sends in one `append`, within the server's
 /// `MAX_APPEND_BYTES`.
 const BYTES_PER_SEND: usize = be_block_protocol::MAX_FRAME_BYTES / 16;
@@ -256,8 +276,13 @@ impl<S: ObjectStore> Peer<S> {
         }
         let drained = match self.send_appends(block).await {
             Ok(drained) => drained,
-            Err(error) if error.is_unreachable() => return Ok(Appended::Kept { id }),
-            Err(error) => return Err(error),
+            // It waits in the outbox all the same, for a later drain.
+            Err(error) => {
+                if !error.is_unreachable() {
+                    tracing::warn!("an entry waits to be sent: {error}");
+                }
+                return Ok(Appended::Kept { id });
+            }
         };
         // What the entries taken announce goes now, unless a drain is under way, which sends
         // it at its end.
@@ -293,15 +318,70 @@ impl<S: ObjectStore> Peer<S> {
     /// Seals in place the entries of `block` kept unsealed (`Unsealed`) whose key this device
     /// now holds, asking the server for its keys if need be; one whose key still is not held
     /// stays as it is, and `send_appends` sends nothing from it on.
-    async fn seal_waiting(&self, block: Uuid) -> Result<(), ClientError> {
-        for (sequence, op) in self.refs.pending_for(block) {
-            let Op::Unsealed(unsealed) = op else {
+    ///
+    /// One sealed under a key outdated since, which someone who lost access may
+    /// hold, is taken for unsealed again first: it goes under the key there is now, or waits.
+    /// Of an account that may append no more, it is refused here, never sent; so are all of the
+    /// block's once the log that outdates their key stayed short of what gives a new one through
+    /// `WITHHELD_DRAINS` drains, for the person to send again or let go. A key merely on its way
+    /// here is waited for.
+    async fn seal_waiting(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
+        let mut outcomes = Vec::new();
+        let sealed: Vec<(u64, Appending)> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Append(appending) => Some((sequence, appending.clone())),
+                _ => None,
+            })
+            .collect()
+        });
+        for (sequence, appending) in sealed {
+            let Some(unsealed) = self.unsealed_outdated(&appending).await? else {
                 continue;
             };
+            if !self.may_append(block).await? {
+                let entry = RefusedEntry {
+                    id: appending.id,
+                    payload: appending.payload,
+                    why: MAY_NOT_APPEND.to_owned(),
+                    since: be_block_commit::now_milliseconds(),
+                };
+                self.refs.refuse_appends(block, &[sequence], vec![entry])?;
+                outcomes.push(Drained::NotAppended {
+                    block,
+                    id: appending.id,
+                    code: ErrorCode::PermissionDenied,
+                });
+                continue;
+            }
+            self.refs.replace_op(sequence, Op::Unsealed(unsealed))?;
+        }
+        for (sequence, unsealed) in self.unsealed(block) {
             let key = match self.sealing_key(block).await {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
-                Err(_) => return Ok(()),
+                Err(_) if !self.may_append(block).await? => {
+                    outcomes.extend(self.refuse_unsealed(
+                        block,
+                        ErrorCode::PermissionDenied,
+                        MAY_NOT_APPEND,
+                    )?);
+                    return Ok(outcomes);
+                }
+                Err(error) => {
+                    // Else a key is on its way: the first, or a new one from who may make it.
+                    if !error.is_for_now()
+                        && self.withholding(block)
+                        && self.withheld_again(unsealed.id)
+                    {
+                        self.withheld_drains.lock().unwrap().remove(&unsealed.id);
+                        outcomes.extend(self.refuse_unsealed(
+                            block,
+                            ErrorCode::KeyMissing,
+                            "the server did not show who may see this now, so it could not be locked",
+                        )?);
+                    }
+                    return Ok(outcomes);
+                }
             };
             let said = Said {
                 salt: unsealed
@@ -324,34 +404,156 @@ impl<S: ObjectStore> Peer<S> {
                 redacts: unsealed.redacts,
             });
             self.refs.replace_op(sequence, sealed)?;
+            self.withheld_drains.lock().unwrap().remove(&unsealed.id);
         }
-        Ok(())
+        Ok(outcomes)
+    }
+
+    /// The entries of `block` that wait unsealed (`Unsealed`), in order.
+    fn unsealed(&self, block: Uuid) -> Vec<(u64, Unsealed)> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Unsealed(unsealed) => Some((sequence, unsealed.clone())),
+                _ => None,
+            })
+            .collect()
+        })
+    }
+
+    /// Whether the server lets this account append to `block`. Asked without taking note of what
+    /// it says: noted, lost access would set the block's entries aside with its edits (`note`),
+    /// and they are kept as refused instead.
+    async fn may_append(&self, block: Uuid) -> Result<bool, ClientError> {
+        match self.asked_summary(block).await {
+            Ok(summary) => Ok(summary.access >= Access::Edit),
+            Err(ClientError::Refused(code, _)) if super::offline::lost_access(code) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Refuses the entries of `block` that wait unsealed, as no key to seal them with comes.
+    fn refuse_unsealed(
+        &self,
+        block: Uuid,
+        code: ErrorCode,
+        why: &str,
+    ) -> Result<Vec<Drained>, ClientError> {
+        let (mut sequences, mut refused, mut outcomes) = (Vec::new(), Vec::new(), Vec::new());
+        for (sequence, unsealed) in self.unsealed(block) {
+            sequences.push(sequence);
+            outcomes.push(Drained::NotAppended {
+                block,
+                id: unsealed.id,
+                code,
+            });
+            refused.push(RefusedEntry {
+                id: unsealed.id,
+                payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
+                why: why.to_owned(),
+                since: be_block_commit::now_milliseconds(),
+            });
+        }
+        self.refs.refuse_appends(block, &sequences, refused)?;
+        Ok(outcomes)
+    }
+
+    /// `appending` as it was before it was sealed, when its key is outdated
+    /// (`Peer::key_outdated`).
+    async fn unsealed_outdated(
+        &self,
+        appending: &Appending,
+    ) -> Result<Option<Unsealed>, ClientError> {
+        let vault = self.commits.vault();
+        // One that is not sealed at all is the server's to refuse.
+        let Ok(key) = be_block_store::sealed_key(&appending.payload) else {
+            return Ok(None);
+        };
+        if !self.key_outdated(appending.block, key).await? {
+            return Ok(None);
+        }
+        let opened = |sealed: &[u8]| vault.open(sealed).map_err(super::locked);
+        // An imported entry is appended only as its import runs, and never waits here.
+        let Some(said) = Said::opened(opened(&appending.payload)?) else {
+            return Ok(None);
+        };
+        let announcement = appending
+            .announces
+            .clone()
+            .map(|made| {
+                let text = String::from_utf8(opened(&made.sealed)?)
+                    .map_err(|_| ClientError::Encoding("a kept announcement".to_owned()))?;
+                Ok::<_, ClientError>(be_block_content::Announcement {
+                    key: made.key,
+                    text,
+                    several: made.several,
+                    mentions: made.mentions,
+                })
+            })
+            .transpose()?;
+        Ok(Some(Unsealed {
+            block: appending.block,
+            id: appending.id,
+            salt: said.salt.to_vec(),
+            bytes: said.bytes,
+            signature: appending.signature.clone(),
+            announcement,
+            redacts: appending.redacts,
+        }))
+    }
+
+    /// What the entries of `block` that wait sealed hold sealed: each its payload, then its
+    /// announcement.
+    #[cfg(test)]
+    pub(crate) fn waiting_entries(&self, block: Uuid) -> Vec<Vec<u8>> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some(appending),
+                _ => None,
+            })
+            .flat_map(|appending| {
+                let announced = appending.announces.as_ref().map(|made| made.sealed.clone());
+                [Some(appending.payload.clone()), announced]
+                    .into_iter()
+                    .flatten()
+            })
+            .collect()
+        })
     }
 
     /// The ids of `block`'s entries kept unsealed (`Unsealed`), in the order they wait.
     #[cfg(test)]
     pub(crate) fn unsealed_entries(&self, block: Uuid) -> Vec<Uuid> {
-        self.refs
-            .pending_for(block)
+        self.unsealed(block)
             .into_iter()
-            .filter_map(|(_, op)| match op {
-                Op::Unsealed(unsealed) => Some(unsealed.id),
-                _ => None,
-            })
+            .map(|(_, unsealed)| unsealed.id)
             .collect()
+    }
+
+    /// `seal_waiting`, when a key an entry of `batch` is sealed under is outdated.
+    async fn seal_outdated(
+        &self,
+        block: Uuid,
+        batch: &[(u64, Appending)],
+    ) -> Result<Option<Vec<Drained>>, ClientError> {
+        for (_, appending) in batch {
+            if self.unsealed_outdated(appending).await?.is_some() {
+                return self.seal_waiting(block).await.map(Some);
+            }
+        }
+        Ok(None)
     }
 
     /// Sends the entries of `block` that wait in the outbox, in order, a batch per write: each
     /// one taken leaves the outbox, and one refused does too, told as `NotAppended` and kept
     /// until let go (`refused_entries`). Stops at
     /// the first failure to reach the server, leaving the rest. Sends nothing of a held log
-    /// (`Peer::log_held`): its entries stay in the outbox.
+    /// (`Peer::log_held`): its entries stay in the outbox. The keys of a batch are judged as it is
+    /// sent, since a long send may outlast a rotation.
     pub(super) async fn send_appends(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
         if self.log_held(block) {
             return Ok(Vec::new());
         }
-        self.seal_waiting(block).await?;
-        let mut outcomes = Vec::new();
+        let mut outcomes = self.seal_waiting(block).await?;
         // The server refuses an append whole, so the entries of a batch of several refused for
         // one of them go again one at a time: only an entry refused alone is kept as refused.
         let mut alone = 0;
@@ -362,23 +564,35 @@ impl<S: ObjectStore> Peer<S> {
                 0 => ENTRIES_PER_SEND,
                 _ => 1,
             };
-            for (sequence, op) in self.refs.pending_for(block) {
-                let appending = match op {
-                    Op::Append(appending) => appending,
-                    // Its key never came: it and the entries after it wait, never sent unsealed.
-                    Op::Unsealed(_) => break,
-                    _ => continue,
-                };
-                if !batch.is_empty()
-                    && (batch.len() >= most || bytes + appending.payload.len() > BYTES_PER_SEND)
-                {
-                    break;
+            self.refs.pending_for(block, |ops| {
+                for (sequence, op) in ops {
+                    let appending = match op {
+                        Op::Append(appending) => appending,
+                        // Its key never came: it and the entries after it wait, never sent
+                        // unsealed.
+                        Op::Unsealed(_) => break,
+                        _ => continue,
+                    };
+                    if !batch.is_empty()
+                        && (batch.len() >= most || bytes + appending.payload.len() > BYTES_PER_SEND)
+                    {
+                        break;
+                    }
+                    bytes += appending.payload.len();
+                    batch.push((sequence, appending.clone()));
                 }
-                bytes += appending.payload.len();
-                batch.push((sequence, appending));
-            }
+            });
             if batch.is_empty() {
                 return Ok(outcomes);
+            }
+            match self.seal_outdated(block, &batch).await {
+                Ok(None) => {}
+                Ok(Some(refused)) => {
+                    outcomes.extend(refused);
+                    continue;
+                }
+                Err(error) if outcomes.is_empty() => return Err(error),
+                Err(_) => return Ok(outcomes),
             }
             alone = usize::saturating_sub(alone, 1);
             let entries = batch
@@ -431,18 +645,12 @@ impl<S: ObjectStore> Peer<S> {
                 // An entry the server refuses (over a limit, a redaction it will not take)
                 // refuses the batch it came in: the rest go again alone. A refusal of the whole
                 // call (no access, no block) would refuse each alone just the same.
-                Err(ClientError::Refused(ErrorCode::InvalidRequest, _)) if batch.len() > 1 => {
+                Err(ClientError::Refused(code, _)) if self.never_taken(code) && batch.len() > 1 => {
                     alone = batch.len();
                 }
-                // Over a quota, a rate limit's among them, the entries wait in the outbox for a
-                // later drain rather than being refused for good.
-                Err(error @ ClientError::Refused(ErrorCode::OverQuota, _)) => {
-                    return match outcomes.is_empty() {
-                        true => Err(error),
-                        false => Ok(outcomes),
-                    };
-                }
-                Err(ClientError::Refused(code, why)) => {
+                Err(ClientError::Refused(code, why))
+                    if self.never_taken(code) || super::offline::lost_access(code) =>
+                {
                     // Kept until the app lets it go, so what it shows of the refusal outlives
                     // the editor that appended it.
                     let refused = batch
@@ -451,6 +659,7 @@ impl<S: ObjectStore> Peer<S> {
                             id: appending.id,
                             payload: appending.payload.clone(),
                             why: why.clone(),
+                            since: be_block_commit::now_milliseconds(),
                         })
                         .collect();
                     self.refs.refuse_appends(block, &sequences, refused)?;
@@ -460,6 +669,8 @@ impl<S: ObjectStore> Peer<S> {
                         code,
                     }));
                 }
+                // Out of reach, or refused for what may come right (a quota, a rate limit, the
+                // server's store): the entries wait in the outbox for a later drain.
                 Err(error) if outcomes.is_empty() => return Err(error),
                 Err(_) => return Ok(outcomes),
             }
@@ -521,7 +732,9 @@ impl<S: ObjectStore> Peer<S> {
     /// its proof ties it to the head it names and that head extends the one this device kept;
     /// then the head and the entries are kept, and opened, the block's keys asked for once if
     /// one is missing. Offline, for a local account, and for a held log (`Peer::log_held`), what
-    /// this device kept, from `from` up to the first entry it does not hold.
+    /// this device kept, from `from` up to the first entry it does not hold: fails where the log
+    /// has an entry there that it does not hold, and for a log this device never read, unless the
+    /// server cannot have it either (`Peer::creating`).
     pub async fn read_log(
         &self,
         block: Uuid,
@@ -530,17 +743,21 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<LogRead, ClientError> {
         let kept = self.refs.log_head(block);
         if self.local || !self.is_attached() || self.log_held(block) {
-            let head = kept.map_or_else(
-                || LogHead {
-                    size: 0,
-                    root: Hash::from_bytes(merkle::empty_root()),
-                },
-                |kept| LogHead {
+            let head = match kept {
+                Some(kept) => LogHead {
                     size: kept.size,
                     root: Hash::from_bytes(kept.root),
                 },
-            );
+                None if self.local || self.creating(block) => LogHead {
+                    size: 0,
+                    root: Hash::from_bytes(merkle::empty_root()),
+                },
+                None => return Err(ClientError::Disconnected(NOT_READ.to_owned())),
+            };
             let entries = self.refs.log_entries(block, from, limit as usize);
+            if entries.is_empty() && from < head.size {
+                return Err(ClientError::Disconnected(NOT_READ.to_owned()));
+            }
             return Ok(LogRead {
                 head,
                 entries: entries
@@ -810,24 +1027,29 @@ impl<S: ObjectStore> Peer<S> {
     /// the order they wait in the outbox: each id with the bytes its app appended. One no key
     /// this device holds opens is left out.
     pub fn kept_entries(&self, block: Uuid) -> Vec<be_block_content::KeptEntry> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
-                Op::Append(appending) => {
-                    let plain = self.open_for(block, &appending.payload).ok()?;
-                    Some(be_block_content::KeptEntry {
-                        id: appending.id,
-                        payload: Said::opened(plain)?.bytes,
-                    })
-                }
-                Op::Unsealed(unsealed) => Some(be_block_content::KeptEntry {
-                    id: unsealed.id,
-                    payload: unsealed.bytes,
-                }),
+        let waiting: Vec<(Uuid, Vec<u8>, bool)> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some((appending.id, appending.payload.clone(), true)),
+                Op::Unsealed(unsealed) => Some((unsealed.id, unsealed.bytes.clone(), false)),
                 _ => None,
             })
             .collect()
+        });
+        waiting
+            .into_iter()
+            .filter_map(|(id, payload, sealed)| {
+                let payload = match sealed {
+                    true => Said::opened(self.open_for(block, &payload).ok()?)?.bytes,
+                    false => payload,
+                };
+                Some(be_block_content::KeptEntry { id, payload })
+            })
+            .collect()
+    }
+
+    /// The blocks with entries `refused_entries` keeps.
+    pub fn not_appended(&self) -> Vec<(Uuid, crate::refs::NotAppended)> {
+        self.refs.blocks_not_appended()
     }
 
     /// The entries this device appended to `block`'s log that the server refused and the app
@@ -839,7 +1061,10 @@ impl<S: ObjectStore> Peer<S> {
             .not_appended(block)
             .into_iter()
             .filter_map(|refused| {
-                let plain = self.open_for(block, &refused.payload).ok()?;
+                let plain = match be_block_store::sealed_key(&refused.payload) {
+                    Ok(_) => self.open_for(block, &refused.payload).ok()?,
+                    Err(_) => refused.payload,
+                };
                 Some(be_block_content::RefusedEntry {
                     id: refused.id,
                     payload: Said::opened(plain)?.bytes,
@@ -931,11 +1156,38 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The latest `count` entries of `block`'s signed log, read as `read_log` reads (and
-    /// following the log): a page from past its end names its length, then the page before it.
+    /// following the log): the page before the length this device last heard, in one read while
+    /// the log is still that long, else the page before the length that read named. Offline it
+    /// fails where this device holds none of them.
     pub async fn read_log_tail(&self, block: Uuid, count: u32) -> Result<LogRead, ClientError> {
-        let end = self.read_log(block, u64::MAX, 1).await?.head.size;
-        self.read_log(block, end.saturating_sub(u64::from(count)), count)
-            .await
+        let before = |end: u64| end.saturating_sub(u64::from(count));
+        let kept = self.refs.log_head(block).map(|kept| kept.size);
+        let from = kept.map_or(u64::MAX, before);
+        let read = self.read_log(block, from, count).await?;
+        let end = read.head.size;
+        match end == 0 || from == before(end) {
+            true => Ok(read),
+            false => self.read_log(block, before(end), count).await,
+        }
+    }
+
+    /// The latest entries of `block`'s signed log this device kept, at most `count` and none
+    /// missing between them, without asking the server: none if it kept none. The log's head may
+    /// be past them, as a read that asked for others moved it.
+    pub fn kept_log_tail(&self, block: Uuid, count: u32) -> Option<LogRead> {
+        let kept = self.refs.log_head(block)?;
+        let entries = self.refs.log_tail(block, count as usize);
+        (!entries.is_empty()).then(|| LogRead {
+            head: LogHead {
+                size: kept.size,
+                root: Hash::from_bytes(kept.root),
+            },
+            entries: entries
+                .into_iter()
+                .map(|entry| self.opened(block, entry))
+                .collect(),
+            proof_hashes: 0,
+        })
     }
 
     /// The head of `block`'s signed log this device last verified: every head the server

@@ -4,6 +4,8 @@
 //! change to one block runs its own row, and the listing it is in only where that is ordered by
 //! what changed.
 
+use be_wasm_schema::Schema;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -18,19 +20,21 @@ use be_sdk_beui::beui::icons::{
     ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
-    AccessLevel, AccountRole, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks,
-    ChildOperations, Editor, Press, RoleWatch, label_glyph,
+    AccessLevel, AccountRole, Arrival, BlockInfo, BlockList, BlockParent, BlockQuery, BlockSize,
+    BlockSizes, Blocks, ChildOperations, Editor, Press, RoleWatch, label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
+use super::ui::Carried;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum RowKey {
     Block(Vec<Uuid>),
     /// "Offered to you": the blocks whose owners offered them to this account.
@@ -80,8 +84,9 @@ pub(crate) struct Row {
     pub(crate) unlink: Result<(), &'static str>,
     /// How many blocks it holds or links to.
     pub(crate) references: usize,
-    /// The bytes the server keeps for the block and everything below it.
-    pub(crate) tree_size: u64,
+    /// The bytes the server keeps for the block and everything below it, which only a container
+    /// sorted by size asks for.
+    pub(crate) size: Option<u64>,
     pub(crate) deleted: bool,
     pub(crate) marked_deleted: bool,
     pub(crate) sets_access: bool,
@@ -102,8 +107,9 @@ pub(crate) struct Row {
 /// What the Inspect dialog says of a block, as it was when it was asked.
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct Inspection {
+    /// The block, whose size the dialog asks for as it shows it.
+    pub(crate) block: Uuid,
     pub(crate) name: String,
-    pub(crate) id: String,
     pub(crate) block_type: String,
     pub(crate) author: String,
     pub(crate) parent: String,
@@ -111,11 +117,9 @@ pub(crate) struct Inspection {
     pub(crate) access: String,
     pub(crate) generated: String,
     pub(crate) shown_as: String,
-    /// The bytes the server keeps for the block and everything below it.
-    pub(crate) size: String,
 }
 
-/// A row's place in the tree (`Tree::outline`), which its name and sizes are no part of.
+/// A row's place in the tree (`Tree::outline`), which its name and size are no part of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Outlined {
     pub(crate) key: RowKey,
@@ -224,7 +228,7 @@ impl Row {
             can_leave: false,
             unlink: Err("Loading…"),
             references: 0,
-            tree_size: 0,
+            size: None,
             deleted: false,
             marked_deleted: false,
             sets_access: false,
@@ -243,8 +247,8 @@ impl Row {
 }
 
 /// Which folders and sections are open, kept in the view so the tree reopens as it was.
-#[derive(Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Opened {
     expanded: Vec<Uuid>,
     orphans: bool,
@@ -371,8 +375,7 @@ impl TreeNode for Child {
     }
 }
 
-/// What a block listing others lets be done with them, which an edit inside it (its sizes grow)
-/// leaves alone.
+/// What a block listing others lets be done with them.
 #[derive(Clone, Copy, PartialEq)]
 struct Holder {
     children: ChildOperations,
@@ -414,14 +417,19 @@ impl Holder {
 struct Container {
     /// What it lists, in the order it is arranged in.
     children: Patient<Vec<Child>>,
-    /// None while the block is unknown, or for a query that lists no one block's. Kept in a
-    /// signal, as every row it lists reads it: a memo would have each of them check itself on
-    /// every edit inside the block, which changes its sizes.
-    holder: ReadSignal<Option<Holder>>,
+    /// None while the block is unknown, or for a query that lists no one block's.
+    holder: Memo<Option<Holder>>,
+    /// What those it lists take, while it is sorted by size.
+    sizes: Memo<Option<Sizes>>,
 }
 
 impl Container {
-    fn watch(editor: Editor, arrangements: Arrangements, query: BlockQuery) -> Self {
+    fn watch(
+        editor: Editor,
+        arrangements: Arrangements,
+        pointed: Memo<bool>,
+        query: BlockQuery,
+    ) -> Self {
         let client = editor.blocks();
         let block = match query {
             BlockQuery::References(id) => Some(id),
@@ -433,24 +441,80 @@ impl Container {
             (None, BlockQuery::Unfiled) => Sort::Created,
             (None, _) => Sort::BlockOrder,
         });
+        let sizing = client.clone();
+        let sizes = create_memo(move || {
+            let sized = sort.get() == Sort::Size;
+            sized.then(|| Sizes {
+                now: sizing.watch_sizes(query),
+                placed: Rc::default(),
+            })
+        });
         let listing = Listing::watch(&client, query, move |info| {
-            let key = sort.get().key(&info, editor.block_types().as_ref());
+            let size = match sizes.get() {
+                Some(sizes) => sizes.placing(info.id, pointed),
+                None => Ok(0),
+            };
+            let types = editor.block_types();
+            let key = size.map(|size| sort.get().key(&info, types.as_ref(), size));
             let shown = query != BlockQuery::Shared || !is_system(info.block_type);
-            shown.then(|| (key, Child::listed_in(block, &info)))
+            shown.then(|| key.map(|key| (key, Child::listed_in(block, &info))))
         });
-        let holder = create_signal(None);
-        create_binding(move || {
+        let holder = create_memo(move || {
             let info = block.and_then(|id| client.info(id));
-            holder.set(info.map(|info| Holder::of(editor.block_types().as_ref(), &info)));
+            info.map(|info| Holder::of(editor.block_types().as_ref(), &info))
         });
+        let last = RefCell::new(None::<Vec<Child>>);
         Self {
             children: Patient::new(move || {
-                let mut listed = listing.read()?;
+                let listed: Ready<Vec<_>> = listing.read()?.into_iter().collect();
+                // Until the sizes to sort by come, it stays as it was.
+                if let (Err(Pending::Loading), Some(last)) = (&listed, &*last.borrow()) {
+                    return Ok(last.clone());
+                }
+                let mut listed = listed?;
                 listed.sort_by(|(left, _), (right, _)| left.cmp(right));
-                Ok(listed.into_iter().map(|(_, child)| child).collect())
+                let children: Vec<Child> = listed.into_iter().map(|(_, child)| child).collect();
+                last.replace(Some(children.clone()));
+                Ok(children)
             }),
-            holder: holder.read_only(),
+            holder,
+            sizes,
         }
+    }
+}
+
+/// What the children of a container sorted by size take, and what each is placed by.
+#[derive(Clone)]
+struct Sizes {
+    now: BlockSizes,
+    placed: Rc<RefCell<HashMap<Uuid, u64>>>,
+}
+
+impl PartialEq for Sizes {
+    fn eq(&self, other: &Self) -> bool {
+        self.now == other.now
+    }
+}
+
+impl Sizes {
+    /// What `id` and all below it take, loading until the host answers.
+    fn of(&self, id: Uuid) -> Ready<Option<u64>> {
+        Ok(self.now.of(id)?.map(|size| size.tree))
+    }
+
+    /// The size `id` is placed by: the one it has, but while `pointed` the
+    /// one it had, so that no row moves from under the pointer as someone types.
+    fn placing(&self, id: Uuid, pointed: Memo<bool>) -> Ready<u64> {
+        let now = self.of(id)?;
+        let mut placed = self.placed.borrow_mut();
+        Ok(match (pointed.get(), placed.get(&id), now) {
+            (true, Some(was), _) => *was,
+            (_, _, Some(now)) => {
+                placed.insert(id, now);
+                now
+            }
+            (_, _, None) => 0,
+        })
     }
 }
 
@@ -465,11 +529,7 @@ struct Roots {
 
 impl Roots {
     fn watch(editor: Editor) -> Patient<Self> {
-        let listing = Listing::watch(&editor.blocks(), BlockQuery::Roots, |mut info| {
-            // Every edit inside a workspace changes its sizes, which no section shows.
-            (info.size, info.tree_size) = (0, 0);
-            Some(info)
-        });
+        let listing = Listing::watch(&editor.blocks(), BlockQuery::Roots, Some);
         let host = editor.host();
         let (organization, account) = (host.organization_id(), host.account_id());
         Patient::new(move || {
@@ -510,6 +570,8 @@ pub(crate) struct Tree {
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
     entered: Signal<Option<RowKey>>,
+    /// Whether a pointer is over the files (`PointerOver`).
+    under_pointer: Signal<bool>,
 }
 
 impl Tree {
@@ -518,6 +580,13 @@ impl Tree {
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
         let entered = create_signal(None::<RowKey>);
+        let under_pointer = create_signal(false);
+        // Whether a row could be under a pointer, which it must not move from.
+        let pointed = create_memo(move || {
+            under_pointer.get()
+                || !carrying::<Carried>().is_empty()
+                || !carrying::<Arrival>().is_empty()
+        });
         editor.view_state::<Opened>().keep(
             move |opened| {
                 if let Some(opened) = opened {
@@ -554,7 +623,7 @@ impl Tree {
         );
         let host = editor.host();
         let containers: Containers = Rc::new(KeyedItems::new(move |query| {
-            Container::watch(editor, arrangements, query)
+            Container::watch(editor, arrangements, pointed, query)
         }));
         let client = editor.blocks();
         let pins = KeyedItems::new(move |section| {
@@ -595,6 +664,7 @@ impl Tree {
             expanded,
             collapsed,
             entered,
+            under_pointer,
         };
         create_binding(move || {
             let guest = role.get() == Some(AccountRole::Guest);
@@ -749,6 +819,10 @@ impl Tree {
 
     pub(crate) fn entered(&self) -> Signal<Option<RowKey>> {
         self.entered
+    }
+
+    pub(crate) fn under_pointer(&self) -> Signal<bool> {
+        self.under_pointer
     }
 
     /// Where each row is, in order, which changes only when the rows are placed anew, not for a
@@ -1044,11 +1118,14 @@ fn watch_row(
             return Some(place.row());
         };
         let info = client.info(id)?;
-        let holder = place
+        let container = place
             .container
-            .and_then(|container| containers.get(&BlockQuery::References(container)))
-            .and_then(|container| container.holder.get());
+            .and_then(|container| containers.get(&BlockQuery::References(container)));
+        let holder = container.and_then(|container| container.holder.get());
         let mut row = describe(editor.block_types().as_ref(), &place, &info, holder);
+        row.size = container
+            .and_then(|container| container.sizes.get())
+            .and_then(|sizes| sizes.of(id).ok()?);
         // Neither a workspace nor an offer says its block's tags: the menus of both set none.
         let tagged = !row.section && !matches!(place.key, RowKey::Offer(_));
         let held = tagged.then(|| tags_of(&info.metadata));
@@ -1175,7 +1252,7 @@ fn describe(
         can_leave: false,
         unlink: holder.map_or(Err("Loading…"), |holder| holder.unlinks()),
         references: info.references.len(),
-        tree_size: info.tree_size,
+        size: None,
         deleted: info.deleted,
         marked_deleted: label.deleted,
         sets_access: ordinary && info.sets_access,
@@ -1225,11 +1302,11 @@ pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
         |artifact| format!("From {}", type_name(types.as_ref(), artifact.source_type)),
     );
     Some(Inspection {
+        block: block.id,
         name: match block.named_by_hand() {
             true => row.label.clone(),
             false => format!("{} (automatic)", row.label),
         },
-        id: block.id.to_string(),
         block_type: type_name(types.as_ref(), block.block_type),
         author,
         parent,
@@ -1240,15 +1317,19 @@ pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
             true => "A link to a block that lives elsewhere".to_owned(),
             false => "The block itself".to_owned(),
         },
-        size: match block.tree_size == block.size {
-            true => bytes_label(block.size),
-            false => format!(
-                "{} with what is inside, {} itself",
-                bytes_label(block.tree_size),
-                bytes_label(block.size)
-            ),
-        },
     })
+}
+
+/// What a block takes, as the Inspect dialog says it.
+pub(crate) fn size_label(size: BlockSize) -> String {
+    match size.tree == size.own {
+        true => bytes_label(size.own),
+        false => format!(
+            "{} with what is inside, {} itself",
+            bytes_label(size.tree),
+            bytes_label(size.own)
+        ),
+    }
 }
 
 fn type_name(types: &dyn BlockTypes, block_type: Uuid) -> String {

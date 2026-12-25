@@ -1,4 +1,6 @@
 use crate::actions::{Action, action_disabled, action_glyph, action_label, action_tooltip};
+use crate::menu_popup::{MenuRoot, on_menu_key};
+use crate::popover::PopoverRoot;
 use accesskit::{HasPopup, Node, Role, Toggled};
 use beui_view::types::icons::Glyph;
 
@@ -22,6 +24,45 @@ pub struct ButtonHandle {
     pub glyph: Memo<Option<Glyph>>,
     pub icon_only: Memo<bool>,
     pub tooltip: Memo<String>,
+    /// Whether what the button opens is open, for one that opens something.
+    pub open: Option<Binding<bool>>,
+}
+
+impl ButtonHandle {
+    pub fn is_open(&self) -> bool {
+        self.open.is_some_and(|open| open.get())
+    }
+}
+
+/// The root a button is placed in, before its popup, whose popup it opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opens {
+    Menu,
+    Popover,
+}
+
+/// What a root tells the button that opens its popup.
+#[derive(Clone, Copy)]
+pub(crate) struct Trigger {
+    pub(crate) open: Binding<bool>,
+    /// Where the popup hangs from: filled with the button.
+    pub(crate) node: NodeRef,
+}
+
+impl Opens {
+    fn trigger(self) -> Trigger {
+        match self {
+            Opens::Menu => MenuRoot::of("Button").trigger(),
+            Opens::Popover => PopoverRoot::of("Button").trigger(),
+        }
+    }
+
+    fn popup(self) -> HasPopup {
+        match self {
+            Opens::Menu => HasPopup::Menu,
+            Opens::Popover => HasPopup::Dialog,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -34,14 +75,13 @@ struct State {
 #[component]
 pub fn Button(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ButtonApi>,
-    #[prop(children)] content: Option<Render<ButtonHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<ButtonHandle, NodeId>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = Role::Button)] role: Role,
     action: Option<Action>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] press_focus: Prop<bool>,
     /// Takes the focus when it becomes true (or starts true), and gives it up when it
@@ -56,8 +96,10 @@ pub fn Button(
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     expanded: Option<Prop<bool>>,
     toggled: Option<Prop<bool>>,
-    /// What the button opens (a menu, a dialog), as `PopupTrigger` says it.
-    has_popup: Option<HasPopup>,
+    /// What a click opens and closes. A button that has an `on_click` or an `action` too does
+    /// that on a click instead, and opens this as a context menu opens: on a secondary press, a
+    /// finger held still, Shift+F10 or the Menu key.
+    opens: Option<Opens>,
     /// A state read out after the button's name ("Not running"), which no tooltip shows,
     /// unlike `description`.
     #[prop(default = String::new())]
@@ -82,6 +124,8 @@ pub fn Button(
     let label = create_memo(move || label.get());
     let glyph = create_memo(move || glyph.get());
     let icon_only = create_memo(move || icon_only.get());
+    let trigger = opens.map(Opens::trigger);
+    let expanded = expanded.or_else(|| trigger.map(|trigger| trigger.open.into_prop()));
     let expanded = expanded.map(|expanded| create_memo(move || expanded.get()));
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
     let description = create_memo(move || description.get());
@@ -105,7 +149,7 @@ pub fn Button(
             Role::Button | Role::DisclosureTriangle | Role::RadioButton | Role::Switch
         ),
         "a Button is a button, a disclosure triangle, a radio button or a switch; other roles \
-         have components of their own (Link, CompositeItem, ComboBoxTrigger)"
+         have components of their own (Link, CompositeEntry, ComboBoxTrigger)"
     );
     let status = create_memo(move || status.get());
     component_accessibility(create_memo(move || {
@@ -126,8 +170,8 @@ pub fn Button(
         if !said.is_empty() {
             node.set_description(said);
         }
-        if let Some(popup) = has_popup {
-            node.set_has_popup(popup);
+        if let Some(opens) = opens {
+            node.set_has_popup(opens.popup());
         }
         if let Some(expanded) = expanded {
             node.set_expanded(expanded.get());
@@ -143,7 +187,7 @@ pub fn Button(
         node
     }));
 
-    let content_node = content.map(|build| {
+    let content_node = face.map(|build| {
         build.call(ButtonHandle {
             hovered: hovered.read_only(),
             pointed: pointed.read_only(),
@@ -154,13 +198,18 @@ pub fn Button(
             glyph,
             icon_only,
             tooltip,
+            open: trigger.map(|trigger| trigger.open),
         })
     });
 
     let form = crate::form::form_submit().filter(|_| submit && CORE != Core::Html);
+    let acts = action.is_some() || !on_click.is_empty();
     let click = move || {
         if disabled.get_untracked() {
             return;
+        }
+        if let Some(trigger) = trigger.filter(|_| !acts) {
+            trigger.open.update(|open| *open = !*open);
         }
         if let Some(action) = &action {
             action.run();
@@ -204,11 +253,30 @@ pub fn Button(
         true => (Callback::empty(), Callback::empty()),
         false => (by_key, Callback::new(move |()| key_click())),
     };
-    let press = crate::Press::new().on_click(click).on_click_at(click_at);
+    let opened = match trigger.filter(|_| acts) {
+        Some(trigger) => {
+            on_menu_key(trigger.node, disabled.into_prop(), move || {
+                trigger.open.set(true)
+            });
+            Callback::new(move |_: PointerPress| {
+                let opens = !disabled.get_untracked();
+                if opens {
+                    trigger.open.set(true);
+                }
+                opens
+            })
+        }
+        None => Callback::empty(),
+    };
+    let press = crate::Press::new()
+        .on_click(click)
+        .on_click_at(click_at)
+        .on_secondary_press(opened);
 
     let gesture = press.on_pressed_change(by_pointer);
     view! {
         <Interactive
+            @node_ref={&trigger.map_or_else(NodeRef::new, |trigger| trigger.node)}
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
             focusable=true
@@ -224,7 +292,6 @@ pub fn Button(
             on_activate_change={key_active_change}
             on_activate={key_click}
             cursor
-            capture_presses
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}

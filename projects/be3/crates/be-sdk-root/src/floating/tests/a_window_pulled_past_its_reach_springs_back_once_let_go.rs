@@ -6,7 +6,7 @@ fn a_window_pulled_past_its_reach_springs_back_once_let_go() {
     // the work area, the window follows the pointer on a rubber band, less far than the pointer
     // went; let go, it springs back on the frames after, and comes to rest with its grip on the
     // work area again, wanted there.
-    set_window_room(WindowRoom::Displays);
+    set_window_room(WindowRoom::Displays(vec![BARRED]));
     let mut windows = Vec::new();
     let _ = hear(
         &mut windows,
@@ -24,8 +24,7 @@ fn a_window_pulled_past_its_reach_springs_back_once_let_go() {
         pos2(50.0, 305.0),
     );
     let mut held = held.expect("the move begins");
-    let work = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)));
-    let areas = [areas_of(&windows[0], work)];
+    let areas = [areas_of(&windows[0])];
     let mut spring = Sprung::default();
     spring.grab(&mut windows, &mut held, &areas);
     let reach = 560.0 - be_sdk_window_stack::KEPT.y;

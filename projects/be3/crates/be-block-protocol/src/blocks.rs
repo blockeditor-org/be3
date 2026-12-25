@@ -2,9 +2,8 @@
 
 use be_block_commit::CommitId;
 use be_block_graph::Access;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, BlockId, BlockSummary, Journal, OrganizationRole};
 
@@ -108,7 +107,7 @@ pub struct Listed {
     pub next: Option<BlockId>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct AccessEntry {
     pub account: AccountId,
@@ -126,7 +125,7 @@ pub struct AccessEntry {
     pub through_link: bool,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct AccessList {
     pub entries: Vec<AccessEntry>,
@@ -142,7 +141,7 @@ pub struct AccessList {
 
 /// An account that may view a block, with the name it gave the server (`Query::Names`): no more of
 /// it than that.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct AccountName {
     pub account: AccountId,

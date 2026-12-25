@@ -1,5 +1,5 @@
 //! A drag source: a node whose drag lifts a carry onto the drag board
-//! (projects/be3/plans/declarative_dragging.md), by the pointer or the keyboard
+//! (projects/be3/decisions/beui_drags_are_reachable_places.md), by the pointer or the keyboard
 //! (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md).
 
 use std::cell::RefCell;
@@ -12,6 +12,7 @@ use beui_view::types::{
 };
 
 use crate::Drag;
+use crate::status::Status;
 
 type Preview = Rc<dyn Fn() -> NodeId>;
 
@@ -335,7 +336,7 @@ struct Carrying {
 /// them clips it), pinned by its top left corner and in this node's window, and they draw
 /// nothing where they are laid out, keeping their place. A `face` that is a `preview` floats in
 /// the same way instead while the carry floats (a carry crossing windows waits for the frame to
-/// name one, projects/be3/plans/declarative_dragging.md), or `Site` (`Carry::drawn_by_site`), when nothing is
+/// name one), or `Site` (`Carry::drawn_by_site`), when nothing is
 /// drawn here for it. The source hears the carry keys while the focus is on it or within it
 /// (`carry_keys`, `step_keys`, `held_keys`). If this node goes while its carry is held, the
 /// carry is put down, dropping nothing.
@@ -510,11 +511,12 @@ fn carrying(
         let id = mine.get()?;
         beui_view::drag::driver()?.frame(id)
     });
-    let floating = create_memo(move || frame.get().is_some_and(|frame| frame.floating));
+    let drawn = create_memo(move || frame.get().filter(|frame| !frame.drawn_elsewhere));
+    let floating = create_memo(move || drawn.get().is_some_and(|frame| frame.floating));
     // The source's own face is drawn where the frame says while it is carried, floating under
     // the pointer or on the place chosen (where a site that shows it there, a list in its new
     // order, lays it out), in a top layer where nothing clips it.
-    let replicated = create_memo(move || frame.get().is_some() && !previewed.get());
+    let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
     let size = create_memo(move || {
         measured
             .get()
@@ -627,7 +629,8 @@ fn carrying(
                 }) as Keys,
             ),
             // Focused within, it moves one place with Ctrl+Shift and an arrow once the
-            // focused node has turned the key down.
+            // focused node has turned the key down. With nothing focused every listener hears a
+            // key, and none of them is the one to move.
             false => {
                 beui_view::reactive::on_key(
                     KeyAt::Node(source),
@@ -636,6 +639,7 @@ fn carrying(
                     move |event| {
                         event
                             .press()
+                            .filter(|_| event.target.node.is_some())
                             .is_some_and(|press| step_keys(press, drag, at, &keyboard_lift))
                     },
                 );
@@ -870,7 +874,7 @@ fn CarriedFace(
     use beui_view::reactive::Show;
     let status = said.map(|said| {
         view! {
-            <CarryStatus said={said} />
+            <Status said={move || said.get().unwrap_or_default()} />
         }
     });
     // Built only while a carry floats a preview here: most sources never do.
@@ -928,23 +932,5 @@ fn CarriedFace(
             <Show value={replicated}>{replica()}</Show>
             {shown}
         </Layers>
-    }
-}
-
-/// A live region saying what a carry does, for a screen reader.
-#[component]
-fn CarryStatus(said: beui_view::reactive::Memo<Option<String>>) -> NodeId {
-    use beui_view::reactive::Get;
-    beui_view::reactive::component_accessibility(beui_view::reactive::create_memo(move || {
-        let mut node = accesskit::Node::new(accesskit::Role::Status);
-        node.set_live(accesskit::Live::Polite);
-        if let Some(said) = said.get() {
-            node.set_label(said);
-        }
-        node
-    }));
-    use beui_view::primitives::Frame;
-    view! {
-        <Frame />
     }
 }

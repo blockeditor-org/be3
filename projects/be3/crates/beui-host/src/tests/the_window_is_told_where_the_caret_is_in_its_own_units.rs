@@ -1,12 +1,11 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 struct Window(Vec<Option<Rect>>);
 
@@ -21,7 +20,7 @@ struct Field;
 
 impl Program for Field {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        context.set_ime_area(Some(ImeArea {
+        context.text_input().set_ime_area(Some(ImeArea {
             rect: Rect::from_min_max(pos2(10.0, 10.0), pos2(30.0, 20.0)),
             cursor: Rect::from_min_max(pos2(12.0, 10.0), pos2(13.0, 20.0)),
             text: None,
@@ -32,12 +31,7 @@ impl Program for Field {
 
 #[test]
 fn the_window_is_told_where_the_caret_is_in_its_own_units() {
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Field),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Field));
     runner
         .start(
             Loaded {
@@ -48,7 +42,10 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         )
         .expect("the renderer loads");
     runner.windows()[0].reports.scaled(1.5);
-    runner.context().set_zoom_factor(2.0);
+    runner
+        .context()
+        .simulation()
+        .set_pixels_per_point(Some(3.0));
     let mut window = Window(Vec::new());
 
     runner.frame(&mut window, SafeArea::default());
@@ -65,7 +62,7 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         "an unchanged window is not told again"
     );
 
-    runner.context().set_zoom_factor(1.0);
+    runner.context().simulation().set_pixels_per_point(None);
     runner.frame(&mut window, SafeArea::default());
     assert_eq!(
         std::mem::take(&mut window.0),

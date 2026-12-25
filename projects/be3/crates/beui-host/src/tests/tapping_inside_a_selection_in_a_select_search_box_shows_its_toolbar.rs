@@ -6,8 +6,8 @@ use crate::styled::*;
 fn tapping_inside_a_selection_in_a_select_search_box_shows_its_toolbar() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
         };
         [view! {
             <Select options selected=None />

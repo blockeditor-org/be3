@@ -6,7 +6,8 @@
 //! thread for a step of its own (`HostSteps`), so a socket's message wakes the instance at once.
 //!
 //! Files and randomness are WASI's: a granted directory is preopened as `/data`
-//! (`Wasi::app_with_files`), and a staged app's `random_get` already reads the OS.
+//! (`Host::with_files`), and a staged app's `random_get` reads the OS (a test's rounds' seed
+//! under them, `Pacer::seed`).
 
 use std::{
     path::PathBuf,
@@ -16,29 +17,30 @@ use std::{
 use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
-    Audio, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output, OutputEvent,
-    OutputEvents, Regrant, Socket, SocketEvent, SocketEvents,
+    Audio, GivenExtension, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output,
+    OutputEvent, OutputEvents, Regrant, Role, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
+    pipe::Crossing,
     thread::{HostSteps, Runnable},
 };
 
-/// What an instance may do beside its frames. Only a staged app's module may be granted any.
+/// What an instance may do beside its frames.
 #[derive(Clone, Default)]
 pub struct Grants {
     /// The network, as the host reaches it (`Net`).
     pub net: Option<Arc<dyn Net>>,
-    /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
-    pub timers: Option<Clock>,
+    /// Sleeping on its host's frame clock (`sandbox::Config::clock`).
+    pub timers: bool,
     /// The device's sound output (`Audio`).
     pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
-    /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
-    /// thread as it starts (`Interface`): the sandbox, for the block stack's type modules.
-    /// Each by the name it is taken back by (`Regrant::Interface`).
-    pub interfaces: Vec<(String, MakeInterface)>,
+    /// The sandbox, answered at its end as these are, made on its thread as it starts.
+    pub sandbox: Option<MakeInterface>,
+    /// The platform's extensions, each by its name, answered as the sandbox is.
+    pub extensions: Vec<(String, MakeInterface)>,
 }
 
 /// What a running instance's grants change by (`sandbox::Instance::regrant`), which its thread
@@ -91,16 +93,17 @@ impl Grants {
     /// Whether it grants nothing.
     pub fn is_empty(&self) -> bool {
         self.net.is_none()
-            && self.timers.is_none()
+            && !self.timers
             && self.audio.is_none()
             && self.files.is_none()
-            && self.interfaces.is_empty()
+            && self.sandbox.is_none()
+            && self.extensions.is_empty()
     }
 }
 
 /// A guest run with what its spawner granted it: its capability calls are answered here, on its
-/// own thread, and only its other frames reach the spawner. One granted nothing passes everything
-/// through.
+/// own thread, those not granted refused, and only its other frames reach the spawner, which may
+/// not speak them. A pure guest, which is granted nothing, passes everything through.
 pub(crate) struct Capable<R> {
     guest: R,
     serving: Option<Serving>,
@@ -110,8 +113,6 @@ pub(crate) struct Capable<R> {
     changed: bool,
     /// What its grants change by while it runs.
     regrants: Regrants,
-    /// What asks its thread for a step of its own, once it can step.
-    step: Option<Arc<dyn Fn() + Send + Sync>>,
     /// How many of its spawner's frames it stepped on.
     seen: u64,
 }
@@ -130,17 +131,23 @@ pub(crate) struct Interfaces {
 }
 
 impl<R> Capable<R> {
-    pub(crate) fn new(guest: R, grants: Grants, granted: Granted, regrants: Regrants) -> Self {
-        // Any grant at all answers every capability call here, refusing those not granted, so
-        // none reaches a spawner that may not speak them.
-        let serving = (!grants.is_empty()).then(|| {
+    pub(crate) fn new(
+        guest: R,
+        pure: bool,
+        grants: Grants,
+        clock: Clock,
+        granted: Granted,
+        regrants: Regrants,
+    ) -> Self {
+        let serving = (!pure).then(|| {
             Serving::new(be_wasm_capabilities_host::Grants {
                 net: grants.net,
                 timers: grants
                     .timers
-                    .map(|clock| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
+                    .then(|| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
                 audio: grants.audio,
-                interfaces: grants.interfaces,
+                sandbox: grants.sandbox,
+                extensions: grants.extensions,
             })
         });
         Self {
@@ -149,28 +156,16 @@ impl<R> Capable<R> {
             granted,
             changed: false,
             regrants,
-            step: None,
             seen: 0,
         }
     }
 
-    /// Takes in what its grants changed by since its last step: an instance granted nothing so
-    /// far answers its capability calls here from now on.
+    /// Takes in what its grants changed by since its last step.
     fn take_regrants(&mut self) {
-        let changes = self.regrants.take(self.seen);
-        if changes.is_empty() {
-            return;
-        }
-        let step = self.step.clone();
-        let serving = self.serving.get_or_insert_with(|| {
-            let serving = Serving::new(be_wasm_capabilities_host::Grants::default());
-            if let Some(step) = step {
-                serving.set_step(step);
+        if let Some(serving) = &mut self.serving {
+            for change in self.regrants.take(self.seen) {
+                serving.regrant(change);
             }
-            serving
-        });
-        for change in changes {
-            serving.regrant(change);
         }
     }
 
@@ -236,9 +231,15 @@ impl<R: Runnable> Runnable for Capable<R> {
         if let Some(serving) = &self.serving {
             serving.set_step(Arc::clone(&step));
         }
-        self.regrants.set_step(Arc::clone(&step));
-        self.step = Some(step);
+        self.regrants.set_step(step);
         self.guest.on_host_steps(steps);
+    }
+
+    fn take_crossing(&mut self) -> Crossing {
+        self.serving
+            .as_mut()
+            .map(Serving::take_crossing)
+            .unwrap_or_default()
     }
 
     fn stop(&mut self) {

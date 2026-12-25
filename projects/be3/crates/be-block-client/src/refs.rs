@@ -9,7 +9,8 @@ use be_block_protocol::{
     BlockSummary, ErrorCode, EscrowKey, Journal, JournalBase, JournalEntry, KeyRow, KeySet,
     Listing, Organization, OrganizationKind, OrganizationRole, WrappedBy, WrappedKey,
 };
-use be_block_store::{Hash, StoreError};
+use be_block_store::StoreError;
+use be_lib_parts::Hash;
 use be_wasm_schema::{Decode, Encode};
 use uuid::Uuid;
 
@@ -368,6 +369,7 @@ impl RefsDb {
             backend: Arc::clone(&self.backend),
             scope,
             state: Mutex::new(state),
+            writing_journal: Mutex::new(()),
         })
     }
 }
@@ -435,6 +437,8 @@ pub(crate) struct Session {
     /// The server's clock less this device's, as last measured (`Peer::server_now`), for
     /// stamping commits offline after a restart.
     pub server_offset: Option<i64>,
+    /// The server's database (`ServerInfo::database`).
+    pub database: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -455,6 +459,13 @@ pub struct Pending {
     /// to if it wins the head, its state sealed, and the build that sealed it
     /// (`Write::seals_journal`).
     pub journal: Option<be_block_protocol::JournalSeal>,
+    /// Whether every edit in it is in the server's journal too, or in a commit it goes on or
+    /// brings in (`Write::journaled`): refused, it is taken back rather than set aside.
+    pub journaled: bool,
+    /// What this device's journal held of the server's order as it moved on while this waited
+    /// (`Refs::keep_numbered`), sealed: what a merge with another head replays of the entries both
+    /// count (`Peer::shared_journal`).
+    pub numbered: Vec<Journal>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -526,17 +537,31 @@ pub struct Holding {
     pub lasting: bool,
 }
 
-/// An entry for a block's signed log made here that the server refused, kept until let go
+/// An entry for a block's signed log made here that is never sent, as the server refused it or
+/// the key to seal it with stayed out of reach (`peer::WITHHELD_DRAINS`), kept until let go
 /// (`Peer::refused_entries`), so what the app shows of it outlives the editor and the device
 /// starting again.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct RefusedEntry {
     pub id: Uuid,
-    /// Sealed under the block's key.
+    /// Sealed under the block's key, or as it would be sealed when that key never came
+    /// (`Unsealed`).
     pub payload: Vec<u8>,
-    /// Why the server refused it.
+    /// Why it was not sent.
     pub why: String,
+    /// When it was refused.
+    pub since: i64,
+}
+
+/// The entries of a block's log that were refused and are kept until let go (`RefusedEntry`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NotAppended {
+    pub count: usize,
+    /// Why the first was refused.
+    pub why: String,
+    /// When the last was refused.
+    pub since: i64,
 }
 
 /// An entry for a block's signed log made here, kept until the server takes it
@@ -604,9 +629,7 @@ impl Op {
 
 /// Why what this device made of a block was set aside among the unsent, short of this account
 /// losing access to it.
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Aside {
     /// The server refused it, with the code it gave (a block it would not make, over a quota
@@ -626,6 +649,13 @@ pub enum Aside {
     /// records do not place its parent under, so its keys were never sent wrapped there
     /// (projects/be3/guides/blocks/keys.md, "Parent records").
     Misplaced,
+    /// The server's head counts entries it counts too, which this device cannot tell apart to
+    /// merge them: it no longer has them, or another build wrote them in formats this one does
+    /// not read. Merged all the same, they would count twice.
+    Uncombined,
+    /// Only entries of its log were not sent (`Peer::refused_entries`), which its app shows and
+    /// sends again. Told by `Peer::unsent` alone.
+    Entries,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -638,23 +668,75 @@ pub(crate) struct Unsent {
     pub refused: Option<Aside>,
 }
 
-/// Entries set aside because the block's access was refused. Only `Peer::discard_unsent`
-/// deletes anything here.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+impl Pending {
+    /// Whether it goes on or brings in one of `commits`.
+    fn goes_on(&self, commits: &HashSet<CommitId>) -> bool {
+        self.expected
+            .iter()
+            .chain(&self.parents)
+            .any(|commit| commits.contains(commit))
+    }
+
+    /// The commits it brings in, besides the one it goes on.
+    fn brings_in(&self) -> impl Iterator<Item = CommitId> + '_ {
+        let expected = self.expected;
+        self.parents
+            .iter()
+            .copied()
+            .filter(move |parent| Some(*parent) != expected)
+    }
+}
+
+impl Unsent {
+    /// Its commits.
+    fn commits(&self) -> HashSet<CommitId> {
+        self.ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Publish(pending) => Some(pending.commit),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether the creation of `block` is in it, so the server does not have the block.
+    fn holds_creation_of(&self, block: Uuid) -> bool {
+        self.ops
+            .iter()
+            .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
+    }
+}
+
+/// What this device made of a block that could not be sent, set aside or refused entries of its
+/// log. Only `Peer::discard_unsent` and `Peer::expire_unsent` delete anything here.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct UnsentBlock {
     pub block: Uuid,
     pub head: Option<CommitId>,
     pub commits: Vec<CommitId>,
+    /// When the last of it was set aside or refused.
     pub since: i64,
-    pub offerable: bool,
+    /// What this account may do with the block, as last heard: only what it may edit is offered
+    /// to be sent again, and what it may not read is let go of where losing access deletes it
+    /// (`Peer::expire_unsent`).
+    pub access: be_block_graph::Access,
     /// Why it was set aside, when it was refused or outdated rather than this account losing
     /// access (`Unsent::refused`): what lost access does to it does not apply.
     pub refused: Option<Aside>,
     /// How many local edits a replica of it made that this device keeps and that never became
     /// a commit (`OpenEdits`): discarding drops them too.
+    #[schema(with = u64)]
     pub kept_edits: usize,
+    /// How many entries of its log were refused and are kept until let go
+    /// (`Peer::refused_entries`): discarding lets them go too.
+    #[schema(with = u64)]
+    pub entries: usize,
     /// Its name as this device has it.
     pub name: Option<String>,
+    /// The topmost block it was made in that was set aside before the server had it: the server
+    /// takes neither without the other, so both are restored or discarded together.
+    pub made_in: Option<Uuid>,
     /// The block it belongs to, when it is one its parent holds by its metadata (its settings,
     /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
     /// person knows only as that block.
@@ -668,8 +750,6 @@ pub struct PendingCounts {
     /// Entries of held logs (`Peer::log_held`): kept in the outbox, never sent, so nothing
     /// waits on them to be in step.
     pub held: usize,
-    pub commits: usize,
-    pub blocks: usize,
     pub unsent: usize,
     /// Moves on whenever what `Peer::unsent` lists may have changed, not only how many blocks it
     /// lists: more of a block set aside, or its kept edits changing, keep the count.
@@ -712,6 +792,8 @@ pub struct KnownSigner {
 struct Outbox {
     ops: BTreeMap<u64, Op>,
     by_block: HashMap<Uuid, BTreeSet<u64>>,
+    /// Those of a block that publish a merge (`Pending::brings_in`).
+    merges: HashMap<Uuid, BTreeSet<u64>>,
     /// The operations read so far, for tests that bound the work a read costs: those read by
     /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
     #[cfg(test)]
@@ -721,10 +803,14 @@ struct Outbox {
 impl Outbox {
     fn insert(&mut self, sequence: u64, op: Op) {
         let block = op.block();
+        let merges = matches!(&op, Op::Publish(pending) if pending.brings_in().next().is_some());
         if let Some(old) = self.ops.insert(sequence, op) {
             self.unindex(sequence, old.block());
         }
         self.by_block.entry(block).or_default().insert(sequence);
+        if merges {
+            self.merges.entry(block).or_default().insert(sequence);
+        }
     }
 
     fn remove(&mut self, sequence: &u64) -> Option<Op> {
@@ -734,10 +820,12 @@ impl Outbox {
     }
 
     fn unindex(&mut self, sequence: u64, block: Uuid) {
-        if let Some(held) = self.by_block.get_mut(&block) {
-            held.remove(&sequence);
-            if held.is_empty() {
-                self.by_block.remove(&block);
+        for index in [&mut self.by_block, &mut self.merges] {
+            if let Some(held) = index.get_mut(&block) {
+                held.remove(&sequence);
+                if held.is_empty() {
+                    index.remove(&block);
+                }
             }
         }
     }
@@ -774,6 +862,19 @@ impl Outbox {
             .into_iter()
             .flatten()
             .filter_map(|sequence| self.ops.get_key_value(sequence))
+            .inspect(|_| self.visit())
+    }
+
+    /// `block`'s waiting merges, in order.
+    fn merges_of(&self, block: Uuid) -> impl Iterator<Item = &Pending> {
+        self.merges
+            .get(&block)
+            .into_iter()
+            .flatten()
+            .filter_map(|sequence| match self.ops.get(sequence) {
+                Some(Op::Publish(pending)) => Some(pending),
+                _ => None,
+            })
             .inspect(|_| self.visit())
     }
 
@@ -839,6 +940,9 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
+    /// The seals taken out of the outbox as the server refused them for good
+    /// (`withdraw_numbered`), and why: what goes on one is refused too.
+    withdrawn: HashMap<CommitId, Aside>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -974,7 +1078,17 @@ pub enum HeadFrom {
 #[schema(unfrozen)]
 struct JournalHead {
     tag: Hash,
+    /// The run of the order the base is in, as the server last said (`Journal::run`): the
+    /// device's own entries go on from it.
+    run: be_block_commit::Run,
     base: JournalBase,
+    /// This device numbered the entry the base stands at, offline: the server's of that number
+    /// is another one.
+    base_here: bool,
+    /// The name of the order this device numbers entries in while offline, which a seal of them
+    /// says (`SealedThrough::run`): another once the journal is the server's again, as what it
+    /// numbers after that is another order.
+    own: u64,
     /// Where the order stands: what this device heard the server number, or numbered itself
     /// offline.
     order: be_block_session::Sequencer,
@@ -1000,7 +1114,8 @@ pub struct OpenEdits {
     /// `Replayed` numbers them), in the order given. Kept one row each (`Table::OpenEdit`), not
     /// in the block's `OpenEdits` row, which holds none.
     pub edits: std::collections::BTreeMap<u64, Vec<u8>>,
-    /// Each operation submitted online that holds some of `edits`, a `KeptSubmission` sealed
+    /// Each operation submitted online, or carried over a restart to be submitted
+    /// (`submitted_through` says which went), that holds some of `edits`, a `KeptSubmission` sealed
     /// with the block's key, oldest first: a replica opened again submits each as it was, so the
     /// server, holding its id already, answers it held rather than number it again.
     pub submissions: Vec<Vec<u8>>,
@@ -1017,8 +1132,9 @@ pub enum OpenEditsKept {
     NothingKept,
 }
 
-/// A submission the server may hold (`OpenEdits::submissions`): its counter under the
-/// replica's origin, the last local edit it holds, and its payload as the module wrote it.
+/// A submission the server may hold, or that is yet to be sent (`OpenEdits::submissions`): its
+/// counter under the replica's origin, the last local edit it holds, and its payload as the
+/// module wrote it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KeptSubmission {
@@ -1115,6 +1231,47 @@ pub enum KeptChange {
 struct Journaled {
     head: JournalHead,
     entries: BTreeMap<u64, JournalEntry>,
+    /// Its rows the database does not have as they stand here, by key: those a write that failed
+    /// left, which go with the next (`Refs::write_journal`).
+    unwritten: BTreeMap<Vec<u8>, Row>,
+}
+
+impl Journaled {
+    /// One of a block with no journal, in the order's run `run`.
+    fn empty(tag: Hash, run: be_block_commit::Run) -> Self {
+        Self {
+            head: JournalHead {
+                tag,
+                run,
+                base: JournalBase {
+                    commit: None,
+                    sequence: 0,
+                    state: Vec::new(),
+                    parts: Vec::new(),
+                },
+                base_here: false,
+                own: order_name(),
+                order: be_block_session::Sequencer::starting(0),
+            },
+            entries: BTreeMap::new(),
+            unwritten: BTreeMap::new(),
+        }
+    }
+
+    /// The rows it let go that the database still has.
+    fn gone_unwritten(&self) -> impl Iterator<Item = Row> + '_ {
+        let gone = |row: &&Row| row.value.is_none();
+        self.unwritten.values().filter(gone).cloned()
+    }
+}
+
+fn base_row(block: Uuid, head: &JournalHead) -> Row {
+    row(Table::JournalBase, block.as_bytes().to_vec(), head)
+}
+
+/// A name for an order this device numbers, no other order's (`JournalHead::own`).
+fn order_name() -> u64 {
+    Uuid::new_v4().as_u64_pair().0
 }
 
 fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
@@ -1124,6 +1281,60 @@ fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
 }
 
 impl State {
+    /// The commits of `block` that wait in the outbox, in order.
+    fn waiting(&self, block: Uuid) -> Vec<CommitId> {
+        self.outbox
+            .of(block)
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending.commit),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Those of `commits` that wait in `block`'s outbox, with the waiting commits they go on or
+    /// bring in.
+    fn waiting_below(&self, block: Uuid, commits: HashSet<CommitId>) -> HashSet<CommitId> {
+        let mut below = commits;
+        let mut waiting = HashSet::new();
+        let ops: Vec<&Op> = self.outbox.of(block).map(|(_, op)| op).collect();
+        // A commit waits behind those it goes on.
+        for op in ops.into_iter().rev() {
+            if let Op::Publish(pending) = op
+                && below.contains(&pending.commit)
+            {
+                waiting.insert(pending.commit);
+                below.extend(pending.expected.iter().chain(&pending.parents));
+            }
+        }
+        waiting
+    }
+
+    /// The waiting commits the merge `commit`, waiting itself, brings in, with those they go on.
+    fn brought_in(&self, block: Uuid, commit: CommitId) -> HashSet<CommitId> {
+        let brings = self.outbox.of(block).find_map(|(_, op)| match op {
+            Op::Publish(pending) if pending.commit == commit => Some(pending.brings_in().collect()),
+            _ => None,
+        });
+        self.waiting_below(block, brings.unwrap_or_default())
+    }
+
+    /// Whether the server's journal holds every edit in the waiting `commits`
+    /// (`Pending::journaled`).
+    fn all_journaled(&self, block: Uuid, commits: &HashSet<CommitId>) -> bool {
+        self.outbox.of(block).all(|(_, op)| match op {
+            Op::Publish(pending) => pending.journaled || !commits.contains(&pending.commit),
+            _ => true,
+        })
+    }
+
+    /// The run a block's order starts in on the server this device last saw.
+    fn first_run(&self) -> be_block_commit::Run {
+        let session = self.session.as_ref();
+        let database = session.and_then(|session| session.database);
+        be_block_commit::Run::first(database.unwrap_or_default())
+    }
+
     fn load(rows: Vec<Row>) -> Self {
         let mut state = Self::default();
         for row in rows {
@@ -1144,17 +1355,69 @@ impl State {
         state
     }
 
-    /// Bumps `unsent_revision` when `block` is set aside: what `Peer::unsent` lists of it (its
-    /// kept edits, whether it may be edited, its name) may have changed.
+    /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
+    /// `Peer::unsent` lists of it (its kept edits, whether it may be edited, its name) may have
+    /// changed. So may what it lists of a block made in `block` that the server does not have,
+    /// which may be edited again once `block` may be.
     fn unsent_changed(&mut self, block: Uuid) {
-        if self.unsent.contains_key(&block) {
+        if self.unsent.contains_key(&block)
+            || self.not_appended.contains_key(&block)
+            || self.set_aside_in(block).next().is_some()
+        {
             self.unsent_revision += 1;
         }
     }
 
+    /// Starts the time of what waits unsent of `block`, and of what was made in it, again, as this
+    /// account lost access to `block` now: what waited while it had access was not lost.
+    fn lost_again(&mut self, block: Uuid, view: bool, rows: &mut Vec<Row>) {
+        let now = be_block_commit::now_milliseconds();
+        let mut lost = vec![block];
+        while let Some(block) = lost.pop() {
+            lost.extend(self.set_aside_in(block));
+            // What was refused is let go of only once this account may not read the block
+            // (`Peer::expire_unsent`).
+            if let Some(unsent) = self.unsent.get_mut(&block)
+                && (view || unsent.refused.is_none())
+            {
+                unsent.since = now;
+                rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
+            }
+            for (order, entry) in self
+                .not_appended
+                .get_mut(&block)
+                .filter(|_| view)
+                .into_iter()
+                .flatten()
+            {
+                entry.since = now;
+                rows.push(row(
+                    Table::NotAppended,
+                    journal_entry_key(block, *order),
+                    &*entry,
+                ));
+            }
+        }
+    }
+
+    /// The blocks made in `block` whose creations are set aside among the unsent.
+    fn set_aside_in(&self, block: Uuid) -> impl Iterator<Item = Uuid> + '_ {
+        self.placed
+            .get(&BlockParent::Block(block))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|made| {
+                self.unsent
+                    .get(made)
+                    .is_some_and(|unsent| unsent.holds_creation_of(*made))
+            })
+    }
+
     /// Keeps `summary` as its block's, moving it in `placed` from its old parent to its new one.
-    fn keep(&mut self, summary: BlockSummary) {
+    fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
+        rows.push(row(Table::Summary, id.as_bytes().to_vec(), &summary));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -1167,6 +1430,12 @@ impl State {
             .is_none_or(|old| old.access != access || old.metadata != metadata)
         {
             self.unsent_changed(id);
+        }
+        if let Some(old) = &old {
+            let view = old.access.can_view() && !access.can_view();
+            if view || old.access.can_edit() && !access.can_edit() {
+                self.lost_again(id, view, rows);
+            }
         }
         if let Some(old) = old.and_then(|old| old.parent)
             && Some(old) != parent
@@ -1347,6 +1616,7 @@ impl State {
                 let (block, order) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
                 let order = sequence_key(order)?;
                 self.next = self.next.max(order + 1);
+                self.unsent_revision += 1;
                 self.not_appended
                     .entry(uuid_key(block)?)
                     .or_default()
@@ -1370,7 +1640,14 @@ impl State {
                     .remove(&block)
                     .map(|journal| journal.entries)
                     .unwrap_or_default();
-                self.journals.insert(block, Journaled { head, entries });
+                self.journals.insert(
+                    block,
+                    Journaled {
+                        head,
+                        entries,
+                        unwritten: BTreeMap::new(),
+                    },
+                );
             }
             Table::JournalEntry => {
                 let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1379,18 +1656,9 @@ impl State {
                 let sequence = sequence_key(sequence)?;
                 self.journals
                     .entry(block)
-                    .or_insert_with(|| Journaled {
-                        head: JournalHead {
-                            tag: Hash::from_bytes([0; 32]),
-                            base: JournalBase {
-                                commit: None,
-                                sequence: 0,
-                                state: Vec::new(),
-                                parts: Vec::new(),
-                            },
-                            order: be_block_session::Sequencer::starting(0),
-                        },
-                        entries: BTreeMap::new(),
+                    .or_insert_with(|| {
+                        let run = be_block_commit::Run::first(Uuid::nil());
+                        Journaled::empty(Hash::from_bytes([0; 32]), run)
                     })
                     .entries
                     .insert(sequence, entry);
@@ -1410,6 +1678,9 @@ pub(crate) struct Refs {
     backend: Arc<Backend>,
     scope: Scope,
     state: Mutex<State>,
+    /// Held as a journal changes until its rows are written, so they are written in the order the
+    /// journal changed (`write_journal`).
+    writing_journal: Mutex<()>,
 }
 
 impl Refs {
@@ -1642,17 +1913,47 @@ impl Refs {
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
-    /// move puts it, and the metadata a waiting definition gives it. Kept as the server said it,
-    /// an answer the server gave before those reached it would undo them here.
-    pub fn with_outbox(&self, summary: BlockSummary) -> BlockSummary {
+    /// move puts it, and the metadata a waiting definition gives it, or a waiting commit that goes
+    /// on the head `summary` names (on another, the two are to be merged, and the server's
+    /// stands until then). Kept as the server said it, an answer the server gave before those
+    /// reached it would undo them here.
+    ///
+    /// One read before the server took the commit a waiting one goes on, and heard after, names
+    /// a head `behind` the one known (`set_remote`), or none: it is answered as of that head.
+    pub fn with_outbox(
+        &self,
+        mut summary: BlockSummary,
+        behind: impl Fn(CommitId, CommitId) -> bool,
+    ) -> BlockSummary {
+        let state = self.state.lock().unwrap();
+        let waits_on = state.remotes.get(&summary.id).copied().filter(|known| {
+            summary.head != Some(*known)
+                && state.outbox.of(summary.id).any(
+                    |(_, op)| matches!(op, Op::Publish(pending) if pending.expected == Some(*known)),
+                )
+        });
+        let Some(known) = waits_on else {
+            return Self::with_outbox_locked(&state, summary);
+        };
+        // `behind` reads commits, so it is asked with the state let go; a head the known one
+        // is past stays so, whatever the server took since.
+        drop(state);
+        if summary.head.is_none_or(|head| behind(head, known)) {
+            summary.head = Some(known);
+        }
         Self::with_outbox_locked(&self.state.lock().unwrap(), summary)
     }
 
     fn with_outbox_locked(state: &State, mut summary: BlockSummary) -> BlockSummary {
+        let mut head = summary.head;
         for (_, op) in state.outbox.of(summary.id) {
             match op {
                 Op::Move(moving) => summary.parent = Some(moving.parent),
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
+                Op::Publish(pending) if pending.expected == head => {
+                    head = Some(pending.commit);
+                    summary.metadata = pending.metadata.clone();
+                }
                 Op::Create(_) | Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {}
             }
         }
@@ -1670,8 +1971,7 @@ impl Refs {
         if newer || state.summaries.get(&summary.id) == Some(summary) {
             return;
         }
-        state.keep(summary.clone());
-        rows.push(row(Table::Summary, summary.id.as_bytes().to_vec(), summary));
+        state.keep(summary.clone(), rows);
     }
 
     /// Keeps `listing` as holding `ids`, writing only the blocks that joined or left it, so a
@@ -1837,8 +2137,7 @@ impl Refs {
                 return self.write(rows);
             };
             summary.access = be_block_graph::Access::None;
-            state.keep(summary.clone());
-            rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+            state.keep(summary, &mut rows);
         }
         self.write(rows)
     }
@@ -1879,10 +2178,9 @@ impl Refs {
         // A block the server refused to make is kept only for its unsent row, not listed.
         let shown = |summary: &&BlockSummary| {
             summary.access.can_know_exists()
-                && !state
-                    .unsent
-                    .get(&summary.id)
-                    .is_some_and(|unsent| unsent.refused.is_some())
+                && !state.unsent.get(&summary.id).is_some_and(|unsent| {
+                    unsent.refused.is_some() && unsent.holds_creation_of(summary.id)
+                })
         };
         let mut placed: Vec<BlockSummary> = listed
             .iter()
@@ -1965,8 +2263,7 @@ impl Refs {
             if bytes > 0 {
                 if let Some(mut summary) = state.summaries.get(&block).cloned() {
                     summary.size = summary.size.saturating_add(bytes);
-                    state.keep(summary.clone());
-                    rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+                    state.keep(summary, &mut rows);
                 }
                 Self::add_to_tree(
                     &mut state,
@@ -2013,8 +2310,7 @@ impl Refs {
             summary.tree_size =
                 (summary.tree_size as i128 + bytes).clamp(0, u64::MAX as i128) as u64;
             at = summary.parent.and_then(BlockParent::block);
-            state.keep(summary.clone());
-            rows.push(row(Table::Summary, block.as_bytes().to_vec(), &summary));
+            state.keep(summary, rows);
         }
     }
 
@@ -2104,6 +2400,28 @@ impl Refs {
         if dropped && let Some(kept) = state.logs.get(&block) {
             rows.extend(kept_logs::removed(block, kept));
         }
+        let keys = Self::unmade_with(&state, block, minted, &mut rows);
+        self.write(rows)?;
+        if dropped {
+            state.logs.remove(&block);
+        }
+        state.unmade.insert(block, keys);
+        Ok(())
+    }
+
+    /// Notes `minted`, keys made here for `block`, as ones the server never took
+    /// (`KeyBook::set_unmade`), across restarts.
+    pub fn unmade_keys(&self, block: Uuid, minted: &[Uuid]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        let mut state = self.state.lock().unwrap();
+        let keys = Self::unmade_with(&state, block, minted, &mut rows);
+        self.write(rows)?;
+        state.unmade.insert(block, keys);
+        Ok(())
+    }
+
+    /// What is noted of `block`'s unmade keys with `minted`, its row in `rows` when that is more.
+    fn unmade_with(state: &State, block: Uuid, minted: &[Uuid], rows: &mut Vec<Row>) -> Vec<Uuid> {
         let mut keys = state.unmade.get(&block).cloned().unwrap_or_default();
         let before = keys.len();
         for key in minted {
@@ -2114,12 +2432,7 @@ impl Refs {
         if keys.len() != before {
             rows.push(row(Table::Unmade, block.as_bytes().to_vec(), &keys));
         }
-        self.write(rows)?;
-        if dropped {
-            state.logs.remove(&block);
-        }
-        state.unmade.insert(block, keys);
-        Ok(())
+        keys
     }
 
     /// The keys `unmade_root` noted, of every block.
@@ -2211,6 +2524,7 @@ impl Refs {
                     });
                 }
             }
+            state.unsent_revision += 1;
             for entry in refused {
                 let order = state.take();
                 rows.push(row(
@@ -2239,6 +2553,38 @@ impl Refs {
             .unwrap_or_default()
     }
 
+    /// The blocks with entries `not_appended` keeps.
+    pub fn blocks_not_appended(&self) -> Vec<(Uuid, NotAppended)> {
+        let state = self.state.lock().unwrap();
+        let first = state.not_appended.iter().filter_map(|(block, held)| {
+            let (_, refused) = held.first_key_value()?;
+            let kept = NotAppended {
+                count: held.len(),
+                why: refused.why.clone(),
+                since: held.values().map(|entry| entry.since).max()?,
+            };
+            Some((*block, kept))
+        });
+        first.collect()
+    }
+
+    /// Lets go of every refused entry of `block`, telling whether there were any.
+    pub fn let_all_refused_go(&self, block: Uuid) -> Result<bool, StoreError> {
+        let held = {
+            let mut state = self.state.lock().unwrap();
+            let held = state.not_appended.remove(&block).unwrap_or_default();
+            state.unsent_revision += u64::from(!held.is_empty());
+            held
+        };
+        let gone = held.keys().map(|order| Row {
+            table: Table::NotAppended,
+            key: journal_entry_key(block, *order),
+            value: None,
+        });
+        self.write(gone.collect())?;
+        Ok(!held.is_empty())
+    }
+
     /// Lets go of the refused entry `id` of `block`.
     pub fn let_go_refused(&self, block: Uuid, id: Uuid) -> Result<(), StoreError> {
         let mut rows = Vec::new();
@@ -2259,6 +2605,7 @@ impl Refs {
                 if held.is_empty() {
                     state.not_appended.remove(&block);
                 }
+                state.unsent_revision += 1;
             }
         }
         self.write(rows)
@@ -2459,6 +2806,26 @@ impl Refs {
             .take_while(|(index, (seq, _))| **seq == from + *index as u64)
             .map(|(_, (_, entry))| entry.clone())
             .collect()
+    }
+
+    /// The last entries of `block`'s log this device kept, at most `limit`, in order, from after
+    /// the last before them it does not hold.
+    pub fn log_tail(&self, block: Uuid, limit: usize) -> Vec<be_block_protocol::LogEntry> {
+        let state = self.state.lock().unwrap();
+        let Some(kept) = state.log_entries.get(&block) else {
+            return Vec::new();
+        };
+        let last = kept.last_key_value().map_or(0, |(seq, _)| *seq);
+        let mut entries: Vec<_> = kept
+            .iter()
+            .rev()
+            .take(limit)
+            .enumerate()
+            .take_while(|(index, (seq, _))| **seq + *index as u64 == last)
+            .map(|(_, (_, entry))| entry.clone())
+            .collect();
+        entries.reverse();
+        entries
     }
 
     pub fn contacts(&self) -> Vec<(Uuid, crate::contacts::OwnContact)> {
@@ -3018,6 +3385,38 @@ impl Refs {
         Ok(sequences)
     }
 
+    /// Queues a move. A block the server does not have is made where it was moved to last
+    /// (`Peer::creation_now`), so a move of it that waits is replaced.
+    pub fn push_move(&self, mut moving: Moving) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let block = moving.block;
+            let creating = state
+                .outbox
+                .of(block)
+                .any(|(_, op)| matches!(op, Op::Create(_)));
+            let waiting = state.outbox.of(block).find_map(|(sequence, op)| match op {
+                Op::Move(waiting) if creating => Some((*sequence, waiting.from)),
+                _ => None,
+            });
+            if let Some((sequence, from)) = waiting {
+                state.outbox.remove(&sequence);
+                rows.push(Row {
+                    table: Table::Outbox,
+                    key: sequence.to_be_bytes().to_vec(),
+                    value: None,
+                });
+                moving.from = from;
+            }
+            let sequence = state.take();
+            let op = Op::Move(moving);
+            rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+            state.outbox.insert(sequence, op);
+        }
+        self.write(rows)
+    }
+
     /// Keeps a sealed commit in the outbox. With `sealing`, the last sequence of the block's
     /// journal the commit holds, the journal notes the seal in the same write.
     /// Keeps a sealed commit in the outbox as the block's local head, answering its sequence:
@@ -3112,75 +3511,218 @@ impl Refs {
         let journal = state.journals.get(&block)?;
         Some(Journal {
             tag: journal.head.tag,
+            run: journal.head.run,
             base: journal.head.base.clone(),
             entries: journal.entries.values().cloned().collect(),
             lost: false,
         })
     }
 
+    /// What this device has of the entries of `block`'s order the server numbered, sealed, newest
+    /// first: its journal, and what its waiting commits keep (`Pending::numbered`).
+    pub fn numbered(&self, block: Uuid) -> Vec<Journal> {
+        let mut journals: Vec<Journal> = self.journal(block).into_iter().collect();
+        let state = self.state.lock().unwrap();
+        let mut kept: Vec<Journal> = state
+            .outbox
+            .of(block)
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending.numbered.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        kept.reverse();
+        journals.extend(kept);
+        journals
+    }
+
+    /// Whether this device numbered the entry `block`'s journal starts at (`JournalHead`).
+    pub fn base_numbered_here(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state
+            .journals
+            .get(&block)
+            .is_some_and(|journal| journal.head.base_here)
+    }
+
+    /// The run the order of a block with no journal starts in.
+    pub fn first_run(&self) -> be_block_commit::Run {
+        self.state.lock().unwrap().first_run()
+    }
+
+    /// The name of the order this device numbers `block`'s entries in while offline
+    /// (`JournalHead::own`). A block with no journal has no order a seal could be found in later:
+    /// each answer is another name.
+    pub fn own_order(&self, block: Uuid) -> u64 {
+        let state = self.state.lock().unwrap();
+        let journal = state.journals.get(&block);
+        journal.map_or_else(order_name, |journal| journal.head.own)
+    }
+
     fn journaled(state: &mut State, block: Uuid, tag: Hash) -> &mut Journaled {
-        state.journals.entry(block).or_insert_with(|| Journaled {
-            head: JournalHead {
-                tag,
-                base: JournalBase {
-                    commit: None,
-                    sequence: 0,
-                    state: Vec::new(),
-                    parts: Vec::new(),
-                },
-                order: be_block_session::Sequencer::starting(0),
-            },
-            entries: BTreeMap::new(),
+        let run = state.first_run();
+        state
+            .journals
+            .entry(block)
+            .or_insert_with(|| Journaled::empty(tag, run))
+    }
+
+    /// Makes `change` to `block`'s journal and writes the rows it answers, with those an earlier
+    /// write failed to: the database holds the journal as it stood at some time, never an entry
+    /// past one it lacks. A change that fails to be written stands here all the same.
+    fn write_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let _writing = self.writing_journal.lock().unwrap();
+        self.write_journal_held(block, tag, change)
+    }
+
+    /// `write_journal` with another base: what it held of the server's order goes to the block's
+    /// waiting commits (`keep_numbered`), in the same write.
+    fn move_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let _writing = self.writing_journal.lock().unwrap();
+        let kept = Self::keep_numbered(&mut self.state.lock().unwrap(), block);
+        self.write_journal_held(block, tag, |journal| {
+            let mut rows = change(journal);
+            rows.extend(kept);
+            rows
         })
     }
 
+    /// Keeps the entries of `block`'s journal the server numbered, with the base they go on, with
+    /// the newest commit that waits in its outbox, if any does: once the journal moves on, only a
+    /// merge of that commit needs them. Kept once however often the journal comes back to them.
+    fn keep_numbered(state: &mut State, block: Uuid) -> Option<Row> {
+        let journal = state.journals.get(&block)?;
+        if journal.head.base_here {
+            return None;
+        }
+        let entries: Vec<JournalEntry> = journal
+            .entries
+            .values()
+            .take_while(|entry| entry.received.is_some())
+            .cloned()
+            .collect();
+        let last = entries.last()?.sequence;
+        let numbered = Journal {
+            tag: journal.head.tag,
+            run: journal.head.run,
+            base: journal.head.base.clone(),
+            entries,
+            lost: false,
+        };
+        let from = |journal: &Journal| (journal.tag, journal.run, journal.base.sequence);
+        let mut newest = None;
+        for (sequence, op) in state.outbox.of(block) {
+            let Op::Publish(pending) = op else {
+                continue;
+            };
+            if pending.numbered.iter().any(|held| {
+                from(held) == from(&numbered)
+                    && held
+                        .entries
+                        .last()
+                        .is_some_and(|held| held.sequence >= last)
+            }) {
+                return None;
+            }
+            newest = Some((*sequence, pending.clone()));
+        }
+        let (sequence, mut pending) = newest?;
+        pending
+            .numbered
+            .retain(|held| from(held) != from(&numbered));
+        pending.numbered.push(numbered);
+        let op = Op::Publish(pending);
+        let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
+        state.outbox.insert(sequence, op);
+        Some(row)
+    }
+
+    /// `write_journal`, while `writing_journal` is held.
+    fn write_journal_held(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let rows = {
+            let mut state = self.state.lock().unwrap();
+            let journal = Self::journaled(&mut state, block, tag);
+            for row in change(journal) {
+                journal.unwritten.insert(row.key.clone(), row);
+            }
+            journal.unwritten.values().cloned().collect()
+        };
+        self.write(rows)?;
+        if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
+            journal.unwritten.clear();
+        }
+        Ok(())
+    }
+
     /// Keeps entries the order numbered (sealed) past the journal's last, starting the journal
-    /// over for another `tag`, as the server does.
+    /// over for another `tag`: neither its entries nor its session state read as that tag's.
     pub fn append_journal(
         &self,
         block: Uuid,
         tag: Hash,
         entries: Vec<JournalEntry>,
     ) -> Result<(), StoreError> {
+        self.write_journal(block, tag, |journal| {
+            Self::appended(journal, block, tag, entries)
+        })
+    }
+
+    fn appended(
+        journal: &mut Journaled,
+        block: Uuid,
+        tag: Hash,
+        entries: Vec<JournalEntry>,
+    ) -> Vec<Row> {
         let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
-            if journal.head.tag != tag {
-                for sequence in std::mem::take(&mut journal.entries).into_keys() {
-                    rows.push(Row {
-                        table: Table::JournalEntry,
-                        key: journal_entry_key(block, sequence),
-                        value: None,
-                    });
-                }
-                journal.head.tag = tag;
+        if journal.head.tag != tag {
+            for sequence in std::mem::take(&mut journal.entries).into_keys() {
+                rows.push(Row {
+                    table: Table::JournalEntry,
+                    key: journal_entry_key(block, sequence),
+                    value: None,
+                });
             }
-            for entry in entries {
-                if entry.sequence <= journal.head.order.sequence {
-                    continue;
-                }
-                journal.head.order.sequence = entry.sequence;
-                journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
-                rows.push(row(
-                    Table::JournalEntry,
-                    journal_entry_key(block, entry.sequence),
-                    &entry,
-                ));
-                journal.entries.insert(entry.sequence, entry);
-            }
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &journal.head,
-            ));
+            journal.head.tag = tag;
+            journal.head.base.state = Vec::new();
+            journal.head.base.parts = Vec::new();
+            journal.head.own = order_name();
         }
-        self.write(rows)
+        for entry in entries {
+            if entry.sequence <= journal.head.order.sequence {
+                continue;
+            }
+            journal.head.order.sequence = entry.sequence;
+            journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
+            rows.push(row(
+                Table::JournalEntry,
+                journal_entry_key(block, entry.sequence),
+                &entry,
+            ));
+            journal.entries.insert(entry.sequence, entry);
+        }
+        rows.push(base_row(block, &journal.head));
+        rows
     }
 
     /// Numbers `submission` (its payload sealed) in this device's own order, as the server
     /// would, for a session kept offline, and keeps it: the entry every replica of the block on
-    /// this device is to hear.
+    /// this device is to hear. One it fails to write is not numbered.
     pub fn number_offline(
         &self,
         block: Uuid,
@@ -3195,9 +3737,10 @@ impl Refs {
                 state: Vec::new(),
                 parts: Vec::new(),
             };
-            self.rebase_journal(block, tag, base)?;
+            self.rebase_journal(block, tag, self.first_run(), base)?;
         }
-        let entry = {
+        let _writing = self.writing_journal.lock().unwrap();
+        let (entry, order) = {
             let mut state = self.state.lock().unwrap();
             let journal = Self::journaled(&mut state, block, tag);
             let be_block_session::OpId { origin, counter } = submission.id;
@@ -3209,10 +3752,10 @@ impl Refs {
             {
                 return Ok(held.clone());
             }
-            // Numbered on a copy: `append_journal` keeps the entry and moves the order past it.
+            // Numbered on a copy: `appended` keeps the entry and moves the order past it.
             let mut order = journal.head.order;
             let op = order.number(submission, None);
-            JournalEntry {
+            let entry = JournalEntry {
                 sequence: op.sequence,
                 origin,
                 counter,
@@ -3220,38 +3763,61 @@ impl Refs {
                 floor: op.floor,
                 received: None,
                 payload: op.payload,
-            }
+            };
+            (entry, journal.head.order)
         };
-        self.append_journal(block, tag, vec![entry.clone()])?;
+        let numbered = vec![entry.clone()];
+        let written = self.write_journal_held(block, tag, |journal| {
+            Self::appended(journal, block, tag, numbered)
+        });
+        if let Err(error) = written {
+            if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
+                journal.entries.remove(&entry.sequence);
+                journal
+                    .unwritten
+                    .remove(&journal_entry_key(block, entry.sequence));
+                journal.head.order = order;
+            }
+            return Err(error);
+        }
         Ok(entry)
     }
 
-    /// Starts the journal from `base` (sealed), as the server does: keeps the entries after it,
-    /// and for another `tag` drops every entry. A base that goes back while nothing after the
-    /// journal's own base was numbered starts the order afresh from it.
+    /// Starts the journal from `base` (sealed) in `run`, as the server does: keeps the entries
+    /// after it, and for another `tag` or order drops every entry. A base that goes back while
+    /// nothing after the journal's own base was numbered starts the order afresh from it.
     pub fn rebase_journal(
         &self,
         block: Uuid,
         tag: Hash,
+        run: be_block_commit::Run,
         base: JournalBase,
     ) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
-            let other = journal.head.tag != tag;
+        self.move_journal(block, tag, |journal| {
+            let mut rows = Vec::new();
+            let other = journal.head.tag != tag || journal.head.run.order != run.order;
             let order = journal.head.order;
             let goes_on = !other
                 && (order.sequence > base.sequence.max(journal.head.base.sequence)
                     || base.sequence >= journal.head.base.sequence);
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
+                journal.head.own = order_name();
             }
+            // On a base past what it heard, it numbers on from the base, or the replica that
+            // sealed it would pass over the next entry as applied.
+            journal.head.order.sequence = journal.head.order.sequence.max(base.sequence);
             let cut = match other {
                 true => u64::MAX,
                 false => base.sequence,
             };
             let dropped: Vec<u64> = journal.entries.range(..=cut).map(|(at, _)| *at).collect();
+            // Its numbers are this device's from the first it gave, until it takes the server's
+            // journal (`replace_journal`).
+            let here = journal.head.base_here
+                || dropped
+                    .iter()
+                    .any(|at| journal.entries[at].received.is_none());
             for sequence in dropped {
                 journal.entries.remove(&sequence);
                 rows.push(Row {
@@ -3261,23 +3827,19 @@ impl Refs {
                 });
             }
             journal.head.tag = tag;
+            journal.head.run = run;
             journal.head.base = base;
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &journal.head,
-            ));
-        }
-        self.write(rows)
+            journal.head.base_here = here;
+            rows.push(base_row(block, &journal.head));
+            rows
+        })
     }
 
     /// Makes this device's journal `journal` (sealed), as the server holds it: its base, its
     /// entries and its order, whatever this device held before.
     pub fn replace_journal(&self, block: Uuid, journal: Journal) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            let held = Self::journaled(&mut state, block, journal.tag);
+        self.move_journal(block, journal.tag, |held| {
+            let mut rows = Vec::new();
             for sequence in std::mem::take(&mut held.entries).into_keys() {
                 rows.push(Row {
                     table: Table::JournalEntry,
@@ -3292,7 +3854,10 @@ impl Refs {
             }
             held.head = JournalHead {
                 tag: journal.tag,
+                run: journal.run,
                 base: journal.base,
+                base_here: false,
+                own: order_name(),
                 order,
             };
             for entry in journal.entries {
@@ -3303,13 +3868,9 @@ impl Refs {
                 ));
                 held.entries.insert(entry.sequence, entry);
             }
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &held.head,
-            ));
-        }
-        self.write(rows)
+            rows.push(base_row(block, &held.head));
+            rows
+        })
     }
 
     pub fn creating(&self, block: Uuid) -> bool {
@@ -3329,15 +3890,41 @@ impl Refs {
         })
     }
 
-    /// Whether the block's creation was set aside among the unsent edits.
+    /// The blocks made in `block` whose creations are set aside, in the order of their ids.
+    pub fn set_aside_in(&self, block: Uuid) -> Vec<Uuid> {
+        let mut made: Vec<Uuid> = self.state.lock().unwrap().set_aside_in(block).collect();
+        made.sort();
+        made
+    }
+
+    /// The last move of `block` that waits in the outbox.
+    pub fn waiting_move(&self, block: Uuid) -> Option<Moving> {
+        let state = self.state.lock().unwrap();
+        state.outbox.of(block).fold(None, |last, (_, op)| match op {
+            Op::Move(moving) => Some(moving.clone()),
+            _ => last,
+        })
+    }
+
+    /// Whether the block's creation was set aside among the unsent edits, so the server does not
+    /// have the block.
     pub fn creation_set_aside(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state.unsent.get(&block).is_some_and(|unsent| {
-            unsent
-                .ops
-                .iter()
-                .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
-        })
+        state
+            .unsent
+            .get(&block)
+            .is_some_and(|unsent| unsent.holds_creation_of(block))
+    }
+
+    /// Why the server does not have `block`, when its creation was refused and set aside: not
+    /// when only an edit to a block the server has was.
+    pub fn refused_creation(&self, block: Uuid) -> Option<Aside> {
+        let state = self.state.lock().unwrap();
+        state
+            .unsent
+            .get(&block)
+            .filter(|unsent| unsent.holds_creation_of(block))
+            .and_then(|unsent| unsent.refused)
     }
 
     pub fn outbox(&self) -> Vec<(u64, Op)> {
@@ -3347,6 +3934,12 @@ impl Refs {
             .iter()
             .map(|(sequence, op)| (*sequence, op.clone()))
             .collect()
+    }
+
+    /// The first `most` operations waiting in the outbox, as `read` makes them out.
+    pub fn outbox_front<T>(&self, most: usize, read: impl FnMut(&Op) -> T) -> Vec<T> {
+        let state = self.state.lock().unwrap();
+        state.outbox.values().take(most).map(read).collect()
     }
 
     /// Where each creation and move waiting in the outbox puts its block, in order.
@@ -3365,12 +3958,56 @@ impl Refs {
             .collect()
     }
 
-    pub fn pending_for(&self, block: Uuid) -> Vec<(u64, Op)> {
+    /// Where the server has `block` while a move of it is not taken, waiting in the outbox or set
+    /// aside among the unsent: where its first came from.
+    pub fn moved_from(&self, block: Uuid) -> Option<Option<BlockParent>> {
         let state = self.state.lock().unwrap();
-        state
+        let aside = state.unsent.get(&block).into_iter();
+        let mut waiting = state
             .outbox
             .of(block)
-            .map(|(sequence, op)| (*sequence, op.clone()))
+            .map(|(_, op)| op)
+            .chain(aside.flat_map(|unsent| &unsent.ops));
+        waiting.find_map(|op| match op {
+            Op::Move(moving) if moving.block == block => Some(moving.from),
+            _ => None,
+        })
+    }
+
+    /// The blocks whose moves wait in the outbox, each with where it came from (`moved_from`).
+    pub fn moves(&self) -> HashMap<Uuid, Option<BlockParent>> {
+        let state = self.state.lock().unwrap();
+        let mut moves = HashMap::new();
+        for op in state.outbox.values() {
+            if let Op::Move(moving) = op {
+                moves.entry(moving.block).or_insert(moving.from);
+            }
+        }
+        moves
+    }
+
+    /// What `read` makes of the operations of `block` that wait, lent to it in order: it copies
+    /// what it needs and stops where it may, as a block may have thousands. The refs are locked
+    /// meanwhile.
+    pub fn pending_for<T>(
+        &self,
+        block: Uuid,
+        read: impl FnOnce(&mut dyn Iterator<Item = (u64, &Op)>) -> T,
+    ) -> T {
+        let state = self.state.lock().unwrap();
+        let mut ops = state.outbox.of(block).map(|(sequence, op)| (*sequence, op));
+        read(&mut ops)
+    }
+
+    /// Where each waiting operation is in the outbox, in order (`op`).
+    pub fn outbox_sequences(&self) -> Vec<u64> {
+        self.state
+            .lock()
+            .unwrap()
+            .outbox
+            .ops
+            .keys()
+            .copied()
             .collect()
     }
 
@@ -3481,6 +4118,7 @@ impl Refs {
                 .values()
                 .map(Op::block)
                 .chain(state.unsent.keys().copied())
+                .chain(state.not_appended.keys().copied())
                 .chain(
                     state
                         .open_edits
@@ -3538,7 +4176,8 @@ impl Refs {
             for block in &gone {
                 announcements::forget(state, *block, &mut rows);
                 Self::forget_replaced(state, *block, &mut rows);
-                if state.journals.remove(block).is_some() {
+                if let Some(journal) = state.journals.remove(block) {
+                    rows.extend(journal.gone_unwritten());
                     rows.push(Row {
                         table: Table::JournalBase,
                         key: block.as_bytes().to_vec(),
@@ -3556,18 +4195,6 @@ impl Refs {
                     rows.push(Row {
                         table: Table::LogEntry,
                         key: journal_entry_key(*block, seq),
-                        value: None,
-                    });
-                }
-                for order in state
-                    .not_appended
-                    .remove(block)
-                    .unwrap_or_default()
-                    .into_keys()
-                {
-                    rows.push(Row {
-                        table: Table::NotAppended,
-                        key: journal_entry_key(*block, order),
                         value: None,
                     });
                 }
@@ -3633,31 +4260,16 @@ impl Refs {
 
     pub fn counts(&self) -> PendingCounts {
         let state = self.state.lock().unwrap();
-        let mut blocks = HashSet::new();
-        let mut commits = 0;
-        let mut held = 0;
-        for op in state.outbox.values() {
-            match op {
-                Op::Publish(pending) => {
-                    commits += 1;
-                    blocks.insert(pending.block);
-                }
-                Op::Append(appending)
-                    if state
-                        .log_forks
-                        .get(&appending.block)
-                        .is_some_and(|fork| fork.holds) =>
-                {
-                    held += 1;
-                }
-                _ => {}
-            }
-        }
+        let held = state
+            .log_forks
+            .iter()
+            .filter(|(_, fork)| fork.holds)
+            .flat_map(|(block, _)| state.outbox.of(*block))
+            .filter(|(_, op)| matches!(op, Op::Append(_)))
+            .count();
         PendingCounts {
             operations: state.outbox.len() - held,
             held,
-            commits,
-            blocks: blocks.len(),
             unsent: state.unsent.len(),
             unsent_revision: state.unsent_revision,
         }
@@ -3669,14 +4281,73 @@ impl Refs {
         since: i64,
         refused: Option<Aside>,
     ) -> Result<bool, StoreError> {
+        self.put_aside(block, None, since, refused)
+    }
+
+    /// Sets the edit at `sequence` in the outbox, to a block the server has, aside among the
+    /// unsent with every commit that goes on it, and nothing else of the block. A merge takes the
+    /// waiting commits it brings in along: left, they would be merged the same way again. Its local head,
+    /// if that is among them, falls back to the server's, so what is made next is not.
+    pub fn set_edit_aside(
+        &self,
+        block: Uuid,
+        sequence: u64,
+        since: i64,
+        why: Aside,
+    ) -> Result<bool, StoreError> {
+        self.put_aside(block, Some(sequence), since, Some(why))
+    }
+
+    /// Sets what the outbox holds of `block` aside: all of it, or from the edit at `edit` on
+    /// what goes on that (`set_edit_aside`). Whatever for, a commit set aside is not the block's
+    /// local head: what opens it, or goes on rejoining, stands on what the server has or what
+    /// still waits (`left_aside`).
+    fn put_aside(
+        &self,
+        block: Uuid,
+        edit: Option<u64>,
+        since: i64,
+        refused: Option<Aside>,
+    ) -> Result<bool, StoreError> {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let moved: Vec<u64> = state
-                .outbox
-                .of(block)
-                .map(|(sequence, _)| *sequence)
-                .collect();
+            let mut commits = match edit.and_then(|edit| state.outbox.get(&edit)) {
+                Some(Op::Publish(pending)) => state.brought_in(block, pending.commit),
+                _ => HashSet::new(),
+            };
+            let mut moved = Vec::new();
+            // What was said in the log of a block the server has is refused on its own, where
+            // the app shows it, as the drain comes to it (`refuse_appends`).
+            let made_here = |op: &Op| matches!(op, Op::Create(creation) if creation.block == block);
+            let logs_stay = refused.is_none()
+                && !state.outbox.of(block).any(|(_, op)| made_here(op))
+                && !state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.holds_creation_of(block));
+            for (sequence, op) in state.outbox.of(block) {
+                // What a refused hold was to keep, a later commit may use: the commits after it
+                // wait with it.
+                let goes = match (edit, op) {
+                    (None, Op::Append(_) | Op::Unsealed(_)) => !logs_stay,
+                    (None, _) => true,
+                    (Some(edit), _) if *sequence == edit => true,
+                    (Some(edit), Op::Publish(pending)) => {
+                        commits.contains(&pending.commit)
+                            || pending.goes_on(&commits)
+                            || (*sequence > edit
+                                && matches!(state.outbox.get(&edit), Some(Op::Hold(_))))
+                    }
+                    _ => false,
+                };
+                if goes {
+                    moved.push(*sequence);
+                    if let Op::Publish(pending) = op {
+                        commits.insert(pending.commit);
+                    }
+                }
+            }
             if moved.is_empty() {
                 return Ok(false);
             }
@@ -3695,7 +4366,7 @@ impl Refs {
                 self.write(rows)?;
                 return Ok(false);
             }
-            let head = state.heads.get(&block).copied();
+            let mut head = state.heads.get(&block).copied();
             let mut ops = Vec::new();
             for sequence in moved {
                 ops.extend(state.outbox.remove(&sequence));
@@ -3705,6 +4376,31 @@ impl Refs {
                     value: None,
                 });
             }
+            // One the server has as someone else's is not made again by what was made here.
+            if refused == Some(Aside::Refused(ErrorCode::BlockAlreadyExists)) {
+                ops.retain(|op| !made_here(op));
+            }
+            // A block the server does not have is all here, so its head stays.
+            let uncreated = ops.iter().any(made_here)
+                || state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.holds_creation_of(block));
+            let falls_back = !uncreated && head.is_some_and(|head| commits.contains(&head));
+            if edit.is_some() && !falls_back {
+                head = ops.iter().rev().find_map(|op| match op {
+                    Op::Publish(pending) => Some(pending.commit),
+                    _ => None,
+                });
+            }
+            if falls_back {
+                Self::head_falls_back(&mut state, block, &mut rows);
+            }
+            if ops.is_empty() {
+                drop(state);
+                self.write(rows)?;
+                return Ok(false);
+            }
             state.unsent_revision += 1;
             let unsent = state.unsent.entry(block).or_insert(Unsent {
                 head,
@@ -3713,6 +4409,7 @@ impl Refs {
                 refused: None,
             });
             unsent.head = head.or(unsent.head);
+            unsent.since = since;
             unsent.ops.extend(ops);
             // A later setting aside (what was made of it since) keeps why it was first refused.
             unsent.refused = refused.or(unsent.refused.take());
@@ -3726,15 +4423,136 @@ impl Refs {
         self.state.lock().unwrap().unsent.contains_key(&block)
     }
 
-    /// Why what this device made of `block` was set aside, when it was refused or outdated
-    /// (`Unsent::refused`).
-    pub fn refused(&self, block: Uuid) -> Option<Aside> {
-        self.state
-            .lock()
-            .unwrap()
+    /// Why the edit `pending` goes on was set aside, when it was refused or outdated, or
+    /// withdrawn (`withdraw_numbered`): it goes aside with it (`set_edit_aside`).
+    pub fn goes_on_refused(&self, pending: &Pending) -> Option<Aside> {
+        let state = self.state.lock().unwrap();
+        let withdrawn = pending
+            .expected
+            .iter()
+            .chain(&pending.parents)
+            .find_map(|commit| state.withdrawn.get(commit));
+        if let Some(why) = withdrawn {
+            return Some(*why);
+        }
+        let unsent = state.unsent.get(&pending.block)?;
+        unsent
+            .refused
+            .filter(|_| pending.goes_on(&unsent.commits()))
+    }
+
+    /// The commits waiting in `block`'s outbox that a merge waiting there too brings in: the
+    /// server takes each with its merge, and is not sent it by itself.
+    pub fn merged_by_waiting(&self, block: Uuid) -> HashSet<CommitId> {
+        let state = self.state.lock().unwrap();
+        let brought: HashSet<CommitId> = state
+            .outbox
+            .merges_of(block)
+            .flat_map(Pending::brings_in)
+            .collect();
+        match brought.is_empty() {
+            true => brought,
+            false => state.waiting_below(block, brought),
+        }
+    }
+
+    /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
+    /// and in what it goes on there (`Pending::journaled`).
+    pub fn waits_journaled(&self, block: Uuid, commit: CommitId) -> bool {
+        let state = self.state.lock().unwrap();
+        let waiting = state.waiting_below(block, HashSet::from([commit]));
+        waiting.contains(&commit) && state.all_journaled(block, &waiting)
+    }
+
+    /// Whether a commit set aside from `block` goes on another set aside with it.
+    pub fn more_went_aside(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state.unsent.get(&block).is_some_and(|unsent| {
+            let commits = unsent.commits();
+            unsent.ops.iter().any(|op| match op {
+                Op::Publish(pending) => pending.goes_on(&commits),
+                _ => false,
+            })
+        })
+    }
+
+    /// Takes `commit`, a seal or merge of `block` whose edits the server's journal holds
+    /// (`Pending::journaled`), out of the outbox again with those that go on it, as the server
+    /// refused it for good (`why`), answering whether it did. A merge takes along the waiting
+    /// commits it brings in if the journal holds all of theirs. With anything else on it,
+    /// whose edits may be on this device alone, all stay, to be set aside together.
+    pub fn withdraw_numbered(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        why: Aside,
+    ) -> Result<bool, StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let mut commits = HashSet::from([commit]);
+            let mut taken = Vec::new();
+            let brought = state.brought_in(block, commit);
+            if state.all_journaled(block, &brought) {
+                commits.extend(brought);
+            }
+            for (sequence, op) in state.outbox.of(block) {
+                let Op::Publish(pending) = op else {
+                    continue;
+                };
+                if !commits.contains(&pending.commit) && !pending.goes_on(&commits) {
+                    continue;
+                }
+                if !pending.journaled {
+                    return Ok(false);
+                }
+                commits.insert(pending.commit);
+                taken.push(*sequence);
+            }
+            // Taken back already, by whichever of its own publish and the drain heard first.
+            if taken.is_empty() {
+                return Ok(state.withdrawn.contains_key(&commit));
+            }
+            for sequence in taken {
+                state.outbox.remove(&sequence);
+                rows.push(Row {
+                    table: Table::Outbox,
+                    key: sequence.to_be_bytes().to_vec(),
+                    value: None,
+                });
+            }
+            state
+                .withdrawn
+                .extend(commits.iter().map(|commit| (*commit, why)));
+            let head = state.heads.get(&block);
+            if head.is_some_and(|head| commits.contains(head)) {
+                Self::head_falls_back(&mut state, block, &mut rows);
+            }
+        }
+        self.write(rows)?;
+        Ok(true)
+    }
+
+    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back
+    /// (`withdraw_numbered`), and is not the block's head on this device any more.
+    pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
+        let state = self.state.lock().unwrap();
+        state.heads.get(&block) != Some(&commit)
+            && (state.withdrawn.contains_key(&commit)
+                || state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.commits().contains(&commit)))
+    }
+
+    /// Whether the entries of `block`'s log wait: the server does not have it, or this account
+    /// lost access to it.
+    pub fn holds_log_back(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state
             .unsent
             .get(&block)
-            .and_then(|unsent| unsent.refused)
+            .is_some_and(|unsent| unsent.refused.is_none() || unsent.holds_creation_of(block))
     }
 
     pub fn unsent(&self) -> Vec<(Uuid, Unsent)> {
@@ -3749,21 +4567,40 @@ impl Refs {
     pub fn restore_unsent(&self, block: Uuid) -> Result<bool, StoreError> {
         let rows = {
             let mut state = self.state.lock().unwrap();
-            let Some(unsent) = state.unsent.remove(&block) else {
+            let Some(mut unsent) = state.unsent.remove(&block) else {
                 return Ok(false);
             };
             state.unsent_revision += 1;
+            let waiting = state.waiting(block);
             let mut rows = vec![Row {
                 table: Table::Unsent,
                 key: block.as_bytes().to_vec(),
                 value: None,
             }];
+            // What was made since of a block the server does not have goes behind its creation.
+            if unsent.holds_creation_of(block) {
+                let since: Vec<u64> = state.outbox.of(block).map(|(at, _)| *at).collect();
+                for sequence in since {
+                    unsent.ops.extend(state.outbox.remove(&sequence));
+                    rows.push(Row {
+                        table: Table::Outbox,
+                        key: sequence.to_be_bytes().to_vec(),
+                        value: None,
+                    });
+                }
+            }
             for op in unsent.ops {
                 let sequence = state.take();
                 rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
                 state.outbox.insert(sequence, op);
             }
-            if let Some(head) = unsent.head {
+            // What this device made since stays its head: what is restored waits beside it, to be
+            // merged as the outbox drains.
+            let since = state
+                .heads
+                .get(&block)
+                .is_some_and(|head| waiting.contains(head));
+            if let Some(head) = unsent.head.filter(|_| !since) {
                 rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
@@ -3784,6 +4621,28 @@ impl Refs {
         self.write(rows)
     }
 
+    /// `block`'s local head is the newest commit of it that still waits in the outbox, or the
+    /// server's with none.
+    fn head_falls_back(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
+        let waiting = state.waiting(block).pop();
+        match waiting.or(state.remotes.get(&block).copied()) {
+            Some(remote) => {
+                if state.heads.insert(block, remote) != Some(remote) {
+                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
+                }
+            }
+            None => {
+                if state.heads.remove(&block).is_some() {
+                    rows.push(Row {
+                        table: Table::Head,
+                        key: block.as_bytes().to_vec(),
+                        value: None,
+                    });
+                }
+            }
+        }
+    }
+
     fn dropping_local_edits(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         state.dropped.insert(block);
         rows.push(row(Table::Dropped, block.as_bytes().to_vec(), &()));
@@ -3801,24 +4660,9 @@ impl Refs {
                 value: None,
             });
         }
-        // What it sealed is discarded, so its head is the server's again: a block kept for
-        // another reason must not build on the discarded commit once it may edit again.
-        match state.remotes.get(&block).copied() {
-            Some(remote) => {
-                if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
-                }
-            }
-            None => {
-                if state.heads.remove(&block).is_some() {
-                    rows.push(Row {
-                        table: Table::Head,
-                        key: block.as_bytes().to_vec(),
-                        value: None,
-                    });
-                }
-            }
-        }
+        // What it sealed is discarded: a block kept for another reason must not build on the
+        // discarded commit once it may edit again.
+        Self::head_falls_back(state, block, rows);
         if let Some(kept) = state.open_edits.remove(&block) {
             state.unsent_changed(block);
             rows.extend(open_edit_rows_gone(block, &kept));
@@ -3829,6 +4673,7 @@ impl Refs {
             });
         }
         if let Some(journal) = state.journals.remove(&block) {
+            rows.extend(journal.gone_unwritten());
             for sequence in journal.entries.into_keys() {
                 rows.push(Row {
                     table: Table::JournalEntry,
@@ -3846,8 +4691,9 @@ impl Refs {
 
     /// Takes `block`'s unsent edits away, discarding them. Set aside as this account lost access
     /// to it, its local edits go with them (`discard_unsent`), in the same step: a commit the
-    /// server refuses meanwhile is not set aside again.
-    pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Unsent>, StoreError> {
+    /// server refuses meanwhile is not set aside again. The operations discarded, none when
+    /// nothing was unsent.
+    pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Vec<Op>>, StoreError> {
         let mut rows = Vec::new();
         let unsent = {
             let mut state = self.state.lock().unwrap();
@@ -3867,7 +4713,7 @@ impl Refs {
             unsent
         };
         self.write(rows)?;
-        Ok(Some(unsent))
+        Ok(Some(unsent.ops))
     }
 }
 

@@ -1,5 +1,5 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{StagedApp, StartConfig, ThumbnailRead};
+use be_wasm_stack_api::{StagedApp, StartConfig};
 
 use super::*;
 
@@ -21,12 +21,10 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     start_and_open(&mut served, config);
     let block = uuid::Uuid::new_v4();
@@ -35,9 +33,9 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
 
     let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
-    let ThumbnailRead::None(source) = served.answer(asked) else {
-        panic!("a block drawn by nothing yet has no thumbnail");
-    };
+    let read = served.answer(asked);
+    assert_eq!(read.kept, None, "a block drawn by nothing yet has none");
+    let source = read.source;
     assert!(!source.is_empty(), "the counter has content to draw");
 
     let picture = b"a picture of the counter".to_vec();
@@ -53,12 +51,11 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(served.answer(keep), Ok(()));
 
     let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
-    let ThumbnailRead::Kept(kept) = served.answer(asked) else {
-        panic!("the thumbnail kept is read back");
-    };
+    let read = served.answer(asked);
+    let kept = read.kept.expect("the thumbnail kept is read back");
     assert_eq!(kept.picture, picture);
     assert!(kept.current, "it shows the content it was drawn from");
     assert_eq!(kept.app, "be3.counter");
-    assert_eq!(kept.source, source);
+    assert_eq!(read.source, source);
     let _ = std::fs::remove_dir_all(&directory);
 }

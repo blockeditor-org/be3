@@ -15,11 +15,13 @@ be-lib-layers = { path = "../be-lib-layers" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-root-accounts-ui = { path = "../be-root-accounts-ui" }
+be-root-desk = { path = "../be-root-desk" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-qr = { path = "../be-lib-qr" }
 be-lib-quoted-name = { path = "../be-lib-quoted-name" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-beui-dock = { path = "../be-sdk-beui-dock" }
 be-sdk-beui-root = { path = "../be-sdk-beui-root" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
@@ -36,6 +38,7 @@ beui = { path = "../beui" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
@@ -44,6 +47,7 @@ be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
+be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }

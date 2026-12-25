@@ -1,5 +1,6 @@
 use be_sdk_api::{
-    HostWindow, HostWindowId, MenuAsk, Picture, Rect, Vec2, WindowKind, WindowOrigin,
+    HostWindow, HostWindowId, Picture, Rect, Vec2, WindowEdge, WindowKind, WindowOrigin,
+    WindowRequests,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,7 +23,13 @@ pub struct KnownWindow {
     pub minimized: u64,
     pub origin: WindowOrigin,
     pub note: Option<String>,
-    pub menu: Option<MenuAsk>,
+    /// Which its last ask for its tab's menu was, and where it asked, in its points.
+    pub menu: Option<(u64, Vec2)>,
+    /// How many times its program asked to be moved or resized by a press it holds, and by
+    /// which edge or corner last: none to move it.
+    pub grab: Option<(u64, Option<WindowEdge>)>,
+    /// What it asks of the window that shows it.
+    pub asks: WindowRequests,
 }
 
 impl Default for KnownWindow {
@@ -44,9 +51,11 @@ impl Default for KnownWindow {
             raised: 0,
             rung: 0,
             minimized: 0,
+            asks: WindowRequests::default(),
             origin: WindowOrigin::default(),
             note: None,
             menu: None,
+            grab: None,
         }
     }
 }

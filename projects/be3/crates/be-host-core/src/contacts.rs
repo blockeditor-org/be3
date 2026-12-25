@@ -162,7 +162,7 @@ impl Contacts {
                 verified: contact.public.is_some(),
             })
             .collect();
-        be_host_base::watches::publish_stack::<be_sdk_api::ContactsWatch>(&contacts);
+        be_host_base::watches::publish::<be_sdk_api::ContactsWatch>(&contacts);
     }
 
     /// Opens a link the page was opened with once the organization is ready; a local account,
@@ -170,7 +170,9 @@ impl Contacts {
     pub fn poll(&mut self, base: &str, ready: bool, local: bool) {
         if ready && let Some(text) = self.waiting.take() {
             match local {
-                true => be_host_base::notices::refuse(crate::NO_SERVER.to_owned()),
+                true => {
+                    be_host_base::notices::refuse(crate::NO_SERVER.to_owned());
+                }
                 false => self.paste(&text, base),
             }
         }

@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block::DisplaySettings;
-use be_sdk_beui::be_block::display_settings::{Arrangement, DisplayMode, Rotation, ScreenUse};
+use be_sdk_beui::be_block::display_settings::{Arrangement, DisplayMode, DisplayUse, Rotation};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_ROTATE_CCW;
 use be_sdk_beui::beui::reactive::*;
@@ -120,16 +120,14 @@ pub(super) fn ScreenSection(
         let id = id.clone();
         move || {
             displays.with(|displays| {
-                std::iter::once((ScreenUse::Desktop, "Part of the desktop".to_owned()))
+                std::iter::once((DisplayUse::Desktop, "Part of the desktop".to_owned()))
                     .chain(displays.iter().filter(|other| other.id != id).map(|other| {
                         (
-                            ScreenUse::Mirror {
-                                of: other.id.clone(),
-                            },
+                            DisplayUse::Mirror(other.id.clone()),
                             format!("The same as {}", other.name),
                         )
                     }))
-                    .chain(std::iter::once((ScreenUse::Off, "Off".to_owned())))
+                    .chain(std::iter::once((DisplayUse::Off, "Off".to_owned())))
                     .collect::<Vec<_>>()
             })
         }
@@ -184,7 +182,7 @@ pub(super) fn ScreenSection(
     let fastest = create_memo(move || rate_list.with(|rates| rates.first().copied()));
     let slower = create_memo(move || chosen.get().is_some() && chosen.get() != fastest.get());
     view! {
-        <SettingsSection title={name} description={showing}>
+        <Section grouped=true title={name} description={showing}>
             <Show value={several}>
                 <LayeredSettingsRow
                     setting={used_row}
@@ -192,20 +190,20 @@ pub(super) fn ScreenSection(
                     description="Part of the desktop, showing what another display shows, or off."
                     locked={read_only}
                     id={String::clone(&use_id.value())}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Select
                             width={Extent::fraction(1.0)}
                             options={view! {
-                                <ForEach value={choices}>|(choice, label): (ScreenUse, String)|
-                                    <ChoiceOption value={choice} label={label} />
+                                <ForEach value={choices}>|(choice, label): (DisplayUse, String)|
+                                    <ChoiceItem value={choice} label={label} />
                                 </ForEach>
                             }}
-                            selected={Binding::new(use_selected, move |chosen: Option<ScreenUse>| {
+                            selected={Binding::new(use_selected, move |chosen: Option<DisplayUse>| {
                                 let Some(choice) = chosen else {
                                     return;
                                 };
-                                set_used.call((choice != ScreenUse::Desktop).then_some(choice));
+                                set_used.call((choice != DisplayUse::Desktop).then_some(choice));
                             })}
                             label="Use"
                             disabled={read_only}
@@ -218,10 +216,9 @@ pub(super) fn ScreenSection(
                 <SettingsRow
                     label="Main display"
                     description="Shows the sign-in, the desktop's Status bar and the windows that open first."
-                    separated=true
                     compact=true
                     locked={read_only}
-                >
+                >||
                     <Switch
                         on={Binding::new(is_main, move |on: bool| make_main.call(on))}
                         label="Main display"
@@ -234,16 +231,15 @@ pub(super) fn ScreenSection(
                 setting={mode_row}
                 label="Resolution"
                 description="Until one is chosen, its preferred resolution at its fastest refresh rate."
-                separated={several}
                 locked={read_only}
                 id={format!("display.{connector}")}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={size_list}>|size: Size|
-                                <ChoiceOption value=size label={size_label(size)} />
+                                <ChoiceItem value=size label={size_label(size)} />
                             </ForEach>
                         }}
                         selected={Binding::new(size_selected, move |chosen: Option<Size>| {
@@ -263,7 +259,6 @@ pub(super) fn ScreenSection(
             </LayeredSettingsRow>
             <SettingsRow
                 label="Refresh rate"
-                separated=true
                 modified={slower}
                 locked={read_only}
                 menu_test_id={format!("display.{connector}.refresh.menu")}
@@ -276,13 +271,13 @@ pub(super) fn ScreenSection(
                         on_click={move || set.call(fastest.get_untracked())}
                     />
                 }}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={rate_list}>|mode: DisplayMode|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value=mode
                                     label={rate_label(mode.refresh_millihertz)}
                                 />
@@ -303,20 +298,19 @@ pub(super) fn ScreenSection(
                 setting={scale_row}
                 label="Display scale"
                 description="How large everything is on this display. Until one is chosen, one that suits its size and resolution."
-                separated=true
                 locked={read_only}
                 id={format!("display.{connector}.scale")}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_scale_label} />
+                            <ChoiceItem value=None label={inherited_scale_label} />
                             <ForEach value={DisplaySettings::SCREEN_SCALES.to_vec()}>|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_scale}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />
@@ -337,10 +331,9 @@ pub(super) fn ScreenSection(
                 setting={rotation_row}
                 label="Rotation"
                 description="Pick the screen that looks upright as you hold it."
-                separated=true
                 locked={read_only}
                 id={format!("display.{connector}.rotation")}
-            >
+            >||
                 <RotationPicker
                     test_id={format!("display.{connector}.rotation")}
                     display={display}
@@ -349,6 +342,6 @@ pub(super) fn ScreenSection(
                     on_pick={pick}
                 />
             </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }

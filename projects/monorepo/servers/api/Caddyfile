@@ -3,14 +3,18 @@
 # Be3-Gateway-Authorization, browsers as the cookie be3_gateway that the page at / sets (projects/be3/guides/hosting.md, Routes,
 # the proxy and the gateway). The matchers below exclude each other, so their order does not matter.
 
-# What a request with the key gets: be-server, and the web build's CORS headers when it comes from there.
-(be_server) {
+# The web build's CORS headers, when a request comes from there.
+(web_cors) {
 	@web header Origin https://be3.pfg.pw
 	header @web {
 		Access-Control-Allow-Origin https://be3.pfg.pw
 		Access-Control-Allow-Credentials true
 		Vary Origin
 	}
+}
+
+# What a request with the key gets: be-server.
+(be_server) {
 	reverse_proxy 127.0.0.1:9090 {
 		header_up -Be3-Gateway-Authorization
 		# Under be-server's IDLE_TIMEOUT (50 s), so Caddy never sends a request on a pooled
@@ -19,6 +23,7 @@
 			keepalive 40s
 		}
 	}
+	import web_cors
 }
 
 {$API_HOST} {
@@ -91,6 +96,8 @@
 		redir * "/#next={uri}" 302
 	}
 	handle {
+		# So the web build can read that the gateway refused it.
+		import web_cors
 		respond "api.be3: the gateway key is missing or wrong" 401
 	}
 }

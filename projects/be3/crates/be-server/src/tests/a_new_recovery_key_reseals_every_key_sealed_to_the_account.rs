@@ -35,6 +35,7 @@ async fn a_new_recovery_key_reseals_every_key_sealed_to_the_account() {
             organization,
             key: workspace.scope,
             sender: account,
+            sealed_by: None,
             sealed: b"scope sealed to its author".to_vec(),
         }]
     );
@@ -66,6 +67,7 @@ async fn a_new_recovery_key_reseals_every_key_sealed_to_the_account() {
                 public: [2; 32],
                 signing: [2; 32],
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: Vec::new(),
             })
@@ -101,8 +103,10 @@ async fn a_new_recovery_key_reseals_every_key_sealed_to_the_account() {
                     organization,
                     key: workspace.scope,
                     sender: account,
+                    sealed_by: Some(next.public.0),
                     sealed: b"resealed to the new phrase".to_vec(),
                 }],
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: retirements.clone(),
             })
@@ -123,8 +127,10 @@ async fn a_new_recovery_key_reseals_every_key_sealed_to_the_account() {
                     organization,
                     key: workspace.scope,
                     sender: account,
+                    sealed_by: Some(next.public.0),
                     sealed: b"resealed to the new phrase".to_vec(),
                 }],
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements,
             })
@@ -140,6 +146,7 @@ async fn a_new_recovery_key_reseals_every_key_sealed_to_the_account() {
                 organization,
                 key: workspace.scope,
                 sender: account,
+                sealed_by: Some(next.public.0),
                 sealed: b"resealed to the new phrase".to_vec(),
             }]
         )

@@ -32,6 +32,15 @@ fn a_catch_up_moves_its_watermark_only_past_blocks_that_were_put() {
         "a page's block was not put for it"
     );
 
+    // A block listed again at a newer head while it was read at the older is not put for either
+    // page until it was read again.
+    search.catch_page(index, 40, vec![], &[first]);
+    search.catch_page(index, 50, vec![], &[first]);
+    search.sealed(first);
+    search.put(first);
+    assert_eq!(search.take_queued(), [first]);
+    assert!(search.settled().is_empty(), "it waits to be read again");
+
     // With every block put, the watermark reaches the last page.
     search.catch_page(index, 10, vec![gone], &[first]);
     search.catch_page(index, 30, vec![later_gone], &[third]);

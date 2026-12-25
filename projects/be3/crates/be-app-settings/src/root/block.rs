@@ -9,8 +9,8 @@ use be_sdk_beui::{AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, S
 use beui::{Align, Direction};
 use uuid::Uuid;
 
-const NOTHING_HERE: &str =
-    "Nothing is set here yet. Editors set what applies inside, such as a game world's hotbar.";
+const NOTHING_HERE: &str = "Nothing is set here yet";
+const NOTHING_HERE_ABOUT: &str = "Editors set what applies inside, such as a game world's hotbar.";
 const ONLY_MANAGERS: &str = "Only the people who manage it change these.";
 const ANYONE_INSIDE_LABEL: &str = "Anyone inside";
 const MEMBERS_ONLY_LABEL: &str = "Members only";
@@ -99,13 +99,13 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
         })
     });
     view! {
-        <SettingsPage>
-            <SettingsSection title={move || name_of(editor, owner)} description={description}>
+        <Page>
+            <Section grouped=true title={move || name_of(editor, owner)} description={description}>
                 <ForEach
                     value={here}
                     key={|(kind, _): &(Uuid, Uuid)| *kind}
                     fallback={|| view! {
-                        <SettingsRow label={NOTHING_HERE.to_owned()} compact=true />
+                        <EmptyState title={NOTHING_HERE} message={NOTHING_HERE_ABOUT} />
                     }}
                 >|entry: ReadSignal<(Uuid, Uuid)>| {
                     let kind = entry.with_untracked(|(kind, _)| *kind);
@@ -118,9 +118,10 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                         <KindHere editor={editor} kind={kind} block={block} manages={changes} />
                     }
                 }</ForEach>
-            </SettingsSection>
+            </Section>
             <Show value={move || !above.with(Vec::is_empty)}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title="From above"
                     description="Set on a folder or workspace this is inside. What is set here replaces it."
                 >
@@ -134,9 +135,9 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                             <KindAbove editor={editor} kind={kind} set={set} />
                         }
                     }</ForEach>
-                </SettingsSection>
+                </Section>
             </Show>
-        </SettingsPage>
+        </Page>
     }
 }
 
@@ -190,13 +191,13 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             label={move || kind_name(editor, kind)}
             description={"Set here".to_owned()}
             note={refused}
-        >
+        >||
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Select
                     label="Who can read it"
                     options={view! {
-                        <ChoiceOption value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
-                        <ChoiceOption value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
+                        <ChoiceItem value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
+                        <ChoiceItem value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
                     }}
                     selected={Binding::new(selected, choose)}
                     disabled={move || !manages.get() || open_inside.get().is_none()}
@@ -235,10 +236,9 @@ fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
         }
     };
     view! {
-        <SettingsRow label={move || kind_name(editor, kind)} description={source}>
+        <SettingsRow label={move || kind_name(editor, kind)} description={source}>||
             <Button
                 label="Open its settings"
-                variant=ButtonVariant::Ghost
                 @test_id={format!("settings.above.{kind}.open")}
                 on_click={open}
             />

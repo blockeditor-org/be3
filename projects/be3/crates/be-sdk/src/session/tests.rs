@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_api::{
-    HelloAccepted, InputBatch, OpenBlock, Opening, OpeningKind, ParentView, ScreenRequest,
-    SurfaceFormat, SurfaceSpec, ViewId, ViewPlacement, ViewportMetrics,
+    HelloAccepted, InputBatch, ParentView, ScreenRequest, SurfaceFormat, SurfaceSpec, ViewId,
+    ViewPlacement, ViewportMetrics,
 };
 
 fn accepted(surface: Option<SurfaceSpec>) -> Delivery {
@@ -18,25 +18,6 @@ fn accept(session: &mut ClientSession) {
         render: true,
     };
     session.receive(&accepted(Some(surface))).unwrap();
-}
-
-fn opening(instance: EditorInstanceId) -> Delivery {
-    Delivery::Open(Opening {
-        instance,
-        editor: [6; 16],
-        account_id: [3; 16],
-        organization_id: [4; 16],
-        client_id: [5; 16],
-        offers_share: true,
-        kind: OpeningKind::Block(OpenBlock {
-            block_id: [1; 16],
-            block_type: [2; 16],
-            view_block: None,
-            editable: true,
-            page_origin: String::new(),
-            host_palette: false,
-        }),
-    })
 }
 
 fn input(screen: ScreenId) -> Delivery {
@@ -69,7 +50,7 @@ fn screen(screen: ScreenId, instance: EditorInstanceId) -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 

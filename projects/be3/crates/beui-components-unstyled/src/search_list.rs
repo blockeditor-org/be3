@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::hash::Hash;
 
 use accesskit::{Node, Role};
-use beui_view::primitives::*;
+use beui_view::primitives::{Frame, List};
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -10,21 +10,21 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{Key, KeyPress};
 
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
-use crate::scroll::{Scroll, ScrollStyle};
-use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
-use beui_view::types::Track;
+use crate::status::Status;
+use crate::text_input::{TextInput, TextInputHandle};
+use crate::{TextAreaGeometry, TextRowHandle};
 
-pub struct SearchRowHandle<K> {
-    pub key: K,
+#[derive(Clone, Copy)]
+pub struct SearchListRowHandle {
     pub highlighted: Memo<bool>,
     pub enabled: Memo<bool>,
     pub hovered: ReadSignal<bool>,
 }
 
-struct State<K: 'static> {
+struct SearchListRoot<K: 'static> {
     search: NodeRef,
     shown: Memo<Vec<K>>,
     enabled: Func<K, bool>,
@@ -32,19 +32,34 @@ struct State<K: 'static> {
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
-    columns: Memo<usize>,
-    on_choose: Callback<K>,
+    gridded: Memo<bool>,
+    highlight: Selector<Option<K>>,
+    on_select: Callback<K>,
+    pending: Memo<bool>,
 }
 
-impl<K: 'static> Clone for State<K> {
+/// What a [`SearchListField`] needs of its list, whatever keys its rows.
+#[derive(Clone, Copy)]
+struct SearchListFieldRoot {
+    search: NodeRef,
+    query: Signal<String>,
+    focused: Memo<bool>,
+    accessibility: Memo<Node>,
+    said: Memo<String>,
+    nothing: Memo<bool>,
+    submit: Callback<()>,
+    on_focus_change: Callback<bool>,
+}
+
+impl<K: 'static> Clone for SearchListRoot<K> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<K: 'static> Copy for State<K> {}
+impl<K: 'static> Copy for SearchListRoot<K> {}
 
-impl<K: Clone + Eq + Hash + 'static> State<K> {
+impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     fn choosable(&self) -> Vec<K> {
         let enabled = self.enabled;
         self.shown
@@ -56,7 +71,7 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
 
     fn choose(&self, key: K) {
         if untrack(|| self.enabled.call(key.clone())) {
-            self.on_choose.call(key);
+            self.on_select.call(key);
         }
     }
 
@@ -73,7 +88,11 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
         }
     }
 
+    /// Chooses the highlighted row, unless the rows are still those of the text before.
     fn submit(&self) {
+        if self.pending.get_untracked() {
+            return;
+        }
         if let Some(key) = self.highlighted.get_untracked() {
             self.choose(key);
         }
@@ -81,12 +100,14 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
 
     /// The field's arrow, page, Home and End keys, which move the highlight through the
     /// rows' `Roving` (a column, or rows of a grid as laid out), from the first enabled row
-    /// (the last for End) when nothing is highlighted.
+    /// (the last for End) when nothing is highlighted. With Shift, or no row to go to, they are
+    /// the field's own.
     fn navigate(&self, press: KeyPress) -> bool {
-        if !press.pressed || press.modifiers.ctrl || press.modifiers.alt {
+        let modifiers = press.modifiers;
+        if !press.pressed || modifiers.ctrl || modifiers.alt || modifiers.shift {
             return false;
         }
-        let gridded = self.columns.get_untracked() > 1;
+        let gridded = self.gridded.get_untracked();
         let moves = (gridded && matches!(press.key, Key::ArrowLeft | Key::ArrowRight))
             || matches!(
                 press.key,
@@ -101,7 +122,7 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
         });
         let choosable = self.choosable();
         let (Some(first), Some(last)) = (choosable.first(), choosable.last()) else {
-            return true;
+            return false;
         };
         let from = self
             .highlighted
@@ -120,6 +141,13 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
     }
 }
 
+/// The root of a searchable list, which lays out nothing itself: what it builds, given the keys
+/// that match `query` in their order, places a [`SearchListField`] and, in a [`SearchListOptions`], a
+/// [`SearchListRow`] for each key.
+///
+/// The keyboard stays in the field, which names the highlighted row as its active descendant:
+/// Up, Down, Page Up, Page Down, Home and End move the highlight, Left and Right too while the
+/// rows are `gridded`, and Enter chooses the highlighted row.
 #[component]
 pub fn SearchList<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<K>>,
@@ -128,26 +156,20 @@ pub fn SearchList<K>(
     rank: Func<String, Vec<K>>,
     enabled: Option<Func<K, bool>>,
     #[prop(default = true)] highlight_first: bool,
-    #[prop(default = 1)] columns: Prop<usize>,
-    on_choose: Callback<K>,
+    /// Whether the rows are laid out in a grid rather than a column.
+    #[prop(default = false)]
+    gridded: Prop<bool>,
+    on_select: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = true)] keyboard_on_focus: bool,
     on_focus_change: Callback<bool>,
-    placeholder: Prop<String>,
-    style: TextInputStyle,
     search_accessibility: Option<Prop<Node>>,
-    field: RenderFn<TextInputHandle, NodeId>,
-    list_height: Prop<f32>,
-    #[prop(default = false)] fill_height: Prop<bool>,
-    spacing: f32,
-    scroll: ScrollStyle,
-    /// Each row's accessible name.
-    row_label: Func<K, String>,
-    /// Whether a row reads as selected; else the highlighted row does.
-    row_selected: Option<Func<K, bool>>,
-    /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
-    row_toggled: Option<Func<K, Option<bool>>>,
-    row: RenderFn<SearchRowHandle<K>, NodeId>,
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
+    #[prop(default = false)]
+    pending: Prop<bool>,
+    /// What a screen reader is told of what is found, as it changes; else how many keys match.
+    said: Option<Prop<String>>,
+    #[prop(children)] face: Render<Memo<Vec<K>>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -157,10 +179,7 @@ where
         let query = query.get();
         rank.call(query)
     });
-    let columns = create_memo(move || columns.get().max(1));
-    let gridded = create_memo(move || columns.get() > 1);
-    // The rows are `CompositeItem`s on a `Roving` whose focus is the highlight: the keyboard
-    // stays in the search field, which names the highlighted row as its active descendant.
+    // The rows are `CompositeEntry`s on a `Roving` whose focus is the highlight.
     let roving = Roving::new(
         shown,
         create_memo(|| None),
@@ -170,12 +189,7 @@ where
             ..RovingOptions::default()
         },
     );
-    let accessibility = RowAccessibility {
-        label: row_label,
-        selected: row_selected,
-        toggled: row_toggled,
-    };
-    let state = State {
+    let state = SearchListRoot {
         search: NodeRef::new(),
         shown,
         enabled,
@@ -183,10 +197,13 @@ where
         roving,
         active: create_signal(None),
         quiet: store(RefCell::default()),
-        columns,
-        on_choose,
+        gridded: create_memo(move || gridded.get()),
+        highlight: create_selector(move || highlighted.get()),
+        on_select,
+        pending: create_memo(move || pending.get()),
     };
     api.fill(SearchListApi(state));
+    provide_context(state);
 
     let searched = store(RefCell::new(query.get_untracked()));
     create_effect(move || {
@@ -210,7 +227,6 @@ where
         });
     });
 
-    let highlight = create_selector(move || highlighted.get());
     on_key(
         KeyAt::Node(state.search),
         KeyPhase::Capture,
@@ -228,55 +244,32 @@ where
             active.set(None);
         }
     });
-    let search_accessibility = Prop::dynamic(move || {
-        let mut node = search_accessibility.get();
-        if let Some(row) = active.get() {
-            node.set_active_descendant(accessibility_reference(row));
-        }
-        node
-    });
-    let list = view! {
-        <List spacing>
-            <TextInput
-                @node_ref={&state.search}
-                value={query}
-                focused
-                keyboard_on_focus
-                placeholder
-                style
-                accessibility={search_accessibility}
-                content={Render::new(move |handle: TextInputHandle| field.call(handle))}
-                on_focus_change={move |has_focus: bool| on_focus_change.call(has_focus)}
-                on_submit={move |_: String| state.submit()}
-            />
-            <ListItem
-                length={move || fill_height.get().then(|| list_height.get())}
-                max=list_height
-                shrink=1.0
-            >
-                <Scroll fit=true style={scroll}>
-                    <Show
-                        value={gridded}
-                        fallback={move || view! {
-                            <ForEach value={shown}>|key: K|
-                                <SearchRow state key accessibility row highlight />
-                            </ForEach>
-                        }}
-                    >
-                        <Grid
-                            columns={move || vec![Track::Fraction(1.0); columns.get()]}
-                            column_spacing=spacing
-                            row_spacing=spacing
-                        >
-                            <ForEach value={shown}>|key: K|
-                                <SearchRow state key accessibility row highlight />
-                            </ForEach>
-                        </Grid>
-                    </Show>
-                </Scroll>
-            </ListItem>
-        </List>
+    let answered =
+        create_memo(move || !state.pending.get() && query.with(|query| !query.trim().is_empty()));
+    let counted = move || match shown.with(Vec::len) {
+        _ if !answered.get() => String::new(),
+        0 => "Nothing matches".to_owned(),
+        1 => "1 result".to_owned(),
+        count => format!("{count} results"),
     };
+    let said = said.unwrap_or_else(|| Prop::dynamic(counted));
+    provide_context(SearchListFieldRoot {
+        search: state.search,
+        query,
+        focused: create_memo(move || focused.get()),
+        accessibility: create_memo(move || {
+            let mut node = search_accessibility.get();
+            if let Some(row) = active.get() {
+                node.set_active_descendant(accessibility_reference(row));
+            }
+            node
+        }),
+        said: create_memo(move || said.get()),
+        nothing: create_memo(move || answered.get() && shown.with(Vec::is_empty)),
+        submit: Callback::new(move |()| state.submit()),
+        on_focus_change,
+    });
+    let built = face.call(shown);
     create_effect(move || {
         let Some(key) = highlighted.get() else {
             return;
@@ -286,77 +279,124 @@ where
             untrack(|| state.reveal(&key));
         }
     });
-    list
+    built
 }
 
-/// What a search list's rows read as, besides their role.
-struct RowAccessibility<K: 'static> {
-    label: Func<K, String>,
-    selected: Option<Func<K, bool>>,
-    toggled: Option<Func<K, Option<bool>>>,
-}
-
-impl<K> Clone for RowAccessibility<K> {
-    fn clone(&self) -> Self {
-        *self
+/// The field of the [`SearchList`] it is placed in, whose face places the handle's `field` and
+/// whose `text` draws the text, as a [`TextInput`]'s do.
+#[component]
+pub fn SearchListField(
+    #[prop(default = String::new())] placeholder: Prop<String>,
+    geometry: Prop<TextAreaGeometry>,
+    text: RenderFn<TextRowHandle, NodeId>,
+    #[prop(children)] face: Render<TextInputHandle, NodeId>,
+) -> NodeId {
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListField` is placed in a `SearchList`");
+    view! {
+        <List spacing=0.0>
+            <Status said={root.said} />
+            <TextInput
+                @node_ref={&root.search}
+                value={root.query}
+                focused={root.focused}
+                keyboard_on_focus=false
+                placeholder
+                geometry
+                text
+                accessibility={root.accessibility}
+                face
+                on_focus_change={root.on_focus_change}
+                on_submit={move |_: String| root.submit.call(())}
+            />
+        </List>
     }
 }
 
-impl<K> Copy for RowAccessibility<K> {}
-
+/// What the [`SearchList`] it is placed in shows while nothing matches what is typed, which its face
+/// is given.
 #[component]
-fn SearchRow<K>(
-    state: State<K>,
+pub fn SearchListNothing(
+    #[prop(children)] face: RenderFn<Memo<String>, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListNothing` is placed in a `SearchList`");
+    let typed = create_memo(move || root.query.with(|query| query.trim().to_owned()));
+    view! {
+        <Show value={root.nothing}>|| { face.call(typed) }</Show>
+    }
+}
+
+/// The list box of a [`SearchList`], which holds its rows for a screen reader.
+#[component]
+pub fn SearchListOptions(children: Child) -> NodeId {
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListOptions` is placed in a `SearchList`");
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::ListBox);
+        root.accessibility.with(|field| {
+            if let Some(label) = field.label() {
+                node.set_label(label);
+            }
+        });
+        node
+    }));
+    view! {
+        <Frame>{children}</Frame>
+    }
+}
+
+/// The row of `key` in the [`SearchList`] it is placed in: the pointer over it highlights it and
+/// a press on it chooses it.
+#[component]
+pub fn SearchListRow<K>(
     key: K,
-    accessibility: RowAccessibility<K>,
-    row: RenderFn<SearchRowHandle<K>, NodeId>,
-    highlight: Selector<Option<K>>,
+    /// Its accessible name.
+    label: Prop<String>,
+    /// Whether it reads as selected; else it does while it is highlighted.
+    selected: Option<Prop<bool>>,
+    /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
+    #[prop(default = None)]
+    toggled: Prop<Option<bool>>,
+    #[prop(children)] face: Render<SearchListRowHandle, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
+    let state =
+        use_context::<SearchListRoot<K>>().expect("a `SearchListRow` is placed in a `SearchList`");
     let button = NodeRef::new();
-    let highlighted = highlight.memo(Some(key.clone()));
+    let highlighted = state.highlight.memo(Some(key.clone()));
     let enabled = create_memo({
         let key = key.clone();
         move || state.enabled.call(key.clone())
     });
-    let RowAccessibility {
-        label,
-        selected,
-        toggled,
-    } = accessibility;
-    let (label_key, selected_key, toggled_key) = (key.clone(), key.clone(), key.clone());
+    let selected = selected.unwrap_or_else(|| highlighted.into_prop());
     let (hover_key, click_key) = (key.clone(), key.clone());
     let built = view! {
-        <CompositeItem
+        <CompositeEntry
             @node_ref={&button}
             roving={state.roving}
-            item_key={key.clone()}
+            item_key=key
             role=Role::ListBoxOption
             cursor=beui_view::types::CursorIcon::PointingHand
-            label={move || label.call(label_key.clone())}
-            selected={move || Some(match selected {
-                Some(selected) => selected.call(selected_key.clone()),
-                None => highlighted.get(),
-            })}
-            toggled={move || toggled.and_then(|toggled| toggled.call(toggled_key.clone()))}
+            label
+            selected={move || Some(selected.get())}
+            toggled
             on_click={move || state.choose(click_key.clone())}
-        >|handle: CompositeItemHandle| {
+        >|handle: CompositeEntryHandle| {
             let (hovered, pointed) = (handle.hovered, handle.pointed);
-            let hover_key = hover_key.clone();
             create_effect(move || {
                 if pointed.get() && enabled.get_untracked() {
                     untrack(|| state.highlight_quietly(Some(hover_key.clone())));
                 }
             });
-            row.call(SearchRowHandle {
-                key: key.clone(),
+            face.call(SearchListRowHandle {
                 highlighted,
                 enabled,
                 hovered,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     };
     let active = state.active;
     let own = button.get();
@@ -371,7 +411,7 @@ where
     built
 }
 
-pub struct SearchListApi<K: 'static>(State<K>);
+pub struct SearchListApi<K: 'static>(SearchListRoot<K>);
 
 impl<K: 'static> Clone for SearchListApi<K> {
     fn clone(&self) -> Self {

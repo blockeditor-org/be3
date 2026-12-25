@@ -24,13 +24,16 @@ fn a_simulated_screen_larger_than_the_window_is_shrunk_to_fit() {
             size: WIDE_VIEWPORT * 2.0,
             zoom: None,
         }));
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
 
     harness.assert_screen_size(WIDE_VIEWPORT * 2.0);
     let scale = harness.document().screen_scale();
     assert!(scale < 0.5);
     let laid_out = harness.rect(checkbox);
-    let shown = output.test_id_rect("option").expect("the option was shown");
+    let shown = harness
+        .test_ids()
+        .rect("option")
+        .expect("the option was shown");
     assert!((shown.width() - laid_out.width() * scale).abs() < 0.01);
 
     let target = shown.center();

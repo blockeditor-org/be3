@@ -197,13 +197,14 @@ async fn a_part_held_until_committed_lasts_until_a_commit_takes_it_or_its_grace_
                 other,
                 &crate::journal::Seal {
                     tag,
-                    run: 0,
+                    run: be_block_commit::Run::first(Uuid::nil()),
                     base: JournalBase {
                         commit: None,
                         sequence: 1,
                         state: Vec::new(),
                         parts,
                     },
+                    on: None,
                     new_commit: false,
                 },
             )?;

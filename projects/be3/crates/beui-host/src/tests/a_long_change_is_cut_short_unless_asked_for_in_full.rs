@@ -12,7 +12,7 @@ fn a_long_change_is_cut_short_unless_asked_for_in_full() {
             <List spacing=0.0>
                 <Button
                     label="Toggle"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || shown.update(|shown| *shown = !*shown)}
                 />
                 <Show value={shown}>

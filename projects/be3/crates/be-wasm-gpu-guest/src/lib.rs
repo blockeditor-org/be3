@@ -10,27 +10,30 @@ mod convert;
 mod features;
 mod objects;
 mod passes;
+mod pieces;
 
 #[cfg(test)]
 mod tests;
 
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
-use be_wasm_gpu_abi::guest::{host, webgpu as gpu};
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use be_wasm_gpu_abi::{
+    host,
+    tickets::{self, Ticket},
+    webgpu as web,
+};
 use be_wasm_gpu_convert::Convert;
-use be_wasm_ops::local::Ticket;
 
 thread_local! {
-    static SURFACES: RefCell<HashMap<u32, gpu::GpuCanvasContext>> = RefCell::new(HashMap::new());
-    static ADAPTER: RefCell<Option<gpu::GpuAdapter>> = const { RefCell::new(None) };
+    static SURFACES: RefCell<HashMap<u32, web::GpuCanvasContext>> = RefCell::new(HashMap::new());
+    static ADAPTER: RefCell<Option<web::GpuAdapter>> = const { RefCell::new(None) };
 }
 
 /// Polls until `ticket` settles. The host answers an async call at once and settles it at the
 /// next poll, so this waits one round.
 pub(crate) fn settled<T>(mut ticket: Ticket<T>) -> T {
     loop {
-        gpu::settle(true);
+        tickets::settle(true);
         if let Some(value) = ticket.take() {
             return value;
         }
@@ -38,13 +41,12 @@ pub(crate) fn settled<T>(mut ticket: Ticket<T>) -> T {
 }
 
 /// The host's adapter, asked for once.
-fn with_adapter<R>(act: impl FnOnce(&gpu::GpuAdapter) -> R) -> R {
+fn with_adapter<R>(act: impl FnOnce(&web::GpuAdapter) -> R) -> R {
     ADAPTER.with(|adapter| {
         let mut adapter = adapter.borrow_mut();
         let adapter = adapter.get_or_insert_with(|| {
-            let found =
-                settled(gpu::get_gpu().request_adapter(&None)).expect("the host offers an adapter");
-            gpu::GpuAdapter::from_handle(found)
+            settled(tickets::request_adapter(&web::get_gpu(), None))
+                .expect("the host offers an adapter")
         });
         act(adapter)
     })
@@ -70,11 +72,9 @@ pub fn request_device(
     let offered = features();
     features::requested(descriptor, offered, &limits())?;
     let asked = features::descriptor(descriptor);
-    let made = with_adapter(|adapter| settled(adapter.request_device(&Some(asked.descriptor))));
-    drop(asked.limits);
-    let device = made.map_err(|error| error.message)?;
-    be_wasm_gpu_abi::set_app_device(device);
-    let device = gpu::GpuDevice::from_handle(device);
+    let made = with_adapter(|adapter| settled(tickets::request_device(adapter, Some(asked))));
+    let device = Arc::new(made.map_err(|error| error.message)?);
+    be_wasm_gpu_abi::set_app_device(Arc::clone(&device));
     let queue = device.queue();
     let device = objects::Device::new(
         device,
@@ -124,7 +124,7 @@ pub fn wait() {
     objects::settle(true);
 }
 
-fn with_surface<R>(surface: u32, act: impl FnOnce(&gpu::GpuCanvasContext) -> R) -> R {
+fn with_surface<R>(surface: u32, act: impl FnOnce(&web::GpuCanvasContext) -> R) -> R {
     SURFACES.with(|surfaces| {
         let mut surfaces = surfaces.borrow_mut();
         act(surfaces
@@ -158,7 +158,7 @@ pub fn configure_surface(
     with_surface(surface, |context| {
         host::resize(context, width, height);
         context.configure(&web::GpuCanvasConfiguration {
-            device,
+            device: &device,
             format: convert::to_web(format),
             usage: None,
             view_formats: Some(
@@ -176,12 +176,12 @@ pub fn configure_surface(
 
 /// The texture of `surface`'s frame in progress, the same one until `present_surface`.
 pub fn acquire_surface_texture(surface: u32) -> Result<wgpu::Texture, String> {
-    let texture = with_surface(surface, gpu::GpuCanvasContext::get_current_texture);
+    let texture = with_surface(surface, web::GpuCanvasContext::get_current_texture);
     described(texture)
 }
 
 /// `texture`, from the guest bindings, as a wgpu texture to draw into.
-pub fn texture(texture: gpu::GpuTexture) -> Result<wgpu::Texture, String> {
+pub fn texture(texture: web::GpuTexture) -> Result<wgpu::Texture, String> {
     described(texture)
 }
 
@@ -190,7 +190,7 @@ pub fn import_texture(image: u64) -> Option<wgpu::Texture> {
     described(texture).ok()
 }
 
-fn described(texture: gpu::GpuTexture) -> Result<wgpu::Texture, String> {
+fn described(texture: web::GpuTexture) -> Result<wgpu::Texture, String> {
     let (width, height) = (texture.width(), texture.height());
     if width == 0 || height == 0 {
         return Err("the texture is invalid: the host could not make it".to_owned());
@@ -227,7 +227,7 @@ pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
     let changed = changed.map(|rects| {
         rects
             .iter()
-            .map(|&[x, y, width, height]| be_wasm_gpu_abi::host::CanvasRect {
+            .map(|&[x, y, width, height]| host::CanvasRect {
                 x,
                 y,
                 width,
@@ -235,7 +235,9 @@ pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
             })
             .collect::<Vec<_>>()
     });
-    with_surface(surface, |context| host::present(context, &changed));
+    with_surface(surface, |context| {
+        host::present(context, changed.as_deref())
+    });
 }
 
 /// Lets the host forget `surface`.

@@ -7,8 +7,8 @@
 //! the bundle `BE_BUNDLE` names.
 //!
 //! What a root may grant its instances: the network, as streams to the server
-//! (be-lib-net's `Native::dialing` `Server::connect`); timers on the virtual clock; the
-//! staged apps' type modules; and directories under a temporary directory, one per name, as
+//! (be-lib-net's `Native::dialing` `Server::connect`) and to the other hosts a test answers for
+//! (`Web`); timers on the virtual clock; the staged apps' type modules; and directories under a temporary directory, one per name, as
 //! be-host grants them under its data directory.
 
 use std::{
@@ -16,6 +16,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+mod web;
+
+pub use web::{Answer, Web};
 
 use be_host_server::testing::{Options, Server, Transport};
 use be_sim::{Polled, Rounds, Run, Schedule, Stepped};
@@ -58,14 +62,15 @@ pub struct Setup {
     /// `holds within-frame`), for a test that counts frames: a seed then reorders only what
     /// lands within each frame, and gives no frame a deadline in rounds.
     pub within_frame: bool,
-    /// What the server draws its ids and secrets from.
+    /// What the server and each guest draw their randomness from, whatever the schedule: a
+    /// seeded run's holds, held on the canonical one, meet the same ids and keys.
     pub seed: u64,
     /// The platform's published interfaces the root grants an app whose manifest names them,
-    /// as be-host grants them (be-host-blocks' `platform_grant`); none unless set.
-    pub platform: Option<be_wasm_root_host::Platform>,
-    /// What the block stack's instance the root spawns starts with (`host.stack-start`), as
-    /// be-host says it; none unless set.
-    pub stack_start: Option<be_wasm_root_api::StackStart>,
+    /// as be-host grants them (be-host-grants' `platform_grant`); none unless set.
+    pub platform: be_wasm_sandbox_host::Platform,
+    /// What the root is started with (`host.arguments`), as be-host hands it on; nothing unless
+    /// set.
+    pub arguments: Vec<String>,
 }
 
 impl Default for Setup {
@@ -76,8 +81,8 @@ impl Default for Setup {
             holds: Vec::new(),
             within_frame: false,
             seed: 1,
-            platform: None,
-            stack_start: None,
+            platform: Arc::new(|_, _, _| None),
+            arguments: Vec::new(),
         }
     }
 }
@@ -104,6 +109,7 @@ pub struct Seams {
     server: Server,
     rounds: Rounds,
     net: be_lib_net::Native,
+    web: Web,
     /// How many connections to the server the network opened.
     connections: Arc<std::sync::atomic::AtomicUsize>,
     directory: Directory,
@@ -116,7 +122,7 @@ impl Seams {
         // As be-host does as it starts, with the names of the block stack's and the type
         // modules' interfaces too, which the holds and busy reasons name.
         be_host_base::ops::install_method_names(STACKS_INTERFACES.iter().copied());
-        let rounds = Rounds::scheduled(setup.run, setup.schedule);
+        let rounds = Rounds::scheduled(setup.run, setup.schedule).drawing_from(setup.seed);
         for hold in &setup.holds {
             be_wasm_guest_host::thread::Pacer::hold(&rounds, hold.clone())?;
         }
@@ -138,10 +144,15 @@ impl Seams {
         std::fs::create_dir_all(&directory.0)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
         let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let web = Web::default();
         let dial: be_lib_net::Dial = {
             let server = server.clone();
             let connections = Arc::clone(&connections);
-            Arc::new(move || {
+            let (web, runtime) = (web.clone(), runtime.clone());
+            Arc::new(move |host| {
+                if !server.url().ends_with(host) {
+                    return web.connect(host, &runtime);
+                }
                 let connected = server.connect();
                 if connected.is_some() {
                     connections.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -154,6 +165,7 @@ impl Seams {
             server,
             rounds,
             net,
+            web,
             connections,
             directory,
         })
@@ -168,7 +180,7 @@ impl Seams {
     /// runtime the rounds poll.
     pub fn net_through(&self, link: Arc<be_host_server::testing::Link>) -> be_lib_net::Native {
         let runtime = self.rounds.polled().handle().clone();
-        be_lib_net::Native::dialing(Arc::new(move || link.connect()), runtime)
+        be_lib_net::Native::dialing(Arc::new(move |_| link.connect()), runtime)
     }
 
     /// Moves the server's clock, which the rounds poll, on to a time since the host started.
@@ -205,6 +217,11 @@ impl Seams {
     /// How many connections to the server the network opened so far.
     pub fn connections(&self) -> usize {
         self.connections.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The hosts the network reaches besides the server's.
+    pub fn web(&self) -> &Web {
+        &self.web
     }
 
     /// The server in process.
@@ -260,44 +277,52 @@ impl Drop for Directory {
 }
 
 impl SimHost {
-    /// Starts the staged app `app` as the root, as be-host's `--root=APP` does.
+    /// Starts the module `app` as the root.
     pub fn root(app: &str, setup: Setup) -> Result<Self, String> {
         let seams = Seams::new(&setup)?;
         let granted = seams.directory().join("granted");
         std::fs::create_dir_all(&granted)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
-        let root = be_host::start_root(
-            app,
-            be_host::RootStart {
-                // A stand-in for the host's device, which takes their work and draws nothing:
-                // what the root and its apps paint is asked of them.
-                display: Some({
-                    let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-                    be_wasm_host::Display::ready(device, queue)
-                }),
-                granted,
-                net: Arc::new(seams.net.clone()),
-                platform: setup.platform,
-                stack_start: setup.stack_start,
-                warm_apps: Vec::new(),
-            },
-        )?
-        .paced(seams.pacer());
         // The clock guests read starts where the monotonic clock WASI reads them counts from, so
-        // what they read is the virtual clock's time, not the wall's.
+        // what they read is the virtual clock's time, not the wall's. Their wall clock (WASI's
+        // `REALTIME`, what commits are stamped with) runs on it too, from `STARTS_AT`.
         let base = be_wasm_host::Clock::origin();
-        let mut host = Self {
+        let clock = be_wasm_host::Clock::default();
+        clock.hold(Some(base));
+        clock.pin_wall(Some(Duration::from_millis(STARTS_AT as u64)));
+        let start = || {
+            be_host_root::start_root(
+                app,
+                be_host_root::RootStart {
+                    // A stand-in for the host's device, which takes their work and draws nothing:
+                    // what the root and its apps paint is asked of them.
+                    display: {
+                        let (device, queue) =
+                            wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+                        be_wasm_host::Display::ready(device, queue)
+                    },
+                    granted,
+                    clock,
+                    net: Arc::new(seams.net.clone()),
+                    audio: Arc::new(be_wasm_host::capabilities::NoOutput),
+                    platform: setup.platform,
+                    device: be_wasm_root_api::Device::default(),
+                    arguments: be_host_root::Arguments {
+                        given: setup.arguments,
+                        secret: None,
+                    },
+                    warm_apps: Vec::new(),
+                    kept: Vec::new(),
+                },
+            )
+        };
+        let root = be_wasm_guest_host::thread::paced(seams.pacer(), start)?;
+        Ok(Self {
             root,
             seams,
             now: Duration::ZERO,
             base,
-        };
-        host.root.hold_clock(Some(base));
-        // Their wall clock (WASI's `REALTIME`, what commits are stamped with) runs on the held
-        // clock too, from `STARTS_AT`, not the system's.
-        host.root
-            .pin_wall_clock(Some(Duration::from_millis(STARTS_AT as u64)));
-        Ok(host)
+        })
     }
 
     /// Moves the virtual clock on by a frame, and draws one: the root steps inline, between
@@ -317,13 +342,14 @@ impl SimHost {
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: WINDOW,
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: true,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             self.base + self.now + FRAME,
         )?;

@@ -1,6 +1,7 @@
 use std::{borrow::Cow, ops::Deref};
 
 use be_lib_sequence::marks::{Mark, MarkId, Rich, Seed};
+use be_wasm_schema::{Error, Via};
 
 use crate::{
     Change, FieldRef, Object, ObjectId, SeqOp, Sequence, Shape, Tree, Value, field::Field,
@@ -42,8 +43,14 @@ impl Deref for Text {
 }
 
 impl Field for Text {
+    type Stored = String;
+
+    fn from_stored(text: String) -> Self {
+        Self::new(text)
+    }
+
     fn blank() -> Value {
-        Value::Text(Sequence::default())
+        Value::Text(Box::new(Sequence::default()))
     }
 
     fn shape() -> Shape {
@@ -58,7 +65,7 @@ impl Field for Text {
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
-        Value::Text(Sequence::from_items(self.bytes.clone()))
+        Value::Text(Box::new(Sequence::from_items(self.bytes.clone())))
     }
 }
 
@@ -121,9 +128,26 @@ impl Deref for RichText {
     }
 }
 
+/// `#[schema(with = Rich)]` on a field that holds rich text.
+impl Via<RichText> for Rich {
+    fn to(text: &RichText) -> Result<Self, Error> {
+        Ok(Self::load(text.bytes.clone(), &text.seeds))
+    }
+
+    fn into_value(self) -> Result<RichText, Error> {
+        Ok(RichText::from_stored(self))
+    }
+}
+
 impl Field for RichText {
+    type Stored = Rich;
+
+    fn from_stored(rich: Rich) -> Self {
+        Self::read(&Tree::default(), &Value::Rich(Box::new(rich)))
+    }
+
     fn blank() -> Value {
-        Value::Rich(Rich::default())
+        Value::Rich(Box::new(Rich::default()))
     }
 
     fn shape() -> Shape {
@@ -141,7 +165,7 @@ impl Field for RichText {
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
-        Value::Rich(Rich::load(self.bytes.clone(), &self.seeds))
+        Value::Rich(Box::new(Rich::load(self.bytes.clone(), &self.seeds)))
     }
 }
 

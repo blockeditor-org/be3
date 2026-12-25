@@ -7,7 +7,7 @@ its exports (`executor`). Its names below are the protocol's own, in kebab case,
 description of the protocols for other languages gives them; in Rust they are snake or camel
 case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The world imports:
 
-- wasi:webgpu and `be3:gpu/host` (projects/be3/crates/be-wasm-gpu-abi/wit, still WIT: the canonical ABI), the gpu the app
+- wasi:webgpu and `be3:gpu` (projects/be3/crates/be-wasm-gpu-abi/wit, WIT in the canonical ABI), the gpu the app
   draws with and the surfaces it draws into, answered inside the app's own
   worker or thread;
 - `host` (`host`): the handshake (`connect`, the app's first call), what a
@@ -18,13 +18,12 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   the graph, history, heads, artifact states, version control and who may
   view the editor's block, named;
 - `shell` (`shell`, with its shapes in `shell_types`): what an editor tells
-  the shell around it, its menus, children, audio and creations.
-  Everything one way is a `shell-message` in a `tell`, sent once a pass in
-  the order the editor made the messages, then the ones the frame works out
-  from its state (menus, the card, ...) in a fixed order; what the editor
-  tells inside the pass's block calls follows in a second `tell`. Where only
-  the latest counts (the focus, whether a drag is taken, a paste asked), a
-  message replaces one of its kind not yet sent;
+  the shell around it: its children, audio and creations, and what it asks the
+  shell to do. Everything one way is a `shell-message` in a `tell`, sent once a
+  pass in the order the editor made the messages; what the editor tells inside
+  the pass's block calls follows in a second `tell`. What is so of the editor
+  now is no message but its `editor-state` or a view's `view-state`, in the
+  layout commit;
 - `host-services` (`host_services`): what an editor asks of the host and
   waits for, files, revisions, access and staged data;
 - `network` (`network`): the app's only network, its fetches and the links
@@ -50,18 +49,22 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   world also exports its `paintings`, what the app painted for the host's
   tests. A host without these tools answers and asks none of it.
 
-Ids and access levels come from be-wasm-ops (`ids`, `access`; `be3:shared` for the protocols
-still in WIT), which the type-module world and `be3:gpu` use too, so an id has one shape everywhere: a
+Ids and access levels come from be-wasm-ops (`ids`, `access`), which the type-module world uses too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
-It exports `app`: `resource editor`, one open editor instance,
-whose methods are what the host says to that instance and whose drop closes it:
-what happens around the editor, one way (`editor-event`: menu picks, child
-bars, focus, resizes, drags, dialogs), is a list in one `hear`, and the
-methods besides it (creating, regenerating, replacing, rendering) are the
-calls that answer;
+It exports `app`: `resource editor`, one open editor instance, whose drop closes
+it, and whose content the app holds by a grant (An editor's content, below). The editor reads what happens to what it edits (`editor-event`) from its
+`editor-events-watch`, one list in order. Two of those ask it
+to do something, make a creation's block (`commit-creation`) or generate its
+artifact again (`regenerate-artifact`), and it answers with a call
+(`creation-committed`, `artifact-regenerated`) once it did, reading on
+meanwhile: only closing, or dropping its watch, refuses what it was asked. Newer
+settings to generate an artifact with take the place of any before them: the
+answer names the settings it is for, and one for older settings counts for
+nothing.
+`app` also exports
 the screens and their configure, `draw`, whose answer is the frame,
 description, and shutdown. Everything an editor asks the host to do with a
 block is one call, `blocks.act`, with a `block-command`: undo, redo, history,
@@ -71,26 +74,76 @@ command (`version`), `share`, `leave`, `close-editor`, `set-parent` and
 a call of its own. Shapes shared by several
 interfaces are in `types` and `accessibility`, which mirrors AccessKit.
 
-Every call an app makes about an editor instance is made under that editor's
-resource, so the host knows the instance from the call's parent and closing an
-editor ends everything it opened. A value the app follows is a resource
+A value the app follows is a resource
 whose `next` answers with the latest value once it changed; a change made while
 the app does not ask is kept, folded into the ones after it, until it does.
 One named `*-watch` with a `constructor()` and `next` and nothing else is a
 latest-value watch, which `#[interface]` implements `be_wasm_ops::Watched` for, so
 an editor follows any of them with `editor.watch::<W>()`.
 Input is one of them: batches for one screen that the app has not taken yet
-merge by the rules beui queues a frame's input by: each pointer's moves fold into
-its latest unless the screen's window requests ask for every sample, scrolls and
-zooms fold into the last of a run, and everything else is kept in order. A watch answered
+merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pen's) move
+takes the place of the last one it made since anything but a move came, unless the
+screen's window requests ask for every sample; a scroll straight after one in the same unit
+adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
+ones are left out; everything else is kept, all in order. A watch answered
 with a list of events has a merge rule that keeps it bounded: show requests keep
-each request once, at its latest place.
+each request once, at its latest place, and an editor's events the latest of each
+kind that a later one replaces (`EditorEvent::queue`). What a host channel carried
+is never replaced; it waits in the block stack until the editor took the events
+before it.
 
 The host handles the calls an app makes in the order it made them, whatever
 interface each belongs to: one heard while the host draws a frame waits for the
 next frame together with every call after it, so a `create-block` is done before
 a `read-plain-file` or `fetch` the app made after it. Only what a frame
 itself carries (its layout, `frame-needed`, paintings) is taken at once.
+
+## An editor's content
+
+Two hosts serve an editor. The one that runs the app opens it, shows it and hears what it tells
+its shell (`shell.tell`), on the app's own connection. The one that keeps the blocks serves its
+content: `blocks`, `host-services`, `network`, `debug` but the paintings, the extensions, and of
+`shell` all but `tell` and the block types. The app reaches it by a grant (`be3:sandbox`'s
+`held`), and what they say to each other passes no one else. An app needs no more than what
+follows, whatever draws it.
+
+**Opening.** The host makes the app an `editor` (`editor.constructor`) with its `instance`, by
+which it names the editor from then on, and the name of its `grant`, which the app holds by then.
+The app:
+1. starts `held.constructor` with that name, on its own connection. The call is not answered: it
+   is what the editor's other calls are made under, and it ends when they do;
+2. calls `shell.opening`, its parent that `held`, which answers what to open: the block or the
+   dialog, its view block, whether it may be edited, and the blocks the account's settings on this
+   device are read from (`opening.settings`), so an editor that reads settings reads them all at
+   once rather than each to learn of the next.
+
+The app draws the editor once it has the `opening`, and until then answers a `draw` with what else
+it shows.
+
+**Reading.** Every call of the interfaces above is made with the `held` as its parent, or a
+resource made under it (a replica's `send`, a watch's `next`): that is how the host knows which
+editor asks. One made anywhere else is refused. The app numbers its ops, those under every
+`held` with the rest, so no two editors' ops are ever the same. The host answers and starts
+nothing: what it has for the editor the app reads from its watches.
+
+**Opening anew.** The host may end the `held` `canceled`, and with it all that is under it. The
+editor is still open, and the grant still the app's: what it opens as changed, such as from
+joining its block to viewing it. The app drops what it made under the `held`, and takes both
+steps of Opening again, with the same name.
+
+**Closing.** The host drops the `editor`. The app sends all it has left to say of the editor's
+content, such as an edit not sent yet, without waiting for answers to what it sent before, drops
+the `held`, and only then answers the drop. Then the
+host takes the grant back, once the content's host was given all the app sent, so the last edit is
+kept. A grant taken back earlier ends the `held` `denied`, with all that is under it: the editor
+is closed or its host gone, and the app starts no other. So how the `held` ended says which it
+was, and nothing depends on when it did.
+
+**Placing a block it made.** An app may make a block and place it as a child in one pass. The two
+reach different hosts, in either order, so `child-placements.after` names the op of the last call
+of the editor's that made a block. The host opens the child once the content's host took that call.
+
+## The host and the app
 
 The accepted handshake carries the theme the host is drawn in, which is what
 an app's own interface follows, so an editor looks the same as the host it is
@@ -185,10 +238,10 @@ blocks anything around its dialog, so the host says as `modal` whether the
 dialog blocks everything else it shows, and the instance tells assistive
 technology that the dialog is modal only then. Escape, back and a press outside it go to
 the instance first, so a form with unsaved changes can ask before closing: the
-editor showing it calls `dismiss-child`, the host calls the instance's
-`dismiss`, and the instance answers with `close-dialog`, which reaches the
-editor showing it as the child's `dialog-status`. Whether an instance answers
-is decided up front rather than by waiting: it says `handles-dismiss(true)`
+editor showing it calls `dismiss-child`, the host sends the instance
+`surface-event.dismiss`, and the instance answers with `close-dialog`, which reaches the
+editor showing it as the child's `child-status.answer`. Whether an instance answers
+is decided up front rather than by waiting: it says `editor-state.handles-dismiss`
 while it can, and until it does the host answers a `dismiss-child` for it at
 once with `dismissed`, as it does for an instance that stopped.
 
@@ -196,10 +249,13 @@ An editor whose block type generates dynamic artifacts is also opened on an
 artifact: an instance with a client of its own, the artifact's block and the
 opaque settings the host stores on it. The instance answers with the block the
 artifact was generated from and a short description of what the settings
-produce, or with why they cannot be read, and repeats that answer whenever the
-settings change. The host sends the settings again whenever it changes them
-itself; the instance's settings view edits its own copy and reports every
-edit, which the host stores on the artifact only once the user applies it. A
+produce, or with why they cannot be read (`editor-state.artifact`), as the
+settings stand. The host gives the saved settings as `editor-context.artifact`;
+the instance's settings view edits its own copy, which the host hears only once
+the user applies it (`shell-message.apply-settings`) and then stores on the
+artifact. An instance opened to show the settings
+(`opening-kind.artifact-settings`) writes nothing; the one opened as
+`opening-kind.artifact` makes the artifact, again whenever its source changes. A
 regeneration request carries the settings to rebuild from and is answered
 exactly once, after the instance has written the artifact through its own
 client, with success or with why it failed.
@@ -301,10 +357,14 @@ lists the organization's blocks mark where the user is. The instance that owns
 the tabs reports it the other way, with the same call: only it knows which
 tab has focus, and the host passes what it says on to every other instance.
 
-An editor instance may tell the host that it has started dragging one of the
-blocks it draws. The host carries the drag from there, reporting it to
-whatever the pointer moves over, so a block dragged out of one editor may be
-dropped into another. The drag ends with the pointer, and is not answered.
+An editor instance may drag something out of itself (`shell-message.drag`):
+what it is as clip items, as a copy of it would give them, a label, where it
+lies in the view, and the pointer that holds a press in that view. The host
+takes the pointer over, cancelling the press, and carries it from there over
+any editor, drawing the label beside the pointer except over the editor it
+came from, which draws it itself. Once it is carried no more the host says so
+(`surface-event.drag-ended`), and whether another editor took it. The editor may
+take back what it dragged, when that is gone.
 
 An editor instance may ask the host to act on one of the blocks it draws: to
 share it, to replace an occurrence of it inside a named container
@@ -338,8 +398,8 @@ type that generated it, what its settings currently produce, why they cannot
 be read, and whether it is being rebuilt. Only the app that made an
 artifact can describe it, so the host keeps that instance open for as long as
 a block is watched and answers on its behalf. Each watched block is a watch of
-its own; dropping the last watch on a block closes the instance describing it. That instance
-also shows a block's artifact settings: an instance places a child showing
+its own; dropping the last watch on a block closes the instance describing it. Another
+instance shows a block's artifact settings: an instance places a child showing
 them, as a dialog, whose status says whether the copy being edited differs
 from the stored settings and summarises what it would produce. The settings
 instance draws the dialog and its Apply and Cancel, and answers with
@@ -371,11 +431,11 @@ which the manifest's resize mode allows - is told the size it was given, in
 its own points. Only an editor whose block records its size answers by
 writing it; the rest ignore it and keep reporting the size they want.
 
-Files the user drags onto a view reach the instance the way a dragged block
-does: while they are only hovering the instance is told where they are and
-nothing else, and on the drop it is told the same position along with each
-file's name and the bytes the host read. Only the host can read a file on
-every platform, so an app never sees a path.
+Files the user drags onto a view from outside the host reach the instance the
+way what another editor drags does, as a copy of a `be3/files` item: it names
+no files while they hover, and with the drop each file's name, its size and the
+part of the instance's block the host stored it as. Only the host can read a
+file on every platform, so an app never sees a path.
 
 Only the host can read the clipboard on any platform. Each frame an editor
 instance reports the kinds of paste its focus takes (text, images), in the
@@ -427,11 +487,12 @@ lets it go as soon as none does, and an instance that closes lets go with it.
 While it is held the host reports raw pointer motion to the focused instance
 alongside the events it already sends, since there is no position to report.
 
-An editor instance may ask the host to put text on the clipboard, which only
-the host can reach: the app's own ui context has no window under it. The
-text an instance copied while drawing is sent as it is drawn and the host puts
-it on the clipboard for it; a paste comes back the other way as a paste
-event.
+An editor instance may ask the host to put something on the clipboard, which
+only the host can reach: the app's own ui context has no window under it. It
+says that it copies as it starts to (`shell-message.copying`), under a number of
+its own, and what it copied once every representation of it is rendered (`copy`,
+with that number), which the host puts on the clipboard unless an editor started
+another copy since. A paste comes back the other way as a paste event.
 
 The host describes its registered block types once per app runtime, before
 the first editor instance is opened, so an editor can name and illustrate
@@ -440,11 +501,19 @@ its display name, the codepoint of the host's icon font, and which of the
 host's structural edits - adding, deleting and replacing a child - blocks of
 that type accept.
 
-The host reports a block dragged over an editor instance's view in that
-screen's own logical coordinates, once per frame while it hovers, once more
-when it is let go, and reports that the drag has moved off the instance again.
-An instance answers with whether it would take the block, which only decides
-the cursor the host shows; a drop is delivered whether or not it was accepted.
+The host reports what is dragged over a view that holds an editor instance's
+content (`surface-event.drag`) in the view's own points: as it moves, with what
+the keys held make of a drop (move, copy or link), once more when it is dropped
+there, and once with nothing when it left. It names what is dragged as it comes
+over the view, not again while it stays, and not at all to the editor it came
+from. The instance says whether it would take it there
+(`editor-state.accepts-drag`), which only decides the cursor the host shows; a
+drop is delivered whether or not it was accepted. The instance does all of what
+the drop does, a move's removal included, and answers it
+(`shell-message.dropped`) in the frame it hears it in, with where it put it or
+that it did not take it; what was dropped glides there, or back where it came
+from. Until an answer the host shows it where it was let go, or until the next
+press lets go of it.
 
 An instance draws its views: each a surface of its own, named by a `view-id`
 unique among the instance's views, and placed by exactly one placer, which
@@ -494,12 +563,7 @@ draws the screen as it opened it until the host's screens name it or it
 closes the window. The other requests, `begin-move` and `begin-resize`, which
 hand the pointer to the host until the press is let go, `raise`, `resize`,
 `place` (put it, at the size it has, where a placement says) and `close`, each
-name the window's view. A view that windows open from may report a
-`work-area` (insets) in its frame report: the part of it the app keeps clear
-of its own bars. The host keeps each of the app's windows on a display
-wholly inside the work area reported there, on the edges where it is inset,
-and leaves other edges open, so a window still crosses onto another display.
-be-host says `windows` for every
+name the window's view. be-host says `windows` for every
 main view it shows and, where it opens no windows of its own, draws each one
 over its own window at the point asked for, moved back inside it, or shrunk
 to the room below that point when there is enough. Without `windows` the app draws its
@@ -516,19 +580,23 @@ own content band, which is what a tab of its own means.
 Docks cross apps the way windows do: one root dock, the outermost, holds
 the only dock state and draws every tab bar, splitter and drag; a dock nested
 in it only declares its own tree and draws its tab bodies (`dock-message`,
-`dock-update` in `dock`, records at the end of `types`). An instance
+`dock-update`, records at the end of `types`, the second told as a `surface-event`). An instance
 that places a child in the body of one of its dock's tabs names that tab
 (`child-placement.docks`); the host then requests the child's frame with
 `screen-request.docked`, and the child's dock declares itself
 (`dock-message.declare`, a `dock-declaration`: a `dock-tree` flattened as
 `dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
-that names it for good) and draws no chrome. The host splices each
-declaration into its placer's in place of that tab, as a pinned group
-(`dock-group.child`, titled as that tab was) whose tabs it names through the child
+that names it for good, and what the root shows of it: a `notice` in place of
+its title, a `picture` in place of its glyph (named after what it shows, its
+pixels sent only where the dock's declaration before had no picture of that
+name), the `group` whose windows the user steps through together, and whether it
+`may-fullscreen`) and draws no
+chrome. The host splices each declaration into its placer's in place of that tab, as a pinned group
+(`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
+which the declaration's `tabs` still describe) and whose tabs it names through the child
 (`dock-tab-path.via`) and whose keys it prefixes with the tab's key and the
-child's block id (`dock_prefix`, `DockDeclaration::splice`), up to the root,
-the instance whose own frame is not docked: only the root hears its docked
-children's declarations (`dock-update.child`) and requests
+child's block id (`dock_prefix`, `DockDeclaration::splice`), up to the root's
+own dock, which no other hosts: only it hears its docked children's declarations (`dock-update.child`) and requests
 (`child-request`, whose request already names its tabs through every child in
 `owner`), and hosts them (`dock-message.host`, `close`). The host
 splits what the root hosts back down (`DockHosted::own`, `DockHosted::child`),
@@ -554,8 +622,12 @@ declaring dock itself: the host splices it in as a bar of the first tab of the
 group that takes the hosting tab's place (where the hosting tab's own bars are
 lent, `DockDeclaration::splice`), the root gives a child's to the tab hosting it,
 and each level hears its own back with no owner again (`DockHosted::own`,
-`own_dock_bars`); a root's own dock bars never cross, it draws them itself. The root gives its body the `size` the owner
-declares, measured as the owner last laid it out along the bar's edge, and
+`own_dock_bars`). Such a bar names the display it is for by its name (`display`,
+none for the first), and one of a kind with a bar of the first display starts
+where that is; the layout says which it was moved to (`dock-placed-bar.home`, `display`). The root gives its body the `size` the owner
+declares, measured as the owner last laid it out along the bar's edge, keeps
+the band it is in shown while the owner says something it opened from it is
+`open`, and
 the layout says where each bar is and whether it is hidden (`dock-layout.bars`;
 a hidden bar takes no room and is not drawn). Its owner draws the
 grip too: placing it is a `place-bar` request, hiding or showing it a `hide-bar`, and dragging it a run of
@@ -576,31 +648,47 @@ counts the restores taken (`restored`): the root's hold of a child counts
 those it took of the child's `child-request`s, and the host turns that into
 each instance's own count, counting as taken a restore that reaches no root,
 whose root lets the child go or stops being the root (it joins another dock, or
-the child's declaration is withdrawn from it), or whose root goes away. The host keeps a docked
-child open while its placer places it or, once the child declares a dock, still
-declares the tab it was placed in (for the root, from the declaration it hears
-while it hosts it, `dock-hold.hosted`, and after it stops, `placing`, until it
-places the child in the tab's body again or lets go, `released`), requesting its frame at its last size without drawing it; a tab closes
-when its owner stops declaring it. Every view has its own menu: an instance
-sends `shell-message.menu` for a view, and a pick from it, wherever it was shown,
-arrives as its `menu-pick` of that view. The host gives the root each
-spliced tab's menu as that `dock-tab`'s `menu` (a declaring instance leaves it
-empty), whatever level the tab's owner is at; the root shows it on the tab's
-bar and sends a pick as `dock-message.pick` with the tab's path, which the
-host hands the owner as a `menu-pick` of the tab's view, so the owner knows
+the child's declaration is withdrawn from it), or whose root goes away. An
+instance asks for the floating window of one of its tabs to be hidden, snapped
+or at a rect of a display with a `place-window` request. The dock the root hosts
+itself hears where its windows are (`dock-hosted.windows`), what its own bars
+leave of each display it is over (`areas`, each with the display's number and
+name), and which display the pointer is on (`pointed`), whatever
+is under it there; a dock joined in place of one of its tabs hears none of
+these, so moving a window tells the apps docked in it nothing. Every dock hears which of
+its tabs the user was last called back to (`called`). The host keeps a docked
+child open while its placer places it or holds the tab it was placed in: hosting
+the child's dock (`dock-hold.hosted`) or showing the tab's body itself
+(`placing`), until it lets go (`released`) or, itself docked, no longer declares
+the tab. Letting go of a child whose tab shows closes it, wherever its placer's
+dock is itself hosted, and placing it again opens it anew; one let go as its tab
+is hidden stays. So an editor in a hidden tab, with a dock of its own or not, is
+there when the tab shows again. Until then its screens stay at their last size and the
+host tells it that nothing shows it (`editor-shown.hidden`): it still hears
+what is new, for its tab's title and its dock, but animates nothing and asks
+for no frame of its own, and it paints once it is shown. A tab closes when its
+owner stops declaring it. Every view offers its own commands and its
+own menu of them: an instance says a view's as its `view-state` (`actions`, and
+`menu`, a tree that names them), and whatever shows one runs it with
+`app.run-action`, naming the view and the action. The host gives the root the
+state of each spliced tab's view as that `dock-tab`'s `view` (a declaring
+instance leaves it empty), whatever level the tab's owner is at; the root shows
+its menu on the tab's bar. A root running one of a tab's and a placer running
+one of its child's say so the same way, `shell-message.run-action`, naming the
+tab or the child; the host finds the view and calls its app, so the owner knows
 which tab asked (and presents what the command opens, such as its command
 palette, over that tab's body, not in its frame).
-A `menu-pick` carries `anchor`, in host coordinates, what the menu belongs to:
-the tab that shows the view, or the rect a parent placed the editor at when
-it has no tab; a dialog the command opens points at it, and `none` (nothing
-of it visible, as in a fullscreen tab) opens it at the top centre of the
-frame. The root fills it in as `dock-child-pick.anchor` and a placer as
-`child-menu-pick`'s `anchor`, each from its own placement of what it showed
-(`child-placement.anchor`: the tab a child fills, or the child's own rect),
-and the host passes it on unchanged; a pick the host routes to a child that
-took the frame over carries `none`, so that child points at its own rect.
-The same rect reaches a view as `frame-spec.anchor`, in the view's points, so
-a dialog opened from a shortcut or the palette points at the tab too.
+`run-action` carries `anchor`, in host coordinates, what the menu it was picked
+from belongs to: the tab that shows the view, or the rect a parent placed the
+editor at when it has no tab; a dialog the command opens points at it, and
+`none` (nothing of it visible, as in a fullscreen tab, or not picked from a
+menu) opens it at the top centre of the frame. The placer fills it in from its
+own placement of what it showed (`child-placement.anchor`: the tab a child
+fills, or the child's own rect), and the host passes it on unchanged; one the
+host routes to a child that took the frame over carries `none`, so that child
+points at its own rect. The same rect reaches a view as `frame-spec.anchor`, in
+the view's points, so a dialog opened from a shortcut or the palette points at
+the tab too.
 A docked child whose dock the host spliced (its frame is not shown) asking
 for its details (`details`) reaches its placer as a `child-details`, as if
 from its frame's bar.
@@ -619,7 +707,7 @@ An editor's features belong to the view that holds its content, not to view
 holding none of the editor's content, such as a bar of its tools or a window
 of its own, reports `none`, and so does a docked main view whose content is in
 a dock tab. The host hands the camera to the view holding the content
-(`screen-request.view-frame`, `change-view`), shows a child that takes the frame over (an
+(`editor-shown.view-frame`, `change-view`), shows a child that takes the frame over (an
 `active` or `live` child placed without `own-frame`) over that view, and says
 whether the instance's chrome is drawn through that view's `frame` (a dock
 view holding the content is requested with one; the chrome of a docked main
@@ -636,9 +724,11 @@ when that turns `none`. A child of such a child that takes its frame over
 replaces its bars the same way. A docked editor's
 tab view's menu is its frame menu, or the menu of the child that took its
 frame over, after the tab's own items; the menu a placer reads as
-`child-status.menu` is the menu of the view holding the child's content. A root showing a joined group of one bare pane in place of the tab
+`child-status.frame` is the state of the view holding the child's content. A root showing a joined group of one bare pane in place of the tab
 that hosts it shows that group as the tab: the tab's title, icon, lock and
-close, and the bare pane's tab's menu followed by the hosting tab's.
+close, and the bare pane's tab's menu followed by the hosting tab's, and so on
+outwards where groups are joined in one another. A joined group of more panes shows the
+hosting tab's menu on its own tab, and each of its tabs its own menu alone.
 
 A frame surface is transparent wherever its owner does not paint, so whatever
 the host draws beneath shows through there. The app publishes, with every
@@ -722,7 +812,7 @@ in it, whose own pixels appear one frame after the view. That is how an
 instance asks for a block (the picker, below), renames one
 (`child-content.rename`, run in the editor whose manifest accepts `rename`,
 opened as `opening-kind.rename`, which says it is done with `close-dialog`,
-arriving as the child's `child-status.dialog`) and shows the host's menu
+arriving as the child's `child-status.answer`) and shows the host's menu
 (`host-panel.menu`, which the host draws and reports done the same way,
 its size as the child's intrinsic size). The instance marks the view
 `keyboard`, so the child takes the keyboard when it opens and gives it back
@@ -752,6 +842,12 @@ window). A window manager written as an app claims the windows it places
 this way, so a drag with the modifier held moves or resizes the window rather
 than reaching the program inside it. The claims of an editor nested in another
 yield to the claims of the editor around it.
+
+It also names where a press leaves the keyboard: a press gives the view it lands
+on the keyboard, except inside those rectangles while another view of the same
+app has it. A tool bar in a view of its own names itself so, and pressing its
+buttons neither takes the caret from the text they act on nor closes a phone's
+keyboard.
 
 An instance whose chrome is only reserved keeps the bands exactly where they
 were and paints nothing in them, so selecting or leaving a child moves neither
@@ -885,40 +981,42 @@ only opens what it was given. A block chosen from the ones that already exist
 is never placed by the picker, and the app places it as it would without a
 place.
 
-The host answers with a status per child: whether the block could be opened
-at all, the size and shape its editor asks for, whether the pointer is over
-it, whether it is being given input, whether its own editor is live or only
-previewed until it is asked for, which of rotation, aspect ratio and pan-and-zoom
-it allows, how it may be resized, and why it is unavailable when it is. A
-status also carries what any child may say about itself for the tab, chip or
-header its placer shows it in: its title, icon and group (the children of one
-app, which the placer cycles together), what the host wants said about it now
-(`notice`), whether it asks to be full screen, and counters that count up each
-time it asks to be brought forward (`raised`, the placer shows its tab), asks
-for attention (`rung`, the placer flashes its tab), asks to be hidden
-(`minimized`, the placer hides its window) or asks for its tab's menu at a
-point (`menu-asked`). A block editor reports none of these yet; the host fills
-them for a program window. A child reports its status only while it is placed,
-so a placer that hides a window child keeps it placed with the `hidden` mode:
-it takes no room, the host draws nothing of it and treats the window as placed
-nowhere, and its status keeps arriving, so a raise or bell of a hidden window
-is heard. Any other child placed hidden is unavailable. A placement's
-`fullscreen` says the placer shows the child full screen, `close-child` says the
-person asked to close it, which closes a program window and does nothing yet for
-any other child. A placement's `keyboard-ask` is the serial of the editor's latest ask that the
-child take the keyboard, growing with each ask the editor makes of any child: at the layout
-commit that carries a serial above every one the host acted on for the editor, the host moves
-the keyboard to the view that shows the child carrying the highest, at once, without waiting
-for the child's app, if the keyboard is within the editor's views and no view that takes the
-keyboard is open (projects/be3/decisions/keys_are_never_held.md); that, or the keyboard the host gives the
-view that shows the child, gives a program window the keyboard. A program window placed
-nowhere, or only hidden, is suspended. A block
-already open above the instance is refused, so an editor cannot be nested inside
-itself. The host bounds how many children of one view it will run as editors and
-falls back to preview rendering for the rest.
+The host answers with a status per child: what its editor says of itself
+(`child-status.state`, the same `editor-state` it published, with the size it
+wants or, placed sized to its content, the size it took), the state of the view
+whose chrome is drawn in the placer's frame (`frame`), and what only the host
+knows: whether the block could be opened at all, whether the pointer is over it,
+whether it is being given input, whether its own editor is live or only
+previewed until it is asked for, which of rotation, aspect ratio and
+pan-and-zoom it allows, how it may be resized, and why it is unavailable when it
+is. A status also carries what any child may say about itself for the tab, chip
+or header its placer shows it in: its title, icon and group (the children of one
+app, which the placer cycles together), whether its program stopped answering
+(`unresponsive`), what the host wants said about it now (`notice`), and counters that count up each time it asks to be brought forward
+(`raised`, the placer shows its tab) or asks for attention (`rung`, the placer
+flashes its tab). A block editor reports none of these yet; the host fills them
+for a program window. A child reports its status only while it is placed, so a
+placer that hides a window child keeps it placed with the `hidden` mode: it
+takes no room, the host draws nothing of it and treats the window as placed
+nowhere, and its status keeps arriving, so a raise or bell of a hidden window is
+heard. Any other child placed hidden is unavailable. A placement's `fullscreen`
+says the placer shows the child full screen, `close-child` says the person asked
+to close it, which closes a program window and does nothing yet for any other
+child. A placement's `keyboard-ask` is the serial of the editor's latest ask
+that the child take the keyboard, growing with each ask the editor makes of any
+child: at the layout commit that carries a serial above every one the host acted
+on for the editor, the host moves the keyboard to the view that shows the child
+carrying the highest, at once, without waiting for the child's app, if the
+keyboard is within the editor's views and no view that takes the keyboard is
+open (projects/be3/decisions/keys_are_never_held.md); that, or the keyboard the
+host gives the view that shows the child, gives a program window the keyboard. A
+program window placed nowhere, or only hidden, is suspended. A block already
+open above the instance is refused, so an editor cannot be nested inside itself.
+The host bounds how many children of one view it will run as editors and falls
+back to preview rendering for the rest.
 
 A placement may also carry the size the parent is giving the child, which the
-host passes on as the size the child was resized to, and the rotation and opacity
+host passes on as the size the child was resized to (`editor-shown.size`), and the rotation and opacity
 to draw a preview child at, which is what lets an editor with a world of its own
 lay a block out at an angle or fade it. Rotation and opacity are the host's to
 apply to a picture it draws; a child it runs as an editor is drawn upright and
@@ -959,7 +1057,7 @@ view (above) hung from the control that asked, placing the child sized to its
 content (`child-placement.fit`, below) with the room the card may take and
 sizing the card around the size the picker reports, or in one attached to the
 bottom edge of its bounds filling them for touch; it frames the child with its card and beak while the
-picker says it shows a card (`shell-message.show-card`), and a press outside the view
+picker says it is as large as a card (`view-size.card`, `child-status.card`), and a press outside the view
 answers the pick with none. The host runs the child in
 the editor whose manifest accepts `pick` (the workspace's `picker`), opened as
 `opening-kind.picker`; that editor reads the block graph for itself, so the
@@ -979,11 +1077,41 @@ progress - its options, whether they are ready, then the block it made or why
 it failed - and the picker asks the host to make it, under a parent and with a
 name, by committing the child.
 
+What is so, rather than what happened, travels as a value and never as a message
+that replaces the one before it. An instance says what it is now as one
+`editor-state`, with a `view-state` for each of its views, in a layout commit
+(`layout-commit.editors` and `views`), each only when it differs from what it last sent.
+The first `editor-report` of an editor since it opened is always sent, even when all of it
+is as the default, with `opened` set: the host then forgets what it heard of an earlier
+opening of the same instance (one closed and opened again between View and Join) and of its
+views, and takes a view that has said nothing since as its default. An editor of a block sends it
+once its content is in: until then its placer shows the child as opening, and with it all the
+editor said. An app that sends only
+differences, without that first one, leaves the host with the old state;
+an app of no screens answers a `draw` with such a commit too. The host relays
+an editor's to whoever placed it as it is, in that child's status. The other way, the
+host says what holds of an editor (whether it may be edited, shows
+its user's presence, where the focus is, whether this device hosts its block,
+the settings of its artifact) as one `editor-context`: in its
+`opening`, and after that from its `editor-context-watch`, whole and only the
+latest. How it is shown (the view of its world, whether it is presented, the size
+it was given) comes with the screens it is shown on, as `screen-request.shown`.
+What is left to `shell-message`, `editor-event` and `surface-event` happens once.
+
+What an editor edits and how it is shown reach it as two streams: the first from
+what serves it over its grant, the second (its screens and input, and
+`app.surface-event`: a drag over it, a dismissal, its child focused or asking for
+its details, the end of its presentation) from the host that shows it. Nothing
+orders one against the other. An editor the host shows nowhere has only the
+first: it is given no screens, and what it tells a shell (`shell.tell`) is
+refused as `denied`.
+
 An editor instance may ask the host to present it: to give it the whole window
 and show nothing else of the host, which is what a slideshow or a video played
-back full screen wants. The host owns the answer and reports the state it
-settled on, since it may refuse, and takes presenting away again when the
-instance is no longer the one on screen. A presenting instance is a frame owner
+back full screen wants. It says so as `editor-state.presents`. The host owns the
+answer and says it as `editor-shown.presenting`, to every instance shown within
+the one presented too, since it may refuse; when it ends it, as the user does with
+Escape, it sends `surface-event.stop-presenting`, and the instance presents no more. A presenting instance is a frame owner
 with no chrome bands, so it draws its content the same way either way; only the
 size it is given changes.
 
@@ -1014,7 +1142,11 @@ it paints anything, so the host can place the children and send their
 apps their new sizes while it paints. The present commit, the answer to
 `draw`, follows once the frame is painted, with how long the app wants to
 wait before being drawn again and the surfaces it presented. Every draw has
-exactly one of each, the layout commit first. Each part of the layout commit
+exactly one of each, the layout commit first, even if it is empty. A
+`frame-needed` the host hears after it sent the `draw` and before the layout
+commit is met by that frame: an app that needs another after it, such as one
+whose framework asks for a repaint as it lays out, says so after the layout
+commit. Each part of the layout commit
 is present only for a screen it changed; one a frame leaves out still holds
 at the frame's serial, since an app lays out again every instance whose
 host state changed. A frame may move children without painting anything, and
@@ -1059,7 +1191,7 @@ in a frame its placer is asked only once the child's layout commit has
 landed, and the placer then lays its card out around the size the child took
 and paints once. A placer that wants another size changes `fit`, which
 configures the child, and the child shows that size from the next frame.
-`shell-message.intrinsic-size` stays for children placed at a size their placer
+`editor-state.intrinsic` is for children placed at a size their placer
 chooses, such as cards on a canvas, which only take the size as a hint.
 
 Input reaches an app through its `input` watch, which the app pulls,

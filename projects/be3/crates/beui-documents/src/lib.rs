@@ -1,7 +1,7 @@
 //! The beui facade without the components: the types, the reactive graph, views, windows and
 //! the native document's API (`native`). The facade (`beui`) re-exports all of
 //! it at the same paths and adds the components, the dock and the keyboard, so every crate
-//! spells an item one way. The app runtime depends on this crate under the name `beui`
+//! spells an item one way. The app runtime and be-host depend on this crate under the name `beui`
 //! (projects/be3/decisions/beui_facade_excludes_the_engine.md), so an edit to a component does not
 //! rebuild it.
 
@@ -12,7 +12,7 @@ pub use beui_view::layers;
 pub use beui_view::primitives;
 pub use beui_view::types::*;
 pub use beui_view::window::{
-    WindowHandle, opens_windows, set_work_area, use_window, window_origin,
+    WindowHandle, opens_windows, placed_windows, provide_window, use_window, window_origin,
 };
 pub use beui_view::{CORE, Core, child_type, value_child_type};
 

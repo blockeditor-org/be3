@@ -15,10 +15,9 @@ pub mod reactive {
     pub use crate::child_list::{ChildList, SlotId};
     pub use crate::children::{
         AtMostOneChild, Branch, ChildSegment, ChildSlot, Children, ChildrenSlot, ComponentOutput,
-        Count, CountMany, CountNone, CountOne, CountZeroOrOne, Counted, DynamicSegment, Fallback,
-        FixedChild, FormOf, HostedNode, IntoChild, IntoSegment, IntoSegments, IntoSlotHost,
-        LazyChild, NeedsFallback, OneChild, OneOf, Or, Run, SingleChild, SlotChild, SlotHost,
-        Unwrapped, ValueFallback, ZeroOrOne, into_child, into_segment,
+        Count, CountMany, CountOne, Counted, DynamicSegment, Fallback, FixedChild, FormOf,
+        IntoChild, IntoSegment, IntoSegments, IntoSlotHost, LazyChild, OneChild, OneOf, Or, Run,
+        SingleChild, SlotChild, SlotHost, Unwrapped, ValueFallback, into_child, into_segment,
     };
     pub use crate::component::{
         Build, BuildFn, ChildValue, ComponentBuilder, ComponentContext, ComponentInfo,
@@ -46,9 +45,9 @@ pub mod reactive {
         Reader, Ready, RootScope, Scope, ScopeContext, Selector, Set, SharedScope, Signal, Source,
         Store, Stored, StoredCell, Trackable, Trigger, child_scope, create_async_memo,
         create_binding, create_effect, create_effect_on, create_effect_on_change,
-        create_linked_signal, create_memo, create_selector, create_signal, create_source,
-        create_trigger, flush, hold, live_values, on_cleanup, owner_scope, provide_context,
-        spawn_with, store, tracking, untrack, use_context, zone_pending,
+        create_linked_signal, create_memo, create_selector, create_set_selector, create_signal,
+        create_source, create_trigger, flush, hold, live_values, on_cleanup, owner_scope,
+        provide_context, spawn_with, store, tracking, untrack, use_context, zone_pending,
     };
 
     /// What the `#[component]` and `view!` macros name by absolute path: a module, so that

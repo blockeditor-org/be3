@@ -1,8 +1,8 @@
 use super::*;
 use crate::primitives::{Frame, List, Text};
 use crate::reactive::*;
-use crate::styled::Popover;
-use crate::unstyled::PopoverHandle;
+use crate::styled::Button;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_popover_opens_beside_its_trigger_when_measurement_comes_late() {
@@ -13,9 +13,9 @@ fn a_popover_opens_beside_its_trigger_when_measurement_comes_late() {
             view! {
                 <List spacing=0.0>
                     <Frame height=120.0 />
-                    <Popover @node_ref=&popover label="Filters">|_: PopoverHandle|
+                    <Button @node_ref=&popover label="Filters">|_: PopupHandle|
                         <Text>"inside"</Text>
-                    </Popover>
+                    </Button>
                 </List>
             }
         });

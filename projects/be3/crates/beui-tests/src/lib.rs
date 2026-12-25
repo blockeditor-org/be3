@@ -28,9 +28,9 @@ use beui::styled;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::on_back;
 use beui::{
-    Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow,
-    Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides,
-    TextCaret, TextGlyph, TextMark, Vec2,
+    Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId,
+    InertBelow, InsetSides, Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage,
+    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, vec2,
 };
 
 mod collections;
@@ -74,6 +74,9 @@ pub fn Fixture(name: String) -> Root {
         "frame" => view! {
             <FrameFixture />
         },
+        "insets" => view! {
+            <InsetsFixture />
+        },
         "list" => view! {
             <ListFixture />
         },
@@ -100,6 +103,18 @@ pub fn Fixture(name: String) -> Root {
         },
         "offset" => view! {
             <OffsetFixture />
+        },
+        "offset_moved" => view! {
+            <MovedOffsetFixture />
+        },
+        "rows_missing" => view! {
+            <RowsMissingFixture />
+        },
+        "filtered" => view! {
+            <FilteredFixture />
+        },
+        "followed_reveal" => view! {
+            <FollowedRevealFixture />
         },
         "virtual_list" => view! {
             <VirtualListFixture />
@@ -236,6 +251,12 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "covered_scroll" => view! {
+            <rows::CoveredScrollFixture />
+        },
+        "reveal" => view! {
+            <rows::RevealFixture />
+        },
         "virtual_anchor" => view! {
             <rows::VirtualAnchorFixture />
         },
@@ -250,6 +271,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "held_reorder" => view! {
             <rows::HeldReorderFixture />
+        },
+        "held_selection" => view! {
+            <rows::HeldSelectionFixture />
         },
         "text_area" => view! {
             <controls::TextAreaFixture />
@@ -272,8 +296,8 @@ pub fn Fixture(name: String) -> Root {
         "pointer_lock" => view! {
             <surfaces::PointerLockFixture />
         },
-        "action_bar" => view! {
-            <surfaces::ActionBarFixture />
+        "toolbar" => view! {
+            <surfaces::ToolbarFixture />
         },
         "progress" => view! {
             <surfaces::ProgressFixture />
@@ -361,6 +385,145 @@ fn FrameFixture() -> NodeId {
                 on_click={move || wide.set(!wide.get_untracked())}
             />
         </List>
+    }
+}
+
+/// Frames that take the insets they are offered, by where each is in a card 200 wide: over
+/// both sides in the middle of its list, the top too as the first, and so on. The report says
+/// where each is in the card, and how much the one told of it takes.
+#[component]
+fn InsetsFixture() -> NodeId {
+    let wide = create_signal(false);
+    let lead = create_signal(false);
+    let filled = create_signal(false);
+    let taken = create_signal(Sides::ZERO);
+    let taken_report = create_memo(move || {
+        let Sides {
+            left,
+            top,
+            right,
+            bottom,
+        } = taken.get();
+        format!("Taken {left} {top} {right} {bottom}")
+    });
+    let filled_report = create_memo(move || format!("Filled {}", filled.get()));
+    let refs = [(); 8].map(|()| NodeRef::new());
+    let [card, first, middle, half, nested, row, cell, last] = refs;
+    view! {
+        <List direction={Direction::Horizontal} align={Align::Start} spacing=12.0>
+            <Frame
+                @node_ref=&card
+                width=200.0
+                padding={move || Sides::all(if wide.get() { 20.0 } else { 10.0 })}
+                fill={PAPER}
+            >
+                <List spacing=6.0>
+                    <Frame height=8.0 fill={GREEN} collapsed={move || !lead.get()} />
+                    <Frame
+                        @node_ref=&first
+                        takes_insets={InsetSides::ALL}
+                        on_insets={taken}
+                        height=30.0
+                        fill={BLUE}
+                    />
+                    <Frame
+                        @node_ref=&middle
+                        takes_insets={InsetSides::HORIZONTAL}
+                        height=20.0
+                        fill={BLUE}
+                    />
+                    <Frame
+                        @node_ref=&half
+                        takes_insets={InsetSides::ALL}
+                        width={Extent::fraction(0.5)}
+                        height=20.0
+                        fill={BLUE}
+                    />
+                    <Frame padding={Sides::all(5.0)}>
+                        <Frame
+                            @node_ref=&nested
+                            takes_insets={InsetSides::ALL}
+                            height=20.0
+                            fill={BLUE}
+                        />
+                    </Frame>
+                    <Frame
+                        padding={Sides::all(5.0)}
+                        fill={move || if filled.get() { Color::from(GREEN) } else { Color::TRANSPARENT }}
+                    >
+                        <Frame
+                            @node_ref=&row
+                            takes_insets={InsetSides::ALL}
+                            height=20.0
+                            fill={BLUE}
+                        />
+                    </Frame>
+                    <Grid columns={vec![Track::Fraction(1.0), Track::Fraction(1.0)]}>
+                        <Frame height=20.0 fill={GREEN} />
+                        <Frame @node_ref=&cell takes_insets={InsetSides::ALL} fill={BLUE} />
+                    </Grid>
+                    <List direction={Direction::Horizontal} spacing=6.0>
+                        <ListItem grow=1.0>
+                            <Frame height=20.0 fill={GREEN} />
+                        </ListItem>
+                        <ListItem grow=1.0>
+                            <Frame
+                                @node_ref=&last
+                                takes_insets={InsetSides::ALL}
+                                height=30.0
+                                fill={BLUE}
+                            />
+                        </ListItem>
+                    </List>
+                </List>
+            </Frame>
+            <List spacing=6.0>
+                <InsetReport name="First" card=card frame=first />
+                <InsetReport name="Middle" card=card frame=middle />
+                <InsetReport name="Half" card=card frame=half />
+                <InsetReport name="Nested" card=card frame=nested />
+                <InsetReport name="Row" card=card frame=row />
+                <InsetReport name="Cell" card=card frame=cell />
+                <InsetReport name="Last" card=card frame=last />
+                <Text color={INK}>{taken_report}</Text>
+                <Text color={INK}>{filled_report}</Text>
+                <Button
+                    id="insets.wide"
+                    label="Wide"
+                    on_click={move || wide.set(!wide.get_untracked())}
+                />
+                <Button
+                    id="insets.lead"
+                    label="Lead"
+                    on_click={move || lead.set(!lead.get_untracked())}
+                />
+                <Button
+                    id="insets.fill"
+                    label="Fill"
+                    on_click={move || filled.set(!filled.get_untracked())}
+                />
+            </List>
+        </List>
+    }
+}
+
+/// Where `frame` is in `card`: "First 0,0 to 200,30 of 200x250".
+#[component]
+fn InsetReport(name: &'static str, card: NodeRef, frame: NodeRef) -> NodeId {
+    let (card, frame) = (measured_rect(card.get()), measured_rect(frame.get()));
+    let report = create_memo(move || match (card.get(), frame.get()) {
+        (Some(card), Some(frame)) => format!(
+            "{name} {:.0},{:.0} to {:.0},{:.0} of {}",
+            frame.min.x - card.min.x,
+            frame.min.y - card.min.y,
+            frame.max.x - card.min.x,
+            frame.max.y - card.min.y,
+            size(Some(card))
+        ),
+        _ => format!("{name} unmeasured"),
+    });
+    view! {
+        <Text color={INK}>{report}</Text>
     }
 }
 
@@ -630,6 +793,25 @@ fn FocusFixture() -> NodeId {
                     <Frame width=80.0 height=40.0 fill={INK} />
                 </Interactive>
             </List>
+            <Interactive press_focus=false>
+                <List direction={Direction::Horizontal} spacing=12.0>
+                    <Interactive
+                        @test_id="focus.tool"
+                        focusable=true
+                        on_focus_change={focus_on("tool")}
+                    >
+                        <Frame width=80.0 height=40.0 fill={BLUE} />
+                    </Interactive>
+                    <Interactive
+                        @test_id="focus.field"
+                        focusable=true
+                        on_text={|_: String| {}}
+                        on_focus_change={focus_on("field")}
+                    >
+                        <Frame width=80.0 height=40.0 fill={GREEN} />
+                    </Interactive>
+                </List>
+            </Interactive>
             <Text color={INK}>{report}</Text>
             <Text color={INK}>{asked_report}</Text>
         </List>
@@ -1173,6 +1355,225 @@ fn OffsetFixture() -> NodeId {
     }
 }
 
+/// Rows in a frame that is moved in paint alone, as a scroll pulled past its end moves what it
+/// holds, with the first growing above the view, and a gap opening over them in its padding.
+#[component]
+fn MovedOffsetFixture() -> NodeId {
+    let first = create_signal(30.0_f32);
+    let moved = create_signal(0.0_f32);
+    let gap = create_signal(0.0_f32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        let (moved, gap) = (moved.get(), gap.get());
+        format!("Offset {offset:.0}, moved {moved:.0}, gap {gap:.0}")
+    });
+    let grow = move || first.set(first.get_untracked() + 30.0);
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset offset=100.0 on_change={move |now: ScrollPosition| position.set(Some(now))}>
+                    <Frame
+                        translate={move || vec2(0.0, moved.get())}
+                        padding={move || Sides { top: gap.get(), ..Sides::ZERO }}
+                    >
+                        <List spacing=0.0>
+                            <Frame height={first} fill={BLUE} />
+                            <ForEach value={(1..10).collect::<Vec<u32>>()}>|row: u32|
+                                <Frame
+                                    height=30.0
+                                    fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                                />
+                            </ForEach>
+                        </List>
+                    </Frame>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button id="offset.move" label="Move" on_click={move || moved.set(-40.0)} />
+            <Button id="offset.grow" label="Grow" on_click={grow} />
+            <Button
+                id="offset.back"
+                label="Back, grown"
+                on_click={move || {
+                    moved.set(0.0);
+                    grow();
+                }}
+            />
+            <Button id="offset.part" label="Open a gap" on_click={move || gap.set(20.0)} />
+        </List>
+    }
+}
+
+/// Four rows, unless there are none, the place where more are missing, and those after it, of which
+/// three more come in at each press.
+#[component]
+fn RowsMissingFixture() -> NodeId {
+    let offset = create_signal(60.0_f32);
+    let before = create_signal(4_u32);
+    let read = create_signal(0_u32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        format!("Offset {offset:.0}, {} read", read.get())
+    });
+    let above = create_memo(move || (0..before.get()).collect::<Vec<u32>>());
+    let after = create_memo(move || (1000 - read.get()..1010).collect::<Vec<u32>>());
+    // What is in the rows is made anew at each press, as a message's is once one comes above it.
+    let within = create_memo(move || vec![read.get()]);
+    let missing = create_memo(move || read.get() < 9);
+    let row = move |row: u32| {
+        view! {
+            <List spacing=0.0>
+                <ForEach
+                    value={within}
+                    view={move |_: u32| view! {
+                        <Frame
+                            height=30.0
+                            fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                        />
+                    }}
+                />
+            </List>
+        }
+    };
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset
+                    offset={offset}
+                    on_change={move |now: ScrollPosition| position.set(Some(now))}
+                >
+                    <List spacing=0.0>
+                        <ForEach value={above} view={row} />
+                        <Show value={missing}>
+                            <ListItem rows_missing=true>
+                                <Frame height=30.0 fill={INK} />
+                            </ListItem>
+                        </Show>
+                        <ForEach value={after} view={row} />
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button
+                id="missing.read"
+                label="Read"
+                on_click={move || read.update(|read| *read += 3)}
+            />
+            <Button id="missing.both" label="Both" on_click={move || offset.set(60.0)} />
+            <Button id="missing.above" label="Above" on_click={move || offset.set(45.0)} />
+            <Button
+                id="missing.first"
+                label="First"
+                on_click={move || {
+                    before.set(0);
+                    read.set(0);
+                    offset.set(0.0);
+                }}
+            />
+        </List>
+    }
+}
+
+/// Sixty rows, which a press narrows to the ones found, the best first, and brings back, and the
+/// one highlighted among them, which each press reveals.
+#[component]
+fn FilteredFixture() -> NodeId {
+    let rows = create_signal((0..60_u32).collect::<Vec<u32>>());
+    let highlighted = create_signal(30_u32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        let at = rows.with(|rows| rows.iter().position(|row| *row == highlighted.get()));
+        let at = at.map_or(-1.0, |at| at as f32 * 20.0 - offset);
+        format!("Row {} at {at:.0}, offset {offset:.0}", highlighted.get())
+    });
+    let show = move |shown: Vec<u32>, row: u32| {
+        highlighted.set(row);
+        rows.set(shown);
+    };
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset on_change={move |now: ScrollPosition| position.set(Some(now))}>
+                    <List spacing=0.0>
+                        <ForEach value={rows}>|row: u32| {
+                            let node = NodeRef::new();
+                            create_effect(move || {
+                                rows.track();
+                                if highlighted.get() == row {
+                                    node.get().reveal();
+                                }
+                            });
+                            view! {
+                                <Frame
+                                    @node_ref=&node
+                                    height=20.0
+                                    fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                                />
+                            }
+                        }</ForEach>
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button id="filtered.all" label="All" on_click={move || show((0..60).collect(), 30)} />
+            <Button
+                id="filtered.few"
+                label="Few"
+                on_click={move || show((0..12).rev().map(|row| row * 5).collect(), 55)}
+            />
+            <Button
+                id="filtered.last"
+                label="Last"
+                on_click={move || show((0..12).rev().map(|row| row * 5).collect(), 0)}
+            />
+        </List>
+    }
+}
+
+/// A scroll that follows its end, one of whose rows starts half a pixel above the view.
+#[component]
+fn FollowedRevealFixture() -> NodeId {
+    let more = create_signal(0.5_f32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let left = position.get().map_or(-1.0, |position| {
+            position.content - position.viewport - position.offset
+        });
+        match left.abs() <= 1.0 {
+            true => format!("At its end, {:.0} more", more.get().floor()),
+            false => format!("{left:.0} from its end"),
+        }
+    });
+    let row = NodeRef::new();
+    let revealed = row.clone();
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset
+                    follow_end=true
+                    on_change={move |now: ScrollPosition| position.set(Some(now))}
+                >
+                    <List spacing=0.0>
+                        <Frame height=100.0 fill={GREEN} />
+                        <Frame @node_ref=&row height=20.0 fill={BLUE} />
+                        <Frame height={create_memo(move || 80.0 + more.get())} fill={GREEN} />
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button
+                id="followed.reveal"
+                label="Reveal"
+                on_click={move || revealed.get().reveal()}
+            />
+            <Button id="followed.more" label="More" on_click={move || more.set(30.0)} />
+        </List>
+    }
+}
+
 #[component]
 fn VirtualListFixture() -> NodeId {
     let offset = create_signal(0.0_f32);
@@ -1216,7 +1617,12 @@ fn VirtualHandleFixture() -> NodeId {
     view! {
         <List spacing=12.0>
             <Frame width=160.0 height=200.0>
-                <Show value={shown}>
+                <Show
+                    value={shown}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >
                     <VirtualList value={keys} handle={rows} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame
                             height=20.0
@@ -2217,12 +2623,21 @@ fn TextInputFixture() -> NodeId {
                         />
                     </Frame>
                     <Frame width=240.0>
-                        <beui::styled::TextInput
+                        <beui::unstyled::TextInput
                             @test_id="text_input.lazy"
                             value={lazy}
-                            label="Lazy"
+                            placeholder=""
                             keyboard_on_focus=false
-                        />
+                            geometry={beui::styled::text_area_geometry(
+                                beui::styled::TextSize::Base,
+                                beui::styled::Padding::horizontal(beui::styled::Space::Md),
+                            )}
+                            text={|row: beui::unstyled::TextRowHandle| view! {
+                                <beui::styled::FieldText row />
+                            }}
+                        >|handle: beui::unstyled::TextInputHandle| {
+                            handle.field
+                        }</beui::unstyled::TextInput>
                     </Frame>
                     <beui::styled::Button label="Send" submit=true />
                     <Text color={INK}>{report}</Text>

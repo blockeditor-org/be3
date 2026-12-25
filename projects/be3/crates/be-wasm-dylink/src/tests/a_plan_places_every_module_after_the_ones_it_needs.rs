@@ -3,18 +3,18 @@ use super::*;
 #[test]
 fn a_plan_places_every_module_after_the_ones_it_needs() {
     let modules = diamond();
-    assert_eq!(pages(&modules), Ok(1));
-    let plan = plan(&modules, 65536, 10).unwrap();
+    let plan = plan(&modules, Vec::new()).unwrap();
+    assert_eq!((plan.pages, plan.table_size), (1, 10));
+    let plan = plan.placed(65536).unwrap();
     let [root, left, app] = &plan.modules[..] else {
         panic!("{plan:?}");
     };
     assert_eq!((root.memory_base, root.imports.len()), (0, 0));
     assert_eq!((left.memory_base, left.table_base), (65536, 12));
     assert_eq!((app.memory_base, app.table_base), (65636, 15));
-    assert_eq!(plan.region, 65648);
     assert_eq!(
         left.imports,
-        vec![Import::Table, Import::Constant(65536), Import::Function(0),]
+        vec![Import::Table, Import::MemoryBase, Import::Function(0)]
     );
     assert_eq!(
         app.imports,

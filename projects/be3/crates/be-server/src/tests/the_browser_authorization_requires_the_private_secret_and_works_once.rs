@@ -65,7 +65,12 @@ async fn the_browser_authorization_requires_the_private_secret_and_works_once() 
         "a wrong secret read the sign-in"
     );
     let approved = poll_login(&harness, &code, &secret).await;
-    let Ok(BrowserLoginState::Approved(Authenticated { token, email, .. })) = approved else {
+    let Ok(BrowserLoginState::Approved(Authenticated {
+        token: be_block_protocol::Secret(token),
+        email,
+        ..
+    })) = approved
+    else {
         panic!("{approved:?}")
     };
     assert_eq!(email, "ada@example.com");

@@ -7,10 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context as TaskContext, Poll};
 
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{App, SafeArea, Waker};
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
-use beui_runner::Launch;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 
 struct Native;
@@ -88,13 +87,7 @@ fn a_renderer_loading_later_is_polled_only_as_its_waker_fires() {
     let later = Later::default();
     let loading = later.clone();
     let mut app: Box<dyn App> = Box::new(
-        Launch {
-            main_window: MainWindow::default(),
-            context: context(),
-            program: Box::new(Idle),
-            layers: Vec::new(),
-        }
-        .app(Box::new(move |_surface| Box::pin(loading))),
+        Runner::new(context(), Box::new(Idle)).load(Box::new(move |_surface| Box::pin(loading))),
     );
     let woken = Arc::new(AtomicUsize::new(0));
     let mut platform = Platform(Arc::clone(&woken));

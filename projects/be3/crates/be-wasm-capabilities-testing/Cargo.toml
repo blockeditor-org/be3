@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-interface-test = { path = "../be-wasm-interface-test" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 

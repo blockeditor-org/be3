@@ -2,9 +2,8 @@
 
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub type BlockId = Uuid;
@@ -24,9 +23,7 @@ pub struct Error {
     pub message: String,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum ErrorCode {
     NotAuthenticated,
@@ -80,9 +77,7 @@ pub type PublicKey = [u8; 32];
 /// entry.
 pub type EntryHash = [u8; 32];
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationRole {
     Administrator,
@@ -94,9 +89,7 @@ pub enum OrganizationRole {
 }
 
 /// Who may open a share link (be_block_keys::Admits).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LinkAdmits {
     /// Members of the block's organization: in the personal organization, every account.
@@ -107,20 +100,7 @@ pub enum LinkAdmits {
     One,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    Deserialize,
-    Serialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationKind {
     #[default]
@@ -209,6 +189,11 @@ pub enum WrappedBy {
 pub struct WrappedKey {
     pub key: KeyId,
     pub wrapped_by: WrappedBy,
+    /// For one sealed to an account, the recovery keys its sender says it sealed it with, its own
+    /// and the account's, and none under a key: once either is replaced the seal may open for no
+    /// one, so key work lists the key again.
+    pub sealed_by: Option<PublicKey>,
+    pub sealed_to: Option<PublicKey>,
     pub sender: AccountId,
     pub sealed: Vec<u8>,
 }
@@ -227,6 +212,8 @@ pub struct SealedKey {
     pub organization: OrganizationId,
     pub key: KeyId,
     pub sender: AccountId,
+    /// The sender's recovery key it is sealed as from (`WrappedKey::sealed_by`).
+    pub sealed_by: Option<PublicKey>,
     pub sealed: Vec<u8>,
 }
 
@@ -240,9 +227,7 @@ pub struct KeyChange {
 
 /// One connection in a block's live session: the build of the block's type it runs, whether it may
 /// edit the block, and the index of the membership entry of its last claim since it joined.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Participant {
     pub client: ClientId,
@@ -256,7 +241,7 @@ pub struct Participant {
 /// session speaks follow from it (`be_block_session::Membership`): the build is the first
 /// participant's, and the holder, of the participants with edit access that run it, the last
 /// claimant, else the earliest joined.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SessionState {
     pub index: u64,
@@ -277,9 +262,7 @@ pub enum MemberKind {
 
 /// The lease holder of a block's session, and the account it is signed in as: a Join member checks
 /// that account's right to host before it speaks to it.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct SessionHost {
     pub client: ClientId,
@@ -338,7 +321,7 @@ pub struct MembershipEntry {
 /// (`origin`, `counter`), the last number that replica had applied (`base`), the last barrier
 /// (`floor`): one based below it is passed over, when the server took it by its clock (none for an
 /// order a device kept offline), and its payload, sealed with the block's key.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalEntry {
     pub sequence: u64,
@@ -354,7 +337,7 @@ pub struct JournalEntry {
 /// the session state as of it, sealed with the block's key. `parts` are the objects of the parts
 /// the state names (a state too large to carry inline goes by one): the server keeps them while the
 /// base names them.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalBase {
     pub commit: Option<CommitId>,
@@ -363,27 +346,34 @@ pub struct JournalBase {
     pub parts: Vec<Hash>,
 }
 
-/// A seal of a block's live session, which a publish carries: the base the journal starts from, the
-/// build of the block's type that sealed it, and the run of the order it seals (how many times the
-/// session had started over, which reuses sequence numbers). The server trims only with a seal of
-/// the journal's build and run or a later run, at or past its base.
+/// A seal of a block's live session, which a publish carries: the base the journal starts from (on
+/// the commit published, where it names none), the build of the block's type that sealed it, and
+/// the run of the order it seals: a new one starts each time the session starts over, which reuses
+/// sequence numbers, and each time it merges in a head, which no sequence number brings in. The
+/// server trims only with a seal of the journal's build and order, of its run or a later one, at or
+/// past its base, and in a run only with what holds all the order had numbered as the run started.
+/// A trim by the session's holder that names another order starts the journal over without the
+/// entries it had.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalSeal {
     pub tag: Hash,
-    pub run: u64,
+    pub run: be_block_commit::Run,
     pub base: JournalBase,
 }
 
 /// A block's session's order since its base, which no commit holds yet, written by the build of the
 /// block's type that `tag` names.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Journal {
     pub tag: Hash,
+    /// The run of the order that `base` is in: a block with no journal is in `Run::first`.
+    pub run: be_block_commit::Run,
     pub base: JournalBase,
     pub entries: Vec<JournalEntry>,
-    /// A rebase by another build dropped entries since the base's commit: edits made with the build
-    /// before were lost, which every device opening the block is told until the next commit.
+    /// The order was started over without entries numbered since the base's commit, which another
+    /// build wrote or which no longer read: every device opening the block is told so until the
+    /// next commit.
     pub lost: bool,
 }

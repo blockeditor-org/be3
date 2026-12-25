@@ -20,7 +20,7 @@ impl StackState {
         match command {
             // Whoever runs the host components stops it: the stack's instance takes it before
             // the state is asked.
-            CoreCommand::StopHosting(_) => {}
+            CoreCommand::HostBlock(_) | CoreCommand::StopHosting(_) => {}
             CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(id(block)),
             CoreCommand::DiscardUnsent(block) => be_host_stack::discard_unsent(id(block)),
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),
@@ -360,13 +360,13 @@ impl StackState {
     /// Lets go of the notice `id`: an account's notice from the server it dismisses there too,
     /// for every device of the account.
     pub fn dismiss_notice(&self, id: u64) {
-        if let Some(account) = notices::dismiss(id) {
+        if let Some(account) = accounts::notices::dismiss(id) {
             let dismissing = accounts::dismiss_account_notice(
                 self.server_url.clone(),
                 self.account.token.clone(),
                 account,
             );
-            be_host_base::platform::spawn_request(async move {
+            be_host_stack::spawn_request(async move {
                 let _ = dismissing.await;
             });
         }

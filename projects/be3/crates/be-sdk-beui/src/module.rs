@@ -2,6 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::drags::Drags;
 use be_sdk::{EditorHost, EditorInstanceId, ViewPlacement, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
@@ -20,9 +21,10 @@ pub(crate) trait Shown {
 
     fn window_id(&self, view: be_sdk::View) -> Option<WindowId>;
 
+    /// What a view placed to fit its content is sized to, tracked.
     fn fit(&self) -> beui::native::WindowFit;
 
-    fn before(&self, view: &View, context: &beui::native::Context, document: &mut Document);
+    fn before(&self, view: &View, document: &mut Document);
 
     fn after(
         &self,
@@ -44,6 +46,13 @@ struct Registry {
 }
 
 impl Registry {
+    /// The view shown in `window`, with its editor's host.
+    fn view_in(&self, window: WindowId) -> Option<(ViewRef, EditorHost)> {
+        let windows = self.windows.borrow();
+        let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
+        Some((*view, self.shown(view.instance)?.host()))
+    }
+
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
         self.shown.borrow().get(&instance).cloned()
     }
@@ -80,7 +89,6 @@ impl Module {
         instance: EditorInstanceId,
         shown: Rc<dyn Shown>,
         host: &EditorHost,
-        keeps_accessibility: bool,
     ) {
         self.registry.shown.borrow_mut().insert(instance, shown);
         self.touch();
@@ -90,11 +98,10 @@ impl Module {
         let program = ModuleProgram {
             module: Rc::clone(self),
             views: None,
+            drags: None,
             requested: OwnedSignal::new(Vec::new()),
         };
-        if let Err(error) =
-            be_sdk_beui_platform_api::runtime().launch(host, keeps_accessibility, Box::new(program))
-        {
+        if let Err(error) = be_sdk_beui_platform_api::runtime().launch(host, Box::new(program)) {
             panic!("the app's beui program could not start: {error}");
         }
     }
@@ -129,6 +136,7 @@ impl Module {
 struct ModuleProgram {
     module: Rc<Module>,
     views: Option<Views>,
+    drags: Option<Drags>,
     requested: OwnedSignal<Vec<View>>,
 }
 
@@ -183,35 +191,33 @@ impl beui::native::Program for ModuleProgram {
             document
         });
         beui::native::with_reactive_scope(document, || {});
-        let mut fitted = Vec::new();
-        for view in shown_views.iter().filter(|view| view.fit) {
-            if let (Some(shown), Some(window)) =
-                (module.shown(view.id.instance), module.window(view.id))
-            {
-                let fit = shown.fit();
-                document.fit_window_to(window, fit);
-                fitted.push((view.id.instance, fit));
-            }
+        let drags = self.drags.get_or_insert_with(|| {
+            let registry = Rc::clone(&module.registry);
+            Drags::of(document, views.clone(), move |window| {
+                registry.view_in(window)
+            })
+        });
+        let mut hosts: Vec<(EditorInstanceId, EditorHost)> = Vec::new();
+        for (instance, shown) in module.registry.shown.borrow().iter() {
+            hosts.push((*instance, shown.host()));
+        }
+        drags.let_go_of_closed(document, |instance| module.shown(instance).is_some());
+        for (instance, host) in &hosts {
+            let modifiers = context.input(|input| input.modifiers);
+            drags.hear(document, *instance, host, modifiers, |view| {
+                let ratio = shown_views.iter().find(|shown| shown.id == view)?.ratio;
+                Some((module.window(view)?, ratio))
+            });
         }
         for view in &shown_views {
             if let Some(shown) = module.shown(view.id.instance) {
                 shown
                     .host()
-                    .in_view(view.view(), || shown.before(view, context, document));
+                    .in_view(view.view(), || shown.before(view, document));
             }
         }
         document.show(context, rect);
-        // What a window is to fit can change while the frame runs (a child's status arrives in
-        // `before`, an effect then sets the intrinsic size): the window takes the new fit only
-        // when `fit_window_to` next runs, so ask for the frame that does, or the window, and
-        // the popup it sizes, keeps its old size until something else draws.
-        if fitted.iter().any(|(instance, fit)| {
-            module
-                .shown(*instance)
-                .is_some_and(|shown| shown.fit() != *fit)
-        }) {
-            context.request_repaint();
-        }
+        drags.tell(document, &hosts);
         for view in &shown_views {
             let (Some(shown), Some(window)) =
                 (module.shown(view.id.instance), module.window(view.id))
@@ -309,12 +315,18 @@ fn ViewWindow(
             beui::native::try_with_document(|document| document.forget_window(window));
         }
     });
-    let initial = requested.with_untracked(|requested| {
-        requested
-            .iter()
-            .find(|view| view.id == id)
-            .map_or(beui::Vec2::ZERO, |view| view.size)
+    let opened = requested.with_untracked(|requested| {
+        let opened = requested.iter().find(|view| view.id == id);
+        opened.map(|view| (view.size, view.pixels_per_point()))
     });
+    if let Some((size, scale)) = opened {
+        beui::native::try_with_document(|document| {
+            if let Some(context) = document.context() {
+                context.windows().expect(window, size, scale);
+            }
+        });
+    }
+    let initial = opened.map_or(beui::Vec2::ZERO, |(size, _)| size);
     let size = create_memo(move || {
         requested.with(|requested| {
             requested
@@ -333,6 +345,21 @@ fn ViewWindow(
                 .map(|view| view.size)
         })
     });
+    pause_while(create_memo(move || {
+        requested.with(|requested| requested.iter().any(|view| view.id == id && view.hidden))
+    }));
+    // Before the layout of the frame that changes it, so a window never shows its new content at
+    // the size of the last.
+    if let Some(held) = registry.shown(id.instance) {
+        create_effect(move || {
+            if fit.get().is_some() {
+                let wanted = held.fit();
+                beui::native::try_with_document(|document| {
+                    document.fit_window_to(window, wanted);
+                });
+            }
+        });
+    }
     let content = match registry.shown(id.instance) {
         Some(held) => held.content(shown, docked),
         None => RenderFn::new(|_: WindowHandle| {
@@ -342,6 +369,13 @@ fn ViewWindow(
         }),
     };
     view! {
-        <Window id={Some(window)} size={size} fit={fit} placement={views.placement(id)} content />
+        <Window
+            id={Some(window)}
+            group={Some(instance.0)}
+            size={size}
+            fit={fit}
+            placement={views.placement(id)}
+            face={content}
+        />
     }
 }

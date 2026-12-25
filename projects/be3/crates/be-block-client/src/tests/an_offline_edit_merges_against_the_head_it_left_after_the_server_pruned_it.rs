@@ -62,6 +62,7 @@ async fn an_offline_edit_merges_against_the_head_it_left_after_the_server_pruned
         offline.reconcile(note, Some(theirs)).await.unwrap(),
         Reconciled::Merge {
             base: Some(base),
+            shared: None,
             ours,
             theirs
         },

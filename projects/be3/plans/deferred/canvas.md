@@ -1,7 +1,5 @@
 # Canvas
 
-Depends on: projects/be3/plans/deferred/public_release.md (Web offline), for step 1 only.
-
 A plan to make the infinite canvas (`projects/be3/crates/be-app-infinite-canvas`, model in
 `projects/be3/crates/be-type-infinite-canvas`) a general 2D vector and raster image editor,
 starting with a prototyping profile as quick to reach for as Excalidraw. Each
@@ -37,8 +35,8 @@ can change freely until step 4.
 ## 1. As quick to open as a URL
 
 - Visiting the host on the web with no account opens a blank canvas at once, kept in a
-  local-only workspace in the browser (its origin private file system; see
-  `projects/be3/plans/deferred/public_release.md`, Web offline). Local-only workspaces are permanent, not a testing aid.
+  local-only workspace in the browser (its origin private file system). Local-only workspaces are
+  permanent, not a testing aid.
 - Signing in later can move the canvas into a remote workspace and share it by
   link.
 - Load only the canvas app to start, and let the host install to a home

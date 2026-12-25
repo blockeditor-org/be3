@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn touch_overscroll_bands_without_hovering_a_row() {
@@ -12,7 +11,8 @@ fn touch_overscroll_bands_without_hovering_a_row() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <styled::Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <Interactive on_hover_change={hovered}>
                             <Frame padding={Sides::symmetric(0.0, 20.0)}>
                                 <Frame />
@@ -23,7 +23,7 @@ fn touch_overscroll_bands_without_hovering_a_row() {
                                 <Frame />
                             </Frame>
                         </ForEach>
-                    </Scroll>
+                    </styled::Scroll>
                 </ListItem>
             </List>
         }
@@ -37,16 +37,16 @@ fn touch_overscroll_bands_without_hovering_a_row() {
     harness.touch(TouchPhase::Start, start);
     harness.touch(TouchPhase::Move, end);
 
-    let overscroll = harness.document().scroll_overscroll(scroll);
+    let overscroll = banded(&harness, scroll);
     assert!(overscroll < 0.0);
     assert!(overscroll.abs() < 100.0);
     assert_eq!(
         harness.document().scroll_offset(scroll),
-        overscroll,
-        "the content is pulled past its start by the overscroll"
+        0.0,
+        "its offset stays at the start"
     );
     assert!(!hovered.get_untracked());
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
 
     harness.touch(TouchPhase::End, end);
     assert!(

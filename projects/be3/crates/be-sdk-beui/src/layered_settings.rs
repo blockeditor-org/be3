@@ -77,6 +77,7 @@ where
     }
 
     fn new(editor: Editor, page: bool) -> Self {
+        editor.hold_settings::<R>();
         let blocks = store(SettingsLayers::<R>::new(editor.core()));
         let layers = create_memo(move || blocks.with(|blocks| blocks.layer_blocks(&editor)));
         let block = editor.block_id();
@@ -480,12 +481,11 @@ pub fn LayeredSettingsRow(
     setting: SettingHandle,
     label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
-    #[prop(default = false)] separated: Prop<bool>,
     #[prop(default = false)] compact: bool,
     #[prop(default = false)] locked: Prop<bool>,
     #[prop(default = false)] overridden: Prop<bool>,
     id: String,
-    children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     let SettingHandle {
         source,
@@ -554,15 +554,13 @@ pub fn LayeredSettingsRow(
         <SettingsRow
             label
             description
-            separated
             compact
             modified={modified}
             locked={locked}
             note={note}
             menu_test_id={format!("{id}.menu")}
             menu={menu}
-        >
-            {children}
-        </SettingsRow>
+            children
+        />
     }
 }

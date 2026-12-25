@@ -1,5 +1,6 @@
 use be_block_client::{ClientError, Connection, ask};
 use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
+use be_wasm_password::Password;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -57,6 +58,11 @@ impl std::fmt::Display for AccountError {
 
 pub use be_block_client::socket_url;
 
+/// The server this build offers a new account (`be_lib_build_id::DefaultServer`), if any.
+pub fn default_server() -> Option<be_lib_build_id::DefaultServer> {
+    be_lib_build_id::metadata().ok()?.default_server.clone()
+}
+
 pub fn link_base(server_url: &str) -> String {
     match server_url.split_once("://") {
         Some(("ws", rest)) => format!("http://{rest}"),
@@ -78,7 +84,7 @@ fn session_of(
         account,
         email,
         display_name,
-        token,
+        token: token.0,
     }
 }
 
@@ -237,7 +243,7 @@ where
 }
 
 /// The server's notices in a mailbox, by message id, oldest first.
-pub fn notices(mailbox: Vec<be_block_protocol::Message>) -> Vec<(u64, String)> {
+pub fn notices_in(mailbox: Vec<be_block_protocol::Message>) -> Vec<(u64, String)> {
     mailbox
         .into_iter()
         .filter_map(|message| match (message.from, message.letter) {
@@ -257,12 +263,12 @@ pub async fn account_notices(
         be_block_client::contacts::mailbox(&link.connection).await
     })
     .await?;
-    Ok(notices(mailbox))
+    Ok(notices_in(mailbox))
 }
 
 /// Deletes an account notice from the mailbox for the account's every device. The server
 /// refuses it in its first week, when only this device hides it
-/// (`be_host_base::notices::dismiss`).
+/// (`notices::dismiss`).
 pub async fn dismiss_account_notice(
     server_url: String,
     token: String,
@@ -443,7 +449,8 @@ fn invitation_of(link: be_block_protocol::Link) -> Result<Invitation, AccountErr
     }
 }
 
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct AgentCredentials {
     pub name: String,
     pub server: String,
@@ -470,17 +477,35 @@ impl AgentCredentials {
     /// The JSON object `be` reads from `BE3_AGENT_CREDENTIALS`. With `proxy` it holds no token
     /// but `"authentication": "proxy"`, for a proxy that adds the token itself
     /// (projects/be3/guides/hosting.md, Proxy account credentials).
-    pub fn bundle(&self, proxy: bool) -> String {
-        let mut bundle = serde_json::json!({
-            "server": self.server,
-            "organization": self.organization,
-            "recovery_phrase": self.phrase,
-        });
-        match proxy {
-            true => bundle["authentication"] = "proxy".into(),
-            false => bundle["token"] = self.token.clone().into(),
-        }
-        bundle.to_string()
+    pub fn bundle(&self, proxy: bool) -> Password {
+        let organization = self.organization.to_string();
+        let (how, held) = match proxy {
+            true => ("authentication", "proxy"),
+            false => ("token", self.token.as_str()),
+        };
+        let fields = std::collections::BTreeMap::from([
+            ("server", self.server.as_str()),
+            ("organization", &organization),
+            ("recovery_phrase", &self.phrase),
+            (how, held),
+        ]);
+        // Room for it all, each byte escaped at its longest (`\u0000`), so the buffer never grows
+        // and leaves a copy behind.
+        let longest: usize = fields
+            .iter()
+            .map(|(name, value)| 6 * (name.len() + value.len()) + 6)
+            .sum();
+        let mut json = Vec::with_capacity(longest + 2);
+        serde_json::to_writer(&mut json, &fields).expect("text always encodes as JSON");
+        Password::new(json)
+    }
+}
+
+/// What gives access is zeroed.
+impl Drop for AgentCredentials {
+    fn drop(&mut self) {
+        drop(Password::from(std::mem::take(&mut self.token)));
+        drop(Password::from(std::mem::take(&mut self.phrase)));
     }
 }
 
@@ -633,6 +658,7 @@ pub fn authorize(saved: &[SavedAccount]) {
 }
 
 mod book;
+pub mod notices;
 mod store;
 
 pub use book::{Answered, Book, Request, SigningIn, account_key};

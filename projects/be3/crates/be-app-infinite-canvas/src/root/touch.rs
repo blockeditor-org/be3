@@ -5,35 +5,35 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CanvasTouch, NodeId};
 use be_sdk_beui::{Editor, LayeredSettings};
 
+/// The choice whether fingers draw, asked for by its action and written once the settings it is kept
+/// in were read.
 #[derive(Clone, Copy)]
 pub(crate) struct TouchChoice {
-    write: Signal<Option<Callback<CanvasTouch>>>,
+    asked: Signal<Option<CanvasTouch>>,
 }
 
 impl TouchChoice {
     pub(crate) fn new() -> Self {
         Self {
-            write: create_signal(None),
+            asked: create_signal(None),
         }
     }
 
     pub(crate) fn action(self) -> Action {
         let preferences = use_preferences();
-        let write = self.write;
+        // As asked, until that is written and read back.
+        let chosen = create_memo(move || {
+            let kept = preferences.get().canvas_touch;
+            self.asked.get().unwrap_or(kept)
+        });
         Action::new("canvas.ignore-touch", "Ignore touch", move || {
-            let flipped = match preferences.get_untracked().canvas_touch {
+            self.asked.set(Some(match chosen.get_untracked() {
                 CanvasTouch::On => CanvasTouch::Off,
                 CanvasTouch::Off => CanvasTouch::On,
-            };
-            if let Some(write) = write.get_untracked() {
-                write.call(flipped);
-            }
+            }));
         })
         .glyph(ICON_POINTER_OFF)
-        .checked(create_memo(move || {
-            preferences.get().canvas_touch == CanvasTouch::Off
-        }))
-        .enabled(move || write.with(Option::is_some))
+        .checked(create_memo(move || chosen.get() == CanvasTouch::Off))
         .register()
     }
 }
@@ -57,11 +57,20 @@ fn TouchWriter(editor: Editor, choice: TouchChoice) -> NodeId {
     let settings = LayeredSettings::<DisplaySettings>::this_device(editor);
     let ready = settings.ready();
     let set = settings.setter(&DisplaySettings::canvas_touch_setting());
+    let preferences = use_preferences();
+    let written = StoredCell::new(None);
     create_effect(move || {
-        let write = ready
-            .get()
-            .then(|| Callback::new(move |chosen: CanvasTouch| set.call(Some(chosen))));
-        choice.write.set_unconditionally(write);
+        let Some(chosen) = choice.asked.get().filter(|_| ready.get()) else {
+            return;
+        };
+        if written.replace(Some(chosen)) != Some(chosen) {
+            set.call(Some(chosen));
+        }
+        // Read back: from here on the settings say.
+        if preferences.get().canvas_touch == chosen {
+            written.set(None);
+            choice.asked.set(None);
+        }
     });
     view! {
         <Frame />

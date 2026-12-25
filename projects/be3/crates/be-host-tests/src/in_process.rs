@@ -8,27 +8,36 @@
 
 use std::{
     cell::RefCell,
-    path::{Path, PathBuf},
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex, PoisonError, Weak, mpsc},
     time::Duration,
 };
 
+use be_host::testing::WindowSize;
+use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
+
+use crate::Options;
 
 /// How many frames a command may run in process per second a test would give it over drive's
 /// socket: a frame runs only once what it waits on in process is done, so a wait that runs out
 /// of them waits on what never comes.
 const FRAMES_PER_SECOND: u64 = 120;
 
-/// The window's size in points, as `SIZE` gives a host in a process of its own.
-const WINDOW: (f32, f32) = (1100.0, 720.0);
+/// The window, as `SIZE` gives it to a host in a process of its own.
+const WINDOW: WindowSize = WindowSize {
+    size: beui::vec2(1100.0, 720.0),
+    scale: 1.0,
+};
+/// An e-paper tablet's window, as `EPAPER_SIZE` gives it, which fills its screen.
+const EPAPER: WindowSize = WindowSize {
+    size: beui::vec2(936.0, 1248.0),
+    scale: 1.5,
+};
 
 /// The screen's size in points, as drive gives a headless host (be-tool-drive's `SCREEN`).
 const SCREEN: (f32, f32) = (1440.0, 900.0);
-
-/// The staged app be-host runs as its root by default.
-pub(crate) const ROOT: &str = "be3.root";
 
 /// How many frames another device runs at most for each frame of a command: those it asks
 /// for, as it would on its own.
@@ -50,9 +59,13 @@ thread_local! {
 }
 
 impl World {
-    fn new() -> Result<Rc<Self>, String> {
+    fn new(seed: Option<u64>) -> Result<Rc<Self>, String> {
+        let mut setup = be_sim_host::Setup::default();
+        if let Some(seed) = seed {
+            setup.schedule = be_sim::Schedule::Seeded(seed);
+        }
         Ok(Rc::new(Self {
-            seams: be_sim_host::Seams::new(&be_sim_host::Setup::default())?,
+            seams: be_sim_host::Seams::new(&setup)?,
             hosts: Arc::default(),
             started: std::cell::Cell::new(0),
         }))
@@ -60,8 +73,8 @@ impl World {
 
     /// A test's server: in memory, in a world of its own that its devices join.
     pub(crate) fn server() -> be_host_server::testing::Server {
-        let world =
-            Self::new().unwrap_or_else(|error| panic!("the test's world did not start: {error}"));
+        let world = Self::new(None)
+            .unwrap_or_else(|error| panic!("the test's world did not start: {error}"));
         let server = world.seams.server().clone();
         WORLDS.with_borrow_mut(|worlds| {
             worlds.push((server.directory().to_owned(), world));
@@ -122,7 +135,6 @@ pub(crate) struct InProcess {
     // The worker goes first, then the world, which others may share.
     worker: Arc<Worker>,
     world: Rc<World>,
-    data_dir: PathBuf,
     /// Its own network to the server, for a device (`Server::link`).
     link: Option<Arc<be_host_server::testing::Link>>,
     /// How many frames a command may run before it is given up (`set_timeout`).
@@ -131,37 +143,44 @@ pub(crate) struct InProcess {
 
 impl InProcess {
     /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
-    /// server's address does, in a world of its own, drawn when `gpu`.
-    pub(crate) fn start(gpu: bool) -> Result<Self, String> {
-        let world = World::new()?;
-        let workspace = be_wasm_root_api::DevWorkspace {
-            server: None,
-            token: None,
+    /// server's address does, in a world of its own, drawn as `options` says.
+    pub(crate) fn start(options: &Options) -> Result<Self, String> {
+        let world = World::new(options.seed)?;
+        let arguments = be_host_root::Arguments {
+            given: vec!["--dev-workspace".to_owned()],
+            secret: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, ROOT, Some(workspace), gpu)
+        Self::open(world, net, None, BE_ROOT, arguments, options)
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the staged app `app` (`--root=APP`), drawn when `gpu`.
-    pub(crate) fn root(app: &str, gpu: bool) -> Result<Self, String> {
-        let world = World::new()?;
+    /// root the module `app`, drawn as `options` says.
+    pub(crate) fn root(app: &str, options: &Options) -> Result<Self, String> {
+        let world = World::new(options.seed)?;
         let net = world.seams.net().clone();
-        Self::open(world, net, None, app, None, gpu)
+        Self::open(world, net, None, app, Default::default(), options)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
-    /// token of its own over a network of its own.
-    pub(crate) fn device(account: &be_host_server::testing::Account) -> Result<Self, String> {
+    /// token of its own over a network of its own, drawn when `gpu`.
+    pub(crate) fn device(
+        account: &be_host_server::testing::Account,
+        gpu: bool,
+    ) -> Result<Self, String> {
         let world = World::of(&account.server)
             .ok_or("the account's server was not made in process: make it with server()")?;
-        let workspace = be_wasm_root_api::DevWorkspace {
-            server: Some(account.server.url()),
-            token: Some(account.server.token(account.id)),
+        let arguments = be_host_root::Arguments {
+            given: vec![format!("--dev-workspace={}", account.server.url())],
+            secret: Some(account.server.token(account.id)),
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), ROOT, Some(workspace), false)
+        let options = Options {
+            gpu,
+            ..Options::default()
+        };
+        Self::open(world, net, Some(link), BE_ROOT, arguments, &options)
     }
 
     fn open(
@@ -169,18 +188,19 @@ impl InProcess {
         net: be_lib_net::Native,
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
-        workspace: Option<be_wasm_root_api::DevWorkspace>,
-        gpu: bool,
+        arguments: be_host_root::Arguments,
+        options: &Options,
     ) -> Result<Self, String> {
-        let data_dir = world.directory();
         let opening = Opening {
-            data_dir: data_dir.clone(),
+            data_dir: world.directory(),
             net,
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
             app: app.to_owned(),
-            workspace,
-            gpu,
+            arguments,
+            gpu: options.gpu,
+            epaper: options.epaper,
+            over: options.space.map(str::to_owned),
             share_sheet: false,
             others: Arc::clone(&world.hosts),
         };
@@ -192,14 +212,14 @@ impl InProcess {
         Ok(Self {
             worker,
             world,
-            data_dir,
             link,
             frames: frames(be_tool_drive::TIMEOUT),
         })
     }
 
-    pub(crate) fn data_dir(&self) -> &Path {
-        &self.data_dir
+    /// The hosts its network reaches besides the server's.
+    pub(crate) fn web(&self) -> &be_sim_host::Web {
+        self.world.seams.web()
     }
 
     /// Its own network to the server: none for a host started on no test server.
@@ -212,6 +232,15 @@ impl InProcess {
         &self,
     ) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
         self.world.seams.rounds().sent()
+    }
+
+    /// Holds back the next call of `method` the guests named `guest` start, and all they send
+    /// after it, for longer than any test runs (`Pacer::hold`).
+    pub(crate) fn hang(&self, guest: &str, method: &str) -> Result<(), String> {
+        let call = self.world.seams.rounds().calls(guest, method) + 1;
+        let words = ["hold", guest, method, &call.to_string(), "1000000000"];
+        self.request(&["--no-settle"].into_iter().chain(words).collect::<Vec<_>>())
+            .map(drop)
     }
 
     pub(crate) fn set_timeout(&mut self, timeout: Duration) {
@@ -249,6 +278,26 @@ impl InProcess {
         self.done(Job::PressMemory(pressed))
     }
 
+    pub(crate) fn start_screen_lock(&mut self) -> Result<(), String> {
+        self.done(Job::StartScreenLock)
+    }
+
+    pub(crate) fn lock(&mut self) -> Result<(), String> {
+        self.done(Job::Lock)
+    }
+
+    pub(crate) fn stop(&mut self) -> Result<(), String> {
+        self.done(Job::Stop)
+    }
+
+    pub(crate) fn type_and_close(&mut self, text: &str) -> Result<(), String> {
+        self.done(Job::TypeAndClose(text.to_owned()))
+    }
+
+    pub(crate) fn start_again(&mut self) -> Result<(), String> {
+        self.done(Job::StartAgain(self.frames))
+    }
+
     /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
     pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
         self.done(Job::GiveShareSheet)
@@ -259,7 +308,6 @@ impl InProcess {
         self.done(Job::Close(self.frames))
     }
 
-    /// Waits for it to exit on its own, as it does once its root stopped.
     /// Waits for it to exit on its own, and answers why its root stopped, as a process's log
     /// says it, or nothing.
     pub(crate) fn exits(self) -> Result<String, String> {
@@ -305,12 +353,16 @@ struct Opening {
     net: be_lib_net::Native,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
-    /// The staged app the root is (`--root=APP`).
+    /// The module the root is.
     app: String,
     /// The dev workspace it opens; none for no account.
-    workspace: Option<be_wasm_root_api::DevWorkspace>,
+    arguments: be_host_root::Arguments,
+    /// The root that shows its windows in space (`Options::space`).
+    over: Option<String>,
     /// Whether its window is drawn (`Options::gpu`).
     gpu: bool,
+    /// Whether it is an e-paper tablet (`Options::epaper`).
+    epaper: bool,
     /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
     share_sheet: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
@@ -321,6 +373,7 @@ impl Opening {
         let advance = Arc::clone(&self.advance);
         let mut host = be_host::testing::root(be_host::testing::Seams {
             app: self.app.clone(),
+            over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
             pacer: Arc::clone(&self.pacer),
@@ -332,11 +385,15 @@ impl Opening {
                 (advance.lock().unwrap_or_else(PoisonError::into_inner))(to);
             }),
             wall: be_sim_host::WALL,
-            window: beui::vec2(WINDOW.0, WINDOW.1),
-            screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            window: match self.epaper {
+                true => EPAPER,
+                false => WINDOW,
+            },
+            screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
+            epaper: self.epaper,
             share_sheet: self.share_sheet,
             gpu: self.gpu,
-            dev_workspace: self.workspace.clone(),
+            arguments: self.arguments.clone(),
         })?;
         // While a command runs on it, every other host runs the frames it wants beside it.
         let others = Arc::clone(&self.others);
@@ -355,6 +412,17 @@ enum Job {
     Restart(usize),
     /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
     PressMemory(bool),
+    /// Gives the session a screen lock (`be_host::testing::InProcess::start_screen_lock`).
+    StartScreenLock,
+    /// Locks the session (`be_host::testing::InProcess::lock`).
+    Lock,
+    /// Stops it as the system does (`be_host::testing::InProcess::stop`).
+    Stop,
+    /// Types into it and asks it to close at once
+    /// (`be_host::testing::InProcess::type_and_close`).
+    TypeAndClose(String),
+    /// Waits for it to exit on its own, and starts it again.
+    StartAgain(usize),
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
     Close(usize),
@@ -462,6 +530,20 @@ fn run(
                 be_host::testing::press_memory(Some(pressed));
                 Answer::Done(Ok(()))
             }
+            Job::StartScreenLock => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.start_screen_lock();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Lock => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.lock();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
             Job::GiveShareSheet => {
                 opening.share_sheet = true;
                 Answer::Done(Ok(()))
@@ -469,6 +551,25 @@ fn run(
             Job::Restart(frames) => Answer::Done(match host.take() {
                 Some(mut closing) => closing.close(frames).and_then(|()| {
                     drop(closing);
+                    host = Some(opening.open()?);
+                    Ok(())
+                }),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Stop => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.stop();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::TypeAndClose(text) => Answer::Done(match &mut host {
+                Some(host) => host.type_and_close(&text),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::StartAgain(frames) => Answer::Done(match host.take() {
+                Some(mut exiting) => exiting.exits(frames).and_then(|()| {
+                    drop(exiting);
                     host = Some(opening.open()?);
                     Ok(())
                 }),

@@ -8,6 +8,18 @@ const CURVE_FITTING: f32 = 0.95;
 const CURVE_STEPS: f32 = 9.0;
 const MOST_HATCH_LINES: f32 = 2000.0;
 
+/// How far lines no longer than `longest` stray at `roughness`: twice `MAX_OFFSET` up to 800, as
+/// `one_line` steadies its hand past 200, then by their bow, which grows with their length.
+pub(crate) fn line_reach(roughness: f32, longest: f32) -> f32 {
+    roughness.clamp(0.0, 10.0) * (0.8 + 0.004 * longest).max(2.0 * MAX_OFFSET)
+}
+
+/// How far an ellipse `size` across at its widest strays at `roughness`: by its points, the curve
+/// through them, and its radii.
+pub(crate) fn ellipse_reach(roughness: f32, size: f32) -> f32 {
+    roughness.clamp(0.0, 10.0) * (MAX_OFFSET + (1.0 - CURVE_FITTING) * size / 2.0)
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Segment {
     Line(Pos2, Pos2),

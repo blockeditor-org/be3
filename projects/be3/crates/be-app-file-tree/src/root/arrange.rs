@@ -3,6 +3,7 @@
 //! file_tree_arrangements_live_in_the_view.md), so any block with children gets one: a folder,
 //! a workspace, a text block, a presentation.
 
+use be_wasm_schema::Schema;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
@@ -15,11 +16,11 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockInfo, Editor};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// How a container's children are shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Display {
     /// Rows, each block that holds others opening below its row.
     #[default]
@@ -60,7 +61,8 @@ impl Display {
 
 /// The order a container's children are listed in. Only `BlockOrder` is the block's own,
 /// which dragging changes; the others are a sorted view that leaves the block as it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Sort {
     #[default]
     BlockOrder,
@@ -114,8 +116,8 @@ impl Sort {
     }
 
     /// What a child of a container listed in this order is placed by among the others. Those
-    /// that tie keep the container's order.
-    pub(crate) fn key(self, block: &BlockInfo, types: &dyn BlockTypes) -> SortKey {
+    /// that tie keep the container's order. `size` says what the child and all below it take.
+    pub(crate) fn key(self, block: &BlockInfo, types: &dyn BlockTypes, size: u64) -> SortKey {
         let name = || block.label(types).name.to_lowercase();
         match self {
             Self::BlockOrder => SortKey::Kept,
@@ -125,7 +127,7 @@ impl Sort {
                 SortKey::Kind(kind.is_none(), kind, name())
             }
             Self::Created => SortKey::Newest(Reverse(block.id)),
-            Self::Size => SortKey::Largest(Reverse(block.tree_size), name()),
+            Self::Size => SortKey::Largest(Reverse(size), name()),
         }
     }
 }
@@ -142,8 +144,8 @@ pub(crate) enum SortKey {
 }
 
 /// How one container lists its children.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Arrangement {
     pub(crate) display: Display,
     pub(crate) sort: Sort,
@@ -151,8 +153,8 @@ pub(crate) struct Arrangement {
 
 /// Each container's arrangement that is not the default, kept in the view so the files show
 /// them as they were left.
-#[derive(Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Arranged {
     containers: Vec<(Uuid, Arrangement)>,
 }

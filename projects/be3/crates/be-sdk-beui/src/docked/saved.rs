@@ -1,21 +1,23 @@
 use be_lib_stable_hash::HashMap;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
 use be_sdk::EditorHost;
 use be_sdk_api as api;
+use be_wasm_schema::Schema;
 use beui::dock::{
     DockHostLink, DockKeeper, DockKept, DockOutside, DockOutsidePlace, DockRequest, DockSpec,
-    DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDEBAR_WIDTH, TabId,
+    DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow, DockState, DockWindowOpening,
+    SIDEBAR_WIDTH, TabId,
 };
 use beui::reactive::*;
-use serde::{Deserialize, Serialize};
 
-use super::{ProtocolLink, layout_to_spec, own_path, spec_to_layout};
+use super::{Own, ProtocolLink, layout_to_spec, spec_to_layout};
 use crate::{Editor, LayeredSettings};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 struct SavedDock {
     layout: api::DockLayout,
     keys: Vec<(u64, String)>,
@@ -24,7 +26,16 @@ struct SavedDock {
 /// What a dock's layout keeper last saw kept.
 #[derive(Default)]
 pub(super) struct Saving {
-    seen: RefCell<Option<String>>,
+    seen: RefCell<Option<Vec<u8>>>,
+    /// The dock has yet to take a layout another instance kept.
+    following: Cell<bool>,
+}
+
+impl Saving {
+    fn forget(&self) {
+        self.seen.replace(None);
+        self.following.set(false);
+    }
 }
 
 trait Kept {
@@ -39,10 +50,16 @@ pub(super) fn dock_layout_key(block_type: uuid::Uuid) -> String {
     format!("{}/frame", block_type.simple())
 }
 
-pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
+fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     let declares = link.declares.handle();
     let declaring = link.declaring.read_only();
     let pushed = link.pushed;
+    let leaving = Rc::downgrade(link);
+    on_cleanup(move || {
+        if let Some(link) = leaving.upgrade() {
+            link.saving.forget();
+        }
+    });
     keep_layout(
         Rc::downgrade(link),
         &link.host,
@@ -55,8 +72,20 @@ pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     );
 }
 
-pub(super) fn keeper(host: EditorHost, editor: Editor, claimed: Signal<bool>) -> DockKeeper {
-    DockKeeper::new(move |kept: DockKept| {
+/// Keeps the layout of the editor's dock: `joined`'s where the root hosts it.
+pub(super) fn keeper(
+    host: EditorHost,
+    editor: Editor,
+    claimed: Signal<bool>,
+    joined: Weak<ProtocolLink>,
+) -> DockKeeper {
+    DockKeeper::new(move |kept: Option<DockKept>| {
+        let Some(kept) = kept else {
+            if let Some(joined) = joined.upgrade() {
+                keep_joined(&joined, editor);
+            }
+            return;
+        };
         if !claimed.get_untracked() {
             claimed.set(true);
         }
@@ -103,7 +132,7 @@ fn keep_layout<T: Kept + 'static>(
             return;
         };
         if !declared.get() {
-            kept.saving().seen.replace(None);
+            kept.saving().forget();
             return;
         }
         let saved = saved.get();
@@ -123,17 +152,20 @@ fn keep_layout<T: Kept + 'static>(
     });
 }
 
-fn encoded(kept: &impl Kept) -> Option<String> {
+fn encoded(kept: &impl Kept) -> Option<Vec<u8>> {
     let mut layout = kept.layout()?;
     layout.tree.focus = None;
-    serde_json::to_string(&SavedDock {
+    be_wasm_schema::encode(&SavedDock {
         layout,
         keys: kept.keys(),
     })
     .ok()
 }
 
-fn follow_saved(kept: &impl Kept, saved: Option<String>) {
+/// Lays the dock out as another instance kept it. What it comes to is no change to keep, even where
+/// this instance holds other tabs than that one and so cannot be laid out quite like it: the two
+/// would follow each other for good.
+fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
     let saving = kept.saving();
     if *saving.seen.borrow() == saved {
         return;
@@ -142,7 +174,7 @@ fn follow_saved(kept: &impl Kept, saved: Option<String>) {
     let Some(saved) = saved else {
         return;
     };
-    let Ok(saved) = serde_json::from_str::<SavedDock>(&saved) else {
+    let Ok(saved) = be_wasm_schema::decode::<SavedDock>(&saved) else {
         return;
     };
     let current: HashMap<String, TabId> = kept
@@ -156,16 +188,21 @@ fn follow_saved(kept: &impl Kept, saved: Option<String>) {
         current.get(key).copied()
     });
     kept.restore(spec);
+    match encoded(kept) {
+        Some(now) => _ = saving.seen.replace(Some(now)),
+        None => saving.following.set(true),
+    }
 }
 
-fn changed_layout(kept: &impl Kept) -> Option<String> {
+fn changed_layout(kept: &impl Kept) -> Option<Vec<u8>> {
     let saving = kept.saving();
     let encoded = encoded(kept)?;
+    let following = saving.following.replace(false);
     if saving.seen.borrow().as_ref() == Some(&encoded) {
         return None;
     }
     saving.seen.replace(Some(encoded.clone()));
-    Some(encoded)
+    (!following).then_some(encoded)
 }
 
 impl Kept for ProtocolLink {
@@ -178,10 +215,10 @@ impl Kept for ProtocolLink {
     /// to keep. The root counts the restores it took (`DockHosted::restored`), so nothing is
     /// kept until it has taken the last.
     fn layout(&self) -> Option<api::DockLayout> {
-        if !self.host.dock_restored(self.view) {
+        if !self.host.dock_restored() {
             return None;
         }
-        Some(self.host.dock_hosted(self.view)?.layout)
+        Some(self.host.dock_hosted()?.layout)
     }
 
     fn keys(&self) -> Vec<(u64, String)> {
@@ -222,7 +259,7 @@ impl Kept for Standalone {
 
     fn layout(&self) -> Option<api::DockLayout> {
         let spec = self.kept.layout.with_untracked(DockState::spec);
-        Some(spec_to_layout(&spec, &own_path))
+        Some(spec_to_layout(&spec, &Own))
     }
 
     fn keys(&self) -> Vec<(u64, String)> {
@@ -247,7 +284,9 @@ fn windows_outside(mut spec: DockSpec) -> DockSpec {
         }
         spec.outside.extend(tabs.into_iter().map(|tab| DockOutside {
             tab,
-            place: DockOutsidePlace::Window { rect: window.rect },
+            place: DockOutsidePlace::Window {
+                rect: window.opens.rect(),
+            },
         }));
     }
     spec
@@ -264,7 +303,7 @@ fn outside_windows(mut spec: DockSpec) -> DockSpec {
         };
         spec.windows.push(DockSpecWindow {
             key: String::new(),
-            rect,
+            opens: DockWindowOpening::At(rect),
             placed: None,
             hidden: false,
             root: Some(DockSpecNode::Pane(DockSpecPane {

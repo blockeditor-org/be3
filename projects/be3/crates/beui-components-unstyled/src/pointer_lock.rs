@@ -28,7 +28,7 @@ pub fn PointerLock(
     on_motion: Callback<Vec2>,
     on_key: Callback<KeyPress, bool>,
     accessibility: Option<Prop<Node>>,
-    #[prop(children)] content: Option<Render<PointerLockHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<PointerLockHandle, NodeId>>,
 ) -> NodeId {
     let current = locked;
     let hovered = create_signal(false);
@@ -57,7 +57,7 @@ pub fn PointerLock(
         on_key.call(press)
     };
 
-    let content_node = content.map(|build| {
+    let content_node = face.map(|build| {
         build.call(PointerLockHandle {
             locked: current,
             hovered: hovered.read_only(),

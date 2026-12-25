@@ -2,9 +2,10 @@ use super::*;
 
 #[test]
 fn an_app_runs_on_a_thread_of_its_own() {
-    let source = guest(
-        "(drop (call $host_receive (i32.const 2048) (i32.const 64)))
+    let source = reallocating_guest(
+        "(call $host_receive (i32.const 1024))
          (call $host_send (i32.const 2048) (i32.const 4))",
+        "(i32.const 2048)",
     );
     let host = host();
     let worker = std::thread::spawn(move || {

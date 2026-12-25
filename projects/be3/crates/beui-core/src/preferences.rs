@@ -8,7 +8,7 @@ use beui_types::{
 };
 use std::rc::Rc;
 
-/// A document's preferences (`Document::preference_state`): the layers they resolve from, and
+/// A document's preferences (`Document::preferences`): the layers they resolve from, and
 /// the signals views follow as they change.
 pub struct DocumentPreferences {
     motion: ::beui_reactive::OwnedSignal<Motion>,
@@ -29,18 +29,18 @@ impl DocumentPreferences {
         }
     }
 
-    pub(crate) fn motion(&self) -> Motion {
+    /// The motion the preferences ask for now.
+    pub fn motion(&self) -> Motion {
         self.motion.get_untracked()
     }
 
-    /// The motion the preferences ask for, as it changes; `Document::motion` reads it once. A
-    /// component that animates follows this, while one that reads the motion as it starts something
-    /// reads `Document::motion`.
+    /// The motion the preferences ask for, as it changes.
     pub fn watch_motion(&self) -> ::beui_reactive::ReadSignal<Motion> {
         self.motion.read_only()
     }
 
-    pub(crate) fn preferences(&self) -> Preferences {
+    /// What the preferences resolve to now.
+    pub fn current(&self) -> Preferences {
         Preferences {
             theme: self.theme.get_untracked(),
             motion: self.motion.get_untracked(),

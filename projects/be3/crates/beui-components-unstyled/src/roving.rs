@@ -1,26 +1,27 @@
-//! `Roving<K>`: what a keyed composite of focusable items shares (a tree's rows, a tile grid's
+//! `Roving<K>`: what a keyed composite of focusable items shares (a collection's rows or
 //! tiles, a calendar's cells, a list box's options, tabs and radio buttons): one Tab stop at
 //! the focused item (the selected one, else the first), the focus kept on an item when the one
 //! holding it is taken away, items that are disabled skipped, the arrow keys that walk the
 //! items, typing to jump, each item's node, its menu, and the collection's paste listener
-//! that pastes into the focused item's key. `CompositeItem` is one item.
+//! that pastes into the focused item's key. `CompositeEntry` is one item.
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::hash::Hash;
 
-use accesskit::{Node, Role, Toggled};
+use accesskit::{AriaCurrent, Node, Role, Toggled};
 
+use crate::anchored::PopupHandle;
 use crate::context_menu::ContextMenu;
 use crate::menu::MenuItem;
-use crate::menu_popup::MenuStyle;
+use crate::menu_popup::MenuPopup;
 use crate::typeahead::Typeahead;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{ClipItem, CursorIcon, Key, KeyPress, PointerPress, Rect, Vec2};
 
-/// The roving focus of a keyed composite, which each of its `CompositeItem`s takes.
+/// The roving focus of a keyed composite, which each of its `CompositeEntry`s takes.
 pub struct Roving<K: 'static> {
     keys: Memo<Vec<K>>,
     /// The item that has the keyboard, or that it was sent to.
@@ -55,7 +56,7 @@ impl<K> Copy for Roving<K> {}
 /// What a `Roving` does beyond moving the focus.
 pub struct RovingOptions<K: 'static> {
     /// Whether an item is disabled: never the Tab stop, and skipped by the arrow keys and
-    /// typing. Its `CompositeItem` reads as disabled and ignores presses.
+    /// typing. Its `CompositeEntry` reads as disabled and ignores presses.
     pub disabled: Option<Func<K, bool>>,
     /// Whether a disabled item still takes the focus, as a menu's does: the Tab stop, the
     /// arrows and the hand-off reach it, though it still ignores presses and typing skips it.
@@ -121,7 +122,7 @@ pub enum RovingLayout {
     /// A grid of this many columns, filled a row at a time: Left and Right move an item, Up
     /// and Down a row.
     Columns(usize),
-    /// Items that wrap into rows wherever the width runs out (a tile grid): Left and Right
+    /// Items that wrap into rows wherever the width runs out (a grid of tiles): Left and Right
     /// move an item, Up and Down to the nearest in the row above or below as laid out, PageUp
     /// and PageDown a scroll's height of rows.
     Wrapped,
@@ -385,7 +386,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .map_or(0.0, |measured| measured.rect.height());
         let shown = node
             .and_then(|node| node.enclosing_scroll())
-            .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.viewport);
+            .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.clear());
         let count = match height > 0.0 {
             true => ((shown / height).floor() as usize).max(1),
             false => 1,
@@ -416,26 +417,31 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             false => other.bottom() <= from.top() + 0.5,
             true => other.top() >= from.bottom() - 0.5,
         };
-        let candidates: Vec<(usize, Rect)> = keys
+        let mut further: Vec<(usize, Rect)> = keys
             .iter()
             .enumerate()
-            .filter(|(_, key)| self.enabled(key))
             .filter_map(|(at, key)| Some((at, rect(key)?)))
             .filter(|(_, other)| rows(*other))
             .collect();
-        // The nearest row that way, then the item in it nearest across.
-        let row = candidates
-            .iter()
-            .map(|(_, other)| (other.center().y - from.center().y).abs())
-            .fold(f32::INFINITY, f32::min);
-        candidates
-            .into_iter()
-            .filter(|(_, other)| ((other.center().y - from.center().y).abs() - row).abs() < 0.5)
-            .min_by(|(_, left), (_, right)| {
-                let across = |other: &Rect| (other.center().x - from.center().x).abs();
-                across(left).total_cmp(&across(right))
-            })
-            .map(|(at, _)| at)
+        let away = |other: &Rect| (other.center().y - from.center().y).abs();
+        let across = |other: &Rect| (other.center().x - from.center().x).abs();
+        // The nearest row that way with one enabled, and the item in it nearest across. Whether
+        // one is enabled is asked of as few as say so: a grid may have thousands.
+        while !further.is_empty() {
+            let nearest = further
+                .iter()
+                .map(|(_, other)| away(other))
+                .fold(f32::INFINITY, f32::min);
+            let (mut row, rest): (Vec<_>, Vec<_>) = further
+                .into_iter()
+                .partition(|(_, other)| away(other) - nearest < 0.5);
+            row.sort_by(|(_, left), (_, right)| across(left).total_cmp(&across(right)));
+            if let Some((at, _)) = row.iter().find(|(at, _)| self.enabled(&keys[*at])) {
+                return Some(*at);
+            }
+            further = rest;
+        }
+        None
     }
 
     /// Jumps to the next enabled item whose label starts with what was typed (`Typeahead`).
@@ -471,9 +477,11 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         let Some(pastes) = pastes else {
             return;
         };
-        let focus = self.focus;
-        let formats =
-            create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
+        let (roving, focus) = (*self, self.focus);
+        let formats = create_memo(move || {
+            let focused = focus.get().filter(|key| !roving.is_disabled(key));
+            focused.map(|key| pastes.call(key)).unwrap_or_default()
+        });
         beui_view::reactive::on_paste(at, formats, move |pasted: ClipItem| {
             if let Some(key) = focus.get_untracked() {
                 on_paste.call((key, pasted));
@@ -545,9 +553,9 @@ fn keep_place<K: Clone + Eq + Hash + 'static>(roving: Roving<K>) {
     });
 }
 
-/// What a `CompositeItem`'s face is drawn from: the same state a `ButtonHandle` gives.
+/// What a `CompositeEntry`'s face is drawn from: the same state a `ButtonHandle` gives.
 #[derive(Clone, Copy)]
-pub struct CompositeItemHandle {
+pub struct CompositeEntryHandle {
     pub hovered: ReadSignal<bool>,
     pub pointed: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -556,15 +564,15 @@ pub struct CompositeItemHandle {
     pub label: Memo<String>,
 }
 
-/// A `CompositeItem`'s state, as `ButtonApi` gives a button's (`document.api` in tests).
+/// A `CompositeEntry`'s state, as `ButtonApi` gives a button's (`document.api` in tests).
 #[derive(Clone, Copy)]
-pub struct CompositeItemApi {
+pub struct CompositeEntryApi {
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
 }
 
-impl CompositeItemApi {
+impl CompositeEntryApi {
     pub fn hovered(&self) -> ReadSignal<bool> {
         self.hovered
     }
@@ -588,14 +596,20 @@ impl CompositeItemApi {
 /// The item's node has `role` and the typed state given; one its `Roving` calls disabled
 /// reads as disabled and ignores presses.
 #[component]
-pub fn CompositeItem<K>(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeItemApi>,
+pub fn CompositeEntry<K>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeEntryApi>,
     roving: Roving<K>,
     item_key: K,
     role: Role,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = None)] selected: Prop<Option<bool>>,
+    /// Whether the item is the one that is open, among what may be selected apart from it.
+    #[prop(default = false)]
+    current: Prop<bool>,
+    /// What its `Roving` calls disabled, for a composite that holds each item's own: the `Roving`
+    /// is asked otherwise.
+    disabled: Option<Memo<bool>>,
     #[prop(default = None)] toggled: Prop<Option<bool>>,
     #[prop(default = None)] expanded: Prop<Option<bool>>,
     /// The item's level in a tree, from 1.
@@ -603,7 +617,7 @@ pub fn CompositeItem<K>(
     level: Prop<Option<usize>>,
     #[prop(default = None)] cursor: Prop<Option<CursorIcon>>,
     /// Whether a press on the item clicks it. A tree row leaves where a press selects to its
-    /// face (`TreeRowArea`), and takes only Space and Enter here.
+    /// face (`CollectionEntryArea`), and takes only Space and Enter here.
     #[prop(default = true)]
     press_clicks: bool,
     on_click: Callback<()>,
@@ -612,7 +626,7 @@ pub fn CompositeItem<K>(
     on_text: Callback<String>,
     /// Hears the pointer move over the item, as a menu's submenu delay does.
     on_hover_move: Callback<PointerPress>,
-    #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<CompositeEntryHandle, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -622,9 +636,9 @@ where
     let active = create_signal(false);
     let has_focus = create_signal(false);
     let label = create_memo(move || label.get());
-    let disabled = create_memo({
+    let disabled = disabled.unwrap_or_else(|| {
         let key = item_key.clone();
-        move || roving.is_disabled(&key)
+        create_memo(move || roving.is_disabled(&key))
     });
     component_accessibility(create_memo(move || {
         let mut node = Node::new(role);
@@ -641,6 +655,9 @@ where
         if let Some(selected) = selected.get() {
             node.set_selected(selected);
         }
+        if current.get() {
+            node.set_aria_current(AriaCurrent::True);
+        }
         if let Some(toggled) = toggled.get() {
             node.set_toggled(Toggled::from(toggled));
         }
@@ -655,8 +672,8 @@ where
         }
         node
     }));
-    let face = content.map(|content| {
-        content.call(CompositeItemHandle {
+    let face = face.map(|face| {
+        face.call(CompositeEntryHandle {
             hovered: hovered.read_only(),
             pointed: pointed.read_only(),
             active: active.read_only(),
@@ -665,7 +682,7 @@ where
             label,
         })
     });
-    api.fill(CompositeItemApi {
+    api.fill(CompositeEntryApi {
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: has_focus.read_only(),
@@ -723,12 +740,15 @@ where
     let gesture = press.on_pressed_change(active);
     view! {
         <Interactive
+            leaves_controls={!press_clicks}
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
             @node_ref=&built
             focusable=true
             tab_stop
-            press_focus={!roving.active_descendant}
+            press_focus={move || {
+                !roving.active_descendant && (roving.focus_disabled || !disabled.get())
+            }}
             focused
             cursor
             on_focus_change={move |now: bool| {
@@ -750,15 +770,16 @@ where
     }
 }
 
-/// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
+/// A keyed collection's menus, one per item (a collection's rows or tiles).
 pub struct ItemMenus<K> {
-    pub(crate) style: MenuStyle,
+    pub(crate) popup: RenderFn<PopupHandle, NodeId>,
     pub(crate) menu: Func<K, Option<ItemMenu>>,
 }
 
 impl<K> ItemMenus<K> {
-    pub fn new(style: MenuStyle, menu: Func<K, Option<ItemMenu>>) -> Self {
-        Self { style, menu }
+    /// `popup` is the face of each item's `MenuPopup`.
+    pub fn new(popup: RenderFn<PopupHandle, NodeId>, menu: Func<K, Option<ItemMenu>>) -> Self {
+        Self { popup, menu }
     }
 }
 
@@ -770,18 +791,28 @@ impl<K> Clone for ItemMenus<K> {
 
 impl<K> Copy for ItemMenus<K> {}
 
-/// What an item's menu holds, as its collection's `menu` gives it.
-pub struct ItemMenu {
-    pub items: Children<MenuItem>,
+/// An item's menu, as its collection's `menu` gives it: what builds its items, which are built as
+/// it opens and dropped once it has closed.
+#[derive(Clone, Copy)]
+pub struct ItemMenu(BuildFn<Children<MenuItem>>);
+
+impl ItemMenu {
+    pub fn new(items: impl Fn() -> Children<MenuItem> + 'static) -> Self {
+        Self(BuildFn::new(items))
+    }
+
+    pub(crate) fn build(self) -> Children<MenuItem> {
+        self.0.call()
+    }
 }
 
 impl ChildValue for ItemMenu {}
 
-/// One item's menu, built: what its context menu and a More button open.
-#[derive(Clone)]
+/// One item's menu: what its context menu and a More button open.
+#[derive(Clone, Copy)]
 pub struct ItemContextMenu {
-    pub(crate) items: Run<MenuItem>,
-    pub(crate) style: MenuStyle,
+    pub(crate) items: ItemMenu,
+    pub(crate) popup: RenderFn<PopupHandle, NodeId>,
 }
 
 /// Item `key`'s menu, from its collection's `menu`.
@@ -790,11 +821,19 @@ pub(crate) fn menu_of<K: Clone + 'static>(
     key: &K,
 ) -> Option<ItemContextMenu> {
     let menus = menus?;
-    let ItemMenu { items } = menus.menu.call(key.clone())?;
     Some(ItemContextMenu {
-        items: items.into_run(),
-        style: menus.style,
+        items: menus.menu.call(key.clone())?,
+        popup: menus.popup,
     })
+}
+
+/// The items of `menu` while a menu of them is `built`.
+#[component]
+pub(crate) fn ItemsWhile(built: Signal<bool>, menu: ItemMenu) -> Children<MenuItem> {
+    let shown = view! {
+        <Show value={built}>|| { menu.build() }</Show>
+    };
+    Children::<MenuItem>::from(shown)
 }
 
 /// `face` with `menu` as its context menu, if it has one.
@@ -802,8 +841,21 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
     match menu {
         None => face,
-        Some(ItemContextMenu { items, style }) => view! {
-            <ContextMenu items={Children::from(items)} menu=style>{face}</ContextMenu>
-        },
+        Some(ItemContextMenu { items, popup }) => {
+            let built = create_signal(false);
+            view! {
+                <ContextMenu
+                    items={view! {
+                        <ItemsWhile built menu=items />
+                    }}
+                    built
+                >||
+                    <List spacing=0.0>
+                        {face}
+                        <MenuPopup face=popup />
+                    </List>
+                </ContextMenu>
+            }
+        }
     }
 }

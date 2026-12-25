@@ -41,7 +41,12 @@ fn barred() -> DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
-            menu: Vec::new(),
+            group: None,
+            notice: None,
+            picture: None,
+            may_fullscreen: false,
+            may_hide: false,
+            view: Default::default(),
         }],
         dialogs: Vec::new(),
         bars: vec![DockBar {
@@ -54,7 +59,9 @@ fn barred() -> DockDeclaration {
                 align: DockAlign::Center,
             }),
             size: Vec2 { x: 100.0, y: 20.0 },
+            open: false,
             pane: None,
+            display: None,
         }],
     }
 }

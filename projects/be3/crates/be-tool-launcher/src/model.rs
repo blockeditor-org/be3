@@ -54,7 +54,7 @@ pub(crate) struct Model {
     pub(crate) query: Signal<String>,
     #[cfg(target_os = "android")]
     pub(crate) opened: Signal<Vec<PullRequest>>,
-    pub(crate) selection: Selector<Option<u64>>,
+    pub(crate) selection: Memo<Option<u64>>,
     timelines: Cache<u64, Vec<Entry>>,
     images: Cache<String, Image>,
     pub(crate) viewer: Signal<Option<Viewer>>,
@@ -81,11 +81,11 @@ impl Model {
                 pull_request.number
             });
         #[cfg(not(target_os = "android"))]
-        let selection = create_selector(move || {
+        let selection = create_memo(move || {
             shown_pull_request(documents).map(|pull_request| pull_request.number)
         });
         #[cfg(target_os = "android")]
-        let selection = create_selector(move || {
+        let selection = create_memo(move || {
             opened.with(|opened| opened.first().map(|pull_request| pull_request.number))
         });
         Self {

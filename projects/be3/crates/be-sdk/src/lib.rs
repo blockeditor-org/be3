@@ -37,15 +37,11 @@ mod state;
 mod wasm;
 mod wire;
 
-pub use app::{
-    Anchored, App, Claim, Frame, Instance, SettingsDraft, ShownView, ViewHandler, fitted_pixels,
-};
+pub use app::{Anchored, App, Claim, Frame, Instance, ShownView, ViewHandler, fitted_pixels};
 #[cfg(target_arch = "wasm32")]
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
-/// A representation an editor copies (`EditorHost::copy`).
-pub use be_sdk_api::OfferedClipItem;
 pub use be_sdk_api::SearchLocation;
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
@@ -53,37 +49,35 @@ pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEven
 /// (`WindowRequests::pastes`).
 pub use be_sdk_api::clipboard;
 pub use be_sdk_api::desktop;
+pub use be_sdk_api::shell_types::{ActionOf, DockedTab};
 pub use be_sdk_api::{
-    AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, ArtifactAction,
+    AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, Action, ArtifactAction,
     AudioOutput, BlockAgent, BlockCommand, BlockFilter, BlockLocation, BlockMute, BlockPick,
     BlockTypeDescriptor, CapturedChord, CapturedTrigger, Catalog, ChildContent, ChildId,
     ChildLayer, ChildMode, ChildOperations, ChildPlacement, ChildPreview, ChildStatus,
-    ConflictSide, ContactsWatch, CreationProgress, CursorIcon, DescribedAction, Description,
-    DesktopBarWatch, DialogAnswer, DialogFrame, DialogStatus, DisplayMode, DisplaysWatch,
-    DropAction, EditorCapabilities, EditorDescriptor, EditorInstanceId, Edits, EndingAnswer,
-    EpaperWatch, ExportRequest, ExporterDescriptor, Failure, FileSave, FrameChrome, FrameSpec,
-    HostContact, HostDisplay, HostImage, HostInputDevice, HostNotificationAction, HostPanel,
-    HostProgram, HostTrayItem, HostWindow, HostWindowId, ImeArea, ImportedBlock,
-    IncomingNotification, Input, InputCapture, InputCaptureWatch, InputDevicesWatch, InputReach,
-    InputReachWatch, InteractionMode, Key, KeyChord, KeyboardLayout, KeyboardLayouts,
-    KeyboardLayoutsWatch, LinkAdmits, LinkBaseWatch, MediaLevel, MediaLevels, MediaRequest,
-    MediaWatch, MenuAsk, MenuCheck, MenuCommand, MenuEntry, MenuPin, MenuSubmenu, Modifiers,
-    MutesWatch, NotificationCloseReason, NotificationInbox, NotificationReport,
+    ConflictSide, ContactsWatch, CreationProgress, CursorIcon, Description, DesktopBarWatch,
+    DialogAnswer, DialogFrame, DisplayMode, DisplaysWatch, DropAction, EditorCapabilities,
+    EditorDescriptor, EditorInstanceId, EditorState, Edits, EndingAnswer, EpaperWatch,
+    ExportRequest, ExporterDescriptor, Failure, FileSave, FrameChrome, FrameSpec, HostContact,
+    HostDisplay, HostImage, HostNotificationAction, HostPanel, HostProgram, HostTrayItem,
+    HostWindow, HostWindowId, ImeArea, ImportedBlock, IncomingNotification, Input, InputCapture,
+    InputCaptureWatch, InputDevicesWatch, InputReach, InputReachWatch, InteractionMode, Key,
+    KeyChord, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, LinkAdmits, LinkBaseWatch,
+    MediaLevel, MediaLevels, MediaRequest, MediaWatch, MenuAction, MenuEntry, MenuPin, MenuSubmenu,
+    Modifiers, MutesWatch, NotificationCloseReason, NotificationInbox, NotificationReport,
     NotificationRequest, NotificationSignal, NotificationUrgency, NotificationsWatch, NotifyMode,
     Occluder, OfferedLevel, OpenProgram, OpenProgramsWatch, PastedBlock, PenPhase, PickableWindow,
     PickableWindowsWatch, PickedBlock, PicksWindowsWatch, Picture, PlayerCommand, PointerButton,
-    Pointing, PowerAction, PowerAvailability, PowerWatch, Press, PreviewImage, ProgramAction,
-    ProgramCatalog, ProgramsWatch, PushDevice, PushDeviceWatch, RemapState, RemapsWatch,
-    ResizeMode, Revision, RevisionsPage, RoleWatch, Rotation, ScreenInput, ScreenInputState,
-    ScreenInputWatch, ScreenLockedWatch, ScreenPlacement, ScreenRegion, ScreenRegionState,
-    ScreenSide, ScreenWall, ScreenWallState, ScrollDelta, SessionEnd, ShareLink, ShellDialog,
-    Stopped, StorageUsageWatch, SuperKeptWatch, SurfaceRect, TemplateCategory, TemplateDescriptor,
-    TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar,
-    TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle,
-    TrayWatch, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus, ViewChange, Watched, WheelTurn, WifiLink, WifiNetwork,
-    WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowRequests,
-    WindowsWatch,
+    PointerDevice, Pointing, PowerAction, PowerAvailability, PowerWatch, Press, PreviewImage,
+    ProgramAction, ProgramCatalog, ProgramsWatch, PushDevice, PushDeviceWatch, RemapState,
+    RemapsWatch, ResizeMode, Revision, RevisionsPage, RoleWatch, Rotation, ScreenLockedWatch,
+    ScreenPlacement, ScrollDelta, SessionEnd, ShareLink, ShellDialog, Stopped, StorageUsageWatch,
+    SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe, TerminalHostDownload,
+    TerminalHostFile, TerminalHostSource, TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry,
+    TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, TrayWatch, VersionBranch, VersionChange,
+    VersionChangeKind, VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange,
+    ViewState, Watched, WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
+    WifiWatch, WindowKind, WindowOrigin, WindowRequests, WindowsWatch,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, Scrim, View,
@@ -97,19 +91,19 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor_state::{
-    ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, Drag, EditorCore, Fit,
+    ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
 pub use graph::{
-    BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockWatch, GraphCommand, Search, SearchHit,
-    SearchResults,
+    BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize, BlockWatch, GraphCommand, Search,
+    SearchHit, SearchResults, SizesWatch,
 };
 pub use host::{
-    Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, ClipRender, EditorHost,
-    ExportDialogRequest, FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent,
-    OpenRequest, Pasted, PeerMessage, PeerPresence, PerformanceMeasurementGuard,
-    PerformanceReporter, PickerRequest, Pushed, RenameRequest, RevisionPreview, SavedFile,
-    SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile, StoredHead, Waker,
+    Artifact, ArtifactState, BlockHistory, BlockMember, DragHeard, EditorHost, ExportDialogRequest,
+    FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent, OpenRequest, Pasted,
+    PeerMessage, PeerPresence, PerformanceMeasurementGuard, PerformanceReporter, PickerRequest,
+    Pushed, RenameRequest, RevisionPreview, SavedFile, SeededContent, SentToPeers, ShowRequest,
+    ShownPresence, StoredFile, StoredHead, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,
@@ -218,10 +212,9 @@ macro_rules! platform_entry {
             fn step(
                 &mut self,
                 inbound: Vec<Vec<u8>>,
-                woken: bool,
                 outbound: &mut Vec<Vec<u8>>,
             ) -> Result<$crate::__private::Flow, String> {
-                self.0.step(inbound, woken, outbound)
+                self.0.step(inbound, outbound)
             }
         }
 

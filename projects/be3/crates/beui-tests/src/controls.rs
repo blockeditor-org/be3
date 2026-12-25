@@ -15,7 +15,7 @@ pub fn ButtonsFixture() -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Save"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     @test_id="buttons.save"
                     on_click={move || clicks.set(clicks.get_untracked() + 1)}
                 />
@@ -53,41 +53,31 @@ pub fn TogglesFixture() -> NodeId {
 pub fn ChoicesFixture() -> NodeId {
     let mode = create_signal(Some("Automatic"));
     let period = create_signal("Week");
-    let tab = create_signal("Overview");
     let report = create_memo(move || {
         format!(
-            "Mode {} period {} tab {}",
+            "Mode {} period {}",
             mode.get().unwrap_or("none"),
             period.get(),
-            tab.get()
         )
     });
     view! {
         <List spacing=Space::Md>
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value="Automatic" label="Automatic" />
-                    <ChoiceOption value="Manual" label="Manual" />
-                    <ChoiceOption value="Scheduled" label="Scheduled" />
+                    <ChoiceItem value="Automatic" label="Automatic" />
+                    <ChoiceItem value="Manual" label="Manual" />
+                    <ChoiceItem value="Scheduled" label="Scheduled" />
                 }}
                 selected={mode}
             />
             <SegmentedControl
                 label="Period"
                 options={view! {
-                    <ChoiceOption value="Day" label="Day" />
-                    <ChoiceOption value="Week" label="Week" />
-                    <ChoiceOption value="Month" label="Month" />
+                    <ChoiceItem value="Day" label="Day" />
+                    <ChoiceItem value="Week" label="Week" />
+                    <ChoiceItem value="Month" label="Month" />
                 }}
                 selected={period}
-            />
-            <Tabs
-                label="Section"
-                options={view! {
-                    <ChoiceOption value="Overview" label="Overview" />
-                    <ChoiceOption value="Details" label="Details" />
-                }}
-                selected={tab}
             />
             <Text>{report}</Text>
         </List>
@@ -109,9 +99,9 @@ pub fn MenusFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Actions"
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="Copy" on_click={move || choose("Copy")} />
                         <MenuItem label="Share">
                             <MenuItem label="Email" on_click={move || choose("Email")} />
@@ -126,9 +116,9 @@ pub fn MenusFixture() -> NodeId {
                 />
                 <Select
                     options={view! {
-                        <ChoiceOption value="Apple" label="Apple" />
-                        <ChoiceOption value="Banana" label="Banana" />
-                        <ChoiceOption value="Cherry" label="Cherry" />
+                        <ChoiceItem value="Apple" label="Apple" />
+                        <ChoiceItem value="Banana" label="Banana" />
+                        <ChoiceItem value="Cherry" label="Cherry" />
                     }}
                     selected={fruit}
                     label="Fruit"
@@ -148,7 +138,19 @@ pub fn MenusFixture() -> NodeId {
                 <Card @test_id="menus.card">
                     <List spacing=Space::Md>
                         <Text>"Right-click here"</Text>
-                        <Button label="Focus me" @test_id="menus.card.focus" />
+                        <List direction=Direction::Horizontal spacing=Space::Md>
+                            <Button label="Focus me" @test_id="menus.card.focus" />
+                            <Button
+                                label="Play"
+                                @test_id="menus.card.play"
+                                glyph=beui::icons::ICON_X
+                                icon_only=true
+                                menu={view! {
+                                    <MenuItem label="Loop" on_click={move || choose("Loop")} />
+                                }}
+                                on_click={move || choose("Play")}
+                            />
+                        </List>
                     </List>
                 </Card>
             </ContextMenu>
@@ -166,9 +168,9 @@ pub fn LongMenusFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Long"
-                    items={view! {
+                    menu={view! {
                         <ForEach value={rows}>|row: u32|
                             <MenuItem
                                 label={format!("Item {row}")}
@@ -198,7 +200,7 @@ pub fn PopupsFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Popover label="Filters" @test_id="popups.filters">|handle: PopoverHandle| {
+                <Button label="Filters" @test_id="popups.filters">|handle: PopupHandle| {
                     let close = handle.close;
                     view! {
                         <List spacing=Space::Md>
@@ -206,10 +208,20 @@ pub fn PopupsFixture() -> NodeId {
                             <Button label="Done" on_click={move || close.call(())} />
                         </List>
                     }
-                }</Popover>
+                }</Button>
                 <Tooltip label="Says more">
                     <Button label="Hint" @test_id="popups.hint" />
                 </Tooltip>
+                <TextInput
+                    @test_id="popups.body"
+                    value={create_signal(String::new())}
+                    label="Body"
+                />
+                <Toolbar>||
+                    <Button label="Style" @test_id="popups.style">
+                        <Text>"Bold or italic"</Text>
+                    </Button>
+                </Toolbar>
             </List>
             <Text>{report}</Text>
         </List>
@@ -247,15 +259,21 @@ pub fn FieldsFixture() -> NodeId {
 
 #[component]
 pub fn TextAreaFixture() -> NodeId {
-    let note = create_signal(String::new());
-    let report = create_memo(move || format!("Note {:?}", note.get()));
+    let document = std::sync::Arc::new(TextBuffer::new(""));
+    let state = TextAreaState::new(document);
+    let content = state.content();
+    let report = create_memo(move || {
+        content.track();
+        format!("Note {:?}", String::from_utf8_lossy(&state.bytes()))
+    });
     view! {
         <List spacing=Space::Md>
-            <Frame width=Size::Custom(240.0)>
-                <TextInput
-                    value={note}
+            <Frame width=Size::Custom(240.0) height=Size::Custom(104.0)>
+                <TextArea
+                    state
                     placeholder="A note, over several lines"
-                    multiline=true
+                    line_numbers=false
+                    find=false
                     @test_id="text_area.note"
                 />
             </Frame>

@@ -35,7 +35,7 @@ fn an_older_announcement_never_undoes_a_newer_one() {
         "a change from before the block was gone"
     );
     graph.relist_all();
-    graph.listed(Listing::Children(BlockParent::Root), Vec::new(), 2);
+    graph.listed([(Listing::Children(BlockParent::Root), Vec::new(), 2)]);
     graph.put(changed_at(node(unknown), 3), 3);
     assert!(
         graph.get(unknown).is_some(),

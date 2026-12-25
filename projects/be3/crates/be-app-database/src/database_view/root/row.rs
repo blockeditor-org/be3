@@ -23,7 +23,6 @@ use crate::database_view::root::list::{iconic, row_title, visible_groups};
 use be_type_text::TextContent;
 use beui::{Align, Direction};
 
-const PADDING: Space = Space::Xl2;
 const SPACING: Space = Space::Md;
 const LABEL_WIDTH: f32 = 104.0;
 
@@ -122,89 +121,82 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         <Frame fill=ColorRole::Background>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
-                    <Scroll>
-                        <Frame padding=PADDING>
-                            <List spacing=Space::Xl>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Xs2
-                                >
-                                    <ListItem grow=1.0 shrink=1.0>
-                                        <TextInput
-                                            value={Binding::new(title, retitled)}
-                                            placeholder="Title"
-                                            disabled={title_off}
-                                            focused={untitled}
-                                            @test_id={"database-view.detail.title"}
+                    <Page>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::Xs2
+                        >
+                            <ListItem grow=1.0 shrink=1.0>
+                                <TextInput
+                                    value={Binding::new(title, retitled)}
+                                    placeholder="Title"
+                                    disabled={title_off}
+                                    focused={untitled}
+                                    @test_id={"database-view.detail.title"}
+                                />
+                            </ListItem>
+                            <Toolbar label="Row">||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CHEVRON_UP
+                                    label="Previous row"
+                                    @test_id={"database-view.detail.previous"}
+                                    on_click={move || step(-1)}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CHEVRON_DOWN
+                                    label="Next row"
+                                    @test_id={"database-view.detail.next"}
+                                    on_click={move || step(1)}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_EXTERNAL_LINK
+                                    label="Open the page"
+                                    @test_id={"database-view.detail.open"}
+                                    on_click={open_page}
+                                />
+                                <Button
+                                    icon_only=true
+                                    label="More"
+                                    glyph=ICON_ELLIPSIS
+                                    @test_id={"database-view.detail.more"}
+                                    menu={view! {
+                                        <MenuItem
+                                            label="Delete row"
+                                            glyph=ICON_TRASH
+                                            danger=true
+                                            disabled={delete_off}
+                                            @test_id={"database-view.detail.delete".to_owned()}
+                                            on_click={remove}
                                         />
-                                    </ListItem>
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_CHEVRON_UP
-                                        label="Previous row"
-                                        variant=ButtonVariant::Ghost
-                                        @test_id={"database-view.detail.previous"}
-                                        on_click={move || step(-1)}
-                                    />
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_CHEVRON_DOWN
-                                        label="Next row"
-                                        variant=ButtonVariant::Ghost
-                                        @test_id={"database-view.detail.next"}
-                                        on_click={move || step(1)}
-                                    />
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_EXTERNAL_LINK
-                                        label="Open the page"
-                                        variant=ButtonVariant::Ghost
-                                        @test_id={"database-view.detail.open"}
-                                        on_click={open_page}
-                                    />
-                                    <MenuButton
-                                        icon_only=true
-                                        variant=ButtonVariant::Ghost
-                                        label="More"
-                                        glyph=ICON_ELLIPSIS
-                                        @test_id={"database-view.detail.more"}
-                                        items={view! {
-                                            <MenuItem
-                                                label="Delete row"
-                                                glyph=ICON_TRASH
-                                                danger=true
-                                                disabled={delete_off}
-                                                @test_id={"database-view.detail.delete".to_owned()}
-                                                on_click={remove}
-                                            />
-                                        }}
-                                    />
-                                </List>
-                                <List spacing=Space::Xs2>
-                                    <ForEach value={properties}>|field: Uuid|
-                                        <Property data={data} row={row} field={field} />
-                                    </ForEach>
-                                </List>
-                                <ForEach value={link_fields}>|field: Uuid|
-                                    <LinkSection data={data} row={row} field={field} />
-                                </ForEach>
-                                <Separator />
-                                <Show value={move || page.get().is_none()}>
-                                    <List direction=Direction::Horizontal spacing=Space::None>
-                                        <Button
-                                            glyph=ICON_FILE_PLUS
-                                            label="Write a description"
-                                            variant=ButtonVariant::Ghost
-                                            disabled={page_off}
-                                            @test_id={"database-view.detail.add-page"}
-                                            on_click={add_page}
-                                        />
-                                    </List>
-                                </Show>
+                                    }}
+                                />
+                            </Toolbar>
+                        </List>
+                        <List spacing=Space::Xs2>
+                            <ForEach value={properties}>|field: Uuid|
+                                <Property data={data} row={row} field={field} />
+                            </ForEach>
+                        </List>
+                        <ForEach value={link_fields}>|field: Uuid|
+                            <LinkSection data={data} row={row} field={field} />
+                        </ForEach>
+                        <Separator />
+                        <Show value={move || page.get().is_none()}>
+                            <List direction=Direction::Horizontal spacing=Space::None>
+                                <Button
+                                    glyph=ICON_FILE_PLUS
+                                    label="Write a description"
+                                    disabled={page_off}
+                                    @test_id={"database-view.detail.add-page"}
+                                    on_click={add_page}
+                                />
                             </List>
-                        </Frame>
-                    </Scroll>
+                        </Show>
+                    </Page>
                 </ListItem>
                 <Show value={move || page.get().is_some()}>
                     <ListItem grow=1.0>
@@ -403,7 +395,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                                         })
                                     });
                                     view! {
-                                        <ChoiceOption value=link label={label} />
+                                        <ChoiceItem value=link label={label} />
                                     }
                                 }</ForEach>
                             }}
@@ -481,37 +473,49 @@ fn LinkedRow(
             (!wanted.is_empty()).then_some(DatabaseValue::Links(wanted)),
         );
     };
+    let spoken = create_memo(move || {
+        let (code, label) = (code.get(), label.get());
+        match code.is_empty() {
+            true => label,
+            false => format!("{code}, {label}"),
+        }
+    });
     let read_only = data.read_only;
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ListItem grow=1.0>
-                <ListRow
-                    @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
-                    on_click={open}
-                    on_activate={open}
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
-                            <Show value={marked}>
-                                <ChoiceMark option={option} size=MARK />
-                            </Show>
-                        </Frame>
-                        <Text style=TextStyle::CAPTION>{code}</Text>
-                        <ListItem grow=1.0 shrink=1.0>
-                            <Text overflow=Overflow::Ellipsis>{label}</Text>
-                        </ListItem>
-                    </List>
-                </ListRow>
-            </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_X
-                label="Remove link"
-                variant=ButtonVariant::Ghost
-                disabled={read_only}
-                @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
-                on_click={remove}
-            />
-        </List>
+        <RowWithControls
+            controls={move || view! {
+                <Button
+                    icon_only=true
+                    glyph=ICON_X
+                    label="Remove link"
+                    disabled={read_only}
+                    @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
+                    on_click={remove}
+                />
+            }}
+        >
+            <ActionRow
+                label={spoken}
+                @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
+                on_click={open}
+            >||
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
+                        <Show
+                            value={marked}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
+                            <ChoiceMark option={option} size=MARK />
+                        </Show>
+                    </Frame>
+                    <Text style=TextStyle::CAPTION>{code}</Text>
+                    <ListItem grow=1.0 shrink=1.0>
+                        <Text overflow=Overflow::Ellipsis>{label}</Text>
+                    </ListItem>
+                </List>
+            </ActionRow>
+        </RowWithControls>
     }
 }

@@ -252,7 +252,7 @@ impl Host {
             machine: self.options.machine.clone(),
             user: self.options.user.clone(),
         };
-        let presence = serde_json::to_vec(&shown).unwrap_or_default();
+        let presence = shown.encoded();
         // Shown from the opening on, so whoever hears this session's presence in full
         // (`Session::heard`) knows at once whether it is a host.
         let opened = Hosted::open(peer, block, sources, vec![(TerminalHost::ID, presence)]).await;
@@ -483,7 +483,7 @@ impl Host {
         // It may have lost the lease in the wake that brought these, before `step` heard it.
         if self.writing && session.is_holder() {
             for payload in std::mem::take(&mut self.held) {
-                if let Some(decoded) = TerminalMessage::decode(&payload) {
+                if let Some(decoded) = TerminalMessage::decoded(&payload) {
                     self.receive(session, decoded)?;
                 }
             }

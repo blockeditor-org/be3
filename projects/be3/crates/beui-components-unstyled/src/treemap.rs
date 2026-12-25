@@ -5,7 +5,7 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingOptions};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -54,7 +54,7 @@ pub struct TreemapHandle<K: 'static> {
 /// What a tile's face paints from.
 pub struct TreemapTileHandle<K: 'static> {
     pub tile: Memo<TreemapTile<K>>,
-    /// Its laid-out size, once laid out: for showing a label only where it fits.
+    /// Its laid-out size, once laid out, any margin its face keeps included: for showing a label only where it fits.
     pub size: Memo<Option<Vec2>>,
     pub focused: ReadSignal<bool>,
     pub hovered: ReadSignal<bool>,
@@ -91,7 +91,7 @@ struct Ids<K> {
 /// Going into a tile that `opens` shows its level in the same room; the caller
 /// derives `items` from `path`, so it lists a level only once it is gone into.
 ///
-/// Each tile is a `CompositeItem` on the treemap's `Roving`, whose arrow keys are
+/// Each tile is a `CompositeEntry` on the treemap's `Roving`, whose arrow keys are
 /// spatial over the rects laid out rather than `Roving::navigate`'s.
 /// One Tab stop, at the focused tile (else the largest). The arrow keys move to
 /// the nearest tile that way, Home and End to the largest and smallest; Enter
@@ -104,12 +104,10 @@ pub fn Treemap<K>(
     path: Binding<Vec<TreemapItem<K>>>,
     /// Says a size in words, for each tile's accessible name.
     describe: Func<u64, String>,
-    /// The room between neighbouring tiles.
-    gap: Prop<f32>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::from("treemap.tile"))] tile_test_id: String,
     tile: RenderFn<TreemapTileHandle<K>, NodeId>,
-    #[prop(children)] content: Render<TreemapHandle<K>, NodeId>,
+    #[prop(children)] face: Render<TreemapHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + std::fmt::Display + 'static,
@@ -149,7 +147,6 @@ where
         let key = state.hovered.get().or_else(|| state.roving.focused())?;
         tiles.with(|tiles| tiles.iter().find(|tile| tile.key == key).cloned())
     });
-    let gap = create_memo(move || gap.get());
     let arrangement = create_memo(move || {
         let sizes = tiles.with(|tiles| {
             tiles
@@ -157,7 +154,6 @@ where
                 .map(|tile| (tile.key.clone(), tile.size as f64))
                 .collect::<Vec<_>>()
         });
-        let gap = gap.get();
         let placed = state.placed.value();
         let ids = state.ids;
         Some(CanvasArrangement::new(move |size| {
@@ -173,7 +169,6 @@ where
                 .iter()
                 .zip(rects)
                 .filter_map(|((key, _), rect)| {
-                    let rect = rect.shrink(gap / 2.0);
                     placed.push((key.clone(), rect));
                     Some((*ids.of.get(key)?, rect))
                 })
@@ -211,7 +206,7 @@ where
             }</ForEach>
         </Canvas>
     };
-    content.call(TreemapHandle {
+    face.call(TreemapHandle {
         tiles: canvas,
         path: path_memo,
         up,
@@ -266,7 +261,7 @@ where
     });
     let (press_key, hover_key, placed_key) = (tile_key.clone(), tile_key.clone(), tile_key.clone());
     let item = view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.roving}
             item_key={tile_key}
             role=Role::ListItem
@@ -278,7 +273,7 @@ where
             cursor=CursorIcon::PointingHand
             on_click={open}
             on_key={move |press: KeyPress| key_press(state, &press_key, press)}
-        >|handle: CompositeItemHandle| {
+        >|handle: CompositeEntryHandle| {
             let hovered = handle.hovered;
             let hover_key = hover_key.clone();
             create_effect(move || {
@@ -296,7 +291,7 @@ where
                 hovered: handle.hovered,
                 active: handle.active,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     };
     let measured = measure(item);
     create_effect(move || {

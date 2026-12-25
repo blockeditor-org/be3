@@ -1,134 +1,127 @@
 use crate::layer_policy::LayerPolicy;
 use crate::presence::use_modal;
-use accesskit::{HasPopup, Node, Role};
-use beui_view::types::icons::Glyph;
+use accesskit::{Node, Role};
 
-use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle, SheetWhen};
-use crate::popup_trigger::{PopupTrigger, PopupTriggerHandle};
+use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
+use crate::button::Trigger;
+use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
-use beui_view::types::{Pos2, Rect};
 
+/// What the parts of one `Popover` share, found through context.
 #[derive(Clone, Copy)]
-pub struct PopoverHandle {
-    pub open: Binding<bool>,
-    pub shown: Memo<bool>,
-    pub close: Callback<()>,
-}
-
-#[derive(Clone, Copy)]
-struct State {
+pub(crate) struct PopoverRoot {
     open: Binding<bool>,
+    label: Memo<String>,
     trigger: NodeRef,
+    /// Whether a `Button` that opens it is placed.
+    triggered: Placed,
 }
 
-/// A trigger and an anchored panel, built each time it opens (a form that keeps what was typed in it
-/// while closed is wrapped in a `Kept`), that traps Tab; its layer gives the focus back on close.
+impl PopoverRoot {
+    pub(crate) fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Popover`"))
+    }
+
+    pub(crate) fn trigger(&self) -> Trigger {
+        self.triggered.add();
+        Trigger {
+            open: self.open,
+            node: self.trigger,
+        }
+    }
+}
+
+/// The root of a popover, which lays out nothing itself: among what it builds are a
+/// `Button` that `opens` it and, after it, a [`PopoverPopup`] whose face places its content in a
+/// [`PopoverContent`]. Without a trigger there is no button: the popup hangs from its `anchor`,
+/// something outside the popover, and opens and closes only through `open`.
 ///
-/// Its layer passes input through (`LayerPolicy::Pass`): a press outside asks it
-/// to close and then lands on what was pressed, except a press on its own trigger,
-/// which is left to the trigger so a second click closes rather than reopens it.
-/// Content takes focus by binding `focused` to the handle's `shown`.
-///
-/// Without a `trigger` there is no button: it hangs from `anchor`, which then names
-/// something outside it, and opens and closes only through `open`. It takes any core
-/// `placement`, and `beak` points an arrow at its anchor from the frame its surface binds
-/// to `Dropdown::pointer` while it is above or below it.
+/// `label` names the panel; while `disabled` it is closed.
 #[component]
 pub fn Popover(
     #[prop(default = ComponentRef::new())] api: ComponentRef<PopoverApi>,
-    trigger: Option<Render<PopupTriggerHandle, NodeId>>,
-    surface: AnchoredStyle,
-    #[prop(children)] content: RenderFn<PopoverHandle, NodeId>,
-    #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] label: Prop<String>,
-    #[prop(default = None)] glyph: Prop<Option<Glyph>>,
-    #[prop(default = false)] icon_only: Prop<bool>,
+    #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
-    anchor: Option<Prop<OverlayAnchor>>,
-    band: Option<NodeRef>,
-    #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
-    #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let disabled = create_memo(move || disabled.get());
-    let label = create_memo(move || label.get());
-    let trigger_ref = NodeRef::new();
-    api.fill(PopoverApi(State {
-        open,
-        trigger: trigger_ref,
-    }));
-
     create_effect(move || {
         if disabled.get() {
             untrack(|| open.set(false));
         }
     });
+    let root = PopoverRoot {
+        open,
+        label: create_memo(move || label.get()),
+        trigger: NodeRef::new(),
+        triggered: Placed::new(),
+    };
+    api.fill(PopoverApi(root));
+    provide_context(root);
+    content.call()
+}
 
-    let close = Callback::new(move |()| open.set(false));
-    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(trigger_ref)));
-    // A press on the button, or on the node it hangs from, is left to that to toggle it.
-    let has_button = trigger.is_some();
+/// What the [`Popover`] it is placed in opens, as `Anchored` places it beside `anchor` (the
+/// trigger without one): its face, built each time it opens (a form that keeps what was typed in
+/// it while closed is wrapped in a `Kept`). Its layer traps Tab and gives the focus back on
+/// close; content takes focus by binding `focused` to the handle's `open`.
+///
+/// Its layer passes input through (`LayerPolicy::Pass`): a press outside asks it to close and
+/// then lands on what was pressed, except a press on its own trigger, or on the node it hangs
+/// from, which is left to that so a second click closes rather than reopens it.
+#[component]
+pub fn PopoverPopup(
+    anchor: Option<Prop<OverlayAnchor>>,
+    /// Below what it hangs from, unless given or its `PopupArea` says otherwise.
+    placement: Option<Prop<Placement>>,
+    #[prop(default = false)] beak: Prop<bool>,
+    #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
+) -> NodeId {
+    let PopoverRoot {
+        open,
+        trigger,
+        triggered,
+        ..
+    } = PopoverRoot::of("PopoverPopup");
+    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(trigger)));
     let held = anchor.clone();
-    let pressed = create_memo(move || match has_button {
-        true => Some(trigger_ref),
+    let placement = placement.unwrap_or_else(|| {
+        use_context::<PopupArea>().map_or(Prop::Static(Placement::BELOW_START), |place| {
+            place.placement.into_prop()
+        })
+    });
+    let pressed = create_memo(move || match triggered.any() {
+        true => Some(trigger),
         false => held.get().node(),
     });
-    let anchor = match band {
-        Some(band) => Prop::dynamic(move || match anchor.get() {
-            OverlayAnchor::Node(node) => OverlayAnchor::Band { node, band },
-            anchor => anchor,
-        }),
-        None => anchor,
-    };
-    let button = trigger.map(|trigger| {
-        view! {
-            <PopupTrigger
-                @node_ref=&trigger_ref
-                open
-                popup=HasPopup::Dialog
-                label={label}
-                glyph
-                icon_only
-                disabled={disabled}
-                content={trigger}
-            />
-        }
+    // Hanging from something outside the popover it stays there, as its button's popup would not.
+    let sheet = create_memo(move || match triggered.any() {
+        true => SheetWhen::Touched,
+        false => SheetWhen::Never,
     });
     view! {
-        <List spacing=0.0>
-            {button}
-            <Anchored
-                style={surface}
-                anchor
-                at
-                placement
-                bounds
-                beak
-                sheet
-                policy=LayerPolicy::Pass
-                trigger={pressed}
-                open
-            >|handle: AnchoredHandle|
-                <PopoverSurface label>
-                    {content.call(PopoverHandle {
-                        open,
-                        shown: handle.shown,
-                        close,
-                    })}
-                </PopoverSurface>
-            </Anchored>
-        </List>
+        <Anchored
+            anchor
+            placement
+            beak
+            sheet
+            policy=LayerPolicy::Pass
+            trigger={pressed}
+            open
+            face
+        />
     }
 }
 
+/// What a popover holds, a dialog named by its [`Popover`]'s label.
 #[component]
-fn PopoverSurface(label: Memo<String>, children: Child) -> NodeId {
+pub fn PopoverContent(children: Child) -> NodeId {
+    let label = PopoverRoot::of("PopoverContent").label;
     let modal = use_modal();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Dialog);
@@ -147,7 +140,7 @@ fn PopoverSurface(label: Memo<String>, children: Child) -> NodeId {
 }
 
 #[derive(Clone, Copy)]
-pub struct PopoverApi(State);
+pub struct PopoverApi(PopoverRoot);
 
 impl PopoverApi {
     pub fn open(&self) -> bool {

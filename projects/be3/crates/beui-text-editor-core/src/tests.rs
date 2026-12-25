@@ -162,6 +162,7 @@ fn tag(marks: &MarkSet) -> String {
             Value::Bool(false) => format!("!{key}"),
             Value::Int(value) => format!("{key}={value}"),
             Value::Text(value) => format!("{key}={value}"),
+            Value::Other(_) => format!("{key}=?"),
         })
         .collect::<Vec<_>>()
         .join(",")

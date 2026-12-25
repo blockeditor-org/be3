@@ -207,9 +207,12 @@ pub fn scale_of(element: &web_sys::Element, rect: beui_types::Rect) -> f32 {
     }
 }
 
+pub fn computed_style(element: &web_sys::Element) -> Option<web_sys::CssStyleDeclaration> {
+    window()?.get_computed_style(element).ok().flatten()
+}
+
 pub fn clips(element: &web_sys::Element) -> bool {
-    let Some(style) = window().and_then(|window| window.get_computed_style(element).ok().flatten())
-    else {
+    let Some(style) = computed_style(element) else {
         return false;
     };
     ["overflow-x", "overflow-y"].iter().any(|axis| {

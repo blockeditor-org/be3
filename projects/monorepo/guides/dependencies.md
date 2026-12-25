@@ -25,7 +25,7 @@ default features off, the root's entry does (`default-features = false`), and ea
 wants them asks for `"default"` among its features; a crate cannot turn them off under a root
 entry that has them on. A new crate or version: edit the root's entry, then `./scripts/buckify`,
 which uploads its files first: in an agent's cloud session, run it with
-`BE3_DEPS_STORAGE_KEY=dummy`, as the proxy injects the CDN's key (below, after the pins).
+`BE3_DEPS_STORAGE_KEY=proxy-injected`, as the proxy injects the CDN's key (below, after the pins).
 
 ## dependencies.json
 

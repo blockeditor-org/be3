@@ -52,9 +52,10 @@ struct Notification {
 pub(crate) struct Idle {
     inhibitors: Vec<WlSurface>,
     inhibited: bool,
-    woken: bool,
-    blank: Option<Countdown>,
-    lock: Option<Countdown>,
+    /// Whether the session was used since the last `tick`.
+    active: bool,
+    /// When the session was last used, or an inhibitor last kept it awake.
+    last_used: Option<Instant>,
     notifications: Vec<Notification>,
 }
 
@@ -65,37 +66,19 @@ impl Idle {
         Self {
             inhibitors: Vec::new(),
             inhibited: false,
-            blank: None,
-            lock: None,
+            last_used: None,
             notifications: Vec::new(),
-            woken: false,
+            active: false,
         }
     }
 
-    pub(crate) fn set_blank_after(&mut self, after: Option<Duration>) {
-        if self.blank.map(|blank| blank.timeout) == after {
-            return;
-        }
-        self.blank = after.map(|after| Countdown::new(after, true));
+    /// Since when no one has used the session and nothing has kept it awake.
+    pub(crate) fn since(&self) -> Option<Instant> {
+        self.last_used
     }
 
-    pub(crate) fn set_lock_after(&mut self, after: Option<Duration>) {
-        if self.lock.map(|lock| lock.timeout) == after {
-            return;
-        }
-        self.lock = after.map(|after| Countdown::new(after, true));
-    }
-
-    pub(crate) fn lock_due(&self) -> bool {
-        self.lock.is_some_and(|lock| lock.idle)
-    }
-
-    pub(crate) fn woke(&mut self) {
-        self.woken = true;
-    }
-
-    pub(crate) fn blanked(&self) -> bool {
-        self.blank.is_some_and(|blank| blank.idle)
+    pub(crate) fn used(&mut self) {
+        self.active = true;
     }
 
     pub(crate) fn inhibitors(&mut self) -> &[WlSurface] {
@@ -103,38 +86,33 @@ impl Idle {
         &self.inhibitors
     }
 
-    pub(crate) fn tick(&mut self, now: Instant, active: bool, inhibited: bool) -> Option<Instant> {
-        let active = active || std::mem::take(&mut self.woken);
+    pub(crate) fn tick(&mut self, now: Instant, inhibited: bool) -> Option<Instant> {
+        let active = std::mem::take(&mut self.active);
         let changed = inhibited != self.inhibited;
         self.inhibited = inhibited;
         self.notifications
             .retain(|notification| notification.resource.is_alive());
-        let countdowns =
-            self.blank
-                .iter_mut()
-                .chain(self.lock.iter_mut())
-                .map(|countdown| (countdown, None))
-                .chain(self.notifications.iter_mut().map(|notification| {
-                    (&mut notification.countdown, Some(&notification.resource))
-                }));
+        if self.last_used.is_none() || active || changed || inhibited {
+            self.last_used = Some(now);
+        }
         let mut next: Option<Instant> = None;
-        for (countdown, resource) in countdowns {
+        for Notification {
+            resource,
+            countdown,
+        } in &mut self.notifications
+        {
             let resume = active || (changed && countdown.inhibitable);
             if countdown.since.is_none() || resume {
                 countdown.since = Some(now);
             }
             if resume && countdown.idle {
                 countdown.idle = false;
-                if let Some(resource) = resource {
-                    resource.resumed();
-                }
+                resource.resumed();
             }
             match countdown.due(inhibited) {
                 Some(due) if due <= now => {
                     countdown.idle = true;
-                    if let Some(resource) = resource {
-                        resource.idled();
-                    }
+                    resource.idled();
                 }
                 Some(due) => next = Some(next.map_or(due, |next| next.min(due))),
                 None => {}

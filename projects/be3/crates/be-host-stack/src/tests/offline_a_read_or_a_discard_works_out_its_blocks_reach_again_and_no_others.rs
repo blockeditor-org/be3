@@ -48,11 +48,11 @@ fn offline_a_read_or_a_discard_works_out_its_blocks_reach_again_and_no_others() 
         shared
             .graph
             .want(Owner::Editor(u64::MAX - 3), vec![Query::Children(parent)]);
-        shared.graph.listed(
+        shared.graph.listed([(
             crate::graph::Listing::Children(be_block_graph::BlockParent::Block(parent)),
             nodes,
             u64::MAX,
-        );
+        )]);
     });
     let before = worked_out();
 

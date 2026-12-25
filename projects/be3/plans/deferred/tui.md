@@ -13,7 +13,7 @@ Not a third core. The native core already lays out, hit-tests, focuses and stack
 knowing its renderer, platform or fonts, so a terminal is three new pieces under it and one
 beside styled:
 
-- **`beui-platform-terminal`**, a `beui_runner::Platform`:
+- **`beui-platform-terminal`**, a `be_lib_window_system::platform::Platform`:
   - raw mode and the alternate screen;
   - keys, through the kitty keyboard protocol where the terminal has it and legacy sequences
     otherwise;

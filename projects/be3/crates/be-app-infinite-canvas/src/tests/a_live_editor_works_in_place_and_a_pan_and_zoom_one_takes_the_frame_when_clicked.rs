@@ -1,8 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{
-    ChildMode, ChildStatus, EditorCapabilities, InteractionMode, ResizeMode, ViewId,
-};
+use be_sdk_beui::{ChildMode, InteractionMode, ResizeMode};
 use be_type_example_counter::CounterContent;
 
 #[test]
@@ -23,35 +21,10 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
         )],
     );
     let live = |editor: &mut BeuiTest<CanvasRoot>, pan_and_zoom: bool| {
-        editor.report_children(|placement| ChildStatus {
-            instance: be_sdk_beui::EditorInstanceId(0),
-            view: ViewId::MAIN,
-            child: placement.child,
-            available: true,
-            intrinsic: None,
-            active: false,
-            interaction: InteractionMode::Live,
-            capabilities: EditorCapabilities {
-                pan_and_zoom,
-                ..EditorCapabilities::default()
-            },
-            resize: ResizeMode::Both,
-            error: None,
-            menu: Vec::new(),
-            creation: None,
-            preview: Default::default(),
-            dialog: Default::default(),
-            picked: None,
-            card: false,
-            title: None,
-            icon: None,
-            group: None,
-            raised: 0,
-            rung: 0,
-            minimized: 0,
-            fullscreen: false,
-            notice: None,
-            menu_asked: None,
+        editor.report_children(|_, status| {
+            status.interaction = InteractionMode::Live;
+            status.capabilities.pan_and_zoom = pan_and_zoom;
+            status.resize = ResizeMode::Both;
         });
         editor.run();
     };

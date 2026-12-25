@@ -13,7 +13,7 @@ fn pressing_shift_between_escape_and_tab_still_moves_the_focus_out_of_a_text_are
         let state = crate::unstyled::TextAreaState::new(document);
         view! {
             <List spacing=8.0>
-                <Button label="Before" variant=ButtonVariant::Secondary />
+                <Button label="Before" />
                 <Frame height=100.0>
                     <TextArea state={state} />
                 </Frame>
@@ -23,7 +23,7 @@ fn pressing_shift_between_escape_and_tab_still_moves_the_focus_out_of_a_text_are
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.click(pos2(300.0, 60.0));
-    let editing = harness.document().focused_node();
+    let editing = harness.document().input().focused();
     assert!(editing.is_some());
 
     harness.key(Key::Escape, Modifiers::NONE);
@@ -33,7 +33,7 @@ fn pressing_shift_between_escape_and_tab_still_moves_the_focus_out_of_a_text_are
     ]);
     harness.key(Key::Tab, Modifiers::SHIFT);
     assert_ne!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         editing,
         "the Shift of Shift+Tab is not a key the text area takes"
     );

@@ -1,18 +1,14 @@
-use be_sdk_beui::beui::Placement;
-use be_sdk_beui::beui::dock::TabId;
-use be_sdk_beui::beui::dock_host::styled::{DockArea, holding_area};
+use be_sdk_beui::beui::dock::{DockWindowPlace, TabId};
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,
-    ICON_EYE_OFF, ICON_MONITOR, ICON_X,
+    ICON_EYE_OFF, ICON_MONITOR, ICON_OCTAGON_X, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Pos2, Rect};
+use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Rect};
 use be_sdk_beui::{DisplaysWatch, HostWindowId};
-use be_sdk_shell::Workspace;
-use std::collections::HashMap;
+use be_sdk_shell::{END_PROGRAM, Workspace};
 
-use super::bar::bar_bounds;
 use super::picker::PickButton;
 
 const CHIP_SPACING: Space = Space::Xs;
@@ -62,20 +58,11 @@ fn program_chips(workspace: Workspace, tabs: &[TabId]) -> Vec<ChipKey> {
     displays.into_iter().chain(windows).chain(waiting).collect()
 }
 
-pub(crate) fn holder(window: Option<Rect>, displays: &[Rect]) -> u32 {
-    let (Some(window), Some(first)) = (window, displays.first()) else {
-        return 0;
-    };
-    let window = window.translate(first.min.to_vec2());
-    holding_area(window, displays).unwrap_or(0) as u32
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct DeskWindows {
     workspace: Workspace,
     all: Memo<Vec<ChipKey>>,
     displays: Memo<Vec<Rect>>,
-    bands: Signal<HashMap<u32, Rect>>,
 }
 
 impl DeskWindows {
@@ -93,62 +80,11 @@ impl DeskWindows {
         let displays = create_memo(move || {
             watched.with(|displays| displays.iter().map(|shown| shown.rect).collect())
         });
-        let bands = create_signal(HashMap::new());
-        let host = workspace.dock_host();
-        let areas = create_memo(move || {
-            displays.with(|displays: &Vec<Rect>| {
-                let Some(first) = displays.first().map(|first| first.min) else {
-                    return Vec::new();
-                };
-                displays
-                    .iter()
-                    .enumerate()
-                    .map(|(at, display)| {
-                        let whole = Rect::from_min_size(Pos2::ZERO, display.size());
-                        let inside = match at {
-                            0 => Some(host.area()),
-                            _ => bands.with(|bands: &HashMap<u32, Rect>| {
-                                bands.get(&(at as u32)).copied()
-                            }),
-                        };
-                        let inside = inside.filter(|inside| inside.is_positive());
-                        let screen = whole.translate(display.min - first);
-                        let work = match (at, inside) {
-                            (0, Some(inside)) => inside,
-                            (_, inside) => inside.unwrap_or(whole).translate(display.min - first),
-                        };
-                        DockArea { screen, work }
-                    })
-                    .collect::<Vec<DockArea>>()
-            })
-        });
-        create_effect(move || {
-            let areas = areas.get();
-            untrack(|| host.set_areas(areas));
-        });
         Self {
             workspace,
             all,
             displays,
-            bands,
         }
-    }
-
-    pub(crate) fn report_area(&self, display: u32, area: Memo<Rect>) {
-        let bands = self.bands;
-        create_effect(move || {
-            let area = area.get();
-            bands.update(|bands| {
-                bands.insert(display, area);
-            });
-        });
-        on_cleanup(move || {
-            if bands.is_alive() {
-                bands.update(|bands| {
-                    bands.remove(&display);
-                });
-            }
-        });
     }
 
     pub(crate) fn displays(&self) -> Vec<Rect> {
@@ -169,32 +105,40 @@ impl DeskWindows {
         })
     }
 
+    /// The display the window is on, the first for one that is on none.
     fn display_of(&self, chip: ChipKey) -> u32 {
-        let rect = match self.shown(chip) {
-            true => self.workspace.window_rect(self.tab(chip)),
-            false => None,
-        };
-        self.displays.with(|displays| holder(rect, displays))
+        self.place_of(self.tab(chip))
+            .and_then(DockWindowPlace::display)
+            .unwrap_or(0)
+    }
+
+    fn place_of(&self, tab: TabId) -> Option<DockWindowPlace> {
+        self.workspace.layout().window_place(&tab)
+    }
+
+    /// The display the focused window is on.
+    pub(crate) fn focused_display(&self) -> Option<u32> {
+        self.place_of(self.workspace.layout().focused()?)?.display()
     }
 
     fn targets(&self, chip: ChipKey) -> Memo<Vec<u32>> {
         let windows = *self;
         create_memo(move || {
             let count = windows.displays.with(Vec::len) as u32;
-            let floating =
-                windows.shown(chip) && windows.workspace.window_rect(windows.tab(chip)).is_some();
-            if count < 2 || !floating {
+            let place = windows.place_of(windows.tab(chip));
+            let Some(own) = place.and_then(DockWindowPlace::display) else {
                 return Vec::new();
-            }
-            let own = windows.display_of(chip);
+            };
             (0..count).filter(|display| *display != own).collect()
         })
     }
 
     fn move_to(&self, chip: ChipKey, display: u32) {
-        self.workspace.on_dock_host(self.tab(chip), |host, tab| {
-            host.move_to_area(tab, display as usize);
-        });
+        let tab = self.tab(chip);
+        if let Some(place) = untrack(|| self.place_of(tab)) {
+            let layout = self.workspace.layout();
+            layout.place_window(&tab, place.on_display(display));
+        }
     }
 
     fn tab(&self, chip: ChipKey) -> TabId {
@@ -348,9 +292,7 @@ fn RestoreChip(workspace: Workspace, vertical: Memo<bool>) -> NodeId {
             }}
             glyph=ICON_ARCHIVE_RESTORE
             icon_only={vertical}
-            variant=ButtonVariant::Primary
-            size=ButtonSize::Compact
-            press_focus=false
+            role=ButtonRole::Primary
             @test_id={"desktop.windows.restore"}
             on_click={move || workspace.open_placeholders()}
         />
@@ -400,10 +342,12 @@ fn WindowChip(
     let ringing = bell_flash(workspace.tab_rung(tab));
     let editor = workspace.editor();
     let picks = super::picker::picks(editor);
+    let unresponsive = workspace.tab_unresponsive(tab);
     let status = create_memo(move || {
         match (waiting, shown.get()) {
             (true, _) if picks.get() => "Not shown",
             (true, _) => "Not running",
+            (false, _) if unresponsive.get() => "Not responding",
             (false, false) => "Hidden",
             (false, true) => "",
         }
@@ -420,6 +364,7 @@ fn WindowChip(
     let prefix = chip.test_id();
     let close_id = format!("{prefix}.close");
     let visibility_id = format!("{prefix}.visibility");
+    let end_id = format!("{prefix}.end-program");
     let open_id = format!("{prefix}.open");
     let dismiss_id = format!("{prefix}.dismiss");
     let targets = windows.targets(chip);
@@ -427,8 +372,6 @@ fn WindowChip(
     let unpick_id = format!("{prefix}.unpick");
     view! {
         <ContextMenu
-            bounds={bar_bounds()}
-            placement=Placement::BELOW_START
             items={view! {
                 {match waiting {
                     true => view! {
@@ -497,23 +440,29 @@ fn WindowChip(
                         on_click={move || windows.close(chip)}
                     />
                 })}
+                <Show value={unresponsive}>
+                    <MenuItem
+                        label=END_PROGRAM
+                        glyph=ICON_OCTAGON_X
+                        danger=true
+                        @test_id={end_id.clone()}
+                        on_click={move || workspace.ask_to_end_program(tab)}
+                    />
+                </Show>
             }}
         >
             <Button
                 label={title}
                 glyph={move || tab_glyph.get().or(Some(ICON_APP_WINDOW))}
                 icon_only={icons}
-                press_focus=false
                 toggled={focused}
                 status
-                variant={move || match (ringing.get(), shown.get()) {
-                    (true, _) => ButtonVariant::Primary,
-                    (false, true) => ButtonVariant::Secondary,
-                    (false, false) => ButtonVariant::Ghost,
+                role={move || match ringing.get() {
+                    true => ButtonRole::Primary,
+                    false => ButtonRole::Secondary,
                 }}
-                size=ButtonSize::Compact
                 image
-                placeholder={move || waiting || !shown.get()}
+                placeholder={move || !ringing.get() && (waiting || !shown.get())}
                 @node_ref=&face
                 @test_id={prefix.clone()}
                 on_click={move || windows.choose(chip)}

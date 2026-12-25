@@ -1,7 +1,6 @@
 use core::ops::Range;
 
-use be_wasm_gpu_abi::guest::webgpu as gpu;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use be_wasm_gpu_abi::webgpu as web;
 use wgpu::custom::*;
 
 use crate::convert::{self, custom, to_web};
@@ -14,12 +13,12 @@ resource!(RenderPass, GpuRenderPassEncoder);
 resource!(ComputePass, GpuComputePassEncoder);
 resource!(RenderBundleEncoder, GpuRenderBundleEncoder);
 
-fn group(bind_group: Option<&DispatchBindGroup>) -> Option<&gpu::GpuBindGroup> {
+fn group(bind_group: Option<&DispatchBindGroup>) -> Option<&web::GpuBindGroup> {
     bind_group.map(|group| &custom::<BindGroup>(group.as_custom()).0)
 }
 
-fn buffer(buffer: &DispatchBuffer) -> &gpu::GpuBuffer {
-    &custom::<Buffer>(buffer.as_custom()).0
+fn buffer(buffer: &DispatchBuffer) -> &web::GpuBuffer {
+    custom::<Buffer>(buffer.as_custom()).web()
 }
 
 fn offsets(offsets: &[wgpu::DynamicOffset]) -> Option<&[u32]> {
@@ -77,7 +76,7 @@ impl CommandEncoderInterface for CommandEncoder {
         copy_size: wgpu::Extent3d,
     ) {
         self.0.copy_buffer_to_texture(
-            convert::texel_copy_buffer(source),
+            &convert::texel_copy_buffer(source),
             &convert::texel_copy_texture(destination),
             convert::extent(copy_size),
         );
@@ -91,7 +90,7 @@ impl CommandEncoderInterface for CommandEncoder {
     ) {
         self.0.copy_texture_to_buffer(
             &convert::texel_copy_texture(source),
-            convert::texel_copy_buffer(destination),
+            &convert::texel_copy_buffer(destination),
             convert::extent(copy_size),
         );
     }
@@ -113,14 +112,14 @@ impl CommandEncoderInterface for CommandEncoder {
         let descriptor = web::GpuComputePassDescriptor {
             timestamp_writes: desc.timestamp_writes.as_ref().map(|writes| {
                 web::GpuComputePassTimestampWrites {
-                    query_set: convert::query_set_handle(writes.query_set),
+                    query_set: convert::query_set(writes.query_set),
                     beginning_of_pass_write_index: writes.beginning_of_pass_write_index,
                     end_of_pass_write_index: writes.end_of_pass_write_index,
                 }
             }),
             label: convert::label(desc.label),
         };
-        DispatchComputePass::custom(ComputePass(self.0.begin_compute_pass(&Some(descriptor))))
+        DispatchComputePass::custom(ComputePass(self.0.begin_compute_pass(Some(&descriptor))))
     }
 
     fn begin_render_pass(&self, desc: &wgpu::RenderPassDescriptor<'_>) -> DispatchRenderPass {
@@ -132,9 +131,9 @@ impl CommandEncoderInterface for CommandEncoder {
                     attachment
                         .as_ref()
                         .map(|attachment| web::GpuRenderPassColorAttachment {
-                            view: convert::view_handle(attachment.view),
+                            view: convert::view(attachment.view),
                             depth_slice: attachment.depth_slice,
-                            resolve_target: attachment.resolve_target.map(convert::view_handle),
+                            resolve_target: attachment.resolve_target.map(convert::view),
                             clear_value: match attachment.ops.load {
                                 wgpu::LoadOp::Clear(value) => Some(convert::color(value)),
                                 _ => None,
@@ -146,7 +145,7 @@ impl CommandEncoderInterface for CommandEncoder {
                 .collect(),
             depth_stencil_attachment: desc.depth_stencil_attachment.as_ref().map(|attachment| {
                 web::GpuRenderPassDepthStencilAttachment {
-                    view: convert::view_handle(attachment.view),
+                    view: convert::view(attachment.view),
                     depth_clear_value: attachment.depth_ops.and_then(|ops| match ops.load {
                         wgpu::LoadOp::Clear(value) => Some(value),
                         _ => None,
@@ -163,10 +162,10 @@ impl CommandEncoderInterface for CommandEncoder {
                     stencil_read_only: Some(attachment.stencil_ops.is_none()),
                 }
             }),
-            occlusion_query_set: desc.occlusion_query_set.map(convert::query_set_handle),
+            occlusion_query_set: desc.occlusion_query_set.map(convert::query_set),
             timestamp_writes: desc.timestamp_writes.as_ref().map(|writes| {
                 web::GpuRenderPassTimestampWrites {
-                    query_set: convert::query_set_handle(writes.query_set),
+                    query_set: convert::query_set(writes.query_set),
                     beginning_of_pass_write_index: writes.beginning_of_pass_write_index,
                     end_of_pass_write_index: writes.end_of_pass_write_index,
                 }
@@ -178,7 +177,7 @@ impl CommandEncoderInterface for CommandEncoder {
     }
 
     fn finish(&mut self) -> DispatchCommandBuffer {
-        DispatchCommandBuffer::custom(CommandBuffer(self.0.finish(&None)))
+        DispatchCommandBuffer::custom(CommandBuffer(self.0.finish(None)))
     }
 
     fn clear_texture(
@@ -463,7 +462,7 @@ impl RenderPassInterface for RenderPass {
     }
 
     fn execute_bundles(&mut self, render_bundles: &mut dyn Iterator<Item = &DispatchRenderBundle>) {
-        let bundles: Vec<&gpu::GpuRenderBundle> = render_bundles
+        let bundles: Vec<&web::GpuRenderBundle> = render_bundles
             .map(|bundle| &custom::<RenderBundle>(bundle.as_custom()).0)
             .collect();
         self.0.execute_bundles(&bundles);
@@ -632,6 +631,6 @@ impl RenderBundleEncoderInterface for RenderBundleEncoder {
         let descriptor = web::GpuRenderBundleDescriptor {
             label: convert::label(desc.label),
         };
-        DispatchRenderBundle::custom(RenderBundle(self.0.finish(&Some(descriptor))))
+        DispatchRenderBundle::custom(RenderBundle(self.0.finish(Some(&descriptor))))
     }
 }

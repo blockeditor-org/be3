@@ -6,11 +6,12 @@ use super::{Game, GameAction};
 fn a_move_that_never_finishes_runs_out_of_its_own_fuel() {
     let module = br#"
         (module
-            (import "game" "next" (func $next (param i32 i32) (result i64)))
+            (import "tabletop:game/host@0.1.0" "next" (func $next (param i32)))
             (memory (export "memory") 1)
-            (func (export "name") (result i64) (i64.const 0))
-            (func (export "play")
-                (drop (call $next (i32.const 0) (i32.const 1024)))
+            (func (export "tabletop:game/program@0.1.0#name") (result i32) (i32.const 0))
+            (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 1024))
+            (func (export "tabletop:game/program@0.1.0#play")
+                (call $next (i32.const 0))
                 (loop $forever (br $forever))))
     "#;
     let game = Game::load(module).expect("the module is shaped like a game");

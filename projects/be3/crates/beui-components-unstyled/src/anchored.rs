@@ -1,5 +1,5 @@
 use crate::layer_policy::LayerPolicy;
-use crate::layer_stack::Overlay;
+use crate::layer_stack::{Beak, Overlay};
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -9,60 +9,48 @@ use beui_view::types::Dismiss;
 use beui_view::types::Placement;
 use beui_view::types::{Pos2, Rect, Vec2};
 
-pub struct AnchoredSheetHandle {
-    pub open: Memo<bool>,
-    pub on_close: Callback<()>,
-    /// Builds the content, each time the sheet opens.
-    pub content: BuildFn<NodeId>,
-}
-
+/// What an anchored popup tells its face, which it calls once for each form it opens in.
 #[derive(Clone, Copy)]
-pub struct AnchoredHandle {
+pub struct PopupHandle {
+    /// Whether this form is a sheet, which the face builds itself (a `ModalSheet` open while
+    /// `open`, closing through `close`), or what lies beside the popup's anchor.
     pub sheet: bool,
-    pub shown: Memo<bool>,
-}
-
-/// What a dropdown look wraps: the popup's content, and the frame its arrow points from. A
-/// look that draws a frame around the content binds `pointer` to it, so a popup given a
-/// `beak` stands that frame off its anchor and points the beak from it.
-#[derive(Clone, Copy)]
-pub struct Dropdown {
-    pub content: NodeId,
-    pub pointer: NodeRef,
+    pub open: Memo<bool>,
+    pub close: Callback<()>,
+    /// What a popup given a `beak` points it from, standing off its anchor, once its face binds a
+    /// frame to it.
+    pub pointer: Beak,
     anchor: Memo<OverlayAnchor>,
 }
 
-impl Dropdown {
-    /// The width of the node the popup hangs from, in its own units, once it is laid out (a
-    /// frame late on the HTML core), and `None` while it opens at a point: a select's list is
-    /// at least as wide as its trigger.
-    pub fn anchor_width(self) -> Memo<Option<f32>> {
+impl PopupHandle {
+    /// A popup beside `anchor`.
+    pub(crate) fn beside(
+        anchor: Memo<OverlayAnchor>,
+        open: Memo<bool>,
+        close: Callback<()>,
+    ) -> Self {
+        Self {
+            sheet: false,
+            open,
+            close,
+            pointer: Beak::new(),
+            anchor,
+        }
+    }
+
+    /// `least`, or the width of the node it hangs from where that is wider, in its own units,
+    /// once it is laid out (a frame late on the HTML core).
+    pub fn width(self, least: f32) -> Memo<f32> {
         let anchor = self.anchor;
         create_memo(move || {
             let node = match anchor.get() {
-                OverlayAnchor::Node(node) | OverlayAnchor::Band { node, .. } => node.try_get()?,
-                _ => return None,
+                OverlayAnchor::Node(node) => node.try_get(),
+                _ => None,
             };
-            Some(measure(node).get()?.size.x)
+            let width = node.and_then(|node| Some(measure(node).get()?.size.x));
+            width.map_or(least, |width| width.max(least))
         })
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct AnchoredStyle {
-    pub(crate) dropdown: RenderFn<Dropdown, NodeId>,
-    pub(crate) sheet: RenderFn<AnchoredSheetHandle, NodeId>,
-}
-
-impl AnchoredStyle {
-    pub fn new(
-        dropdown: impl Fn(Dropdown) -> NodeId + 'static,
-        sheet: impl Fn(AnchoredSheetHandle) -> NodeId + 'static,
-    ) -> Self {
-        Self {
-            dropdown: RenderFn::new(dropdown),
-            sheet: RenderFn::new(sheet),
-        }
     }
 }
 
@@ -74,33 +62,42 @@ pub enum SheetWhen {
     Never,
 }
 
-/// The surface every popup sits on: a dropdown placed by `placement` beside `anchor` (or
-/// at the point `at`, pinned to the anchor's node) when a mouse or pen opened it, the
-/// same content in a sheet when a finger did (`touched_by_finger`), unless `sheet` says
-/// otherwise. A dismiss writes `open` false; an `Inert` one (a tooltip) takes no
-/// dismissal, so it never claims Back or a press outside. Content is built each time a look
-/// opens and removed once it has closed (a caller keeps its state while closed by wrapping it
-/// in a `Kept`); bind focus to the handle's `shown`, not to `open`. `beak` points
-/// an arrow at the anchor from the frame the look binds to `Dropdown::pointer`.
+/// Where the popups opened inside go, in window coordinates, for a part of the window that must
+/// stay in sight: a desktop's bar keeps them on its own display and clear of itself. Provide it as
+/// a context; anywhere else they have the whole window.
+#[derive(Clone, Copy)]
+pub struct PopupArea {
+    pub area: Memo<Option<Rect>>,
+    /// Which side of what opened them menus and popovers go.
+    pub placement: Memo<Placement>,
+}
+
+pub(crate) fn popup_area() -> Prop<Option<Rect>> {
+    use_context::<PopupArea>().map_or(Prop::Static(None), |place| place.area.into_prop())
+}
+
+/// What every popup is: a dropdown placed by `placement` beside `anchor` (or at the point `at`,
+/// pinned to the anchor's node) when a mouse or pen opened it, the sheet its face builds when a
+/// finger did (`touched_by_finger`), unless `sheet` says otherwise. A dismiss writes `open`
+/// false; an `Inert` one (a tooltip) takes no dismissal, so it never claims Back or a press
+/// outside. The dropdown's face is built each time it opens and removed once it has closed, and
+/// the sheet's stays from the first time one opens (what its `ModalSheet` holds comes and goes),
+/// so a caller keeps its state while closed by wrapping it in a `Kept`; bind focus to the
+/// handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
+/// binds to `PopupHandle::pointer`, as far as the face says.
 #[component]
 pub fn Anchored(
-    style: AnchoredStyle,
     anchor: Prop<OverlayAnchor>,
     #[prop(default = None)] at: Prop<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
+    #[prop(default = false)] beak: Prop<bool>,
     open: Binding<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     #[prop(default = NodeRef::new())] overlay: NodeRef,
-    /// Called each time the last of its content goes, once a close has finished leaving: an
-    /// owner that builds the popup only while it is needed drops it here.
-    #[prop(default = Callback::default())]
-    on_gone: Callback<()>,
-    #[prop(children)] content: RenderFn<AnchoredHandle, NodeId>,
+    #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let never_sheet = matches!(sheet, Prop::Static(SheetWhen::Never));
     let inert = policy;
@@ -127,63 +124,36 @@ pub fn Anchored(
         ever_raised
     });
     let anchor = create_memo(move || at_point(anchor.get(), at.get()));
-    let close = Callback::new(move |()| open.set(false));
-    let pointer = NodeRef::new();
-    // How many looks' content is built, to tell `on_gone` when the last goes.
-    let built = StoredCell::new(0_usize);
-    let look = move |sheet: bool, shown: Memo<bool>| {
-        built.set(built.get() + 1);
-        on_cleanup(move || {
-            let Some(count) = built.try_get() else {
-                return;
-            };
-            let left = count.saturating_sub(1);
-            built.set(left);
-            if left == 0 {
-                on_gone.call(());
-            }
-        });
-        content.call(AnchoredHandle { sheet, shown })
-    };
-    let dropdown = move || {
-        view! {
-            <Overlay
-                @node_ref=&overlay
-                anchor={anchor}
-                placement
-                bounds
-                policy
-                contains_focus
-                trigger
-                pointer={pointer}
-                beak
-                open={dropped}
-                dismissable={dismissable}
-                on_dismiss={move |_: Dismiss| close.call(())}
-                content={move || style.dropdown.call(Dropdown {
-                    content: look(false, dropped),
-                    pointer,
-                    anchor,
-                })}
-            />
-        }
+    let beside = PopupHandle::beside(anchor, dropped, Callback::new(move |()| open.set(false)));
+    let dropdown = view! {
+        <Overlay
+            @node_ref=&overlay
+            anchor={anchor}
+            placement
+            bounds={popup_area()}
+            policy
+            contains_focus
+            trigger
+            pointer={beside.pointer}
+            beak
+            open={dropped}
+            dismissable={dismissable}
+            on_dismiss={move |_: Dismiss| beside.close.call(())}
+            content={move || face.call(beside)}
+        />
     };
     // A popup that never becomes a sheet (a tooltip) is its overlay alone: no list around it
     // and no empty `Show` for a sheet it never builds.
-    match never_sheet {
-        true => dropdown(),
-        false => view! {
-            <List spacing=0.0>
-                {dropdown()}
-                <Show value={sheet_built}>|| {
-                    style.sheet.call(AnchoredSheetHandle {
-                        open: raised,
-                        on_close: close,
-                        content: BuildFn::new(move || look(true, raised)),
-                    })
-                }</Show>
-            </List>
-        },
+    if never_sheet {
+        return dropdown;
+    }
+    view! {
+        <List spacing=0.0>
+            {dropdown}
+            <Show value={sheet_built}>|| {
+                face.call(PopupHandle { sheet: true, open: raised, ..beside })
+            }</Show>
+        </List>
     }
 }
 

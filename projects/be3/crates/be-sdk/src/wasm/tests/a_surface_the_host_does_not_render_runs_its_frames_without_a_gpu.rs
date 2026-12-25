@@ -74,12 +74,16 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             account_id: [3; 16],
             organization_id: [4; 16],
             client_id: [5; 16],
+            settings: Vec::new(),
             offers_share: true,
+            context: be_sdk_api::EditorContext {
+                editable: true,
+                ..Default::default()
+            },
             kind: OpeningKind::Block(OpenBlock {
                 block_id: [1; 16],
                 block_type: [2; 16],
                 view_block: None,
-                editable: true,
                 page_origin: String::new(),
                 host_palette: false,
             }),
@@ -104,7 +108,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             docked: false,
             anchor_space: None,
             fit: false,
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }]),
         Delivery::Configure(1),
     ] {

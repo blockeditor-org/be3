@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,7 +15,6 @@ use beui::reactive::*;
 use beui::styled::TextAreaState;
 use beui::{Rect, Vec2};
 use beui_text_editor_core::{EditorCommand, TextLanguage};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::document::{BlockDocument, TextBody, inside_block_url};
@@ -25,7 +25,8 @@ use be_type_image::ImageContent;
 use be_type_text::TextContent;
 
 /// Whether the gutter of line numbers is shown, kept in the view's state.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct LineNumbers(pub bool);
 
 impl ViewStateKind for LineNumbers {
@@ -83,7 +84,7 @@ impl State {
         let block_id = editor.block_id();
         let content = editor.block_content::<TextContent>();
         content.record();
-        let document = Arc::new(BlockDocument::new(TextBody, editor.host().waker()));
+        let document = Arc::new(BlockDocument::new(TextBody));
         let text =
             TextAreaState::new(Arc::clone(&document) as Arc<dyn beui_text_editor_core::Document>);
         text.with_core_mut(|core| core.config.inside_atomic_unit = inside_block_url);

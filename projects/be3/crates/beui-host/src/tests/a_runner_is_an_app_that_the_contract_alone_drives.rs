@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
-use beui_runner::Launch;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 
 /// A window with no native window under it, as a test has.
@@ -89,17 +88,15 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
     let _root = crate::reactive::RootScope::new();
     let (frames, keys, given) = (create_signal(0), create_signal(0), create_signal(None));
     let mut app: Box<dyn App> = Box::new(
-        Launch {
-            main_window: MainWindow::default(),
-            context: context(),
-            program: Box::new(Counting {
+        Runner::new(
+            context(),
+            Box::new(Counting {
                 frames,
                 keys,
                 given,
             }),
-            layers: Vec::new(),
-        }
-        .app(Box::new(|_surface| {
+        )
+        .load(Box::new(|_surface| {
             Box::pin(std::future::ready(Ok(Loaded {
                 renderer: Box::new(crate::native::testing::Screen(vec2(200.0, 100.0))),
                 fonts: None,

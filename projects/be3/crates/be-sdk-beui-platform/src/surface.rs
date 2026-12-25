@@ -12,6 +12,8 @@ use beui_types::geometry::Region;
 use beui_types::{Rect, Rotation, Vec2, vec2};
 
 #[cfg(target_arch = "wasm32")]
+use be_lib_window_system::platform::Lost;
+#[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
 #[cfg(target_arch = "wasm32")]
 use beui_renderer_wgpu::Repaint;
@@ -21,9 +23,9 @@ use beui_types::Pos2;
 /// The loss of `device`, the app's: watched once, by the device's one lost callback, which the
 /// guest calls when the host reports the device lost.
 #[cfg(target_arch = "wasm32")]
-fn watched(device: &wgpu::Device) -> beui_renderer_wgpu::Lost {
+fn watched(device: &wgpu::Device) -> Lost {
     thread_local! {
-        static WATCHED: std::cell::RefCell<Option<(wgpu::Device, beui_renderer_wgpu::Lost)>> =
+        static WATCHED: std::cell::RefCell<Option<(wgpu::Device, Lost)>> =
             const { std::cell::RefCell::new(None) };
     }
     WATCHED.with(|watched| {
@@ -31,7 +33,7 @@ fn watched(device: &wgpu::Device) -> beui_renderer_wgpu::Lost {
         match &*watched {
             Some((on, lost)) if on == device => lost.clone(),
             _ => {
-                let lost = beui_renderer_wgpu::Lost::watch(device);
+                let lost = beui_renderer_wgpu::watch_loss(device);
                 *watched = Some((device.clone(), lost.clone()));
                 lost
             }
@@ -136,13 +138,9 @@ pub(crate) fn paint(
     let background = painter
         .look
         .map_or(Color32::TRANSPARENT, |(_, _, background)| background);
-    let whole = Repaint::Region {
-        region: Region::from(frame),
+    let repaint = Repaint::Region {
+        region: region.unwrap_or(Region::from(frame)),
         background,
-    };
-    let repaint = match region {
-        Some(region) => Repaint::Region { region, background },
-        None => whole,
     };
     let resources =
         beui_renderer_wgpu::Resources::shared(&gpu.device, gpu.format, &watched(&gpu.device));
@@ -176,7 +174,7 @@ pub(crate) fn paint(
         &gpu.queue,
         output,
         (screen, scale),
-        (repaint, whole),
+        repaint,
         target.view,
         target.texture,
     );

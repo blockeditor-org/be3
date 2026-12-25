@@ -1,6 +1,5 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn compacting_virtual_rows_clamps_the_scroll_anchor_at_the_end() {
@@ -13,7 +12,7 @@ fn compacting_virtual_rows_clamps_the_scroll_anchor_at_the_end() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <VirtualList
                             @node_ref=&list
                             value={keys}
@@ -23,7 +22,7 @@ fn compacting_virtual_rows_clamps_the_scroll_anchor_at_the_end() {
                                 <Frame />
                             </Frame>
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

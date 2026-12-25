@@ -5,7 +5,7 @@ fn asked(placement: ChildPlacement) -> Child {
     let child = wanted(placement.clone());
     *child.editor.asks.borrow_mut() = Some(PlaceAsk {
         placement,
-        raster: 1.0,
+        raster: Some(1.0),
         framing: None,
         space: None,
         follows: None,
@@ -37,6 +37,7 @@ fn a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_sc
         view: ViewId::MAIN,
         children: vec![tabbed.clone()],
         occluders: Vec::new(),
+        after: None,
     }];
     let docked = docked_children(&placements);
     docks.placed(EditorInstanceId(1), &docked[&EditorInstanceId(1)], None);

@@ -30,7 +30,7 @@ fn accessibility_updates_leave_the_tree_a_fresh_build_would_make() {
                 <Text>{create_memo(move || title.get())}</Text>
                 <ForEach value={rows}>|row: u32|
                     <styled::Button
-                        variant=styled::ButtonVariant::Primary
+                        role=styled::ButtonRole::Primary
                         label={format!("Row {row}")}
                         on_click={|| {}}
                     />
@@ -39,7 +39,7 @@ fn accessibility_updates_leave_the_tree_a_fresh_build_would_make() {
                     <List spacing=0.0>
                         <Text>"Details"</Text>
                         <styled::Button
-                            variant=styled::ButtonVariant::Primary
+                            role=styled::ButtonRole::Primary
                             label="Archive"
                             on_click={|| {}}
                         />
@@ -135,7 +135,7 @@ fn assert_matches_fresh(harness: &Harness, mirror: &Mirror, step: &str) {
         .accessibility_tree
         .replace(AccessibilityTree::default());
     let fresh = document
-        .accessibility_update(true)
+        .accessibility_update(true, &[])
         .expect("the document has an accessibility tree");
     document.accessibility_tree.replace(kept);
 
@@ -149,7 +149,7 @@ fn assert_matches_fresh(harness: &Harness, mirror: &Mirror, step: &str) {
 
     let fresh: HashMap<AccessNodeId, AccessNode> = fresh.nodes.into_iter().collect();
     let full: HashMap<AccessNodeId, AccessNode> = document
-        .accessibility_update(true)
+        .accessibility_update(true, &[])
         .expect("the document has an accessibility tree")
         .nodes
         .into_iter()

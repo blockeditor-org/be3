@@ -16,7 +16,7 @@ fn clicking_a_date_field_shows_its_calendar_and_keeps_taking_typing() {
         view! {
             <Container>|_size|
                 <List spacing=0.0>
-                    <DateTimeField
+                    <DateTimePicker
                         @node_ref=&field
                         value={Binding::new(Some(DateTime::new(Date::new(2026, 9, 27), Time::MIDNIGHT)), move |value: Option<DateTime>| {
                             reported.update(|reported| reported.push(value.map(|value| value.date)))
@@ -74,4 +74,11 @@ fn clicking_a_date_field_shows_its_calendar_and_keeps_taking_typing() {
         open(&harness),
         "clicking the space beside the segments shows the calendar too"
     );
+
+    harness.key(Key::Escape, Modifiers::NONE);
+    harness.frame(Vec::new());
+    assert!(!open(&harness));
+    harness.click(pos2(rect.center().x, rect.top() + 0.5));
+    harness.frame(Vec::new());
+    assert!(open(&harness), "and so does clicking its border");
 }

@@ -1,75 +1,118 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
+use crate::backdrop::{Backdrop, Scrim};
+use crate::empty_state::EmptyState;
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
-use crate::scroll::scroll_style;
-use crate::text::{Icon, Text, TextColor};
-use crate::text_input::text_input_style;
-use crate::theme::use_theme;
-use crate::tokens::{Padding, Size, Space};
+use crate::scroll::Scroll;
+use crate::search_list::SearchField;
+use crate::text::{Text, TextColor, TextStyle};
+use crate::theme::use_density;
+use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore, TextInputHandle,
+    CommandPaletteApi, CommandPaletteEntry, CommandPaletteItems, CommandPaletteRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::TextAlign;
-use beui_view::types::icons::ICON_SEARCH;
-use beui_view::types::{Align, Direction, Extent};
+use beui_view::types::Extent;
 
 const WIDTH: f32 = 560.0;
 const LIST_HEIGHT: f32 = 360.0;
 const MARGIN: Space = Space::Lg;
 const PADDING: Space = Space::Sm;
-const SEARCH_HEIGHT: Size = Size::Custom(38.0);
-const PADDING_HORIZONTAL: Space = Space::Md;
-const ROW_SPACING: Space = Space::Lg;
+const HEADING: TextStyle = TextStyle::CAPTION.heading(3);
+const HEADING_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 
 #[component]
 pub fn CommandPalette(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CommandPaletteApi>,
     open: Binding<bool>,
-    #[prop(default = PaletteItems::Actions)] items: PaletteItems,
-    #[prop(default = PaletteItem::substring_score as PaletteScore)] score: PaletteScore,
+    #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
+    #[prop(default = false)]
+    pending: Prop<bool>,
     #[prop(default = "Run a command".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = "command-palette".to_owned())] id: String,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
-    on_choose: Callback<String>,
+    on_select: Callback<String>,
 ) -> NodeId {
-    let theme = use_theme();
-    let scrim = create_memo(move || ColorRole::ScrimSoft.resolve(&theme));
-    let search_id = format!("{id}.search");
-    let row_id = id.clone();
+    let id = store(id);
     view! {
         <unstyled::CommandPalette
             api
             open
             items
-            score
             query
+            pending
             label
             shown_in
-            on_choose={move |key: String| on_choose.call(key)}
-            list_height=LIST_HEIGHT
-            spacing={PADDING.px()}
-            scrim={scrim}
-            search_placeholder={placeholder}
-            search_content={move |handle| view! {
-                <PaletteSearch @test_id={search_id.clone()} handle />
-            }}
-            search_style={text_input_style()}
-            scroll={scroll_style()}
-            row={move |handle: CommandRowHandle| {
-                let row_test_id = format!("{row_id}.item.{}", handle.key);
-                view! {
-                    <PaletteRow @test_id={row_test_id} handle />
+            on_select={move |key: String| on_select.call(key)}
+        >|shown: Memo<Vec<CommandPaletteEntry>>| {
+            let placeholder = placeholder.clone();
+            view! {
+                <Backdrop scrim=Scrim::Soft>
+                    <PalettePanel @test_id={id.with(String::clone)}>
+                        <List spacing=PADDING>
+                            <SearchField
+                                @test_id={id.with(|id| format!("{id}.search"))}
+                                placeholder
+                            />
+                            <ListItem max=LIST_HEIGHT shrink=1.0>
+                                <Scroll fit=true>
+                                    <Matches>
+                                        <CommandPaletteRows shown id={id.with(String::clone)} />
+                                    </Matches>
+                                </Scroll>
+                            </ListItem>
+                        </List>
+                    </PalettePanel>
+                </Backdrop>
+            }
+        }</unstyled::CommandPalette>
+    }
+}
+
+/// The rows of a palette or a search, or that nothing matches.
+#[component]
+pub(crate) fn Matches(children: Child) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <unstyled::SearchListNothing>|typed: Memo<String>|
+                <EmptyState
+                    title={move || format!("Nothing matches \u{201c}{}\u{201d}", typed.get())}
+                />
+            </unstyled::SearchListNothing>
+            <unstyled::SearchListOptions>{children}</unstyled::SearchListOptions>
+        </List>
+    }
+}
+
+/// The rows of a palette or a search in a column, under the headings of their groups.
+#[component]
+pub(crate) fn CommandPaletteRows(shown: Memo<Vec<CommandPaletteEntry>>, id: String) -> NodeId {
+    let id = store(id);
+    view! {
+        <List spacing=Space::None>
+            <ForEach value={shown}>|entry: CommandPaletteEntry| {
+                match entry {
+                    CommandPaletteEntry::Heading(title) => view! {
+                        <Frame padding=HEADING_PADDING>
+                            <Text style=HEADING>{title}</Text>
+                        </Frame>
+                    },
+                    CommandPaletteEntry::Item(key) => view! {
+                        <CommandPaletteRow
+                            @test_id={id.with(|id| format!("{id}.item.{key}"))}
+                            key={key.clone()}
+                        />
+                    },
                 }
-            }}
-        >|content|
-            <PalettePanel @test_id={id.clone()}>{content}</PalettePanel>
-        </unstyled::CommandPalette>
+            }</ForEach>
+        </List>
     }
 }
 
@@ -91,59 +134,31 @@ fn PalettePanel(children: Child) -> NodeId {
 }
 
 #[component]
-pub(crate) fn PaletteSearch(handle: TextInputHandle) -> NodeId {
-    let TextInputHandle { field, .. } = handle;
+fn CommandPaletteRow(key: String) -> NodeId {
+    let density = use_density();
     view! {
-        <Frame
-            height=SEARCH_HEIGHT
-            fill=ColorRole::Surface
-            border={Border::new(ColorRole::Accent)}
-            radius=Radius::Md
-            padding={Padding::horizontal(PADDING_HORIZONTAL)}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Text color=TextColor::Muted align=TextAlign::Center>
-                    <Icon glyph=ICON_SEARCH />
-                </Text>
-                <ListItem grow=1.0>
-                    <Frame>{field}</Frame>
-                </ListItem>
-            </List>
-        </Frame>
-    }
-}
-
-#[component]
-pub(crate) fn PaletteRow(handle: CommandRowHandle) -> NodeId {
-    let CommandRowHandle {
-        label,
-        detail,
-        glyph,
-        image,
-        shortcut,
-        checked,
-        disabled,
-        highlighted,
-        hovered,
-        ..
-    } = handle;
-    let trailing = create_memo(move || match checked.get() {
-        Some(true) => RowTrailing::Check,
-        _ => RowTrailing::None,
-    });
-    view! {
-        <RowFace
-            hovered
-            selected={highlighted}
-            disabled
-            size=RowSize::Large
-            label
-            detail
-            glyph
-            image
-            leading=true
-            shortcut
-            trailing
-        />
+        <unstyled::CommandPaletteRow key>|row: CommandPaletteRowHandle| {
+            let checked = row.checked;
+            let trailing = create_memo(move || match checked.get() {
+                Some(true) => RowTrailing::Check,
+                _ => RowTrailing::None,
+            });
+            view! {
+                <RowFace
+                    hovered={row.hovered}
+                    selected={row.highlighted}
+                    disabled={row.disabled}
+                    size={move || RowSize::Palette(density.get())}
+                    label={row.label}
+                    detail={row.detail}
+                    glyph={row.glyph}
+                    glyph_color={move || row.glyph_color.get().map(TextColor::Custom)}
+                    image={row.image}
+                    leading=true
+                    shortcut={row.shortcut}
+                    trailing
+                />
+            }
+        }</unstyled::CommandPaletteRow>
     }
 }

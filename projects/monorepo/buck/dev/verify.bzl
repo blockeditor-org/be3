@@ -105,7 +105,7 @@ _STARLARK_FIXER = "root//projects/monorepo/buck/dev:fix-starlark"
 # repository, for a package in a cell of its own, which also names the platform its :fix is
 # built for, as the root cell's PACKAGE does for it. Only the root package and the project's
 # own (projects/NAME) may depend on it, for a combined_fix.
-def package_fix(globs = [], fixers = [], starlark = ["BUCK", "PACKAGE", "**/*.bzl", "**/*.bxl"], exclude = [], directory = None):
+def package_fix(globs = [], fixers = [], starlark = ["BUCK", "BUCK.v2", "PACKAGE", "**/*.bzl", "**/*.bxl"], exclude = [], directory = None):
     if native.rule_exists("fix"):
         return
     package = native.package_name() if directory == None else directory

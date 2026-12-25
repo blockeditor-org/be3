@@ -25,7 +25,6 @@ pub enum HeldPointer {
 #[derive(Default)]
 pub(crate) struct Constraints {
     held: Option<Held>,
-    released: Option<WlSurface>,
 }
 
 #[derive(Clone)]
@@ -78,13 +77,11 @@ impl State {
 
     fn wanted(&self, pointer: &PointerHandle<Self>) -> Option<Held> {
         let (surface, origin) = self.surface_under_pointer()?;
-        if pointer.current_focus().as_ref() != Some(&surface)
-            || self.constraints.released.as_ref() == Some(&surface)
-        {
+        if pointer.current_focus().as_ref() != Some(&surface) {
             return None;
         }
         let window = self.window_of_surface(&surface)?;
-        if self.keyboard_window != Some(window) {
+        if self.keyboard_window != Some(window) || self.taken_back == Some(window) {
             return None;
         }
         let at = pointer.current_location() - origin;
@@ -101,11 +98,6 @@ impl State {
 
     pub fn settle_constraints(&mut self) -> bool {
         let pointer = self.pointer();
-        if let Some(released) = &self.constraints.released
-            && self.window_of_surface(released) != self.keyboard_window
-        {
-            self.constraints.released = None;
-        }
         let wanted = self.wanted(&pointer);
         let held = self.constraints.held.as_ref();
         let same =
@@ -176,17 +168,15 @@ impl State {
         pointer.frame(self);
     }
 
-    pub fn release_pointer(&mut self, id: WindowId) {
-        let Some(held) = self
-            .constraints
-            .held
-            .clone()
-            .filter(|held| held.window == id)
-        else {
-            return;
-        };
+    /// Takes back what the window with the keyboard holds, the pointer and every key, until it is
+    /// pressed or given the keyboard again.
+    pub fn take_back(&mut self) {
+        self.taken_back = self.keyboard_window;
         self.let_go();
-        self.constraints.released = Some(held.surface);
+        self.settle_inhibitors();
+        if let Some(id) = self.taken_back {
+            self.changed(id);
+        }
     }
 
     pub(crate) fn release_all_pointers(&mut self) {
@@ -194,17 +184,18 @@ impl State {
     }
 
     pub(crate) fn pressed_on(&mut self, target: Option<WindowId>) {
-        if let Some(released) = &self.constraints.released
-            && target.is_some()
-            && self.window_of_surface(released) == target
+        if let Some(id) = target
+            && self.taken_back == target
         {
-            self.constraints.released = None;
+            self.taken_back = None;
+            self.changed(id);
+            self.settle_inhibitors();
+            self.settle_constraints();
         }
         if let Some(held) = &self.constraints.held
             && Some(held.window) != target
         {
-            let window = held.window;
-            self.release_pointer(window);
+            self.take_back();
         }
     }
 
@@ -263,7 +254,21 @@ impl State {
         self.constraints.held.as_ref().map(|held| held.kind)
     }
 
+    /// Ends the scroll and the touchpad gesture in progress.
+    pub fn end_gestures(&mut self) {
+        self.pointer_fingers_scrolling(false);
+        if let Some(end) = self.gesture_end {
+            self.touchpad(end);
+        }
+    }
+
+    /// Hands the pointer's window `gesture`. The end of one it was told the end of reaches
+    /// nothing.
     pub fn touchpad(&mut self, gesture: TouchpadGesture) {
+        if gesture.ends() && self.gesture_end.take().is_none() {
+            return;
+        }
+        self.gesture_end = gesture.cancelled().or(self.gesture_end);
         let pointer = self.pointer();
         let time = self.time();
         let serial = SERIAL_COUNTER.next_serial();

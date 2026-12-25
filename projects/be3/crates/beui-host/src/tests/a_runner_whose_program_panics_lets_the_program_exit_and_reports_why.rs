@@ -1,11 +1,10 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 type Log = Signal<Vec<&'static str>>;
 
@@ -36,12 +35,7 @@ impl Program for Failing {
 fn a_runner_whose_program_panics_lets_the_program_exit_and_reports_why() {
     let _root = crate::reactive::RootScope::new();
     let log = create_signal(Vec::new());
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Failing { log, frames: 0 }),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Failing { log, frames: 0 }));
     let loaded = Loaded {
         renderer: Box::new(crate::native::testing::Screen(vec2(200.0, 100.0))),
         fonts: None,
@@ -66,7 +60,7 @@ fn a_runner_whose_program_panics_lets_the_program_exit_and_reports_why() {
         ["updated", "updated", "exiting"]
     );
 
-    let finished = runner.finish().expect_err("the run ends in an error");
+    let finished = runner.outcome().expect_err("the run ends in an error");
     assert!(
         finished.to_string().contains("the second frame went wrong"),
         "{finished}"

@@ -11,7 +11,7 @@ pub use installed::ProgramSource;
 type Installed = installed::Programs<<Host as DesktopHost>::Source>;
 
 /// The programs installed, which apps list, launch and run commands through (be3:desktop's
-/// `programs` and `program`).
+/// `programs` and `program`), and those a shell asks to end (`windows.end-program`).
 #[derive(Default)]
 pub struct Programs {
     programs: Installed,
@@ -35,6 +35,9 @@ impl Programs {
                 }
                 ProgramAction::List { .. } | ProgramAction::Launch { .. } => {}
             }
+        }
+        for window in be_host_base::watches::take_calls(be_sdk_api::requested::end_program) {
+            Host::end_program(window);
         }
         if running && !self.offered {
             self.offered = true;

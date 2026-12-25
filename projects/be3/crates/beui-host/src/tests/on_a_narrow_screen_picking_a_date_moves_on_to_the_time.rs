@@ -16,7 +16,7 @@ fn on_a_narrow_screen_picking_a_date_moves_on_to_the_time() {
         view! {
             <Container>|_|
                 <List spacing=0.0>
-                    <DateTimeField
+                    <DateTimePicker
                         @node_ref=&field
                         value={Binding::new(Some(DateTime::new(Date::new(2026, 9, 27), Time::new(9, 0))), move |value| reported.update(|reported| reported.push(value)))}
                         today={Some(Date::new(2026, 1, 1))}
@@ -40,8 +40,8 @@ fn on_a_narrow_screen_picking_a_date_moves_on_to_the_time() {
     harness.click(pos2(rect.left() + 20.0, rect.top() + 3.0));
     harness.frame(Vec::new());
     assert!(
-        find(&harness, Role::Tab, "Date").is_some(),
-        "a narrow picker shows tabs"
+        find(&harness, Role::RadioButton, "Date").is_some(),
+        "a narrow picker shows one part at a time"
     );
     assert!(
         find(&harness, Role::ListBox, "Time").is_none(),
@@ -56,15 +56,16 @@ fn on_a_narrow_screen_picking_a_date_moves_on_to_the_time() {
         "picking a day shows the times"
     );
 
-    let ten = find(&harness, Role::ListBoxOption, "10:00").expect("ten o'clock");
-    harness.click(harness.center(ten));
+    harness.key(Key::End, Modifiers::NONE);
+    harness.key(Key::Enter, Modifiers::NONE);
     harness.frame(Vec::new());
 
     assert_eq!(
         reported.get_untracked().last(),
         Some(&Some(DateTime::new(
             Date::new(2026, 9, 28),
-            Time::new(10, 0)
-        )))
+            Time::new(23, 45)
+        ))),
+        "the times took the focus from the field it was opened from"
     );
 }

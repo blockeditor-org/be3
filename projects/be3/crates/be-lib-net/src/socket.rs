@@ -18,14 +18,14 @@ pub trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
 
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
 
-/// Makes each connection in place of reaching the URL's host, whatever it names: a stream in
+/// Makes each connection in place of reaching the URL's host, which it is given: a stream in
 /// memory to a server in process (be-server's `listen::Dialer`), for the deterministic test host
-/// (projects/be3/guides/test_host.md, The server inside). None once nothing listens.
-pub type Dial = Arc<dyn Fn() -> Option<tokio::io::DuplexStream> + Send + Sync>;
+/// (projects/be3/guides/test_host.md, The server inside). None where nothing listens.
+pub type Dial = Arc<dyn Fn(&str) -> Option<tokio::io::DuplexStream> + Send + Sync>;
 
-/// A new connection `dial` made.
-pub fn dialed(dial: &Dial) -> Result<Box<dyn Io>, String> {
-    dial()
+/// A new connection `dial` made to `host`.
+pub fn dialed(dial: &Dial, host: &str) -> Result<Box<dyn Io>, String> {
+    dial(host)
         .map(|stream| Box::new(stream) as Box<dyn Io>)
         .ok_or_else(|| "nothing listens where the network dials".to_owned())
 }
@@ -86,7 +86,7 @@ pub async fn socket(
     let host = target.host().unwrap_or_default().to_owned();
     let secure = target.scheme_str() == Some("wss");
     let stream: Box<dyn Io> = match (dial, proxy_for(&host).filter(|_| secure)) {
-        (Some(dial), _) => dialed(dial)?,
+        (Some(dial), _) => dialed(dial, &host)?,
         (None, Some(proxy)) => {
             let port = target.port_u16().unwrap_or(443);
             let stream = tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &host, port))

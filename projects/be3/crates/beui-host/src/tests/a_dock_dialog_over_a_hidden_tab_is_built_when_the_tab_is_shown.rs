@@ -23,7 +23,7 @@ fn a_dock_dialog_over_a_hidden_tab_is_built_when_the_tab_is_shown() {
         "the dialog opens over its parent once that is shown: {dialog:?} in {parent:?}"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(harness.find("dialog.10.field")),
         "the dialog takes the focus when it first shows"
     );

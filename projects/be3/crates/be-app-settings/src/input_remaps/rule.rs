@@ -164,11 +164,6 @@ pub(super) fn RuleItem(edits: Edits, group: usize, rule: usize) -> NodeId {
     };
     view! {
         <List spacing=Space::None>
-            {(rule != 0).then(|| view! {
-                <Frame padding={Padding::horizontal(Space::Xl)}>
-                    <Separator />
-                </Frame>
-            })}
             <Pressable
                 label={label}
                 expanded={open}
@@ -372,7 +367,6 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                         />
                         <Button
                             label="Another key…"
-                            variant=ButtonVariant::Ghost
                             disabled={read_only}
                             @node_ref={&add_held}
                             @test_id={id("add-held")}
@@ -383,9 +377,9 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                 <Part title="It" description={explained}>
                     <SegmentedControl
                         options={view! {
-                            <ChoiceOption value={Does::Send} label="Acts as another key" />
-                            <ChoiceOption value={Does::Tap} label="Taps a key" />
-                            <ChoiceOption value={Does::Steps} label="Plays a sequence" />
+                            <ChoiceItem value={Does::Send} label="Acts as another key" />
+                            <ChoiceItem value={Does::Tap} label="Taps a key" />
+                            <ChoiceItem value={Does::Steps} label="Plays a sequence" />
                         }}
                         selected={Binding::new(does, set_does)}
                         label="What it does"
@@ -470,7 +464,6 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                                 <Button
                                     label="Tap a key"
                                     glyph={Some(ICON_PLUS)}
-                                    size=ButtonSize::Small
                                     disabled={read_only}
                                     @node_ref={&add_tap_button}
                                     @test_id={id("add-tap")}
@@ -479,7 +472,6 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                                 <Button
                                     label="Wait"
                                     glyph={Some(ICON_PLUS)}
-                                    size=ButtonSize::Small
                                     disabled={read_only}
                                     @test_id={id("add-wait")}
                                     on_click={move || edit(RuleEdit::AddStep { wait: true })}
@@ -488,7 +480,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                         </List>
                     </Part>
                 </Show>
-                <Accordion
+                <Disclosure
                     title="More options"
                     detail={more_summary}
                     size=TextSize::Base
@@ -544,12 +536,11 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                             </MoreOption>
                         </Show>
                     </List>
-                </Accordion>
-                <List direction=Direction::Horizontal spacing=CONTROL_SPACING>
+                </Disclosure>
+                <Toolbar label="Remap" spacing=CONTROL_SPACING>||
                     <Button
                         label="Duplicate"
                         glyph={Some(ICON_COPY)}
-                        variant=ButtonVariant::Ghost
                         disabled={read_only}
                         @test_id={id("duplicate")}
                         on_click={move || edits.change.call(Change::DuplicateRule(group, rule))}
@@ -557,12 +548,11 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                     <Button
                         label="Delete remap"
                         glyph={Some(ICON_TRASH)}
-                        variant=ButtonVariant::Ghost
                         disabled={read_only}
                         @test_id={id("remove")}
                         on_click={move || edits.change.call(Change::RemoveRule(group, rule))}
                     />
-                </List>
+                </Toolbar>
             </List>
         </Frame>
     }
@@ -680,16 +670,16 @@ fn RemovableKeys(
                 view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                         <KeyCap label={shown.clone()} />
-                        <Button
-                            label={format!("Stop requiring {shown}")}
-                            glyph={Some(ICON_X)}
-                            icon_only=true
-                            size=ButtonSize::Small
-                            variant=ButtonVariant::Ghost
-                            disabled={disabled}
-                            @test_id={control_id}
-                            on_click={move || remove.call(removed.clone())}
-                        />
+                        <Toolbar>||
+                            <Button
+                                label={format!("Stop requiring {shown}")}
+                                glyph={Some(ICON_X)}
+                                icon_only=true
+                                disabled={disabled}
+                                @test_id={control_id}
+                                on_click={move || remove.call(removed.clone())}
+                            />
+                        </Toolbar>
                     </List>
                 }
             }</ForEach>
@@ -799,16 +789,16 @@ fn StepTile(
                 <ListItem grow=1.0>
                     <Text style=TextStyle::CAPTION>"ms"</Text>
                 </ListItem>
-                <Button
-                    label={format!("Remove step {}", step + 1)}
-                    glyph={Some(ICON_X)}
-                    icon_only=true
-                    size=ButtonSize::Small
-                    variant=ButtonVariant::Ghost
-                    disabled={edits.read_only}
-                    @test_id={id("remove")}
-                    on_click={move || edit(RuleEdit::RemoveStep(step))}
-                />
+                <Toolbar>||
+                    <Button
+                        label={format!("Remove step {}", step + 1)}
+                        glyph={Some(ICON_X)}
+                        icon_only=true
+                        disabled={edits.read_only}
+                        @test_id={id("remove")}
+                        on_click={move || edit(RuleEdit::RemoveStep(step))}
+                    />
+                </Toolbar>
             </List>
         </Frame>
     }

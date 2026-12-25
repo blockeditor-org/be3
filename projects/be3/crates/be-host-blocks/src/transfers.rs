@@ -54,10 +54,7 @@ fn change_child(
 }
 
 /// What `container`'s type's manifest says of its children, none while it is not known yet.
-fn children_of(
-    host: &impl TransferHost,
-    container: Uuid,
-) -> Option<be_sdk_manifest::ChildOperations> {
+fn children_of(host: &impl TransferHost, container: Uuid) -> Option<be_sdk_api::ChildOperations> {
     Some(be_host_stack::apps::block_type(host.block_type_of(container)?)?.children)
 }
 
@@ -198,9 +195,14 @@ impl Transfers {
         ]
     }
 
+    /// How many are under way.
+    pub fn len(&self) -> usize {
+        self.transfers.len() + self.reorders.len() + self.copies.len()
+    }
+
     /// Whether nothing is under way.
     pub fn is_empty(&self) -> bool {
-        self.transfers.is_empty() && self.reorders.is_empty() && self.copies.is_empty()
+        self.len() == 0
     }
 
     /// Lets go of everything under way, as another account signs in or the account signs out:
@@ -306,15 +308,6 @@ impl Transfers {
         self.copies.len()
     }
 
-    /// The copy the first copy under way puts in its original's place, once its container's type
-    /// was asked to.
-    pub fn first_copy(&self) -> Option<Uuid> {
-        match self.copies.first()?.stage {
-            CopyStage::Replacing { copy_id, .. } => Some(copy_id),
-            CopyStage::Duplicate => None,
-        }
-    }
-
     /// What it sent to containers' types and waits to hear back.
     pub fn awaited(&self) -> Vec<ChildChanged> {
         let copies = self.copies.iter().filter_map(|copy| match &copy.stage {
@@ -344,6 +337,17 @@ impl Transfers {
         parent: Uuid,
         linked: bool,
     ) {
+        // One the block it is in lists in its content moves out of there.
+        if !linked
+            && let Some(BlockParent::Block(holder)) =
+                be_host_stack::node(child).and_then(|node| node.parent)
+            && holder != parent
+            && be_host_stack::node(holder).and_then(|node| node.refers_to(child)) == Some(true)
+        {
+            let source = SidebarDragSource::Block(holder);
+            self.queue_move(host, child, block_type, source, parent, false);
+            return;
+        }
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
@@ -484,10 +488,6 @@ impl Transfers {
         });
     }
 
-    pub fn process_pending_reorders(&mut self, host: &mut impl TransferHost) {
-        self.process_reorders_at(host, be_host_base::host::now());
-    }
-
     fn process_reorders_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.reorders);
         for mut reorder in pending {
@@ -499,10 +499,10 @@ impl Transfers {
                 }
                 continue;
             }
-            let moving = self
-                .transfers
-                .iter()
-                .any(|transfer| transfer.child == reorder.child);
+            // The block it goes after may still be on its way there too.
+            let moving = self.transfers.iter().any(|transfer| {
+                transfer.child == reorder.child || Some(transfer.child) == reorder.after
+            });
             if !moving {
                 reorder.answer = reorder_child(host, reorder.parent, reorder.child, reorder.after);
                 // Its parent's type is not known yet: it waits, but not for ever.
@@ -516,7 +516,8 @@ impl Transfers {
     }
 
     pub(crate) fn restore(&mut self, host: &mut impl TransferHost, id: Uuid) {
-        let Some(root) = be_host_stack::with_graph(|graph| graph.deleted_root(id)).flatten() else {
+        let Some(root) = be_host_stack::with_graph(|graph| graph.deletions().root(id)).flatten()
+        else {
             return;
         };
         self.restore_root(host, root);
@@ -631,10 +632,6 @@ impl Transfers {
             name: name_of(child, "that block"),
             was_after: None,
         });
-    }
-
-    pub fn process_pending_transfers(&mut self, host: &mut impl TransferHost) {
-        self.process_transfers_at(host, be_host_base::host::now());
     }
 
     /// Runs the transfers under way at `now`, by the frame clock.
@@ -865,10 +862,6 @@ impl Transfers {
             stage: CopyStage::Duplicate,
             stalled_since: None,
         });
-    }
-
-    pub fn process_pending_copies(&mut self, host: &mut impl TransferHost) {
-        self.process_copies_at(host, be_host_base::host::now());
     }
 
     fn process_copies_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
@@ -1225,7 +1218,8 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
 /// (`may_edit`, under any simulated access) and it is not deleted itself.
 fn restorable_into(parent: Uuid) -> bool {
     may_edit(parent)
-        && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none()).unwrap_or(false)
+        && be_host_stack::with_graph(|graph| graph.deletions().root(parent).is_none())
+            .unwrap_or(false)
 }
 
 /// Whether something under way that could not ask a container's type yet (`change_child`

@@ -17,8 +17,8 @@ fn preferences() -> crate::primitives::Root {
                         label="Region"
                         name="region"
                         options={view! {
-                            <ChoiceOption value="north" label="North" />
-                            <ChoiceOption value="south" label="South" posted="south" />
+                            <ChoiceItem value="north" label="North" />
+                            <ChoiceItem value="south" label="South" posted="south" />
                         }}
                         selected={region}
                     />

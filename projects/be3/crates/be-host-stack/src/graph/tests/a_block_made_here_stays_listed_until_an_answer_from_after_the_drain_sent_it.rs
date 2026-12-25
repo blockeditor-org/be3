@@ -15,7 +15,7 @@ fn a_block_made_here_stays_listed_until_an_answer_from_after_the_drain_sent_it()
     graph.change(node(session));
     graph.made(session);
     assert!(graph.settle(session));
-    graph.listed(roots, Vec::new(), 1);
+    graph.listed([(roots, Vec::new(), 1)]);
     assert!(
         graph.get(session).is_some(),
         "the server cannot list a block the drain has not sent, so its answer leaves it listed"
@@ -24,8 +24,8 @@ fn a_block_made_here_stays_listed_until_an_answer_from_after_the_drain_sent_it()
     // The roots are asked for while the drain sends it, and answered from before it arrived.
     graph.relist(roots);
     assert!(!graph.take_wanted().is_empty());
-    graph.relist_around(session, Some(BlockParent::Root));
-    graph.listed(roots, Vec::new(), 2);
+    graph.created(changed_at(node(session), 1));
+    graph.listed([(roots, Vec::new(), 2)]);
     assert!(
         graph.get(session).is_some(),
         "an answer to a request from before the drain sent it leaves it listed"
@@ -41,7 +41,7 @@ fn a_block_made_here_stays_listed_until_an_answer_from_after_the_drain_sent_it()
         !graph.take_wanted().is_empty(),
         "the roots are asked for again"
     );
-    graph.listed(roots, Vec::new(), 3);
+    graph.listed([(roots, Vec::new(), 3)]);
     assert!(
         graph.get(session).is_none(),
         "an answer from after it was sent that leaves it out is believed"

@@ -38,7 +38,7 @@ async fn two_devices_sealing_one_head_keep_only_the_winners_trim() {
 
     let through_one = TextBlock::of("through one");
     let won = phone
-        .write(note, sealing(&through_one, head, 1))
+        .write(note, sealing(&phone, &through_one, head, 1))
         .await
         .unwrap();
     let Saved::Published(won) = won else {
@@ -47,7 +47,7 @@ async fn two_devices_sealing_one_head_keep_only_the_winners_trim() {
     let through_two = TextBlock::of("through two");
     // Sealed and sent as a replica's seal is, without the merge a rejection starts.
     let Sealed::Sealed(late) = laptop
-        .seal(note, sealing(&through_two, head, 2))
+        .seal(note, sealing(&laptop, &through_two, head, 2))
         .await
         .unwrap()
     else {

@@ -11,7 +11,7 @@ use super::*;
 #[test]
 fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.chart".to_owned(),
             name: "Chart".to_owned(),
             version: "0.1.0".to_owned(),
@@ -25,8 +25,6 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     });
     let block = EditorBlock {
         id: Uuid::from_u128(1),
@@ -58,17 +56,16 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
 
     let poll = |session: &mut InstanceArtifact,
                 headless: &Headless,
-                served: &be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>| {
+                served: &be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>| {
         session.poll(&ArtifactCx { headless, served }, b"wide")
     };
     assert!(matches!(
         poll(&mut session, &headless, &served),
         ArtifactStatus::Starting
     ));
-    let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
     let opened = headless
-        .open(&mut served, 9, 7, Uuid::nil(), &catalog, |app| {
-            Forwarded::with_host(
+        .open(&mut served, 9, 7, Device::default(), |app| {
+            ServedApp::with_host(
                 app,
                 InstanceHost::new(
                     0,
@@ -154,7 +151,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     session.heard(Ok(()));
     let _ = session.take_outcome();
 
-    headless.failed(7);
+    headless.failed(7, "it broke".to_owned());
     assert!(matches!(
         poll(&mut session, &headless, &served),
         ArtifactStatus::Failed(_)

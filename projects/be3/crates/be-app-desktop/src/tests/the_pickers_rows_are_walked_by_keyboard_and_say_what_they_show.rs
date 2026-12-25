@@ -22,10 +22,7 @@ fn the_pickers_rows_are_walked_by_keyboard_and_say_what_they_show() {
     let mut fixture = Fixture::new();
     fixture.test.set_watched::<PicksWindowsWatch>(&true);
     fixture.settle();
-    fixture.test.click("desktop.pick");
-    fixture.settle();
-    fixture.test.key(Key::Escape, Modifiers::NONE);
-    fixture.settle();
+    fixture.walk_to("desktop.pick");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
     fixture.test.set_watched::<PickableWindowsWatch>(&vec![

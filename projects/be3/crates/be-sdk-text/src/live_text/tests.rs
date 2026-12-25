@@ -1,5 +1,4 @@
 use be_block_content::be_block_model::{Document as Content, Model, ObjectId, RichText};
-use be_sdk::Waker;
 use beui_text_editor_core::schema::basic::{BOLD, ITALIC};
 use beui_text_editor_core::{Document, Expand, Name, Scope, Value};
 use uuid::Uuid;
@@ -11,6 +10,7 @@ mod peers_formatting_and_typing_at_once_converge;
 mod plain_text_takes_no_formats;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Note {
     words: RichText,
     plain: be_block_content::be_block_model::Text,
@@ -28,7 +28,7 @@ fn note(text: &str) -> Content<Note> {
 }
 
 fn live(content: &Content<Note>) -> LiveText<FieldOf<Note>> {
-    let text = LiveText::new(FieldOf::rich(ObjectId::ROOT, Note::WORDS), Waker::default());
+    let text = LiveText::new(FieldOf::rich(ObjectId::ROOT, Note::WORDS));
     text.adopt(content);
     text
 }

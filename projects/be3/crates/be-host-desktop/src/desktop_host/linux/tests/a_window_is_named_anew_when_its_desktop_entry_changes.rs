@@ -44,6 +44,7 @@ fn a_window_is_named_anew_when_its_desktop_entry_changes() {
         icon: None,
         inhibits_shortcuts: false,
         pointer: None,
+        foreign: false,
         launch: None,
         command: Vec::new(),
     }]);

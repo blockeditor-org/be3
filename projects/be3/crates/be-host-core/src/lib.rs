@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use be_block_protocol::{Organization, OrganizationRole};
-use be_host_base::{host, notices, platform};
+use be_host_base::host;
 use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 use be_host_stack::invite_link::InviteLink;
@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub mod contacts;
 pub mod core_command;
 pub mod core_view;
+pub mod device_settings;
 pub mod held_settings;
 #[cfg(be_guest)]
 pub mod instance;
@@ -89,6 +90,9 @@ pub struct StackState {
     /// The organizations each saved account last listed.
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
+    /// The token the dev workspace was handed to sign in with, as an unattended device is: the
+    /// phrase of an account signed in with it is saved without being shown to anyone.
+    dev_token: Option<String>,
     pub resumed: bool,
     /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
     /// none while no account is active.
@@ -171,11 +175,11 @@ pub fn desk() -> host::Desk<StackState> {
 
 /// Spawns `work`, whose answer the block stack's state takes as `answered`.
 pub fn request<T: Send + 'static>(
-    work: impl platform::Request<T>,
+    work: impl be_host_stack::Request<T>,
     answered: impl Fn(&mut StackState, T) + 'static,
 ) -> host::Mailbox {
     let (mailbox, post) = desk().mailbox(answered);
-    platform::spawn_request(async move { post.send(work.await) });
+    be_host_stack::spawn_request(async move { post.send(work.await) });
     mailbox
 }
 
@@ -268,6 +272,7 @@ impl StackState {
             resumed: false,
             marked_clean: signed_in.then_some(false),
             dev_workspace: false,
+            dev_token: None,
             workspaces: workspaces::WorkspaceCache::default(),
             store,
             book: accounts::Book::new(accounts),
@@ -361,9 +366,8 @@ impl StackState {
 
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
-    /// at the root are read, each named `name`, as the host names the device
-    /// (be-host-staged's `device_class::device_name`). A profile it set up is kept for the host to show
-    /// (`set_up_profile`).
+    /// at the root are read, each named `name`, as the host names the device.
+    /// A profile it set up is kept for the host to show (`set_up_profile`).
     pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
         let settings = self.ensure_settings();
         self.root_settings.ensure_my_files();
@@ -491,7 +495,7 @@ impl StackState {
                 if session.account != reauth.account.id {
                     let url = self.server_url.clone();
                     let token = session.token;
-                    platform::spawn_request(async move {
+                    be_host_stack::spawn_request(async move {
                         let _ = accounts::logout(url, token, None).await;
                     });
                     reauth.error =
@@ -584,7 +588,7 @@ impl StackState {
     }
 
     pub fn publish_role(&self) {
-        be_host_base::watches::publish_stack::<be_sdk_api::RoleWatch>(
+        be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
             &self.organization.as_ref().map(|_| self.role()),
         );
     }
@@ -648,7 +652,7 @@ impl StackState {
                             // sees them too; while one is open, its stack follows changes.
                             if let Ok(listed) = accounts::account_notices(url.clone(), token).await
                             {
-                                notices::account_notices(listed);
+                                accounts::notices::show(listed);
                             }
                             Ok(OrganizationResult::Loaded(
                                 organizations,
@@ -753,7 +757,8 @@ impl StackState {
                 if self.keys.needs_recovery() {
                     // A local account's key sits in plaintext beside its database, so
                     // there is nothing to lose and no phrase to make the user save.
-                    if self.dev_workspace || self.account.server == ServerLocation::Local {
+                    let unattended = self.dev_token.as_ref() == Some(&self.account.token);
+                    if unattended || self.account.server == ServerLocation::Local {
                         self.keys.skip_confirmation(
                             self.server_url.clone(),
                             self.account.token.clone(),
@@ -1097,7 +1102,7 @@ impl StackState {
         }
     }
 
-    /// Opens the dev workspace (be-host's `--dev-workspace`): the account of this device on
+    /// Opens the dev workspace (be-root's `--dev-workspace`): the account of this device on
     /// `remote_url`'s server, or a local one, named Dev and added if the device keeps none,
     /// signed in with `token` if given, opens on its first organization. An organization
     /// resumed already is the one it asks for: one chosen later is the person's to choose.
@@ -1121,6 +1126,7 @@ impl StackState {
             return;
         }
         self.add_account_open = remote_url.is_some() && token.is_none();
+        self.dev_token.clone_from(&token);
         self.begin_account_request(
             AccountForm {
                 remote: remote_url.is_some(),
@@ -1161,7 +1167,7 @@ impl StackState {
             true => String::new(),
             false => accounts::link_base(&self.server_url),
         };
-        be_host_base::watches::publish_stack::<be_sdk_api::LinkBaseWatch>(&link_base);
+        be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
         self.publish_role();
     }
 
@@ -1359,7 +1365,7 @@ fn publish_storage(changed: bool) {
         pending: usage.pending,
         quota: usage.quota,
     });
-    be_host_base::watches::publish_stack::<be_sdk_api::StorageUsageWatch>(&usage);
+    be_host_base::watches::publish::<be_sdk_api::StorageUsageWatch>(&usage);
 }
 
 /// Publishes the account's mutes, which the block stack read anew.
@@ -1373,5 +1379,5 @@ fn publish_mutes() {
             })
             .collect::<Vec<_>>()
     });
-    be_host_base::watches::publish_stack::<be_sdk_api::MutesWatch>(&mutes);
+    be_host_base::watches::publish::<be_sdk_api::MutesWatch>(&mutes);
 }

@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use be_wasm_dylink::{
-    APPLY_DATA_RELOCS, CONSTRUCTORS, Described, Import, PAGE_SIZE, Plan, STACK_POINTER, TABLE,
+    APPLY_DATA_RELOCS, CONSTRUCTORS, Import, PAGE_SIZE, Plan, STACK_POINTER, TABLE,
 };
 
-use crate::engine::{self, Kind, Module};
+use crate::engine::{self, Module};
 use crate::instance::{self, Answers};
 
 #[derive(Clone)]
@@ -35,34 +35,9 @@ impl Program {
     }
 }
 
-pub(crate) fn libraries(module: &engine::Shape) -> Result<Vec<String>, String> {
-    be_wasm_dylink::libraries(module.exports.iter().map(|export| export.name.as_str()))
-}
-
-fn describe(module: &Module, name: String) -> Described {
-    let mut described = Described {
-        name,
-        imports: module
-            .shape
-            .imports
-            .iter()
-            .map(|import| (import.module.clone(), import.name.clone()))
-            .collect(),
-        ..Described::default()
-    };
-    for export in &module.shape.exports {
-        match export.kind {
-            Kind::Function | Kind::Tag => {
-                described.functions.insert(export.name.clone());
-            }
-            Kind::Global => {
-                described.globals.insert(export.name.clone());
-            }
-            Kind::Table | Kind::Memory(_) => {}
-        }
-        described.exports.push(export.name.clone());
-    }
-    described
+/// The plan of the module's link, made as it was built, or none for one linked to no libraries.
+pub(crate) fn planned(module: &engine::Shape) -> Option<&Plan> {
+    module.plan.as_deref()
 }
 
 fn exported_i32(
@@ -83,49 +58,35 @@ fn table<'s>(
         .ok_or_else(|| format!("the root library does not export {TABLE}"))
 }
 
-fn name(modules: &[Module], index: usize, identities: &[String]) -> String {
-    match identities.get(index) {
-        _ if index + 1 == modules.len() => "the app".to_owned(),
-        Some(identity) => format!("the library {identity}"),
-        None => format!("module {index}"),
-    }
-}
-
-pub(crate) fn plan(
+/// The plan the app carries, placed in `memory`, which grows to hold it.
+pub(crate) fn place(
     scope: &mut v8::PinScope<'_, '_>,
-    modules: &[Module],
-    identities: &[String],
+    plan: &Plan,
     root: v8::Local<v8::Object>,
     memory: v8::Local<v8::Object>,
 ) -> Result<Plan, String> {
-    let described: Vec<Described> = modules
-        .iter()
-        .enumerate()
-        .map(|(index, module)| describe(module, name(modules, index, identities)))
-        .collect();
-    let pages = be_wasm_dylink::pages(&described)?;
-    let placed = grow(scope, memory, pages)
-        .map_err(|error| format!("the memory could not grow to hold the app: {error}"))?;
+    let table = table(scope, root)?;
+    let size = engine::get(scope, table, "length").and_then(|length| length.uint32_value(scope));
+    if size.map(u64::from) != Some(plan.table_size) {
+        return Err("the root library's table is not of the size the app is linked to".to_owned());
+    }
+    let placed =
+        grow(scope, memory, plan.pages).ok_or("the memory could not grow to hold the app")?;
     let placed = placed
         .checked_mul(PAGE_SIZE)
         .ok_or("the app lies past a 32-bit address space")?;
-    let table = table(scope, root)?;
-    let size = engine::get(scope, table, "length")
-        .and_then(|length| length.uint32_value(scope))
-        .ok_or("the function table has no length")?;
-    be_wasm_dylink::plan(&described, placed, u64::from(size))
+    plan.clone().placed(placed)
 }
 
-/// Grows `memory` by `pages`, as `memory.grow` does, answering the pages it had.
+/// Grows `memory` by `pages`, as `memory.grow` does, answering the pages it had, or
+/// none if it could not.
 fn grow(
     scope: &mut v8::PinScope<'_, '_>,
     memory: v8::Local<v8::Object>,
     pages: u32,
-) -> Result<u32, String> {
+) -> Option<u32> {
     let pages = engine::number(scope, f64::from(pages));
-    engine::call(scope, memory, "grow", &[pages])
-        .and_then(|had| had.uint32_value(scope))
-        .ok_or_else(|| "the app memory could not grow".to_owned())
+    engine::call(scope, memory, "grow", &[pages]).and_then(|had| had.uint32_value(scope))
 }
 
 fn fill_slots(
@@ -186,7 +147,8 @@ pub(crate) fn link<'s>(
             let resolved: v8::Local<v8::Value> = match *resolution {
                 Import::Table => table.into(),
                 Import::StackPointer => stack_pointer,
-                Import::Constant(value) => engine::global(scope, value, false)?,
+                Import::MemoryBase => engine::global(scope, placed.memory_base as i32, false)?,
+                Import::TableBase => engine::global(scope, placed.table_base as i32, false)?,
                 Import::FunctionSlot(value) => engine::global(scope, value, true)?,
                 Import::Function(definer) => engine::get(scope, instances[definer], name)
                     .filter(|export| export.is_function() || export.is_object())

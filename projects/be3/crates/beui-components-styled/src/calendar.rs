@@ -1,14 +1,16 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
+use crate::state_shade::StateShade;
 
-use crate::button::{Button, ButtonSize};
-use crate::button::{ButtonFace, ButtonVariant};
+use crate::button::Button;
+use crate::button::ButtonFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
 use crate::tokens::{Length, Size, Space, Stroke};
 use be_lib_datetime::{Date, Weekday};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
+use beui_components_unstyled::{CalendarCellHandle, CalendarHandle, CalendarMode};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{
@@ -27,41 +29,76 @@ const SPACING: Space = Space::Xs2;
 pub fn Calendar(
     selected: Binding<Option<Date>>,
     #[prop(default = None)] min: Prop<Option<Date>>,
-    #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(default = Length::Size(Size::Custom(CALENDAR_WIDTH)))] width: Prop<Length>,
 ) -> NodeId {
     view! {
         <Frame width=width>
-            <unstyled::Calendar
-                selected
-                min
-                max
-                today
-                first_weekday
-                focused
-                show
-                spacing={SPACING.px()}
-                header={|handle: CalendarHeaderHandle| view! {
-                    <CalendarHeader handle />
-                }}
-                weekday={|weekday: Weekday| view! {
-                    <WeekdayLabel weekday />
-                }}
-                cell={|handle: CalendarCellHandle| view! {
-                    <CellFace handle />
-                }}
-            />
+            <unstyled::Calendar selected min today focused show>|handle: CalendarHandle| {
+                let CalendarHandle { mode, weekdays, .. } = handle;
+                view! {
+                    <List spacing=SPACING>
+                        <CalendarHeader handle />
+                        <Match value={mode}>
+                            <Case is={CalendarMode::Days}>
+                                <CalendarPage mode=CalendarMode::Days weekdays />
+                            </Case>
+                            <Case is={CalendarMode::Months}>
+                                <CalendarPage mode=CalendarMode::Months weekdays />
+                            </Case>
+                            <Case is={CalendarMode::Years}>
+                                <CalendarPage mode=CalendarMode::Years weekdays />
+                            </Case>
+                        </Match>
+                    </List>
+                }
+            }</unstyled::Calendar>
         </Frame>
     }
 }
 
 #[component]
-fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
-    let CalendarHeaderHandle {
+fn CalendarPage(mode: CalendarMode, weekdays: [Weekday; 7]) -> NodeId {
+    let columns = mode.columns();
+    view! {
+        <unstyled::CalendarGrid mode>||
+            <List spacing=SPACING>
+                {(mode == CalendarMode::Days).then(|| view! {
+                    <List direction=Direction::Horizontal spacing=SPACING>
+                        <ForEach value={weekdays.to_vec()}>|weekday: Weekday|
+                            <ListItem grow=1.0>
+                                <unstyled::CalendarWeekday weekday>
+                                    <WeekdayLabel weekday />
+                                </unstyled::CalendarWeekday>
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                })}
+                <ForEach value={(0..mode.rows()).collect::<Vec<_>>()}>|row: usize|
+                    <unstyled::CalendarRow>
+                        <List direction=Direction::Horizontal spacing=SPACING>
+                            <ForEach
+                                value={(row * columns..(row + 1) * columns).collect::<Vec<_>>()}
+                            >|at: usize|
+                                <ListItem grow=1.0>
+                                    <unstyled::CalendarCell at>|handle: CalendarCellHandle|
+                                        <CellFace handle />
+                                    </unstyled::CalendarCell>
+                                </ListItem>
+                            </ForEach>
+                        </List>
+                    </unstyled::CalendarRow>
+                </ForEach>
+            </List>
+        </unstyled::CalendarGrid>
+    }
+}
+
+#[component]
+fn CalendarHeader(handle: CalendarHandle) -> NodeId {
+    let CalendarHandle {
         month_label,
         year_label,
         previous,
@@ -80,15 +117,15 @@ fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
     } = handle;
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_LEFT
-                label={previous_label}
-                size=ButtonSize::Small
-                variant=ButtonVariant::Ghost
-                disabled={move || !can_previous.get()}
-                on_click={move || previous.call(())}
-            />
+            <AtPlace place=Place::Row>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_CHEVRON_LEFT
+                    label={previous_label}
+                    disabled={move || !can_previous.get()}
+                    on_click={move || previous.call(())}
+                />
+            </AtPlace>
             <ListItem grow=1.0>
                 <List direction=Direction::Horizontal justify=Justify::Center spacing=Space::None>
                     <Show value={move || !years_open.get()}>
@@ -107,15 +144,15 @@ fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
                     />
                 </List>
             </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_RIGHT
-                label={next_label}
-                size=ButtonSize::Small
-                variant=ButtonVariant::Ghost
-                disabled={move || !can_next.get()}
-                on_click={move || next.call(())}
-            />
+            <AtPlace place=Place::Row>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_CHEVRON_RIGHT
+                    label={next_label}
+                    disabled={move || !can_next.get()}
+                    on_click={move || next.call(())}
+                />
+            </AtPlace>
         </List>
     }
 }
@@ -133,14 +170,15 @@ fn HeaderToggle(
             expanded={open}
             on_click={on_click}
         >|button: unstyled::ButtonHandle|
-            <ButtonFace
-                handle={unstyled::ButtonHandle { label, ..button }}
-                variant=ButtonVariant::Ghost
-                trailing_glyph={move || match open.get() {
-                    true => ICON_CHEVRON_UP,
-                    false => ICON_CHEVRON_DOWN,
-                }}
-            />
+            <AtPlace place=Place::Line>||
+                <ButtonFace
+                    handle={unstyled::ButtonHandle { label, ..button }}
+                    trailing_glyph={move || match open.get() {
+                        true => ICON_CHEVRON_UP,
+                        false => ICON_CHEVRON_DOWN,
+                    }}
+                />
+            </AtPlace>
         </unstyled::Button>
     }
 }
@@ -203,8 +241,8 @@ fn cell_fill(selected: bool, disabled: bool, hovered: bool, active: bool) -> Col
         (true, true, _, _) => ColorRole::Track,
         (true, false, _, _) => ColorRole::Accent,
         (false, true, _, _) => ColorRole::None,
-        (false, false, true, _) => ColorRole::Pressed,
-        (false, false, false, true) => ColorRole::Hover,
+        (false, false, true, _) => ColorRole::State(StateShade::Pressed),
+        (false, false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false, false) => ColorRole::None,
     }
 }

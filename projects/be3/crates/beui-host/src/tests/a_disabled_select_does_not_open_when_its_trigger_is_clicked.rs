@@ -5,8 +5,8 @@ use crate::styled::*;
 fn a_disabled_select_does_not_open_when_its_trigger_is_clicked() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="String" label="String" />
-            <unstyled::ChoiceOption value="Number" label="Number" />
+            <unstyled::ChoiceItem value="String" label="String" />
+            <unstyled::ChoiceItem value="Number" label="Number" />
         };
         [view! {
             <Select options selected=Some("String") disabled=true />

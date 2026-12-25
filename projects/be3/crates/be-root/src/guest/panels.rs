@@ -5,8 +5,8 @@
 //! (`stack.show-panel`).
 
 use be_lib_layers::Layer;
-use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
-use be_sdk_root::{PanelPlace, PanelReport};
+use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ScreenId, ViewId};
+use be_sdk_root::{Embedded, PanelPlace, PanelReport};
 use beui::Vec2;
 
 use super::stack_panel::{BlockStackPanel, StackShown};
@@ -58,21 +58,18 @@ pub(super) struct RunningApp {
     screens: Vec<String>,
 }
 
-/// A screen an app's instance `instance` shows, as be-host's Running Apps panel listed a
-/// runtime's: the instance, view and screen, its size and scale, and the size and surface it was last painted at. Not the present's
-/// number, which changes with every painting.
-fn screen_line(instance: u64, shown: &be_sdk_root::ScreenShown) -> String {
+/// A screen the app's `instance`th instance shows, counted from 1: the view, its size and scale,
+/// and the size it was last painted at. None of the numbers the root names them by, which say
+/// nothing to a reader.
+fn screen_line(instance: usize, shown: &be_sdk_root::ScreenShown) -> String {
     let size = |size: be_lib_geometry::Vec2| format!("{:.0}x{:.0}", size.x, size.y);
     let painted = match (shown.painted, shown.presented) {
-        (Some((width, height)), Some((surface, _))) => {
-            format!("drawn {width}x{height} px on surface {surface}")
-        }
+        (Some((width, height)), Some(_)) => format!("drawn {width}x{height} px"),
         _ => "not painted yet".to_owned(),
     };
     format!(
-        "instance {instance} · view {} #{} — {} pt @ {:.2}, {painted}{}{}",
+        "instance {instance} · view {} — {} pt @ {:.2}, {painted}{}{}",
         shown.view.0,
-        shown.screen.0,
         size(shown.logical),
         shown.scale_factor,
         shown
@@ -84,16 +81,27 @@ fn screen_line(instance: u64, shown: &be_sdk_root::ScreenShown) -> String {
 }
 
 /// What a Running Apps panel lists of `embedding` and the host's staged apps: each app the root
-/// runs once, with how many instances run it.
-fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
+/// runs once, with how many instances run it. The bodies `docked` of the root's own dock are parts
+/// of the session's view, which is listed.
+fn apps_listed(
+    embedding: &be_sdk_root::Embedding,
+    docked: &[(Embedded, ScreenId, LayerId)],
+) -> AppsListed {
     let mut running: Vec<(RunningApp, usize)> = Vec::new();
     let headless = be_sdk_root::headless::apps();
     for embedded in embedding.apps().iter().chain(&headless) {
         let id = embedded.app();
-        let instance = embedded.instance();
+        let app = running.iter().find(|(app, _)| app.id == id);
+        let instance = app.map_or(0, |(_, instances)| *instances) + 1;
+        let body = |shown: &&be_sdk_root::ScreenShown| {
+            docked.iter().any(|(app, screen, _)| {
+                (app.instance(), *screen) == (embedded.instance(), shown.screen)
+            })
+        };
         let screens: Vec<String> = embedded
             .screens_shown()
             .iter()
+            .filter(|shown| !body(shown))
             .map(|shown| screen_line(instance, shown))
             .collect();
         if let Some((app, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
@@ -161,9 +169,8 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
         })
     });
     view! {
-        <Frame padding=Space::Lg>
-            <Scroll>
-                <Text style=TextStyle::HEADING>{running}</Text>
+        <Page>
+            <Section title={running}>
                 <ForEach
                     value={ids}
                     fallback={|| view! {
@@ -194,47 +201,40 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                     let kill_id = format!("debug.apps.kill.{id}");
                     let crash_id = format!("debug.apps.crash.{id}");
                     view! {
-                        <Frame padding={Padding::vertical(Space::Sm)}>
-                            <List direction=Direction::Vertical spacing=Space::Xs>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <Text size=TextSize::Lg>{id}</Text>
-                                    <ListItem grow=1.0>
-                                        <Text style=TextStyle::CAPTION>{state}</Text>
-                                    </ListItem>
-                                    <Button
-                                        label="Kill"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={kill_id}
-                                        on_click={move || stop.call((kill.clone(), false))}
-                                    />
-                                    <Button
-                                        label="Crash"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={crash_id}
-                                        on_click={move || stop.call((crash.clone(), true))}
-                                    />
-                                </List>
-                                <ForEach value={screens}>|line: String|
-                                    <Text style=TextStyle::CAPTION>{line}</Text>
-                                </ForEach>
+                        <List direction=Direction::Vertical spacing=Space::Xs>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <Text size=TextSize::Lg>{id}</Text>
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION>{state}</Text>
+                                </ListItem>
+                                <Button
+                                    label="Kill"
+                                    @test_id={kill_id}
+                                    on_click={move || stop.call((kill.clone(), false))}
+                                />
+                                <Button
+                                    label="Crash"
+                                    @test_id={crash_id}
+                                    on_click={move || stop.call((crash.clone(), true))}
+                                />
                             </List>
-                        </Frame>
+                            <ForEach value={screens}>|line: String|
+                                <Text style=TextStyle::CAPTION>{line}</Text>
+                            </ForEach>
+                        </List>
                     }
                 }</ForEach>
-                <Frame padding={Padding::all(Space::None).top(Space::Lg)}>
-                    <Text style=TextStyle::HEADING>{staged_heading}</Text>
-                </Frame>
+            </Section>
+            <Section title={staged_heading}>
                 <ForEach value={staged_rows}>|row: String|
-                    <Frame padding={Padding::vertical(Space::Xs)}>
-                        <Text>{row}</Text>
-                    </Frame>
+                    <Text>{row}</Text>
                 </ForEach>
-            </Scroll>
-        </Frame>
+            </Section>
+        </Page>
     }
 }
 
@@ -350,6 +350,7 @@ impl Root {
     pub(super) fn settle_panels(
         &self,
         places: Vec<PanelPlace>,
+        docked: &[(Embedded, ScreenId, LayerId)],
     ) -> Vec<(PanelKey, Layer, PanelReport)> {
         let gone: Vec<PanelSurface> = {
             let mut panels = self.panels.borrow_mut();
@@ -367,8 +368,8 @@ impl Root {
         for place in &places {
             let size = (place.size.x.max(1.0), place.size.y.max(1.0));
             let pixels = (
-                (size.0 * place.raster).ceil().max(1.0) as u32,
-                (size.1 * place.raster).ceil().max(1.0) as u32,
+                be_sdk_root::pixels_over(size.0, place.raster),
+                be_sdk_root::pixels_over(size.1, place.raster),
             );
             {
                 let mut panels = self.panels.borrow_mut();
@@ -381,16 +382,13 @@ impl Root {
                     continue;
                 }
             }
-            if let Some(panel) = self.open_panel(place, size, pixels) {
+            if let Some(panel) = self.open_panel(place, docked, size, pixels) {
                 self.panels.borrow_mut().push(panel);
             }
         }
         let mut layers = Vec::new();
         for held in self.panels.borrow_mut().iter_mut() {
-            // A panel that cannot be drawn shows nothing in its place.
-            if held.surface.frame().is_err() {
-                continue;
-            }
+            held.surface.frame();
             let id = held.surface.id();
             layers.push((
                 held.key,
@@ -404,15 +402,15 @@ impl Root {
 
     /// Once what its Running Apps panels list changed (`apps_changed`, which be-sdk-root's
     /// `when_apps_change` sets as an app starts or stops, or the screens one shows change): says
-    /// in a toast that an app the session's editor's children run stopped, unless it was killed,
-    /// as the session's own app says (`settle_session`), and shows every Running Apps panel what
-    /// it lists now.
+    /// what of that no place does (`tell_stopped`), and shows every Running Apps panel what it lists
+    /// now.
     pub(super) fn settle_apps(&self) {
         if !self.apps_changed.take() {
             return;
         }
         self.tell_stopped();
-        let listed = apps_listed(&self.embedding.borrow());
+        let docked = self.with_children(|children| children.docked_screens());
+        let listed = apps_listed(&self.embedding.borrow(), &docked.unwrap_or_default());
         for held in self.panels.borrow_mut().iter_mut() {
             if let Some(apps) = held.apps.get() {
                 let listed = listed.clone();
@@ -421,38 +419,19 @@ impl Root {
         }
     }
 
-    /// Says in a toast that an app the session's editor's children run stopped, unless it was
-    /// killed.
+    /// Says in a toast what the person sees nowhere else of the apps the session runs: that one's
+    /// last changes may be lost, as it had yet to finish closing an editor, and what is opened no
+    /// more (`be_sdk_root::take_unsaid`).
     fn tell_stopped(&self) {
-        let session_app = self.session_app();
-        // Those it let go of once they stopped too, which the children showing them may have
-        // closed before this heard them stop.
-        let mut stopped: Vec<be_sdk_root::StoppedApp> = self
-            .embedding
-            .borrow()
-            .apps()
-            .iter()
-            .filter_map(be_sdk_root::StoppedApp::of)
-            .collect();
-        stopped.extend(self.embedding.borrow_mut().take_stopped());
-        self.stops_told
-            .borrow_mut()
-            .retain(|told| stopped.iter().any(|app| app.instance == *told));
-        for app in &stopped {
-            let instance = app.instance;
-            if Some(instance) == session_app || self.stops_told.borrow().contains(&instance) {
-                continue;
-            }
-            self.stops_told.borrow_mut().push(instance);
-            let killed = {
-                let mut killed = self.killed.borrow_mut();
-                let was = killed.contains(&instance);
-                killed.retain(|killed| *killed != instance);
-                was
-            };
-            if !killed {
-                self.toast_stopped(&app.name, &app.why);
-            }
+        for name in self.embedding.borrow_mut().take_given_up() {
+            self.toast_failure(
+                &format!("{name} did not finish closing"),
+                "Its last changes may be lost.",
+            );
+        }
+        for why in be_sdk_root::take_unsaid() {
+            let (what, why) = why.split_once(": ").unwrap_or((&why, ""));
+            self.toast_failure(what, why);
         }
     }
 
@@ -495,6 +474,7 @@ impl Root {
     fn open_panel(
         &self,
         place: &PanelPlace,
+        docked: &[(Embedded, ScreenId, LayerId)],
         size: (f32, f32),
         pixels: (u32, u32),
     ) -> Option<PanelSurface> {
@@ -506,7 +486,7 @@ impl Root {
         let shown = Rc::clone(&statistics);
         let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
         let listed = Rc::clone(&apps);
-        let first_apps = apps_listed(&self.embedding.borrow());
+        let first_apps = apps_listed(&self.embedding.borrow(), docked);
         let stack: Rc<Cell<Option<Signal<StackShown>>>> = Rc::default();
         let stack_shown = Rc::clone(&stack);
         let first_stack = StackShown {
@@ -546,7 +526,8 @@ impl Root {
         };
         let mut surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(id, pixels),
+            id,
+            pixels,
             place.raster,
             move || waker.wake(),
             move || match panel {
@@ -721,7 +702,7 @@ impl Root {
         self.panels
             .borrow()
             .iter()
-            .filter_map(|held| Some((u64::from(held.surface.id()), held.surface.painting()?)))
+            .flat_map(|held| held.surface.paintings())
             .collect()
     }
 }

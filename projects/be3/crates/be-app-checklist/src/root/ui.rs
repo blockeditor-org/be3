@@ -1,13 +1,10 @@
 use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{ContentProjection, Editor};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
 use beui::{Align, Direction};
-
-const PAGE_PADDING: Space = Space::Xl3;
-const SECTION_SPACING: Space = Space::Xl;
 
 type List = ContentProjection<ChecklistContent>;
 
@@ -68,20 +65,16 @@ pub fn Checklist(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Frame padding=PAGE_PADDING>
-            <List spacing=SECTION_SPACING>
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>"Checklist"</Text>
-                    <Text style=TextStyle::CAPTION>{summary}</Text>
-                    <Progress
-                        value={move || match total.get() {
-                            0 => Some(0.0),
-                            total => Some(done_count.get() as f32 / total as f32),
-                        }}
-                        label="Checklist completion"
-                    />
-                </List>
-                <Card>
+        <Page title="Checklist" description={summary}>
+            <Progress
+                value={move || match total.get() {
+                    0 => Some(0.0),
+                    total => Some(done_count.get() as f32 / total as f32),
+                }}
+                label="Checklist completion"
+            />
+            <ListItem sticky=true gap={Some(Space::Lg.px())}>
+                <Frame fill=ColorRole::Background padding={Padding::vertical(Space::Md)}>
                     <List spacing=Space::Lg>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
@@ -97,7 +90,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             </ListItem>
                             <Button
                                 label="Add task"
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"checklist.add"}
                                 on_click={move || {
                                     add_item(&checklist, draft, draft.get());
@@ -130,7 +123,6 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             </ListItem>
                             <Button
                                 label="Clear completed"
-                                variant=ButtonVariant::Secondary
                                 disabled={move || done_count.get() == 0}
                                 @test_id={"checklist.clear-done"}
                                 on_click={move || {
@@ -141,30 +133,20 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             />
                         </List>
                     </List>
-                </Card>
-                <ListItem grow=1.0>
-                    <Card>
-                        <List spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <Scroll>
-                                    <List spacing=Space::Md>
-                                        <ForEach
-                                            value={visible}
-                                            view={rows}
-                                            fallback={|| view! {
-                                                <Text align=TextAlign::Center>
-                                                    "No tasks match this view."
-                                                </Text>
-                                            }}
-                                        />
-                                    </List>
-                                </Scroll>
-                            </ListItem>
-                        </List>
-                    </Card>
-                </ListItem>
-            </List>
-        </Frame>
+                </Frame>
+            </ListItem>
+            <ListItem gap={Some(Space::Xs.px())}>
+                <List spacing=Space::Md>
+                    <ForEach
+                        value={visible}
+                        view={rows}
+                        fallback={|| view! {
+                            <EmptyState title="No tasks match this view." />
+                        }}
+                    />
+                </List>
+            </ListItem>
+        </Page>
     }
 }
 
@@ -206,7 +188,6 @@ fn ChecklistRow(checklist: List, id: ObjectId) -> NodeId {
                 </ListItem>
                 <Button
                     label="Remove"
-                    variant=ButtonVariant::Secondary
                     @test_id={format!("checklist.item.{id}.remove")}
                     on_click={move || checklist.operate(ChecklistModel::remove(id))}
                 />

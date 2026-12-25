@@ -1,4 +1,5 @@
 use crate::contract::{Active, Backend};
+use crate::reactive::Callback;
 use crate::reactive::Child;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
@@ -7,6 +8,7 @@ use crate::types::Align2;
 use crate::types::Color;
 use crate::types::Corners;
 use crate::types::Extent;
+use crate::types::InsetSides;
 use crate::types::Outline;
 use crate::types::Sides;
 use crate::types::Vec2;
@@ -30,6 +32,11 @@ use crate::types::Vec2;
 /// accessibility follow `translate` but see a rotated frame unturned, so `rotate` suits
 /// pictures, not controls. Rotation never swaps width and height: for a quarter turn, turn
 /// a square box.
+///
+/// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
+/// out over those it is offered, to the edge they were cut from, on the sides it names, and
+/// `on_insets` hears by how much, before anything is painted by it: a signal its own content's
+/// padding reads, say (projects/be3/guides/beui/core.md, Insets).
 #[component]
 pub fn Frame(
     #[prop(default = Extent::INTRINSIC)] width: Prop<Extent>,
@@ -47,8 +54,16 @@ pub fn Frame(
     #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] collapsed: Prop<bool>,
     #[prop(default = false)] accessibility_hidden: Prop<bool>,
+    #[prop(default = InsetSides::NONE)] takes_insets: Prop<InsetSides>,
+    on_insets: Callback<Sides>,
     children: Option<Child>,
 ) -> NodeId {
+    // By what it is given, not by how it looks now, so nothing within moves as it is filled under
+    // the pointer.
+    let surface = given(&fill, Color::TRANSPARENT)
+        || given(&radius, Corners::ZERO)
+        || given(&outline, None)
+        || given(&fade_edges, Sides::ZERO);
     Active::frame(FrameProps {
         width,
         height,
@@ -65,8 +80,16 @@ pub fn Frame(
         raised,
         collapsed,
         accessibility_hidden,
+        takes_insets,
+        on_insets,
+        surface,
         children,
     })
+}
+
+/// Whether `prop` is given anything but `none`, or may be.
+fn given<T: PartialEq>(prop: &Prop<T>, none: T) -> bool {
+    !matches!(prop, Prop::Static(value) if *value == none)
 }
 
 /// What a core is handed to build a [`Frame`], one field per prop.
@@ -86,5 +109,9 @@ pub(crate) struct FrameProps {
     pub(crate) raised: Prop<bool>,
     pub(crate) collapsed: Prop<bool>,
     pub(crate) accessibility_hidden: Prop<bool>,
+    pub(crate) takes_insets: Prop<InsetSides>,
+    pub(crate) on_insets: Callback<Sides>,
+    /// Whether it is a surface, which passes on no insets from outside it (`FrameInsets::surface`).
+    pub(crate) surface: bool,
     pub(crate) children: Option<Child>,
 }

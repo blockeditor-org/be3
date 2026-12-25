@@ -1,3 +1,13 @@
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
 
-cargo_crate()
+cargo_package()
+
+cargo_library(resources = glob(["wit/*.wit"]))
+
+cargo_test(resources = glob(["wit/*.wit"]))
+
+# The WIT tabletop-host generates the host's side of.
+filegroup(
+    name = "wit",
+    srcs = glob(["wit/*.wit"]),
+)

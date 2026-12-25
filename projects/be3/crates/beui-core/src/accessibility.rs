@@ -1,4 +1,5 @@
 use std::cell::Ref;
+use std::rc::Rc;
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,11 +19,13 @@ pub const TEST_ID_SEPARATOR: char = '\u{1f}';
 use crate::base::text::TextNode;
 use crate::document::Document;
 use crate::layer::LayerKind;
-use crate::node::{Arena, NodeMap, Placed, Rects, SPACE_SLOTS, SpaceId, SpaceTransform};
+use crate::node::{
+    ANCESTOR_LIMIT, Arena, NodeMap, Placed, Rects, SPACE_SLOTS, SpaceId, SpaceTransform,
+};
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::{Key, KeyPress, Modifiers};
-use beui_types::{Pos2, Vec2};
+use beui_types::{Pos2, Rect, Vec2};
 
 pub const WINDOW_NODE: AccessNodeId = AccessNodeId(0);
 /// A node's id is `document << DOCUMENT_SHIFT | local`: each document numbers its own nodes.
@@ -31,6 +34,8 @@ const GENERATION_SHIFT: u32 = 32;
 const SLOT_SHIFT: u32 = 30;
 const SLOT_MASK: u32 = 0b11;
 const INDEX_MASK: u32 = (1 << SLOT_SHIFT) - 1;
+/// How far what fills a part may reach past it, in points: by rounding alone.
+const PART_SLACK: f32 = 0.5;
 const FALLBACK_NUMERIC_STEP: f64 = 0.05;
 static NEXT_DOCUMENT_ID: AtomicU32 = AtomicU32::new(1);
 
@@ -146,12 +151,6 @@ pub fn window_tree_update(
         .filter(|(held, _)| *held == window)
         .map(|(_, root)| *root)
         .collect();
-    let in_window = |fragment: &Fragment, id: AccessNodeId| {
-        fragment
-            .windows
-            .iter()
-            .any(|(node, held)| *node == id && *held == window)
-    };
     let mut root = Node::new(Role::Window);
     root.set_label(title);
     root.set_bounds(AccessRect::new(
@@ -170,11 +169,16 @@ pub fn window_tree_update(
     let other_roots = view_roots(fragments);
     let mut nodes = vec![(WINDOW_NODE, root)];
     for fragment in fragments {
+        // What no other window or layer holds is in the main one.
+        let elsewhere = fragment.escaped.iter().map(|(id, _)| (*id, None));
+        let others = fragment.windows.iter().map(|(id, held)| (*id, Some(*held)));
+        let views: HashMap<AccessNodeId, Option<WindowId>> = others.chain(elsewhere).collect();
+        let main = Some(WindowId::MAIN);
         nodes.extend(
             fragment
                 .nodes
                 .iter()
-                .filter(|(id, _)| in_window(fragment, *id))
+                .filter(|(id, _)| views.get(id).copied().unwrap_or(main) == Some(window))
                 .map(|(id, node)| (*id, own_children(node, &other_roots))),
         );
     }
@@ -262,12 +266,6 @@ pub fn escaped_tree_update(
         f64::from(offset.y),
     ]));
     window.set_children(roots);
-    let inside = |fragment: &Fragment, id: AccessNodeId| {
-        fragment
-            .escaped
-            .iter()
-            .any(|(node, held)| *node == id && *held == layer)
-    };
     let focus = fragments
         .iter()
         .filter(|fragment| fragment.focus_layer == Some(layer))
@@ -276,11 +274,13 @@ pub fn escaped_tree_update(
     let other_roots = view_roots(fragments);
     let mut nodes = vec![(WINDOW_NODE, window)];
     for fragment in fragments {
+        let inside = fragment.escaped.iter().filter(|(_, held)| *held == layer);
+        let inside: HashSet<AccessNodeId> = inside.map(|(id, _)| *id).collect();
         nodes.extend(
             fragment
                 .nodes
                 .iter()
-                .filter(|(id, _)| inside(fragment, *id))
+                .filter(|(id, _)| inside.contains(id))
                 .map(|(id, node)| (*id, own_children(node, &other_roots))),
         );
     }
@@ -311,17 +311,26 @@ pub struct AccessibilityTree {
     focus: Option<AccessNodeId>,
     changed: Vec<SpaceId>,
     orphaned: Vec<AccessNodeId>,
-    inspected: bool,
     scale: Option<f32>,
     inert: HashSet<NodeId>,
-    /// The nodes that root a view's tree, in the order they were found: each node whose parent
-    /// is in another view, or that has none (`Document::split_into_views`).
+    /// The nodes that root a view's tree, in the order the whole tree has them: each node whose
+    /// parent is in another view, or that has none (`Document::split_into_views`).
     roots: Vec<(AccessNodeId, View)>,
+    /// `roots` and the nodes that hold them, as they were put in order last.
+    rooted: HashSet<NodeId>,
+    /// What each surface the document is drawn on shows of it, while it is drawn on several
+    /// (`Accessibility::set_parts`): each, by its number, a view of its own.
+    parts: Rc<[(u64, Rect)]>,
+    /// The outermost nodes that show in one part alone, but for overlays, with that part: what
+    /// they hold is in it.
+    parted: Rc<NodeMap<u64>>,
+    /// The nodes that are in no one part, with where each was as what it holds was looked at.
+    spanning: NodeMap<Rect>,
 }
 
 /// Where a node of a document whose windows or escaped layers are each a view of their own is
-/// described: in a window's tree, or in an escaped layer's.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// described: in a window's tree, or in an escaped layer's. A part's is a layer's by its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum View {
     Window(WindowId),
     Layer(u64),
@@ -340,6 +349,10 @@ struct Frame {
     shift: Vec2,
     scale: f32,
     walk: Option<SpaceId>,
+    /// Whether what holds it is in one part (`AccessibilityTree::parts`).
+    parted: bool,
+    /// Whether that changed, so all of it is worked out anew.
+    afresh: bool,
 }
 
 impl Frame {
@@ -348,14 +361,17 @@ impl Frame {
         shift: Vec2::ZERO,
         scale: 1.0,
         walk: None,
+        parted: false,
+        afresh: false,
     };
 
-    fn within(space: SpaceId) -> Self {
+    fn within(self, space: SpaceId) -> Self {
         Self {
             space: Some(space),
             shift: Vec2::ZERO,
             scale: 1.0,
             walk: Some(space),
+            ..self
         }
     }
 }
@@ -364,6 +380,9 @@ struct Entry {
     node: Node,
     focus: Option<AccessNodeId>,
     key: Spot,
+    /// The view it was sent in last, none for the main window's
+    /// (`Document::split_into_views`).
+    view: Option<View>,
 }
 
 /// Which view each node sent is in, and the nodes that root each view's tree
@@ -376,10 +395,48 @@ struct Views {
     escaped_roots: Vec<(u64, AccessNodeId)>,
 }
 
+/// Which part each node of a document drawn on several surfaces is described in
+/// (`AccessibilityTree::parts`): with the overlay holding it, in the one that shows most in, else
+/// with the outermost node holding it that shows in one alone. What shows in several is in the
+/// first.
+struct Parting<'a> {
+    document: &'a Document,
+    parts: Rc<[(u64, Rect)]>,
+    parted: Rc<NodeMap<u64>>,
+    overlays: HashMap<NodeId, u64>,
+}
+
+impl Parting<'_> {
+    fn first(&self) -> u64 {
+        self.parts.first().map_or(0, |(part, _)| *part)
+    }
+
+    /// The part `node` is in, and what it is there with.
+    fn of(&self, node: NodeId) -> (u64, Option<NodeId>) {
+        let mut outermost = (self.first(), None);
+        let mut current = Some(node);
+        for _ in 0..ANCESTOR_LIMIT {
+            let Some(id) = current else {
+                break;
+            };
+            if let Some(part) = self.overlays.get(&id) {
+                return (*part, Some(id));
+            }
+            if let Some(part) = self.parted.get(&id) {
+                outermost = (*part, Some(id));
+            }
+            current = self.document.arena.parent(id);
+        }
+        outermost
+    }
+}
+
 #[derive(Default)]
 struct Gathered {
     children: Vec<AccessNodeId>,
     focus: Option<AccessNodeId>,
+    /// Whether one of them went to another part, so what lists them is sent again.
+    parted: bool,
 }
 
 struct Gathering {
@@ -432,6 +489,10 @@ impl AccessibilityTree {
         self.reached.remove(&id);
         self.gathered.remove(&id);
         self.detached.remove(&id);
+        self.spanning.remove(&id);
+        if self.parted.contains_key(&id) {
+            Rc::make_mut(&mut self.parted).remove(&id);
+        }
         if !self.spaces.is_empty() {
             for slot in 1..SPACE_SLOTS {
                 if let Some((entry, _)) = self.spaces.remove(&SpaceId::inside(id, slot as u8)) {
@@ -451,16 +512,35 @@ impl AccessibilityTree {
         }
     }
 
-    pub(crate) fn describes(&self, id: NodeId) -> bool {
-        self.entries.contains_key(&id)
+    /// Tells of `overlays` again, each now in another view, and of what lists each: what an
+    /// overlay holds follows it there (`Document::split_into_views`).
+    pub(crate) fn regroup(&mut self, overlays: &[NodeId]) {
+        for overlay in overlays {
+            if !self.entries.contains_key(overlay) {
+                continue;
+            }
+            self.changed.push(SpaceId::of(*overlay));
+            // A node may be described by its own node, by that of a space in it, or by neither.
+            let mut above = self.parents.get(overlay).copied();
+            while let Some(id) = above {
+                let inside = (1..SPACE_SLOTS).map(|slot| SpaceId::inside(id, slot as u8));
+                let mut described: Vec<SpaceId> = inside.chain([SpaceId::of(id)]).collect();
+                described.retain(|key| self.entry(*key).is_some());
+                if !described.is_empty() {
+                    self.changed.extend(described);
+                    break;
+                }
+                above = self.parents.get(&id).copied();
+            }
+        }
     }
 
-    pub fn take_inspected(&mut self) -> bool {
-        std::mem::take(&mut self.inspected)
-    }
-
-    pub fn discard_changes(&mut self) {
-        self.changed.clear();
+    /// The part all of `rect` is in.
+    fn part_holding(&self, rect: Option<Rect>) -> Option<u64> {
+        let rect = rect?;
+        let mut parts = self.parts.iter();
+        let held = parts.find(|(_, part)| part.expand(PART_SLACK).contains_rect(rect));
+        held.map(|(part, _)| *part)
     }
 
     fn stale(&self, id: NodeId) -> bool {
@@ -471,6 +551,13 @@ impl AccessibilityTree {
         match key.slot() {
             0 => self.entries.get(&key.node()),
             _ => self.spaces.get(&key).map(|(entry, _)| entry),
+        }
+    }
+
+    fn entry_mut(&mut self, key: SpaceId) -> Option<&mut Entry> {
+        match key.slot() {
+            0 => self.entries.get_mut(&key.node()),
+            _ => self.spaces.get_mut(&key).map(|(entry, _)| entry),
         }
     }
 
@@ -635,6 +722,45 @@ impl Pass<'_> {
             key.at = own.at;
         }
         let layered = overlay.is_some();
+        let own_part = match frame.parted || layered {
+            true => None,
+            false => self.tree.part_holding(document.rects.get(&id)),
+        };
+        let part_before = self.tree.parted.get(&id).copied();
+        if part_before != own_part {
+            out.parted = true;
+            let parted = Rc::make_mut(&mut self.tree.parted);
+            match own_part {
+                Some(part) => _ = parted.insert(id, part),
+                None => _ = parted.remove(&id),
+            }
+        }
+        let parts = !self.tree.parts.is_empty();
+        // What heads a view is placed by itself, as nothing above it is in that view.
+        if parts
+            && (layered || own_part.is_some())
+            && let Some(own) = detached_spot(&document.rects, id, None)
+        {
+            key = own;
+            self.tree.detached.insert(id, own);
+        }
+        let frame = Frame {
+            parted: parts && (frame.parted || layered || own_part.is_some()),
+            afresh: frame.afresh || part_before.is_some() != own_part.is_some(),
+            ..frame
+        };
+        // One in no one part takes what it holds from one to another as it moves, though it moves
+        // with what holds it and so is as it was there.
+        let rect = document.rects.get(&id);
+        let spanning = rect.filter(|_| parts && !frame.parted);
+        let moved = self.tree.spanning.get(&id) != spanning.as_ref();
+        if moved {
+            match spanning {
+                Some(rect) => _ = self.tree.spanning.insert(id, rect),
+                None => _ = self.tree.spanning.remove(&id),
+            }
+        }
+        let stale = frame.afresh || (moved && spanning.is_some()) || self.tree.stale(id);
 
         let inert = self.tree.inert.contains(&id);
         let explicit = document.accessibility.get(&id);
@@ -644,7 +770,7 @@ impl Pass<'_> {
             .and_then(TextNode::accessible_text);
         let named = !document.node_test_ids(id).is_empty();
         if explicit.is_none() && text.is_none() && !named && !force && !layered && !inert {
-            if !self.tree.stale(id)
+            if !stale
                 && let Some(held) = self.tree.gathered.get(&id)
                 && held.key == key
             {
@@ -674,9 +800,11 @@ impl Pass<'_> {
                 shift: key.at.to_vec2(),
                 scale: key.scale,
                 walk: Some(SpaceId::of(id)),
+                ..frame
             };
             self.visit_children(id, within, &mut inner);
             out.children.extend_from_slice(&inner.children);
+            out.parted |= inner.parted;
             if inner.focus.is_some() {
                 out.focus = inner.focus;
             }
@@ -694,7 +822,7 @@ impl Pass<'_> {
         let access = document.access_node_id(id);
         self.tree.reached.insert(id, self.tree.pass);
         out.children.push(access);
-        if !self.tree.stale(id)
+        if !stale
             && let Some(entry) = self.tree.entries.get(&id)
             && entry.key == key
         {
@@ -706,8 +834,9 @@ impl Pass<'_> {
 
         let mut inner = Gathered::default();
         if !inert {
-            self.visit_children(id, Frame::within(SpaceId::of(id)), &mut inner);
+            self.visit_children(id, frame.within(SpaceId::of(id)), &mut inner);
         }
+        let resent = inner.parted;
         self.described += 1;
         let (mut node, focus) = document.describe(id, key, size, explicit, text.as_deref(), inner);
         if let Some(description) = document.description(id)
@@ -727,6 +856,9 @@ impl Pass<'_> {
             out.focus = focus;
         }
         self.settle(SpaceId::of(id), node, focus, key);
+        if resent {
+            self.tree.changed.push(SpaceId::of(id));
+        }
     }
 
     fn visit_children(&mut self, id: NodeId, frame: Frame, out: &mut Gathered) {
@@ -779,7 +911,7 @@ impl Pass<'_> {
             self.visit(
                 *member,
                 Some(space.node()),
-                Frame::within(space),
+                frame.within(space),
                 false,
                 &mut inner,
             );
@@ -787,6 +919,7 @@ impl Pass<'_> {
         let mut node = Node::new(Role::GenericContainer);
         if !document.place_space(&mut node, space, key) {
             out.children.extend(inner.children);
+            out.parted |= inner.parted;
             return;
         }
         node.set_children(inner.children);
@@ -795,6 +928,9 @@ impl Pass<'_> {
             out.focus = inner.focus;
         }
         self.settle(space, node, inner.focus, key);
+        if inner.parted {
+            self.tree.changed.push(space);
+        }
     }
 
     fn settle(&mut self, local: SpaceId, node: Node, focus: Option<AccessNodeId>, key: Spot) {
@@ -814,7 +950,13 @@ impl Pass<'_> {
             }
             None => self.tree.changed.push(local),
         }
-        let entry = Entry { node, focus, key };
+        let view = self.tree.entry(local).and_then(|old| old.view);
+        let entry = Entry {
+            node,
+            focus,
+            key,
+            view,
+        };
         match local.slot() {
             0 => {
                 self.tree.entries.insert(local.node(), entry);
@@ -846,6 +988,27 @@ impl Document {
         if tree.root != Some(root) {
             tree.reset();
             tree.root = Some(root);
+        }
+        let parts = self
+            .context()
+            .map(|context| context.accessibility().parts());
+        if let Some(parts) = parts.filter(|parts| *parts != tree.parts) {
+            if parts.is_empty() != tree.parts.is_empty() {
+                tree.reset();
+                tree.root = Some(root);
+            }
+            tree.parts = parts;
+            // Looks again at what each of them holds.
+            tree.spanning = NodeMap::default();
+            tree.mark(root, &self.arena);
+        }
+        if !tree.parts.is_empty() {
+            let moved: Vec<NodeId> = tree.moved.iter().map(|space| space.node()).collect();
+            for id in moved {
+                if tree.spanning.contains_key(&id) {
+                    tree.mark(id, &self.arena);
+                }
+            }
         }
         for id in self.arena.changed() {
             tree.mark(*id, &self.arena);
@@ -943,11 +1106,13 @@ impl Document {
             .collect()
     }
 
-    pub fn accessibility_update(&self, full: bool) -> Option<Fragment> {
+    /// What to tell of the document this frame: its whole tree if `full`, else what changed of it
+    /// and the whole of each of the `asked` windows (`Accessibility::describe_whole`).
+    pub fn accessibility_update(&self, full: bool, asked: &[WindowId]) -> Option<Fragment> {
         let root = self.refresh_accessibility()?;
         let mut tree = self.accessibility_tree.borrow_mut();
         let mut changed = std::mem::take(&mut tree.changed);
-        let nodes: Vec<(AccessNodeId, Node)> = if full {
+        let mut nodes: Vec<(AccessNodeId, Node)> = if full {
             let held: HashMap<AccessNodeId, &Node> = tree
                 .entries
                 .iter()
@@ -972,18 +1137,27 @@ impl Document {
                 })
                 .collect()
         };
+        if !full && !asked.is_empty() {
+            self.add_views(&tree, root, asked, &mut nodes);
+        }
         drop(tree);
-        let views = match self.opens_windows() || self.escapes.any() {
-            true => self.split_into_views(&nodes, root, full),
+        let (parts, split) = {
+            let tree = self.accessibility_tree.borrow();
+            // What is one view again still has to be told of what was in another.
+            (!tree.parts.is_empty(), tree.roots.len() > 1)
+        };
+        let views = match split || parts || self.opens_windows() || self.escapes.any() {
+            true => self.split_into_views(&mut nodes, root, full),
             false => Views::default(),
         };
         let escaped_frames = self.escaped_frames();
         let focus = self.accessibility_tree.borrow().focus;
         let focused = focus.and_then(|focus| self.local_key(focus));
         let focus_window = focused.map(|focus| self.window_of(focus.node()));
-        let focus_layer = focused
-            .filter(|_| self.escapes.any())
-            .and_then(|focus| self.escape_holding(focus.node()));
+        let focus_layer = focused.and_then(|focus| match parts {
+            true => Some(self.parting().of(focus.node()).0),
+            false => self.escape_holding(focus.node()),
+        });
         Some(Fragment {
             nodes,
             root,
@@ -998,26 +1172,65 @@ impl Document {
         })
     }
 
+    /// Adds what `nodes` lacks of the `asked` windows, as they were split last: what went to one
+    /// since is added as it is split (`split_into_views`).
+    fn add_views(
+        &self,
+        tree: &AccessibilityTree,
+        root: AccessNodeId,
+        asked: &[WindowId],
+        nodes: &mut Vec<(AccessNodeId, Node)>,
+    ) {
+        let mut roots: HashMap<AccessNodeId, View> = tree.roots.iter().copied().collect();
+        roots.entry(root).or_insert(View::Window(WindowId::MAIN));
+        let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
+        let mut pending: Vec<AccessNodeId> = roots
+            .iter()
+            .filter(|(_, view)| matches!(view, View::Window(window) if asked.contains(window)))
+            .map(|(id, _)| *id)
+            .collect();
+        while let Some(id) = pending.pop() {
+            let Some(entry) = self.local_key(id).and_then(|key| tree.entry(key)) else {
+                continue;
+            };
+            let children = entry.node.children().iter().copied();
+            pending.extend(children.filter(|child| !roots.contains_key(child)));
+            if sent.insert(id) {
+                nodes.push((id, entry.node.clone()));
+            }
+        }
+    }
+
     /// Which view each of `nodes` is in, and the nodes that root each view's tree: those whose
     /// parent is in another view, or that have none, whether or not the window's or layer's
     /// own node is described. The roots are kept across frames (`AccessibilityTree::roots`),
     /// worked out anew from a `full` update and otherwise followed through the nodes it sends:
-    /// a node sent says again which of its children are in its own view.
+    /// a node sent says again which of its children are in its own view. A node that moved to
+    /// another view is added to `nodes` with all it holds, though nothing of it changed: that
+    /// view's tree was never sent it.
+    ///
+    /// Drawn on several surfaces, the document is a view for each (`Parting`).
     fn split_into_views(
         &self,
-        nodes: &[(AccessNodeId, Node)],
+        nodes: &mut Vec<(AccessNodeId, Node)>,
         root: AccessNodeId,
         full: bool,
     ) -> Views {
         let escapes = self.escapes.any();
-        let mut seen: HashMap<AccessNodeId, Option<View>> = HashMap::default();
+        let parting = self.parting();
+        // Each node's view, and what heads it there where the document is parted.
+        let mut seen: HashMap<AccessNodeId, Option<(View, Option<NodeId>)>> = HashMap::default();
         let mut view_of = |id: AccessNodeId| {
             *seen.entry(id).or_insert_with(|| {
                 let node = self.local_key(id)?.node();
-                if escapes && let Some(layer) = self.escape_holding(node) {
-                    return Some(View::Layer(layer));
+                if !parting.parts.is_empty() {
+                    let (part, head) = parting.of(node);
+                    return Some((View::Layer(part), head));
                 }
-                Some(View::Window(self.window_of(node)))
+                if escapes && let Some(layer) = self.escape_holding(node) {
+                    return Some((View::Layer(layer), None));
+                }
+                Some((View::Window(self.window_of(node)), None))
             })
         };
         let mut views = Views::default();
@@ -1027,27 +1240,64 @@ impl Document {
             roots.clear();
         }
         if !roots.iter().any(|(held, _)| *held == root)
-            && let Some(view) = view_of(root)
+            && let Some((view, _)) = view_of(root)
         {
             roots.insert(0, (root, view));
         }
-        for (id, node) in nodes {
-            let Some(view) = view_of(*id) else {
+        let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
+        // An overlay that went to another part goes there whole, though it may not have changed,
+        // and so does what is in no one part once another is the first.
+        let whole = parting.overlays.iter().map(|(id, part)| (*id, *part));
+        let first = tree.root.filter(|_| !parting.parts.is_empty());
+        let first = first.map(|top| (top, parting.of(top).0));
+        for (node, part) in whole.chain(first) {
+            let id = self.access_node_id(node);
+            if let Some(entry) = tree.entries.get(&node)
+                && entry.view != Some(View::Layer(part))
+                && sent.insert(id)
+            {
+                nodes.push((id, entry.node.clone()));
+            }
+        }
+        let mut reordered = full;
+        let mut at = 0;
+        while let Some((id, node)) = nodes.get(at) {
+            let (id, children) = (*id, node.children().to_vec());
+            at += 1;
+            let key = self.local_key(id);
+            reordered |= key.is_some_and(|key| tree.rooted.contains(&key.node()));
+            let Some((view, head)) = view_of(id) else {
                 continue;
             };
-            match view {
-                View::Window(window) if !window.is_main() => views.windows.push((*id, window)),
-                View::Window(_) => {}
-                View::Layer(layer) => views.escaped.push((*id, layer)),
+            if let Some(root) = roots.iter_mut().find(|(held, _)| *held == id) {
+                root.1 = view;
             }
-            for child in node.children() {
-                let Some(own) = view_of(*child) else {
+            match view {
+                View::Window(window) if !window.is_main() => views.windows.push((id, window)),
+                View::Window(_) => {}
+                View::Layer(layer) => views.escaped.push((id, layer)),
+            }
+            if let Some(entry) = self.local_key(id).and_then(|key| tree.entry_mut(key)) {
+                entry.view = Some(view);
+            }
+            for child in &children {
+                let Some((own, own_head)) = view_of(*child) else {
                     continue;
                 };
+                if !sent.contains(child)
+                    && let Some(entry) = self.local_key(*child).and_then(|key| tree.entry(key))
+                    && entry.view.unwrap_or(View::Window(WindowId::MAIN)) != own
+                {
+                    sent.insert(*child);
+                    nodes.push((*child, entry.node.clone()));
+                }
                 let at = roots.iter().position(|(held, _)| held == child);
-                match (own != view, at) {
+                match ((own, own_head) != (view, head), at) {
                     (true, Some(at)) => roots[at].1 = own,
-                    (true, None) => roots.push((*child, own)),
+                    (true, None) => {
+                        roots.push((*child, own));
+                        reordered = true;
+                    }
                     (false, Some(at)) => {
                         roots.remove(at);
                     }
@@ -1060,6 +1310,9 @@ impl Document {
             self.local_key(*id)
                 .is_some_and(|key| tree.entry(key).is_some())
         });
+        if reordered && roots.len() > 1 {
+            (roots, tree.rooted) = self.in_tree_order(&tree, root, &roots);
+        }
         for (id, view) in &roots {
             match *view {
                 View::Window(window) => views.window_roots.push((window, *id)),
@@ -1070,8 +1323,78 @@ impl Document {
         views
     }
 
+    /// `roots` in the order the tree under `top` has them, and the nodes that are or hold one.
+    fn in_tree_order(
+        &self,
+        tree: &AccessibilityTree,
+        top: AccessNodeId,
+        roots: &[(AccessNodeId, View)],
+    ) -> (Vec<(AccessNodeId, View)>, HashSet<NodeId>) {
+        let mut rooted: HashSet<NodeId> = HashSet::default();
+        for (root, _) in roots {
+            let mut current = self.local_key(*root).map(|key| key.node());
+            while let Some(id) = current.filter(|id| rooted.insert(*id)) {
+                current = self.arena.parent(id);
+            }
+        }
+        let views: HashMap<AccessNodeId, View> = roots.iter().copied().collect();
+        let mut ordered = Vec::new();
+        let mut pending = vec![top];
+        while let Some(id) = pending.pop() {
+            let key = self.local_key(id);
+            let Some(key) = key.filter(|key| rooted.contains(&key.node())) else {
+                continue;
+            };
+            ordered.extend(views.get(&id).map(|view| (id, *view)));
+            if let Some(entry) = tree.entry(key) {
+                pending.extend(entry.node.children().iter().rev());
+            }
+        }
+        (ordered, rooted)
+    }
+
+    /// Which part each open overlay shows most in, and what the main tree's parts are.
+    fn parting(&self) -> Parting<'_> {
+        let tree = self.accessibility_tree.borrow();
+        let parts = Rc::clone(&tree.parts);
+        let overlays = match parts.is_empty() {
+            true => Vec::new(),
+            false => self.open_overlays(),
+        };
+        let overlays = overlays.into_iter().map(|overlay| {
+            let content = self
+                .content_of_overlay(overlay.id())
+                .unwrap_or(overlay.id());
+            let rect = self.rects.get(&content).unwrap_or(Rect::ZERO);
+            let shown = |part: &Rect| {
+                let shown = part.intersect(rect);
+                shown.width().max(0.0) * shown.height().max(0.0)
+            };
+            let mut most = (parts.first().map_or(0, |(part, _)| *part), 0.0);
+            for (part, area) in parts.iter() {
+                if shown(area) > most.1 {
+                    most = (*part, shown(area));
+                }
+            }
+            (overlay.id(), most.0)
+        });
+        Parting {
+            document: self,
+            overlays: overlays.collect(),
+            parted: Rc::clone(&tree.parted),
+            parts,
+        }
+    }
+
     /// Each escaped layer's frame: where its overlay, described, is drawn in its window.
     fn escaped_frames(&self) -> Vec<(u64, SpaceTransform)> {
+        let parts = Rc::clone(&self.accessibility_tree.borrow().parts);
+        if !parts.is_empty() {
+            let parts = parts.iter();
+            return parts
+                .map(|(part, _)| (*part, SpaceTransform::IDENTITY))
+                .collect();
+        }
         if !self.escapes.any() {
             return Vec::new();
         }
@@ -1087,7 +1410,6 @@ impl Document {
 
     pub fn accessibility_view(&self) -> Option<AccessibilityView<'_>> {
         let root = self.refresh_accessibility()?;
-        self.accessibility_tree.borrow_mut().inspected = true;
         Some(AccessibilityView {
             document: self,
             tree: self.accessibility_tree.borrow(),
@@ -1213,7 +1535,7 @@ impl Document {
         }
     }
 
-    pub fn handle_accessibility_action(&mut self, request: ActionRequest) -> bool {
+    pub(crate) fn handle_accessibility_action(&mut self, request: ActionRequest) -> bool {
         let Some(target) = self.local_node_id(request.target_node) else {
             return false;
         };
@@ -1248,8 +1570,9 @@ impl Document {
                 }
             }
             Action::Click => {
+                self.input.keys_at_hand = false;
                 if let Some(focusable) = focusable {
-                    self.update_focus(Some(focusable));
+                    self.press_focus(Some(focusable));
                     self.activate_focusable(focusable);
                 }
             }
@@ -1304,11 +1627,11 @@ impl Document {
                     let offset = match (request.action, request.data, direction) {
                         (Action::ScrollUp, _, Direction::Vertical)
                         | (Action::ScrollLeft, _, Direction::Horizontal) => {
-                            position.offset - position.viewport
+                            position.offset - position.clear()
                         }
                         (Action::ScrollDown, _, Direction::Vertical)
                         | (Action::ScrollRight, _, Direction::Horizontal) => {
-                            position.offset + position.viewport
+                            position.offset + position.clear()
                         }
                         (
                             Action::SetScrollOffset,

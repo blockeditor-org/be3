@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::focus_ring::FocusRing;
@@ -23,23 +24,12 @@ pub fn Checkbox(
     #[prop(default = String::new())] label: Prop<String>,
     checked: Binding<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = TextSize::Base)] size: Prop<TextSize>,
     #[prop(default = String::new())] name: Prop<String>,
 ) -> NodeId {
     view! {
-        <Toggle
-            api
-            checked
-            label
-            disabled
-            name
-            capture_presses
-            tab_stop
-            press_focus
-        >|handle: ToggleHandle|
+        <Toggle api checked label disabled name tab_stop>|handle: ToggleHandle|
             <CheckboxFace handle size />
         </Toggle>
     }
@@ -76,7 +66,12 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                     radius=Radius::Sm
                     align=Align::Center
                 >
-                    <Show value={checked}>
+                    <Show
+                        value={checked}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame width=mark height=mark fill=ColorRole::OnAccent radius=Radius::Xs />
                     </Show>
                 </Frame>
@@ -105,8 +100,8 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
     }
     match (checked, hovered) {
         (true, false) => ColorRole::Accent,
-        (true, true) => ColorRole::AccentHover,
+        (true, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Control,
-        (false, true) => ColorRole::Pressed,
+        (false, true) => ColorRole::State(StateShade::Pressed),
     }
 }

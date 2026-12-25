@@ -4,7 +4,6 @@ mod android_activity;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
-mod closing;
 mod display;
 mod frame;
 mod host_files;
@@ -14,7 +13,6 @@ mod host_worker;
 mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod instance;
-mod local_settings;
 #[cfg(target_os = "linux")]
 mod login_session;
 #[cfg(target_os = "linux")]
@@ -25,19 +23,18 @@ mod root;
 #[cfg(target_os = "linux")]
 mod sessions;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+mod stopping;
+#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub mod testing;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
 
-/// What starts a root and steps it, which the deterministic test host (be-sim-host) starts its
+/// A frame's times as a root takes them, which the deterministic test host (be-sim-host) steps its
 /// root with too.
 pub use root::nanos;
-#[cfg(not(target_arch = "wasm32"))]
-pub use root::start::{RootStart, start_root};
 
 use std::{error::Error, path::PathBuf};
 
-use be_block::DisplaySettings;
 use be_host_base::panic_guard;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -45,10 +42,6 @@ fn program_id() -> &'static str {
     be_lib_build_id::metadata()
         .map(|info| info.program_id.as_str())
         .unwrap_or("be-host-dev")
-}
-
-pub(crate) fn build() -> &'static str {
-    be_lib_build_id::current().unwrap_or("no build id")
 }
 
 fn run_options() -> beui_host_window::RunOptions {
@@ -62,11 +55,10 @@ fn run_options() -> beui_host_window::RunOptions {
 
 #[cfg(target_arch = "wasm32")]
 const WEB_DATA_DIR: &str = "/be-host";
-/// The variable holding the token `--dev-workspace=URL` signs in with, which the stack's instance
-/// the root spawns opens the dev workspace with; `main` takes it out of the environment as it
-/// starts.
+/// The variable holding a secret for the root (`host.secret`), such as the token be-root's
+/// `--dev-workspace=URL` signs in with; `main` takes it out of the environment as it starts.
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-pub const DEV_TOKEN: &str = "BE_DEV_TOKEN";
+pub const ROOT_SECRET: &str = "BE_ROOT_SECRET";
 
 #[cfg(not(target_arch = "wasm32"))]
 fn storage_dir() -> Option<PathBuf> {
@@ -78,7 +70,7 @@ beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn Error>> {
         be_host_base::ops::install_method_names([]);
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-        return run(take_dev_token()).await;
+        return run(take_root_secret()).await;
         #[cfg(target_os = "android")]
         return Err("on Android be-host starts from android_main".into());
         #[cfg(target_arch = "wasm32")]
@@ -86,23 +78,23 @@ beui_host_window::main! {
     }
 }
 
-/// Takes the dev workspace's token out of the environment, so the programs and terminals
+/// Takes the root's secret out of the environment, so the programs and terminals
 /// be-host starts do not inherit it, and asks for backtraces. No other thread runs yet.
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-fn take_dev_token() -> Option<String> {
-    let dev_token = std::env::var(DEV_TOKEN)
+fn take_root_secret() -> Option<String> {
+    let root_secret = std::env::var(ROOT_SECRET)
         .ok()
-        .filter(|token| !token.is_empty());
+        .filter(|secret| !secret.is_empty());
     // unsafe(env)
     unsafe {
         std::env::set_var("RUST_BACKTRACE", "1");
-        std::env::remove_var(DEV_TOKEN);
+        std::env::remove_var(ROOT_SECRET);
     };
-    dev_token
+    root_secret
 }
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
+async fn run(root_secret: Option<String>) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     if let Ok(path) = std::env::var(sessions::SESSIONS) {
         return sessions::serve(&path).await;
@@ -125,14 +117,14 @@ async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     if arguments.drm {
         let console = login_session::start_log();
-        let ran = run_host(arguments, dev_token, true).await;
+        let ran = run_host(arguments, root_secret, true).await;
         if let (Err(error), Some(mut console)) = (&ran, console) {
             use std::io::Write;
             let _ = writeln!(console, "be-host: the login session ended: {error}");
         }
         return ran;
     }
-    run_host(arguments, dev_token, true).await
+    run_host(arguments, root_secret, true).await
 }
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -140,7 +132,7 @@ async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
 /// over to one already running there; a session (`sessions`) runs on data of its own, unclaimed.
 async fn run_host(
     arguments: arguments::Arguments,
-    dev_token: Option<String>,
+    root_secret: Option<String>,
     claim: bool,
 ) -> Result<(), Box<dyn Error>> {
     panic_guard::install();
@@ -154,19 +146,11 @@ async fn run_host(
         },
         false => None,
     };
-    // be-host keeps the platform alone: the root reaches the block stack through the stack's
-    // instance it spawns.
     let mut core = host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
     if let Some(instance) = instance {
         core.hear_handoffs(instance);
+        core.hear_stop();
     }
-    // The stack's instance the root spawns opens it, signed in with the token.
-    let dev_workspace = arguments
-        .dev_workspace
-        .then(|| be_wasm_root_api::DevWorkspace {
-            server: arguments.dev_server.clone(),
-            token: dev_token,
-        });
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
     if arguments.drm {
@@ -177,7 +161,11 @@ async fn run_host(
     if arguments.desktop {
         core.run_as_desktop();
     }
-    root::run(arguments.root, core, dev_workspace, None, native_options()).await
+    let arguments = be_host_root::Arguments {
+        given: arguments.unknown,
+        secret: root_secret,
+    };
+    root::run(core, arguments, None, native_options()).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -188,43 +176,71 @@ fn native_options() -> beui_host_window::RunOptions {
         #[cfg(target_os = "linux")]
         device_extensions: &be_lib_dmabuf::DEVICE_EXTENSIONS,
         #[cfg(target_os = "linux")]
-        platforms: vec![Box::new(beui_platform_drm::Drm {
-            opens: Box::new(DisplayDevice),
-        })],
+        platforms: vec![displays()],
         #[cfg(windows)]
         device_extensions: &be_host_win32_capture::DEVICE_EXTENSIONS,
         ..run_options()
     }
 }
 
+/// The displays themselves as be-host's platform, drawn on the device `DisplayDevice` opens.
+#[cfg(target_os = "linux")]
+fn displays() -> beui_host_window::DrawnPlatform {
+    let device = DisplayDevice::default();
+    let renderer = std::rc::Rc::clone(&device.renderer);
+    beui_host_window::DrawnPlatform {
+        platform: Box::new(beui_platform_drm::Drm {
+            opens: Box::new(device),
+        }),
+        load: Box::new(move |_surface| {
+            let renderer = renderer.take();
+            let loaded = renderer.map(|renderer| beui_runner::renderer::Loaded {
+                renderer: Box::new(renderer),
+                fonts: None,
+            });
+            let loaded = loaded.ok_or_else(|| "the displays' GPU was not opened".into());
+            Box::pin(std::future::ready(loaded))
+        }),
+    }
+}
+
 /// The device be-host draws on under the login session, which it opens for the displays'
 /// platform to scan out from (`beui_platform_drm::OpensDevice`): on the adapter driving the
 /// displays, with the browser's features, every limit it has, and the extensions scanout asks.
+/// Each display shows the picture its window's layer list was composited into on it.
 #[cfg(target_os = "linux")]
-struct DisplayDevice;
+#[derive(Default)]
+struct DisplayDevice {
+    /// What draws on the device, from when it is opened until be-host loads it.
+    renderer:
+        std::rc::Rc<std::cell::RefCell<Option<beui_renderer_wgpu::offscreen::OffscreenSurface>>>,
+}
 
 #[cfg(target_os = "linux")]
 impl beui_platform_drm::OpensDevice for DisplayDevice {
     fn open(
         &self,
-        adapter: &wgpu::Adapter,
+        adapter: (wgpu::Instance, wgpu::Adapter),
         extensions: &'static [&'static std::ffi::CStr],
-    ) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String> {
-        let descriptor = wgpu::DeviceDescriptor {
-            label: Some("be-host's device"),
-            required_features: beui_host::native::browser_features(adapter),
-            required_limits: adapter.limits(),
-            experimental_features: wgpu::ExperimentalFeatures::disabled(),
-            memory_hints: wgpu::MemoryHints::Performance,
-            trace: wgpu::Trace::Off,
+        format: wgpu::TextureFormat,
+        pictures: beui_platform_drm::Pictures,
+    ) -> Result<beui_platform_drm::Opened, String> {
+        use beui_renderer_wgpu::offscreen::{OffscreenSurface, Shows};
+        let shows = Shows {
+            picture: pictures,
+            cursor: |gpu, icon, scale| {
+                beui_host::native::cursor_pixels(&gpu.device, &gpu.queue, &gpu.lost, icon, scale)
+            },
         };
-        let (device, queue) =
-            beui_host::native::open_vulkan_device(adapter, &descriptor, extensions)
-                .ok_or("the Vulkan device could not be opened")?;
-        let lost = beui_host::native::Lost::watch(&device);
-        // Until the session ends for it, a lost device's calls fail without panicking.
-        lost.panic_on_errors(&device);
-        Ok((device, queue, lost))
+        let renderer = OffscreenSurface::pictured(adapter, extensions, format, shows)
+            .map_err(|error| format!("the displays' GPU could not be opened: {error}"))?;
+        let gpu = renderer.setup();
+        self.renderer.replace(Some(renderer));
+        Ok(beui_platform_drm::Opened {
+            device: gpu.device,
+            queue: gpu.queue,
+            lost: gpu.lost,
+        })
     }
 }
 
@@ -284,7 +300,6 @@ fn thrown(error: wasm_bindgen::JsValue) -> Box<dyn Error> {
 #[cfg(target_arch = "wasm32")]
 async fn run_web() -> Result<(), Box<dyn Error>> {
     panic_guard::install();
-    be_host_staged::discovery::load().await;
     // The page makes no file call: the host's worker reads its files and answers, while the
     // page's start-up look stays up (`#status`), then the host shows its first screen.
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
@@ -307,7 +322,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
     // A link the page was opened at (an invitation's, a share's or a contact's), a bearer secret:
-    // taken out of the address so a reload does not open it again, and handed to the stack.
+    // taken out of the address so a reload does not open it again, and handed to the root.
     let hash = location.hash().map_err(thrown)?;
     let opened_link = ["#invite/", "#share/", "#contact/"]
         .iter()
@@ -317,22 +332,46 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // be-host keeps the platform alone, as natively: the root reaches the block stack through
-    // the stack's instance it spawns, which opens the dev workspace on the page's own server,
-    // signing in through the browser.
     let mut platform = host_platform::Platform::new(host_state);
     platform.data_dir = PathBuf::from(WEB_DATA_DIR);
     platform._unkept = Some(unkept);
     be_host_base::push_device::publish();
-    let dev_workspace = match page.search_params().has("dev-workspace") {
-        true => Some(be_wasm_root_api::DevWorkspace {
-            server: Some(location.origin().map_err(thrown)?),
-            token: None,
-        }),
-        false => None,
+    // What the page's query says that the host does not know (`automation`) is the root's, as the
+    // command line's is. None of it is logged, as an address may hold what is not meant for one.
+    let mut given = Vec::new();
+    let parameters = web_sys::js_sys::try_iter(&page.search_params()).map_err(thrown)?;
+    for parameter in parameters.into_iter().flatten() {
+        let parameter = web_sys::js_sys::Array::from(&parameter.map_err(thrown)?);
+        let part = |at| parameter.get(at).as_string();
+        let (Some(name), Some(value)) = (part(0), part(1)) else {
+            continue;
+        };
+        match (name.as_str(), value.as_str()) {
+            ("automation", _) => {}
+            (name, "") => given.push(format!("--{name}")),
+            (name, value) => given.push(format!("--{name}={value}")),
+        }
+    }
+    let arguments = be_host_root::Arguments {
+        given,
+        secret: None,
     };
-    let root = root::BE_ROOT.to_owned();
-    root::run(root, platform, dev_workspace, opened_link, options).await
+    root::run(platform, arguments, opened_link, options).await
+}
+
+/// Ends the process, which is done with whatever it kept. Android's threads (the activity's, the
+/// GPU driver's) still run in it, so there nothing is torn down under them: its `exit` destroys
+/// what they hold, and they abort.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn leave(code: i32) -> ! {
+    // SAFETY: ends the process at once.
+    // unsafe(ffi)
+    #[cfg(target_os = "android")]
+    unsafe {
+        libc::_exit(code)
+    };
+    #[cfg(not(target_os = "android"))]
+    std::process::exit(code)
 }
 
 // unsafe(ffi)
@@ -341,7 +380,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 fn android_main(android: beui_host_window::AndroidApp) {
     be_host_base::ops::install_method_names([]);
     let assets = android.clone();
-    be_host_staged::discovery::use_assets(move |path| {
+    be_host_shipped::use_assets(move |path| {
         use std::io::Read;
         let name = std::ffi::CString::new(path)
             .map_err(|_| "the asset path is not a C string".to_owned())?;
@@ -362,15 +401,8 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|data_dir| host_platform::Platform::open(data_dir).map_err(|e| e.to_string()))
         .map_err(|error| error.to_string())
         .and_then(|core| {
-            // Android has no dev workspace for the stack's instance to open.
-            beui_host_window::block_on(root::run(
-                root::BE_ROOT.to_owned(),
-                core,
-                None,
-                None,
-                run_options(),
-            ))
-            .map_err(|error| error.to_string())
+            beui_host_window::block_on(root::run(core, Default::default(), None, run_options()))
+                .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,
         Err(error) => {
@@ -379,14 +411,22 @@ fn android_main(android: beui_host_window::AndroidApp) {
         }
     };
 
-    std::process::exit(exit_code);
+    leave(exit_code);
 }
 
-/// Writes to the display settings, each to a layer.
-type DisplayWrites = Vec<(
-    be_block_content::SettingsLayer,
-    be_host_settings::LayerWrite<DisplaySettings>,
-)>;
+/// The name the host gives the device it runs on, as the root is told it (`host.device`): its
+/// class's, or "Browser" on the page.
+fn device_name(class: be_wasm_root_api::DeviceClass) -> &'static str {
+    if cfg!(target_arch = "wasm32") {
+        return "Browser";
+    }
+    match class {
+        be_wasm_root_api::DeviceClass::Desktop => "Desktop",
+        be_wasm_root_api::DeviceClass::Phone => "Phone",
+        be_wasm_root_api::DeviceClass::Tablet => "Tablet",
+        be_wasm_root_api::DeviceClass::EpaperTablet => "E-paper tablet",
+    }
+}
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an
 /// e-paper display's, a phone's, or a computer's.

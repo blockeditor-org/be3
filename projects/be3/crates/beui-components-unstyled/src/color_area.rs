@@ -39,7 +39,7 @@ pub fn ColorArea(
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<ColorAreaHandle, NodeId>,
+    #[prop(children)] face: Render<ColorAreaHandle, NodeId>,
     on_drag_change: Callback<ValueDrag>,
 ) -> NodeId {
     let color = value;
@@ -129,7 +129,7 @@ pub fn ColorArea(
             false => CursorIcon::Crosshair,
         }
     });
-    let content_node = content.call(ColorAreaHandle {
+    let face = face.call(ColorAreaHandle {
         color,
         x,
         y,
@@ -193,7 +193,7 @@ pub fn ColorArea(
             cursor
             on_hover_change={hovered}
             on_hover_move={move |press: PointerPress| pointer.set(Some(press))}
-            children={Some(drag_source.face(content_node))}
+            children={Some(drag_source.face(face))}
         />
     }
 }

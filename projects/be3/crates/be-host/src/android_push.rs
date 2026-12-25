@@ -1,12 +1,12 @@
 //! Push notifications on Android, through a UnifiedPush distributor
-//! (projects/be3/decisions/android_push_via_unifiedpush.md, projects/be3/guides/running/android.md, "Push
-//! notifications"). The Java side (`android/java/com/be3/host`) registers with the
-//! distributor and receives its broadcasts in `PushReceiver`, which may run with no activity:
-//! it loads this library and calls the `native*` entries here. Each asks the block stack's
-//! instance through the root (`host.push-asks`, `ask`): the root the activity runs, while it
-//! runs, else one run without a UI for the ask alone (`root::run_background`). The instance
-//! keeps the distributor's endpoint with this device's RFC 8291 keys in its own directory,
-//! registers it with the server, and opens what the distributor hands over.
+//! (projects/be3/decisions/android_push_via_unifiedpush.md,
+//! projects/be3/guides/running/android.md, "Push notifications"). The Java side
+//! (`android/java/com/be3/host`) registers with the distributor and receives its broadcasts in
+//! `PushReceiver`, which may run with no activity: it loads this library and calls the `native*`
+//! entries here. Each asks the root (`host.push-asks`, `ask`): the one the activity runs, while it
+//! runs, else one run without a UI for the ask alone (`root::run_background`). The root keeps the
+//! distributor's endpoint with this device's RFC 8291 keys, registers it with the server, and
+//! opens what the distributor hands over.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
-use crate::android_activity::on_activity;
 use be_host_base::push_device::{PushDevice, set_state};
 use be_wasm_host_types::ReceivedPush;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
+use beui_host_window::on_activity;
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;
@@ -51,8 +51,8 @@ fn note_changed() {
     be_host_base::host::wake();
 }
 
-/// Asks the block stack's instance `ask` for this device's pushes, answering through
-/// `answering`: through the activity's root while it runs, from any thread.
+/// Asks the root `ask` of this device's pushes, answering through `answering`: the activity's root
+/// while it runs, from any thread.
 fn ask_root(ask: PushAskKind, answering: Answering) {
     WAITING
         .lock()
@@ -61,8 +61,8 @@ fn ask_root(ask: PushAskKind, answering: Answering) {
     be_host_base::host::wake();
 }
 
-/// Asks the block stack's instance `ask` and waits for its answer: through the activity's root
-/// while it runs, else by running one without a UI on the files directory `files`.
+/// Asks the root `ask` and waits for its answer: the activity's root while it runs, else by
+/// running one without a UI on the files directory `files`.
 fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
     if FOREGROUND.load(Ordering::SeqCst) {
         let (answer, answered) = mpsc::channel();
@@ -77,7 +77,7 @@ fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
     let platform = crate::host_platform::Platform::open(files)
         .map_err(|error| eprintln!("be-host: the host did not open for a push: {error}"))
         .ok()?;
-    crate::root::run_background(crate::root::BE_ROOT.to_owned(), platform, vec![ask])
+    crate::root::run_background(platform, vec![ask])
         .into_iter()
         .next()
         .map(|(_, answer)| answer)
@@ -108,11 +108,11 @@ pub(crate) fn left() {
     FOREGROUND.store(false, Ordering::SeqCst);
 }
 
-/// Lets apps turn pushes on this device on and off (`host-services.set-push-device`): on asks
-/// the activity to ask for the permission to notify and to register with the distributor,
-/// with the server's VAPID key once the instance gives it, since some push services take pushes
-/// only signed with the key an endpoint was made for. Off unregisters from the distributor and
-/// has the instance forget the endpoint, which the server forgets too.
+/// Lets apps turn pushes on this device on and off (`host-services.set-push-device`): on asks the
+/// activity to ask for the permission to notify and to register with the distributor, with the
+/// server's VAPID key once the root gives it, since some push services take pushes only signed
+/// with the key an endpoint was made for. Off unregisters from the distributor and has the root
+/// forget the endpoint, which the server forgets too.
 pub(crate) fn install() {
     be_host_base::push_device::install(std::rc::Rc::new(move |on, reply| {
         if on {

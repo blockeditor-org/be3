@@ -1,8 +1,8 @@
 //! What the editors the block stack's instance serves ask of their host that only the platform
 //! does (projects/be3/guides/apps/host_services.md, "Platform services through the root"), directly or behind
 //! another call of theirs (an export saved, an import picked): picking and saving a file, opening
-//! a link, copying and turning the device's notifications on or off, which the instance asks its root to do with its own host, a call of its
-//! own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
+//! a link, copying and turning the device's notifications on or off, which the instance asks its
+//! root to do with its own host, a call of its own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
 //! the editor runs in naming its app to the host. A pick or save the root answers reaches the
 //! editor that asked; at most one of them waits per editor, and another asked meanwhile is
 //! refused.
@@ -11,13 +11,17 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use be_sdk_api::shell_types::CopiedItems;
 use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 
+/// What is done with the file a pick stored.
+type DeliverPick = Box<dyn FnOnce(StoredPick)>;
+
 /// What a pick or save that waits answers.
 enum Answering {
-    Pick(Box<dyn FnOnce(StoredPick)>),
+    Pick(DeliverPick),
     Save(Box<dyn FnOnce(FileSave) + Send>),
     /// The device's notifications turned on or off.
     Push(Box<dyn FnOnce(Result<(), String>)>),
@@ -68,7 +72,7 @@ pub enum Asked {
     PickFile(FileFilter),
     SaveFile(SavedFile),
     OpenLink(String),
-    /// What it copied, every representation rendered.
+    /// What the copy started last holds.
     Copy(Vec<be_sdk_api::ClipItem>),
     /// The device's notifications turned on or off.
     SetPushDevice(bool),
@@ -77,28 +81,15 @@ pub enum Asked {
 #[derive(Default)]
 struct Queue {
     next: u64,
+    /// The copy started last, by who started it and its number there, until it is rendered
+    /// (`Services::copying`).
+    copying: Option<(EditorInstanceId, u64)>,
     /// Asked, by its id and the editor, until the root takes it (`take`).
     asked: Vec<(u64, EditorInstanceId, Asked)>,
     /// The picks and saves the root has yet to answer, by id.
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
     /// The picks asked since the last step, not yet queued.
-    picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(StoredPick)>)>,
-    /// The editors whose presence is wanted (`ServingHost::want_presence`).
-    presence: std::collections::BTreeSet<EditorInstanceId>,
-    /// What an editor copied since, not yet rendered: the newest only.
-    offered: Option<(EditorInstanceId, be_sdk_api::shell_types::ClipOffer)>,
-    /// The copy whose representations its editor renders now, until each is.
-    copying: Option<Copying>,
-}
-
-/// A copy whose lazy representations its editor is asked to render (`EditorCall::RenderClip`),
-/// handed to the root once each answered.
-struct Copying {
-    editor: EditorInstanceId,
-    /// Each representation, by format, with its body once it has one.
-    items: Vec<(String, Option<be_sdk_api::clipboard::ClipBody>)>,
-    /// The render requests not answered yet, each with its representation's place.
-    waiting: std::collections::BTreeMap<u64, usize>,
+    picks: Vec<(EditorInstanceId, FileFilter, DeliverPick)>,
 }
 
 /// The services its editors asked of the platform, which every `InstanceHost` of the instance
@@ -126,12 +117,7 @@ fn hold_dialog(
 
 impl Services {
     /// The editor `editor` asks to pick a file: refused at once while it waits on a dialog.
-    pub fn pick(
-        &self,
-        editor: EditorInstanceId,
-        filter: FileFilter,
-        deliver: Box<dyn FnOnce(StoredPick)>,
-    ) {
+    pub fn pick(&self, editor: EditorInstanceId, filter: FileFilter, deliver: DeliverPick) {
         if !hold_dialog(&self.dialogs, editor) {
             return deliver(Err(ONE_AT_A_TIME.to_owned()));
         }
@@ -159,6 +145,10 @@ impl Services {
     /// The editor `editor` asks to open `url`, which the root opens as an app's link: in place of
     /// one it asked before that the root has not taken yet.
     pub fn open_link(&self, editor: EditorInstanceId, url: &str) {
+        self.queue
+            .borrow_mut()
+            .asked
+            .retain(|(_, by, waiting)| *by != editor || !matches!(waiting, Asked::OpenLink(_)));
         self.push(editor, Asked::OpenLink(url.to_owned()));
     }
 
@@ -192,102 +182,33 @@ impl Services {
         }
     }
 
-    /// The editor `editor` copied `offer`, which is rendered (`take_offer`, `copying`) and then
-    /// handed to the root, in place of any copy before it not handed on yet.
-    pub fn offer(&self, editor: EditorInstanceId, offer: be_sdk_api::shell_types::ClipOffer) {
+    /// The editor `editor` started its copy `copy`, which takes the place of any editor's before it that
+    /// is still rendered or that the root has not taken yet.
+    pub fn copying(&self, editor: EditorInstanceId, copy: u64) {
         let mut queue = self.queue.borrow_mut();
-        queue.copying = None;
-        queue.offered = Some((editor, offer));
-    }
-
-    /// The copy offered since, to render.
-    pub fn take_offer(&self) -> Option<(EditorInstanceId, be_sdk_api::shell_types::ClipOffer)> {
-        self.queue.borrow_mut().offered.take()
-    }
-
-    /// The editor `editor`'s copy of `items` is rendered: each without a body by the render
-    /// request `renders` names for its place, asked of the editor. With none to render, it is
-    /// handed on at once.
-    pub fn copying(
-        &self,
-        editor: EditorInstanceId,
-        items: Vec<be_sdk_api::OfferedClipItem>,
-        renders: impl IntoIterator<Item = (u64, usize)>,
-    ) {
-        let copying = Copying {
-            editor,
-            items: items
-                .into_iter()
-                .map(|item| (item.format, item.body))
-                .collect(),
-            waiting: renders.into_iter().collect(),
-        };
-        self.queue.borrow_mut().copying = Some(copying);
-        self.copied();
-    }
-
-    /// The editor `editor` answered the render `request` with `body` (none where it has no
-    /// such representation any more), which the copy that waits on it takes.
-    pub fn rendered(
-        &self,
-        editor: EditorInstanceId,
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    ) {
-        {
-            let mut queue = self.queue.borrow_mut();
-            let Some(copying) = queue
-                .copying
-                .as_mut()
-                .filter(|copying| copying.editor == editor)
-            else {
-                return;
-            };
-            let Some(place) = copying.waiting.remove(&request) else {
-                return;
-            };
-            copying.items[place].1 = body;
-        }
-        self.copied();
-    }
-
-    /// Hands the copy on once nothing of it waits: each representation rendered, those its
-    /// editor had none of left out.
-    fn copied(&self) {
-        let mut queue = self.queue.borrow_mut();
-        if !queue
-            .copying
-            .as_ref()
-            .is_some_and(|copying| copying.waiting.is_empty())
-        {
-            return;
-        }
-        let Some(copying) = queue.copying.take() else {
-            return;
-        };
-        let items = copying
-            .items
-            .into_iter()
-            .filter_map(|(format, body)| Some(be_sdk_api::ClipItem::of_body(format, body?)))
-            .collect();
-        let editor = copying.editor;
-        drop(queue);
-        self.push(editor, Asked::Copy(items));
-    }
-
-    /// Asks the root `asked` for the editor `editor`: a link or a copy in place of one of the
-    /// same editor's the root has not taken yet, and at most `MAX_SERVICE_REQUESTS` waiting.
-    fn push(&self, editor: EditorInstanceId, asked: Asked) {
-        let mut queue = self.queue.borrow_mut();
-        let replaces = |waiting: &Asked| {
-            matches!(
-                (waiting, &asked),
-                (Asked::OpenLink(_), Asked::OpenLink(_)) | (Asked::Copy(_), Asked::Copy(_))
-            )
-        };
+        queue.copying = Some((editor, copy));
         queue
             .asked
-            .retain(|(_, by, waiting)| !(*by == editor && replaces(waiting)));
+            .retain(|(_, _, waiting)| !matches!(waiting, Asked::Copy(_)));
+    }
+
+    /// A copy of the editor `editor` holds `copied`, which the root hands the platform's
+    /// clipboard: nothing where a copy was started since.
+    pub fn copy(&self, editor: EditorInstanceId, copied: CopiedItems) {
+        let latest = self
+            .queue
+            .borrow_mut()
+            .copying
+            .take_if(|copying| *copying == (editor, copied.copy));
+        if latest.is_some() {
+            self.push(editor, Asked::Copy(copied.items));
+        }
+    }
+
+    /// Asks the root `asked` for the editor `editor`, with at most `MAX_SERVICE_REQUESTS`
+    /// waiting.
+    fn push(&self, editor: EditorInstanceId, asked: Asked) {
+        let mut queue = self.queue.borrow_mut();
         queue.next += 1;
         let id = queue.next;
         queue.asked.push((id, editor, asked));
@@ -327,19 +248,6 @@ impl Services {
         if let Some(answering) = answering {
             answering.refuse(why);
         }
-    }
-
-    /// Whether the editor `editor` wants its presence shown to others.
-    pub fn presence_wanted(&self, editor: EditorInstanceId) -> bool {
-        self.queue.borrow().presence.contains(&editor)
-    }
-
-    pub fn want_presence(&self, editor: EditorInstanceId, visible: bool) {
-        let mut queue = self.queue.borrow_mut();
-        match visible {
-            true => queue.presence.insert(editor),
-            false => queue.presence.remove(&editor),
-        };
     }
 
     /// Queues the picks and saves asked since (one of each editor at most, `pick`, `saver`),
@@ -403,21 +311,6 @@ impl Services {
     pub fn closed(&self, editor: EditorInstanceId) {
         let gone = {
             let mut queue = self.queue.borrow_mut();
-            queue.presence.remove(&editor);
-            if queue
-                .copying
-                .as_ref()
-                .is_some_and(|copying| copying.editor == editor)
-            {
-                queue.copying = None;
-            }
-            if queue
-                .offered
-                .as_ref()
-                .is_some_and(|(offered, _)| *offered == editor)
-            {
-                queue.offered = None;
-            }
             queue.asked.retain(|(_, asked, _)| *asked != editor);
             let ids: Vec<u64> = queue
                 .waiting

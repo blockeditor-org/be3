@@ -1,13 +1,14 @@
 use std::rc::Rc;
 
 use be_sdk_beui::Fit;
-use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{Editor, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
@@ -224,7 +225,7 @@ fn GameShape(
                 },
                 Shape::Error => view! {
                     <ListItem>
-                        <GameError snapshot={snapshot} />
+                        <GameError editor snapshot={snapshot} />
                     </ListItem>
                 },
                 Shape::Screen => view! {
@@ -237,14 +238,18 @@ fn GameShape(
     }
 }
 
+/// The size of what stands for a game that cannot be played, for a card of it on a canvas.
+const ERROR_SIZE: Vec2 = Vec2::new(560.0, 560.0);
+
 #[component]
-fn GameError(snapshot: ReadSignal<GameSnapshot>) -> NodeId {
+fn GameError(editor: Editor, snapshot: ReadSignal<GameSnapshot>) -> NodeId {
+    editor.set_intrinsic_size(Some(ERROR_SIZE));
     let error = create_memo(move || snapshot.get().as_error());
     view! {
         <Card>
             <List spacing=Space::Md>
                 <Text style=TextStyle::HEADING>"Game unavailable"</Text>
-                <Text style=TextStyle::PARAGRAPH @test_id={"game.error"}>{error}</Text>
+                <Text color=TextColor::Muted @test_id={"game.error"}>{error}</Text>
             </List>
         </Card>
     }
@@ -302,6 +307,7 @@ fn GamePlay(
     };
     let drawn = create_memo(move || board.with(Layout::of));
     let hand = create_memo(move || board.with(|board| board.hand.clone()));
+    // Said once it is known, never a guess before: a card for the game takes the first size it hears.
     create_effect(move || {
         let size = drawn.with(|layout| layout.size);
         editor.set_intrinsic_size((size.x > 0.0 && size.y > 0.0).then_some(size));
@@ -400,7 +406,7 @@ fn ActionBar(panel: Panel) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"game.actions"}>
+        <DockBarSurface label="Game" spacing=Space::Sm @test_id={"game.actions"}>||
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
@@ -430,7 +436,7 @@ fn SeatPicker(game: Stored<Rc<dyn GameModel>>, seat: Memo<Seat>) -> NodeId {
                                 names.with(|names| names.get(seat).cloned().unwrap_or_default())
                             });
                             view! {
-                                <ChoiceOption value=seat label />
+                                <ChoiceItem value=seat label />
                             }
                         }</ForEach>
                     }}
@@ -446,7 +452,7 @@ fn SeatPicker(game: Stored<Rc<dyn GameModel>>, seat: Memo<Seat>) -> NodeId {
 #[component]
 fn ChoiceBar(play: Play) -> NodeId {
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"game.choices"}>
+        <DockBarSurface label="Choices" spacing=Space::Sm @test_id={"game.choices"}>||
             <ChoiceButtons play />
         </DockBarSurface>
     }
@@ -554,15 +560,17 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Text size=TextSize::Lg weight=Weight::Bold color={color}>{text}</Text>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Close"
-                            size=ButtonSize::Small
-                            capture_presses=true
-                            @test_id={"game.banner.close"}
-                            on_click={move || dismissed.set(true)}
-                        />
+                        <Interactive capture_presses=true>
+                            <Toolbar>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Close"
+                                    @test_id={"game.banner.close"}
+                                    on_click={move || dismissed.set(true)}
+                                />
+                            </Toolbar>
+                        </Interactive>
                     </List>
                 </Frame>
             </Frame>
@@ -586,18 +594,13 @@ fn ChoiceButtons(play: Play) -> NodeId {
                 view! {
                     <Button
                         label={action.label.clone()}
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={format!("game.choice.{index}")}
                         on_click={move || play.choose(&action)}
                     />
                 }
             }</ForEach>
-            <Button
-                label="Cancel"
-                variant=ButtonVariant::Secondary
-                @test_id={"game.choice.cancel"}
-                on_click={cancel}
-            />
+            <Button label="Cancel" @test_id={"game.choice.cancel"} on_click={cancel} />
         </List>
     }
 }
@@ -677,22 +680,22 @@ pub(crate) fn GameCreation(
             <List spacing=Space::Md align=Align::Start>
                 <ForEach value={games}>|game: StagedChoice| {
                     let index = game.index;
-                    let (variant, disabled, caption) = match &game.state {
-                        StagedState::Loading => (ButtonVariant::Secondary, true, String::new()),
+                    let (role, disabled, caption) = match &game.state {
+                        StagedState::Loading => (ButtonRole::Secondary, true, String::new()),
                         StagedState::Ready { chosen: true } => {
-                            (ButtonVariant::Primary, false, String::new())
+                            (ButtonRole::Primary, false, String::new())
                         }
                         StagedState::Ready { chosen: false } => {
-                            (ButtonVariant::Secondary, false, String::new())
+                            (ButtonRole::Secondary, false, String::new())
                         }
-                        StagedState::Failed(error) => (ButtonVariant::Secondary, true, error.clone()),
+                        StagedState::Failed(error) => (ButtonRole::Secondary, true, error.clone()),
                     };
                     let failed = !caption.is_empty();
                     view! {
                         <List spacing=Space::Xs2 align=Align::Start>
                             <Button
                                 label={game.name.clone()}
-                                variant
+                                role
                                 disabled
                                 @test_id={format!("game.staged.{index}")}
                                 on_click={move || creation.value().choose_staged(index)}
@@ -707,7 +710,6 @@ pub(crate) fn GameCreation(
                 }</ForEach>
                 <Button
                     label="Choose game module…"
-                    variant=ButtonVariant::Secondary
                     @test_id={"game.choose"}
                     on_click={move || creation.value().choose_module()}
                 />

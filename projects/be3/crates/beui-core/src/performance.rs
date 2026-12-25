@@ -49,6 +49,8 @@ pub struct FrameWork {
     pub replayed_nodes: usize,
     pub described_nodes: usize,
     pub walked_nodes: usize,
+    /// Effects and memos run since the frame before, on the document's thread.
+    pub computed: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

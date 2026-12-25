@@ -6,19 +6,16 @@ mod surface;
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
-use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
-use be_lib_window_system::platform::Running;
 use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 #[cfg(target_arch = "wasm32")]
 use be_sdk::driver::Damage;
 use be_sdk::driver::{Driver, HostServices, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, DescribedAction, Description, EditorHost, Frame, HostView, Input, ShownView, Stopped,
-    TimedInput, ViewHandler, ViewId, ViewPlacement, ViewRef,
+    Claim, Description, EditorHost, Frame, HostView, Input, ShownView, Stopped, TimedInput,
+    ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
@@ -28,10 +25,9 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, Runner};
+use beui_runner::{Incoming, Runner};
 use beui_types::window::{
-    HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
-    WindowRequests,
+    HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
 };
 use beui_types::{ActionGroup, Pos2, Rect, Vec2, vec2};
 
@@ -42,97 +38,11 @@ use beui_host::styled::Root;
 use platform::HostPlatform;
 use surface::{ModuleRenderer, Painter, note};
 
-pub struct AppPlatform {
-    host: EditorHost,
-}
-
-impl AppPlatform {
-    pub fn new(host: EditorHost) -> Self {
-        Self { host }
-    }
-}
-
-impl Platform for AppPlatform {
-    fn name(&self) -> &'static str {
-        "app"
-    }
-
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        Box::pin(async move {
-            let views = Views::default();
-            let mut runner = Runner::new(launch);
-            // An app's async memos run on be-sdk's executor, which its host calls answer on,
-            // not on the runner's; installed before the program's setup makes any.
-            beui_reactive::spawn_with(|future| {
-                be_sdk_api::ops::guest::spawn(future);
-                Ok(())
-            });
-            runner
-                .context()
-                .windows()
-                .set_window_hosting(WindowHosting::Placed);
-            runner.context().windows().set_shows_main(false);
-            runner.context().windows().set_hosts_scrims(true);
-            let waker = self
-                .host
-                .module()
-                .map_or_else(|| self.host.waker(), |module| module.waker());
-            let loaded = Loaded {
-                renderer: Box::new(ModuleRenderer),
-                fonts: None,
-            };
-            let woken = waker.clone();
-            let mut setup = Setup::new(Waker::new(move || waker.wake()));
-            setup.provide(views.clone());
-            runner.start(loaded, setup)?;
-            let mut handler = ModuleRunner {
-                runner,
-                views,
-                windows: HashMap::default(),
-                sized: HashMap::default(),
-                origins: HashMap::default(),
-                described: Vec::new(),
-                actions: Vec::new(),
-                actions_version: 0,
-                sent_actions: HashMap::default(),
-                sent_nodes: HashMap::default(),
-                focused: HashSet::default(),
-                focus_told: HashMap::default(),
-                waker: woken,
-                unlisted: HashSet::default(),
-                listed: HashSet::default(),
-                toggles: HashMap::default(),
-                toggled: 0,
-                floated: HashMap::default(),
-                asks: Vec::new(),
-                escaped: HashMap::default(),
-                spaces: HashMap::default(),
-                placements: HashMap::default(),
-                held: Vec::new(),
-                ratio: 1.0,
-            };
-            // An app holds no keyboard until its host gives one of its views the keyboard
-            // (`Input::Focus` below): a view opened beside the focused one, or in a window
-            // behind, does not have it.
-            handler.runner.push(Incoming::logical(Input::Focus(false)));
-            self.host
-                .handle_views(Box::new(Driver::new(self.host.clone(), handler)));
-            Ok(())
-        })
-    }
-}
-
 struct Runtime;
 
 impl AppRuntime for Runtime {
-    fn launch(
-        &self,
-        host: &EditorHost,
-        keeps_accessibility: bool,
-        program: Box<dyn Program>,
-    ) -> Result<(), Box<dyn Error>> {
+    fn launch(&self, host: &EditorHost, program: Box<dyn Program>) -> Result<(), Box<dyn Error>> {
         let context = fonts::context();
-        context.accessibility().keep(keeps_accessibility);
         launch(host, context, program)
     }
 
@@ -159,43 +69,82 @@ fn __be3_beui_app_runtime() -> &'static dyn AppRuntime {
     &Runtime
 }
 
+/// Runs `program` as the app: beui's runner, stepped by the host's calls.
 fn launch(
     host: &EditorHost,
     context: Context,
     program: Box<dyn Program>,
 ) -> Result<(), Box<dyn Error>> {
-    let launch = Launch {
-        main_window: MainWindow::default(),
-        context,
-        program,
-        layers: Vec::new(),
+    let views = Views::default();
+    let mut runner = Runner::new(context, program);
+    // An app's async memos run on be-sdk's executor, which its host calls answer on,
+    // not on the runner's; installed before the program's setup makes any.
+    beui_reactive::spawn_with(|future| {
+        be_sdk_api::ops::guest::spawn(future);
+        Ok(())
+    });
+    runner
+        .context()
+        .windows()
+        .set_window_hosting(WindowHosting::Placed);
+    runner.context().windows().set_shows_main(false);
+    runner.context().windows().set_hosts_scrims(true);
+    let waker = host
+        .module()
+        .map_or_else(|| host.waker(), |module| module.waker());
+    let loaded = Loaded {
+        renderer: Box::new(ModuleRenderer),
+        fonts: None,
     };
-    let mut running = Box::new(AppPlatform::new(host.clone())).run(launch);
-    match running
-        .as_mut()
-        .poll(&mut TaskContext::from_waker(TaskWaker::noop()))
-    {
-        Poll::Ready(result) => result,
-        Poll::Pending => Err("the app platform starts without waiting".into()),
-    }
+    let woken = waker.clone();
+    let mut setup = Setup::new(Waker::new(move || waker.wake()));
+    setup.provide(views.clone());
+    runner.start(loaded, setup)?;
+    let mut handler = ModuleRunner {
+        runner,
+        views,
+        windows: HashMap::default(),
+        sized: HashMap::default(),
+        origins: HashMap::default(),
+        actions: Vec::new(),
+        actions_version: 0,
+        sent_actions: HashMap::default(),
+        sent_nodes: HashMap::default(),
+        focused: HashSet::default(),
+        focus_told: HashMap::default(),
+        waker: woken,
+        unlisted: HashSet::default(),
+        listed: HashSet::default(),
+        toggles: HashMap::default(),
+        toggled: 0,
+        floated: HashMap::default(),
+        asks: Vec::new(),
+        escaped: HashMap::default(),
+        spaces: HashMap::default(),
+        placements: HashMap::default(),
+        held: Vec::new(),
+        ratio: 1.0,
+    };
+    // An app holds no keyboard until its host gives one of its views the keyboard
+    // (`Input::Focus` below): a view opened beside the focused one, or in a window
+    // behind, does not have it.
+    handler.runner.push(Incoming::logical(Input::Focus(false)));
+    host.handle_views(Box::new(Driver::new(host.clone(), handler)));
+    Ok(())
 }
 
 struct ModuleRunner {
     runner: Runner,
     views: Views,
     windows: HashMap<ViewRef, WindowId>,
-    sized: HashMap<WindowId, (Vec2, f32)>,
+    sized: HashMap<WindowId, Laid>,
     origins: HashMap<WindowId, Pos2>,
-    described: Vec<(ViewRef, u64)>,
     /// Every window's actions as the document last published them, at which of the context's
     /// `actions_version`.
     actions: Vec<ActionGroup>,
     actions_version: u64,
     /// What each view last sent of them, at which change.
-    sent_actions: HashMap<ViewRef, (SentActions, Vec<DescribedAction>)>,
-    /// Each described view's accessibility nodes as its host holds them: a description sends
-    /// only the nodes that changed since (`changed_nodes`), as the host grafts each update onto
-    /// what it holds (`be_sdk_app_host::accessibility::Graft`).
+    sent_actions: HashMap<ViewRef, (SentActions, Vec<be_sdk::Action>)>,
     /// Each described view's accessibility tree as its host holds it, so a description sends
     /// what changed (`SentTree`), with the `describe` number it was sent under: a new one means
     /// the host holds none.
@@ -260,6 +209,14 @@ impl ViewRunner for ModuleRunner {
     }
 }
 
+/// How large a view's window is, and the pixels per point it is laid out and drawn at.
+#[derive(Clone, Copy, PartialEq)]
+struct Laid {
+    size: Vec2,
+    scale: f32,
+    raster: f32,
+}
+
 impl ModuleRunner {
     fn ratio(&self, regions: &[ShownView]) -> f32 {
         let scale = regions.first().map_or(1.0, |region| region.scale_factor);
@@ -284,6 +241,7 @@ impl ModuleRunner {
                     spec: region.spec,
                     docked: region.docked,
                     fit: region.fit,
+                    hidden: region.hidden,
                 })
                 .collect(),
         );
@@ -339,20 +297,34 @@ impl ModuleRunner {
         for region in regions {
             let id = region.id();
             if let Some(window) = self.windows.get(&id).copied() {
-                escaped::set_space(self.runner.context(), window, region.anchor_space, ratio);
+                escaped::set_space(
+                    self.runner.context(),
+                    window,
+                    region.anchor_space,
+                    region.covered,
+                    ratio,
+                );
                 let raster = match region.raster.is_finite() && region.raster > 0.0 {
                     true => region.raster,
                     false => region.scale_factor,
                 };
-                let sized = (region.rect.size() * ratio, raster / ratio);
+                let sized = Laid {
+                    size: region.rect.size() * ratio,
+                    scale: region.scale_factor / ratio,
+                    raster: raster / ratio,
+                };
                 if self.sized.insert(window, sized) != Some(sized) {
                     self.runner.push(Incoming::Window(WindowReport::Resized {
                         window,
-                        size: sized.0,
+                        size: sized.size,
+                    }));
+                    self.runner.push(Incoming::Window(WindowReport::Scaled {
+                        window,
+                        pixels_per_point: sized.scale,
                     }));
                     self.runner.push(Incoming::Window(WindowReport::Rastered {
                         window,
-                        pixels_per_point: sized.1,
+                        pixels_per_point: sized.raster,
                     }));
                 }
                 if let Some(origin) = region.origin {
@@ -431,13 +403,6 @@ impl ModuleRunner {
                 level,
                 ..
             } => {
-                // An app's windows show in its host's views: one asked offscreen (only a root asks
-                // so of its host) is refused, as closed at once.
-                if placement == WindowPlacement::Offscreen {
-                    self.runner
-                        .push(Incoming::Window(WindowReport::Closed(window)));
-                    return;
-                }
                 let opener = match &placement {
                     WindowPlacement::Over { window, .. } => self.region_of(*window),
                     _ => None,
@@ -487,7 +452,7 @@ impl ModuleRunner {
                 window,
                 Ask::BeginResize(be_sdk_api::WindowResizeBegin {
                     view: window_view(window),
-                    edge: edge_of(edge),
+                    edge,
                 }),
             ),
             WindowRequest::Resize { window, size } => self.push_ask(
@@ -501,11 +466,6 @@ impl ModuleRunner {
                 self.push_ask(window, Ask::Close(window_view(window)));
                 self.floated.remove(&window);
             }
-            // Nowhere to place an open window offscreen.
-            WindowRequest::Place {
-                placement: WindowPlacement::Offscreen,
-                ..
-            } => {}
             WindowRequest::Place { window, placement } => {
                 let placement = self.placement_of(placement, ratio);
                 self.push_ask(
@@ -521,10 +481,7 @@ impl ModuleRunner {
 
     fn placement_of(&self, placement: WindowPlacement, ratio: f32) -> be_sdk_api::WindowPlacement {
         match placement {
-            // Refused before it is asked (`ask`).
-            WindowPlacement::AtPointer | WindowPlacement::Offscreen => {
-                be_sdk_api::WindowPlacement::AtPointer
-            }
+            WindowPlacement::AtPointer => be_sdk_api::WindowPlacement::AtPointer,
             WindowPlacement::Over { window: over, at } => match self.region_of(over) {
                 Some(region) => be_sdk_api::WindowPlacement::Over(be_sdk_api::WindowOver {
                     view: region,
@@ -544,19 +501,22 @@ impl ModuleRunner {
         }
     }
 
+    /// Has the document tell the whole of each view the host holds no tree of, and only of those.
     fn describe_views(&mut self, regions: &[ShownView]) {
-        let described: Vec<(ViewRef, u64)> = regions
-            .iter()
-            .filter_map(|region| Some((region.id(), region.describe?)))
-            .collect();
-        if self.described == described {
-            return;
+        for region in regions {
+            let id = region.id();
+            let Some(describe) = region.describe else {
+                continue;
+            };
+            let sent = self.sent_nodes.get(&id);
+            if sent.is_some_and(|(held, _)| *held == describe) {
+                continue;
+            }
+            // One with no window yet is all new in the frame that opens it, as an anchored one is.
+            if let Some(window) = self.windows.get(&id).copied() {
+                self.runner.context().accessibility().describe_whole(window);
+            }
         }
-        match described.is_empty() {
-            true => self.runner.accessibility_deactivated(),
-            false => self.runner.accessibility_requested(),
-        }
-        self.described = described;
     }
 
     fn match_windows(&mut self, ratio: f32, regions: &[ShownView], active: Option<ViewRef>) {
@@ -709,33 +669,39 @@ impl ModuleRunner {
             state.requests.pointer_locked |= main.pointer_locked;
             state.requests.handles_back = main.handles_back;
             state.requests.wants_keyboard = main.wants_keyboard;
-            state
-                .requests
-                .intercepted_keys
-                .clone_from(&main.intercepted_keys);
             state.requests.pastes.clone_from(&main.pastes);
             state.requests.clipboard_keys = main.clipboard_keys;
         }
+        // The program's, taken ahead of whatever has the keyboard, whichever view that is.
+        state
+            .requests
+            .intercepted_keys
+            .clone_from(&main.intercepted_keys);
         state.requests.keyboard_toggles = self.toggles.get(&id).copied().unwrap_or(0);
         state.scaled(ratio.recip()).requests
     }
 
-    fn describe(&mut self, id: ViewRef, region: &ShownView, ratio: f32) -> Description {
-        let window = self.windows.get(&id).copied();
-        let output = self.runner.output();
-        let tree = window.zip(output).map(|(window, output)| {
-            let tree = output.window_accessibility_tree(window, "", region.rect.size() * ratio);
-            placed(tree, ratio)
-        });
-        match tree {
-            Some(tree) => self.changed_nodes(id, region.describe.unwrap_or_default(), tree),
-            None => Description::default(),
-        }
+    fn describe(
+        &mut self,
+        id: ViewRef,
+        region: &ShownView,
+        describe: u64,
+        ratio: f32,
+    ) -> Option<Description> {
+        let window = self.windows.get(&id).copied()?;
+        let output = self.runner.output()?;
+        let tree = output.window_accessibility_tree(window, "", region.rect.size() * ratio);
+        self.changed_nodes(id, describe, placed(tree, ratio))
     }
 
     /// `tree`, an update of the view's accessibility tree, less what the host holds of it
     /// (`SentTree::describe`), starting over when `describe` says the host holds none.
-    fn changed_nodes(&mut self, id: ViewRef, describe: u64, tree: TreeUpdate) -> Description {
+    fn changed_nodes(
+        &mut self,
+        id: ViewRef,
+        describe: u64,
+        tree: TreeUpdate,
+    ) -> Option<Description> {
         let held = self.sent_nodes.entry(id).or_default();
         if held.0 != describe {
             *held = (describe, be_sdk_api::SentTree::default());
@@ -748,9 +714,13 @@ impl ModuleRunner {
         // is shown again.
         self.sent_actions
             .retain(|view, _| regions.iter().any(|region| region.id() == *view));
-        // And its accessibility tree, which it sends whole again.
-        self.sent_nodes
-            .retain(|view, _| regions.iter().any(|region| region.id() == *view));
+        // And its accessibility tree, which it sends whole again. An anchored view is framed by
+        // itself (`anchored_frame`), so it is shown for as long as its owner holds it.
+        let mut sent = std::mem::take(&mut self.sent_nodes);
+        sent.retain(|view, _| {
+            regions.iter().any(|region| region.id() == *view) || self.owner_of(*view).is_some()
+        });
+        self.sent_nodes = sent;
         let context = self.runner.context();
         let version = context.actions().version();
         if version != self.actions_version {
@@ -760,8 +730,11 @@ impl ModuleRunner {
     }
 
     /// The view's actions when they changed since it last sent them: those registered in its
-    /// window, and for the main view those registered outside any window too.
-    fn changed_actions(&mut self, id: ViewRef) -> Option<Vec<DescribedAction>> {
+    /// window, and for the main view every other its editor registered. The group with no window
+    /// names each action of the app once, whichever view it is of, so where the view has one of
+    /// that name it is the view's (two canvases each have an Undo), and one only another
+    /// editor's views have is left out.
+    fn changed_actions(&mut self, id: ViewRef) -> Option<Vec<be_sdk::Action>> {
         let window = self.windows.get(&id).copied();
         let changed = (self.actions_version, window);
         if self
@@ -772,25 +745,60 @@ impl ModuleRunner {
             return None;
         }
         let main = id.view.is_main();
-        let mut listed = HashSet::default();
-        let mut actions: Vec<DescribedAction> = Vec::new();
-        for group in self.actions.iter().filter(|group| {
-            (window.is_some() && group.window == window) || (main && group.window.is_none())
-        }) {
+        let instances: HashMap<_, _> = self
+            .windows
+            .iter()
+            .map(|(view, window)| (*window, view.instance))
+            .collect();
+        // Of each name, the one nearest the view and, of several there (a "Move" for each tab),
+        // the one where the focus is.
+        let mut nearest = HashMap::default();
+        for group in &self.actions {
+            let Some(at) = group.window else { continue };
+            let from = match instances.get(&at) {
+                _ if Some(at) == window => Of::View,
+                Some(instance) if *instance == id.instance => Of::Editor,
+                None => Of::Elsewhere,
+                Some(_) => Of::AnotherEditor,
+            };
             for action in &group.actions {
-                if !listed.insert(action.id.as_str()) {
-                    continue;
+                let found = (from, !action.live);
+                let held = nearest.entry(action.id.as_str()).or_insert((found, action));
+                if found < held.0 {
+                    *held = (found, action);
                 }
-                actions.push(DescribedAction {
-                    id: action.id.clone(),
-                    label: action.label.clone(),
-                    glyph: action.glyph.clone(),
-                    shortcut: action.shortcut,
-                    enabled: action.enabled,
-                    checked: action.checked,
-                    live: action.live,
-                });
             }
+        }
+        // First in the order of the group with no window, where what answers innermost to the
+        // focus comes first.
+        let of_app = self
+            .actions
+            .iter()
+            .filter(|group| main && group.window.is_none());
+        let of_view = self
+            .actions
+            .iter()
+            .filter(|group| window.is_some() && group.window == window);
+        let mut listed = HashSet::default();
+        let mut actions: Vec<be_sdk::Action> = Vec::new();
+        for action in of_app.chain(of_view).flat_map(|group| &group.actions) {
+            let action = match nearest.get(action.id.as_str()) {
+                Some(((Of::AnotherEditor, _), _)) => continue,
+                Some((_, action)) => *action,
+                None => action,
+            };
+            if !listed.insert(action.id.as_str()) {
+                continue;
+            }
+            actions.push(be_sdk::Action {
+                id: action.id.clone(),
+                label: action.label.clone(),
+                glyph: action.glyph.clone().unwrap_or_default(),
+                shortcut: action.shortcut,
+                enabled: action.enabled,
+                checked: action.checked,
+                live: action.live,
+            });
         }
         let sent = self
             .sent_actions
@@ -869,10 +877,10 @@ impl ModuleRunner {
                     rect: to_region(claim.rect),
                 })
                 .collect(),
-            work_area: report.work_area.map(to_region),
+            keeps_focus: report.keeps_focus.into_iter().map(to_region).collect(),
             window: self.requests(id, keyboard, ratio),
             description: match region.describe {
-                Some(_) => Some(self.describe(id, region, ratio)),
+                Some(describe) => self.describe(id, region, describe, ratio),
                 // Described again later, it sends its whole tree.
                 None => {
                     self.sent_nodes.remove(&id);
@@ -909,11 +917,10 @@ impl ModuleRunner {
     }
 
     fn anchored_frame(&mut self, region: &ShownView) -> Frame {
-        let describe = region.describe.is_some();
         let output = self.runner.output();
         let context = self.runner.context();
         let mut description = None;
-        if describe
+        if let Some(describe) = region.describe
             && let Some(owner) = self.owner_of(region.id())
             && let Some(window) = self.windows.get(&owner).copied()
             && let Some(space) = context.windows().layer_space(window)
@@ -930,14 +937,9 @@ impl ModuleRunner {
                 layer.rect.min,
                 space.to_host,
             );
-            description = Some(match tree {
-                Some(tree) => {
-                    self.changed_nodes(region.id(), region.describe.unwrap_or_default(), tree)
-                }
-                None => Description::default(),
-            });
+            description = tree.and_then(|tree| self.changed_nodes(region.id(), describe, tree));
         }
-        if !describe {
+        if region.describe.is_none() {
             self.sent_nodes.remove(&region.id());
         }
         match self.anchored_shown(region.id()) {
@@ -951,20 +953,6 @@ impl ModuleRunner {
             Some(failure) => Stopped::Failed(failure.to_owned()),
             None => Stopped::Closed,
         })
-    }
-}
-
-fn edge_of(edge: WindowEdge) -> be_sdk_api::WindowEdge {
-    use be_sdk_api::WindowEdge as Edge;
-    match edge {
-        WindowEdge::Top => Edge::Top,
-        WindowEdge::Bottom => Edge::Bottom,
-        WindowEdge::Left => Edge::Left,
-        WindowEdge::Right => Edge::Right,
-        WindowEdge::TopLeft => Edge::TopLeft,
-        WindowEdge::TopRight => Edge::TopRight,
-        WindowEdge::BottomLeft => Edge::BottomLeft,
-        WindowEdge::BottomRight => Edge::BottomRight,
     }
 }
 
@@ -1106,9 +1094,9 @@ impl Regions for ModuleRunner {
         }
         self.show(regions, ratio);
         self.runner
-            .set_occluded(!regions.iter().any(|region| region.seen));
+            .set_occluded(regions.iter().all(|region| region.hidden));
         if let Some(now) = be_sdk::frame_time() {
-            self.runner.context().set_clock(now);
+            self.runner.context().clock().set(now);
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));
         }
         self.describe_views(regions);
@@ -1248,6 +1236,16 @@ impl Regions for ModuleRunner {
     ) -> Option<Vec<SurfaceRect>> {
         surface::paint(painter, gpu, target, size, repaint)
     }
+}
+
+/// Whose an action is, as a view of an editor sees it (`changed_actions`), nearest first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Of {
+    View,
+    Editor,
+    /// A window that is no view's.
+    Elsewhere,
+    AnotherEditor,
 }
 
 #[cfg(test)]

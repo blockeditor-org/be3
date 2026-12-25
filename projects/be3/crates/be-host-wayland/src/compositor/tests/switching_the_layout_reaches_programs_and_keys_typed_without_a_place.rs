@@ -3,7 +3,7 @@ use super::*;
 use beui::Modifiers;
 use beui::input::typing::typed;
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 const KEY_Y: u32 = 21;
 const KEY_Z: u32 = 44;
@@ -24,7 +24,7 @@ fn switching_the_layout_reaches_programs_and_keys_typed_without_a_place() {
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
     let text_input = harness.client.text_input();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     text_input.enable();
     text_input.commit();
     harness.settle();

@@ -1,5 +1,6 @@
 //! The dock as window manager of its floating windows, for any shell: areas (displays), hiding and
 //! show-desktop, groups, closing and the window actions. The shell picks the keys.
+use be_lib_stable_hash::HashMap;
 use beui_components_unstyled::{Action, ActionBuilder};
 
 use beui_view::reactive::*;
@@ -10,7 +11,7 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::{DockHostLayout, DockSnap, DockState, TabId, standing_in};
+use super::{DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId, standing_in};
 use beui_dock_state::SurfaceId;
 
 pub struct DockWindowActions {
@@ -30,24 +31,24 @@ pub struct DockWindowActions {
     pub switch_cancel: ActionBuilder,
 }
 
-/// One display the dock's floating windows live on, in the dock's coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DockArea {
+/// A display the dock's bars and floating windows live on, in the points of the dock's window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockDisplay {
+    /// Its number, by which a window's place names it (`DockWindowPlace`).
+    pub display: u32,
+    /// What it is known by whatever its number, by which a bar's place names it
+    /// (`DockState::bar_display`).
+    pub name: String,
     /// The whole display, which a fullscreen window covers, bars and all.
     pub screen: Rect,
-    /// The display less what the shell keeps clear of windows (its bars): where windows are kept,
-    /// snapped and maximized.
-    pub work: Rect,
 }
 
-impl DockArea {
-    /// An area with nothing kept clear.
-    pub fn whole(screen: Rect) -> Self {
-        Self {
-            screen,
-            work: screen,
-        }
-    }
+/// A display and what the dock's bars leave of it: where windows are kept, snapped and maximized.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockArea {
+    pub display: u32,
+    pub screen: Rect,
+    pub work: Rect,
 }
 
 fn overlap(left: Rect, right: Rect) -> f32 {
@@ -55,17 +56,26 @@ fn overlap(left: Rect, right: Rect) -> f32 {
     shared.width().max(0.0) * shared.height().max(0.0)
 }
 
-pub fn holding_area(window: Rect, areas: &[Rect]) -> Option<usize> {
-    let mut best = None;
-    let mut most = 0.0;
-    for (at, area) in areas.iter().enumerate() {
-        let shared = overlap(window, *area);
-        if shared > most {
-            best = Some(at);
-            most = shared;
+/// Which of `areas` most of `window` is on, or the nearest where it is on none (let go over the
+/// bars, say).
+pub(crate) fn holding_area<T>(
+    window: Rect,
+    areas: impl IntoIterator<Item = (T, Rect)>,
+) -> Option<T> {
+    let away = |area: Rect| {
+        let gap = |low: f32, high: f32| low.max(high).max(0.0);
+        let x = gap(area.left() - window.right(), window.left() - area.right());
+        let y = gap(area.top() - window.bottom(), window.top() - area.bottom());
+        x.hypot(y)
+    };
+    let mut best = None::<(T, (f32, f32))>;
+    for (of, area) in areas {
+        let held = (overlap(window, area), -away(area));
+        if best.as_ref().is_none_or(|(_, most)| held > *most) {
+            best = Some((of, held));
         }
     }
-    best.or_else(|| (!areas.is_empty()).then_some(0))
+    best.map(|(of, _)| of)
 }
 
 fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {
@@ -86,52 +96,102 @@ fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {
     )
 }
 
-fn floating_surface(state: &DockState, tab: TabId) -> Option<SurfaceId> {
+pub(crate) fn floating_surface(state: &DockState, tab: TabId) -> Option<SurfaceId> {
     let surface = state.find(standing_in(state, tab))?.surface;
     state.window_rect(surface).map(|_| surface)
 }
 
-impl DockHostLayout {
-    pub fn set_areas(&self, areas: Vec<DockArea>) {
-        self.areas.set(areas);
+/// Hides the floating window `tab`, or what stands in for it, is in.
+pub(crate) fn hide_floating(state: &mut DockState, tab: TabId) {
+    if let Some(surface) = floating_surface(state, tab) {
+        state.hide_window(surface);
     }
+}
 
-    /// The work areas (`DockArea::work`), one per display; a dock given none has its own `area`.
-    pub fn areas(&self) -> Vec<Rect> {
-        let areas = self
-            .areas
-            .with(|areas| areas.iter().map(|area| area.work).collect::<Vec<_>>());
-        match areas.is_empty() {
-            true => vec![self.area()],
-            false => areas,
+impl DockHostLayout {
+    /// Puts the dock on `displays`, the first of which it is laid out over.
+    pub fn set_displays(&self, displays: Vec<DockDisplay>) {
+        if self.displays.with_untracked(|held| *held != displays) {
+            self.displays.set(displays);
         }
     }
 
-    /// The area (`set_areas`, one per display) the window overlaps most.
-    pub fn area_of_window(&self, tab: TabId) -> Option<usize> {
+    /// Tells the dock's tabs which display the pointer is on (`DockingLayout::pointed_display`).
+    pub fn set_pointed_display(&self, display: Option<u32>) {
+        if self.pointed.get_untracked() != display {
+            self.pointed.set(display);
+        }
+    }
+
+    /// What its bars leave of each of its displays, once it is laid out there: `work` is not
+    /// positive before. A dock given none is on one, whose corner is its window's.
+    pub(super) fn laid_out(&self) -> Vec<DockArea> {
+        let body = self.area.get();
+        if self.displays.with(Vec::is_empty) {
+            return vec![DockArea {
+                display: 0,
+                screen: Rect::from_min_max(Pos2::ZERO, body.max),
+                work: body,
+            }];
+        }
+        let works = self.works.get();
+        self.displays.with(|displays| {
+            let areas = displays.iter().enumerate().map(|(at, shown)| DockArea {
+                display: shown.display,
+                screen: shown.screen,
+                work: match at {
+                    0 => body.intersect(shown.screen),
+                    _ => works.get(&at).copied().unwrap_or(Rect::ZERO),
+                },
+            });
+            areas.collect()
+        })
+    }
+
+    /// Those of the displays it was given (`set_displays`).
+    pub(super) fn given_areas(&self) -> Vec<DockArea> {
+        match self.displays.with(Vec::is_empty) {
+            true => Vec::new(),
+            false => self.areas(),
+        }
+    }
+
+    /// What its bars leave of each of its displays: all of one it is not laid out on yet.
+    pub fn areas(&self) -> Vec<DockArea> {
+        let mut areas = self.laid_out();
+        if self.displays.with(|displays| !displays.is_empty()) {
+            for area in &mut areas {
+                if !area.work.is_positive() {
+                    area.work = area.screen;
+                }
+            }
+        }
+        areas
+    }
+
+    /// The area the window is on: the one it overlaps most.
+    fn window_area(&self, tab: TabId) -> Option<DockArea> {
         let rect = self.window_rect(tab)?;
-        holding_area(rect, &self.areas())
+        let areas = self.areas().into_iter();
+        holding_area(
+            rect,
+            areas.map(|area| {
+                let work = area.work;
+                (area, work)
+            }),
+        )
     }
 
-    fn window_area(&self, tab: TabId) -> Option<Rect> {
-        let area = self.area_of_window(tab)?;
-        self.areas().get(area).copied()
-    }
-
-    /// The whole display the window overlaps most; `None` for a dock given no areas, whose
-    /// fullscreen fills the dock.
-    fn window_screen(&self, tab: TabId) -> Option<Rect> {
-        let area = self.area_of_window(tab)?;
-        self.areas
-            .with(|areas| areas.get(area).map(|area| area.screen))
+    /// The display the window is on (`DockArea::display`).
+    pub fn display_of_window(&self, tab: TabId) -> Option<u32> {
+        Some(self.window_area(tab)?.display)
     }
 
     /// Keeps the window's place in proportion, inside the area, and keeps a snapped window snapped.
-    pub fn move_to_area(&self, tab: TabId, area: usize) {
-        let areas = untrack(|| self.areas());
+    fn move_to_display(&self, tab: TabId, display: u32) {
         let (Some(from), Some(to)) = (
-            untrack(|| self.area_of_window(tab)).and_then(|from| areas.get(from).copied()),
-            areas.get(area).copied(),
+            untrack(|| self.window_area(tab)),
+            untrack(|| self.display(display)),
         ) else {
             return;
         };
@@ -142,53 +202,132 @@ impl DockHostLayout {
         let Some(rect) = untrack(|| self.window_rect(tab)) else {
             return;
         };
-        self.move_window(tab, moved_onto(rect, from, to));
+        self.move_window(tab, moved_onto(rect, from.work, to.work));
         if let Some(snap) = snap {
-            self.snap_window(tab, snap, to);
+            self.snap_window(tab, snap, to.work);
         }
     }
 
-    pub fn step_area(&self, tab: TabId, backwards: bool) {
-        let count = untrack(|| self.areas()).len();
-        let Some(own) = untrack(|| self.area_of_window(tab)) else {
-            return;
-        };
-        if count < 2 {
-            return;
-        }
-        let next = match backwards {
-            true => (own + count - 1) % count,
-            false => (own + 1) % count,
-        };
-        self.move_to_area(tab, next);
+    pub(super) fn display(&self, display: u32) -> Option<DockArea> {
+        let mut areas = self.areas().into_iter();
+        areas.find(|area| area.display == display)
     }
 
-    pub fn snap_in_area(&self, tab: TabId, snap: DockSnap) {
-        if let Some(area) = untrack(|| self.window_area(tab)) {
-            self.snap_window(tab, snap, area);
+    /// Puts the window of `tab` at `place` (`DockRequest::PlaceWindow`), inside the display's work
+    /// area. A display there is none of leaves it where it is.
+    pub(crate) fn put_window(&self, tab: TabId, place: DockWindowPlace) {
+        let display = |display| untrack(|| self.display(display));
+        match place {
+            DockWindowPlace::Hidden => self.hide_window(tab),
+            DockWindowPlace::Snapped {
+                snap,
+                display: number,
+            } => {
+                let Some(area) = display(number) else {
+                    return;
+                };
+                self.show(tab);
+                if untrack(|| self.display_of_window(tab)) != Some(number) {
+                    self.move_to_display(tab, number);
+                }
+                self.snap_window(tab, snap, area.work);
+            }
+            DockWindowPlace::At {
+                rect,
+                display: number,
+            } => {
+                let Some(DockArea { screen, work, .. }) = display(number) else {
+                    return;
+                };
+                self.show(tab);
+                let rect = rect.translate(screen.min.to_vec2());
+                let size = rect.size().min(work.size());
+                let room = work.max - size;
+                let min = Pos2::new(
+                    rect.min.x.min(room.x).max(work.min.x),
+                    rect.min.y.min(room.y).max(work.min.y),
+                );
+                self.place_window(tab, Rect::from_min_size(min, size));
+            }
         }
     }
 
-    pub fn is_hidden(&self, tab: TabId) -> bool {
-        self.state.with(|state| {
-            floating_surface(state, tab).is_some_and(|surface| state.is_hidden(surface))
+    /// Where the floating window of each tab in one is (`DockHosted::windows`), a tab a joined
+    /// dock stands in for too.
+    pub(crate) fn window_places(&self) -> Vec<(TabId, DockWindowPlace)> {
+        let windows: Vec<(Vec<TabId>, bool)> = self.state.with(|state| {
+            let mut hosts = HashMap::<SurfaceId, Vec<TabId>>::default();
+            for (_, host) in state.joined_groups() {
+                if let Some(place) = state.find(standing_in(state, host)) {
+                    hosts.entry(place.surface).or_default().push(host);
+                }
+            }
+            let windows = state.windows().into_iter();
+            windows
+                .map(|window| {
+                    let mut tabs = state.surface_tabs(window);
+                    tabs.extend(hosts.remove(&window).unwrap_or_default());
+                    (tabs, state.is_hidden(window))
+                })
+                .collect()
+        });
+        let mut places = Vec::new();
+        for (tabs, hidden) in windows {
+            let place = match hidden {
+                true => Some(DockWindowPlace::Hidden),
+                false => self.shown_place(&tabs),
+            };
+            places.extend(
+                place
+                    .into_iter()
+                    .flat_map(|place| tabs.iter().map(move |tab| (*tab, place))),
+            );
+        }
+        places
+    }
+
+    fn shown_place(&self, tabs: &[TabId]) -> Option<DockWindowPlace> {
+        let first = *tabs.first()?;
+        let rect = self.window_rect(first)?;
+        let DockArea {
+            display, screen, ..
+        } = self.window_area(first)?;
+        if let Some(snap) = tabs.iter().find_map(|tab| self.window_snap(*tab)) {
+            return Some(DockWindowPlace::Snapped { snap, display });
+        }
+        Some(DockWindowPlace::At {
+            rect: rect.translate(-screen.min.to_vec2()),
+            display,
         })
     }
 
-    pub fn is_shown(&self, tab: TabId) -> bool {
-        let mode = self.mode.get();
-        self.state.with(|state| state.is_shown(tab, mode))
+    pub(crate) fn step_area(&self, tab: TabId, backwards: bool) {
+        let areas = untrack(|| self.areas());
+        let own = untrack(|| self.display_of_window(tab));
+        let Some(own) = areas.iter().position(|area| Some(area.display) == own) else {
+            return;
+        };
+        if areas.len() < 2 {
+            return;
+        }
+        let step = match backwards {
+            true => areas.len() - 1,
+            false => 1,
+        };
+        self.move_to_display(tab, areas[(own + step) % areas.len()].display);
+    }
+
+    pub(crate) fn snap_in_area(&self, tab: TabId, snap: DockSnap) {
+        if let Some(area) = untrack(|| self.window_area(tab)) {
+            self.snap_window(tab, snap, area.work);
+        }
     }
 
     pub fn hide_window(&self, tab: TabId) {
-        self.edit(|state| {
-            if let Some(surface) = floating_surface(state, tab) {
-                state.hide_window(surface);
-            }
-        });
+        self.edit(|state| hide_floating(state, tab));
     }
 
-    pub fn shown_windows(&self) -> Vec<TabId> {
+    pub(crate) fn shown_windows(&self) -> Vec<TabId> {
         let tabs = self.state.with(|state| {
             let mut tabs = Vec::new();
             for surface in state.shown_windows() {
@@ -297,13 +436,10 @@ impl DockHostLayout {
         self.close(tab);
     }
 
-    pub fn toggle_window_fullscreen(&self, tab: TabId) {
+    fn toggle_window_fullscreen(&self, tab: TabId) {
         match untrack(|| self.fullscreen()) == Some(tab) {
             true => self.leave_fullscreen(),
-            false => {
-                let screen = untrack(|| self.window_screen(tab));
-                self.enter_fullscreen(tab, screen);
-            }
+            false => self.enter_fullscreen(tab),
         }
     }
 
@@ -320,7 +456,7 @@ impl DockHostLayout {
         tab
     }
 
-    pub fn focused_window(&self) -> Option<TabId> {
+    fn focused_window(&self) -> Option<TabId> {
         let focused = self.focused()?;
         let dialog = self
             .focused_dialog()
@@ -379,7 +515,10 @@ impl DockHostLayout {
                 .is_some_and(|tab| layout.fullscreen() == Some(tab))
         });
         let switchable = create_memo(move || {
-            !disabled.get() && layout.state.with(|state| state.all_tabs().len() > 1)
+            let some = |state: &DockState| {
+                state.all_tabs().len() > 1 || state.shown_windows() != state.windows()
+            };
+            !disabled.get() && layout.state.with(some)
         });
         let switching = create_memo(move || !disabled.get() && layout.switching());
         let modifiers = held_modifiers();
@@ -415,7 +554,8 @@ impl DockHostLayout {
             )
             .glyph(ICON_EYE_OFF)
             .enabled(create_memo(move || {
-                root.with(Option::is_some) && snap.with(Option::is_none)
+                let hides = root.get().is_some_and(|tab| layout.may_hide(tab));
+                hides && snap.with(Option::is_none)
             })),
             snap_left: Action::new(
                 "dock.window.snap_left",

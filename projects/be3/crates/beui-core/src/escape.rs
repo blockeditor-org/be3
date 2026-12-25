@@ -44,7 +44,6 @@ pub(crate) struct Escapes {
     next: u64,
     pub(crate) paintings: Vec<(WindowId, Painting)>,
     asked: Vec<NodeOf<OverlayNode>>,
-    regrouped: bool,
 }
 
 impl Escapes {
@@ -74,10 +73,6 @@ impl Escapes {
     pub(crate) fn paints_into(&self, window: WindowId) -> bool {
         self.held.iter().any(|escape| escape.paint == window)
     }
-
-    pub(crate) fn take_regrouped(&mut self) -> bool {
-        std::mem::take(&mut self.regrouped)
-    }
 }
 
 impl Document {
@@ -92,10 +87,8 @@ impl Document {
         placement: Placement,
         window: WindowId,
     ) -> Option<LayerSpace> {
-        placement
-            .escapes()
-            .then(|| self.layer_space(window))
-            .flatten()
+        self.layer_space(window)
+            .filter(|space| space.covered || placement.escapes())
     }
 
     pub fn opener_of(&self, node: NodeId) -> NodeId {
@@ -151,19 +144,23 @@ impl Document {
             .collect();
         let open: Vec<NodeOf<OverlayNode>> =
             layers.iter().filter_map(|layer| layer.overlay).collect();
-        let returned =
-            self.escapes.held.iter().any(|escape| {
-                !escaping.contains(&escape.overlay) && open.contains(&escape.overlay)
-            });
+        // The overlays whose layer is another view of the accessibility tree than it was.
+        let mut regrouped: Vec<NodeId> = self
+            .escapes
+            .held
+            .iter()
+            .map(|escape| escape.overlay)
+            .filter(|overlay| !escaping.contains(overlay) && open.contains(overlay))
+            .map(|overlay| overlay.id())
+            .collect();
         self.escapes
             .held
             .retain(|escape| escaping.contains(&escape.overlay));
-        let mut regrouped = returned;
         for overlay in escaping {
             if self.escapes.paint_window(overlay).is_some() {
                 continue;
             }
-            regrouped |= self.accessibility_tree.borrow().describes(overlay.id());
+            regrouped.push(overlay.id());
             self.escapes.next += 1;
             let id = self.escapes.next;
             self.escapes.held.push(Escape {
@@ -173,7 +170,7 @@ impl Document {
                 shown: None,
             });
         }
-        self.escapes.regrouped |= regrouped;
+        self.accessibility_tree.borrow_mut().regroup(&regrouped);
     }
 
     fn escape_id(&self, overlay: NodeOf<OverlayNode>) -> Option<u64> {
@@ -250,9 +247,13 @@ impl Document {
                 .collect();
             let content = layer.content.and_then(|content| self.node_rect(content));
             let floating = match layer.kind {
-                LayerKind::Inert => Vec::new(),
-                _ => content.map(|rect| to_host.rect(rect)).into_iter().collect(),
+                LayerKind::Inert => layer.shuts_out.and_then(|node| self.node_rect(node)),
+                _ => content,
             };
+            let floating = floating
+                .map(|rect| to_host.rect(rect))
+                .into_iter()
+                .collect();
             let scrims = self
                 .layer_scrim(layer)
                 .map(|scrim| Scrim {

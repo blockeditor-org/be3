@@ -15,7 +15,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -70,11 +70,10 @@ pub(crate) enum Output {
     Dropped,
     Inherited,
     Kept(Arc<Mutex<Vec<u8>>>),
-    /// Kept, and written to the host's standard error unless held.
-    Tee {
-        kept: Arc<Mutex<Vec<u8>>>,
-        held: bool,
-    },
+    /// Kept, and written to the host's stream.
+    Tee(Arc<Mutex<Vec<u8>>>),
+    /// As `Tee`, but for the lines the host's stream does without.
+    TeeWithout(Arc<Mutex<Vec<u8>>>, Arc<Mutex<LinesWithout>>),
 }
 
 impl Output {
@@ -98,9 +97,10 @@ impl Output {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend_from_slice(bytes),
-            Self::Tee { kept, held } => {
-                if !held {
-                    echo(bytes);
+            Self::Tee(kept) | Self::TeeWithout(kept, _) => {
+                match self {
+                    Self::TeeWithout(_, lines) => echo(&lock(lines).write(bytes)),
+                    _ => echo(bytes),
                 }
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -109,14 +109,89 @@ impl Output {
         }
     }
 
+    /// Writes the line it still holds back: nothing more is written to it.
+    pub(crate) fn finish(&self, stdout: bool) {
+        if let Self::TeeWithout(_, lines) = self {
+            let left = lock(lines).finish();
+            Self::Inherited.write(stdout, &left);
+        }
+    }
+
     /// What it kept, as text.
     pub(crate) fn contents(&self) -> String {
         match self {
-            Self::Kept(kept) | Self::Tee { kept, .. } => {
+            Self::Kept(kept) | Self::Tee(kept) | Self::TeeWithout(kept, _) => {
                 String::from_utf8_lossy(&kept.lock().unwrap_or_else(PoisonError::into_inner))
                     .into_owned()
             }
             Self::Dropped | Self::Inherited => String::new(),
+        }
+    }
+}
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What a guest writes without the lines starting with `start`, a whole line at a time: the test
+/// harness writes one in pieces.
+pub(crate) struct LinesWithout {
+    start: &'static str,
+    line: Vec<u8>,
+}
+
+impl LinesWithout {
+    pub(crate) fn new(start: &'static str) -> Self {
+        Self {
+            start,
+            line: Vec::new(),
+        }
+    }
+
+    /// The lines `written` ends, but for those left out.
+    pub(crate) fn write(&mut self, written: &[u8]) -> Vec<u8> {
+        let mut ended = Vec::new();
+        for piece in written.split_inclusive(|byte| *byte == b'\n') {
+            self.line.extend_from_slice(piece);
+            if piece.ends_with(b"\n") {
+                ended.extend(self.finish());
+            }
+        }
+        ended
+    }
+
+    /// The line it holds, ended or not, unless it is left out.
+    pub(crate) fn finish(&mut self) -> Vec<u8> {
+        let line = std::mem::take(&mut self.line);
+        match line.starts_with(self.start.as_bytes()) {
+            true => Vec::new(),
+            false => line,
+        }
+    }
+}
+
+/// How Rust's standard library begins the line it writes to standard error as an allocation that
+/// cannot fail does, just before it traps.
+const ALLOCATION_FAILED: &[u8] = b"memory allocation of ";
+
+/// Hears in what a guest writes to its standard error that its memory ran out, which its trap does
+/// not say.
+#[derive(Default)]
+struct OutOfMemory {
+    /// How the line it is writing begins, as far as tells it from another.
+    line: Vec<u8>,
+    said: bool,
+}
+
+impl OutOfMemory {
+    fn hear(&mut self, written: &[u8]) {
+        for byte in written {
+            match byte {
+                b'\n' => self.line.clear(),
+                _ if self.line.len() < ALLOCATION_FAILED.len() => self.line.push(*byte),
+                _ => {}
+            }
+            self.said |= self.line == ALLOCATION_FAILED;
         }
     }
 }
@@ -133,27 +208,47 @@ pub(crate) struct Wasi {
     environment: Vec<String>,
     stdout: Output,
     stderr: Output,
+    out_of_memory: Mutex<OutOfMemory>,
     /// Each preopened directory's descriptor and the name the guest knows it by.
     preopened: Vec<(u32, String)>,
     open: Mutex<HashMap<u32, Open>>,
     next: Mutex<u32>,
     /// A pure guest's answers, which are all it gets.
     pure: Option<Pure>,
-    /// The clock its monotonic clock reads: its host's frame clock for an instance granted
-    /// timers (clock.rs), the monotonic clock otherwise.
-    clock: Option<Clock>,
+    /// The clock its clocks read and it waits on (`Host::with_clock`): its host's frame clock
+    /// (clock.rs).
+    clock: Clock,
+    random: Random,
+}
+
+/// Where an app's randomness comes from.
+#[derive(Default)]
+enum Random {
+    /// The operating system, which every key made outside a test is drawn from.
+    #[default]
+    System,
+    /// A test's rounds (`be_wasm_guest_host::thread::Pacer::seed`).
+    Seeded(Mutex<be_wasm_pure_wasi::Keystream>),
 }
 
 impl Wasi {
-    /// An app's: standard error inherited, its monotonic clock read from `clock` if given, and
-    /// `files` preopened to it as `/data` if given: an instance its spawner granted timers and
-    /// files (capabilities.rs). Like a test run's, its directory confines `..` but not symbolic
+    /// An app's: standard error inherited, its clocks read from `clock`, and `files`
+    /// preopened to it as `/data` if given: an instance its spawner granted files
+    /// (capabilities.rs). Like a test run's, its directory confines `..` but not symbolic
     /// links, which suits only guests as trusted as the host (projects/be3/plans/host_as_platform_adapter.md:
-    /// every guest is).
-    pub(crate) fn app(files: Option<PathBuf>, clock: Option<Clock>) -> Arc<Self> {
+    /// every guest is). In a test's rounds it is given a `seed`, which its randomness is drawn
+    /// from, and it reads no real time: `clock` stands still but as its host moves it
+    /// (`Clock::stand`), and its files say none (`filestat`).
+    pub(crate) fn app(files: Option<PathBuf>, clock: Clock, seed: Option<[u8; 32]>) -> Arc<Self> {
+        if seed.is_some() {
+            clock.stand();
+        }
         let mut wasi = Self {
             stderr: Output::Inherited,
             clock,
+            random: seed.map_or(Random::System, |seed| {
+                Random::Seeded(Mutex::new(be_wasm_pure_wasi::Keystream::new(seed)))
+            }),
             ..Self::default()
         };
         if let Some(directory) = files {
@@ -207,12 +302,19 @@ impl Wasi {
                 .collect(),
             stdout,
             stderr,
+            out_of_memory: Mutex::default(),
             next: Mutex::new(3 + preopened.len() as u32),
             preopened,
             open: Mutex::new(open),
             pure: None,
-            clock: None,
+            clock: Clock::default(),
+            random: Random::System,
         }))
+    }
+
+    /// Whether the guest said, as it trapped, that it ran out of memory.
+    pub(crate) fn ran_out_of_memory(&self) -> bool {
+        lock(&self.out_of_memory).said
     }
 
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Open>> {
@@ -419,7 +521,10 @@ fn fd_write(call: &Call) -> Answer {
     let bytes = call.gathered(call.u32(1), call.u32(2))?;
     match fd {
         STDOUT => call.wasi.stdout.write(true, &bytes),
-        STDERR => call.wasi.stderr.write(false, &bytes),
+        STDERR => {
+            lock(&call.wasi.out_of_memory).hear(&bytes);
+            call.wasi.stderr.write(false, &bytes);
+        }
         _ => {
             let mut open = call.wasi.open();
             match open.get_mut(&fd) {
@@ -622,9 +727,12 @@ fn filestat(call: &Call, at: u32, metadata: &fs::Metadata) -> Answer {
     stat[16] = kind;
     stat[24..32].copy_from_slice(&links.to_le_bytes());
     stat[32..40].copy_from_slice(&metadata.len().to_le_bytes());
-    stat[40..48].copy_from_slice(&nanoseconds(metadata.accessed()).to_le_bytes());
-    stat[48..56].copy_from_slice(&nanoseconds(metadata.modified()).to_le_bytes());
-    stat[56..64].copy_from_slice(&nanoseconds(metadata.modified()).to_le_bytes());
+    // The files' times are the system's, which a test's rounds read none of.
+    if matches!(call.wasi.random, Random::System) {
+        stat[40..48].copy_from_slice(&nanoseconds(metadata.accessed()).to_le_bytes());
+        stat[48..56].copy_from_slice(&nanoseconds(metadata.modified()).to_le_bytes());
+        stat[56..64].copy_from_slice(&nanoseconds(metadata.modified()).to_le_bytes());
+    }
     call.view.write(at, &stat)?;
     Ok(SUCCESS)
 }
@@ -833,10 +941,9 @@ fn now(wasi: &Wasi, clock: u32) -> u64 {
     match clock {
         REALTIME => wasi
             .clock
-            .as_ref()
-            .and_then(Clock::wall)
+            .wall()
             .unwrap_or_else(|| nanoseconds(Ok(SystemTime::now()))),
-        _ => wasi.clock.as_ref().map_or_else(monotonic, Clock::now),
+        _ => wasi.clock.now(),
     }
 }
 
@@ -857,7 +964,14 @@ fn clock_res_get(call: &Call) -> Answer {
 fn random_get(call: &Call) -> Answer {
     call.view.check(call.u32(0), call.u32(1) as usize)?;
     let mut bytes = vec![0u8; call.u32(1) as usize];
-    getrandom::fill(&mut bytes).map_err(|error| format!("no randomness for the app: {error}"))?;
+    match &call.wasi.random {
+        Random::System => getrandom::fill(&mut bytes)
+            .map_err(|error| format!("no randomness for the app: {error}"))?,
+        Random::Seeded(stream) => stream
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fill(&mut bytes),
+    }
     call.view.write(call.u32(0), &bytes)?;
     Ok(SUCCESS)
 }
@@ -873,12 +987,9 @@ fn poll_oneoff(call: &Call) -> Answer {
     let (subscriptions, events, count, written) =
         (call.u32(0), call.u32(1), call.u32(2), call.u32(3));
     let view = &call.view;
-    // The soonest wait on the instance's clock (its host's frame clock, which a held clock
-    // reaches only once its host moves it), as the instant it reaches; and the soonest on the
-    // real clock (the real-time one, or any where the instance has no clock), as how long it
-    // lasts.
-    let mut on_clock: Option<u64> = None;
-    let mut real: Option<u64> = None;
+    // The instant on the guest's clock its soonest wait ends at, a wait on the wall clock's
+    // included: a held clock reaches it only once its host moves it.
+    let mut soonest: Option<u64> = None;
     for index in 0..count {
         let at = subscriptions.wrapping_add(index.wrapping_mul(SUBSCRIPTION));
         if view.read(at.wrapping_add(8), 1)?[0] != CLOCK {
@@ -895,37 +1006,15 @@ fn poll_oneoff(call: &Call) -> Answer {
             0 => timeout,
             _ => timeout.saturating_sub(now),
         };
-        match clock != REALTIME && call.wasi.clock.is_some() {
-            true => {
-                let until = now.saturating_add(wait);
-                on_clock = Some(on_clock.map_or(until, |soonest| soonest.min(until)));
-            }
-            false => real = Some(real.map_or(wait, |soonest| soonest.min(wait))),
-        }
+        let until = call.wasi.clock.now().saturating_add(wait);
+        soonest = Some(soonest.map_or(until, |soonest| soonest.min(until)));
     }
     // In slices, since terminating the isolate does not reach the host's own sleep: an app that
     // is stopped stops waiting within one.
-    match (on_clock, real, call.wasi.clock.as_ref()) {
-        (Some(until), None, Some(clock)) => {
-            clock.wait_until(until, SLEEP_SLICE, || call.interrupt.interrupted());
-        }
-        (on_clock, real, clock) => {
-            // Both kinds at once: the real wait, or what is left of the clock's now, whichever is
-            // sooner, as a guest waiting on either is woken by the first.
-            let left = on_clock
-                .zip(clock)
-                .map(|(until, clock)| until.saturating_sub(clock.now()));
-            if let Some(wait) = [left, real].into_iter().flatten().min() {
-                let until = Instant::now() + Duration::from_nanos(wait);
-                while !call.interrupt.interrupted() {
-                    let left = until.saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        break;
-                    }
-                    std::thread::sleep(left.min(SLEEP_SLICE));
-                }
-            }
-        }
+    if let Some(until) = soonest {
+        call.wasi
+            .clock
+            .wait_until(until, SLEEP_SLICE, || call.interrupt.interrupted());
     }
     for index in 0..count {
         let from = subscriptions.wrapping_add(index.wrapping_mul(SUBSCRIPTION));
@@ -1078,6 +1167,9 @@ fn pure_answer(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .call(name, &words, &mut PureMemory(&view), &mut |line| {
+                let mut out_of_memory = lock(&wasi.out_of_memory);
+                out_of_memory.hear(line.as_bytes());
+                out_of_memory.hear(b"\n");
                 eprintln!("{}: {line}", pure.name)
             }),
         None => Err(be_wasm_pure_wasi::Stopped::Fault(format!(

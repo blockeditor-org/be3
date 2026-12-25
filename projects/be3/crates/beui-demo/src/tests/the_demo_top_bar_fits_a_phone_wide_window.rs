@@ -15,7 +15,6 @@ fn the_demo_top_bar_fits_a_phone_wide_window() {
     for id in [
         "demo.toolbar",
         "demo.bar.pin.demo.inspector",
-        "demo.bar.pin.demo.reset",
         "demo.bar.menu",
     ] {
         let rect = test.rect_of(id);

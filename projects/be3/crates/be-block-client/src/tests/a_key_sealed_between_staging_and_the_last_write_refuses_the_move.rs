@@ -38,6 +38,7 @@ async fn a_key_sealed_between_staging_and_the_last_write_refuses_the_move() {
             public: fresh.public().0,
             signing: fresh.signing().0,
             sealed: resealed.sealed,
+            unopened: Vec::new(),
             retirements: resealed.retirements,
         }),
     ))
@@ -52,6 +53,7 @@ async fn a_key_sealed_between_staging_and_the_last_write_refuses_the_move() {
             public: fresh.public().0,
             signing: fresh.signing().0,
             sealed: Vec::new(),
+            unopened: Vec::new(),
             changes: Vec::new(),
             retirements: Vec::new(),
         },

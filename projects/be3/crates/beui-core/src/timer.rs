@@ -72,10 +72,8 @@ impl Timer {
         self.0.try_with(|state| state.due.set(None));
     }
 
-    pub fn running(&self) -> bool {
-        self.0
-            .try_with(|state| state.due.get().is_some())
-            .unwrap_or(false)
+    pub fn due(&self) -> Option<Instant> {
+        self.0.try_with(|state| state.due.get()).flatten()
     }
 }
 

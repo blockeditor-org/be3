@@ -16,8 +16,8 @@ fn every_webgpu_limit_of_the_device_is_forwarded() {
     });
     let mut gpu = Gpu::new(device, queue);
     let instance = gpu.get_gpu();
-    gpu.gpu_request_adapter(instance, None, be_wasm_ops::local::Promise::new(TICKET));
-    let adapter: Option<GpuAdapter> = settled(&mut gpu, TICKET);
+    let asked = gpu.request_adapter(instance, None);
+    let adapter: Option<GpuAdapter> = settled(&mut gpu, asked);
     let limits = gpu.gpu_adapter_limits(adapter.unwrap());
     let device = gpu.device().limits();
     assert_eq!(

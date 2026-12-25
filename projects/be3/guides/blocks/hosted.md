@@ -119,9 +119,8 @@ guarantees:
   stored, so only what the host held in memory is lost.
 - **When a device hosts.** be-host runs a block's host component where an
   editor of it is open, the account may edit, and no other device hosts it
-  (be-host-blocks' `hosting::Hosts`, which be-host runs in its runtime); under a
-  root that reaches the block stack through its instance, the instance runs the
-  same `Hosts` and asks the root to run each component as a headless editor
+  (be-host-blocks' `hosting::Hosts`). The block stack's instance runs `Hosts`
+  and asks its root to run each component as a headless editor
   (`be3:stack`'s `headless` and `open-headless`, be-sdk-root's `headless`),
   listing the blocks kept in `core-view.hosting`. A component whose app failed
   the root tells the stack of (`headless-failed`), which stops wanting it until
@@ -129,11 +128,14 @@ guarantees:
   spawns it again only once listed anew. Closing the last editor of the block
   stops it and gives the lease up, so a world left closed uses nothing.
   Hosting on after the editor closes is explicit: Keep hosting in the frame
-  menu (`editor-event.hosting`, `block-command.keep-hosting`), after which the
+  menu (`editor-context.hosting`, `block-command.keep-hosting`), after which the
   host menu lists the block among what the device hosts, with Stop. The list
   is kept in memory only, not in settings or view state: quitting be-host stops
   every host, and starting again restarts none. On a server, `be BLOCK host`
-  runs the same component headless while no other device hosts the block.
+  runs the same component headless while no other device hosts the block, says why it waits
+  otherwise, and keeps what the component wrote last as it is stopped
+  (projects/be3/guides/apps/runtime.md, "Headless"). The menu and `be` say whether a kept block is
+  hosted here now, or why not, alike (`HostingStands`).
 - **An editor that is not hosting** may play through the host like anyone
   else or change the block directly; the app decides which its editor offers.
 - **Banning**: a signed ban record in the access log (account, signer with
@@ -153,6 +155,20 @@ guarantees:
   other kind, so a participant that falls to Join handshakes again as a member.
   The app may show which account hosts, since it is checked as one
   (projects/be3/decisions/share_links_are_an_out_of_band_start.md).
+- **A Join editor that falls behind loses the channel, not a message.** One that
+  leaves `EVENTS_KEPT` events untaken hears `closed` after them and nothing
+  more, while the device's other editors of the block go on
+  (`projects/be3/crates/be-host-blocks/src/serving/channel.rs`). Once it took them the channel
+  opens for it as for an editor that comes late, below.
+- **`joined` means "send this member your state"**, and a host component can hear
+  it more than once of one member, so it must not count players by it. It hears
+  it as the member is admitted, and again as the member sends an empty message on
+  its channel, with no `left` between. be-host alone sends that one, for an
+  editor that comes while its device's channel is open; an app's own empty
+  `tell-host` is refused. The state goes to the device: every editor of the block
+  on it hears it, as `said`, so an app takes it in place of what it had. An
+  editor may hear what the host said before it got to the ask first, so an app
+  whose host sends changes must cope with changes that arrive before the state.
 
 ### Who hosts
 
@@ -202,6 +218,6 @@ knows nothing of the rules but `may_dig` and the counts. Its pieces:
   who may read the block, which shows every gem and makes a new world.
 
 Its tests show each side alone (projects/be3/guides/testing_a_gui.md, 3), and be-host-tests'
-`a_player_digs_through_the_editor_that_hosts_the_hunt` plays it end to end: one
+`lets_a_player_dig_through_the_editor_that_hosts_the_hunt` plays it end to end: one
 device hosts while another account's device, given a Join link, digs a cell
 the host's editor shows holds a gem.

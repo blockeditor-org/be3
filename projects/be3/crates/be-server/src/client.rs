@@ -9,7 +9,7 @@ use be_block_protocol::{
     AccountStorage, Authenticated, BrowserLogin, BrowserLoginState, Contents, CreatedAgent,
     DeviceLoginAnswer, DeviceLoginStep, Done, Error, ErrorCode, Event, Header, HostChange,
     JoinedSession, LinkKind, Listing, LogRecord, MemberKind, Op, Page, PairingMessage,
-    PushEndpointChange, PutKeys, Query, RecoveryKey, ServerInfo, SessionEvent, SessionSend,
+    PushEndpointChange, PutKeys, Query, RecoveryKey, Secret, ServerInfo, SessionEvent, SessionSend,
     SessionState, Target, Topic, UploadUrl, WriteError, server,
 };
 use be_wasm_ops::{Backlog, Incoming, OpError, OpId, Outlets, Reply, Started, net::Peer};
@@ -145,7 +145,7 @@ pub(crate) fn op_rule(op: &Op) -> Rule {
             PutKeys::Rows(_) => Rule::Member,
             PutKeys::Rotate { roots, .. } => Rule::Blocks(roots.clone(), Access::Edit),
             PutKeys::Escrow { .. } => Rule::Administrator,
-            PutKeys::Reseal(_) => Rule::Account,
+            PutKeys::Reseal { .. } => Rule::Account,
         },
         Op::ReserveUploads(_)
         | Op::CreateAgent { .. }
@@ -460,7 +460,7 @@ struct Following {
     events: Option<OpId>,
     topics: HashSet<Followed>,
     /// The live sessions the connection is in, with the build it runs in each.
-    sessions: BTreeMap<Place, be_block_store::Hash>,
+    sessions: BTreeMap<Place, be_lib_parts::Hash>,
 }
 
 /// Who a call was let through as: its account, and who it is in the organization it names.
@@ -526,7 +526,7 @@ pub(crate) struct Client {
     pub(crate) pushes: mpsc::Receiver<Push>,
     late: mpsc::UnboundedSender<Late>,
     pub(crate) lates: mpsc::UnboundedReceiver<Late>,
-    outlets: Outlets<(), be_wasm_ops::wire::Schema>,
+    outlets: Outlets<()>,
     following: Following,
     /// The storage usage last read or told, and whether a task follows the payer's.
     storage: Option<AccountStorage>,
@@ -554,7 +554,7 @@ enum After {
     Sealed {
         place: Place,
         head: be_block_commit::CommitId,
-        told: Option<(u64, u64)>,
+        told: Option<(be_block_commit::CommitId, u64, be_block_commit::Run)>,
         trimmed: crate::journal::Trimmed,
     },
     Moved {
@@ -796,13 +796,11 @@ impl Client {
         }
     }
 
-    fn reply<T, E>(
+    fn reply<T: be_wasm_schema::Encode, E: be_wasm_schema::Encode>(
         &self,
-        reply: Reply<Result<T, E>, be_wasm_ops::wire::Schema>,
+        reply: Reply<Result<T, E>>,
         result: Result<T, E>,
-    ) where
-        be_wasm_ops::wire::Schema: be_wasm_ops::wire::Encode<Result<T, E>>,
-    {
+    ) {
         reply.send(&mut self.peer.lock(), &result);
     }
 
@@ -860,6 +858,9 @@ impl Client {
                 commit,
                 through,
                 run,
+                head,
+                on,
+                state,
             } => match self.following.sessions.contains_key(&block) {
                 true => session(
                     block,
@@ -867,6 +868,9 @@ impl Client {
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     },
                 ),
                 false => return Ok(()),
@@ -1177,13 +1181,13 @@ impl Client {
                     connection.browser_auth.begin(connection.address);
                 Ok(DeviceLoginAnswer::Begun(BrowserLogin {
                     code,
-                    secret,
+                    secret: Secret(secret),
                     interval: seconds(interval),
                     expires: seconds(expires),
                 }))
             }
             DeviceLoginStep::Poll { code, secret } => Ok(DeviceLoginAnswer::Polled(
-                match connection.browser_auth.poll(&code, &secret)? {
+                match connection.browser_auth.poll(&code, &secret.0)? {
                     browser_auth::Polled::Pending => BrowserLoginState::Pending,
                     browser_auth::Polled::Denied => BrowserLoginState::Denied,
                     browser_auth::Polled::Expired => BrowserLoginState::Expired,
@@ -1197,7 +1201,7 @@ impl Client {
                             account: profile.account,
                             email: profile.email,
                             display_name: profile.display_name,
-                            token,
+                            token: Secret(token),
                             client: 0,
                         })
                     }
@@ -1209,13 +1213,14 @@ impl Client {
     /// Signs the connection in with its greeting's token, or with the request's Authorization
     /// header when the greeting carries none: what the server's greeting answers. A connection
     /// it does not sign in is closed before any call.
-    pub(crate) async fn greeted(&mut self, token: Option<String>) -> be_block_protocol::Welcome {
+    pub(crate) async fn greeted(&mut self, token: Option<Secret>) -> be_block_protocol::Welcome {
         self.sign_in(token).await.map_err(wire)
     }
 
-    async fn sign_in(&mut self, token: Option<String>) -> Result<Authenticated, ServerError> {
+    async fn sign_in(&mut self, token: Option<Secret>) -> Result<Authenticated, ServerError> {
         let header = token.is_none();
         let token = token
+            .map(|token| token.0)
             .or_else(|| self.connection.header_token.clone())
             .ok_or_else(|| {
                 ServerError::Refused(
@@ -1226,7 +1231,7 @@ impl Client {
         let profile = self.connection.store.resolve_token(&token).await?;
         let mut authenticated = self.connection.authenticated(profile, token).await?;
         if header {
-            authenticated.token.clear();
+            authenticated.token.0.clear();
         }
         Ok(authenticated)
     }
@@ -1385,7 +1390,7 @@ impl Client {
         &mut self,
         identity: Identity,
         block: Uuid,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> Result<Page, ServerError> {
         let place = Place {
             organization: identity.organization,
@@ -1770,6 +1775,7 @@ impl Client {
                 push_key: connection.pusher.public_key(),
                 offers_fcm: connection.pusher.offers_fcm(),
                 time: store.outside().commit_milliseconds(),
+                database: store.database().await?,
             }),
             Query::Mutes => Page::Mutes(store.mutes(admitted.identity()?).await?),
             Query::Session { .. } => {
@@ -1863,6 +1869,28 @@ impl Client {
                     crate::limits::MAX_OPS_PER_WRITE,
                 ),
             });
+        }
+        // A seal is taken and told with its block's order held, as a submission is, so every
+        // participant hears the two as the store took them. Held from before the transaction, as
+        // a submission waits for the store with its block's order held, and in the blocks' order,
+        // as another write may hold several too.
+        let sealed: BTreeSet<Place> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Publish {
+                    block,
+                    journal: Some(_),
+                    ..
+                } => Some(Place {
+                    organization: organization?,
+                    block: *block,
+                }),
+                _ => None,
+            })
+            .collect();
+        let mut ordering = Vec::with_capacity(sealed.len());
+        for place in sealed {
+            ordering.push(self.connection.registry.ordering(place).await);
         }
         // A write that makes or moves a block is checked whole at its end, so it is one
         // transaction even of one op.
@@ -2059,12 +2087,11 @@ impl Client {
                 // A seal trims as it wins the head, from whichever connection sends it (an
                 // outbox drains before its replica joins again); a trim with no new commit
                 // only while the caller holds the lease, which the store checks with the
-                // registry held. Told only when the head moved: a trim with no new commit is no
-                // news of which head holds which number.
+                // registry held. Told as the commit the journal starts from, which a merge may
+                // have brought in: what else that holds is news as the head moves.
                 let told = journal
                     .as_ref()
-                    .filter(|_| expected != Some(commit))
-                    .map(|seal| (seal.base.sequence, seal.run));
+                    .and_then(|seal| Some((seal.base.commit?, seal.base.sequence, seal.run)));
                 let trim = journal.map(|seal| {
                     let (registry, client) = (Arc::clone(&connection.registry), connection.client);
                     crate::journal::Asked {
@@ -2074,7 +2101,10 @@ impl Client {
                         holding: Box::new(move || registry.holding(place, client)),
                     }
                 });
-                connection.store.put_objects(identity, objects).await?;
+                connection
+                    .store
+                    .put_objects(identity, block, objects)
+                    .await?;
                 let outcome = connection
                     .store
                     .publish(
@@ -2366,10 +2396,10 @@ impl Client {
                             .create_escrow(admitted.identity()?, escrow, keys)
                             .await?;
                     }
-                    PutKeys::Reseal(keys) => {
+                    PutKeys::Reseal { to, keys } => {
                         connection
                             .store
-                            .reseal_keys(admitted.account()?, keys)
+                            .reseal_keys(admitted.account()?, to, keys)
                             .await?;
                     }
                 }
@@ -2494,16 +2524,19 @@ impl Client {
                 connection
                     .after(After::MailboxChanged(vec![identity.account, agent.account]))
                     .await;
-                Ok(Done::Agent(CreatedAgent { agent, token }))
+                Ok(Done::Agent(CreatedAgent {
+                    agent,
+                    token: Secret(token),
+                }))
             }
             Op::RotateAgentToken(account) => {
                 let identity = admitted.identity()?;
-                Ok(Done::Token(
+                Ok(Done::Token(Secret(
                     connection
                         .store
                         .rotate_agent_token(identity.account, identity.organization, account)
                         .await?,
-                ))
+                )))
             }
             Op::CreateLink {
                 link,
@@ -2657,14 +2690,25 @@ impl Client {
                 public,
                 signing,
                 sealed,
+                unopened,
                 changes,
                 retirements,
             } => {
                 let account = admitted.account()?;
                 let told: Vec<Uuid> = changes.iter().map(|change| change.contact).collect();
-                connection
+                let organizations = connection
                     .store
-                    .set_recovery_key(account, public, signing, sealed, changes, retirements)
+                    .set_recovery_key(
+                        account,
+                        be_block_protocol::RecoveryKeyPart {
+                            public,
+                            signing,
+                            sealed,
+                            unopened,
+                            retirements,
+                        },
+                        changes,
+                    )
                     .await?;
                 for contact in told {
                     connection
@@ -2672,6 +2716,13 @@ impl Client {
                             account: contact,
                             push: Push::MailboxChanged,
                         })
+                        .await;
+                }
+                // Whoever may seal a key to the account reads the key its logs name now: a seal
+                // on its way as it moved may be to the one it replaced.
+                for organization in organizations {
+                    connection
+                        .after(After::KeyWorkChangedForAll { organization })
                         .await;
                 }
                 Ok(Done::Nothing)
@@ -2766,13 +2817,18 @@ impl Client {
             }
             Op::DeleteMessage(id) => {
                 let account = admitted.account()?;
-                if connection.store.delete_message(account, id).await? {
+                if let Some(organizations) = connection.store.delete_message(account, id).await? {
                     connection
                         .after(After::Tell {
                             account,
                             push: Push::MailboxChanged,
                         })
                         .await;
+                    for organization in organizations {
+                        connection
+                            .after(After::KeyWorkChangedForAll { organization })
+                            .await;
+                    }
                 }
                 Ok(Done::Nothing)
             }
@@ -2911,7 +2967,7 @@ impl Client {
                     SessionSend::Ordered(submission) => {
                         if !connection.registry.speaks(place, connection.client).await {
                             return Err(invalid(
-                                "the session speaks another build of the block's type",
+                                "the session speaks other formats of the block's type",
                             ));
                         }
                         crate::limits::at_most("a submission", payload.len(), MAX_RELAY_BYTES)?;
@@ -3053,7 +3109,7 @@ impl Connection {
                 head,
                 told,
                 trimmed,
-            } => self.registry.sealed(place, head, told, &trimmed).await,
+            } => self.registry.sealed(place, head, told, trimmed).await,
             After::Moved {
                 organization,
                 block,
@@ -3181,7 +3237,7 @@ impl Connection {
             account: profile.account,
             email: profile.email,
             display_name: profile.display_name,
-            token,
+            token: Secret(token),
             client: self.client,
         })
     }
@@ -3247,7 +3303,7 @@ impl Connection {
         block: Uuid,
         sealed: Vec<u8>,
         mentions: Vec<Uuid>,
-        keys: Vec<be_block_store::Hash>,
+        keys: Vec<be_lib_parts::Hash>,
     ) -> Result<(), ServerError> {
         crate::limits::at_most(
             "a notification",

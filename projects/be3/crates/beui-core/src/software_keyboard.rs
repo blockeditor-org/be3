@@ -3,7 +3,7 @@ use std::any::Any;
 use crate::context::Context;
 use crate::document::{Document, trim_bottom};
 use crate::input::InputState;
-use beui_types::{Event, PointerId, PointerPhase};
+use beui_types::{Event, Input, PenPhase, PointerId, PointerPhase, TouchPhase};
 use beui_types::{ImeArea, Keyboard};
 use beui_types::{Pos2, Rect, pos2};
 use beui_types::{WindowId, WindowRequest};
@@ -42,6 +42,22 @@ pub(crate) struct KeyboardState {
     typed: Vec<beui_types::Input>,
     own: Option<WindowId>,
     shown_in: Option<WindowId>,
+    /// Whose each pressed pointer of the platform's is, once per button held, and which pointers
+    /// hover the keyboard (`route`).
+    presses: Vec<(PointerId, bool)>,
+    hovering: Vec<PointerId>,
+}
+
+/// Who hears an input of the platform's while the keyboard shows over a program that takes its
+/// windows' input itself (`Program::input`), which would otherwise take the keyboard's too.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Route {
+    Program,
+    Keyboard,
+    /// The keyboard hears it, and the program that the pointer left.
+    Entered,
+    /// The program hears it, and the keyboard too, as what ends its hover or press.
+    Both,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,6 +94,8 @@ impl Default for KeyboardState {
             typed: Vec::new(),
             own: None,
             shown_in: None,
+            presses: Vec::new(),
+            hovering: Vec::new(),
         }
     }
 }
@@ -85,6 +103,74 @@ impl Default for KeyboardState {
 impl KeyboardState {
     pub(crate) fn enable(&mut self) {
         self.enabled = true;
+    }
+
+    /// Who hears `input`, in `window`'s points: a pointer pressed on the keyboard is its until let
+    /// go, one pressed elsewhere is the program's, and one held nowhere is who it is over's.
+    pub(crate) fn route(&mut self, window: WindowId, input: &Input) -> Route {
+        let (pointer, pos, press) = match *input {
+            Input::PointerMoved(pos) | Input::PointerRested(pos) | Input::Predicted(pos) => {
+                (PointerId::Mouse, Some(pos), None)
+            }
+            Input::PointerButton { pos, pressed, .. } => {
+                (PointerId::Mouse, Some(pos), Some(pressed))
+            }
+            Input::PointerLeft => (PointerId::Mouse, None, None),
+            Input::Touch { id, phase, pos, .. } => (
+                PointerId::Touch(id),
+                Some(pos),
+                match phase {
+                    TouchPhase::Start => Some(true),
+                    TouchPhase::Move => None,
+                    TouchPhase::End | TouchPhase::Cancel => Some(false),
+                },
+            ),
+            Input::Pen { phase, pos, .. } => match phase {
+                PenPhase::Move => (PointerId::Pen, Some(pos), None),
+                PenPhase::Down(_) => (PointerId::Pen, Some(pos), Some(true)),
+                PenPhase::Up(_) => (PointerId::Pen, Some(pos), Some(false)),
+                PenPhase::Gone => (PointerId::Pen, None, None),
+            },
+            Input::PointersCancelled => {
+                self.hovering.clear();
+                let presses = std::mem::take(&mut self.presses);
+                return match presses.iter().any(|(_, keyboard)| *keyboard) {
+                    true => Route::Both,
+                    false => Route::Program,
+                };
+            }
+            _ => return Route::Program,
+        };
+        let held = self.presses.iter().position(|(held, _)| *held == pointer);
+        let over = pos.is_some_and(|pos| {
+            self.shown_in == Some(window)
+                || self.window == window && self.rect.is_some_and(|rect| rect.contains(pos))
+        });
+        let keyboard = held.map_or(over, |held| self.presses[held].1);
+        match (press, held) {
+            (Some(true), _) => self.presses.push((pointer, keyboard)),
+            (Some(false), Some(held)) => {
+                self.presses.remove(held);
+            }
+            _ => {}
+        }
+        if let PointerId::Touch(_) = pointer {
+            return match keyboard {
+                true => Route::Keyboard,
+                false => Route::Program,
+            };
+        }
+        let hovered = self.hovering.contains(&pointer);
+        self.hovering.retain(|known| *known != pointer);
+        if keyboard {
+            self.hovering.push(pointer);
+        }
+        match (hovered, keyboard) {
+            (false, false) => Route::Program,
+            (true, true) => Route::Keyboard,
+            (false, true) => Route::Entered,
+            (true, false) => Route::Both,
+        }
     }
 
     pub(crate) fn enabled(&self) -> bool {
@@ -149,6 +235,28 @@ impl KeyboardState {
         std::mem::take(&mut self.typed)
     }
 
+    /// What the keyboard leaves of `window`, whose content fills `rect`, showing in `document`'s
+    /// windows as it is open now.
+    pub(crate) fn room(
+        &mut self,
+        document: &Document,
+        ctx: &Context,
+        window: WindowId,
+        rect: Rect,
+    ) -> Rect {
+        match self.place(document, ctx, rect) {
+            Some((over, Spot::Screen(keyboard), _)) if over == window => {
+                trim_bottom(rect, keyboard.height()).0
+            }
+            _ => rect,
+        }
+    }
+
+    pub(crate) fn follow(&mut self, area: Option<ImeArea>, stays: bool) {
+        self.area = area;
+        self.decide(stays);
+    }
+
     fn decide(&mut self, stays: bool) -> bool {
         let before = self.opened;
         if self.toggles != self.applied_toggles {
@@ -180,13 +288,11 @@ impl KeyboardState {
         document: &Document,
         ctx: &Context,
         rect: Rect,
-        host: Option<&mut Box<dyn KeyboardHost>>,
     ) -> Option<(WindowId, Spot, Rect)> {
-        if self.opened == Opened::Closed || !self.enabled {
+        if self.opened == Opened::Closed || !self.enabled || !document.has_keyboard_host() {
             return None;
         }
-        host?;
-        if ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window() {
+        if ctx.windows().keyboard_stays() {
             let window = *self.own.get_or_insert_with(WindowId::next);
             return Some((window, Spot::Window(window), rect));
         }
@@ -266,12 +372,10 @@ pub fn show_with_keyboard(
     rect: Rect,
     show: impl FnOnce(&mut Document, Rect),
 ) {
-    let mut host = document.take_keyboard_host();
     let (placed, changed, moved, uncovered, left, hidden) = ctx.keyboard(|state| {
-        let changed =
-            state.decide(ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window());
+        let changed = state.decide(ctx.windows().keyboard_stays());
         let shown = state.rect.is_some() || state.shown_in.is_some();
-        let placed = state.place(document, ctx, rect, host.as_mut());
+        let placed = state.place(document, ctx, rect);
         let before = (state.window, state.rect);
         let (rect, window, own) = match placed {
             Some((window, Spot::Screen(keyboard), _)) => (Some(keyboard), window, None),
@@ -296,6 +400,7 @@ pub fn show_with_keyboard(
             shown && placed.is_none(),
         )
     });
+    let mut host = document.take_keyboard_host();
     for window in moved
         .into_iter()
         .flatten()
@@ -304,7 +409,7 @@ pub fn show_with_keyboard(
         document.relayout_window(window);
     }
     if let Some(window) = left {
-        ctx.request_window(WindowRequest::Close(window));
+        ctx.windows().request(WindowRequest::Close(window));
     }
     if changed {
         ctx.request_repaint();
@@ -375,6 +480,6 @@ fn damage_uncovered(ctx: &Context, uncovered: Option<(WindowId, Rect)>) {
 }
 
 fn remember(ctx: &Context) {
-    let area = ctx.ime_area();
+    let area = ctx.text_input().ime_area();
     ctx.keyboard(|state| state.area = area);
 }

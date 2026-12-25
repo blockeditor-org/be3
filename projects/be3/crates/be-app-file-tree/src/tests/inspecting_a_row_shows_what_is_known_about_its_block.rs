@@ -17,7 +17,28 @@ fn inspecting_a_row_shows_what_is_known_about_its_block() {
         "nothing is inspected until asked"
     );
 
+    let query = be_sdk_beui::BlockQuery::Block(block);
+    fixture.test.store().leave_listing(query);
     fixture.choose(block, "Inspect");
+    assert_eq!(
+        fixture.host.watched_sizes(),
+        [query],
+        "its size is asked for while the dialog shows it"
+    );
+    let size = be_sdk_beui::BlockSize {
+        own: 1_500,
+        tree: 4_000,
+    };
+    assert_eq!(fixture.test.label("file-tree.inspect.size"), "Loading…");
+    fixture.host.set_sizes(query, []);
+    fixture.settle();
+    assert_eq!(
+        fixture.test.label("file-tree.inspect.size"),
+        "Unknown",
+        "a block that is gone, or whose size cannot be asked for, stops loading"
+    );
+    fixture.host.set_sizes(query, [(block, size)]);
+    fixture.settle();
 
     fixture
         .test
@@ -43,4 +64,5 @@ fn inspecting_a_row_shows_what_is_known_about_its_block() {
         !fixture.test.shown("file-tree.inspect.id"),
         "closing the inspector hides it"
     );
+    assert!(fixture.host.watched_sizes().is_empty());
 }

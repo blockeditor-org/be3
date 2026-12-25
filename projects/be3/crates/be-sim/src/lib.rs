@@ -29,6 +29,7 @@ use std::{
 pub use be_wasm_guest_host::thread::Hold;
 use be_wasm_guest_host::{
     Wake,
+    pipe::Crossing,
     thread::{Gate, Pacer},
 };
 
@@ -134,6 +135,10 @@ struct State {
     within_frame: bool,
     /// How many frames its spawners began (`Pacer::frame_rounds`), which seeds name each by.
     frames: u64,
+    /// What the guests draw their randomness from (`Rounds::drawing_from`).
+    seed: u64,
+    /// How many guests of each name asked for theirs (`Pacer::seed`).
+    seeded: std::collections::BTreeMap<String, u64>,
 }
 
 struct Guest {
@@ -152,6 +157,10 @@ struct Guest {
     sent: std::collections::BTreeMap<Option<be_wasm_ops::MethodId>, u64>,
     /// What each step it ran produced, in order, by the round its spawner may take it from.
     releases: std::collections::VecDeque<u64>,
+    /// What its steps sent other instances (`Gate::left`), each to be sent as its step is
+    /// released: those of the round's step first, then by the round they are released in.
+    crossing: Vec<Crossing>,
+    crossings: std::collections::VecDeque<(u64, Crossing)>,
     /// Steps run, its start the first.
     steps: u64,
     closed: bool,
@@ -183,10 +192,19 @@ impl Rounds {
                 made: Vec::new(),
                 within_frame: false,
                 frames: 0,
+                seed: 0,
+                seeded: std::collections::BTreeMap::new(),
             }),
             changed: Condvar::new(),
             polled: Mutex::new(None),
         }))
+    }
+
+    /// Has the guests draw their randomness from `seed`, each its own: from 0 unless said. The
+    /// schedule's seed is another, so a run's holds change no id a guest makes.
+    pub fn drawing_from(self, seed: u64) -> Self {
+        self.0.lock().seed = seed;
+        self
     }
 
     /// Has each round first poll `polled` until nothing in it is ready (a server in process, its
@@ -384,6 +402,9 @@ impl Rounds {
                 }
             }
             guest.releases.push_back(round + late);
+            for crossing in std::mem::take(&mut guest.crossing) {
+                guest.crossings.push_back((round + late, crossing));
+            }
         }
         // Kept within the frame, a hold never makes the frame run a round the canonical
         // schedule would not: once no guest is ready to step, what is held is released here,
@@ -391,11 +412,13 @@ impl Rounds {
         // and stepping others in them.
         if *within_frame && !guests.iter().any(Guest::ready) {
             for guest in guests.iter_mut() {
-                for due in &mut guest.releases {
-                    *due = (*due).min(round);
-                }
+                guest.release(round);
             }
         }
+        let crossings: Vec<Crossing> = guests
+            .iter_mut()
+            .flat_map(|guest| guest.crossed(round))
+            .collect();
         let wakes: Vec<Wake> = guests
             .iter()
             .filter(|guest| guest.releases.contains(&round))
@@ -403,6 +426,9 @@ impl Rounds {
             .collect();
         inner.changed.notify_all();
         drop(state);
+        for mut crossing in crossings {
+            crossing.send();
+        }
         be_wasm_guest_host::bell::ring();
         for wake in wakes {
             wake();
@@ -446,6 +472,24 @@ impl Guest {
         }
     }
 
+    /// Releases what its steps produced and is held back past round `round`.
+    fn release(&mut self, round: u64) {
+        for due in &mut self.releases {
+            *due = (*due).min(round);
+        }
+        for (due, _) in &mut self.crossings {
+            *due = (*due).min(round);
+        }
+    }
+
+    /// What it sent other instances that round `round` released, none past one still held back.
+    fn crossed(&mut self, round: u64) -> Vec<Crossing> {
+        let released = self.crossings.iter().take_while(|(due, _)| *due <= round);
+        let count = released.count();
+        let released = self.crossings.drain(..count);
+        released.map(|(_, crossing)| crossing).collect()
+    }
+
     fn ready(&self) -> bool {
         self.wanted > 0 && !self.closed
     }
@@ -469,6 +513,18 @@ impl Inner {
 }
 
 impl Pacer for Rounds {
+    fn seed(&self, name: &str) -> [u8; 32] {
+        let mut state = self.0.lock();
+        let nth = state.seeded.entry(name.to_owned()).or_default();
+        *nth += 1;
+        let nth = *nth;
+        let mut seed = [0; 32];
+        for (at, bytes) in seed.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            *bytes = hash(state.seed, name, &format!("random {at}"), nth).to_le_bytes();
+        }
+        seed
+    }
+
     fn sent(&self, guest: &str, sent: &[(Option<be_wasm_ops::MethodId>, usize)]) {
         let mut held = self.0.lock();
         for (method, bytes) in sent {
@@ -502,7 +558,7 @@ impl Pacer for Rounds {
     /// it reaches the spawner before its next frame, as it would have had the hold been shorter
     /// than the frame, and nothing else moves on sooner than the canonical schedule moves it.
     fn frame_done(&self) -> Result<(), String> {
-        let wakes: Vec<Wake> = {
+        let (crossings, wakes): (Vec<Vec<Crossing>>, Vec<Wake>) = {
             let mut state = self.0.lock();
             if !state.within_frame {
                 return Ok(());
@@ -513,14 +569,15 @@ impl Pacer for Rounds {
                 .iter_mut()
                 .filter(|guest| guest.holding(round))
                 .map(|guest| {
-                    for due in &mut guest.releases {
-                        *due = (*due).min(round);
-                    }
-                    Arc::clone(&guest.released_wake)
+                    guest.release(round);
+                    (guest.crossed(round), Arc::clone(&guest.released_wake))
                 })
-                .collect()
+                .unzip()
         };
         self.0.changed.notify_all();
+        for mut crossing in crossings.into_iter().flatten() {
+            crossing.send();
+        }
         be_wasm_guest_host::bell::ring();
         for wake in wakes {
             wake();
@@ -544,6 +601,8 @@ impl Pacer for Rounds {
             started: Vec::new(),
             sent: std::collections::BTreeMap::new(),
             releases: std::collections::VecDeque::new(),
+            crossing: Vec::new(),
+            crossings: std::collections::VecDeque::new(),
             steps: 0,
             closed: false,
         });
@@ -601,8 +660,10 @@ impl Gate for Place {
         &self,
         started: &[be_wasm_ops::MethodId],
         sent: &[(Option<be_wasm_ops::MethodId>, usize)],
+        crossing: Crossing,
     ) {
         self.with(|guest| {
+            guest.crossing.push(crossing);
             guest.in_flight = guest.in_flight.saturating_sub(1);
             guest.started.extend_from_slice(started);
             for (method, bytes) in sent {

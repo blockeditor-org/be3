@@ -93,7 +93,6 @@ pub struct State {
     pub simulated_pixels_per_point: Cell<Option<f32>>,
     pub screen_simulation: Cell<Option<ScreenSimulation>>,
     pub screen_reader: Cell<bool>,
-    pub accessibility: Cell<bool>,
     pub blur: Cell<f32>,
     pub contrast_reduction: Cell<f32>,
     pub color_vision: Cell<ColorVision>,
@@ -130,13 +129,16 @@ impl State {
             simulated_pixels_per_point: Cell::new(ctx.simulation().pixels_per_point()),
             screen_simulation: Cell::new(ctx.simulation().screen()),
             screen_reader: Cell::new(false),
-            accessibility: Cell::new(ctx.accessibility().active()),
             blur: Cell::new(0.0),
             contrast_reduction: Cell::new(0.0),
             color_vision: Cell::new(ColorVision::Typical),
             commands: RefCell::new(Vec::new()),
             back_gestures: RefCell::new(Vec::new()),
-            developer: Cell::new(ctx.preference_layer(PreferenceSource::Developer)),
+            developer: Cell::new(
+                ctx.preferences()
+                    .layers()
+                    .layer(PreferenceSource::Developer),
+            ),
             requested_developer: Cell::new(None),
             revision: Cell::new(0),
             reset_performance: Cell::new(false),
@@ -206,11 +208,6 @@ impl State {
 
     fn simulate_pixels_per_point(&self, pixels_per_point: Option<f32>) {
         self.simulated_pixels_per_point.set(pixels_per_point);
-        self.touch();
-    }
-
-    fn enable_accessibility(&self, enabled: bool) {
-        self.accessibility.set(enabled);
         self.touch();
     }
 
@@ -433,7 +430,7 @@ impl Inspector {
             tools: panel.tools,
             synced_shown: [false; 3],
             state,
-            reader: ScreenReader::new(ctx.now()),
+            reader: ScreenReader::new(ctx.clock().now()),
             summary: panel.summary,
             performance: panel.performance,
             renderer: panel.renderer,
@@ -569,7 +566,7 @@ impl Inspector {
         self.forget_removed(target);
         self.sync(target, ctx);
         let document = &mut self.document;
-        let keys = keyboard_interactive && document.focused_node().is_some();
+        let keys = keyboard_interactive && document.input().focused().is_some();
         ctx.scaled(scale, || {
             ctx.with_input(
                 |input| keyed(input, keys),
@@ -641,7 +638,6 @@ impl Inspector {
         let layers = self.document.layers();
         layers.iter().skip(1).any(|layer| {
             layer.window.is_main()
-                && layer.kind != beui_core::layer::LayerKind::Inert
                 && self
                     .document
                     .layer_covers(layer)
@@ -651,7 +647,8 @@ impl Inspector {
     }
 
     pub fn has_focus(&self) -> bool {
-        self.document.focused_node().is_some() || self.toolbar.document.focused_node().is_some()
+        self.document.input().focused().is_some()
+            || self.toolbar.document.input().focused().is_some()
     }
 
     pub fn intercepts(&self) -> bool {
@@ -705,10 +702,9 @@ impl Inspector {
             .set_touch_emulation(self.state().touch_emulation.get());
         crate::mouse_simulation::simulate(ctx, self.state().mouse_simulation.get());
         if let Some(layer) = self.state().requested_developer.take() {
-            ctx.set_preference_layer(PreferenceSource::Developer, layer);
+            ctx.preferences()
+                .set_layer(PreferenceSource::Developer, layer);
         }
-        ctx.accessibility()
-            .set_active(self.state().accessibility.get());
         // A new target gets flashes of its own; the old target's stop recording, as the
         // inspector can no longer reach that document to take them back.
         if self.flashed.replace(Some(target.accessibility_id)) != Some(target.accessibility_id) {
@@ -837,7 +833,7 @@ impl Inspector {
             }
         });
         if let Some(handle) = self.handle {
-            ctx.set_cursor_icon(handle.cursor());
+            ctx.cursor().set_icon(handle.cursor());
         }
         ctx.report_damage(painted.union(self.handle_bounds.replace(painted)));
     }
@@ -851,7 +847,7 @@ impl Inspector {
             return;
         }
         let scale = scale(ctx);
-        let focused = self.toolbar.document.focused_node().is_some();
+        let focused = self.toolbar.document.input().focused().is_some();
         let responsive::Toolbar {
             document, screen, ..
         } = &mut self.toolbar;
@@ -874,7 +870,7 @@ impl Inspector {
             .show(target, ctx, content, commands, !panel_has_focus);
         if self.state().screen_reader.get()
             && !self.parked
-            && self.document.focused_node().is_some()
+            && self.document.input().focused().is_some()
         {
             self.blur();
         }
@@ -1025,7 +1021,7 @@ impl Inspector {
     }
 
     pub fn toggle_focus(&mut self) {
-        if self.document.focused_node().is_some() {
+        if self.document.input().focused().is_some() {
             self.blur();
             return;
         }
@@ -1052,7 +1048,8 @@ impl Inspector {
         let order = self.document.focusables_within(root);
         let rows = self
             .tree_api()
-            .map(|tree| self.document.focusables_within(tree.node()))
+            .and_then(|tree| tree.node())
+            .map(|tree| self.document.focusables_within(tree))
             .unwrap_or_default();
         order
             .iter()
@@ -1061,15 +1058,15 @@ impl Inspector {
             .copied()
     }
 
-    fn tree_api(&self) -> Option<beui_components_styled::TreeApi<Key>> {
+    fn tree_api(&self) -> Option<beui_components_styled::CollectionApi<Key>> {
         self.trees[self.current_tree()?]
             .tree
             .try_get()
-            .filter(|tree| self.document.contains(tree.node()))
+            .filter(|tree| tree.node().is_some_and(|tree| self.document.contains(tree)))
     }
 
     fn release_focus(&mut self, ctx: &Context) {
-        if self.state().picking.get() || self.document.focused_node().is_none() {
+        if self.state().picking.get() || self.document.input().focused().is_none() {
             return;
         }
         if ctx.input(|input| input.events.iter().any(cancelled)) {
@@ -1103,7 +1100,7 @@ impl Inspector {
         let Some(pointer) = pointer.filter(|pointer| content.contains(*pointer)) else {
             return;
         };
-        ctx.set_cursor_icon(CursorIcon::Crosshair);
+        ctx.cursor().set_icon(CursorIcon::Crosshair);
         if let Some(id) = under(pointer) {
             self.state().hovered.set(Some(id));
         }
@@ -1208,7 +1205,7 @@ fn draw_drags(painter: &Painter, target: &Document, scale: f32) {
 }
 
 fn flashes(painter: &Painter, target: &Document, flashes: &Flashes, scale: f32) {
-    let now = painter.ctx().now();
+    let now = painter.ctx().clock().now();
     for (id, at) in flashes.changes() {
         let Some(rect) = target.node_rect(id) else {
             continue;
@@ -1368,7 +1365,7 @@ pub fn install(document: &mut Document) {
 impl Tools for InspectorTools {
     fn show(&mut self, document: &mut Document, ctx: &Context, rect: Rect) {
         let viewport = rect;
-        let rect = trim_bottom(rect, ctx.measure_mouse_simulation(viewport)).0;
+        let rect = trim_bottom(rect, ctx.simulation().measure_mouse(viewport)).0;
         let open = || Box::new(Inspector::new(ctx));
         let focused = self
             .inspector

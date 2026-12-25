@@ -11,12 +11,13 @@
 
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::platform::Lost;
 use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::filter::Filter;
 use beui_core::node::SpaceId;
 use beui_core::painter::{Painter, Zoom};
-use beui_renderer_wgpu::{Lost, Renderer, Repaint, Resources, wgpu_color_in};
+use beui_renderer_wgpu::{Renderer, Repaint, Resources, watch_loss, wgpu_color_in};
 use beui_types::geometry::Region;
 use beui_types::{Color32, FillRule, FontId, NodeId, Path, Rect, Stroke, pos2, vec2};
 
@@ -143,7 +144,7 @@ impl Gpu {
         }))
         .expect("the adapter did not provide a device");
         let timestamps = timed.then(|| Timestamps::new(&device, &queue));
-        let lost = Lost::watch(&device);
+        let lost = watch_loss(&device);
         Self {
             adapter,
             device,
@@ -260,7 +261,7 @@ impl Bench {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-        context.stop_clock();
+        context.clock().stop();
         Self {
             gpu,
             context,
@@ -320,7 +321,11 @@ impl Bench {
             ..
         } = &self.gpu;
         let started = Instant::now();
-        let effective = self.renderer.prepare(
+        let load = match repaint {
+            Repaint::Region { .. } => wgpu::LoadOp::Load,
+            Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(FORMAT, BACKGROUND)),
+        };
+        self.renderer.prepare(
             device,
             queue,
             output.main(),
@@ -334,10 +339,6 @@ impl Bench {
         if let Some(timestamps) = timestamps {
             timestamps.write(&mut encoder, 0);
         }
-        let load = match effective {
-            Repaint::Region { .. } => wgpu::LoadOp::Load,
-            Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(FORMAT, BACKGROUND)),
-        };
         self.renderer.render(
             device,
             queue,

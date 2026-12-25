@@ -190,12 +190,12 @@ pub fn FilterBar(data: Data) -> NodeId {
             .with(|items| items.iter().map(|(id, _)| *id).collect::<Vec<ObjectId>>())
     });
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
+        <Toolbar label="Filters" spacing=SPACING wrap=true>||
             <ForEach value={keys}>|id: ObjectId|
                 <FilterChip data={data} id={id} />
             </ForEach>
             <AddFilter data={data} />
-        </List>
+        </Toolbar>
     }
 }
 
@@ -219,21 +219,17 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
     view! {
         <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Full>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <Popover
+                <Button
                     label={text}
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Compact
-                    max_width=EDITOR_POPOVER_WIDTH
+                    popover_width=EDITOR_POPOVER_WIDTH
                     @test_id={format!("database-view.filter.{}", id.as_uuid())}
-                >|_: PopoverHandle|
+                >|_: PopupHandle|
                     <FilterEditor data={data} id={id} />
-                </Popover>
+                </Button>
                 <Button
                     icon_only=true
                     glyph=ICON_X
                     label="Remove filter"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Small
                     disabled={read_only}
                     @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
                     on_click={remove}
@@ -255,16 +251,14 @@ fn AddFilter(data: Data) -> NodeId {
     });
     let read_only = data.read_only;
     view! {
-        <Popover
+        <Button
             label="Filter"
             glyph=ICON_LIST_FILTER
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Compact
             disabled={read_only}
-            max_width=EDITOR_POPOVER_WIDTH
+            popover_width=EDITOR_POPOVER_WIDTH
             @test_id={"database-view.filters.add"}
             open
-        >|_: PopoverHandle|
+        >|_: PopupHandle|
             <List spacing=Space::None>
                 <Dynamic
                     value={adding}
@@ -278,7 +272,7 @@ fn AddFilter(data: Data) -> NodeId {
                     <FilterEditor data={data} id={id} />
                 </Dynamic>
             </List>
-        </Popover>
+        </Button>
     }
 }
 
@@ -411,7 +405,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
                             <Select
                                 options={view! {
                                     <ForEach value={kinds}>|kind: Kind|
-                                        <ChoiceOption value=kind label={kind.label()} />
+                                        <ChoiceItem value=kind label={kind.label()} />
                                     </ForEach>
                                 }}
                                 selected={Binding::new(selected, recondition)}
@@ -654,15 +648,16 @@ pub fn FilterList(data: Data) -> NodeId {
                         <ListItem grow=1.0>
                             <FilterEditor data={data} id={id} />
                         </ListItem>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Remove filter"
-                            variant=ButtonVariant::Ghost
-                            disabled={read_only}
-                            @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
-                            on_click={remove}
-                        />
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph=ICON_X
+                                label="Remove filter"
+                                disabled={read_only}
+                                @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
+                                on_click={remove}
+                            />
+                        </Toolbar>
                     </List>
                 }
             }</ForEach>
@@ -678,7 +673,7 @@ pub fn FilterList(data: Data) -> NodeId {
                                     value={names}
                                     key={|field: &DatabaseField| field.id}
                                 >|field: ReadSignal<DatabaseField>|
-                                    <ChoiceOption
+                                    <ChoiceItem
                                         value={field.with_untracked(|field| field.id)}
                                         label={move || field.with(|field| field.name.clone())}
                                     />

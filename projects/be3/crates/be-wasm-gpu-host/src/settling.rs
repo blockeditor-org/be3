@@ -11,6 +11,8 @@ enum State {
     /// its earlier map's callback, which must not settle the later one.
     Pending(u64),
     Mapped {
+        /// The ticket of the map, or none if the buffer was made mapped.
+        map: Option<u64>,
         range: Range<u64>,
         writable: bool,
     },
@@ -19,10 +21,7 @@ enum State {
     /// buffer in a poll without holding its state, so an unmap meeting the background poller
     /// there is lost and leaves the buffer mapped, failing every later map. A map the app asks
     /// for meanwhile waits here and starts then.
-    Unmapping {
-        map: u64,
-        then: Option<Asked>,
-    },
+    Unmapping { map: u64, then: Option<Asked> },
 }
 
 /// A map the app asked for: its ticket, mode and range.
@@ -71,6 +70,19 @@ impl Held {
         self.tickets
     }
 
+    /// Fails the map with the ticket `map`, which landed, if the app has yet to hear of it: a
+    /// buffer it let go of meanwhile is not mapped, as in WebGPU, whose unmap aborts a map that
+    /// has not settled.
+    fn cut_short(&mut self, map: Option<u64>) {
+        let unheard = self
+            .maps
+            .iter_mut()
+            .find(|(ticket, _)| Some(*ticket) == map);
+        if let Some((_, mapped)) = unheard {
+            *mapped = false;
+        }
+    }
+
     /// Forgets the buffer's map, as its buffer is destroyed or dropped: a map still pending
     /// settles as failed, and answers whether one did.
     fn forget(&mut self, buffer: u32) -> bool {
@@ -89,7 +101,11 @@ impl Held {
                 self.maps.push((asked.ticket, false));
                 true
             }
-            _ => false,
+            Some(State::Mapped { map, .. }) => {
+                self.cut_short(map);
+                false
+            }
+            None => false,
         }
     }
 }
@@ -205,6 +221,7 @@ impl Settling {
         self.shared.held().states.insert(
             buffer,
             State::Mapped {
+                map: None,
                 range: 0..size,
                 writable: true,
             },
@@ -278,7 +295,11 @@ impl Settling {
                 }
                 (Some(State::Unmapping { map, then: None }), false)
             }
-            _ => (None, true),
+            Some(State::Mapped { map, .. }) => {
+                held.cut_short(map);
+                (None, true)
+            }
+            None => (None, true),
         };
         let answered = state.is_some();
         if let Some(state) = state {
@@ -301,6 +322,7 @@ impl Settling {
         let Some(State::Mapped {
             range: mapped,
             writable,
+            ..
         }) = held.states.get(&buffer)
         else {
             return Err(format!("buffer {buffer} is not mapped"));
@@ -456,6 +478,7 @@ fn start(
                         Ok(()) => held.states.insert(
                             handle,
                             State::Mapped {
+                                map: Some(ticket),
                                 range: mapped,
                                 writable: mode == wgpu::MapMode::Write,
                             },

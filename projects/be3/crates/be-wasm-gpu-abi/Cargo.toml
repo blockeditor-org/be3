@@ -5,9 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-wasm-ops = { path = "../be-wasm-ops" }
-be-wasm-ops-bindgen = { path = "../be-wasm-ops-bindgen" }
-serde = { workspace = true, features = ["derive"] }
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
+wit-bindgen = { workspace = true, features = ["bitflags", "std"] }
 
 [lints]
 workspace = true

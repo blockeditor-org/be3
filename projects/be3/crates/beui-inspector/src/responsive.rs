@@ -4,7 +4,7 @@
 //! places surfaces outside `Document::show` relies on (`Context::simulation().screen_scale()`).
 
 use beui_components_styled::*;
-use beui_components_unstyled::ChoiceOption;
+use beui_components_unstyled::ChoiceItem;
 use beui_core::current::enter;
 use beui_core::document::Document;
 use beui_core::icons::{ICON_ROTATE_CW_SQUARE, ICON_X};
@@ -14,7 +14,6 @@ use beui_types::{Vec2, vec2};
 use beui_view::reactive::*;
 
 use super::State;
-use beui_view::types::{Align, Direction};
 
 pub const HEIGHT: f32 = 51.0;
 const PADDING: Space = Space::Md;
@@ -125,14 +124,14 @@ fn ResponsiveToolbar(
     view! {
         <List spacing=Space::None>
             <Frame fill=ColorRole::Surface padding=PADDING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                <Toolbar label="Device" spacing=SPACING>||
                     <Frame width=DEVICE_WIDTH>
                         <Select
                             @node_ref=&device
                             @test_id={"inspector.responsive.device"}
                             options={view! {
                                 <ForEach value={labels(&DEVICES)}>|label: &'static str|
-                                    <ChoiceOption value=label label />
+                                    <ChoiceItem value=label label />
                                 </ForEach>
                             }}
                             selected={Binding::new(selected_device, move |name: Option<&'static str>| {
@@ -177,7 +176,6 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.rotate"}
                         glyph=ICON_ROTATE_CW_SQUARE
                         label="Rotate"
-                        variant=ButtonVariant::Ghost
                         on_click={move || state.value().update_screen(ScreenSimulation::rotated)}
                     />
                     <Frame width=ZOOM_WIDTH>
@@ -186,7 +184,7 @@ fn ResponsiveToolbar(
                             @test_id={"inspector.responsive.zoom"}
                             options={view! {
                                 <ForEach value={labels(&ZOOMS)}>|label: &'static str|
-                                    <ChoiceOption value={zoom_of(label)} label />
+                                    <ChoiceItem value={zoom_of(label)} label />
                                 </ForEach>
                             }}
                             selected={Binding::new(selected_zoom, move |zoom: Option<Option<f32>>| {
@@ -206,10 +204,9 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.close"}
                         glyph=ICON_X
                         label="Close responsive design mode"
-                        variant=ButtonVariant::Ghost
                         on_click={move || state.value().simulate_screen(None)}
                     />
-                </List>
+                </Toolbar>
             </Frame>
             <Separator />
         </List>

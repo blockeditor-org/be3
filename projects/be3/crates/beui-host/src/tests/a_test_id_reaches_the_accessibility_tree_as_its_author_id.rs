@@ -12,7 +12,7 @@ fn a_test_id_reaches_the_accessibility_tree_as_its_author_id() {
         view! {
             <List spacing=0.0>
                 <Frame @test_id="panel" height=20.0 />
-                <Button @test_id="go" label="Go" variant=ButtonVariant::Primary on_click={|| {}} />
+                <Button @test_id="go" label="Go" role=ButtonRole::Primary on_click={|| {}} />
             </List>
         }
     });
@@ -32,8 +32,8 @@ fn a_test_id_reaches_the_accessibility_tree_as_its_author_id() {
         "a named node with nothing else to say still reaches the tree"
     );
     assert_eq!(named("go"), Some(Role::Button));
-    assert!(output.test_id_rect("panel").is_some());
-    assert!(output.test_id_rect("go").is_some());
+    assert!(harness.test_ids().rect("panel").is_some());
+    assert!(harness.test_ids().rect("go").is_some());
 
     let idle = harness.frame(Vec::new());
     assert_eq!(
@@ -42,7 +42,7 @@ fn a_test_id_reaches_the_accessibility_tree_as_its_author_id() {
         "an idle frame sends no test ids again"
     );
     assert!(
-        idle.test_id_rect("go").is_some(),
+        harness.test_ids().rect("go").is_some(),
         "the kept tree still answers"
     );
 }

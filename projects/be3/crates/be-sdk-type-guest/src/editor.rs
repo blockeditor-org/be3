@@ -1,12 +1,13 @@
+use be_wasm_schema::{Decode, Encode, Schema};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use be_block_content::{Landed, LiveEdit, Settling, Touched};
 use be_sdk_type_api::ClientId;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 /// What a `FromEditor::Gesture` does to the gesture it names.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Gesture {
     /// Opens an undo group: its edits are written as they happen and undo as one step.
     Begin,
@@ -17,12 +18,12 @@ pub enum Gesture {
     Cancel,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum FromEditor {
     /// An edit, made in the editor's open gesture `gesture`, or outside any.
     Operate {
         gesture: Option<u64>,
-        #[serde(with = "serde_bytes")]
         operation: Vec<u8>,
     },
     /// Begins or ends the editor's gesture `id`. An editor picks its own ids and may hold
@@ -36,16 +37,14 @@ pub enum FromEditor {
     /// one of its own however soon it comes: a text editor's paste, or typing after a caret
     /// jump.
     Break,
-    Replace(#[serde(with = "serde_bytes")] Vec<u8>),
+    Replace(Vec<u8>),
     ShowPresence {
         kind: Uuid,
-        #[serde(with = "serde_bytes")]
         value: Option<Vec<u8>>,
     },
     SendToPeers {
         to: Option<ClientId>,
         channel: Uuid,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     Resend,
@@ -74,7 +73,6 @@ pub enum FromEditor {
     /// `ToEditor::PartPut` with the same `token` once the part is uploaded.
     PutPart {
         token: u64,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
     /// Appends `bytes` to the block's signed log (a type with a log): the host signs them as
@@ -82,15 +80,14 @@ pub enum FromEditor {
     /// `token`. Every editor hears the entry as `ToEditor::Logged` once it is in the log.
     Append {
         token: u64,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
         along: be_block_content::Along,
     },
-    /// Asks for at most `limit` entries of the block's signed log from `from`; the replica
-    /// answers `ToEditor::LogRead` with the same `token`.
+    /// Asks for at most `limit` entries of the block's signed log from `from`, or its newest
+    /// `limit` for none; the replica answers `ToEditor::LogRead` with the same `token`.
     ReadLog {
         token: u64,
-        from: u64,
+        from: Option<u64>,
         limit: u32,
     },
     /// Lets go of the entry `id` the server refused (`LogPage::refused`): sent again as a new
@@ -100,21 +97,16 @@ pub enum FromEditor {
     },
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Snapshot {
     pub content_type: Uuid,
     /// `encode()`: for a type that loads only its first part (`be_block_content::Loads::FirstPart`),
     /// only that part's bytes, the rest read with `FromEditor::Read`.
-    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     /// The whole stored form's length.
     pub length: u64,
-    #[serde(with = "serde_bytes")]
     pub session: Vec<u8>,
-    #[serde(
-        serialize_with = "be_wasm_ops::wire::serialize::<be_wasm_ops::wire::List<be_wasm_ops::wire::Bytes>, _, _>",
-        deserialize_with = "be_wasm_ops::wire::deserialize::<be_wasm_ops::wire::List<be_wasm_ops::wire::Bytes>, _, _>"
-    )]
     pub unsettled: Vec<Vec<u8>>,
     pub applied: u64,
     /// How many reloads the replica took before this: an editor says once it was shown a new
@@ -134,10 +126,10 @@ pub struct LackingEdit<Op> {
 /// An edit made on this device that the server lacks: sequenced but not yet appended to the
 /// server's journal, appended offline, in a commit kept in the outbox, or, on a follower, not
 /// yet accepted by the owner. `failed` once the server refused the commit holding it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Lacked {
     pub id: u64,
-    #[serde(with = "serde_bytes")]
     pub operation: Vec<u8>,
     pub failed: bool,
 }
@@ -145,29 +137,31 @@ pub struct Lacked {
 /// What landed on what a replica shows, encoded (`Landed`: an edit on top, beneath the
 /// unsettled ones, under the held layers, or what is unsettled laid again), and whether this
 /// editor made it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct EditorOperation {
     pub landed: Landed<Vec<u8>>,
     pub mine: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct PeerPresence {
     pub client: ClientId,
     pub kind: Uuid,
-    #[serde(with = "serde_bytes")]
     pub value: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct PeerMessage {
     pub from: ClientId,
     pub channel: Uuid,
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ToEditor {
     Snapshot(Snapshot),
     Operations(Vec<EditorOperation>),
@@ -183,7 +177,6 @@ pub enum ToEditor {
     PeerMessages(Vec<PeerMessage>),
     Range {
         token: u64,
-        #[serde(with = "range_result")]
         result: Result<Vec<u8>, String>,
     },
     PartPut {
@@ -199,9 +192,13 @@ pub enum ToEditor {
     /// Every entry this device appended that the server refused and keeps until let go, each
     /// id with its bytes and why, as a drain refused one.
     Refused(Vec<be_block_content::RefusedEntry>),
-    /// Entries of the block's signed log, in order: what the replica heard appended, every
-    /// editor's own too.
-    Logged(Vec<be_block_content::LogItem>),
+    /// Entries of the block's signed log, in order, and its length: what the replica heard
+    /// appended, every editor's own too, or none of a log that is known to hold none only now. No
+    /// length while what the server has past them keeps failing to be read.
+    Logged {
+        size: Option<u64>,
+        items: Vec<be_block_content::LogItem>,
+    },
     /// The answer to `FromEditor::ReadLog`: the log's length, the entries asked for, and those
     /// this device appended that the server has not taken yet.
     LogRead {
@@ -232,36 +229,6 @@ pub enum ToEditor {
         id: u64,
         cancelled: bool,
     },
-}
-
-mod range_result {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Deserialize, Serialize)]
-    enum Read {
-        Ok(#[serde(with = "serde_bytes")] Vec<u8>),
-        Err(String),
-    }
-
-    pub fn serialize<S: Serializer>(
-        result: &Result<Vec<u8>, String>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        match result {
-            Ok(bytes) => Read::Ok(bytes.clone()),
-            Err(error) => Read::Err(error.clone()),
-        }
-        .serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Result<Vec<u8>, String>, D::Error> {
-        Ok(match Read::deserialize(deserializer)? {
-            Read::Ok(bytes) => Ok(bytes),
-            Read::Err(error) => Err(error),
-        })
-    }
 }
 
 /// An entry not appended to a block's signed log, as an editor holds it until dismissed.
@@ -355,13 +322,29 @@ impl HeldLog {
         self.items.contains_key(&seq) || self.skipped.contains(&seq)
     }
 
-    /// Notes a read from `from`: one from before every entry held pages back, and what it reads
-    /// is kept.
+    /// Notes a read from `from`: one from before every entry held, or of the places missing
+    /// between them, pages back, and what it reads is kept, as are those held.
     fn reading(&mut self, from: u64) {
-        let first = self.items.keys().next().copied();
-        if first.is_some_and(|first| from < first) {
+        let ends = self.items.keys().next().zip(self.items.keys().next_back());
+        if let Some((first, last)) = ends
+            && from < *last
+        {
+            let from = from.min(*first);
             self.floor = Some(self.floor.map_or(from, |floor| floor.min(from)));
         }
+    }
+
+    /// The places missing between those held, in order.
+    pub(crate) fn gaps(&self) -> Vec<std::ops::Range<u64>> {
+        let before = self.items.keys().copied();
+        let after = self.items.keys().copied().skip(1);
+        let between = before.zip(after).filter_map(|(before, after)| {
+            let missing = before + 1..after;
+            let start = missing.clone().find(|seq| !self.skipped.contains(seq))?;
+            let end = missing.rev().find(|seq| !self.skipped.contains(seq))?;
+            Some(start..end + 1)
+        });
+        between.collect()
     }
 
     /// Keeps only the latest `count` entries, and every one from where the editor paged back to.
@@ -381,12 +364,12 @@ impl HeldLog {
     }
 }
 
-fn encode<T: Serialize>(message: &T) -> Vec<u8> {
-    postcard::to_stdvec(message).expect("editor messages always encode")
+fn encode<T: Encode>(message: &T) -> Vec<u8> {
+    be_wasm_schema::encode(message).expect("editor messages always encode")
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    postcard::from_bytes(bytes).ok()
+fn decode<T: for<'de> Decode<'de>>(bytes: &[u8]) -> Option<T> {
+    be_wasm_schema::decode(bytes).ok()
 }
 
 impl FromEditor {
@@ -397,14 +380,6 @@ impl FromEditor {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         decode(bytes)
     }
-
-    pub fn frame(&self) -> Vec<u8> {
-        be_sdk_type_api::encode_frame(self)
-    }
-
-    pub fn from_frame(frame: &[u8]) -> Option<Self> {
-        be_sdk_type_api::decode_frame(frame).ok()
-    }
 }
 
 impl ToEditor {
@@ -414,14 +389,6 @@ impl ToEditor {
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         decode(bytes)
-    }
-
-    pub fn frame(&self) -> Vec<u8> {
-        be_sdk_type_api::encode_frame(self)
-    }
-
-    pub fn from_frame(frame: &[u8]) -> Option<Self> {
-        be_sdk_type_api::decode_frame(frame).ok()
     }
 }
 
@@ -466,8 +433,15 @@ pub struct EditorMirror<C: LiveEdit> {
     /// The entries of the block's signed log this editor heard or read, by place, each id once
     /// at its first place: the latest `LOG_HELD`, and all from where it paged back to.
     log: HeldLog,
-    /// The log's length as last read.
-    log_size: u64,
+    /// The log's length as last read, none before it was.
+    log_size: Option<u64>,
+    /// Whether the newest of the log could not be read as last tried (`LogPage::size`,
+    /// `ToEditor::Logged`).
+    log_unread: bool,
+    /// Where each page asked for from a place starts, by the token of the read not answered yet.
+    log_pages: BTreeMap<u64, u64>,
+    /// Where each page starts that could not be read as last asked for.
+    log_pages_unread: BTreeSet<u64>,
     /// What each `append` not answered yet appends, by token.
     appending: BTreeMap<u64, Vec<u8>>,
     /// The entries this device appended that the server has not taken yet, by id: those this
@@ -520,7 +494,10 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             appending: BTreeMap::new(),
             kept: Vec::new(),
             refused: BTreeMap::new(),
-            log_size: 0,
+            log_size: None,
+            log_unread: false,
+            log_pages: BTreeMap::new(),
+            log_pages_unread: BTreeSet::new(),
             lacking: BTreeMap::new(),
             lacking_revision: 0,
             failed: None,
@@ -656,12 +633,15 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         std::mem::take(&mut self.appended)
     }
 
-    /// Asks the replica for at most `limit` entries of the block's signed log from `from`,
-    /// which join `log` as they come back.
-    pub fn read_log(&mut self, from: u64, limit: u32) -> (u64, FromEditor) {
-        self.log.reading(from);
+    /// Asks the replica for at most `limit` entries of the block's signed log from `from`, or for
+    /// its newest `limit` for none, which join `log` as they come back.
+    pub fn read_log(&mut self, from: Option<u64>, limit: u32) -> (u64, FromEditor) {
+        if let Some(from) = from {
+            self.log.reading(from);
+        }
         self.reads += 1;
         let token = self.reads;
+        self.log_pages.extend(from.map(|from| (token, from)));
         (token, FromEditor::ReadLog { token, from, limit })
     }
 
@@ -672,8 +652,15 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.log.items.values()
     }
 
-    /// The log's length as this editor last heard it.
-    pub fn log_size(&self) -> u64 {
+    /// The places of the log missing between the entries this editor holds, in order: each time a
+    /// device was away longer than a page it hears the newest alone, and what lies between comes as
+    /// it is read (`read_log`).
+    pub fn log_gaps(&self) -> Vec<std::ops::Range<u64>> {
+        self.log.gaps()
+    }
+
+    /// The log's length as this editor last heard it, none until it heard of its log at all.
+    pub fn log_size(&self) -> Option<u64> {
         self.log_size
     }
 
@@ -726,9 +713,22 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.revision += 1;
     }
 
-    fn take_log(&mut self, items: Vec<be_block_content::LogItem>) {
+    /// Whether the newest of the log cannot be read: this editor holds nothing of it, or not what
+    /// the server has past what it holds. The host reads it once it can, and this hears it as
+    /// entries appended (`ToEditor::Logged`).
+    pub fn log_unread(&self) -> bool {
+        self.log_unread
+    }
+
+    /// Whether a page asked for from one of `places` of the log could not be read: it is to be
+    /// asked for again.
+    pub fn log_page_unread(&self, places: &std::ops::Range<u64>) -> bool {
+        self.log_pages_unread.range(places.clone()).next().is_some()
+    }
+
+    fn take_log(&mut self, size: Option<u64>, items: Vec<be_block_content::LogItem>) {
+        self.log_size = self.log_size.max(size);
         for item in items {
-            self.log_size = self.log_size.max(item.seq + 1);
             self.kept.retain(|kept| kept.id != item.id);
             self.log.take(item);
         }
@@ -926,22 +926,31 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 self.take_refused(entries);
                 None
             }
-            ToEditor::Logged(items) => {
-                self.take_log(items);
+            ToEditor::Logged { size, items } => {
+                self.log_unread = size.is_none();
+                self.take_log(size, items);
                 None
             }
-            ToEditor::LogRead { token: _, result } => {
-                if let Ok(page) = result {
-                    self.log_size = self.log_size.max(page.size);
-                    // The device's outbox as it was read: what is no longer in it was taken.
-                    self.kept = page
-                        .kept
-                        .into_iter()
-                        .filter(|kept| !self.log.holds_id(kept.id))
-                        .collect();
-                    self.take_refused(page.refused);
-                    self.take_log(page.items);
+            ToEditor::LogRead { token, result } => {
+                let from = self.log_pages.remove(&token);
+                let unread = !matches!(&result, Ok(page) if page.size.is_some());
+                match from {
+                    None => self.log_unread = unread,
+                    Some(from) if unread => drop(self.log_pages_unread.insert(from)),
+                    Some(from) => drop(self.log_pages_unread.remove(&from)),
                 }
+                let Ok(page) = result else {
+                    self.revision += 1;
+                    return None;
+                };
+                // The device's outbox as it was read: what is no longer in it was taken.
+                self.kept = page
+                    .kept
+                    .into_iter()
+                    .filter(|kept| !self.log.holds_id(kept.id))
+                    .collect();
+                self.take_refused(page.refused);
+                self.take_log(page.size, page.items);
                 None
             }
             ToEditor::Lacking {

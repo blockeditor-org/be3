@@ -30,20 +30,20 @@ fn RunButton(
     slot: Slot,
     commit: Memo<Option<String>>,
     label: &'static str,
-    variant: ButtonVariant,
+    role: ButtonRole,
     refused: Memo<bool>,
 ) -> NodeId {
     let runs = model.runs;
     let disabled = create_memo(move || runs.work.with(Option::is_some) || refused.get());
     let run = move || runs.run(slot, commit.get_untracked(), Product::Host, false);
     view! {
-        <SplitButton
+        <Button
             label
             glyph=ICON_PLAY
-            variant
+            role
             menu_label="More ways to run it"
             disabled
-            items={view! {
+            menu={view! {
                 <ForEach
                     value={MORE.to_vec()}
                 >|(label, product, fresh): (&'static str, Product, bool)|
@@ -81,7 +81,7 @@ pub(crate) fn Actions(
     let commit = create_memo(move || Some(pull_request.get().head_sha));
     let refused = refused(pull_request, timeline);
     view! {
-        <RunButton model slot commit label="Run" variant=ButtonVariant::Primary refused />
+        <RunButton model slot commit label="Run" role=ButtonRole::Primary refused />
     }
 }
 
@@ -137,7 +137,7 @@ pub(crate) fn MainActions(model: Model) -> NodeId {
                     slot={Slot::Main}
                     commit
                     label="Run main"
-                    variant=ButtonVariant::Secondary
+                    role=ButtonRole::Secondary
                     refused
                 />
             </List>
@@ -172,12 +172,7 @@ fn KeyEntry(runs: Runs) -> DynamicSegment<ListItem> {
                             label="The API gateway's key"
                         />
                     </ListItem>
-                    <Button
-                        label="Save"
-                        glyph=ICON_KEY_ROUND
-                        variant=ButtonVariant::Secondary
-                        on_click={save}
-                    />
+                    <Button label="Save" glyph=ICON_KEY_ROUND on_click={save} />
                 </List>
             </List>
         </Show>
@@ -250,7 +245,6 @@ fn SlotLog(model: Model, slot: Slot) -> DynamicSegment<ListItem> {
             <Button
                 label="Show the log"
                 glyph=ICON_TERMINAL
-                variant=ButtonVariant::Ghost
                 on_click={move || model.show_tab(crate::model::Tab::Log)}
             />
         </Show>
@@ -271,7 +265,6 @@ fn SlotLog(model: Model, slot: Slot) -> NodeId {
                 <Button
                     label={move || if open.get() { "Hide the log" } else { "Show the log" }.to_owned()}
                     glyph=ICON_TERMINAL
-                    variant=ButtonVariant::Ghost
                     on_click={toggle}
                 />
             </Show>

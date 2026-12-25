@@ -8,9 +8,11 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 base64.workspace = true
+be-wasm-schema = { path = "../be-wasm-schema" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-database = { path = "../be-sdk-database" }
@@ -31,8 +33,6 @@ image = { workspace = true, features = [
 be-type-image = { path = "../be-type-image" }
 be-type-workspace = { path = "../be-type-workspace" }
 be-type-infinite-canvas = { path = "../be-type-infinite-canvas" }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
@@ -40,6 +40,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 be-tool-bench = { path = "../be-tool-bench" }
 be-sdk-test = { path = "../be-sdk-test" }
 be-type-example-counter = { path = "../be-type-example-counter" }
+beui-reactive = { path = "../beui-reactive" }
 
 [lints]
 workspace = true

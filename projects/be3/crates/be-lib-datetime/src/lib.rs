@@ -163,9 +163,8 @@ impl Date {
         self.add_days(-i64::from(back))
     }
 
-    pub fn clamp_to(self, min: Option<Date>, max: Option<Date>) -> Self {
-        let raised = min.map_or(self, |min| self.max(min));
-        max.map_or(raised, |max| raised.min(max))
+    pub fn not_before(self, min: Option<Date>) -> Self {
+        min.map_or(self, |min| self.max(min))
     }
 
     pub fn month_name(self) -> &'static str {

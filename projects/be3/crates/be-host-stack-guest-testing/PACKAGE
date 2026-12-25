@@ -65,6 +65,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-host-core:be-host-core",
                 "//projects/be3/crates/be-host-stack:be-host-stack",
                 "//projects/be3/crates/be-host-staged:be-host-staged",
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",

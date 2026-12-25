@@ -21,7 +21,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     let schemas = create_memo(move || {
         let mut seen = Vec::new();
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             for component in &entity.components {
                 if !seen.contains(&component.schema_id) {
                     seen.push(component.schema_id);
@@ -33,7 +33,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
     let add_button = NodeRef::new();
     let add = move || state.open_component_picker(add_button);
     view! {
-        <Accordion title="Components" open={open}>
+        <Disclosure title="Components" open={open}>
             <List spacing=SPACING>
                 <ForEach value={schemas}>|schema_id: Uuid|
                     <ComponentRow state schema_id />
@@ -42,14 +42,13 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
                     <Button
                         @node_ref={&add_button}
                         label="Add component…"
-                        variant=ButtonVariant::Secondary
                         @test_id={"infinite-canvas.add-component"}
                         on_click={add}
                     />
                     <Spacer />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -84,7 +83,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         create_memo(move || format!("Attached to {} of {}", attached.get(), selected.get()));
     let values = create_memo(move || {
         let mut shared: Option<RowValues> = None;
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             let Some(component) = entity
                 .components
                 .iter()
@@ -109,7 +108,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     });
     let labels = create_memo(move || {
         let mut labels = ValueLabels::new();
-        for entity in state.selected_entities() {
+        for entity in state.selected_entities().iter() {
             for component in &entity.components {
                 for value in component.values.values() {
                     if let DatabaseValue::Block(reference) = value
@@ -159,30 +158,15 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                     <List spacing=Space::Sm>
                         <Text style=TextStyle::CAPTION>{coverage}</Text>
                         <List direction=Direction::Horizontal spacing=Space::Xs>
-                            <Button
-                                label="Add to all"
-                                variant=ButtonVariant::Secondary
-                                @test_id={add_id}
-                                on_click={add_all}
-                            />
+                            <Button label="Add to all" @test_id={add_id} on_click={add_all} />
                             <Spacer />
                         </List>
                     </List>
                 }
             }</Show>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
-                <Button
-                    label="Open schema"
-                    variant=ButtonVariant::Secondary
-                    @test_id={open_id}
-                    on_click={open_schema}
-                />
-                <Button
-                    label="Remove"
-                    variant=ButtonVariant::Secondary
-                    @test_id={remove_id}
-                    on_click={remove}
-                />
+                <Button label="Open schema" @test_id={open_id} on_click={open_schema} />
+                <Button label="Remove" @test_id={remove_id} on_click={remove} />
             </List>
             <Show value={move || !partial.get()}>
                 <DatabaseValueEditor

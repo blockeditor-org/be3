@@ -9,15 +9,15 @@ fn a_common_ancestor_is_found_across_a_fork() {
     let theirs = commit(&store, "a\nb\ntheirs\n", 3_100, Some(shared));
 
     assert_eq!(
-        store.common_ancestor(ours, theirs).unwrap(),
+        store.common_ancestor(ours, theirs, None).unwrap(),
         MergeBase::Base(shared)
     );
     assert_eq!(
-        store.common_ancestor(ours, shared).unwrap(),
+        store.common_ancestor(ours, shared, None).unwrap(),
         MergeBase::Behind
     );
     assert_eq!(
-        store.common_ancestor(ours, ours).unwrap(),
+        store.common_ancestor(ours, ours, None).unwrap(),
         MergeBase::Behind
     );
 
@@ -34,7 +34,7 @@ fn a_common_ancestor_is_found_across_a_fork() {
 
     let unrelated = commit(&store, "elsewhere\n", 5_000, None);
     assert_eq!(
-        store.common_ancestor(merged, unrelated).unwrap(),
+        store.common_ancestor(merged, unrelated, None).unwrap(),
         MergeBase::Unrelated
     );
 }

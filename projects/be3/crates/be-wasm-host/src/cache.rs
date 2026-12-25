@@ -3,11 +3,13 @@
 //!
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
-//! (every `PERSIST_EVERY`, and on `persist`), and found under the V8 version, a hash of the
+//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8 version, a hash of the
 //! process's flags and the module's SHA-256. A missing, stale or corrupt entry costs nothing but
 //! the compile it would have saved: `read` refuses one that is not whole or not the module's (V8
 //! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
 //! are written to a temporary file, synced and renamed, so a reader never sees half of one.
+//!
+//! Each write also gives back the memory compiling and serializing freed.
 //!
 //! Nothing is precompiled: the cache is filled on the device by running, never by the build or
 //! shipped. The host tests keep none: a shared host keeps what it compiled in memory instead
@@ -35,9 +37,18 @@ struct Cache {
     /// Held across a compile through the cache, so two threads compiling the same bytes share one
     /// module rather than each deserializing its own.
     compiling: Mutex<()>,
-    /// Writes asked of the cache's thread, and writes it finished.
-    asked: Mutex<(u64, u64)>,
+    asked: Mutex<Asked>,
     changed: Condvar,
+}
+
+/// What is asked of the cache's thread.
+#[derive(Default)]
+struct Asked {
+    /// Writes asked of it, and writes it finished.
+    writes: u64,
+    done: u64,
+    /// Whether it writes only when asked (`rest_cache`).
+    resting: bool,
 }
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -52,7 +63,7 @@ pub fn cache_code_in(directory: PathBuf) {
         directory,
         modules: Mutex::new(Vec::new()),
         compiling: Mutex::new(()),
-        asked: Mutex::new((0, 0)),
+        asked: Mutex::default(),
         changed: Condvar::new(),
     });
 }
@@ -69,17 +80,25 @@ fn start_writing(cache: &'static Cache) {
             .spawn(move || {
                 let mut done = 0;
                 loop {
-                    let asked = {
-                        let asked = lock(&cache.asked);
-                        let (asked, _) = cache
-                            .changed
-                            .wait_timeout_while(asked, PERSIST_EVERY, |(asked, _)| *asked == done)
+                    let mut asked = lock(&cache.asked);
+                    while asked.writes == done {
+                        if asked.resting {
+                            asked = (cache.changed.wait(asked))
+                                .unwrap_or_else(|held| held.into_inner());
+                            continue;
+                        }
+                        let (held, waited) = (cache.changed.wait_timeout(asked, PERSIST_EVERY))
                             .unwrap_or_else(|held| held.into_inner());
-                        asked.0
-                    };
+                        asked = held;
+                        if waited.timed_out() {
+                            break;
+                        }
+                    }
+                    let writes = asked.writes;
+                    drop(asked);
                     write_all(cache);
-                    done = asked;
-                    lock(&cache.asked).1 = done;
+                    done = writes;
+                    lock(&cache.asked).done = done;
                     cache.changed.notify_all();
                 }
             })
@@ -99,12 +118,27 @@ pub fn persist() {
         return;
     };
     let mut asked = lock(&cache.asked);
-    asked.0 += 1;
-    let wanted = asked.0;
+    asked.writes += 1;
+    let wanted = asked.writes;
     cache.changed.notify_all();
     let _ = cache
         .changed
-        .wait_timeout_while(asked, PERSIST_AT_EXIT, |(_, done)| *done < wanted);
+        .wait_timeout_while(asked, PERSIST_AT_EXIT, |asked| asked.done < wanted);
+}
+
+/// Whether the host rests, in the background: the cache is written once more as it begins to, as
+/// the process may be ended there, and not again before it is back, when little runs and nothing
+/// should wake the device.
+pub fn rest_cache(resting: bool) {
+    let Some(cache) = CACHE.get() else {
+        return;
+    };
+    let mut asked = lock(&cache.asked);
+    if asked.resting != resting {
+        asked.resting = resting;
+        asked.writes += u64::from(resting);
+        cache.changed.notify_all();
+    }
 }
 
 fn write_all(cache: &Cache) {
@@ -128,6 +162,20 @@ fn write_all(cache: &Cache) {
     // A module only the cache holds is written for the last time: a later compile of its bytes
     // reads the entry.
     lock(&cache.modules).retain(|(module, _, _)| Arc::strong_count(module) > 1);
+    give_back_freed_memory();
+}
+
+/// Hands the system what malloc holds of freed memory. Compiling and serializing free buffers of
+/// tens of megabytes on V8's threads, and glibc keeps those pages in each thread's arena for good.
+/// It locks an arena at a time, 3 ms the slowest after a cold start (10 ms in all) and under 1 ms
+/// the main thread's, so it runs here and not in a frame. Android's allocator gives back by
+/// itself.
+pub(crate) fn give_back_freed_memory() {
+    // unsafe(ffi)
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 /// V8's default tiering budget (`--wasm-tiering-budget`).

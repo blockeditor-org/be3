@@ -77,7 +77,6 @@ pub(super) fn TomlTab(shared: Shared) -> NodeId {
                         state={state}
                         placeholder={EXAMPLE.to_owned()}
                         read_only={shared.read_only}
-                        emoji=false
                     />
                 </ListItem>
                 <Show value={error}>|problem: ReadSignal<String>|
@@ -86,17 +85,12 @@ pub(super) fn TomlTab(shared: Shared) -> NodeId {
                 <List direction=Direction::Horizontal spacing=ROW_SPACING>
                     <Button
                         label="Apply"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         disabled={shared.read_only}
                         @test_id={"input-remaps.apply"}
                         on_click={apply}
                     />
-                    <Button
-                        label="Revert"
-                        variant=ButtonVariant::Secondary
-                        @test_id={"input-remaps.revert"}
-                        on_click={revert}
-                    />
+                    <Button label="Revert" @test_id={"input-remaps.revert"} on_click={revert} />
                 </List>
             </List>
         </Frame>

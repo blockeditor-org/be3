@@ -5,10 +5,14 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
+use be_sdk_descriptors::{
+    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
+    ParentView, Press, ResizeMode, TemplateCategory,
+};
+
 use crate::{
-    AppIdentity, AppManifest, BlockTypeDescriptor, BlockTypeManifest, ChildOperations,
-    EditorCapabilities, EditorManifest, Edits, HostManifest, InteractionMode, ManifestError,
-    ParentView, Press, ResizeMode, ShellRequest, TemplateCategory, TemplateManifest,
+    AppManifest, BlockTypeManifest, EditorManifest, HostManifest, ManifestError, ShellRequest,
+    TemplateManifest,
 };
 
 #[cfg(test)]
@@ -34,7 +38,7 @@ pub struct ManifestDocument {
     /// for any https URL, which first-party apps use for now.
     #[serde(default)]
     pub network: Vec<String>,
-    /// Protocol packages beyond the core the app uses, of `be_sdk_api::EXTENSIONS`. The
+    /// Protocol packages beyond the core the app uses, of `be_sdk_descriptors::EXTENSIONS`. The
     /// host denies calls into any other, and refuses a manifest naming one it does not know.
     #[serde(default)]
     pub extensions: Vec<String>,
@@ -55,14 +59,6 @@ pub struct ManifestDocument {
     /// and staged beside the app under `workers/<id>/` (projects/be3/guides/adding_an_app.md, Workers).
     #[serde(default)]
     pub workers: Vec<String>,
-    /// Whether the app is a root guest, which be-host runs (be-root, or another `--root=APP` names)
-    /// (`AppManifest::root`).
-    #[serde(default)]
-    pub root: bool,
-    /// Whether the app is the block stack's instance, which a root spawns with its grants
-    /// (`AppManifest::stack`).
-    #[serde(default)]
-    pub stack: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,13 +92,14 @@ pub struct EditorDocument {
     #[serde(default)]
     pub templates: InOrder<TemplateDocument>,
     /// Whether an embedded instance runs live or shows a preview until focused.
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub interaction: InteractionMode,
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub capabilities: EditorCapabilities,
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub resize: ResizeMode,
     /// The screens the host may give an instance: `Main`, `Preview`, `ArtifactSettings`.
+    #[serde(with = "be_wasm_schema_json::within")]
     pub views: Vec<ParentView>,
     /// For a shell editor: the requests it takes from editors inside it. The host hands a
     /// request to the nearest enclosing editor that accepts it, and its own requests to the
@@ -138,12 +135,12 @@ pub struct BlockTypeDocument {
     #[serde(default)]
     pub color: Option<[u8; 3]>,
     /// Which structural edits from the file tree the type takes (`Root::child_edit`).
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub children: ChildOperations,
     /// What a press on a block does: open it in its editor, or `Zoom` for a container with no
     /// editor of its own (a folder, a workspace): the file tree zooms into it, and opening it
     /// anywhere else (quick open, a card) reveals it in the files rather than a tab.
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub press: Press,
     /// The app's type module. Every type of an app names the same one, which the host runs
     /// once per app.
@@ -315,8 +312,6 @@ impl ManifestDocument {
                 })
                 .collect::<Result<_, ManifestError>>()?,
             workers: self.workers,
-            root: self.root,
-            stack: self.stack,
         };
         manifest.validate()?;
         Ok(manifest)

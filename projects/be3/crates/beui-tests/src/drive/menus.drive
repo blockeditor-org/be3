@@ -47,3 +47,24 @@ key shift+F10
 wait 'MenuItem "Copy"' over 30,160
 key Escape
 wait not 'MenuItem "Copy"'
+# A button with a menu of its own inside the card opens that alone, by a right click, a held
+# finger or the Menu key; a click runs its action.
+click '#menus.card.play'
+wait 'value="Chose Play fruit Cherry"'
+key ContextMenu
+wait 'MenuItem "Loop"'
+wait not 'MenuItem "Copy"'
+key Escape
+wait not 'MenuItem "Loop"'
+click '#menus.card.play' right
+wait 'MenuItem "Loop"'
+wait not 'MenuItem "Copy"'
+key Escape
+wait not 'MenuItem "Loop"'
+touch down '#menus.card.play'
+pause 600
+touch up
+pause 300
+wait 'MenuItem "Loop"'
+wait not 'MenuItem "Copy"'
+wait 'value="Chose Play fruit Cherry"'

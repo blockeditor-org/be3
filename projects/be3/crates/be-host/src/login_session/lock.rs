@@ -13,7 +13,6 @@ pub(crate) enum Trigger {
     Root,
     Logind,
     Sleep,
-    Idle,
 }
 
 impl Trigger {
@@ -23,7 +22,6 @@ impl Trigger {
             Self::Root => "the root's asking",
             Self::Logind => "logind",
             Self::Sleep => "a suspend",
-            Self::Idle => "idling",
         }
     }
 }

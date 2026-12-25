@@ -69,6 +69,7 @@ async fn an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base() {
         offline.reconcile(note, Some(theirs)).await.unwrap(),
         Reconciled::Merge {
             base: None,
+            shared: None,
             ours,
             theirs
         },

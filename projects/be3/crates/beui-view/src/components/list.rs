@@ -51,8 +51,11 @@ pub(crate) struct ListProps {
 /// nearest scroll around it) once scrolled to it, and goes with the list once the list's end
 /// reaches it, as CSS `position: sticky` does; it is drawn, and takes presses, above the
 /// rest of the list. A wrapping list sticks nothing. Natively a list that holds a sticky child
-/// is laid out again, all its children placed again, each frame its scroll moves: keep such
-/// lists short (a section of a longer list), not one long list with a sticky header.
+/// is laid out again each frame its scroll moves: its direct children are offered their place
+/// again and unchanged ones are reused, so put long content in one child (a list of its own)
+/// rather than beside the sticky one. `rows_missing` marks a child that stands where rows are
+/// missing (a button that reads earlier messages), which come in after it: the scroll that shows it
+/// keeps the first thing it shows after it in place, so what is read stays where it is.
 #[component]
 pub fn ListItem(
     #[prop(default = 0.0)] grow: Prop<f32>,
@@ -63,6 +66,7 @@ pub fn ListItem(
     #[prop(default = None)] align: Prop<Option<Align>>,
     #[prop(default = None)] gap: Prop<Option<f32>>,
     #[prop(default = false)] sticky: Prop<bool>,
+    #[prop(default = false)] rows_missing: Prop<bool>,
     children: Child,
 ) -> ListItem {
     let sizing = move || {
@@ -86,6 +90,7 @@ pub fn ListItem(
             align: align.get(),
             gap: gap.get(),
             sticky: sticky.get(),
+            rows_missing: rows_missing.get(),
         }
     };
     let fixed = [
@@ -97,6 +102,7 @@ pub fn ListItem(
         matches!(align, Prop::Static(_)),
         matches!(gap, Prop::Static(_)),
         matches!(sticky, Prop::Static(_)),
+        matches!(rows_missing, Prop::Static(_)),
     ];
     let data = match fixed.iter().all(|fixed| *fixed) {
         true => Prop::Static(crate::reactive::untrack(sizing)),

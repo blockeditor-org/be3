@@ -12,7 +12,7 @@ fn a_tooltip_shows_while_its_control_holds_the_keyboard_focus_and_describes_it()
             <List spacing=0.0>
                 <Tooltip
                     label="Adds a root block"
-                    content={move |handle: TooltipHandle| {
+                    face={move |handle: TooltipHandle| {
                         view! {
                             <Text @test_id="tip">{handle.label}</Text>
                         }

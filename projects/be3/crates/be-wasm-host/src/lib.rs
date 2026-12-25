@@ -15,9 +15,10 @@ mod gpu;
 mod harness;
 mod instance;
 mod interrupt;
-mod panic;
+mod owing;
 pub mod sandbox;
 mod state;
+mod thread_time;
 mod wake;
 mod wasi;
 
@@ -31,11 +32,12 @@ use std::{
     path::{Path, PathBuf},
     ptr::NonNull,
     sync::{Arc, Mutex, atomic::AtomicBool},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use be_wasm_guest_host::{
     Produced, StepTime, Wake as HostWake,
+    canonical::exports::program,
     thread::{self, Runnable, Spawn, Threaded},
 };
 
@@ -49,9 +51,10 @@ use state::{Device, Memory};
 use wake::Wake;
 use wasi::Wasi;
 
+use be_wasm_dylink::LIBRARY_IMPORTS;
 pub use be_wasm_dylink::library_file_name;
-pub use be_wasm_gpu_host::{Imports, copy_texture};
-pub use cache::{cache_code_in, persist};
+pub use be_wasm_gpu_host::Imports;
+pub use cache::{cache_code_in, persist, rest_cache};
 pub use clock::Clock;
 pub use display::Display;
 pub use engine::keep_compiled;
@@ -81,11 +84,13 @@ pub struct Host {
     memory_limit: Option<usize>,
     /// What the pure guests it loads draw their randomness from (`with_seed`).
     seed: [u8; 32],
+    /// What the app it spawns draws its randomness from in a test's rounds (`paced_seed`).
+    paced_seed: Option<[u8; 32]>,
     name: Option<String>,
     /// A directory an app it loads gets preopened as `/data` (`with_files`).
     files: Option<PathBuf>,
-    /// The clock the monotonic clock of an app it loads reads (`with_clock`).
-    clock: Option<Clock>,
+    /// The clock the clocks of an app it loads read (`with_clock`).
+    clock: Clock,
 }
 
 /// The number the next app takes (`App::epoch`).
@@ -97,6 +102,12 @@ enum Devices {
     Awaited(Connect),
     OnDemand(Connect),
     None,
+}
+
+/// What an app named `name` draws its randomness from in a test's rounds; none outside them,
+/// where it draws the system's.
+fn paced_seed(name: &str) -> Option<[u8; 32]> {
+    be_wasm_guest_host::thread::pacer().map(|pacer| pacer.seed(name))
 }
 
 impl Devices {
@@ -161,9 +172,10 @@ impl Host {
             flavor,
             memory_limit: (flavor == Flavor::Pure).then_some(MEMORY_LIMIT),
             seed: [0; 32],
+            paced_seed: None,
             name: None,
             files: None,
-            clock: None,
+            clock: Clock::default(),
         })
     }
 
@@ -174,11 +186,11 @@ impl Host {
         self
     }
 
-    /// Has the apps this host loads read their monotonic clock from `clock`: an instance its
-    /// spawner granted timers, whose sleeps fire on it (`capabilities::Grants::timers`). A pure
-    /// guest reads its own.
+    /// Has the apps this host loads read their monotonic clock, and the wall clock while it is
+    /// pinned, from `clock`, their host's, rather than one that follows the system's. A pure guest
+    /// reads its own.
     pub fn with_clock(mut self, clock: Clock) -> Self {
-        self.clock = Some(clock);
+        self.clock = clock;
         self
     }
 
@@ -218,6 +230,10 @@ impl Host {
         waiting: Arc<AtomicBool>,
     ) -> Result<Threaded<R::Presented>, String> {
         let interrupter = self.interrupter();
+        // Asked on the spawner's thread, so its order is the spawner's.
+        if self.flavor == Flavor::App {
+            self.paced_seed = paced_seed(&name);
+        }
         self.name = Some(name.clone());
         thread::spawn(
             Spawn {
@@ -244,9 +260,45 @@ impl Host {
         entry: &str,
         read: impl Fn(&str) -> Result<Stored, String>,
     ) -> Result<App, String> {
-        App::new(self, Code::Bytes(read(entry)?.into_bytes()?), &|identity| {
-            read(&library_file_name(identity))?.into_bytes()
-        })
+        self.load_beside(Code::Bytes(read(entry)?.into_bytes()?), &read)
+    }
+
+    /// Loads a module compiled already, reading the libraries it names by their file names
+    /// (`library_file_name`), as `load_from` reads them.
+    pub(crate) fn load_compiled(
+        &self,
+        module: Module,
+        read: impl Fn(&str) -> Result<Stored, String>,
+    ) -> Result<App, String> {
+        self.load_beside(Code::Compiled(module), &read)
+    }
+
+    fn load_beside(
+        &self,
+        code: Code,
+        read: &dyn Fn(&str) -> Result<Stored, String>,
+    ) -> Result<App, String> {
+        App::new(
+            self,
+            code,
+            &Beside {
+                library: &|identity| read(&library_file_name(identity))?.into_bytes(),
+                // Without it the libraries keep what this module imports alone, and no other
+                // module shares their compile.
+                imported: &|| {
+                    read(LIBRARY_IMPORTS)
+                        .and_then(Stored::into_bytes)
+                        .unwrap_or_else(|error| {
+                            eprintln!("be-wasm-host: {LIBRARY_IMPORTS} could not be read: {error}");
+                            Vec::new()
+                        })
+                },
+            },
+        )
+    }
+
+    pub(crate) fn is_pure(&self) -> bool {
+        self.flavor == Flavor::Pure
     }
 
     pub fn load_bytes(&self, bytes: &[u8]) -> Result<App, String> {
@@ -262,7 +314,14 @@ impl Host {
         bytes: &[u8],
         library: impl Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<App, String> {
-        App::new(self, Code::Bytes(bytes.to_vec()), &library)
+        App::new(
+            self,
+            Code::Bytes(bytes.to_vec()),
+            &Beside {
+                library: &library,
+                imported: &Vec::new,
+            },
+        )
     }
 
     /// The program `app` is, with each library it is linked against compiled once for every
@@ -271,21 +330,38 @@ impl Host {
         &self,
         scope: &mut v8::PinScope<'_, '_>,
         app: Module,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    ) -> Result<(Program, Vec<String>), String> {
-        let identities = dylink::libraries(&app.shape)?;
-        if identities.is_empty() {
-            return Ok((Program::Whole(app), identities));
-        }
+        beside: &Beside<'_>,
+    ) -> Result<Program, String> {
+        let Some(plan) = dylink::planned(&app.shape) else {
+            // A standalone app has its own table.
+            if app
+                .shape
+                .imports
+                .iter()
+                .any(|import| import.kind == engine::Kind::Table)
+            {
+                return Err(
+                    "the app is linked to libraries but has no link plan, which its build adds \
+                     (be-tool-package's `plan`)"
+                        .to_owned(),
+                );
+            }
+            return Ok(Program::Whole(app));
+        };
+        let identities = plan.libraries.clone();
         // Each library's shape, and its bytes when this load read them: a library is kept by its
         // shape alone, and read again only to be trimmed for a set of exports no load needed yet.
         let mut sources = Vec::with_capacity(identities.len());
         for identity in &identities {
-            sources.push(self.source(identity, library)?);
+            sources.push(self.source(identity, beside.library)?);
         }
-        // Each library keeps the exports a module above it imports (engine::trimmed): every staged
-        // app's (keep_exports), so that the apps share one compile of it, and this one's.
-        let mut kept: HashSet<String> = staged_imports();
+        // Each library keeps the exports a module above it imports (engine::trimmed): every module
+        // shipped beside it (LIBRARY_IMPORTS), so that they share one compile of it, and this one.
+        let imported = (beside.imported)();
+        let mut kept: HashSet<String> = String::from_utf8_lossy(&imported)
+            .lines()
+            .map(str::to_owned)
+            .collect();
         kept.extend(app.shape.imports.iter().map(|import| import.name.clone()));
         let mut trimmed = Vec::with_capacity(identities.len());
         for index in (0..identities.len()).rev() {
@@ -314,7 +390,7 @@ impl Host {
                 true => Ok(Vec::new()),
                 false => match sources[index].1.take() {
                     Some(bytes) => Ok(bytes),
-                    None => read_library(&identities[index], library),
+                    None => read_library(&identities[index], beside.library),
                 }
                 .and_then(|bytes| engine::trimmed(&bytes, |name| kept.contains(name))),
             };
@@ -342,12 +418,12 @@ impl Host {
             modules.push(module);
         }
         modules.push(app);
-        Ok((Program::Linked(modules.into()), identities))
+        Ok(Program::Linked(modules.into()))
     }
 }
 
 impl Host {
-    /// A library's bytes, checked against its identity once, and what it imports and exports.
+    /// A library's bytes, checked against its identity once, and what it imports.
     /// The library `identity`'s shape, with its bytes when this call read them: the shapes are
     /// kept for the life of the process, as every load of an app linking the library reads
     /// its imports, but not its bytes, which only a library trimmed afresh needs
@@ -373,49 +449,12 @@ impl Host {
     }
 }
 
-static STAGED: Mutex<Option<Arc<HashSet<String>>>> = Mutex::new(None);
-
-/// Every name the staged apps import, which the libraries they link keep among their exports (and
-/// no other function or global; engine::trimmed). Without it, a library keeps what each app that
-/// loads it imports, and apps importing differently each compile it again.
-pub fn keep_exports(names: impl IntoIterator<Item = String>) {
-    *STAGED.lock().unwrap_or_else(|held| held.into_inner()) =
-        Some(Arc::new(names.into_iter().collect()));
-}
-
-fn staged_imports() -> HashSet<String> {
-    STAGED
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .as_ref()
-        .map(|staged| staged.as_ref().clone())
-        .unwrap_or_default()
-}
-
-/// The names a module imports, read from no more of it than holds its imports.
-pub fn imported_names(stored: Stored) -> Result<Vec<String>, String> {
-    let bytes = match stored {
-        Stored::Bytes(bytes) => bytes,
-        Stored::File(path) => {
-            use std::io::Read;
-            let mut file = std::fs::File::open(&path)
-                .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-            let mut bytes = Vec::new();
-            loop {
-                let read = (&mut file)
-                    .take(1 << 20)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-                if let Some(names) = engine::imports_in(&bytes) {
-                    return Ok(names);
-                }
-                if read == 0 {
-                    break bytes;
-                }
-            }
-        }
-    };
-    engine::imports_in(&bytes).ok_or_else(|| "the module's imports could not be read".to_owned())
+/// What a module links that is not in it.
+pub(crate) struct Beside<'a> {
+    /// Reads a library by its identity.
+    pub(crate) library: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    /// Reads `LIBRARY_IMPORTS`, for a module that links any: empty where there is none.
+    pub(crate) imported: &'a dyn Fn() -> Vec<u8>,
 }
 
 /// A module's bytes as V8 takes them. The tests write their guests as text.
@@ -499,7 +538,7 @@ impl Running {
     pub(crate) fn new(
         host: &Host,
         code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
     ) -> Result<Self, String> {
@@ -518,7 +557,7 @@ impl Running {
             let local = v8::Local::new(scope, &context);
             let scope = &mut v8::ContextScope::new(scope, local);
             v8::tc_scope!(let caught, scope);
-            let made = Self::make(caught, host, &isolate, code, library, wake, setup);
+            let made = Self::make(caught, host, &isolate, code, beside, wake, setup);
             made.map_err(|error| match caught.has_caught() {
                 true => format!("{error}: {}", crate::engine::thrown!(caught)),
                 false => error,
@@ -545,22 +584,23 @@ impl Running {
         host: &Host,
         isolate: &v8::SharedIsolate,
         code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
     ) -> Result<(NonNull<State>, v8::Global<v8::Object>), String> {
         let app = match code {
             Code::Bytes(bytes) => {
                 let bytes = source(bytes)?;
-                let bytes = match host.flavor == Flavor::Pure {
-                    true => engine::pure(&bytes, host.memory_limit)?,
-                    false => bytes,
+                let bytes = match (host.flavor, host.memory_limit) {
+                    (Flavor::Pure, limit) => engine::pure(&bytes, limit)?,
+                    (_, Some(limit)) => engine::limited(bytes, limit)?,
+                    (_, None) => bytes,
                 };
                 engine::compile(scope, &bytes)?
             }
             Code::Compiled(module) => module,
         };
-        let (program, identities) = host.program(scope, app, library)?;
+        let program = host.program(scope, app, beside)?;
         single_threaded(&program)?;
         let cap = host.memory_limit.map(engine::pages);
         let declared = match program.first().shape.memory_import() {
@@ -590,8 +630,9 @@ impl Running {
                 Some(memory) => Memory::of(scope, memory),
                 None => Memory::None,
             },
-            // An app stepped in a test's rounds (`be_wasm_guest_host::thread::paced`) hears
-            // its gpu's completions at its next poll, whenever they finished (`App::pace`).
+            // An app loaded in a test's rounds (`be_wasm_guest_host::thread::paced`) hears its
+            // gpu's completions at its next poll, whenever they finished, and none wakes it, so
+            // its steps come only from its spawner.
             device: host
                 .devices
                 .open(&host.imports, be_wasm_guest_host::thread::pacer().is_some()),
@@ -600,8 +641,12 @@ impl Running {
             error: None,
             fatal: None,
             panicked: None,
-            returned: Vec::new(),
-            transport: Default::default(),
+            handles: Default::default(),
+            owed: None,
+            realloc: None,
+            reallocating: false,
+            inbox: Default::default(),
+            outbox: Vec::new(),
             interrupt: Arc::clone(&host.interrupt),
             wake: Arc::clone(wake),
             wasi: setup.wasi,
@@ -610,15 +655,7 @@ impl Running {
             isolate: handle,
         };
         let state = NonNull::from(Box::leak(Box::new(state)));
-        let made = Self::instantiate(
-            scope,
-            host,
-            &program,
-            &identities,
-            memory,
-            state,
-            setup.initialize,
-        );
+        let made = Self::instantiate(scope, host, &program, memory, state, setup.initialize);
         match made {
             Ok(exports) => Ok((state, v8::Global::new(scope, exports))),
             Err(error) => {
@@ -634,7 +671,6 @@ impl Running {
         scope: &mut v8::PinScope<'s, '_>,
         host: &Host,
         program: &Program,
-        identities: &[String],
         memory: Option<v8::Local<'s, v8::Object>>,
         state: NonNull<State>,
         initialize_whole: bool,
@@ -656,10 +692,14 @@ impl Running {
             pure,
         };
         let first = instance::instantiate_answered(scope, program.first(), &answers)?;
+        let realloc = instance::function(scope, first, engine::REALLOC)
+            .map(|realloc| v8::Global::new(scope, realloc));
+        // as above; the instance's start function, which may run the guest, has returned.
+        // unsafe(memory)
+        unsafe { state.as_ptr().as_mut_unchecked() }.realloc = realloc;
         match program {
             Program::Whole(_) => {
-                // as above; the instance's start function, which may run the guest,
-                // has returned.
+                // as above.
                 // unsafe(memory)
                 let state = unsafe { &mut *state.as_ptr() };
                 if let Memory::None = state.memory
@@ -676,7 +716,11 @@ impl Running {
             Program::Linked(modules) => {
                 let memory = memory.ok_or("the root library does not import its memory")?;
                 initialize(scope, first)?;
-                let linked = dylink::plan(scope, modules, identities, first, memory)?;
+                let plan = modules
+                    .last()
+                    .and_then(|app| dylink::planned(&app.shape))
+                    .ok_or("the app holds no plan of its link")?;
+                let linked = dylink::place(scope, plan, first, memory)?;
                 dylink::link(scope, &answers, modules, &linked, first)
             }
         }
@@ -786,11 +830,7 @@ pub struct App {
 }
 
 impl App {
-    fn new(
-        host: &Host,
-        code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    ) -> Result<Self, String> {
+    fn new(host: &Host, code: Code, beside: &Beside<'_>) -> Result<Self, String> {
         let wake: Arc<Wake> = Arc::default();
         let setup = Setup {
             wasi: match host.flavor {
@@ -800,11 +840,16 @@ impl App {
                         .unwrap_or_else(|| "a pure guest".to_owned()),
                     host.seed,
                 ),
-                Flavor::App => Wasi::app(host.files.clone(), host.clock.clone()),
+                Flavor::App => {
+                    let seed = host
+                        .paced_seed
+                        .or_else(|| paced_seed(host.name.as_deref().unwrap_or("inline")));
+                    Wasi::app(host.files.clone(), host.clock.clone(), seed)
+                }
             },
             initialize: true,
         };
-        let running = Running::new(host, code, library, &wake, setup)?;
+        let running = Running::new(host, code, beside, &wake, setup)?;
         for name in [Call::Start, Call::Step, Call::Shutdown].map(Call::export) {
             if !running.exports(name) {
                 return Err(format!("the app has no usable {name} export"));
@@ -831,19 +876,6 @@ impl App {
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {
         self.wake.notify(notify);
-    }
-
-    /// Paces its gpu for a test's rounds (projects/be3/guides/test_host.md, Rounds): every
-    /// completion reaches the app at its next poll, whenever it finished, and none wakes it, so
-    /// its steps come only from its spawner. An app loaded on a thread a pacer runs
-    /// (`be_wasm_guest_host::thread::paced`) is paced already; one loaded before its spawner
-    /// was, such as a root, is paced so, its device too if it opens one later.
-    pub fn pace(&mut self) {
-        let state = self.state_mut();
-        state.paced = true;
-        if let Some(gpu) = state.device.ready_mut() {
-            gpu.pace();
-        }
     }
 
     pub fn take_wake(&self) -> bool {
@@ -879,12 +911,16 @@ impl App {
                 return Err(INTERRUPTED.to_owned());
             }
             let state = self.state_mut();
-            if let Some(fatal) = state.fatal.take() {
-                return Err(fatal);
-            }
+            let fatal = state.fatal.take();
             if let Some(message) = state.panicked.take() {
                 eprintln!("be-wasm-host: an app panicked: {message}\n{thrown}");
                 return Err(message);
+            }
+            if let Some(fatal) = fatal {
+                return Err(fatal);
+            }
+            if state.wasi.ran_out_of_memory() {
+                return Err(engine::OUT_OF_MEMORY.to_owned());
             }
             return Err(format!("the app trapped: {thrown}"));
         }
@@ -896,11 +932,11 @@ impl App {
     }
 
     pub fn deliver(&mut self, frames: Vec<Vec<u8>>) {
-        self.state_mut().transport.inbox.extend(frames);
+        self.state_mut().inbox.extend(frames);
     }
 
     pub fn take_outbound(&mut self) -> Vec<Vec<u8>> {
-        std::mem::take(&mut self.state_mut().transport.outbox)
+        std::mem::take(&mut self.state_mut().outbox)
     }
 
     pub fn take_gpu_time(&mut self) -> (Duration, Duration) {
@@ -970,6 +1006,11 @@ impl App {
         }
     }
 
+    /// The textures the app may import, by the number it imports each by.
+    pub fn imports(&mut self) -> Imports {
+        Arc::clone(&self.state_mut().imports)
+    }
+
     /// The surfaces the app or its host let go of since the last call.
     pub fn take_released(&mut self) -> Vec<u32> {
         self.state_mut()
@@ -1010,9 +1051,9 @@ enum Call {
 impl Call {
     fn export(self) -> &'static str {
         match self {
-            Self::Start => "app_start",
-            Self::Step => "app_step",
-            Self::Shutdown => "app_shutdown",
+            Self::Start => program::START,
+            Self::Step => program::STEP,
+            Self::Shutdown => program::SHUTDOWN,
         }
     }
 }
@@ -1059,11 +1100,11 @@ impl Runnable for App {
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
         self.take_wake();
-        let started = Instant::now();
+        let started = thread_time::thread_time();
         self.deliver(frames);
         App::step(self)?;
         let took = StepTime {
-            step: started.elapsed(),
+            step: thread_time::thread_time().saturating_sub(started),
             ..StepTime::default()
         };
         Ok(Produced::sent(self.take_outbound(), took))
@@ -1083,8 +1124,7 @@ impl Runnable for App {
 }
 
 /// An app with a display, run on a thread of its own: each step reports what it presented, with
-/// the time its gpu calls and submits took. be-host-runtime runs its apps so, and the sandbox the
-/// staged apps a root spawns.
+/// the time its gpu calls and submits took. The sandbox runs each instance granted a display so.
 pub struct Presenting(pub App);
 
 impl Runnable for Presenting {

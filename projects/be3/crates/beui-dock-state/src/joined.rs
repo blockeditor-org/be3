@@ -60,13 +60,18 @@ struct Copied {
 }
 
 impl DockState {
-    /// The focused tab or, while the focused pane is an empty one inside a joined group, the tab
-    /// that group joins in place of: what has the focus, for a pane with no tab of its own.
+    /// The focused tab or, while the focused pane shows a joined group or is an empty one inside
+    /// one, the tab that group joins in place of: what has the focus, for a pane with no tab of its
+    /// own.
     pub fn focused_or_host(&self) -> Option<TabId> {
         if let Some(tab) = self.focused_tab() {
             return Some(tab);
         }
         let mut leaf = self.focused_leaf()?;
+        let shown = self.active_entry(leaf).and_then(Entry::group);
+        if let Some(host) = shown.and_then(|group| joined_host(self.group_key(group)?)) {
+            return Some(host);
+        }
         while let Some(Tree::Group(group)) = self.tree_of(leaf) {
             if let Some(host) = self.group_key(group).and_then(joined_host) {
                 return Some(host);
@@ -74,6 +79,18 @@ impl DockState {
             leaf = self.holder(group)?.0;
         }
         None
+    }
+
+    /// The pane whose bar says it has the focus: the focused one or, while that is bare, the one
+    /// its group is in, if any.
+    pub fn focused_bar(&self) -> Option<LeafId> {
+        let mut leaf = self.focused_leaf()?;
+        while self.is_bare(leaf)
+            && let Some(Tree::Group(group)) = self.tree_of(leaf)
+        {
+            leaf = self.holder(group)?.0;
+        }
+        Some(leaf)
     }
 
     pub fn outside(&self) -> &[DockOutside] {
@@ -252,7 +269,7 @@ impl DockState {
     fn forget_hosting_tab(&mut self, tab: TabId) {
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
     }
@@ -287,15 +304,15 @@ impl DockState {
     }
 
     /// The pane whose tabs `leaf`'s tab commands (next, previous) walk: itself, or, while it is the
-    /// bare stage of a joined group (`joined_stage`), the pane that group sits in as the tab it took
+    /// bare stage of a group (`stage_group`), the pane that group sits in as the tab it took
     /// the place of, followed outwards. So with a joined editor's stage focused, the keys walk the
     /// documents beside it, not the stage's one tab.
     pub fn standing_leaf(&self, leaf: LeafId) -> LeafId {
         let mut standing = leaf;
         for _ in 0..MAX_STANDING_DEPTH {
             let Some((outer, _)) = self
-                .joined_stage(standing)
-                .and_then(|(group, _)| self.locate(Entry::Group(group)))
+                .stage_group(standing)
+                .and_then(|group| self.locate(Entry::Group(group)))
             else {
                 break;
             };
@@ -304,19 +321,26 @@ impl DockState {
         standing
     }
 
-    /// The joined group `leaf` is the bare stage of, and the tab the group took the place of: its
-    /// only bare pane, or the bare pane beside its side panes (`stage_of`).
+    /// The joined group `leaf` is the bare stage of, and the tab the group took the place of.
     fn joined_stage(&self, leaf: LeafId) -> Option<(GroupId, TabId)> {
+        let group = self.stage_group(leaf)?;
+        let host = joined_host(self.group(group)?.key.as_deref()?)?;
+        Some((group, host))
+    }
+
+    /// The group `leaf` is the bare stage of: its only bare pane, or the bare pane beside its side
+    /// panes (`stage_of`). It shows no tab bar of its own, as a joined editor's does not, however
+    /// many docks it is joined through.
+    fn stage_group(&self, leaf: LeafId) -> Option<GroupId> {
         let Some(Tree::Group(group)) = self.tree_of(leaf) else {
             return None;
         };
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
         let tree = Tree::Group(group);
         let stage = match self.tree_leaves(tree)[..] {
             [only] => self.is_bare(only).then_some(only),
             _ => self.stage_of(tree),
         };
-        (stage == Some(leaf)).then_some((group, host))
+        (stage == Some(leaf)).then_some(group)
     }
 
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and
@@ -333,7 +357,7 @@ impl DockState {
         self.homes.retain(|home| home.tab != tab);
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
     }
@@ -404,6 +428,8 @@ impl DockState {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(|pane| map.pane(pane)),
+                    home: None,
+                    display: None,
                     slot: bar.slot,
                 })
             })

@@ -27,7 +27,6 @@ const REMEMBERED_COMPOSITES: usize = 16;
 #[derive(Default)]
 pub struct Pacing {
     needed: bool,
-    unseen: bool,
     animating: bool,
     paint_at: Option<Duration>,
     drawn_at: Duration,
@@ -51,8 +50,6 @@ pub struct Pacing {
 pub struct Asking {
     /// The app has a surface to draw to.
     pub drawing: bool,
-    /// The host frame will be seen.
-    pub seen: bool,
     /// The host's frame clock.
     pub now: Duration,
     /// The host frame.
@@ -78,10 +75,8 @@ pub enum Ask {
 }
 
 impl Pacing {
-    fn due(&self, seen: bool, now: Duration, pass: u64) -> bool {
-        (self.needed
-            || (seen && self.unseen)
-            || (self.animated != pass && self.asked_by(now, pass)))
+    fn due(&self, now: Duration, pass: u64) -> bool {
+        (self.needed || (self.animated != pass && self.asked_by(now, pass)))
             && self
                 .requested_at
                 .is_none_or(|at| now.saturating_sub(at) >= FRAME_TIMEOUT)
@@ -97,10 +92,9 @@ impl Pacing {
             && (now > self.drawn_at || (!self.animating && pass > self.asked_in))
     }
 
-    /// Whether the app would be asked for a frame in host frame `pass`, which has been seen
-    /// (`seen`) or not.
-    pub fn will_draw(&self, seen: bool, now: Duration, pass: u64) -> bool {
-        self.asked_in != pass && self.due(seen, now, pass)
+    /// Whether the app would be asked for a frame in host frame `pass`.
+    pub fn will_draw(&self, now: Duration, pass: u64) -> bool {
+        self.asked_in != pass && self.due(now, pass)
     }
 
     /// Whether the app was asked for a frame in host frame `pass` and has yet to lay it out.
@@ -153,6 +147,12 @@ impl Pacing {
         self.needed_again |= self.requested_at.is_some();
     }
 
+    /// The app said it needs a frame (`frame-needed`). Heard before it laid out one asked for, it
+    /// said so before it began that one, which shows what it needs it for.
+    pub fn app_needs(&mut self) {
+        self.need_if(self.requested_at.is_none() || self.painting);
+    }
+
     pub fn need_if(&mut self, needed: bool) {
         if needed {
             self.need();
@@ -163,14 +163,12 @@ impl Pacing {
     pub fn ask(&mut self, asking: Asking) -> Ask {
         let Asking {
             drawing,
-            seen,
             now,
             pass,
             held,
             holds_input,
         } = asking;
-        self.need_if(seen && self.unseen);
-        let due = drawing && self.due(false, now, pass);
+        let due = drawing && self.due(now, pass);
         if !due {
             Ask::Nothing
         } else if held || self.asked_in == pass {
@@ -179,7 +177,6 @@ impl Pacing {
             Ask::AfterInput
         } else {
             self.request(now, pass);
-            self.unseen = !seen;
             Ask::Draw
         }
     }

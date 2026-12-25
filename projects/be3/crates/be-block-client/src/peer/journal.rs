@@ -2,9 +2,11 @@
 //! order since its last seal, sealed with the block's key, kept on the server and in this
 //! device's refs database.
 
+use be_block_commit::{CommitId, Descent, SharedEntries};
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
 use be_block_session::Submission;
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Peer, locked};
@@ -18,6 +20,21 @@ pub enum Submitted {
 }
 
 impl<S: ObjectStore> Peer<S> {
+    /// `sealing_key` for an edit: refused, as the server refuses the edit, where this account may
+    /// no longer edit `block`, rather than have it wait for keys, which would not send it.
+    async fn key_to_edit(&self, block: Uuid) -> Result<Uuid, ClientError> {
+        match self.sealing_key(block).await {
+            Err(ClientError::Locked(key)) => match self.asked_summary(block).await {
+                Ok(summary) if !summary.access.can_edit() => Err(ClientError::Refused(
+                    be_block_protocol::ErrorCode::PermissionDenied,
+                    "you may no longer edit this".to_owned(),
+                )),
+                _ => Err(ClientError::Locked(key)),
+            },
+            key => key,
+        }
+    }
+
     /// Seals `submission`'s payload and hands it to the block's order: the server's when
     /// `online`, which every participant hears as `Event::Sequenced`, otherwise this device's
     /// own (`Refs::number_offline`), whose entry the caller delivers to the replica.
@@ -28,7 +45,7 @@ impl<S: ObjectStore> Peer<S> {
         submission: Submission,
         online: bool,
     ) -> Result<Submitted, ClientError> {
-        let key = self.sealing_key(block).await?;
+        let key = self.key_to_edit(block).await?;
         let submission = Submission {
             payload: self.commits.vault().seal(key, &submission.payload)?,
             ..submission
@@ -53,29 +70,52 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.append_journal(block, tag, vec![entry])?)
     }
 
-    /// Seals `base`'s state and starts this device's journal from it, keeping what came after
-    /// it. With `trim`, the server's too, with no new commit: a publish of `base`'s commit on
-    /// itself, which the server takes only from the session's lease holder while that commit is
-    /// the head (a seal that publishes a commit carries its base with it instead,
-    /// `Write::seals_journal`).
+    /// The run the order of a block with no journal starts in (`Run::first`).
+    pub fn first_run(&self) -> be_block_commit::Run {
+        self.refs.first_run()
+    }
+
+    /// Seals `base`'s state and starts this device's journal from it, in `run`, keeping what
+    /// came after it.
     pub async fn rebase_journal(
         &self,
         block: Uuid,
         tag: Hash,
-        run: u64,
+        run: be_block_commit::Run,
         base: JournalBase,
-        trim: bool,
-    ) -> Result<Option<Answer<()>>, ClientError> {
+    ) -> Result<(), ClientError> {
+        let base = self.sealed_base(block, base).await?;
+        Ok(self.refs.rebase_journal(block, tag, run, base)?)
+    }
+
+    async fn sealed_base(
+        &self,
+        block: Uuid,
+        base: JournalBase,
+    ) -> Result<JournalBase, ClientError> {
         let key = self.sealing_key(block).await?;
-        let sealed = JournalBase {
+        Ok(JournalBase {
             state: self.commits.vault().seal(key, &base.state)?,
             ..base
+        })
+    }
+
+    /// Starts the server's journal from `base` with no new commit: a publish of its commit on
+    /// itself (a seal that publishes a commit carries its base with it instead,
+    /// `Write::seals_journal`). False when the server takes none, and the journal stays as it
+    /// was: the head moved, the order holds what `base` lacks, or this device does not hold the
+    /// session's lease by the server's derivation.
+    pub async fn trim_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        run: be_block_commit::Run,
+        base: JournalBase,
+    ) -> Result<bool, ClientError> {
+        let Some(head) = base.commit else {
+            return Ok(false);
         };
-        let commit = sealed.commit;
-        self.refs.rebase_journal(block, tag, sealed.clone())?;
-        let Some(head) = commit.filter(|_| trim) else {
-            return Ok(None);
-        };
+        let base = self.sealed_base(block, base).await?;
         let connection = self.connection();
         let trimmed = be_block_protocol::write::<be_block_protocol::PublishOutcome, _>(
             &connection,
@@ -94,21 +134,17 @@ impl<S: ObjectStore> Peer<S> {
                 }),
                 references: Default::default(),
                 metadata: Vec::new(),
-                journal: Some(be_block_protocol::JournalSeal {
-                    tag,
-                    run,
-                    base: sealed,
-                }),
+                journal: Some(be_block_protocol::JournalSeal { tag, run, base }),
             },
         );
-        // Best effort: a trim the server refuses (from a replica that no longer holds the lease
-        // by the server's derivation) leaves the journal to the next seal.
-        Ok(Some(Box::pin(async move {
-            match crate::ask(trimmed).await {
-                Ok(_) | Err(ClientError::Refused(..)) => Ok(()),
-                Err(error) => Err(error),
-            }
-        })))
+        match crate::ask(trimmed).await {
+            Ok(outcome) => Ok(matches!(
+                outcome,
+                be_block_protocol::PublishOutcome::Published(_)
+            )),
+            Err(ClientError::Refused(..)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// Makes this device's journal of `block` the server's `journal`, sealed as joining answered
@@ -143,7 +179,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut sealed = Vec::with_capacity(added.len());
         let mut sealed_submissions = Vec::with_capacity(submissions.len());
         if !added.is_empty() || !submissions.is_empty() {
-            let key = self.sealing_key(block).await?;
+            let key = self.key_to_edit(block).await?;
             for (sequence, edit) in &added {
                 let encoded = be_wasm_schema::encode(edit)
                     .map_err(|error| ClientError::Encoding(error.to_string()))?;
@@ -280,9 +316,101 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.open_edits(block)
     }
 
+    /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
+    /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
+    /// journal, or kept with its waiting commits as that moved on (`refs::Pending::numbered`),
+    /// written in the formats `tag` names. `ours` is this device's side, whose entries they are.
+    /// None where this device does not have them all.
+    pub fn shared_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        on: Option<CommitId>,
+        ours: CommitId,
+        shared: &SharedEntries,
+    ) -> Result<Option<SharedJournal>, ClientError> {
+        let below = |commit: CommitId, head: CommitId| {
+            Ok::<_, ClientError>(
+                commit == head || self.commits.is_ancestor(commit, head)? == Descent::Yes,
+            )
+        };
+        let mut held = Vec::new();
+        for journal in self.refs.numbered(block) {
+            if journal.tag != tag || journal.run.order != shared.order {
+                continue;
+            }
+            let commit = journal.base.commit.map(|commit| self.refs.replaced(commit));
+            let beside = match commit {
+                Some(commit) => {
+                    commit != ours && self.commits.is_ancestor(commit, ours)? == Descent::No
+                }
+                None => false,
+            };
+            if !beside {
+                held.push((commit, journal));
+            }
+        }
+        let mut through = shared.through.1;
+        let mut entries = Vec::new();
+        loop {
+            // The newest: after the last replica let go, the order counts from 0 again.
+            let Some((commit, journal)) = held
+                .iter()
+                .find(|(_, journal)| holds_through(journal, shared.through.0, through))
+            else {
+                return Ok(None);
+            };
+            let from = (journal.run.number, journal.base.sequence);
+            let earlier = journal
+                .entries
+                .iter()
+                .filter(|entry| entry.sequence <= through)
+                .cloned();
+            entries = earlier.chain(entries).collect();
+            // What `on` holds of the order is in these entries, or before them.
+            let reaches = shared.after.is_some_and(|after| from <= after)
+                || match (*commit, on) {
+                    (None, _) => true,
+                    (Some(commit), Some(on)) => below(commit, on)?,
+                    (Some(_), None) => false,
+                };
+            if reaches {
+                let held = match shared.after {
+                    Some(after) if after >= from => after.1,
+                    _ => journal.base.sequence,
+                };
+                let journal = Journal {
+                    base: JournalBase {
+                        commit: *commit,
+                        ..journal.base.clone()
+                    },
+                    entries,
+                    ..journal.clone()
+                };
+                return Ok(Some(SharedJournal {
+                    journal: self.open_journal(block, journal)?,
+                    held,
+                }));
+            }
+            through = journal.base.sequence;
+        }
+    }
+
     /// This device's journal of `block`, sealed as it keeps it.
     pub fn sealed_journal(&self, block: Uuid) -> Option<Journal> {
         self.refs.journal(block)
+    }
+
+    /// Whether the base of this device's journal of `block` stands at a number this device gave
+    /// offline, not the server.
+    pub fn base_numbered_here(&self, block: Uuid) -> bool {
+        self.refs.base_numbered_here(block)
+    }
+
+    /// The name of the order this device numbers `block`'s entries in while offline, which a seal
+    /// of them says it counts (`SealedThrough::run`).
+    pub fn own_order(&self, block: Uuid) -> u64 {
+        self.refs.own_order(block)
     }
 
     /// This device's journal of `block`, opened.
@@ -316,6 +444,7 @@ impl<S: ObjectStore> Peer<S> {
         };
         Ok(Journal {
             tag: journal.tag,
+            run: journal.run,
             lost: journal.lost,
             base: JournalBase {
                 state: open(&journal.base.state)?,
@@ -333,4 +462,35 @@ impl<S: ObjectStore> Peer<S> {
                 .collect::<Result<_, ClientError>>()?,
         })
     }
+}
+
+/// The entries two sides of a merge both count (`Peer::shared_journal`).
+#[derive(Clone, Debug)]
+pub struct SharedJournal {
+    /// They end it, on a base this device has the session state of, and go on from its number.
+    pub journal: Journal,
+    /// The last number of `journal` the commit they are replayed on holds already.
+    pub held: u64,
+}
+
+/// Whether `journal` holds what the server numbered through `through` past its base, in a run no
+/// later than `run` that reaches it: a restart, its own barrier (`JournalEntry::floor`), starts
+/// the next run where it goes on from the numbers before.
+fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
+    let numbered: Vec<&JournalEntry> = journal
+        .entries
+        .iter()
+        .zip(journal.base.sequence + 1..)
+        .take_while(|(entry, next)| {
+            entry.sequence == *next && entry.received.is_some() && *next <= through
+        })
+        .map(|(entry, _)| entry)
+        .collect();
+    let barriers = numbered
+        .iter()
+        .filter(|entry| entry.floor == entry.sequence)
+        .count() as u64;
+    journal.run.number <= run
+        && run <= journal.run.number + barriers
+        && numbered.last().is_some_and(|last| last.sequence == through)
 }

@@ -21,7 +21,7 @@ native builds. Its doc comments (`Host`, `Builds`) cover the rules.
 
 It checks no credentials, so it listens on localhost behind the API host's Caddy, which routes
 `/build/*` to it after the gateway's check (projects/be3/guides/hosting.md). Build it with
-`./scripts/buck build //projects/be3/crates/be-tool-build-helper:bin` and run it as a service with `git` and
+`./scripts/buck build --show-output //projects/be3/crates/be-tool-build-helper:bin` and run it as a service with `git` and
 what `./scripts/buck` needs:
 
 ```

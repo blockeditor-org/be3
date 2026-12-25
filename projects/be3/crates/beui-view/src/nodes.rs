@@ -30,6 +30,8 @@ pub trait TreeNode {
     fn focus_is_within(&self) -> bool;
     fn focus_pending_within(&self) -> bool;
     fn focusables_within(&self) -> Vec<NodeId>;
+    /// Those of them that Tab stops at, which a disabled control is not.
+    fn tab_stops_within(&self) -> Vec<NodeId>;
     fn raise_overlay(&self);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
@@ -44,7 +46,7 @@ pub trait TreeNode {
     /// what a page of what it holds is. On the HTML core only a scroll beui moves (one with
     /// stops) answers; the browser's own does not.
     fn enclosing_scroll(&self) -> Option<ScrollPosition>;
-    fn drive_offset(&self, value: f32);
+    fn drive_offset(&self, value: f32, holds: bool);
     fn offset_to_end(&self);
     fn on_steer(&self, handler: impl FnMut(()) + 'static);
     fn row_offset<K: Clone + Hash + Eq + 'static>(&self, key: &K) -> Option<f32>;
@@ -83,6 +85,10 @@ impl TreeNode for NodeId {
         Active::node_focusables_within(*self)
     }
 
+    fn tab_stops_within(&self) -> Vec<NodeId> {
+        Active::node_tab_stops_within(*self)
+    }
+
     fn raise_overlay(&self) {
         Active::node_raise_overlay(*self);
     }
@@ -119,8 +125,8 @@ impl TreeNode for NodeId {
         Active::node_enclosing_scroll(*self)
     }
 
-    fn drive_offset(&self, value: f32) {
-        Active::node_drive_offset(*self, value);
+    fn drive_offset(&self, value: f32, holds: bool) {
+        Active::node_drive_offset(*self, value, holds);
     }
 
     fn offset_to_end(&self) {

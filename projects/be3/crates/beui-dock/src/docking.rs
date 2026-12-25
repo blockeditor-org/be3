@@ -4,9 +4,9 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPane, DockBarPlacement, DockEdge, DockMode, DockSpec, DockSpecBar, DockSpecEntry,
-    DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId,
-    joined_host, joined_key, joined_prefix,
+    DockBarPane, DockBarPlacement, DockMode, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId, joined_host,
+    joined_key, joined_prefix,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -19,7 +19,7 @@ use crate::declare::{DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKin
 use crate::link::{
     DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup,
     DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink, DockHostSlot, DockHosted,
-    DockJoin, DockKeeper, DockKept, DockRequest, Joined, Registry, use_dock_join,
+    DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined, Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -254,6 +254,12 @@ impl<K: DockKey> DockingLayout<K> {
         self.any.state.with(|state| state.bar_placement(bar))
     }
 
+    /// The display one of the dock's own bars is on; `None` while it is on none there.
+    pub fn bar_display(&self, key: &K) -> Option<u32> {
+        let bar = self.tab_of(key)?;
+        self.any.hosted(|hosted| hosted.bar_display(bar))?
+    }
+
     pub fn place_bar(&self, key: &K, placement: DockBarPlacement) {
         if let Some(bar) = self.tab_of(key) {
             self.any.ask(DockRequest::PlaceBar(bar, Some(placement)));
@@ -285,9 +291,35 @@ impl<K: DockKey> DockingLayout<K> {
         self.key_of(self.any.fullscreen_tab()?)
     }
 
-    pub fn enter_fullscreen(&self, key: &K, area: Option<Rect>) {
+    /// Covers the display its window is on, or the whole dock where it has but one.
+    pub fn enter_fullscreen(&self, key: &K) {
         if let Some(tab) = self.tab_of(key) {
-            self.any.ask(DockRequest::Fullscreen(Some((tab, area))));
+            self.any.ask(DockRequest::Fullscreen(Some(tab)));
+        }
+    }
+
+    /// Whether the tab's body shows: it is its pane's front tab, and its window is not hidden.
+    pub fn is_shown(&self, key: &K) -> bool {
+        self.tab_of(key).is_some_and(|tab| {
+            self.any.hosted(|hosted| hosted.visible.contains(&tab)) == Some(true)
+        })
+    }
+
+    /// Where the floating window holding the tab is; `None` for a tab docked in the frame.
+    pub fn window_place(&self, key: &K) -> Option<DockWindowPlace> {
+        let tab = self.tab_of(key)?;
+        self.any.hosted(|hosted| {
+            let mut windows = hosted.windows.iter();
+            windows
+                .find(|(held, _)| *held == tab)
+                .map(|(_, place)| *place)
+        })?
+    }
+
+    /// Puts the floating window holding the tab at `place`, and shows it unless that is `Hidden`.
+    pub fn place_window(&self, key: &K, place: DockWindowPlace) {
+        if let Some(tab) = self.tab_of(key) {
+            self.any.ask(DockRequest::PlaceWindow(tab, place));
         }
     }
 }
@@ -522,14 +554,28 @@ impl AnyDockingLayout {
         tab
     }
 
-    pub fn is_edge_auto_hidden(&self, edge: DockEdge) -> bool {
-        self.state.with(|state| state.is_edge_auto_hidden(edge))
+    /// What the docked bars leave of the display `display`, from its corner; `None` until it is
+    /// laid out, or where the dock is on none of that number.
+    pub fn area(&self, display: u32) -> Option<Rect> {
+        self.hosted(|hosted| {
+            let mut areas = hosted.areas.iter();
+            areas
+                .find(|area| area.display == display)
+                .map(|area| area.rect)
+        })?
+        .filter(Rect::is_positive)
+    }
+
+    /// The display the pointer is on, over whatever is shown there; `None` where the dock's host
+    /// does not say.
+    pub fn pointed_display(&self) -> Option<u32> {
+        self.hosted(|hosted| hosted.pointed)?
     }
 
     fn fullscreen_tab(&self) -> Option<TabId> {
         match self.hosted(|hosted| hosted.fullscreen) {
             Some(fullscreen) => fullscreen,
-            None => Some(self.state.with(DockState::fullscreen)?.tab),
+            None => self.state.with(DockState::fullscreen),
         }
     }
 
@@ -722,7 +768,7 @@ impl AnyDockingLayout {
             .iter()
             .filter_map(|bar| {
                 let (key, kind) = match found.bars.get(&bar.bar) {
-                    Some((key, _)) => (key.clone(), key.clone()),
+                    Some((key, kind, _)) => (key.clone(), kind.clone()),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
@@ -746,6 +792,7 @@ impl AnyDockingLayout {
                         .as_ref()
                         .and_then(DockBarPane::resolved)
                         .and_then(|pane| spec.owner_tab(pane)),
+                    display: bar.home.clone(),
                 })
             })
             .collect()
@@ -779,6 +826,7 @@ impl AnyDockingLayout {
             };
             let parts = DialogParts {
                 title: create_memo(move || described.with(|described| described.title.clone())),
+                notice: create_memo(move || described.with(|described| described.notice.clone())),
                 icon: create_memo(move || described.with(|described| described.icon)),
                 size: create_memo(move || described.with(|described| described.size)),
                 modal: read(|described| described.modal),
@@ -844,6 +892,8 @@ impl AnyDockingLayout {
                 id,
                 parent,
                 placement,
+                display,
+                like,
                 content,
             } = &node.kind
             {
@@ -853,13 +903,18 @@ impl AnyDockingLayout {
                     "two dock bars or dialogs are declared with the id {id:?}"
                 );
                 let owner = parent.as_ref().map(|parent| self.mint(parent));
-                found.bars.insert(bar, (id.key().to_owned(), *content));
+                let kind = like.as_ref().unwrap_or(id).key().to_owned();
+                found
+                    .bars
+                    .insert(bar, (id.key().to_owned(), kind, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
                     placement: *placement,
                     hidden: false,
                     pane: None,
+                    home: display.clone(),
+                    display: None,
                     slot: None,
                 });
             }
@@ -868,12 +923,12 @@ impl AnyDockingLayout {
             match &node.kind {
                 NodeKind::Window {
                     key,
-                    rect,
+                    opens,
                     hidden,
                     children,
                 } => spec.windows.push(DockSpecWindow {
                     key: key.clone(),
-                    rect: *rect,
+                    opens: *opens,
                     placed: None,
                     hidden: *hidden,
                     root: self.root(children, key, found),
@@ -1144,6 +1199,8 @@ impl AnyDockingLayout {
                 pane: declared
                     .pane
                     .map(|pane| DockBarPane::own(self.mint_foreign(host, pane))),
+                home: None,
+                display: None,
                 slot: None,
             });
         }
@@ -1154,7 +1211,7 @@ impl AnyDockingLayout {
                 .map(|root| self.foreign_node(host, &joined, root, found));
             found.windows.push(DockSpecWindow {
                 key: format!("{}{}", joined_prefix(host), window.key),
-                rect: window.rect,
+                opens: window.opens,
                 placed: window.placed.clone(),
                 hidden: window.hidden,
                 root,
@@ -1200,11 +1257,25 @@ impl AnyDockingLayout {
                             found.foreign.insert(tab, (Rc::clone(joined), *inner));
                             self.splice(tab, found).unwrap_or(DockSpecEntry::Tab(tab))
                         }
-                        DockSpecEntry::Group { key, pinned, root } => DockSpecEntry::Group {
-                            key: format!("{prefix}{key}"),
-                            pinned: *pinned,
-                            root: Box::new(self.foreign_node(host, joined, root, found)),
-                        },
+                        DockSpecEntry::Group { key, pinned, root } => {
+                            let root = self.foreign_node(host, joined, root, found);
+                            // A group in place of a tab of the joined dock is keyed by that
+                            // tab's id here, so it stands for the tab as any joined dock does.
+                            let key = match joined_host(key) {
+                                Some(inner) => {
+                                    let tab = self.mint_foreign(host, inner);
+                                    found.foreign.insert(tab, (Rc::clone(joined), inner));
+                                    found.hosts.push((tab, root.clone(), None));
+                                    joined_key(tab)
+                                }
+                                None => format!("{prefix}{key}"),
+                            };
+                            DockSpecEntry::Group {
+                                key,
+                                pinned: *pinned,
+                                root: Box::new(root),
+                            }
+                        }
                     })
                     .collect();
                 DockSpecNode::Pane(DockSpecPane {
@@ -1227,7 +1298,8 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    bars: HashMap<TabId, (String, BuildFn<NodeId>)>,
+    /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
+    bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     see_through: Vec<TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
@@ -1347,7 +1419,10 @@ impl Found {
                     unread,
                     on_close,
                     back_closes,
+                    may_fullscreen,
+                    may_hide,
                     group,
+                    notice,
                     ..
                 } if title.is_alive() && icon.is_alive() && picture.is_alive() => {
                     Some(DockDeclaredTab {
@@ -1360,6 +1435,9 @@ impl Found {
                         closable: on_close.is_some(),
                         back_closes: *back_closes,
                         group: group.is_alive().then(|| group.get()).flatten(),
+                        notice: notice.is_alive().then(|| notice.get()).flatten(),
+                        may_fullscreen: may_fullscreen.is_alive() && may_fullscreen.get(),
+                        may_hide: *may_hide,
                     })
                 }
                 EntryKind::Tab { .. } | EntryKind::Group { .. } => None,
@@ -1390,7 +1468,7 @@ impl Found {
                 EntryKind::Tab { id, .. } => Some((*tab, id.keyed().key().to_owned())),
                 EntryKind::Group { .. } => None,
             })
-            .chain(self.bars.iter().map(|(bar, (key, _))| (*bar, key.clone())))
+            .chain(self.bars.iter().map(|(bar, (key, ..))| (*bar, key.clone())))
             .collect();
         keys.sort();
         keys
@@ -1407,6 +1485,7 @@ impl Found {
                         key: String::new(),
                         parent: *parent,
                         title: parts.title.get(),
+                        notice: parts.notice.get(),
                         icon: parts.icon.get(),
                         size: parts.size.get(),
                         modal: parts.modal.get(),
@@ -1510,7 +1589,8 @@ pub fn Docking(
         }
     });
     let body = RenderFn::new(move |tab: TabId| {
-        if let Some(bar) = found.with_untracked(|found| found.bars.get(&tab).map(|(_, bar)| *bar)) {
+        if let Some(bar) = found.with_untracked(|found| found.bars.get(&tab).map(|(.., bar)| *bar))
+        {
             return bar.call();
         }
         if let Some((content, panel)) =
@@ -1543,7 +1623,7 @@ pub fn Docking(
             (link, true, slot.is_local())
         }
     };
-    let keeper = match local {
+    let keeper = match nests {
         true => use_context::<DockKeeper>().and_then(|keeper| keeper.claim()),
         false => None,
     };
@@ -1660,11 +1740,16 @@ pub fn Docking(
         });
     }
     if let Some(keep) = keeper {
-        keep(DockKept {
-            layout: create_memo(move || layout.state_snapshot()),
+        keep(local.then(|| DockKept {
+            layout: create_memo(move || {
+                hosted.with(|hosted| match hosted {
+                    Some(hosted) => hosted.state.clone(),
+                    None => layout.state_snapshot(),
+                })
+            }),
             keys: create_memo(move || found.with(|found| found.own_keys())),
             restore: Callback::new(move |state: DockState| layout.keep_state(state)),
-        });
+        }));
     }
     let inner = layout.inner;
     let withdrawing = Rc::clone(&link);

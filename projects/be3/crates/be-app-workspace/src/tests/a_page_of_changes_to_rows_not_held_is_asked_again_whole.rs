@@ -42,6 +42,7 @@ fn row(fixture: &Fixture, commit: u8) -> Option<NodeId> {
 fn a_page_of_changes_to_rows_not_held_is_asked_again_whole() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.show_history();
     let (request, _) = listing(&mut fixture, opened).expect("the file lists its history");
     fixture.test.answer(
         request,
@@ -53,7 +54,6 @@ fn a_page_of_changes_to_rows_not_held_is_asked_again_whole() {
         }),
     );
     fixture.settle();
-    fixture.show_history();
     assert!(row(&fixture, 1).is_some());
 
     let second = Uuid::new_v4();

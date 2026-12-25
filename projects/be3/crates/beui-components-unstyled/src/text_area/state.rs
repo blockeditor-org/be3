@@ -8,17 +8,17 @@ use beui_text_editor_core::{
     CollapsibleSection, CopyMode, Core, CursorHorizontalPositionMetric, CursorLeftRightStop,
     CursorPosition, EditorCommand, FindDirection, FindStatus, Formats, MarkdownCommand, Position,
     RowStep, Schema, Selected, SyntaxHighlight, TextChange, TextFragment, TextIndentation,
-    TextLanguage, TextRun, UDDirection, VerticalMoveMode, VisualRows,
+    TextLanguage, UDDirection, VerticalMoveMode, VisualRows,
 };
 
 use beui_view::reactive::*;
+use beui_view::types::Color;
 use beui_view::types::FontId;
 use beui_view::types::SpanStyle;
 use beui_view::types::{Piece, RichOptions};
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::colors::TextAreaColors;
-use super::look::TextAreaGeometry;
+use super::geometry::DocumentGeometry;
 use super::rows::{Prose, RowInputs, RowOptions, build_row, line_range, line_starts};
 
 /// Where a text area is scrolled to, as a place in the text: the line at the top of the view,
@@ -51,20 +51,10 @@ pub struct Snapshot {
     pub sections: Vec<CollapsibleSection>,
     pub hidden: Vec<Range<usize>>,
     pub highlight: Option<SyntaxHighlight>,
-    pub runs: Option<Rc<Vec<TextRun>>>,
     pub formats: Option<Arc<Formats>>,
 }
 
 impl Snapshot {
-    pub fn runs_in(&self, start: usize, end: usize) -> &[TextRun] {
-        let Some(runs) = &self.runs else {
-            return &[];
-        };
-        let first = runs.partition_point(|run| run.at < start);
-        let last = runs.partition_point(|run| run.at <= end);
-        &runs[first..last.max(first)]
-    }
-
     pub fn highlight(&self) -> &SyntaxHighlight {
         self.highlight
             .as_ref()
@@ -169,7 +159,6 @@ struct Inner {
     find: Find,
     canvas: NodeRef,
     selecting: Cell<bool>,
-    show_runs: Cell<bool>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
     grab: Cell<Option<Grab>>,
@@ -226,7 +215,6 @@ impl TextAreaState {
             find: Find::new(),
             canvas: NodeRef::new(),
             selecting: Cell::new(false),
-            show_runs: Cell::new(false),
             touch_mode,
             caret_handle,
             grab: Cell::new(None),
@@ -347,12 +335,6 @@ impl TextAreaState {
         let inner = self.0.value();
         let selected = inner.core.borrow().selected();
         inner.selected.set(selected);
-    }
-
-    pub fn set_show_runs(&self, shown: bool) {
-        let inner = self.0.value();
-        inner.show_runs.set(shown);
-        self.sync_document();
     }
 
     /// Notified whenever the document's snapshot (its bytes, lines and formats) changes.
@@ -628,8 +610,9 @@ impl TextAreaState {
         prose: Prose,
         placeholder: &str,
         wrap_width: f32,
-        colors: &TextAreaColors,
-        geometry: TextAreaGeometry,
+        color: Color,
+        geometry: DocumentGeometry,
+        pixels_per_point: f32,
         square: f32,
         mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
     ) -> Option<Vec<ProseLine<L>>> {
@@ -640,6 +623,7 @@ impl TextAreaState {
         }
         let options = RowOptions {
             body_size: font_size,
+            pixels_per_point,
             mask: false,
             single_line: false,
             prose: Some(prose),
@@ -663,9 +647,7 @@ impl TextAreaState {
             let inputs = RowInputs {
                 snapshot: &snapshot,
                 widgets: &[],
-                client_colors: &[],
                 composition: None,
-                colors,
                 options,
                 placeholder: shown,
                 columns: None,
@@ -675,12 +657,12 @@ impl TextAreaState {
             let options = RichOptions {
                 wrap_width: (wrap - quote as f32 * square).max(1.0),
                 padding: options.padding(),
-                style: SpanStyle::new(font, colors.syntax.markdown_plain_text),
+                style: SpanStyle::new(font, color),
                 hang: row.hang,
                 anywhere: false,
             };
             lines.push(ProseLine {
-                layout: lay_out(&row.pieces(Vec2::splat(square)), options)?,
+                layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
                 quote,
             });
         }
@@ -862,7 +844,6 @@ impl TextAreaState {
                 && snapshot.revision == revision
                 && snapshot.language == language
                 && snapshot.sections == sections
-                && snapshot.runs.is_some() == inner.show_runs.get()
             {
                 return;
             }
@@ -897,15 +878,6 @@ impl TextAreaState {
                 core.document().read().and_then(|read| read.formats())
             })
             .flatten();
-        let runs = inner.show_runs.get().then(|| {
-            let core = inner.core.borrow();
-            Rc::new(
-                core.document()
-                    .read()
-                    .map(|read| read.runs())
-                    .unwrap_or_default(),
-            )
-        });
         *inner.snapshot.borrow_mut() = Snapshot {
             loaded,
             revision,
@@ -915,7 +887,6 @@ impl TextAreaState {
             sections,
             hidden,
             highlight: Some(highlight),
-            runs,
             formats,
         };
         inner.content.notify();

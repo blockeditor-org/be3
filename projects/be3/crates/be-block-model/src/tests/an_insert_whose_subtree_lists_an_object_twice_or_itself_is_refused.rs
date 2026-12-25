@@ -4,7 +4,7 @@ use crate::{Items, Object, Place, Value};
 
 fn node(parent: Place, children: &[ObjectId]) -> Object {
     let mut fields = Node::blank();
-    fields[1] = Value::List(Items::from_ids(children.iter().copied()));
+    fields[1] = Value::List(Box::new(Items::from_ids(children.iter().copied())));
     Object::new(Some(parent), fields)
 }
 

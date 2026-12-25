@@ -53,21 +53,21 @@ fn a_focused_node_hidden_or_removed_is_told_it_lost_the_focus() {
     shown.set(Some(first));
     harness.frame(Vec::new());
     harness.click(harness.center(first));
-    assert_eq!(harness.document().focused_node(), Some(first));
+    assert_eq!(harness.document().input().focused(), Some(first));
     heard.borrow_mut().clear();
 
     shown.set(Some(second));
     harness.frame(Vec::new());
     assert_eq!(*heard.borrow(), [("first", false)]);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         None,
         "a node the portal stopped showing loses the focus"
     );
 
     let removable = harness.find("removable");
     harness.click(harness.center(removable));
-    assert_eq!(harness.document().focused_node(), Some(removable));
+    assert_eq!(harness.document().input().focused(), Some(removable));
     heard.borrow_mut().clear();
     kept.set(false);
     harness.frame(Vec::new());
@@ -76,5 +76,5 @@ fn a_focused_node_hidden_or_removed_is_told_it_lost_the_focus() {
         [("removable", false)],
         "a focused node that is removed is told it lost the focus"
     );
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
 }

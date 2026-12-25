@@ -8,13 +8,13 @@ use beui::icons::{
 };
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{self, RemoteTextCursor, TextAreaState, narrower_than};
+use beui::unstyled::{RemoteTextCursor, TextAreaState, narrower_than};
 use beui::{Color32, Direction, NodeId};
 use beui_text_editor_core::schema::basic::{self, Basic};
 use beui_text_editor_core::{CursorPosition, EditorCommand, TextLanguage, Value};
 
 use super::{Caret, Side, SideDocument, Simulation};
-use crate::rich_text::{GLYPHS, render_marker};
+use crate::rich_text::GLYPHS;
 use crate::sample::{Sample, ScrollPage};
 use crate::{ROW_SPACING, SECTION_SPACING};
 use beui::Align;
@@ -112,7 +112,6 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
     let left = editor(&simulation, Side::Left, rich);
     let right = editor(&simulation, Side::Right, rich);
     let paused = create_signal(false);
-    let runs = create_signal(false);
     let latency = create_signal(START_LATENCY);
     let flight = create_signal((0usize, 0usize));
     let same = create_signal(true);
@@ -220,9 +219,7 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
                 "The left side orders every edit, as a session's owner does. The right \
                 side shows its own edits at once and holds them until the left has ordered \
                 them. Pause the network to type on both sides, then send each side's edits \
-                when you like. Runs shows where each run of text starts, named by the client \
-                that typed it and its offset, in that side's color, with deleted runs struck \
-                through."
+                when you like."
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <ToggleButton
@@ -231,18 +228,16 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
                     glyph={network}
                     pressed={paused}
                 />
-                <ToggleButton @test_id="demo.collaboration.runs" label="Runs" pressed={runs} />
                 <Text style=TextStyle::CAPTION>{latency_label}</Text>
             </List>
             <Slider value={latency} max=MAX_LATENCY label="Latency" />
-            <unstyled::Stack spacing={ROW_SPACING.px()} narrow={narrow}>
+            <Stack spacing=ROW_SPACING narrow={narrow}>
                 <ListItem grow=0.5>
                     <EditorPane
                         id="demo.collaboration.left"
                         title="Left, the owner"
                         state={left}
                         remote={left_remote}
-                        runs={runs.read_only()}
                         rich
                     />
                 </ListItem>
@@ -258,11 +253,10 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
                         title="Right, a follower"
                         state={right}
                         remote={right_remote}
-                        runs={runs.read_only()}
                         rich
                     />
                 </ListItem>
-            </unstyled::Stack>
+            </Stack>
             <Text style=TextStyle::CAPTION>{status}</Text>
         </List>
     }
@@ -369,7 +363,6 @@ fn EditorPane(
     title: &'static str,
     state: TextAreaState,
     remote: Memo<Vec<RemoteTextCursor>>,
-    runs: ReadSignal<bool>,
     rich: bool,
 ) -> NodeId {
     view! {
@@ -379,17 +372,7 @@ fn EditorPane(
                 <FormatBar state={state} glyphs={GLYPHS.to_vec()} test_prefix={id} />
             })}
             <ListItem length=EDITOR_HEIGHT>
-                <TextArea
-                    @test_id=id
-                    state={state}
-                    remote_cursors={remote}
-                    show_runs={runs}
-                    client_colors={vec![
-                        (Side::Left.client(), LEFT_COLOR.into()),
-                        (Side::Right.client(), RIGHT_COLOR.into()),
-                    ]}
-                    marker={render_marker()}
-                />
+                <TextArea @test_id=id state={state} remote_cursors={remote} />
             </ListItem>
         </List>
     }

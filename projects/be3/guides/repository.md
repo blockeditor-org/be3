@@ -23,23 +23,27 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
 - `be-sdk-*`: what apps are written with: the protocol (`be-sdk-api`) and its host half
   (`be-sdk-app-host`, which every host links, and `be-sdk-root`, which a root guest links to
   embed apps, with `be-sdk-beui-root` to draw its own surfaces with beui), the guest libraries
-  (`be-sdk`, `be-sdk-beui`),
-  the libraries apps link against and the test harness.
+  (`be-sdk`, `be-sdk-beui`), a child's dock hosted in a beui one (`be-sdk-beui-dock`), what an
+  app says of its editors and block types (`be-sdk-descriptors`) and the manifest that declares it
+  (`be-sdk-manifest`), the libraries apps link against and the test harness.
 - `be-host-*`: be-host, split into crates that build in parallel. `be-host-base`,
-  `be-host-stack`, `be-host-staged` (the apps a host stages, which be-host finds without the
-  block stack), `be-host-settings` (the host's writes to the settings it applies itself),
+  `be-host-stack`, `be-host-shipped` (the files shipped with the host, which it reads by path),
+  `be-host-staged` (the staged apps' manifests, as the block stack and `be` find them),
   `be-host-grants` (what a host grants the instances its root spawns), `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
-  installed programs and icons) only beui's types; `be-host-runtime` runs apps for `be`'s host
-  components, headless, and `be-host-audio` is the device's sound output the root grants its
+  installed programs and icons) only beui's types; `be-host-root` starts the
+  root for whatever runs one (be-host, the test host, and `be`, which hosts a block with no
+  display), `be-host-space` runs the root that shows another's windows on a thread of its own
+  (projects/be3/guides/beui/space.md), and `be-host-audio` is the device's sound output the root grants its
   apps (`be3:capabilities`' `audio`), playing the PCM they decoded themselves
   (be-lib-audio-play);
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
   harness and host tests.
 - `be-root-*`: the root be-host runs (`be-root`), a guest on the apps'
   platform (projects/be3/guides/apps/runtime.md), and its parts
-  (`be-root-accounts-ui`, the account picker).
+  (`be-root-accounts-ui`, the account picker, and `be-root-desk`, the desk it shows a session's
+  windows and bars on).
 - `be-block-*`: the block stack (projects/be3/guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
 - `be-sim`: the deterministic test host's scheduler, which steps guests in rounds
@@ -67,8 +71,10 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   and front end (projects/monorepo/guides/build_server.md).
 
 Which family may depend on which is checked when a crate's BUCK file loads; the rules (be-wasm
-at the base, under be-lib) are in projects/monorepo/buck/rust/layers.bzl. Fix a violation by moving code or
-renaming the crate into the family it belongs to, not by adding an exception.
+at the base, under be-lib) are in projects/be3/buck/layers.bzl, and what be-host's platform crates may
+not reach at any depth. be-host's crates implement be-sdk-api's interfaces, the ones it grants
+apps, on purpose: they are its contract with its guests and know no GUI framework. Fix a violation
+by moving code or renaming the crate into the family it belongs to, not by adding an exception.
 
 ## Games and demos
 

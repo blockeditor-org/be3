@@ -51,8 +51,6 @@ async fn edits_sealed_offline_are_published_when_the_device_reconnects() {
     assert!(listed.iter().any(|block| block.id == added));
     let counts = offline.pending();
     assert_eq!(counts.operations, 4);
-    assert_eq!(counts.commits, 3);
-    assert_eq!(counts.blocks, 2);
     assert_eq!(counts.unsent, 0);
 
     let resumed = harness.offline(&owner, &refs, &store);
@@ -108,7 +106,11 @@ async fn edits_sealed_offline_are_published_when_the_device_reconnects() {
             remote: Some(theirs)
         }]
     );
-    assert_eq!(lagging.pending().commits, 1, "a diverged edit was dropped");
+    assert_eq!(
+        lagging.pending().operations,
+        1,
+        "a diverged edit was dropped"
+    );
     assert_eq!(lagging.known_remote_head(note), Some(theirs));
     let merged = lagging
         .write(

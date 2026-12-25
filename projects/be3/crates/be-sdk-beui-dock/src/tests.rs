@@ -1,0 +1,6 @@
+use super::*;
+mod a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root;
+mod a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab;
+mod a_groups_title_travels_to_the_host_and_back;
+mod what_a_child_opened_from_its_bar_counts_as_open_over_it;
+mod what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back;

@@ -2,6 +2,14 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct OpId
+  1 origin
+  2 counter
+
+enum Payload
+  1 Inline
+  2 Part
+
 enum Resume
   1 Empty
   2 UpToDate
@@ -9,6 +17,7 @@ enum Resume
   4 Publish
   5 Merge
   6 Sealed
+  7 Uncombined
 
 struct Resume#FastForward
   1 to
@@ -24,8 +33,49 @@ struct Resume#Publish
 struct Resume#Sealed
   1 commit
   2 through
-  3 restarts
+  3 retired restarts
+  4 numbered_here
+
+struct Resume#Uncombined
+  1 theirs
 
 struct Sequencer
   1 sequence
   2 barrier
+
+enum SessionMessage
+  1 Presence
+  2 Channel
+  3 Shown
+  4 Held
+  5 HeldAgain
+
+struct SessionMessage#Channel
+  1 channel
+  2 payload
+
+struct SessionMessage#Held
+  1 layer
+  2 origin
+  3 from
+  4 to
+  5 operations
+  6 commits_through
+
+struct SessionMessage#Presence
+  1 kind
+  2 value
+
+struct SessionOp
+  1 id
+  2 sequence
+  3 base
+  4 floor
+  5 received
+  6 payload
+
+struct Submission
+  1 id
+  2 base
+  3 barrier
+  4 payload

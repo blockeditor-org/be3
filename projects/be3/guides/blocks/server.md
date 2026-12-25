@@ -5,7 +5,9 @@ the server are in projects/be3/guides/blocks/keys.md.
 
 ## Storage crates
 
-- **be-block-store**: content-addressed, encrypted objects. `Hash` is the
+- **be-lib-parts**: what names stored content wherever it goes, protocols included: `Hash`,
+  `PartRef`, the `Part`s content hands to be saved and the written form they cross in.
+- **be-block-store**: content-addressed, encrypted objects. An object's `Hash` is the
   SHA-256 of the *ciphertext*, so the server verifies what it holds without
   reading it. `chunker::split` is content-defined, so an edit in the middle of a
   large file re-uploads one chunk; `chunker::Splitter` cuts the same chunks from
@@ -88,7 +90,9 @@ deleting a block is an edit to its parent's content that drops it
 block whose parent is `Detached` or no longer lists it is in the trash with its
 subtree, and keeps its parent. Any other reference is a link: navigation and
 access, never liveness. Each block has one parent, so liveness is one walk up
-and reclamation is reference counting (`ObjectRefs`).
+and reclamation is reference counting (`ObjectRefs`). A job writes each count it
+changed once, before it commits (`persist_refs`), so an object held by both a
+publish's commit and the one it replaces is written nowhere.
 
 Every content type therefore lists its children among its references, and
 whatever makes a child under a parent also adds it to the parent's content.
@@ -397,8 +401,10 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   account may store `ServerConfig::account_quota` bytes, and an organization
   its settings' `storage_quota` bytes; an upload, publish or hold that would
   pass either is refused with `OverQuota` before anything is written, and
-  nothing that frees space is ever refused. Each object `Op::ReserveUploads` reserves
-  (`reserve_uploads`) or `publish` carries is a row in `object_uploads` (per
+  nothing that frees space is ever refused. A publish of the organization's
+  policies in force by whoever may edit them passes the organization's quota
+  (`quota_for`), as it is how a full organization's is raised. Each object
+  `Op::ReserveUploads` reserves (`reserve_uploads`) or `publish` carries is a row in `object_uploads` (per
   organization, account and object, with its payer) charged to the payer as
   `pending`, once per payer and object, until one of the uploader's own
   publishes or holds uses it, which deletes the row; `collect_uploads` deletes
@@ -427,7 +433,9 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   (by a commit, `commit_objects`, or by `HoldObjects`, `block_objects`); anything else reads as
   missing. A `lasting` hold (a repository's snapshots) lasts as long as the
   block; an `Hold::UntilCommitted` one (`part-writer`) ends when a commit of the block
-  holding the object publishes (`release_committed`), or once `upload_grace`
+  holding the object publishes while the block's journal is empty (an entry may name a
+  stash with the same object, which thinning that commit would take from it;
+  `release_committed`), or once `upload_grace`
   passes after its last hold while the block's journal is empty and its base
   does not name the object (`journal_base_parts`, a session state that goes by a
   part; `collect_holds`, run by `collect_uploads`),
@@ -760,7 +768,7 @@ when it reads from a cursor that old; it learns only an id. A size change
 (`size`, `tree_size`) moves no `changed`, so an ancestor's tree size is as new
 as its last change, and `entry_of` makes O(depth) access checks of O(depth)
 each per summary.
-`query.tree(entry, after, limit)` asks about the tree of any
+`Query::Tree { entry, after, limit }` asks about the tree of any
 block the caller may view (an entry point, for its departures to be whole) and
 pages through `blocks_changed` and that entry's departures in one order, oldest
 first: the summaries of blocks in the tree now that changed, and the ids of
@@ -794,8 +802,10 @@ not refused: it keeps the measurement by its monotonic clock, and the offset in
 its refs for offline use after a restart, and ignores one that would pull its
 stamps back more than a day (`MAX_CLOCK_PULLBACK`). A device ignoring one so has every
 commit refused, so it says by how much its clock runs ahead (`Peer::clock_ahead_of_server`,
-the stack's `clock_ahead`, core-view's `clock-ahead`), which be-root shows where the
-organization's files would be, until a measurement is believed. One that stamped offline by a
+the stack's `clock_ahead`, core-view's `clock-ahead`), which be-root shows in a toast over the
+files, or where they would be, until a measurement is believed. What it makes meanwhile waits in
+its outbox, and each drain measures again (`Peer::measure_server_again`), so once the clock is
+set right the next one stamps it all again and sends it. One that stamped offline by a
 clock running fast before it measured stamps those commits again once refused
 (`Peer::restamp`, projects/be3/guides/blocks/client.md). The index cap sums the base
 commit's objects in one query and adds and removes only what the publish
@@ -832,11 +842,11 @@ index the registry wrote (`Sessions::issued`), so an entry of an earlier session
 of the same block that arrives late (its own leave, say) never follows on from
 the new one's. The holder is derived from them by one function,
 `Membership::holder`, which the server and every replica use: of the
-participants with edit access that run the session's build, the last claimant,
+participants with edit access with the session's tag, the last claimant,
 else the earliest joined. The server applies an entry as it writes it, and a
 replica as it hears it, so a replica lags the server's view by its stream, which
 only means two may seal at once (below). So a session of viewers alone has no
-holder, one of another build never holds it, a holder that loses edit access
+holder, one of another tag never holds it, a holder that loses edit access
 loses it at once, and a claim takes it at once (two devices that claim in turn
 pass it back and forth). After a grant, a move, a revocation or a role change
 (`Op::AppendLog`, `move`), `recheck_sessions` writes the changes of edit access. Only the server
@@ -849,39 +859,58 @@ leaving them all costs what that client joined, and forgets an empty session.
 After a restart every session is empty and rebuilds from joins.
 
 Each block's journal (projects/be3/guides/blocks/client.md, "The journal") is two tables,
-`block_journals` (tag, run, base, the order's last number and barrier) and
-`journal_entries` (an id unique per block), written by `be_server::journal` and
-deleted with the block. It is kept whether or not anyone is in the session, so
-what nobody sealed waits for the next holder. A seal trims it: `publish` with a
-`JournalSeal` whose base names the commit published (or, for a merge, a commit other
-than the head it goes on that the publish holds, among the objects it carries over or
-uploads, never what the block's other commits hold: a seal that never won the head, the
-parent it brings in or one below it under seals made offline, which the journal then
-rests on; a trim with no new commit rests on the head) trims the journal to the base only
-if the publish wins the head's compare-and-swap, in the same transaction
-(`journal::rebase`), and every participant hears which head holds which number
-(`Push::Sealed`). Content never rested on the lease, since every replica applies
-one order: of two devices that both take themselves for the holder, the
-compare-and-swap takes one, and the other is rejected and trims nothing, so a
-trim never outruns its commit, and a sealing publish needs no holder check. A
-trim with no new commit (the last one out restarting the session, a new build
-starting the journal over: a publish of the head on itself) needs the head to be
-the base's commit and the caller to be the holder at the order's tip, by the
-server's derivation, checked with the registry held while the trim is written
-(`SessionRegistry::holding`). A seal names the build that made it and the run of
-the order it seals (`JournalSeal`: how many times the session had started
-over, `status.restarts`), so one the outbox sends before its replica joins again
-still trims, and one that is stale trims nothing: of an earlier run (sequence
-numbers are reused once the order starts over), below the journal's base, past
-the order's last number, or with a new commit by another build than the
-journal's. A stale seal's publish still goes through on its compare-and-swap,
-untrimmed and untold; no publish is refused over its seal. Only a later run's
-base, with nothing numbered past the journal's base, goes back, starting the
-order afresh (`journal::Trimmed::restarted`, which alone moves the registry's tip
-back). A submission is
-refused while the journal holds another build's entries, and bounded by
-`MAX_JOURNAL_BYTES`; a `blocks` read with `contents` answers journals while they fit in a
-quarter of a frame.
+`block_journals` (tag, the order's name and run, base, the order's last number and barrier, and its
+last number as the run started) and `journal_entries` (an id unique per block), written by
+`be_server::journal` and deleted with the block. It is kept whether or not anyone is in the session,
+so what nobody sealed waits for the next holder. A seal trims it: `publish` with a `JournalSeal`
+whose base names the commit published (or, for a merge, a commit other than the head it goes on that
+the publish holds, among the objects it carries over or uploads, never what the block's other
+commits hold: a seal that never won the head, the parent it brings in or one below it under seals
+made offline, which the journal then rests on; a trim with no new commit rests on the head) trims
+the journal to the base only if the publish wins the head's compare-and-swap, in the same
+transaction (`journal::rebase`), and every participant hears which commit the journal starts from
+now, under which head, holding which number, on which commit it went, and the base's state when the
+journal started from another commit (`SessionEvent::Sealed`). Under a merge that is the seal it
+brought in: a replica settles there first, as the merge's content says nothing of which entries it
+holds. Content never rested on the lease, since every replica applies one order: of two devices that
+both take themselves for the holder, the compare-and-swap takes one, and the other is rejected and
+trims nothing, so a trim never outruns its commit, nor a sealing commit its trim, and a sealing
+publish needs no holder check. A trim with no new commit (the last one out restarting the session, a
+build of other formats or one that cannot read an entry starting the journal over: a publish of the
+head on itself) needs the head to be the base's commit and the caller to be the holder at the
+order's tip, by the server's derivation, checked with the registry held while the trim is written
+(`SessionRegistry::holding`). A seal says its journal's tag and the run of the order it seals
+(`JournalSeal`): a new run starts each time the session starts over, and each time it merges a head
+in (projects/be3/decisions/a_merge_is_a_seal.md). One the outbox sends before its replica joins
+again still trims.
+
+What becomes of a seal (`journal::refuses`, `journal::rebase`):
+
+- **It trims the journal**, once its publish wins the head.
+- **It is rejected with the head as it is, and its publish with it**, when it is stale: of an
+  earlier run (sequence numbers are reused once the order starts over), below the journal's base,
+  past the order's last number, before a barrier, or short of what the order had numbered as its
+  run started. Its holder merges the newest head, or tries again once it heard more; the outbox
+  sends it once more without the seal (`Peer::send_waiting`).
+- **Its publish goes through, untrimmed and untold**, when it is of another order than the
+  journal's, or is a merge's that starts the journal from a commit it brings in and the journal
+  cannot start there.
+- **It is refused for good, publish and all**, when its numbers are more than `LARGEST_STEP` past
+  the journal's: numbers that ran out would have every later seal refused.
+- **It starts the order over**, when it is a trim with no new commit that names another order (one
+  of other formats, or its own started over without entries that no longer read), whatever run it
+  names: it drops the entries and marks the journal `lost`.
+- **It starts the order afresh**, when it is of a later run, starts at zero, and nothing past the
+  journal's base was numbered: only then does a base go back (`journal::Trimmed::restarted`, which
+  alone moves the registry's tip back).
+
+A publish that carries a journal's seal holds the block's place in line
+(`SessionRegistry::ordering`) from its transaction to its push, as a submission does, so every
+participant hears the seal before an entry numbered after it.
+
+A submission is refused while the journal holds entries or session state of another tag, and
+bounded by `MAX_JOURNAL_BYTES`; a `blocks` read with `contents` answers journals while they fit in
+a quarter of a frame.
 
 ### Signed logs
 
@@ -917,7 +946,7 @@ is what its authors add, and only they (or a manager) may take back
   the payload and uncharges it, keeping the leaf, so the head and every proof
   stay as they were. Dropped, not wiped: SQLite may keep the old bytes in its
   WAL and free pages until they are reused.
-- **`query.block-log(block, from, limit, known)`** (View) answers a page from
+- **`Query::BlockLog { block, from, limit, known, .. }`** (View) answers a page from
   `from` (at most `MAX_PAGE_ENTRIES` and half a frame), the head, the range
   proof tying the page to it (`merkle::range_proof`), and with `known`, the
   size of a head the caller holds, a consistency proof from it
@@ -1394,7 +1423,7 @@ the web build.
   counter where two sources compete, as pushes and a client's frames do, `in_turn`), and an
   index of clients whose order decides a fan-out ordered.
 - `projects/be3/crates/be-block-fault-relay` sits between a client and a server and can
-  `stall`, `stall_at_next_request`, `cut`, `hold_new` or `jam_at_next_request`
+  `stall`, `stall_at_next_request`, `cut`, `hold_new` or `jam_at_next_request`, hold requests back (`hold_requests`, or from a chosen one on, `hold_requests_at`)
   connections, go `offline` (cut them and refuse new ones until it is back), and `count` the calls the client starts (method ids are
   `be_block_protocol::__args::<INTERFACE>_<FUNCTION>`), so a test waits for a
   ping to be sent.

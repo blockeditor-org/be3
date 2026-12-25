@@ -179,8 +179,7 @@ pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
     be_wasm_schema::decode(value).ok().flatten()
 }
 
-// Its serde is for the frames between the block stack's page and worker, never for what is saved.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BlockMetadata {
     pub defined: Entries,
@@ -279,7 +278,8 @@ impl BlockMetadata {
     pub fn references(&self) -> Vec<Uuid> {
         let mut found = Vec::new();
         for value in self.defined.values().chain(self.derived.values()) {
-            let references = be_wasm_schema::references(value).unwrap_or_default();
+            let references = be_wasm_schema::references(be_wasm_schema::Wire::Message, value)
+                .unwrap_or_default();
             found.extend(references.into_iter().map(Uuid::from));
         }
         let mut seen = std::collections::HashSet::new();

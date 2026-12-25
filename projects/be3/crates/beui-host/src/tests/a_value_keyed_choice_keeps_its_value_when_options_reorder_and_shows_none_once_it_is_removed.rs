@@ -13,7 +13,7 @@ fn a_value_keyed_choice_keeps_its_value_when_options_reorder_and_shows_none_once
                 <Select
                     options={view! {
                         <ForEach value={fruits}>|fruit: &'static str|
-                            <unstyled::ChoiceOption value=fruit label=fruit />
+                            <unstyled::ChoiceItem value=fruit label=fruit />
                         </ForEach>
                     }}
                     selected={chosen}
@@ -23,7 +23,7 @@ fn a_value_keyed_choice_keeps_its_value_when_options_reorder_and_shows_none_once
                 <RadioGroup
                     options={view! {
                         <ForEach value={fruits}>|fruit: &'static str|
-                            <unstyled::ChoiceOption value=fruit label=fruit />
+                            <unstyled::ChoiceItem value=fruit label=fruit />
                         </ForEach>
                     }}
                     selected={chosen}

@@ -18,7 +18,6 @@ fn a_small_dialog_opened_from_a_control_hangs_from_it_as_a_card() {
                     open={open}
                     title="Resize"
                     anchor={DialogAnchor::Control(control)}
-                    width={Size::Custom(200.0)}
                     on_dismiss={move || open.set(false)}
                 >
                     <Frame @node_ref=&surface height=40.0 />
@@ -53,7 +52,7 @@ fn a_small_dialog_opened_from_a_control_hangs_from_it_as_a_card() {
     harness.settle();
     assert!(!open.get_untracked(), "Escape closes it");
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(control.get()),
         "and the focus goes back to the control"
     );

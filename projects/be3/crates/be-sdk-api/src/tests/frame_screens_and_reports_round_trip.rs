@@ -87,39 +87,15 @@ fn frame_screens_and_reports_round_trip() {
                 },
                 rect: Rect::from_min_size(Pos2::new(0.0, 40.0), Vec2::new(320.0, 440.0)),
             }],
+            keeps_focus: vec![Rect::from_min_size(
+                Pos2::new(0.0, 0.0),
+                Vec2::new(320.0, 40.0),
+            )],
             description: Some(crate::accessibility::Description {
                 kept: Vec::new(),
-                tree: Some((&checklist_tree()).into()),
+                tree: (&checklist_tree()).into(),
             }),
-            actions: Some(vec![
-                DescribedAction {
-                    id: "checklist.clear".to_owned(),
-                    label: "Clear completed".to_owned(),
-                    glyph: Some("trash-2".to_owned()),
-                    shortcut: Some(KeyChord::new(
-                        Key::K,
-                        Modifiers {
-                            ctrl: true,
-                            shift: true,
-                            ..Modifiers::default()
-                        },
-                    )),
-                    enabled: false,
-                    checked: None,
-                    live: true,
-                },
-                DescribedAction {
-                    id: "checklist.hide-done".to_owned(),
-                    label: "Hide completed".to_owned(),
-                    glyph: None,
-                    shortcut: None,
-                    enabled: true,
-                    checked: Some(true),
-                    live: false,
-                },
-            ]),
             anchored: None,
-            work_area: None,
             laid_view: Some(crate::ViewFrame {
                 view: Rect::from_min_size(Pos2::new(-40.0, 12.0), Vec2::new(800.0, 600.0)),
                 scale: 0.5,
@@ -133,9 +109,9 @@ fn frame_screens_and_reports_round_trip() {
         }],
         ..frame(1)
     };
-    let encoded = crate::ops::encode(&frames);
+    let encoded = be_wasm_schema::encode(&frames).unwrap();
     assert_eq!(
-        crate::ops::encode(&crate::ops::decode::<LayoutCommit>(&encoded).unwrap()),
+        be_wasm_schema::encode(&be_wasm_schema::decode::<LayoutCommit>(&encoded).unwrap()).unwrap(),
         encoded,
         "AccessKit compares nodes by the order their properties were set in, so compare encodings"
     );

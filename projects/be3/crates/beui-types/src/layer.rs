@@ -13,8 +13,8 @@ pub enum InertBelow {
     /// assistive technology skips it; everything else stays live (a modal `DockDialog`).
     Owner,
     /// Everything beneath it: presses outside are shut out and nothing beneath is hovered (a
-    /// menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is modal to assistive
-    /// technology too: what it covers is hidden and an `Embed` beneath hears it is inert.
+    /// menu, a dialog). With a scrim it is modal to assistive technology too: what it covers
+    /// is hidden and an `Embed` beneath hears it is inert.
     #[default]
     Everything,
 }
@@ -30,9 +30,6 @@ pub enum AboveEmbeds {
     /// Also has the host draw the document's pixels there (the splitter's line and focus
     /// ring), so it counts in `overlay_painted_rects` too.
     Paints,
-    /// Paints, and stays above the windows a host opens over the document, as an overlay
-    /// does (a raised dock bar's band), where `Reaches` and `Paints` stay under them.
-    Raised,
 }
 
 /// Puts a layer and everything above it over every layer of a lower level.
@@ -45,8 +42,6 @@ pub enum LayerLevel {
     /// Over every window and dialog (a drag preview, toasts, so a toast stays pressable
     /// while a dialog is open).
     Top,
-    /// The lock screen.
-    Lock,
 }
 
 impl LayerLevel {
@@ -343,6 +338,9 @@ impl Default for HostTransform {
 pub struct LayerSpace {
     pub to_host: HostTransform,
     pub bounds: Rect,
+    /// The host draws over the window (the dock it declares, hosted there), so every overlay
+    /// leaves it, not only one that may go past its edges.
+    pub covered: bool,
 }
 
 impl LayerSpace {
@@ -639,34 +637,14 @@ pub enum OverlayAnchor {
         node: crate::node::NodeRef,
         rect: Rect,
     },
-    Band {
-        node: crate::node::NodeRef,
-        band: crate::node::NodeRef,
-    },
 }
 
 impl OverlayAnchor {
     pub fn node(&self) -> Option<crate::node::NodeRef> {
         match self {
-            OverlayAnchor::Node(node)
-            | OverlayAnchor::Pinned { node, .. }
-            | OverlayAnchor::Band { node, .. } => Some(*node),
+            OverlayAnchor::Node(node) | OverlayAnchor::Pinned { node, .. } => Some(*node),
             OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => None,
         }
-    }
-}
-
-/// The anchor a `Band` gives: `node` pushed out to `band`'s edges along the axis `placement`
-/// opens on, so it opens just past the band while lining up with the node.
-pub fn banded(node: Rect, band: Rect, placement: Placement) -> Rect {
-    match placement.side().map(AnchorSide::vertical) {
-        Some(true) => {
-            Rect::from_min_max(pos2(node.min.x, band.min.y), pos2(node.max.x, band.max.y))
-        }
-        Some(false) => {
-            Rect::from_min_max(pos2(band.min.x, node.min.y), pos2(band.max.x, node.max.y))
-        }
-        None => node,
     }
 }
 

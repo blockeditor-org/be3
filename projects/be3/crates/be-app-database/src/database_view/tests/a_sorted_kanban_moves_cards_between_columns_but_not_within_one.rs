@@ -17,7 +17,7 @@ fn a_sorted_kanban_moves_cards_between_columns_but_not_within_one() {
     })));
     fixture.settle();
     let [a, b, c] = [0, 1, 2].map(|index| fixture.row(index));
-    let card = |row: ObjectId| format!("database-view.card.{}", row.as_uuid());
+    let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());
     let top = fixture.harness.rect_of(&card(b));
     let under = fixture.harness.rect_of(&card(a));
     assert!(top.top() < under.top(), "the sort puts B above A");

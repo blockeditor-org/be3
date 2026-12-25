@@ -1,78 +1,44 @@
 use crate::card::Card;
 use crate::frame::Frame;
+use crate::place::{AtPlace, Place};
 use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
 use beui_view::types::text::Phrase;
 
-use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::scroll::{Bleed, Scroll};
-use crate::sheet::ModalSheet;
-use crate::text::{Text, TextStyle};
-use crate::theme::{POINTER_REACH, use_theme};
+use crate::backdrop::Backdrop;
+use crate::button::{Button, ButtonRole};
+use crate::scroll::Scroll;
+use crate::sheet::{Detent, ModalSheet};
+use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ActionRole, DialogAction, DialogAnchor, DialogBodyHandle, DialogCardHandle, DialogKind,
-    DialogLayout, DialogSheetHandle, DialogSize,
+    ActionRole, DialogAction, DialogAnchor, DialogContentHandle, DialogHandle, DialogKind,
+    DialogLayout, DialogSize,
 };
 use beui_view::primitives::{KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
+use crate::theme::{Density, provide_density, use_density};
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
 
-pub(crate) const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
-pub(crate) const SPACING: Space = Space::Lg;
+const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
+const SPACING: Space = Space::Lg;
 pub const MARGIN: Space = Space::Lg;
 const ACTION_SPACING: Space = Space::Md;
-pub const DIALOG_WIDTH: Size = Size::Dialog;
-pub const SHEET_BELOW: f32 = 400.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scrim {
-    Soft,
-    Dim,
-    Strong,
-    Opaque,
-}
-
-#[component]
-pub fn Modal(
-    open: Prop<bool>,
-    #[prop(default = Scrim::Dim)] scrim: Scrim,
-    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
-    on_dismiss: Callback<()>,
-    #[prop(children)] content: BuildFn<NodeId>,
-) -> NodeId {
-    let theme = use_theme();
-    let color = create_memo(move || match scrim {
-        Scrim::Soft => theme.scrim_soft.get(),
-        Scrim::Dim => theme.scrim.get(),
-        Scrim::Strong => theme.scrim_strong.get(),
-        Scrim::Opaque => theme.background.get(),
-    });
-    view! {
-        <unstyled::Modal open scrim={color} level on_dismiss={on_dismiss}>|| {
-            content.call()
-        }</unstyled::Modal>
-    }
-}
+const LARGE: Size = Size::Custom(480.0);
 
 #[component]
 pub fn Dialog(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
     #[prop(default = Phrase::new())] title: Prop<Phrase>,
-    #[prop(default = DIALOG_WIDTH)] width: Prop<Size>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     #[prop(default = String::new())] id: Prop<String>,
     #[prop(default = Vec::new())] actions: Vec<DialogAction>,
-    #[prop(default = true)] scrolls: bool,
-    /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
-    #[prop(default = true)]
-    dismiss_on_outside_press: Prop<bool>,
     /// Its level (`unstyled::Dialog`'s).
     #[prop(default = LayerLevel::Normal)]
     level: Prop<LayerLevel>,
@@ -80,22 +46,12 @@ pub fn Dialog(
     #[prop(children)] content: BuildFn<Children<ListItem>>,
 ) -> NodeId {
     view! {
-        <DialogFrame
-            open
-            kind
-            width
-            size
-            anchor
-            dismiss_on_outside_press
-            level
-            on_dismiss={on_dismiss}
-        >
+        <DialogFrame open kind size anchor level on_dismiss={on_dismiss}>
             <DialogBody
                 kind
                 title={title.clone()}
                 id={id.clone()}
                 actions={actions.clone()}
-                scrolls
                 on_dismiss={on_dismiss}
             >
                 {content.call()}
@@ -113,8 +69,6 @@ pub fn Dialog(
 pub fn DialogFrame(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
-    #[prop(default = DIALOG_WIDTH)] width: Prop<Size>,
-    #[prop(default = false)] narrow: Prop<bool>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
@@ -126,51 +80,60 @@ pub fn DialogFrame(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let theme = use_theme();
-    let scrim = create_memo(move || theme.scrim.get());
+    Place::Page.provide();
     view! {
         <unstyled::Dialog
             open
             kind
-            scrim={scrim}
-            sheet_below=SHEET_BELOW
-            narrow
             size
             anchor
-            beak=POINTER_REACH
             dismiss_on_outside_press
             level
             on_dismiss={on_dismiss}
-            card={move |handle: DialogCardHandle| view! {
-                <Frame padding=MARGIN>
-                    <Card padding=Space::None max_width={width.map(Some)} pointer={handle.pointer}>
-                        {handle.body}
-                    </Card>
-                </Frame>
-            }}
-            sheet={|handle: DialogSheetHandle| {
-                let DialogSheetHandle { open, close, outside, tall, body } = handle;
-                match tall {
-                    true => view! {
-                        <ModalSheet
-                            open
-                            rest=1.0
-                            stops={vec![1.0]}
-                            on_close={close}
-                            on_outside={outside}
-                        >|| {
-                            body.call()
-                        }</ModalSheet>
-                    },
-                    false => view! {
-                        <ModalSheet open fit=true on_close={close} on_outside={outside}>|| {
-                            body.call()
-                        }</ModalSheet>
-                    },
-                }
-            }}
-            body={move |_: DialogLayout| content.call()}
-        />
+            body={content}
+        >|dialog: DialogHandle| {
+            let DialogHandle { sheet, open, close, outside, pointer, room, body } = dialog;
+            let (width, detent) = match size {
+                DialogSize::Small => (Size::Dialog, Detent::Fit),
+                DialogSize::Large => (LARGE, Detent::Full),
+            };
+            match sheet {
+                true => view! {
+                    <ModalSheet open detent room on_close={close} on_outside={outside}>|| {
+                        body.call()
+                    }</ModalSheet>
+                },
+                false => view! {
+                    <Backdrop>
+                        <Frame padding=MARGIN>
+                            <Card padding=Space::None max_width={Some(width)} pointer>
+                                {body.call()}
+                            </Card>
+                        </Frame>
+                    </Backdrop>
+                },
+            }
+        }</unstyled::Dialog>
+    }
+}
+
+/// What a dialog or an alert says as a whole, in its body: the alert's question. It describes
+/// the dialog to assistive technology, which reads it out as the dialog opens.
+#[component]
+pub fn DialogMessage(
+    text: Prop<Phrase>,
+    /// What went wrong, in the colour of an error.
+    #[prop(default = false)]
+    failed: Prop<bool>,
+) -> NodeId {
+    let color = failed.map(|failed| match failed {
+        true => TextColor::Danger,
+        false => TextColor::Muted,
+    });
+    view! {
+        <unstyled::DialogDescription text>|text: Memo<Phrase>|
+            <Text color>{text}</Text>
+        </unstyled::DialogDescription>
     }
 }
 
@@ -180,7 +143,6 @@ pub fn DialogBody(
     #[prop(default = Phrase::new())] title: Prop<Phrase>,
     #[prop(default = String::new())] id: Prop<String>,
     #[prop(default = Vec::new())] actions: Vec<DialogAction>,
-    #[prop(default = true)] focuses: Prop<bool>,
     #[prop(default = true)] scrolls: bool,
     on_dismiss: Callback<()>,
     #[prop(children)] content: Build<Children<ListItem>>,
@@ -188,19 +150,21 @@ pub fn DialogBody(
     let id = create_memo(move || id.get());
     let layout = use_context::<DialogLayout>();
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
+    let around = use_density();
+    provide_density(create_memo(move || match narrow.get() {
+        true => Density::Comfortable,
+        false => around.get(),
+    }));
     let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
     view! {
-        <unstyled::DialogBody
+        <unstyled::DialogContent
             kind
-            title
             actions
             narrow
-            focuses
             on_dismiss={on_dismiss}
-            face={move |handle: DialogBodyHandle| view! {
-                <DialogBodyFace handle id scrolls inset>{content.call()}</DialogBodyFace>
-            }}
-        />
+        >|handle: DialogContentHandle|
+            <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>
+        </unstyled::DialogContent>
     }
 }
 
@@ -213,53 +177,64 @@ fn named(id: Memo<String>, name: &'static str) -> Memo<String> {
 
 #[component]
 fn DialogBodyFace(
-    handle: DialogBodyHandle,
+    handle: DialogContentHandle,
+    title: Prop<Phrase>,
     id: Memo<String>,
     scrolls: bool,
     inset: Memo<f32>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let title = handle.title;
+    let title = create_memo(move || title.get());
     let closable = handle.kind == DialogKind::Dialog;
     let titled = create_memo(move || !title.with(Phrase::is_empty));
     let footer = handle.footer;
     let footed = create_memo(move || !footer.with(unstyled::FooterOrder::is_empty));
-    let bleed = create_memo(move || Bleed::dialog(titled.get(), footed.get()));
     let dismiss = handle.dismiss;
+    // The gaps to the title and the actions are the body's own padding, so that what scrolls in it
+    // goes up to them.
+    let gap = |beside: bool| if beside { SPACING } else { Space::None };
+    let gaps = create_memo(move || {
+        Padding::ZERO
+            .top(gap(titled.get()))
+            .bottom(gap(footed.get()))
+    });
+    let body = view! {
+        <Frame padding={gaps}>
+            <List spacing=SPACING>{children}</List>
+        </Frame>
+    };
     let content = match scrolls {
         true => view! {
             <ListItem shrink=1.0>
-                <Scroll fit=true bleed={bleed}>
-                    <List spacing=SPACING>{children}</List>
-                </Scroll>
+                <Scroll fit=true>{body}</Scroll>
             </ListItem>
         },
         false => view! {
-            <ListItem grow=1.0>
-                <List spacing=SPACING>{children}</List>
-            </ListItem>
+            <ListItem grow=1.0>{body}</ListItem>
         },
     };
     let below = create_memo(move || Padding::ZERO.bottom(Space::Custom(inset.get())));
     view! {
         <Frame padding={below} @test_id={id}>
             <Frame padding=PADDING>
-                <List spacing=SPACING>
+                <List spacing=Space::None>
                     <Show value={titled}>
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                             <ListItem grow=1.0>
-                                <Text style=TextStyle::TITLE>{title}</Text>
+                                <unstyled::DialogTitle text={title}>|title: Memo<Phrase>|
+                                    <Text style=TextStyle::TITLE>{title}</Text>
+                                </unstyled::DialogTitle>
                             </ListItem>
                             {closable.then(|| view! {
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Close"
-                                    variant=ButtonVariant::Ghost
-                                    size=ButtonSize::Inline
-                                    @test_id={named(id, "close")}
-                                    on_click={dismiss}
-                                />
+                                <AtPlace place=Place::Row>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Close"
+                                        @test_id={named(id, "close")}
+                                        on_click={dismiss}
+                                    />
+                                </AtPlace>
                             })}
                         </List>
                     </Show>
@@ -278,7 +253,7 @@ fn DialogBodyFace(
 }
 
 #[component]
-fn DialogFooter(handle: DialogBodyHandle, id: Memo<String>) -> NodeId {
+fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
     let footer = handle.footer;
     let narrow = handle.narrow;
     let start = create_memo(move || footer.get().start);
@@ -317,16 +292,16 @@ fn DialogFooter(handle: DialogBodyHandle, id: Memo<String>) -> NodeId {
     }
 }
 
-fn variant(role: ActionRole) -> ButtonVariant {
+fn button_role(role: ActionRole) -> ButtonRole {
     match role {
-        ActionRole::Primary => ButtonVariant::Primary,
-        ActionRole::Destructive => ButtonVariant::Danger,
-        ActionRole::Secondary | ActionRole::Cancel => ButtonVariant::Secondary,
+        ActionRole::Primary => ButtonRole::Primary,
+        ActionRole::Destructive => ButtonRole::Destructive,
+        ActionRole::Secondary | ActionRole::Cancel => ButtonRole::Secondary,
     }
 }
 
 #[component]
-fn ActionButton(handle: DialogBodyHandle, index: usize, id: Memo<String>) -> NodeId {
+fn ActionButton(handle: DialogContentHandle, index: usize, id: Memo<String>) -> NodeId {
     let action = handle.action(index);
     let focus = handle.focus;
     let focused = create_memo(move || focus.get() == Some(index));
@@ -336,7 +311,7 @@ fn ActionButton(handle: DialogBodyHandle, index: usize, id: Memo<String>) -> Nod
         <Button
             label={action.label}
             wide={narrow}
-            variant={variant(action.role)}
+            role={button_role(action.role)}
             disabled={action.disabled}
             busy={action.busy}
             focus_request={focused}

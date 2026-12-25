@@ -15,6 +15,7 @@ struct Commit
   8 change
   9 sealed_through
   10 log_through
+  11 ordered
 
 newtype CommitId
 
@@ -30,7 +31,16 @@ struct LogThrough
   2 root
   3 signature
 
+struct Ordered
+  1 run
+  2 sequence
+  3 from
+
+struct Run
+  1 order
+  2 number
+
 struct SealedThrough
   1 sequence
   2 offline
-  3 restarts
+  3 run

@@ -1,9 +1,10 @@
+use crate::state_shade::StateShade;
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{Child, Get, IntoPropValue, Prop, focus_ring};
 use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
-use beui_view::types::{Color, Sides, Vec2};
+use beui_view::types::{Color, InsetSides, Sides, Vec2};
 
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
@@ -22,21 +23,14 @@ pub enum ColorRole {
     /// A tinted area inside a panel that is not a control: code, a header strip,
     /// a highlighted lane.
     Shade,
-    Hover,
-    Pressed,
     Border,
     Text,
     TextMuted,
     Accent,
-    AccentHover,
-    AccentActive,
     AccentSoft,
-    AccentSoftHover,
     OnAccent,
     Danger,
     DangerFill,
-    DangerFillHover,
-    DangerFillActive,
     DangerSoft,
     OnDanger,
     Warning,
@@ -50,10 +44,7 @@ pub enum ColorRole {
     Chart5,
     Chart6,
     ScrollThumb,
-    ScrollThumbHover,
-    ScrollThumbActive,
     Track,
-    TrackHover,
     Knob,
     ControlOutline,
     KnobOutline,
@@ -61,6 +52,8 @@ pub enum ColorRole {
     Scrim,
     ScrimSoft,
     ScrimStrong,
+    /// How a control looks while hovered or pressed: beui's own to draw, so apps cannot name one.
+    State(StateShade),
     Custom(Color),
 }
 
@@ -70,21 +63,21 @@ impl ColorRole {
         ColorRole::Surface,
         ColorRole::Control,
         ColorRole::Shade,
-        ColorRole::Hover,
-        ColorRole::Pressed,
+        ColorRole::State(StateShade::Hover),
+        ColorRole::State(StateShade::Pressed),
         ColorRole::Border,
         ColorRole::Text,
         ColorRole::TextMuted,
         ColorRole::Accent,
-        ColorRole::AccentHover,
-        ColorRole::AccentActive,
+        ColorRole::State(StateShade::AccentHover),
+        ColorRole::State(StateShade::AccentActive),
         ColorRole::AccentSoft,
-        ColorRole::AccentSoftHover,
+        ColorRole::State(StateShade::AccentSoftHover),
         ColorRole::OnAccent,
         ColorRole::Danger,
         ColorRole::DangerFill,
-        ColorRole::DangerFillHover,
-        ColorRole::DangerFillActive,
+        ColorRole::State(StateShade::DangerFillHover),
+        ColorRole::State(StateShade::DangerFillActive),
         ColorRole::DangerSoft,
         ColorRole::OnDanger,
         ColorRole::Warning,
@@ -96,10 +89,10 @@ impl ColorRole {
         ColorRole::Chart5,
         ColorRole::Chart6,
         ColorRole::ScrollThumb,
-        ColorRole::ScrollThumbHover,
-        ColorRole::ScrollThumbActive,
+        ColorRole::State(StateShade::ScrollThumbHover),
+        ColorRole::State(StateShade::ScrollThumbActive),
         ColorRole::Track,
-        ColorRole::TrackHover,
+        ColorRole::State(StateShade::TrackHover),
         ColorRole::Knob,
         ColorRole::ControlOutline,
         ColorRole::KnobOutline,
@@ -126,21 +119,14 @@ impl ColorRole {
             ColorRole::Surface => theme.surface.get(),
             ColorRole::Control => theme.control.get(),
             ColorRole::Shade => theme.shade.get(),
-            ColorRole::Hover => theme.hover.get(),
-            ColorRole::Pressed => theme.pressed.get(),
             ColorRole::Border => theme.border.get(),
             ColorRole::Text => theme.text.get(),
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
-            ColorRole::AccentHover => theme.accent_hover.get(),
-            ColorRole::AccentActive => theme.accent_active.get(),
             ColorRole::AccentSoft => theme.accent_soft.get(),
-            ColorRole::AccentSoftHover => theme.accent_soft_hover.get(),
             ColorRole::OnAccent => theme.on_accent.get(),
             ColorRole::Danger => theme.danger.get(),
             ColorRole::DangerFill => theme.danger_fill.get(),
-            ColorRole::DangerFillHover => theme.danger_fill_hover.get(),
-            ColorRole::DangerFillActive => theme.danger_fill_active.get(),
             ColorRole::DangerSoft => theme.danger_soft.get(),
             ColorRole::OnDanger => theme.on_danger.get(),
             ColorRole::Warning => theme.warning.get(),
@@ -152,10 +138,7 @@ impl ColorRole {
             ColorRole::Chart5 => theme.chart_5.get(),
             ColorRole::Chart6 => theme.chart_6.get(),
             ColorRole::ScrollThumb => theme.scroll_thumb.get(),
-            ColorRole::ScrollThumbHover => theme.scroll_thumb_hover.get(),
-            ColorRole::ScrollThumbActive => theme.scroll_thumb_active.get(),
             ColorRole::Track => theme.track.get(),
-            ColorRole::TrackHover => theme.track_hover.get(),
             ColorRole::Knob => theme.knob.get(),
             ColorRole::ControlOutline => theme.control_outline.get().unwrap_or(Color::TRANSPARENT),
             ColorRole::KnobOutline => theme.knob_outline.get().unwrap_or(Color::TRANSPARENT),
@@ -163,6 +146,7 @@ impl ColorRole {
             ColorRole::Scrim => theme.scrim.get(),
             ColorRole::ScrimSoft => theme.scrim_soft.get(),
             ColorRole::ScrimStrong => theme.scrim_strong.get(),
+            ColorRole::State(shade) => shade.resolve(theme),
             ColorRole::Custom(color) => color,
         }
     }
@@ -174,21 +158,14 @@ impl ColorRole {
             ColorRole::Surface => "surface",
             ColorRole::Control => "control",
             ColorRole::Shade => "shade",
-            ColorRole::Hover => "hover",
-            ColorRole::Pressed => "pressed",
             ColorRole::Border => "border",
             ColorRole::Text => "text",
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",
-            ColorRole::AccentHover => "accent hover",
-            ColorRole::AccentActive => "accent active",
             ColorRole::AccentSoft => "accent soft",
-            ColorRole::AccentSoftHover => "accent soft hover",
             ColorRole::OnAccent => "on accent",
             ColorRole::Danger => "danger",
             ColorRole::DangerFill => "danger fill",
-            ColorRole::DangerFillHover => "danger fill hover",
-            ColorRole::DangerFillActive => "danger fill active",
             ColorRole::DangerSoft => "danger soft",
             ColorRole::OnDanger => "on danger",
             ColorRole::Warning => "warning",
@@ -200,10 +177,7 @@ impl ColorRole {
             ColorRole::Chart5 => "chart 5",
             ColorRole::Chart6 => "chart 6",
             ColorRole::ScrollThumb => "scroll thumb",
-            ColorRole::ScrollThumbHover => "scroll thumb hover",
-            ColorRole::ScrollThumbActive => "scroll thumb active",
             ColorRole::Track => "track",
-            ColorRole::TrackHover => "track hover",
             ColorRole::Knob => "knob",
             ColorRole::ControlOutline => "control outline",
             ColorRole::KnobOutline => "knob outline",
@@ -211,6 +185,7 @@ impl ColorRole {
             ColorRole::Scrim => "scrim",
             ColorRole::ScrimSoft => "scrim soft",
             ColorRole::ScrimStrong => "scrim strong",
+            ColorRole::State(shade) => shade.name(),
             ColorRole::Custom(_) => "custom",
         }
     }
@@ -346,7 +321,7 @@ fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Optio
 /// frame, while `focus` shows one, and the border's the rest of the time.
 fn focus_outline(
     focus: Prop<bool>,
-    offset: Stroke,
+    offset: Prop<Stroke>,
     under: Prop<Option<Outline>>,
     theme: ThemeStore,
 ) -> Prop<Option<Outline>> {
@@ -356,7 +331,8 @@ fn focus_outline(
     let ring = focus_ring(focus);
     Prop::dynamic(move || match ring.get() {
         true => Some(
-            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px()).offset(offset.px()),
+            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
+                .offset(offset.get().px()),
         ),
         false => under.get(),
     })
@@ -365,7 +341,8 @@ fn focus_outline(
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `accessibility_hidden` keeps it and what it holds out of the
-/// accessibility tree, as the base frame's does.
+/// accessibility tree, and `takes_insets` reaches out over the padding around it, as the base
+/// frame's do.
 #[component]
 pub fn Frame(
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
@@ -378,12 +355,13 @@ pub fn Frame(
     #[prop(default = CornerSet::ALL)] corners: Prop<CornerSet>,
     #[prop(default = None)] border: Prop<Option<Border>>,
     #[prop(default = false)] focus: Prop<bool>,
-    #[prop(default = Stroke::None)] focus_offset: Stroke,
+    #[prop(default = Stroke::None)] focus_offset: Prop<Stroke>,
     #[prop(default = Vec2::ZERO)] translate: Prop<Vec2>,
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
     #[prop(default = false)] accessibility_hidden: Prop<bool>,
+    #[prop(default = InsetSides::NONE)] takes_insets: Prop<InsetSides>,
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
@@ -412,6 +390,7 @@ pub fn Frame(
                 opacity
                 fade_edges
                 accessibility_hidden
+                takes_insets
             >
                 {child}
             </primitives::Frame>
@@ -431,6 +410,7 @@ pub fn Frame(
                 opacity
                 fade_edges
                 accessibility_hidden
+                takes_insets
             />
         },
     }

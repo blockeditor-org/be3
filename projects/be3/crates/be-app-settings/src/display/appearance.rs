@@ -60,13 +60,8 @@ pub(super) fn AppearanceSection(
     });
     let keyboard_row = settings.row(&keyboard);
     let set_keyboard = settings.setter(&keyboard);
-    let pen = DisplaySettings::canvas_pen_setting();
-    let pen_row = settings.row(&pen);
-    let set_pen = settings.setter(&pen);
-    let effective = settings.effective();
-    let pen_draws = create_memo(move || effective.with(DisplaySettings::canvas_pen));
     view! {
-        <SettingsSection title="Appearance">
+        <Section grouped=true title="Appearance">
             <LayeredSettingsRow
                 setting={theme_row}
                 label="Theme"
@@ -74,7 +69,7 @@ pub(super) fn AppearanceSection(
                 locked={read_only}
                 overridden={move || developer.get().theme.is_some()}
                 id={"display.theme".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <ThemeSelect
                         chosen={chosen_theme}
@@ -89,11 +84,10 @@ pub(super) fn AppearanceSection(
                 setting={motion_row}
                 label="Motion"
                 description="Reduced motion finishes animations at once, and stops inertia and blinking carets."
-                separated=true
                 locked={read_only}
                 overridden={move || developer.get().motion.is_some()}
                 id={"display.motion".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <MotionSelect
                         chosen={chosen_motion}
@@ -108,20 +102,19 @@ pub(super) fn AppearanceSection(
                 setting={scale_row}
                 label="Scale"
                 description="How large the app draws everything, on top of the screen's own scale."
-                separated=true
                 locked={read_only}
                 id={"display.scale".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_scale_label} />
+                            <ChoiceItem value=None label={inherited_scale_label} />
                             <ForEach value={DisplaySettings::SCALES.to_vec()}>|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_scale}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />
@@ -142,22 +135,21 @@ pub(super) fn AppearanceSection(
                 setting={keyboard_row}
                 label="On-screen keyboard height"
                 description="How much of the screen the app's own on-screen keyboard covers."
-                separated=true
                 locked={read_only}
                 id={"display.keyboard".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_keyboard_label} />
+                            <ChoiceItem value=None label={inherited_keyboard_label} />
                             <ForEach
                                 value={DisplaySettings::KEYBOARD_HEIGHTS.to_vec()}
                             >|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_keyboard}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />
@@ -174,23 +166,7 @@ pub(super) fn AppearanceSection(
                     />
                 </ListItem>
             </LayeredSettingsRow>
-            <LayeredSettingsRow
-                setting={pen_row}
-                label="Draw with a pen"
-                description="On a canvas with no tool chosen, a pen draws at once, and a finger or a mouse selects."
-                separated=true
-                compact=true
-                locked={read_only}
-                id={"display.canvas-pen".to_owned()}
-            >
-                <Switch
-                    on={Binding::new(pen_draws, move |on: bool| set_pen.call(Some(on)))}
-                    label="Draw with a pen"
-                    disabled={read_only}
-                    @test_id={"display.canvas-pen"}
-                />
-            </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }
 
@@ -253,9 +229,9 @@ where
         <Select
             width={Extent::fraction(1.0)}
             options={view! {
-                <ChoiceOption value=None label={inherited_label} />
+                <ChoiceItem value=None label={inherited_label} />
                 <ForEach value={choices}>|choice: V|
-                    <ChoiceOption value={Some(choice)} label={name(choice).to_owned()} />
+                    <ChoiceItem value={Some(choice)} label={name(choice).to_owned()} />
                 </ForEach>
             }}
             selected={Binding::new(selected, move |picked: Option<Option<V>>| {

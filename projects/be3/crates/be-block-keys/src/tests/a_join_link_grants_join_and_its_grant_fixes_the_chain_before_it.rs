@@ -57,11 +57,12 @@ fn a_join_link_grants_join_and_its_grant_fixes_the_chain_before_it() {
     let mut moved = joined.clone();
     moved.previous = Some(other.hash());
     moved.record = Record::Opened(opened);
-    let resigned = Entry::invitation_signed(
+    let resigned = Entry::signed_with(
         &code.share_signing(block),
-        block,
-        other.hash(),
         player_id,
+        block,
+        Some(other.hash()),
+        false,
         moved.record.clone(),
     );
     assert!(

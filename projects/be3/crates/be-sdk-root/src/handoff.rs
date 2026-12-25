@@ -85,6 +85,12 @@ impl Handoff {
         self.now = now;
     }
 
+    /// Lets go of the press it follows, which was cancelled.
+    pub(crate) fn let_go(&mut self) {
+        self.held = None;
+        self.handing = None;
+    }
+
     /// Follows the main window's `input`, in its points, before it is routed.
     pub(crate) fn heard(&mut self, input: &Input, modifiers: Modifiers) {
         match *input {

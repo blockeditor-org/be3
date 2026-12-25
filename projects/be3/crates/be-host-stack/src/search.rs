@@ -2,7 +2,8 @@
 //! devices that edit its tree write, and the searches the host and its apps ask for.
 //!
 //! **Indexing.** A head this device's session moved (`Host::status` while it owns the session)
-//! queues its block (`Searching::dirty`). Each round of the worker's loop (`step`) takes the
+//! queues its block (`Searching::dirty`), as do its import (`Searching::sealed`) and its going
+//! under another root (`block_moved`), or under one at last (`release_held_back`). Each round of the worker's loop (`step`) takes the
 //! queued blocks whose root it may edit, reads their documents' text with `search-text` and
 //! the block's name from the mirror, and hands each
 //! index one batch in a task (`write`), which applies it to the index's local head and seals
@@ -24,9 +25,9 @@
 //! (`search-text` with its key), kept per document and head, and answers. A search runs again when an index it read moves.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     hash::{Hash as _, Hasher as _},
-    ops::Range,
+    ops::{Bound, Range},
     sync::{Arc, PoisonError},
     time::Duration,
 };
@@ -36,7 +37,8 @@ use be_block_commit::CommitId;
 use be_block_content::{BlockContent, BlockMetadata, SEARCH_INDEX, be_block_model::BlockRef};
 use be_block_graph::{Access, BlockParent, SEARCH_INDEX_TYPE};
 use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexContent};
-use be_block_store::{ObjectStore, PartRef, PartWriter, Vault, Written};
+use be_block_store::{ObjectStore, PartWriter, Vault, Written};
+use be_lib_parts::PartRef;
 use be_lib_search::{Batch, DocId, Put, Query, Text};
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -72,12 +74,20 @@ pub(crate) const MAX_TEXT: usize = 1 << 20;
 
 /// Texts kept for snippets, by document and head, before they are all let go.
 const TEXTS: usize = 256;
+/// How many queued blocks a round of indexing looks at, and how many at once the mirror is asked
+/// to place: it lets go of those once they are indexed, so all of a long queue would be asked for
+/// again a block at a time.
+pub(crate) const LOOKED_AT: usize = 64;
+
+/// How many blocks, and how many bytes of their text, are gathered at most before they are
+/// written to their index: each write is a commit of it, whatever it holds.
+const GATHERED: usize = 64;
+const GATHERED_TEXT: usize = 1 << 20;
 
 /// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
 /// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
-#[derive(
-    Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SearchAsk {
     pub text: String,
     pub within: Option<Uuid>,
@@ -85,7 +95,8 @@ pub struct SearchAsk {
 
 /// A document a search found: its block, the document's key within it (empty for a block that
 /// is one document), and where it matched.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SearchHit {
     pub block: Uuid,
     pub key: String,
@@ -94,11 +105,13 @@ pub struct SearchHit {
     pub snippet: String,
     /// The matched words, as byte ranges of `snippet` (`Query::matches`: a phrase in a row is
     /// one range).
+    #[schema(with = Vec<(u64, u64)>)]
     pub matches: Vec<Range<usize>>,
 }
 
 /// A search's answer, the best hit first.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Searched {
     pub hits: Vec<SearchHit>,
     /// Every queued edit this device made is indexed, and the hits answer what the indexes hold
@@ -188,25 +201,52 @@ pub(crate) struct Settle {
     blocks: BTreeSet<Uuid>,
 }
 
+/// Blocks read for an index, a round each, and not yet written to it.
+#[derive(Default)]
+struct Gathered {
+    batch: Batch,
+    blocks: Vec<Uuid>,
+    /// Those of `blocks` read whole, to be read whole again if they are not written.
+    whole: Vec<Uuid>,
+}
+
+impl Gathered {
+    fn full(&self) -> bool {
+        let texts = self.batch.put.iter().filter_map(|put| put.text.as_ref());
+        self.blocks.len() >= GATHERED
+            || texts.map(|text| text.body.len()).sum::<usize>() >= GATHERED_TEXT
+    }
+}
+
 /// What the worker keeps for search, in `Shared::search`.
 #[derive(Default)]
 pub struct Searching {
     /// Blocks whose text their root's index has yet to take.
     dirty: BTreeSet<Uuid>,
+    /// The last of `dirty` a round looked at (`look`).
+    looked_to: Uuid,
     /// The places of entries of each block's log the server redacted since the block was last
     /// indexed: their documents go (`log_puts`).
     redacted: HashMap<Uuid, BTreeSet<u64>>,
+    /// By index: what a round adds to while more waits for that index, and the round after the
+    /// last writes.
+    gathered: BTreeMap<Uuid, Gathered>,
     /// Indexes a batch is being written to.
     writing: HashSet<Uuid>,
     /// Roots whose index this device made, until their metadata names it.
     creating: HashMap<Uuid, Uuid>,
     /// Indexes made and not yet named in their root's metadata (`name_indexes`).
     made: Vec<(Uuid, Uuid)>,
+    /// How many of `made` wait for the server to take them.
+    pub(crate) untaken: usize,
     /// Blocks that `Query::Tree` named, for the indexer to read where the mirror does not.
     caught: HashMap<Uuid, ListedBlock>,
     /// Roots whose catch-up runs, and those that ran since this device last connected.
     catching: HashSet<Uuid>,
     caught_up: HashSet<Uuid>,
+    /// Roots caught up again since the device connected, as the server refused what was written
+    /// to their index (`write_refused`).
+    refused: HashSet<Uuid>,
     /// By index: what it is given when the blocks a catch-up queued for it are done.
     settle: HashMap<Uuid, Vec<Settle>>,
     /// Blocks a batch that was written put, for a settle to check against.
@@ -268,6 +308,12 @@ pub struct Searching {
     /// Set by a test: no idle pass starts until it is cleared.
     #[cfg(test)]
     pub(crate) hold_idle: bool,
+    /// How many blocks were written to an index.
+    #[cfg(test)]
+    pub(crate) blocks_written: usize,
+    /// How many batches they were written in.
+    #[cfg(test)]
+    pub(crate) batches_written: usize,
     /// How many idle passes wrote a commit.
     #[cfg(test)]
     pub(crate) idle_compactions: u64,
@@ -299,8 +345,27 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
-    /// The connection is not attached: `unplaced` waits for the mirror, which cannot list
-    /// anything until it is, so the blocks in it leave a search complete meanwhile.
+    /// Blocks whose root is not settled, by the one they are or are under that settles it: one
+    /// detached, or one this device moved whose move the server has not taken, as what is
+    /// written meanwhile is read by everyone in the workspace it may never come to. Queued again
+    /// once that is placed or its move taken (`block_moved`) or refused, or as the mirror hears
+    /// (`release_held_back`).
+    held_back: HashMap<Uuid, BTreeSet<Uuid>>,
+    /// The graph's revision `held_back` was last looked over at.
+    looked_over: Option<u64>,
+    /// The moves made here that no drain sent yet, those the drain under way sends among them,
+    /// each with where the block came from: refused, one leaves the outbox before the mirror
+    /// shows the block back.
+    pub(crate) sending: HashMap<Uuid, Option<BlockParent>>,
+    /// Blocks of `dirty` the mirror was asked for so they can be placed (`unplaced`) and lists
+    /// now: it is asked for them until they are indexed.
+    placed: BTreeSet<Uuid>,
+    /// How many times the mirror was asked to place a queued block.
+    #[cfg(test)]
+    pub(crate) asked_to_place: usize,
+    /// The connection is not attached, for an account with a server: `unplaced` waits for the
+    /// mirror, which cannot list anything until it is, so the blocks in it leave a search
+    /// complete meanwhile.
     offline: bool,
     /// Blocks dropped from indexing because the mirror could not place them even once it had
     /// listed what they wait on (no access, gone): counted, and logged.
@@ -328,6 +393,29 @@ impl Searching {
     pub(crate) fn reconnected(&mut self) {
         self.release_failing(None);
         self.failed.clear();
+        self.refused.clear();
+    }
+
+    /// A drain ended: the moves that were `sending` are taken, refused or still in the outbox.
+    pub(crate) fn sent(&mut self) {
+        self.sending.clear();
+        self.look_over_held_back();
+    }
+
+    /// A move waits no more, whatever the mirror shows.
+    pub(crate) fn look_over_held_back(&mut self) {
+        self.looked_over = None;
+    }
+
+    /// What this device wrote to `root`'s index was refused and let go of: the root is caught up
+    /// again, as soon as this account may edit it. While it may already, once a connection, as
+    /// the server may refuse the next as well. Answers whether it is.
+    pub(crate) fn write_refused(&mut self, root: Uuid, may_edit: bool) -> bool {
+        let again = !may_edit || self.refused.insert(root);
+        if again {
+            self.caught_up.remove(&root);
+        }
+        again
     }
 
     /// Records that a block was read for a batch: its failures start again from none.
@@ -369,6 +457,32 @@ impl Searching {
         self.dirty.insert(block);
     }
 
+    /// Keeps `block` until `top`, it or one above it, is placed (`held_back`).
+    fn hold_back(&mut self, top: Uuid, block: Uuid) {
+        self.forget(block);
+        self.held_back.entry(top).or_default().insert(block);
+    }
+
+    /// Queues again what waited for a block (`held_back`) that is `placed` now, at the graph's
+    /// `revision`.
+    fn release_held_back(&mut self, revision: u64, placed: impl Fn(&Self, Uuid) -> bool) {
+        if self.held_back.is_empty() || self.looked_over == Some(revision) {
+            return;
+        }
+        self.looked_over = Some(revision);
+        let mut held_back = std::mem::take(&mut self.held_back);
+        let released: Vec<_> = held_back.extract_if(|top, _| placed(self, *top)).collect();
+        self.dirty
+            .extend(released.into_iter().flat_map(|(_, blocks)| blocks));
+        self.held_back = held_back;
+    }
+
+    /// Where the server has `block` while a move this device made of it is not taken.
+    fn moved_from(&self, peer: &Peer<Store>, block: Uuid) -> Option<Option<BlockParent>> {
+        let sending = self.sending.get(&block).copied();
+        sending.or_else(|| peer.moved_from(block))
+    }
+
     /// Queues a block an entry of whose log, at `seq`, the server redacted: its document goes.
     pub(crate) fn redacted(&mut self, block: Uuid, seq: u64) {
         self.redacted.entry(block).or_default().insert(seq);
@@ -394,11 +508,17 @@ impl Searching {
         let indexing = !self.off;
         [
             (
-                indexing && !self.dirty.is_empty(),
+                indexing && !(self.dirty.is_empty() && self.gathered.is_empty()),
                 "edits wait to be indexed",
             ),
             (
-                indexing && !self.creating.is_empty(),
+                // One that waits for a server out of reach is as an edit in the outbox.
+                indexing
+                    && self.creating.len()
+                        > match self.offline {
+                            true => self.untaken,
+                            false => 0,
+                        },
                 "an index is being made",
             ),
             (
@@ -501,6 +621,12 @@ impl Searching {
             .collect()
     }
 
+    /// Whether something waits for `top` to be placed (`held_back`).
+    #[cfg(test)]
+    pub(crate) fn waits_to_be_placed(&self, top: Uuid) -> bool {
+        self.held_back.contains_key(&top)
+    }
+
     /// A search's answer as the page reads it (`crate::searched`).
     #[cfg(test)]
     pub(crate) fn answer(&self, asked: &SearchAsk) -> Option<Searched> {
@@ -529,6 +655,7 @@ impl Searching {
     /// again once it lists what they wait on.
     pub(crate) fn indexed(&self) -> bool {
         self.dirty.is_empty()
+            && self.gathered.is_empty()
             && self.writing.is_empty()
             && self.waiting.is_empty()
             && self.parked.is_empty()
@@ -536,6 +663,23 @@ impl Searching {
             && self.failing.is_empty()
             && (self.offline || self.unplaced.is_empty())
             && self.creating.is_empty()
+    }
+
+    /// What keeps searches from being complete (`indexed`), for a test's wait that gave up to
+    /// name.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn state(&self) -> String {
+        format!(
+            "indexed: {}, queued: {:?}, writing: {:?}, waiting for an index: {:?}, parked: {:?}, set aside: {:?}, not placed: {:?}, making: {:?}",
+            self.indexed(),
+            self.dirty,
+            self.writing,
+            self.waiting,
+            self.parked,
+            self.failing.keys(),
+            self.unplaced,
+            self.creating,
+        )
     }
 
     /// An index that could not be made now (a connection, a graph in flux): the root is tried
@@ -660,6 +804,10 @@ impl Searching {
     /// Holds `block` until the mirror lists `missing`, the first block on its way up it lacks.
     pub(crate) fn wait_to_place(&mut self, block: Uuid, missing: Uuid) {
         self.unplaced.insert(block, missing);
+        #[cfg(test)]
+        {
+            self.asked_to_place += 1;
+        }
     }
 
     /// Whether the connection is attached (`offline`).
@@ -681,6 +829,7 @@ impl Searching {
         self.unplaced.retain(|block, missing| {
             if held(*missing) {
                 self.dirty.insert(*block);
+                self.placed.insert(*block);
                 return false;
             }
             if listed(*missing) {
@@ -700,9 +849,47 @@ impl Searching {
         }
     }
 
-    /// The blocks the mirror is asked for so queued blocks can be placed (`unplaced`).
-    fn unplaced_wanted(&self) -> impl Iterator<Item = Uuid> + '_ {
-        self.unplaced.values().copied()
+    /// What the mirror is asked for so queued blocks can be placed (`unplaced`): each one's
+    /// whole way up, as the mirror lets go of what nothing asks for, and asked for one block of
+    /// it at a time would let go of the one below.
+    fn unplaced_wanted(&self) -> impl Iterator<Item = GraphQuery> + '_ {
+        let placed = self.placed.intersection(&self.dirty);
+        self.unplaced
+            .keys()
+            .chain(placed)
+            .copied()
+            .map(GraphQuery::Parents)
+    }
+
+    /// Takes the queued blocks a round looks at, those the mirror was asked for first.
+    pub(crate) fn look(&mut self) -> Vec<Uuid> {
+        self.placed.retain(|block| self.dirty.contains(block));
+        // From where the last round got to, so blocks that stay queued hold up none behind them.
+        let (before, after) = (
+            ..=self.looked_to,
+            (Bound::Excluded(self.looked_to), Bound::Unbounded),
+        );
+        let others = self.dirty.range(after).chain(self.dirty.range(before));
+        let looked: Vec<Uuid> = self
+            .placed
+            .iter()
+            .chain(others.filter(|block| !self.placed.contains(block)))
+            .copied()
+            .take(LOOKED_AT)
+            .collect();
+        if let Some(last) = looked.get(self.placed.len()..).and_then(<[Uuid]>::last) {
+            self.looked_to = *last;
+        }
+        for block in &looked {
+            self.dirty.remove(block);
+        }
+        looked
+    }
+
+    /// Whether the mirror can be asked for one more block now. Offline it answers nothing, so
+    /// what it cannot place leaves the queue to those it can.
+    fn may_wait_to_place(&self) -> bool {
+        self.offline || self.unplaced.len() + self.placed.len() < LOOKED_AT
     }
 
     /// Takes the queued blocks (a test's way to see what `index` would look at).
@@ -755,24 +942,17 @@ impl Searching {
         });
     }
 
-    /// Records that a batch put a block.
-    #[cfg(test)]
+    /// Records a block the index holds as it is now, for a page of a catch-up to count: only one
+    /// a pending page names, so what live edits put is not kept. One queued again since it was read
+    /// is recorded once it was read again.
     pub(crate) fn put(&mut self, block: Uuid) {
-        self.mark_put(vec![block]);
-    }
-
-    /// Records blocks a written batch put, for a page of a catch-up to count: only those a
-    /// pending page names, so what live edits put is not kept.
-    fn mark_put(&mut self, blocks: Vec<Uuid>) {
-        for block in blocks {
-            if self
-                .settle
-                .values()
-                .flatten()
-                .any(|page| page.blocks.contains(&block))
-            {
-                self.done.insert(block);
-            }
+        if self.dirty.contains(&block) {
+            return;
+        }
+        self.caught.remove(&block);
+        let mut pages = self.settle.values().flatten();
+        if pages.any(|page| page.blocks.contains(&block)) {
+            self.done.insert(block);
         }
     }
 
@@ -1000,8 +1180,10 @@ fn index_heads(peer: &Peer<Store>, graph: &Graph, index: Uuid) -> IndexHeads {
 enum Place {
     /// The mirror does not reach its root yet.
     Unknown,
-    /// Not indexed: detached, or a block its owner holds by metadata.
+    /// Not indexed: a root itself, or a block its owner holds by metadata.
     Skip,
+    /// Not indexed while the block named, it or one above it, is detached.
+    Detached(Uuid),
     Root(Uuid),
 }
 
@@ -1014,22 +1196,109 @@ fn forget_let_go(peer: &Peer<Store>, block: Uuid) {
 
 /// The root whose index holds `block`'s text, within `PLACE_DEPTH` steps.
 fn place(graph: &Graph, block: Uuid) -> Place {
+    place_by(graph, block, |node| node.parent)
+}
+
+/// `place`, each block being under what `parent` says.
+fn place_by(
+    graph: &Graph,
+    block: Uuid,
+    parent: impl Fn(&crate::graph::Node) -> Option<BlockParent>,
+) -> Place {
     let mut current = block;
     for _ in 0..PLACE_DEPTH {
         let Some(node) = graph.get(current) else {
             return Place::Unknown;
         };
         let held_by_metadata = be_block_graph::held_by_metadata(node.content_type);
-        match node.parent {
+        match parent(node) {
             Some(BlockParent::Block(_)) if held_by_metadata => return Place::Skip,
             Some(BlockParent::Block(parent)) => current = parent,
             Some(BlockParent::Root) if current == block => return Place::Skip,
             Some(BlockParent::Root) => return Place::Root(current),
-            Some(BlockParent::Detached) => return Place::Skip,
+            Some(BlockParent::Detached) => return Place::Detached(current),
             None => return Place::Unknown,
         }
     }
     Place::Skip
+}
+
+/// Whether `block`'s text may go to the index of `root`, which the mirror has it under.
+enum Goes {
+    Now,
+    /// The peer has yet to take a change made here to it or to one above it.
+    Soon,
+    /// The server has it elsewhere while the move of the block named, it or one above it, is
+    /// not taken.
+    Behind(Uuid),
+}
+
+fn goes(held: &Shared, peer: &Peer<Store>, block: Uuid, root: Uuid) -> Goes {
+    let (graph, search) = (&held.seen.graph, &held.search);
+    let mut moving = None;
+    let mut current = Some(block);
+    for _ in 0..PLACE_DEPTH {
+        let Some(id) = current else { break };
+        if graph.changing(id) {
+            return Goes::Soon;
+        }
+        if moving.is_none() && search.moved_from(peer, id).is_some() {
+            moving = Some(id);
+        }
+        current = match graph.get(id).and_then(|node| node.parent) {
+            Some(BlockParent::Block(parent)) => Some(parent),
+            _ => None,
+        };
+    }
+    let Some(moving) = moving else {
+        return Goes::Now;
+    };
+    let had = place_by(graph, block, |node| {
+        search.moved_from(peer, node.id).unwrap_or(node.parent)
+    });
+    match had {
+        Place::Root(had) if had == root => Goes::Now,
+        _ => Goes::Behind(moving),
+    }
+}
+
+/// The root of what is directly under `parent`.
+fn root_under(graph: &Graph, parent: Option<BlockParent>) -> Option<Uuid> {
+    let Some(BlockParent::Block(parent)) = parent else {
+        return None;
+    };
+    match place(graph, parent) {
+        Place::Root(root) => Some(root),
+        Place::Skip if graph.get(parent)?.parent == Some(BlockParent::Root) => Some(parent),
+        _ => None,
+    }
+}
+
+/// Queues `block`, which this device moved, and what the mirror holds below it, once the move
+/// is taken: their index is that of the root they are under now, so nothing is queued while that
+/// is the same. What waited for `block` to be placed is queued too, as the mirror lets go of a
+/// detached tree.
+pub(crate) fn block_moved(
+    held: &mut Shared,
+    block: Uuid,
+    from: Option<BlockParent>,
+    to: Option<BlockParent>,
+) {
+    let (graph, search) = (&held.seen.graph, &mut held.search);
+    if let Some(waited) = search.held_back.remove(&block) {
+        search.dirty.extend(waited);
+    }
+    let root = root_under(graph, to);
+    if root.is_some() && root == root_under(graph, from) {
+        return;
+    }
+    let mut seen = HashSet::from([block]);
+    let mut pending = vec![block];
+    while let Some(above) = pending.pop() {
+        let children = graph.below(BlockParent::Block(above)).map(|node| node.id);
+        pending.extend(children.filter(|child| seen.insert(*child)));
+    }
+    search.dirty.extend(seen);
 }
 
 /// How far up `place` and `missing_above` look: deeper than any tree a person makes, and a bound on a
@@ -1240,7 +1509,7 @@ async fn index(
     tasks: &Tasks,
     clock: &be_block_client::Clock,
 ) -> bool {
-    let (batches, roots) = {
+    let (batches, roots, more) = {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if held.search.off {
             return false;
@@ -1249,8 +1518,7 @@ async fn index(
         let state = &mut *held;
         let (graph, named) = (&state.seen.graph, &state.search.named);
         let roots_naming: HashSet<Uuid> = graph
-            .nodes()
-            .filter(|node| node.parent == Some(BlockParent::Root))
+            .below(BlockParent::Root)
             .filter_map(|node| index_of(graph, named, node.id))
             .collect();
         state.search.release_parked(
@@ -1268,7 +1536,8 @@ async fn index(
         );
         held.search
             .release_partial(|content_type| be_block_type_host::kind_of(content_type).is_some());
-        held.search.set_attached(peer.is_attached());
+        held.search
+            .set_attached(peer.is_attached() || peer.is_local());
         {
             let state = &mut *held;
             let graph = &state.seen.graph;
@@ -1277,8 +1546,16 @@ async fn index(
                 |missing| graph.ready(GraphQuery::Block(missing)),
                 |block, missing| view_starts_below(graph, block, missing),
             );
+            // Not while a move made here may yet be refused, which the mirror shows already.
+            state
+                .search
+                .release_held_back(graph.revision, |search, top| {
+                    !matches!(place(graph, top), Place::Detached(_) | Place::Unknown)
+                        && !graph.changing(top)
+                        && search.moved_from(peer, top).is_none()
+                });
         }
-        if held.search.dirty.is_empty() {
+        if held.search.dirty.is_empty() && held.search.gathered.is_empty() {
             let settles = match held.search.writing.is_empty() {
                 true => held.search.settled(),
                 false => HashMap::new(),
@@ -1289,26 +1566,50 @@ async fn index(
             settle_indexes(peer, shared, tasks, settles, clock);
             return false;
         }
-        let dirty = std::mem::take(&mut held.search.dirty);
+        let looked = held.search.look();
+        let taken = looked.len();
         let mut batches: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
         let mut kept = BTreeSet::new();
-        for block in dirty {
+        for block in looked {
             let placed = match (held.graph.get(block), held.search.caught.get(&block)) {
                 (None, Some(caught)) => Place::Root(caught.root),
                 _ => place(&held.graph, block),
             };
             let root = match placed {
-                Place::Unknown if held.graph.fetching() => {
-                    kept.insert(block);
-                    continue;
-                }
                 // The mirror is asked for what it lacks on the block's way up (`Owner::Search`),
                 // and the block waits for it rather than leaving the index for good.
                 Place::Unknown => {
-                    if let Some(missing) = missing_above(&held.graph, block) {
-                        held.search.wait_to_place(block, missing);
+                    match missing_above(&held.graph, block) {
+                        Some(missing) if held.search.may_wait_to_place() => {
+                            held.search.wait_to_place(block, missing);
+                        }
+                        Some(_) => {
+                            kept.insert(block);
+                        }
+                        None if held.graph.fetching() => {
+                            kept.insert(block);
+                        }
+                        None => {}
                     }
                     continue;
+                }
+                Place::Detached(top) => {
+                    held.search.hold_back(top, block);
+                    forget_let_go(peer, block);
+                    continue;
+                }
+                Place::Root(root) if held.graph.get(block).is_some() => {
+                    match goes(&held, peer, block, root) {
+                        Goes::Now => root,
+                        Goes::Soon => {
+                            kept.insert(block);
+                            continue;
+                        }
+                        Goes::Behind(top) => {
+                            held.search.hold_back(top, block);
+                            continue;
+                        }
+                    }
                 }
                 Place::Skip => {
                     held.search.forget(block);
@@ -1345,42 +1646,55 @@ async fn index(
                 None => {}
             }
         }
-        // One block a round: asking its type for text holds up the loop, so edits and opens
-        // queued meanwhile go first and the rest wait for the next round.
-        let mut batches = batches.into_iter();
-        let first = batches.next().map(|(index, mut blocks)| {
-            kept.extend(blocks.drain(1..));
-            (index, blocks)
-        });
-        kept.extend(batches.flat_map(|(_, blocks)| blocks));
-        held.search.dirty = kept;
+        // What was gathered for an index is written once nothing more for it turns up.
+        let mut gathered = held.search.gathered.keys();
+        let first = match gathered.find(|index| !batches.contains_key(*index)) {
+            Some(index) => Some((*index, Vec::new())),
+            None => batches.pop_first(),
+        };
+        kept.extend(batches.into_values().flatten());
+        // Blocks that left the queue make room to look at more of it.
+        let more = kept.len() < taken && !held.search.dirty.is_empty();
+        held.search.dirty.extend(kept);
         held.search
             .writing
             .extend(first.iter().map(|(index, _)| *index));
-        (first, roots)
+        (first, roots, more)
     };
     make_indexes(peer, shared, tasks, roots);
     // The batch's task wakes the loop for the next block when it finishes.
-    let moved = batches.is_some();
+    let moved = batches.is_some() || more;
     if let Some((index, blocks)) = batches {
-        let mut batch = Batch::default();
-        let mut put_blocks = Vec::new();
-        // Blocks read whole, read whole again if the batch is not written.
-        let mut read_whole = Vec::new();
-        // What the index holds now, read once a batch: each block's entries say which documents
+        // What the index holds now, read once a round: each block's entries say which documents
         // it answered before and which parts' text is held. An index that cannot be loaded
         // gives no entries, so each block is read whole and removes nothing.
         let content = match head_of(peer, index).await {
             Some(head) => load(peer, index, head).await.ok(),
             None => None,
         };
-        for block in &blocks {
+        let mut blocks = VecDeque::from(blocks);
+        // The blocks the index has nothing to take of.
+        let mut done = Vec::new();
+        let mut gathered = {
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.search.gathered.remove(&index).unwrap_or_default()
+        };
+        // One block read a round: asking its type for text or the server for its log holds up the
+        // loop, so edits and opens queued meanwhile go first and the rest wait for the next round.
+        let mut again = false;
+        while let Some(block) = blocks.pop_front() {
+            // It changed since it was gathered: written as it was before it is read again.
+            if gathered.blocks.contains(&block) {
+                blocks.push_front(block);
+                again = true;
+                break;
+            }
             let whole = shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .search
                 .whole
-                .remove(block);
+                .remove(&block);
             let held = match &content {
                 Some(content) => content
                     .entries_of(&PeerParts(peer), block.as_bytes())
@@ -1389,42 +1703,64 @@ async fn index(
                 None => Vec::new(),
             };
             // None: held back (a commit or part that could not be read), so not put.
-            match puts_of(peer, shared, replicas, *block, &held, whole).await {
-                Some((puts, removed)) => {
-                    batch.removed.extend(removed);
-                    // Failures count the reads in a row that failed.
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .search
-                        .read(*block);
-                    forget_let_go(peer, *block);
-                    put_blocks.push(*block);
-                    if whole {
-                        read_whole.push(*block);
-                    }
-                    batch.put.extend(puts);
+            let Some(read) = puts_of(peer, shared, replicas, block, &held, whole).await else {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if whole {
+                    held.search.whole.insert(block);
                 }
-                None => {
-                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if whole {
-                        held.search.whole.insert(*block);
+                if held.search.read_failed(block) {
+                    let listed = held.search.caught.get(&block).copied();
+                    if let Err(error) = peer.let_go(block, listed) {
+                        eprintln!("be-host: could not keep {block} to index again: {error}");
                     }
-                    if held.search.read_failed(*block) {
-                        let listed = held.search.caught.get(block).copied();
-                        if let Err(error) = peer.let_go(*block, listed) {
-                            eprintln!("be-host: could not keep {block} to index again: {error}");
-                        }
-                        put_blocks.push(*block);
-                    }
+                    done.push(block);
                 }
+                break;
+            };
+            // Failures count the reads in a row that failed.
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .search
+                .read(block);
+            forget_let_go(peer, block);
+            let Read::Changes(put, removed) = read else {
+                done.push(block);
+                continue;
+            };
+            if put.is_empty() && removed.is_empty() {
+                done.push(block);
+                break;
             }
+            gathered.batch.put.extend(put);
+            gathered.batch.removed.extend(removed);
+            gathered.blocks.push(block);
+            gathered.whole.extend(whole.then_some(block));
+            break;
         }
-        let bytes = shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .search
-            .merge_bytes();
+        let bytes = {
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            for block in done {
+                held.search.put(block);
+            }
+            let last = blocks.is_empty();
+            held.search.dirty.extend(blocks);
+            if gathered.blocks.is_empty() {
+                held.search.writing.remove(&index);
+                return true;
+            }
+            if !(last || again || gathered.full()) {
+                held.search.gathered.insert(index, gathered);
+                held.search.writing.remove(&index);
+                return true;
+            }
+            held.search.merge_bytes()
+        };
+        let Gathered {
+            batch,
+            blocks,
+            whole,
+        } = gathered;
         let (peer, shared, tasks_held) = (Arc::clone(peer), Arc::clone(shared), tasks.clone());
         let clock = clock.clone();
         tasks.spawn(async move {
@@ -1442,10 +1778,14 @@ async fn index(
                     // Every answer is read again, whichever index it read.
                     Ok(Some(needs_text)) => {
                         held.search.wrote(index, peer.local_head(index));
-                        for block in &put_blocks {
-                            held.search.caught.remove(block);
+                        #[cfg(test)]
+                        {
+                            held.search.blocks_written += blocks.len();
+                            held.search.batches_written += 1;
                         }
-                        held.search.mark_put(put_blocks);
+                        for block in blocks {
+                            held.search.put(block);
+                        }
                         held.search.forget_answers();
                         held.search.reread(
                             needs_text
@@ -1464,16 +1804,13 @@ async fn index(
                     }
                     // Out of reach: written on the next connection, with no error shown.
                     Err(Unwritten::Unreachable(_)) => {
-                        held.search.write_unreachable(index, put_blocks, read_whole);
+                        held.search.write_unreachable(index, blocks, whole);
                     }
                     // Queued again: what failed may not fail twice. An index that fails every
                     // write waits, and says why. Only the blocks read are: one whose commit
                     // could not be read was left out above, and its read failures count apart.
                     Err(Unwritten::Failed(error)) => {
-                        if held
-                            .search
-                            .write_failed(index, put_blocks, read_whole, clock.now())
-                        {
+                        if held.search.write_failed(index, blocks, whole, clock.now()) {
                             held.error = Some(format!("Indexing for search failed: {error}"));
                         }
                     }
@@ -1544,10 +1881,9 @@ fn will_want_index(held: &Shared, root: Uuid) -> bool {
 /// made.
 pub(crate) fn unindexed(held: &Shared) -> Vec<Uuid> {
     held.graph
-        .nodes()
+        .below(BlockParent::Root)
         .filter(|node| {
-            node.parent == Some(BlockParent::Root)
-                && node.content_type == be_block::WORKSPACE_TYPE
+            node.content_type == be_block::WORKSPACE_TYPE
                 && node.access.can_edit()
                 && !node.locked
                 && !node.metadata.contains(&SEARCH_INDEX)
@@ -1622,6 +1958,14 @@ fn make_indexes(
     }
 }
 
+/// What reading a block for its index found (`puts_of`).
+enum Read {
+    /// The index has nothing to take of it, told without reading it.
+    Held,
+    /// It was read: what to put, and what to remove.
+    Changes(Vec<Put>, Vec<(DocId, be_lib_search::Commit)>),
+}
+
 /// What a block's documents hold at its head: its name, and each document its type answers
 /// `search-text` with. A type that answers nothing is found by its name alone. The name is the
 /// one the indexed commit carries: a rename is a commit of its own, which reaches the indexer
@@ -1637,7 +1981,7 @@ async fn puts_of(
     block: Uuid,
     held: &[be_lib_search::Entry],
     whole: bool,
-) -> Option<(Vec<Put>, Vec<(DocId, be_lib_search::Commit)>)> {
+) -> Option<Read> {
     let Some((content_type, head)) = ({
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         match held.graph.get(block) {
@@ -1650,7 +1994,7 @@ async fn puts_of(
         }
     }) else {
         // Gone from the mirror and from what a catch-up named: nothing to index.
-        return Some((Vec::new(), Vec::new()));
+        return Some(Read::Held);
     };
     let caught_head = shared
         .lock()
@@ -1663,8 +2007,10 @@ async fn puts_of(
     // a newer one (an edit not sent yet); a local head that lags the server's is not used, and
     // a local head that is not a descendant (a concurrent edit not sent) is indexed once it is
     // sent. The walk of the local head's history is what it costs.
+    let mut walked = false;
     let head = match (peer.local_head(block), caught_head) {
         (Some(local), Some(listed)) if local != listed => {
+            walked = true;
             match peer.descends(local, listed).await {
                 Ok(true) => Some(local),
                 _ => Some(listed),
@@ -1675,7 +2021,7 @@ async fn puts_of(
     };
     let Some(head) = head else {
         // A block no one has written to has nothing to index.
-        return Some((Vec::new(), Vec::new()));
+        return Some(Read::Held);
     };
     // A commit that cannot be fetched now (a connection, a key) is held back: the block is not
     // put, and a catch-up that listed it does not move its watermark past it.
@@ -1686,14 +2032,18 @@ async fn puts_of(
     // A head the index already holds the block at, put in full, is not read again, only its
     // log: a commit is queued once as its replica seals it and again as it settles here (a
     // local account's), and an append or a redaction queues a block whose head stays.
-    let held_at_head = held.iter().any(|entry| {
+    let at_head = held.iter().find(|entry| {
         entry.doc.key.is_empty()
             && !entry.is_removed()
-            && !entry.partial
             && entry.commit.id == *head.hash().as_bytes()
     });
-    if held_at_head && !whole {
-        return log_puts(peer, shared, replicas, block, content_type, held).await;
+    if at_head.is_some_and(|entry| !entry.partial) && !whole {
+        let logged = be_block_type_host::kind_of(content_type).is_some_and(|kind| kind.log);
+        if !logged && !walked {
+            return Some(Read::Held);
+        }
+        let (put, removed) = log_puts(peer, shared, replicas, block, content_type, held).await?;
+        return Some(Read::Changes(put, removed));
     }
     let Ok(commit) = peer.load_head(block, head).await else {
         return None;
@@ -1737,7 +2087,9 @@ async fn puts_of(
             .entry(content_type)
             .or_default()
             .insert(block);
-        return Some((vec![put], Vec::new()));
+        // The index may hold it so at this head already.
+        let put = at_head.is_none().then_some(put);
+        return Some(Read::Changes(put.into_iter().collect(), Vec::new()));
     }
     let indexed: Vec<[u8; 32]> = held
         .iter()
@@ -1813,7 +2165,7 @@ async fn puts_of(
     let (logged, gone) = log_puts(peer, shared, replicas, block, content_type, held).await?;
     puts.extend(logged);
     removed.extend(gone);
-    Some((puts, removed))
+    Some(Read::Changes(puts, removed))
 }
 
 /// The commit a redacted log document's removal is as of: the server's clock now, after every
@@ -1827,7 +2179,7 @@ pub(crate) fn redaction_commit(
 ) -> be_lib_search::Commit {
     be_lib_search::Commit {
         time: kept.map_or(now, |kept| now.max(kept.time.saturating_add(1))),
-        id: *be_block_store::Hash::of(key.as_bytes()).as_bytes(),
+        id: *be_lib_parts::Hash::of(key.as_bytes()).as_bytes(),
     }
 }
 
@@ -1841,8 +2193,8 @@ const LOG_PER_ROUND: u64 = 4 * be_block_type_host::LOG_SEARCHED as u64;
 /// The documents a block's signed log changes (`Replicas::search_log`), for a type with one: a
 /// document per entry its type says is searchable, keyed by its place (`LOG_KEY`), put or
 /// removed as of the entry that last changed it (when the server took it, which a later entry
-/// never precedes). It reads on from the furthest place the index holds a document of, a
-/// round at a time, so nothing the index holds is read again but the entries since. None when
+/// never precedes). It reads on from the entry after the furthest the index holds a document of, a
+/// round at a time, and what the index holds as it reads it is left out. None when
 /// the log could not be read now (offline with nothing kept), held back as a commit is.
 async fn log_puts(
     peer: &Arc<Peer<Store>>,
@@ -1859,7 +2211,7 @@ async fn log_puts(
         .iter()
         .filter_map(|entry| entry.doc.key.strip_prefix(LOG_KEY)?.parse::<u64>().ok())
         .max()
-        .unwrap_or(0);
+        .map_or(0, |furthest| furthest + 1);
     let start = from;
     let (mut puts, mut removed) = (Vec::new(), Vec::new());
     // What was redacted since says nothing any more, whoever redacted it, and nothing after
@@ -1902,8 +2254,12 @@ async fn log_puts(
             };
             let commit = be_lib_search::Commit {
                 time: change.arrival,
-                id: *be_block_store::Hash::of(change.id.as_bytes()).as_bytes(),
+                id: *be_lib_parts::Hash::of(change.id.as_bytes()).as_bytes(),
             };
+            let mut same = held.iter().filter(|entry| entry.doc == doc);
+            if same.any(|entry| entry.commit == commit) {
+                continue;
+            }
             match change.text {
                 Some(text) => puts.push(Put {
                     doc,
@@ -2125,9 +2481,16 @@ async fn name_indexes(
         for (root, _) in gone {
             held.search.drop_made(root);
         }
+        // A workspace the server has names an index only once the server took that: refused, it
+        // would be named for everyone in it, or among this person's unsent edits.
+        let untaken = |root: Uuid, index: Uuid| peer.uncreated(index) && !peer.uncreated(root);
         let (ready, waiting): (Vec<_>, Vec<_>) = named
             .into_iter()
-            .partition(|(root, _)| replicas.settled(*root));
+            .partition(|(root, index)| replicas.settled(*root) && !untaken(*root, *index));
+        held.search.untaken = waiting
+            .iter()
+            .filter(|(root, index)| untaken(*root, *index))
+            .count();
         held.search.made = waiting;
         ready
     };
@@ -2249,10 +2612,9 @@ pub(crate) fn catch_ups_due(held: &Shared, attached: bool) -> Vec<(Uuid, Uuid)> 
         return Vec::new();
     }
     held.graph
-        .nodes()
+        .below(BlockParent::Root)
         .filter(|node| {
-            node.parent == Some(BlockParent::Root)
-                && node.content_type == be_block::WORKSPACE_TYPE
+            node.content_type == be_block::WORKSPACE_TYPE
                 && node.access.can_edit()
                 && !node.locked
                 && !held
@@ -2510,10 +2872,15 @@ async fn head_of<S: ObjectStore>(peer: &Peer<S>, index: Uuid) -> Option<CommitId
         }
         (true, local, remote) => remote.or(local),
     };
-    if known.is_some() {
-        return known;
+    match known {
+        // Without the server, the newest this device can read: what it writes on that meets what
+        // others wrote as a diverged block, and what it holds is found meanwhile.
+        Some(known) if !peer.is_attached() && !peer.holds(known) => {
+            peer.held_head(index).or(Some(known))
+        }
+        Some(known) => Some(known),
+        None => peer.newest_head(index).await.ok().flatten(),
     }
-    peer.newest_head(index).await.ok().flatten()
 }
 
 async fn load<S: ObjectStore>(
@@ -2600,7 +2967,7 @@ pub(crate) async fn found_on_server<S: ObjectStore>(
 pub(crate) async fn compact_and_let_go<S: ObjectStore>(
     peer: &Peer<S>,
     index: Uuid,
-) -> Vec<be_block_store::Hash> {
+) -> Vec<be_lib_parts::Hash> {
     let head = head_of(peer, index).await.expect("the index has a head");
     let mut content = load(peer, index, head).await.expect("the index loads");
     let before = content.index().parts();
@@ -2710,21 +3077,24 @@ pub async fn write<S: ObjectStore>(
     // Only the first attempt compacts: one on a newer head, after the one tried was let go
     // of, writes just the batch.
     let first = std::cell::Cell::new(true);
-    on_newer_heads(
-        head,
-        |head| {
-            write_at(
-                peer,
-                index,
-                head,
-                batch.clone(),
-                first.replace(false).then_some((now, bytes)),
-            )
-        },
-        || server_head(peer, index),
-    )
-    .await
-    .map(Some)
+    let write = |head| {
+        write_at(
+            peer,
+            index,
+            head,
+            batch.clone(),
+            first.replace(false).then_some((now, bytes)),
+        )
+    };
+    let written = on_newer_heads(head, write, || server_head(peer, index)).await;
+    if let Err(Unwritten::Unreachable(_)) = written
+        // The connection went meanwhile: written on what this device holds, as offline.
+        && let Some(held) = head_of(peer, index).await
+        && held != head
+    {
+        return write(held).await.map(Some);
+    }
+    written.map(Some)
 }
 
 /// Compacts the index at `head`, this device's last write to it, when a batch's compaction,
@@ -3009,8 +3379,8 @@ async fn outdate_ancestors<S: ObjectStore>(
             continue;
         }
         let (old_id, new_id) = (
-            CommitId::from_hash(be_block_store::Hash::from_bytes(old.commit.id)),
-            CommitId::from_hash(be_block_store::Hash::from_bytes(commit.id)),
+            CommitId::from_hash(be_lib_parts::Hash::from_bytes(old.commit.id)),
+            CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit.id)),
         );
         if parts
             .peer
@@ -3078,14 +3448,16 @@ fn indexes(graph: &Graph, named: &HashMap<Uuid, Uuid>, within: Option<Uuid>) -> 
     let roots: Vec<Uuid> = match within {
         Some(block) => match place(graph, block) {
             Place::Root(root) => vec![root],
-            Place::Unknown | Place::Skip => match graph.get(block).and_then(|node| node.parent) {
-                Some(BlockParent::Root) => vec![block],
-                _ => Vec::new(),
-            },
+            Place::Unknown | Place::Skip | Place::Detached(_) => {
+                match graph.get(block).and_then(|node| node.parent) {
+                    Some(BlockParent::Root) => vec![block],
+                    _ => Vec::new(),
+                }
+            }
         },
         None => graph
-            .nodes()
-            .filter(|node| node.parent == Some(BlockParent::Root) && node.access.can_view())
+            .below(BlockParent::Root)
+            .filter(|node| node.access.can_view())
             .map(|node| node.id)
             .collect(),
     };
@@ -3206,7 +3578,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
     let moving: Vec<Uuid> = held.search.moving_indexes().collect();
     followed.extend(moving.into_iter().map(GraphQuery::Block));
     // What the mirror lacks to place a queued block (`unplaced`).
-    followed.extend(held.search.unplaced_wanted().map(GraphQuery::Block));
+    followed.extend(held.search.unplaced_wanted());
     let mut seen = HashSet::new();
     followed.retain(|query| seen.insert(*query));
     if held.graph.wanted(Owner::Search) != followed.as_slice() {

@@ -6,6 +6,15 @@ use be_sdk_test::HostCall;
 fn revision_history_previews_a_file_on_a_phone() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(390.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.test.click("dock.switch");
+    fixture.settle();
+    fixture.test.settle();
+    fixture.test.click(format!(
+        "dock.switcher.tab.{}",
+        crate::root::REVISIONS.value()
+    ));
+    fixture.settle();
+    fixture.test.settle();
     let request = fixture
         .test
         .take_requests()
@@ -26,15 +35,6 @@ fn revision_history_previews_a_file_on_a_phone() {
         }])),
     );
     fixture.settle();
-    fixture.test.click("dock.switch");
-    fixture.settle();
-    fixture.test.settle();
-    fixture.test.click(format!(
-        "dock.switcher.tab.{}",
-        crate::root::REVISIONS.value()
-    ));
-    fixture.settle();
-    fixture.test.settle();
     fixture
         .test
         .click(format!("workspace.revision.{}", "04".repeat(32)));

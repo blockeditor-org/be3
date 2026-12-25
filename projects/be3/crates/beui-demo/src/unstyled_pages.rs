@@ -1,25 +1,39 @@
 use super::*;
 use beui::Align;
+use beui::Color;
+use beui::Justify;
 use beui::Rect;
+use beui::ScrollPosition;
 use beui::accesskit::Role;
+use beui::canvas::Interactive;
 use beui::drag;
+use beui::primitives::{self, Backdrop};
+use beui::text::Phrase;
+use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    AnchoredSheetHandle, AnchoredStyle, ButtonHandle, ChoiceKind, ChoiceOptionHandle,
-    DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollStyle,
-    ScrollbarHandle, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
-};
-use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
-use beui::unstyled::{
-    ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
-    DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, MenuStyle,
-    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SlideCurves, TreeRevealHandle,
-    TreeRowHandle, TreeToggleHandle, emoji_completer,
+    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureTriggerHandle, MenuRowHandle, Opens,
+    PopupHandle, ScrollHandle, ScrollOverscrollHandle, ScrollbarHandle, SheetWhen, SliderHandle,
+    TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextInputHandle, TextLeafHandle,
+    TextLineHandle, TextRowHandle, TextRuns, TextTone, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
+    CollectionTreeToggleHandle,
 };
+use beui::unstyled::{ColorAreaHandle, ColorPickerArea, ColorPickerHue, ColorPickerSwatches};
+use beui::unstyled::{
+    ColorPickerState, CompletionMenu, CompletionRowHandle, DateTimePickerCalendarHandle,
+    DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerSegmentHandle, HexText,
+    ModalSheetHandle, NumberInputFieldHandle, NumberInputScrubberHandle, SheetGripHandle,
+    SheetHandle,
+};
+use beui::unstyled::{
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
+use beui::unstyled::{DialogAction, DialogContentHandle, DialogHandle, DialogKind};
 use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
+use beui_components_styled::state_shade::StateShade;
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
 const FACE_PADDING_VERTICAL: Space = Space::Md;
@@ -33,15 +47,7 @@ const BIN_HEIGHT: Size = Size::Custom(180.0);
 const SCROLL_HEIGHT: f32 = 200.0;
 const SCROLL_LINES: usize = 40;
 const BAR_WIDTH: f32 = 6.0;
-/// The unstyled layer has no curves of its own, so this page gives its motions
-/// theirs: `styled::Movement`'s.
-const RUBBER: be_lib_motion::Spring = beui::styled::Movement::Rubber.spring();
-const SETTLE: be_lib_motion::Spring = beui::styled::Movement::Settle.spring();
-const SLIDE_CURVES: SlideCurves = SlideCurves {
-    enter: SETTLE,
-    leave: SETTLE,
-    settle: SETTLE,
-};
+const SHEET_SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const SWATCH_SIZE: Size = Size::Lg;
 const TREE_HEIGHT: Size = Size::Custom(180.0);
@@ -68,6 +74,9 @@ pub(crate) fn PressingPage() -> NodeId {
             <Sample title="Pressable" code={vec![PressCounter::SOURCE]}>
                 <PressCounter />
             </Sample>
+            <Sample title="Pointer over" code={vec![HeldList::SOURCE]}>
+                <HeldList />
+            </Sample>
             <Sample title="Drag" code={vec![DragMeter::SOURCE]}>
                 <DragMeter />
             </Sample>
@@ -76,9 +85,6 @@ pub(crate) fn PressingPage() -> NodeId {
             </Sample>
             <Sample title="Toggle" code={vec![SquareCheckbox::SOURCE, SquareCheckboxFace::SOURCE]}>
                 <SquareCheckbox />
-            </Sample>
-            <Sample title="List row" code={vec![OpenableFiles::SOURCE, FileRowFace::SOURCE]}>
-                <OpenableFiles />
             </Sample>
             <Sample title="Link" code={vec![PlainLink::SOURCE, PlainLinkFace::SOURCE]}>
                 <PlainLink />
@@ -98,8 +104,8 @@ fn PressCounter() -> NodeId {
                 on_click={move || presses.update(|count| *count += 1)}
             >|handle: ButtonHandle| {
                 let fill = create_memo(move || match (handle.active.get(), handle.hovered.get()) {
-                    (true, _) => ColorRole::Pressed,
-                    (false, true) => ColorRole::Hover,
+                    (true, _) => ColorRole::State(StateShade::Pressed),
+                    (false, true) => ColorRole::State(StateShade::Hover),
                     (false, false) => ColorRole::Control,
                 });
                 view! {
@@ -112,6 +118,32 @@ fn PressCounter() -> NodeId {
                     </Frame>
                 }
             }</unstyled::Button>
+        </List>
+    }
+}
+
+/// What moves by itself keeps still under a pointer: `PointerOver` tells of a mouse over what it
+/// holds and of a finger pressing on it, and takes no press from the button inside.
+#[sample]
+#[component]
+fn HeldList() -> NodeId {
+    let over = create_signal(false);
+    let state = create_memo(move || {
+        match over.get() {
+            true => "Held: a pointer is over the rows",
+            false => "Free: no pointer is over the rows",
+        }
+        .to_owned()
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <unstyled::PointerOver over>
+                <List spacing=Space::Xs>
+                    <Button label="Newest first" />
+                    <Button label="Oldest first" />
+                </List>
+            </unstyled::PointerOver>
+            <Text color=TextColor::Muted>{state}</Text>
         </List>
     }
 }
@@ -177,8 +209,8 @@ fn PillFace(handle: ButtonHandle, label: &'static str) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentActive,
-        (false, true) => ColorRole::AccentHover,
+        (true, _) => ColorRole::State(StateShade::AccentActive),
+        (false, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Accent,
     });
     view! {
@@ -230,7 +262,12 @@ fn SquareCheckboxFace(handle: ToggleHandle, label: &'static str) -> NodeId {
                     }}
                     align=Align::Center
                 >
-                    <Show value={checked}>
+                    <Show
+                        value={checked}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame width=MARK_SIZE height=MARK_SIZE fill=ColorRole::Accent />
                     </Show>
                 </Frame>
@@ -249,12 +286,12 @@ pub(crate) fn ValuesPage() -> NodeId {
             </Sample>
             <Sample
                 title="Text input"
-                code={vec![UnderlinedInput::SOURCE, UnderlinedField::SOURCE]}
+                code={vec![UnderlinedInput::SOURCE, UnderlinedField::SOURCE, PlainText::SOURCE]}
             >
                 <UnderlinedInput />
             </Sample>
-            <Sample title="Prose text input" code={vec![ProseInput::SOURCE]}>
-                <ProseInput />
+            <Sample title="Prose text input" code={vec![ProseNote::SOURCE]}>
+                <ProseNote />
             </Sample>
             <Sample
                 title="Number input"
@@ -326,25 +363,15 @@ fn MeterFace(handle: SliderHandle) -> NodeId {
 #[sample]
 #[component]
 fn UnderlinedInput() -> NodeId {
-    let theme = use_theme();
     let submitted = create_signal("Press Enter to submit".to_owned());
     view! {
         <List spacing=SECTION_SPACING>
             <unstyled::TextInput
                 value=String::new()
                 placeholder="Search the docs"
-                style={TextInputStyle {
-                    font_size: Prop::Static(16.0),
-                    color: theme.text.into_prop(),
-                    placeholder_color: theme.text_muted.into_prop(),
-                    selection_color: theme.accent_soft.into_prop(),
-                    caret_color: theme.accent.into_prop(),
-                    padding_horizontal: Prop::Static(0.0),
-                    padding_vertical: Prop::Static(0.0),
-                    prose: Prop::Static(None),
-                    geometry: Prop::Static(text_area_geometry()),
-                    menu: None,
-                    scroll: ScrollStyle::new(RUBBER),
+                geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                text={|row: TextRowHandle| view! {
+                    <PlainText row />
                 }}
                 on_submit={move |value: String| submitted.set(format!("Searched for {value}"))}
             >|handle: TextInputHandle|
@@ -357,39 +384,81 @@ fn UnderlinedInput() -> NodeId {
 
 #[sample]
 #[component]
-fn ProseInput() -> NodeId {
-    let theme = use_theme();
+fn ProseNote() -> NodeId {
+    let document = Arc::new(TextBuffer::new(
+        b"A centered, bold title\nthat wraps inside its box",
+    )) as Arc<dyn beui_text_editor_core::Document>;
+    let state = TextAreaState::new(document);
     view! {
         <Frame
             height={Size::Custom(120.0)}
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Md
         >
-            <unstyled::TextInput
-                value="A centered, bold title\nthat wraps inside its box"
-                placeholder="Title"
-                multiline=true
-                style={TextInputStyle {
-                    font_size: Prop::Static(20.0),
-                    color: theme.text.into_prop(),
-                    placeholder_color: theme.text_muted.into_prop(),
-                    selection_color: theme.accent_soft.into_prop(),
-                    caret_color: theme.accent.into_prop(),
-                    padding_horizontal: Prop::Static(8.0),
-                    padding_vertical: Prop::Static(0.0),
-                    prose: Prop::Static(Some(beui::unstyled::Prose {
-                        bold: true,
-                        align: TextAlign::Center,
-                        vertical_align: TextAlign::Center,
-                        line_padding: (4.0, 4.0),
-                        wrap: true,
-                    })),
-                    geometry: Prop::Static(text_area_geometry()),
-                    menu: None,
-                    scroll: ScrollStyle::new(RUBBER),
+            <unstyled::TextArea
+                state
+                geometry={text_area_geometry(TextSize::Custom(20.0), Padding::horizontal(Space::Md))}
+                prose={Some(Prose {
+                    bold: true,
+                    align: TextAlign::Center,
+                    vertical_align: TextAlign::Center,
+                    line_padding: (4.0, 4.0),
+                    wrap: true,
+                })}
+                text={|row: TextRowHandle| view! {
+                    <PlainText row />
                 }}
             />
         </Frame>
+    }
+}
+
+/// A row of text in one colour, its placeholder muted.
+#[sample]
+#[component]
+fn PlainText(row: TextRowHandle) -> NodeId {
+    let theme = use_theme();
+    let marks = create_memo(move || {
+        let color = theme.accent_soft.get();
+        let selections = row.selections.get().into_iter();
+        selections
+            .map(|selected| TextMark::new(selected.range, color))
+            .collect::<Vec<_>>()
+    });
+    let carets = create_memo(move || {
+        let color = theme.accent.get();
+        row.carets
+            .get()
+            .into_iter()
+            .map(|caret| caret.drawn(color))
+            .collect::<Vec<_>>()
+    });
+    view! {
+        <primitives::Text
+            font={row.font}
+            color={theme.text}
+            overflow={row.overflow}
+            align={row.align}
+            line_padding={row.line_padding}
+            hang={row.hang}
+            marks
+            carets
+        >
+            <TextRuns
+                row
+                run={move |leaf: TextLeafHandle| {
+                    let color = match leaf.style.tone {
+                        TextTone::Placeholder => theme.text_muted,
+                        _ => theme.text,
+                    };
+                    view! {
+                        <primitives::Span color={move || Some(color.get())}>
+                            {leaf.text}
+                        </primitives::Span>
+                    }
+                }}
+            />
+        </primitives::Text>
     }
 }
 
@@ -420,13 +489,13 @@ pub(crate) fn SelectingPage() -> NodeId {
         <ScrollPage>
             <Sample
                 title="Choice as tabs"
-                code={vec![SegmentedControl::SOURCE, SegmentFace::SOURCE]}
+                code={vec![SegmentedControl::SOURCE, SegmentButton::SOURCE, SegmentFace::SOURCE]}
             >
                 <SegmentedControl />
             </Sample>
             <Sample
                 title="Choice as a radio group"
-                code={vec![SizeRadios::SOURCE, RadioFace::SOURCE]}
+                code={vec![SizeRadios::SOURCE, RadioButton::SOURCE, RadioFace::SOURCE]}
             >
                 <SizeRadios />
             </Sample>
@@ -446,6 +515,7 @@ pub(crate) fn SelectingPage() -> NodeId {
                     ToolbarKey::SOURCE,
                     ToolbarStrip::SOURCE,
                     CompletionRow::SOURCE,
+                    MenuCard::SOURCE,
                     MenuRow::SOURCE,
                     PopupPanel::SOURCE,
                 ]}
@@ -466,17 +536,15 @@ fn SegmentedControl() -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <Frame fill=ColorRole::Control radius=PILL_RADIUS padding=Space::Xs>
                 <unstyled::Choice
-                    options={view! {
-                        <ChoiceOption value="list" label="List" />
-                        <ChoiceOption value="board" label="Board" />
-                        <ChoiceOption value="calendar" label="Calendar" />
-                    }}
+                    values={vec!["list", "board", "calendar"]}
                     selected=Some("list")
                     kind=ChoiceKind::Tabs
-                    direction=Direction::Horizontal
-                    spacing=6.0
-                >|handle: ChoiceOptionHandle<&'static str>|
-                    <SegmentFace handle />
+                >
+                    <List direction=Direction::Horizontal spacing=Space::Custom(6.0)>
+                        <SegmentButton value="list" label="List" />
+                        <SegmentButton value="board" label="Board" />
+                        <SegmentButton value="calendar" label="Calendar" />
+                    </List>
                 </unstyled::Choice>
             </Frame>
         </List>
@@ -485,7 +553,17 @@ fn SegmentedControl() -> NodeId {
 
 #[sample]
 #[component]
-fn SegmentFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
+fn SegmentButton(value: &'static str, label: &'static str) -> NodeId {
+    view! {
+        <unstyled::ChoiceOption value label>|handle: ChoiceOptionHandle|
+            <SegmentFace handle />
+        </unstyled::ChoiceOption>
+    }
+}
+
+#[sample]
+#[component]
+fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
         label,
         selected,
@@ -495,7 +573,7 @@ fn SegmentFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     let ink = create_memo(move || match selected.get() {
@@ -522,16 +600,15 @@ fn SizeRadios() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <unstyled::Choice
-                options={view! {
-                    <ChoiceOption value="Small" label="Small" />
-                    <ChoiceOption value="Medium" label="Medium" />
-                    <ChoiceOption value="Large" label="Large" />
-                }}
+                values={vec!["Small", "Medium", "Large"]}
                 selected={size}
                 kind=ChoiceKind::Radio
-                spacing=6.0
-            >|handle: ChoiceOptionHandle<&'static str>|
-                <RadioFace handle />
+            >
+                <List spacing=Space::Custom(6.0)>
+                    <RadioButton value="Small" />
+                    <RadioButton value="Medium" />
+                    <RadioButton value="Large" />
+                </List>
             </unstyled::Choice>
             <Text color=TextColor::Muted>{chosen}</Text>
         </List>
@@ -540,7 +617,17 @@ fn SizeRadios() -> NodeId {
 
 #[sample]
 #[component]
-fn RadioFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
+fn RadioButton(value: &'static str) -> NodeId {
+    view! {
+        <unstyled::ChoiceOption value label=value>|handle: ChoiceOptionHandle|
+            <RadioFace handle />
+        </unstyled::ChoiceOption>
+    }
+}
+
+#[sample]
+#[component]
+fn RadioFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
         label,
         selected,
@@ -557,7 +644,12 @@ fn RadioFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
                     border={Border::new(ColorRole::TextMuted).width(Stroke::Focus)}
                     align=Align::Center
                 >
-                    <Show value={selected}>
+                    <Show
+                        value={selected}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame
                             width=MARK_SIZE
                             height=MARK_SIZE
@@ -597,7 +689,7 @@ fn LetterGrid() -> NodeId {
                     <ForEach value={letters}>|letter: char| {
                         let selected = create_memo(move || picked.get() == Some(letter));
                         view! {
-                            <CompositeItem
+                            <CompositeEntry
                                 roving
                                 item_key=letter
                                 role=Role::GridCell
@@ -611,9 +703,9 @@ fn LetterGrid() -> NodeId {
                                         Navigation::new(RovingLayout::Columns(GRID_COLUMNS)),
                                     )
                                 }}
-                            >|handle: CompositeItemHandle|
+                            >|handle: CompositeEntryHandle|
                                 <LetterFace handle selected letter />
-                            </CompositeItem>
+                            </CompositeEntry>
                         }
                     }</ForEach>
                 </List>
@@ -625,8 +717,8 @@ fn LetterGrid() -> NodeId {
 
 #[sample]
 #[component]
-fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -> NodeId {
-    let CompositeItemHandle {
+fn LetterFace(handle: CompositeEntryHandle, selected: Memo<bool>, letter: char) -> NodeId {
+    let CompositeEntryHandle {
         hovered,
         focused,
         disabled,
@@ -636,7 +728,7 @@ fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -
         move || match (selected.get(), hovered.get(), disabled.get()) {
             (true, _, _) => ColorRole::Accent,
             (false, _, true) => ColorRole::None,
-            (false, true, false) => ColorRole::Hover,
+            (false, true, false) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::Control,
         },
     );
@@ -664,28 +756,31 @@ fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -
 fn DetailsDisclosure() -> NodeId {
     let body = TextColor::Muted;
     view! {
-        <unstyled::Disclosure
-            spacing={Space::Md.px()}
-            open=false
-            header={move |handle: DisclosureHandle| {
-                let DisclosureHandle { open, hovered, .. } = handle;
-                let title = create_memo(move || match open.get() {
-                    true => "Hide the details".to_owned(),
-                    false => "Show the details".to_owned(),
-                });
-                let ink = create_memo(move || match hovered.get() {
-                    true => TextColor::AccentHover,
-                    false => TextColor::Accent,
-                });
-                view! {
-                    <Text color={ink} underline=true>{title}</Text>
-                }
-            }}
-        >
-            <Text color={body}>
-                "A disclosure only knows whether it is open. The header and the body are \
+        <unstyled::Disclosure open=false>||
+            <List spacing=Space::None>
+                <unstyled::DisclosureTrigger>|handle: DisclosureTriggerHandle| {
+                    let DisclosureTriggerHandle { open, hovered, .. } = handle;
+                    let title = create_memo(move || match open.get() {
+                        true => "Hide the details".to_owned(),
+                        false => "Show the details".to_owned(),
+                    });
+                    let ink = create_memo(move || match hovered.get() {
+                        true => TextColor::State(StateShade::AccentHover),
+                        false => TextColor::Accent,
+                    });
+                    view! {
+                        <Text color={ink} underline=true>{title}</Text>
+                    }
+                }</unstyled::DisclosureTrigger>
+                <unstyled::DisclosureContent>
+                    <Frame padding={Padding::ZERO.top(Space::Md)}>
+                        <Text color={body}>
+                            "A disclosure only knows whether it is open. The header and the body are \
                  whatever you give it."
-            </Text>
+                        </Text>
+                    </Frame>
+                </unstyled::DisclosureContent>
+            </List>
         </unstyled::Disclosure>
     }
 }
@@ -696,7 +791,7 @@ pub(crate) fn PopupsPage() -> NodeId {
         <ScrollPage>
             <Sample
                 title="Popover"
-                code={vec![InfoPopover::SOURCE, PillFace::SOURCE, PopupPanel::SOURCE]}
+                code={vec![InfoPopover::SOURCE, PillFace::SOURCE, PopupBody::SOURCE, PopupPanel::SOURCE]}
             >
                 <InfoPopover />
             </Sample>
@@ -705,19 +800,25 @@ pub(crate) fn PopupsPage() -> NodeId {
             </Sample>
             <Sample
                 title="Menu button"
-                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuCard::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <ExportMenu />
             </Sample>
             <Sample
                 title="Split button"
-                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuCard::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <RunSplit />
             </Sample>
             <Sample
+                title="Alert"
+                code={vec![DeleteAlert::SOURCE, AlertPanel::SOURCE, AlertButton::SOURCE, RaisedSheet::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
+            >
+                <DeleteAlert />
+            </Sample>
+            <Sample
                 title="Sheet"
-                code={vec![PullUpSheet::SOURCE, SheetGrip::SOURCE, PillFace::SOURCE]}
+                code={vec![PullUpSheet::SOURCE, RaisedSheet::SOURCE, SheetNote::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
             >
                 <PullUpSheet />
             </Sample>
@@ -732,6 +833,7 @@ pub(crate) fn PopupsPage() -> NodeId {
                     DateBox::SOURCE,
                     DatePresets::SOURCE,
                     PillFace::SOURCE,
+                    PopupBody::SOURCE,
                     PopupPanel::SOURCE,
                 ]}
             >
@@ -741,26 +843,20 @@ pub(crate) fn PopupsPage() -> NodeId {
     }
 }
 
-fn popup_surface() -> AnchoredStyle {
-    AnchoredStyle::new(
-        |dropdown: Dropdown| {
-            view! {
-                <PopupPanel>{dropdown.content}</PopupPanel>
-            }
+/// The panel beside what a popup opened from, or the styled sheet where a finger opened it.
+#[sample]
+#[component]
+fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
+    match popup.sheet {
+        true => view! {
+            <beui::styled::ModalSheet open={popup.open} detent=Detent::Fit on_close={popup.close}>||
+                <Frame padding=Space::Lg>{content.call()}</Frame>
+            </beui::styled::ModalSheet>
         },
-        |handle: AnchoredSheetHandle| {
-            let AnchoredSheetHandle {
-                open,
-                on_close,
-                content,
-            } = handle;
-            view! {
-                <beui::styled::ModalSheet open={open} fit=true on_close={on_close}>||
-                    <Frame padding=Space::Lg>{content.call()}</Frame>
-                </beui::styled::ModalSheet>
-            }
+        false => view! {
+            <PopupPanel>{content.call()}</PopupPanel>
         },
-    )
+    }
 }
 
 #[sample]
@@ -784,25 +880,32 @@ fn PopupPanel(children: Child) -> NodeId {
 fn InfoPopover() -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <unstyled::Popover
-                label="About"
-                surface={popup_surface()}
-                trigger={move |handle: PopupTriggerHandle| view! {
-                    <PillFace handle={handle.button} label="About" />
-                }}
-            >|handle: PopoverHandle| {
-                let close = handle.close;
-                view! {
-                    <List spacing=SECTION_SPACING>
-                        <Text>
-                            "A popover places its content below the trigger, or in a sheet when a finger opened it, and closes on Escape or a click outside."
-                        </Text>
-                        <unstyled::Button on_click={move || close.call(())}>|handle: ButtonHandle|
-                            <PillFace handle label="Got it" />
-                        </unstyled::Button>
-                    </List>
-                }
-            }</unstyled::Popover>
+            <unstyled::Popover label="About">||
+                <List spacing=Space::None>
+                    <unstyled::Button opens=Opens::Popover label="About">|handle: ButtonHandle|
+                        <PillFace handle label="About" />
+                    </unstyled::Button>
+                    <unstyled::PopoverPopup>|popup: PopupHandle| {
+                        let close = popup.close;
+                        view! {
+                            <PopupBody popup>||
+                                <unstyled::PopoverContent>
+                                    <List spacing=SECTION_SPACING>
+                                        <Text>
+                                            "A popover places its content below the trigger, or in a sheet when a finger opened it, and closes on Escape or a click outside."
+                                        </Text>
+                                        <unstyled::Button
+                                            on_click={move || close.call(())}
+                                        >|handle: ButtonHandle|
+                                            <PillFace handle label="Got it" />
+                                        </unstyled::Button>
+                                    </List>
+                                </unstyled::PopoverContent>
+                            </PopupBody>
+                        }
+                    }</unstyled::PopoverPopup>
+                </List>
+            </unstyled::Popover>
         </List>
     }
 }
@@ -815,7 +918,7 @@ fn HintTooltip() -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <unstyled::Tooltip
                 label="Saved two minutes ago"
-                content={move |handle: TooltipHandle| view! {
+                face={move |handle: TooltipHandle| view! {
                     <Frame padding={Padding::vertical(Space::Xs)}>
                         <PopupPanel>
                             <Text color={ink}>{handle.label}</Text>
@@ -843,7 +946,7 @@ fn ExportMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <unstyled::MenuButton
+                <unstyled::Menu
                     items={view! {
                         <ForEach value={(0..formats.len()).collect::<Vec<_>>()}>|index: usize|
                             <unstyled::MenuItem
@@ -852,19 +955,16 @@ fn ExportMenu() -> NodeId {
                             />
                         </ForEach>
                     }}
-                    trigger={move |handle: PopupTriggerHandle| view! {
-                        <PillFace handle={handle.button} label="Export" />
-                    }}
-                    menu={MenuStyle::new(
-                    2.0,
-                                        |handle: MenuRowHandle| view! {
-                                            <MenuRow handle />
-                                        },
-                                        |menu: NodeId| view! {
-                                            <PopupPanel>{menu}</PopupPanel>
-                                        },
-                                    )}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <unstyled::Button opens=Opens::Menu>|handle: ButtonHandle|
+                            <PillFace handle label="Export" />
+                        </unstyled::Button>
+                        <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                            <MenuCard />
+                        </unstyled::MenuPopup>
+                    </List>
+                </unstyled::Menu>
             </List>
             <Text color=TextColor::Muted>{exported}</Text>
         </List>
@@ -878,9 +978,13 @@ fn RunSplit() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <unstyled::SplitButton
+                <unstyled::Button
                     label="Run"
-                    menu_label="More ways to run"
+                    on_click={move || ran.set("Ran".to_owned())}
+                >|handle: ButtonHandle|
+                    <PillFace handle label="Run" />
+                </unstyled::Button>
+                <unstyled::Menu
                     items={view! {
                         <unstyled::MenuItem
                             label="Run with fresh data"
@@ -891,26 +995,43 @@ fn RunSplit() -> NodeId {
                             on_click={move || ran.set("Ran option 2".to_owned())}
                         />
                     }}
-                    menu={MenuStyle::new(
-                    2.0,
-                                        |handle: MenuRowHandle| view! {
-                                            <MenuRow handle />
-                                        },
-                                        |menu: NodeId| view! {
-                                            <PopupPanel>{menu}</PopupPanel>
-                                        },
-                                    )}
-                    main={move |handle: ButtonHandle| view! {
-                        <PillFace handle label="Run" />
-                    }}
-                    arrow={move |handle: PopupTriggerHandle| view! {
-                        <PillFace handle={handle.button} label="More" />
-                    }}
-                    on_click={move || ran.set("Ran".to_owned())}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <unstyled::Button
+                            opens=Opens::Menu
+                            label="More ways to run"
+                        >|handle: ButtonHandle|
+                            <PillFace handle label="More" />
+                        </unstyled::Button>
+                        <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                            <MenuCard />
+                        </unstyled::MenuPopup>
+                    </List>
+                </unstyled::Menu>
             </List>
             <Text color=TextColor::Muted>{ran}</Text>
         </List>
+    }
+}
+
+/// A menu's rows in a panel, whose submenus open in panels like it.
+#[sample]
+#[component]
+fn MenuCard() -> NodeId {
+    view! {
+        <PopupPanel>
+            <unstyled::MenuContent>||
+                <List spacing=Space::Xs2>
+                    <unstyled::MenuItems
+                        sub={BuildFn::new(|| view! {
+                            <MenuCard />
+                        })}
+                    >|handle: MenuRowHandle|
+                        <MenuRow handle />
+                    </unstyled::MenuItems>
+                </List>
+            </unstyled::MenuContent>
+        </PopupPanel>
     }
 }
 
@@ -924,7 +1045,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match pointed.get() || focused.get() {
-        true => ColorRole::Hover,
+        true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });
     view! {
@@ -1371,17 +1492,32 @@ fn FruitChip(fruit: usize, lifted: Prop<bool>) -> NodeId {
     }
 }
 
+/// How long a faded scroll takes to come most of the way back, in seconds, and how far it fades.
+const FADE_BACK: f32 = 0.1;
+const FADED: f32 = 0.2;
+
 #[component]
 pub(crate) fn ScrollingPage() -> NodeId {
     view! {
         <ScrollPage>
             <Sample
-                title="Scroll with your own scrollbar"
-                code={vec![ThinScroll::SOURCE, thin_scrollbar::SOURCE, ThinThumb::SOURCE]}
+                title="Scroll with your own scrollbar and overscroll"
+                code={vec![ThinScroll::SOURCE, ThinThumb::SOURCE, FadingOverscroll::SOURCE]}
             >
                 <ThinScroll />
             </Sample>
         </ScrollPage>
+    }
+}
+
+/// A scroll that shows nothing of itself.
+#[sample]
+#[component]
+pub(crate) fn PlainScroll(#[prop(default = 0.0)] offset: Prop<f32>, children: Child) -> NodeId {
+    view! {
+        <unstyled::Scroll offset>|_: ScrollHandle|
+            <unstyled::ScrollViewport>{children}</unstyled::ScrollViewport>
+        </unstyled::Scroll>
     }
 }
 
@@ -1392,16 +1528,33 @@ fn ThinScroll() -> NodeId {
         <Frame border={Border::new(ColorRole::Border).width(Stroke::Hairline)} radius=Radius::Lg>
             <List spacing=Space::None>
                 <ListItem length=SCROLL_HEIGHT>
-                    <unstyled::Scroll style={thin_scrollbar()}>
-                        <Frame padding=Space::Lg>
-                            <List spacing=Space::Sm>
-                                <ForEach
-                                    value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
-                                >|line: usize|
-                                    <Text>{format!("Line {line}")}</Text>
-                                </ForEach>
+                    <unstyled::Scroll>|scroll: ScrollHandle|
+                        <Layers>
+                            <unstyled::ScrollViewport>
+                                <FadingOverscroll position={scroll.position}>
+                                    <Frame padding=Space::Lg>
+                                        <List spacing=Space::Sm>
+                                            <ForEach
+                                                value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
+                                            >|line: usize|
+                                                <Text>{format!("Line {line}")}</Text>
+                                            </ForEach>
+                                        </List>
+                                    </Frame>
+                                </FadingOverscroll>
+                            </unstyled::ScrollViewport>
+                            <List
+                                direction=Direction::Horizontal
+                                justify=Justify::End
+                                spacing=Space::None
+                            >
+                                <ListItem length=BAR_WIDTH>
+                                    <unstyled::Scrollbar>|bar: ScrollbarHandle|
+                                        <ThinThumb bar />
+                                    </unstyled::Scrollbar>
+                                </ListItem>
                             </List>
-                        </Frame>
+                        </Layers>
                     </unstyled::Scroll>
                 </ListItem>
             </List>
@@ -1409,41 +1562,37 @@ fn ThinScroll() -> NodeId {
     }
 }
 
+/// Pulled past an end, what scrolls stays where it is and fades, and comes back once let go.
 #[sample]
-fn thin_scrollbar() -> ScrollStyle {
-    ScrollStyle::new(RUBBER).bar(
-        BAR_WIDTH,
-        RenderFn::new(|handle: ScrollHandle| {
-            let ScrollHandle {
-                position,
-                direction,
-                scroll_to,
-                visibility,
-                on_engage,
-                on_wheel,
-            } = handle;
+#[component]
+fn FadingOverscroll(position: Memo<ScrollPosition>, children: Child) -> NodeId {
+    view! {
+        <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
+            let ScrollOverscrollHandle { pull, let_go, bring_back } = overscroll;
+            let back = create_animation(
+                move |frame| {
+                    bring_back.call(pull.get_untracked() * (-frame.delta.as_secs_f32() / FADE_BACK).exp());
+                    true
+                },
+                move || bring_back.call(0.0),
+            );
+            create_effect(move || match let_go.get() {
+                Some(_) => back.start(),
+                None => back.stop(),
+            });
+            let opacity = move || (1.0 - pull.get().abs() / position.get().viewport.max(1.0)).max(FADED);
             view! {
-                <unstyled::Scrollbar
-                    position
-                    direction
-                    shown={create_memo(move || visibility.get() > 0.0)}
-                    on_scroll_to={move |offset: f32| scroll_to.call(offset)}
-                    on_engage={move |engaged: bool| on_engage.call(engaged)}
-                    on_wheel
-                >|bar: ScrollbarHandle|
-                    <ThinThumb bar visibility />
-                </unstyled::Scrollbar>
+                <primitives::Frame @test_id="fading" opacity>{children}</primitives::Frame>
             }
-        }),
-    )
+        }</unstyled::ScrollOverscroll>
+    }
 }
 
 #[sample]
 #[component]
-fn ThinThumb(bar: ScrollbarHandle, visibility: ReadSignal<f32>) -> NodeId {
+fn ThinThumb(bar: ScrollbarHandle) -> NodeId {
     let ScrollbarHandle {
-        position,
-        direction,
+        visibility,
         hovered,
         dragging,
         ..
@@ -1456,8 +1605,14 @@ fn ThinThumb(bar: ScrollbarHandle, visibility: ReadSignal<f32>) -> NodeId {
         };
         color.scale_alpha(visibility.get())
     });
+    let draw = Prop::dynamic(move || {
+        let color = color.get();
+        Rc::new(move |painter: &Painter, thumb: Rect| {
+            painter.rect_filled(thumb, thumb.width() / 2.0, painter.resolve_color(color));
+        }) as Draw
+    });
     view! {
-        <unstyled::ScrollbarThumb position direction color radius=3.0 />
+        <unstyled::ScrollbarThumb draw />
     }
 }
 
@@ -1497,78 +1652,22 @@ fn PlainLinkFace(handle: LinkHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn OpenableFiles() -> NodeId {
-    let chosen = create_signal(0usize);
-    let opened = create_signal("Double-click a file, or press Enter on it".to_owned());
-    let row = move |index: usize, name: &'static str| {
-        let selected = create_memo(move || chosen.get() == index);
-        view! {
-            <unstyled::ListRow
-                selected={selected}
-                on_click={move || chosen.set(index)}
-                on_activate={move || opened.set(format!("Opened {name}"))}
-            >|handle: CompositeItemHandle|
-                <FileRowFace handle selected name />
-            </unstyled::ListRow>
-        }
-    };
-    view! {
-        <List spacing=SECTION_SPACING>
-            <Frame width=PANEL_WIDTH>
-                <List spacing=Space::Xs2>
-                    {row(0, "notes.md")}
-                    {row(1, "budget.csv")}
-                    {row(2, "photo.png")}
-                </List>
-            </Frame>
-            <Text color=TextColor::Muted>{opened}</Text>
-        </List>
-    }
-}
-
-#[sample]
-#[component]
-fn FileRowFace(handle: CompositeItemHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
-    let CompositeItemHandle {
-        hovered, focused, ..
-    } = handle;
-    let fill = create_memo(move || match (selected.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
-        (false, false) => ColorRole::None,
-    });
-    view! {
-        <Frame
-            fill={fill}
-            radius=Radius::Md
-            focus={focused}
-            padding={Padding::symmetric(Space::Md, Space::Sm)}
-        >
-            <Text>{name.to_owned()}</Text>
-        </Frame>
-    }
-}
-
-#[sample]
-#[component]
 fn ScrubbedNumber() -> NodeId {
     let gap = create_signal(12.0f64);
     let shown = create_memo(move || format!("Gap {} px", gap.get()));
     view! {
         <List spacing=SECTION_SPACING>
             <Frame width=NUMBER_WIDTH>
-                <unstyled::NumberInput
-                    value={gap}
-                    min=0.0
-                    max=100.0
-                    label="Gap"
-                    face={move |handle: NumberFaceHandle| view! {
-                        <NumberFace handle />
-                    }}
-                    field={move |handle: NumberFieldHandle| view! {
-                        <NumberField handle />
-                    }}
-                />
+                <unstyled::NumberInput value={gap} min=0.0 max=100.0 label="Gap">||
+                    <List spacing=Space::None>
+                        <unstyled::NumberInputScrubber>|handle: NumberInputScrubberHandle|
+                            <NumberFace handle />
+                        </unstyled::NumberInputScrubber>
+                        <unstyled::NumberInputField>|handle: NumberInputFieldHandle|
+                            <NumberField handle />
+                        </unstyled::NumberInputField>
+                    </List>
+                </unstyled::NumberInput>
             </Frame>
             <Text color=TextColor::Muted>{shown}</Text>
         </List>
@@ -1577,8 +1676,8 @@ fn ScrubbedNumber() -> NodeId {
 
 #[sample]
 #[component]
-fn NumberFace(handle: NumberFaceHandle) -> NodeId {
-    let NumberFaceHandle {
+fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
+    let NumberInputScrubberHandle {
         text,
         hovered,
         active,
@@ -1586,8 +1685,8 @@ fn NumberFace(handle: NumberFaceHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::Control,
     });
     view! {
@@ -1604,12 +1703,13 @@ fn NumberFace(handle: NumberFaceHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn NumberField(handle: NumberFieldHandle) -> NodeId {
-    let NumberFieldHandle {
+fn NumberField(handle: NumberInputFieldHandle) -> NodeId {
+    let NumberInputFieldHandle {
         text,
         editing,
         on_submit,
         on_focus_change,
+        ..
     } = handle;
     view! {
         <unstyled::TextInput
@@ -1617,29 +1717,15 @@ fn NumberField(handle: NumberFieldHandle) -> NodeId {
             placeholder=""
             focused={editing}
             select_on_focus=true
-            style={underlined_style()}
+            geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+            text={|row: TextRowHandle| view! {
+                <PlainText row />
+            }}
             on_submit={on_submit}
             on_focus_change={on_focus_change}
         >|handle: TextInputHandle|
             <UnderlinedField handle />
         </unstyled::TextInput>
-    }
-}
-
-fn underlined_style() -> TextInputStyle {
-    let theme = use_theme();
-    TextInputStyle {
-        font_size: Prop::Static(16.0),
-        color: theme.text.into_prop(),
-        placeholder_color: theme.text_muted.into_prop(),
-        selection_color: theme.accent_soft.into_prop(),
-        caret_color: theme.accent.into_prop(),
-        padding_horizontal: Prop::Static(0.0),
-        padding_vertical: Prop::Static(0.0),
-        prose: Prop::Static(None),
-        geometry: Prop::Static(text_area_geometry()),
-        menu: None,
-        scroll: ScrollStyle::new(RUBBER),
     }
 }
 
@@ -1660,16 +1746,16 @@ fn HueAndHex() -> NodeId {
             <ColorPickerArea picker>|handle: ColorAreaHandle|
                 <PadFace handle />
             </ColorPickerArea>
-            <HueSlider picker={picker}>|handle: SliderHandle|
+            <ColorPickerHue picker={picker}>|handle: SliderHandle|
                 <MeterFace handle />
-            </HueSlider>
-            <Swatches
-                picker={picker}
-                swatches={SWATCHES.to_vec()}
-                spacing=6.0
-            >|handle: SwatchHandle|
-                <SwatchDot handle />
-            </Swatches>
+            </ColorPickerHue>
+            <ColorPickerSwatches picker={picker} swatches={SWATCHES.to_vec()}>
+                <List direction=Direction::Horizontal wrap=true spacing=Space::Custom(6.0)>
+                    <ForEach value={SWATCHES.to_vec()}>|color: Color32|
+                        <SwatchDot color />
+                    </ForEach>
+                </List>
+            </ColorPickerSwatches>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Frame
                     width=SWATCH_SIZE
@@ -1681,7 +1767,10 @@ fn HueAndHex() -> NodeId {
                     <unstyled::TextInput
                         value={hex.text()}
                         placeholder={hex.placeholder()}
-                        style={underlined_style()}
+                        geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                        text={|row: TextRowHandle| view! {
+                            <PlainText row />
+                        }}
                         on_submit={move |typed: String| hex.submit(typed)}
                     >|handle: TextInputHandle|
                         <UnderlinedField handle />
@@ -1713,22 +1802,28 @@ fn PadFace(handle: ColorAreaHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn SwatchDot(handle: SwatchHandle) -> NodeId {
-    let SwatchHandle {
-        color,
-        option: ChoiceOptionHandle {
-            selected, focused, ..
-        },
-    } = handle;
-    let ring = create_memo(move || selected.get() || focused.get());
+fn SwatchDot(color: Color32) -> NodeId {
     view! {
-        <Frame
-            width=DOT_SIZE
-            height=DOT_SIZE
-            fill={ColorRole::custom(color)}
-            radius=PILL_RADIUS
-            border={move || ring.get().then_some(Border::new(ColorRole::Text).width(Stroke::Focus).offset(Stroke::Focus))}
-        />
+        <unstyled::ChoiceOption
+            value=color
+            label={beui::format_hex(color, false)}
+        >|handle: ChoiceOptionHandle| {
+            let ChoiceOptionHandle { selected, focused, .. } = handle;
+            let ring = create_memo(move || {
+                (selected.get() || focused.get()).then_some(
+                    Border::new(ColorRole::Text).width(Stroke::Focus).offset(Stroke::Focus),
+                )
+            });
+            view! {
+                <Frame
+                    width=DOT_SIZE
+                    height=DOT_SIZE
+                    fill={ColorRole::custom(color)}
+                    radius=PILL_RADIUS
+                    border={ring}
+                />
+            }
+        }</unstyled::ChoiceOption>
     }
 }
 
@@ -1754,76 +1849,83 @@ fn FolderTree() -> NodeId {
     });
     let item = Func::new(move |key: usize| {
         let (label, depth, parent) = OUTLINE[key];
-        TreeItem {
+        CollectionItem {
             label: label.to_owned(),
             depth,
             expandable: parent.is_none(),
             expanded: expanded.get().contains(&key),
+            ..CollectionItem::default()
         }
     });
-    let tree = ComponentRef::new();
     let viewport = NodeRef::new();
     view! {
         <Frame width=PANEL_WIDTH height=TREE_HEIGHT>
-            <List spacing=Space::None>
-                <ListItem grow=1.0>
-                    <unstyled::Scroll @node_ref={&viewport} style={ScrollStyle::new(RUBBER)}>
-                        <unstyled::Tree
-                            api=tree
-                            keys
-                            item
-                            selected={selected}
-                            ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
-                            on_select={move |key: usize| selected.set(Some(key))}
-                            on_expand={move |(key, open): (usize, bool)| {
-                                expanded.update(|expanded| match open {
-                                    true => expanded.push(key),
-                                    false => expanded.retain(|held| *held != key),
-                                });
-                            }}
-                        >|handle: TreeRowHandle<usize>|
-                            <FolderRow handle />
-                        </unstyled::Tree>
-                    </unstyled::Scroll>
-                </ListItem>
-                <unstyled::TreeReveal
-                    tree
-                    viewport
-                    on_reveal={move |_: usize| {}}
-                    button={move |handle: TreeRevealHandle| {
-                        let reveal = handle.reveal;
-                        view! {
-                            <unstyled::Button on_click={reveal}>|handle: ButtonHandle|
-                                <PillFace handle label="Show the selection" />
-                            </unstyled::Button>
-                        }
-                    }}
-                />
-            </List>
+            <unstyled::Collection
+                item
+                current={selected}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| selected.set(Some(key))}
+            >||
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <PlainScroll @node_ref={&viewport}>
+                            <unstyled::CollectionTree
+                                keys
+                                ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
+                                on_expand={move |(key, open): (usize, bool)| {
+                                    expanded.update(|expanded| match open {
+                                        true => expanded.push(key),
+                                        false => expanded.retain(|held| *held != key),
+                                    });
+                                }}
+                            >|rows: CollectionEntriesHandle<usize>|
+                                <List spacing=Space::None>
+                                    <ForEach value={rows.keys} handle={rows.entries}>|key: usize|
+                                        <unstyled::CollectionEntry
+                                            entry_key={key}
+                                        >|handle: CollectionEntryHandle<usize>|
+                                            <FolderRow handle />
+                                        </unstyled::CollectionEntry>
+                                    </ForEach>
+                                </List>
+                            </unstyled::CollectionTree>
+                        </PlainScroll>
+                    </ListItem>
+                    <unstyled::CollectionReveal
+                        viewport
+                        on_reveal={move |_: usize| {}}
+                        face={move |handle: CollectionRevealHandle| {
+                            let reveal = handle.reveal;
+                            view! {
+                                <unstyled::Button on_click={reveal}>|handle: ButtonHandle|
+                                    <PillFace handle label="Show the selection" />
+                                </unstyled::Button>
+                            }
+                        }}
+                    />
+                </List>
+            </unstyled::Collection>
         </Frame>
     }
 }
 
 #[sample]
 #[component]
-fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
-    let TreeRowHandle {
+fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
+    let CollectionEntryHandle {
         item,
         selected,
-        marked,
+        buries_current,
         focused,
         hovered,
-        toggle,
-        target,
         ..
     } = handle;
     let indent = create_memo(move || item.get().depth as f32 * 16.0);
     let label = create_memo(move || item.get().label);
     let fill = create_memo(
-        move || match (selected.get(), marked.get(), hovered.get()) {
+        move || match (selected.get(), buries_current.get(), hovered.get()) {
             (true, _, _) => ColorRole::AccentSoft,
             (false, true, _) => ColorRole::Control,
-            (false, false, true) => ColorRole::Hover,
+            (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
         },
     );
@@ -1834,7 +1936,7 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
             </ListItem>
             <Frame width={Size::Xs}>
                 <List spacing=Space::None>
-                    <unstyled::TreeToggle item={item} toggle={toggle}>|handle: TreeToggleHandle| {
+                    <unstyled::CollectionTreeToggle>|handle: CollectionTreeToggleHandle| {
                         let glyph = create_memo(move || match handle.expanded.get() {
                             true => beui::icons::ICON_CHEVRON_DOWN,
                             false => beui::icons::ICON_CHEVRON_RIGHT,
@@ -1844,7 +1946,7 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
                                 <Icon glyph={glyph} />
                             </Text>
                         }
-                    }</unstyled::TreeToggle>
+                    }</unstyled::CollectionTreeToggle>
                 </List>
             </Frame>
             <ListItem grow=1.0>
@@ -1854,9 +1956,9 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
                     focus={focused}
                     padding={Padding::symmetric(Space::Sm, Space::Xs2)}
                 >
-                    <unstyled::TreeRowArea target>
+                    <unstyled::CollectionEntryArea>
                         <Text>{label}</Text>
-                    </unstyled::TreeRowArea>
+                    </unstyled::CollectionEntryArea>
                 </Frame>
             </ListItem>
         </List>
@@ -1873,8 +1975,8 @@ fn ToolbarKey(handle: ButtonHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     view! {
@@ -1902,7 +2004,6 @@ fn ToolbarStrip(children: Child) -> NodeId {
 #[sample]
 #[component]
 fn PlainNote() -> NodeId {
-    let theme = use_theme();
     let document = Arc::new(TextBuffer::new(
         b"Right-click for Copy and Paste, or type :tada",
     )) as Arc<dyn beui_text_editor_core::Document>;
@@ -1913,45 +2014,55 @@ fn PlainNote() -> NodeId {
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Md
         >
-            <unstyled::TextContextMenu
-                state
-                menu={Some(MenuStyle::new(
-                2.0,
-                                |handle: MenuRowHandle| view! {
-                                    <MenuRow handle />
+            <unstyled::TextContextMenu state>|open_menu: Callback<Option<Rect>>|
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <unstyled::TextArea
+                            state
+                            geometry={text_area_geometry(
+                                TextSize::Base,
+                                Padding::symmetric(Space::Lg, Space::Md),
+                            )}
+                            document={document_geometry()}
+                            text={|row: TextRowHandle| view! {
+                                <DocumentText row />
+                            }}
+                            line={|line: TextLineHandle| view! {
+                                <DocumentLine line />
+                            }}
+                            gutter={|gutter: TextGutterHandle| view! {
+                                <DocumentGutter gutter />
+                            }}
+                            scroll={|scroll: TextAreaScrollHandle| view! {
+                                <DocumentScroll scroll />
+                            }}
+                            emoji_menu={CompletionMenu::new(
+                                |handle: CompletionRowHandle| view! {
+                                    <CompletionRow handle />
                                 },
-                                |menu: NodeId| view! {
-                                    <PopupPanel>{menu}</PopupPanel>
+                                |rows: NodeId| view! {
+                                    <PopupPanel>{rows}</PopupPanel>
                                 },
-                            )
-                            .with_toolbar(
-                                |handle: ButtonHandle| view! {
+                            )}
+                            on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
+                        />
+                    </ListItem>
+                    <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                        <MenuCard />
+                    </unstyled::MenuPopup>
+                    <unstyled::MenuToolbar>||
+                        <ToolbarStrip>
+                            <List direction=Direction::Horizontal spacing=Space::None>
+                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
                                     <ToolbarKey handle />
-                                },
-                                |keys: NodeId| view! {
-                                    <ToolbarStrip>{keys}</ToolbarStrip>
-                                },
-                            ))}
-                child_grow=1.0
-            >|open_menu: Callback<Option<Rect>>|
-                <unstyled::TextArea
-                    state
-                    colors={move || beui::styled::text_area_colors(&theme.get())}
-                    look={beui::styled::text_area_look()}
-                    font_size=14.0
-                    scroll={ScrollStyle::new(RUBBER)}
-                    padding={beui::Sides::symmetric(12.0, 8.0)}
-                    completer={emoji_completer()}
-                    completion_menu={CompletionMenu::new(
-                        |handle: CompletionRowHandle| view! {
-                            <CompletionRow handle />
-                        },
-                        |rows: NodeId| view! {
-                            <PopupPanel>{rows}</PopupPanel>
-                        },
-                    )}
-                    on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
-                />
+                                </unstyled::MenuToolbarItems>
+                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                    <ToolbarKey handle />
+                                </unstyled::MenuToolbarMore>
+                            </List>
+                        </ToolbarStrip>
+                    </unstyled::MenuToolbar>
+                </List>
             </unstyled::TextContextMenu>
         </Frame>
     }
@@ -1967,7 +2078,7 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
     } = handle;
     let label = format!("{} {}", completion.insert, completion.label);
     let fill = create_memo(move || match highlighted.get() {
-        true => ColorRole::Hover,
+        true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });
     view! {
@@ -1981,7 +2092,6 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
 #[component]
 fn PullUpSheet() -> NodeId {
     let open = create_signal(false);
-    let ink = TextColor::Default;
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <unstyled::Button on_click={move || open.set(true)}>|handle: ButtonHandle|
@@ -1992,32 +2102,151 @@ fn PullUpSheet() -> NodeId {
                 fit=true
                 rest=0.9
                 stops={vec![0.9]}
-                style={thin_scrollbar()}
-                scrim={Color32::from_rgba_unmultiplied(0, 0, 0, 120)}
-                grip={move |_: SheetGripHandle| view! {
-                    <SheetGrip />
-                }}
-                panel={move |content: NodeId| view! {
-                    <Frame fill=ColorRole::Surface radius=Radius::Lg>{content}</Frame>
-                }}
                 on_close={move || open.set(false)}
-            >
-                <Frame padding=PAGE_PADDING>
-                    <List spacing=SECTION_SPACING>
-                        <Text color={ink}>
-                            "Swipe the sheet down, tap above, or press Escape to close."
-                        </Text>
-                        <List direction=Direction::Horizontal spacing=Space::None>
-                            <unstyled::Button
-                                on_click={move || open.set(false)}
-                            >|handle: ButtonHandle|
-                                <PillFace handle label="Done" />
-                            </unstyled::Button>
-                        </List>
-                    </List>
-                </Frame>
+            >|handle: ModalSheetHandle|
+                <RaisedSheet handle>
+                    <SheetNote on_done={move || open.set(false)} />
+                </RaisedSheet>
             </unstyled::ModalSheet>
         </List>
+    }
+}
+
+#[sample]
+#[component]
+fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
+    let presence = handle.presence;
+    view! {
+        <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
+            <unstyled::ModalSheetContent>|_: SheetHandle|
+                <unstyled::SheetPanel>
+                    <Frame fill=ColorRole::Surface radius=Radius::Lg>
+                        <List spacing=Space::None>
+                            <unstyled::SheetGrip>|_: SheetGripHandle|
+                                <GripLine />
+                            </unstyled::SheetGrip>
+                            <unstyled::SheetContent>{children}</unstyled::SheetContent>
+                        </List>
+                    </Frame>
+                </unstyled::SheetPanel>
+            </unstyled::ModalSheetContent>
+        </Backdrop>
+    }
+}
+
+#[sample]
+#[component]
+fn DeleteAlert() -> NodeId {
+    let open = create_signal(false);
+    let left = create_signal(12_u32);
+    let count = create_memo(move || format!("{} drafts", left.get()));
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <unstyled::Button on_click={move || open.set(true)}>|handle: ButtonHandle|
+                <PillFace handle label="Delete drafts" />
+            </unstyled::Button>
+            <Text color=TextColor::Muted>{count}</Text>
+            <unstyled::Dialog
+                open={open}
+                kind=DialogKind::Alert
+                on_dismiss={move || open.set(false)}
+                body={move || view! {
+                    <AlertPanel
+                        on_delete={move || {
+                            left.set(0);
+                            open.set(false);
+                        }}
+                        on_dismiss={move || open.set(false)}
+                    />
+                }}
+            >|dialog: DialogHandle| {
+                match dialog.sheet {
+                    false => view! {
+                        <Backdrop color=SHEET_SCRIM>
+                            <Frame width=PANEL_WIDTH fill=ColorRole::Surface radius=Radius::Lg>
+                                {dialog.body.call()}
+                            </Frame>
+                        </Backdrop>
+                    },
+                    true => view! {
+                        <unstyled::ModalSheet
+                            open={dialog.open}
+                            fit=true
+                            rest=0.9
+                            stops={vec![0.9]}
+                            room={dialog.room}
+                            on_close={dialog.close}
+                            on_outside={dialog.outside}
+                        >|handle: ModalSheetHandle|
+                            <RaisedSheet handle>{dialog.body.call()}</RaisedSheet>
+                        </unstyled::ModalSheet>
+                    },
+                }
+            }</unstyled::Dialog>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
+    view! {
+        <unstyled::DialogContent
+            kind=DialogKind::Alert
+            actions={vec![
+                DialogAction::cancel("Keep them"),
+                DialogAction::destructive("Delete", on_delete),
+            ]}
+            on_dismiss
+        >|panel: DialogContentHandle|
+            <Frame padding=PAGE_PADDING>
+                <List spacing=SECTION_SPACING>
+                    <unstyled::DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
+                        <Text weight=Weight::Bold>{title}</Text>
+                    </unstyled::DialogTitle>
+                    <unstyled::DialogDescription
+                        text="They are gone from every device, and cannot be brought back."
+                    >|said: Memo<Phrase>|
+                        <Text color=TextColor::Muted>{said}</Text>
+                    </unstyled::DialogDescription>
+                    <List direction=Direction::Horizontal spacing=ROW_SPACING>
+                        <AlertButton panel index=0 label="Keep them" />
+                        <AlertButton panel index=1 label="Delete" />
+                    </List>
+                </List>
+            </Frame>
+        </unstyled::DialogContent>
+    }
+}
+
+#[sample]
+#[component]
+fn AlertButton(panel: DialogContentHandle, index: usize, label: &'static str) -> NodeId {
+    let focused = create_memo(move || panel.focus.get() == Some(index));
+    view! {
+        <unstyled::Button
+            focus_request={focused}
+            on_click={move || panel.run.call(index)}
+        >|handle: ButtonHandle|
+            <PillFace handle label />
+        </unstyled::Button>
+    }
+}
+
+#[sample]
+#[component]
+fn SheetNote(on_done: Callback<()>) -> NodeId {
+    view! {
+        <Frame padding=PAGE_PADDING>
+            <List spacing=SECTION_SPACING>
+                <Text>"Swipe the sheet down, tap above, or press Escape to close."</Text>
+                <List direction=Direction::Horizontal spacing=Space::None>
+                    <unstyled::Button on_click={on_done}>|handle: ButtonHandle|
+                        <PillFace handle label="Done" />
+                    </unstyled::Button>
+                </List>
+            </List>
+        </Frame>
     }
 }
 
@@ -2030,10 +2259,12 @@ fn FolderPages() -> NodeId {
             depth => format!("{depth} folders down. Swipe back from the edge, or press Back."),
         }
     }
+    // The unstyled layer has no spring of its own.
+    unstyled::provide_settle(beui::styled::Movement::Settle.spring());
     let depth = create_signal(0_u32);
     let nested = create_memo(move || depth.get() > 0);
     let ink = TextColor::Default;
-    let above = move || {
+    let above = move |_: ReadSignal<f32>| {
         let label = folder_label(depth.get_untracked().saturating_sub(1));
         view! {
             <Frame fill=ColorRole::Background>
@@ -2044,7 +2275,6 @@ fn FolderPages() -> NodeId {
     let label = create_memo(move || folder_label(depth.get()));
     view! {
         <unstyled::BackSlide
-            curves=SLIDE_CURVES
             enabled={nested}
             on_back={move || depth.set(depth.get_untracked().saturating_sub(1))}
             behind={above}
@@ -2067,7 +2297,7 @@ fn FolderPages() -> NodeId {
 
 #[sample]
 #[component]
-fn SheetGrip() -> NodeId {
+fn GripLine() -> NodeId {
     view! {
         <Frame height={Size::Md} align=Align::Center>
             <Frame
@@ -2095,26 +2325,25 @@ fn DeadlinePicker() -> NodeId {
                     value={deadline}
                     parts=DateTimeParts::Date
                     label="Deadline"
-                    surface={popup_surface()}
-                    segment={move |handle: DateSegmentHandle| view! {
-                        <DateSegmentFace handle />
-                    }}
-                    literal={move |text: String| view! {
-                        <Text color=TextColor::Muted>{text}</Text>
-                    }}
-                    segments={move |segments: NodeId| view! {
-                        <Frame padding={Padding::symmetric(Space::Md, Space::Sm)}>{segments}</Frame>
-                    }}
-                    field={move |handle: DateTimeBoxHandle| view! {
-                        <DateBox handle />
-                    }}
-                    trigger={move |handle: DateTimeTriggerHandle| view! {
-                        <PillFace handle={handle.popover.button} label="Pick" />
-                    }}
-                    panel={move |handle: DateTimePanelHandle| view! {
-                        <DatePresets handle />
-                    }}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <DateField
+                            trigger={view! {
+                                <unstyled::DateTimePickerTrigger>|handle: ButtonHandle|
+                                    <PillFace handle label="Pick" />
+                                </unstyled::DateTimePickerTrigger>
+                            }}
+                        />
+                        <unstyled::DateTimePickerPopup>|popup: PopupHandle|
+                            <PopupBody popup>||
+                                <unstyled::DateTimePickerContent
+                                >|handle: DateTimePickerContentHandle|
+                                    <DatePresets handle />
+                                </unstyled::DateTimePickerContent>
+                            </PopupBody>
+                        </unstyled::DateTimePickerPopup>
+                    </List>
+                </unstyled::DateTimePicker>
             </List>
             <Text color=TextColor::Muted>{shown}</Text>
         </List>
@@ -2123,8 +2352,9 @@ fn DeadlinePicker() -> NodeId {
 
 #[sample]
 #[component]
-fn DateSegmentFace(handle: DateSegmentHandle) -> NodeId {
-    let DateSegmentHandle {
+fn DateSegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
+    let DateTimePickerSegmentHandle {
+        separator,
         text,
         placeholder,
         focused,
@@ -2139,21 +2369,29 @@ fn DateSegmentFace(handle: DateSegmentHandle) -> NodeId {
         false => TextColor::Default,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Xs padding={Padding::horizontal(Space::Xs2)}>
-            <Text color={ink}>{text}</Text>
-        </Frame>
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <Text color=TextColor::Muted>{separator}</Text>
+            <Frame fill={fill} radius=Radius::Xs padding={Padding::horizontal(Space::Xs2)}>
+                <Text color={ink}>{text}</Text>
+            </Frame>
+        </List>
     }
 }
 
 #[sample]
 #[component]
-fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
-    let DateTimeBoxHandle {
-        field,
-        trigger,
-        focused,
-        ..
-    } = handle;
+fn DateField(trigger: Option<NodeId>) -> NodeId {
+    view! {
+        <unstyled::DateTimePickerField>|handle: DateTimePickerFieldHandle|
+            <DateBox handle trigger />
+        </unstyled::DateTimePickerField>
+    }
+}
+
+#[sample]
+#[component]
+fn DateBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId {
+    let focused = handle.focused;
     let line = create_memo(move || match focused.get() {
         true => ColorRole::Accent,
         false => ColorRole::Border,
@@ -2165,7 +2403,11 @@ fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
             padding={Padding::vertical(Space::Xs).right(Space::Xs)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                {field}
+                <Frame padding={Padding::symmetric(Space::Md, Space::Sm)}>
+                    <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
+                        <DateSegmentFace handle />
+                    </unstyled::DateTimePickerSegments>
+                </Frame>
                 {trigger}
             </List>
         </Frame>
@@ -2174,10 +2416,9 @@ fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn DatePresets(handle: DateTimePanelHandle) -> NodeId {
-    let DateTimePanelHandle {
-        field,
-        calendar: DateTimeCalendarHandle { today, pick, .. },
+fn DatePresets(handle: DateTimePickerContentHandle) -> NodeId {
+    let DateTimePickerContentHandle {
+        calendar: DateTimePickerCalendarHandle { today, pick, .. },
         now,
         now_label,
         clear,
@@ -2193,7 +2434,7 @@ fn DatePresets(handle: DateTimePanelHandle) -> NodeId {
     };
     view! {
         <List spacing=SECTION_SPACING>
-            {field}
+            <DateField />
             {preset("In a week", start.add_days(7))}
             {preset("In a month", start.add_months(1))}
             <List direction=Direction::Horizontal spacing=Space::Md>

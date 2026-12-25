@@ -2,6 +2,7 @@ use super::*;
 use crate::ForwardedInput;
 use crate::primitives::Frame;
 use crate::primitives::List;
+use crate::primitives::{Canvas, CanvasItem};
 use crate::reactive::*;
 use crate::styled::*;
 

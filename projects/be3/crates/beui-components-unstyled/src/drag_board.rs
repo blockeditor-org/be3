@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::drag::{CarryId, DragFrame};
+use beui_view::drag::{CarriedClip, CarryId, DragFrame};
 use beui_view::drag::{DragPoint, Driver, EdgeScroller, Order, Space};
 use beui_view::reactive::{Get, NodeId, OwnedSignal, OwnedTrigger, tree_local};
 
@@ -35,6 +35,18 @@ type Watches = Rc<RefCell<HashMap<TypeId, HashMap<u64, Watch>>>>;
 /// the pointer whose carry scrolls it (only that one moves or stops it).
 type Scrolling = (u64, Vec2, Rc<dyn Fn(Option<Vec2>)>, PointerId);
 
+/// A carry that can leave this program (`Carry::leaves_as`), as `Board::on_leave` hears it: what
+/// it is outside, where it was lifted and its item's rect there, and where its pointer is now.
+pub struct Leaving {
+    pub id: CarryId,
+    pub clip: Rc<CarriedClip>,
+    pub lifted: DragPoint,
+    pub home: Rect,
+    pub at: DragPoint,
+}
+
+type OnLeave = Rc<dyn Fn(Leaving) -> bool>;
+
 pub struct Board {
     space: Rc<dyn Space>,
     orders: RefCell<HashMap<NodeId, (Vec<usize>, WindowId)>>,
@@ -54,6 +66,7 @@ pub struct Board {
     /// an id of its own: a lift or put-down wakes only those whose payload equals its own.
     watches: Watches,
     next_watch: Cell<u64>,
+    leave: RefCell<Option<OnLeave>>,
     /// Readers of every carried payload of a type (`carried`), by the type.
     kinds: RefCell<HashMap<TypeId, OwnedTrigger>>,
     /// The frame each carry shows.
@@ -77,6 +90,7 @@ impl Board {
             lifted: RefCell::default(),
             watches: Rc::default(),
             next_watch: Cell::default(),
+            leave: RefCell::default(),
             kinds: RefCell::default(),
             shown: OwnedSignal::new(Vec::new()),
             said: OwnedSignal::new(None),
@@ -121,6 +135,15 @@ impl Board {
     /// Whether anything is carried.
     pub fn carrying(&self) -> bool {
         self.placing()
+    }
+
+    /// Offers each carry a pointer holds that can leave this program to `leave` as it moves,
+    /// which answers whether it carries it from there on: then `PointerId::Relayed`'s points and
+    /// release are what move it and put it down here, not the pointer that lifted it. While it is
+    /// away its points are in `WindowId::NOWHERE`, and it is drawn out there
+    /// (`DragFrame::drawn_elsewhere`).
+    pub fn on_leave(&self, leave: impl Fn(Leaving) -> bool + 'static) {
+        *self.leave.borrow_mut() = Some(Rc::new(leave));
     }
 
     pub fn set_outside(&self, outside: bool) {
@@ -276,13 +299,23 @@ impl Driver for Board {
     fn track(&self, point: DragPoint, order: Order) {
         if self.carried_by(point.pointer) {
             self.note_order(order);
+            if self.leaves(point) {
+                self.stop_edge_of(point.pointer);
+                let away = point.in_window(WindowId::NOWHERE);
+                self.place(away.by(PointerId::Relayed), false);
+                return;
+            }
             self.place(point, false);
             self.edge_scroll(point);
         }
     }
 
     fn release(&self, pointer: PointerId, cancelled: bool, _order: Order) {
-        self.put_down(pointer, !cancelled);
+        let end = match cancelled {
+            true => sites::End::PutDown,
+            false => sites::End::Dropped,
+        };
+        self.end(pointer, end);
     }
 
     fn cancel(&self) -> bool {
@@ -309,7 +342,7 @@ impl Driver for Board {
             .find(|placing| placing.id == carry)
             .map(|placing| placing.pointer);
         if let Some(pointer) = pointer {
-            Board::put_down(self, pointer, false);
+            self.end(pointer, sites::End::PutDown);
         }
     }
 

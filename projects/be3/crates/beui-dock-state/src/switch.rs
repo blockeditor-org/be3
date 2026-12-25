@@ -29,12 +29,14 @@ impl DockState {
         Some(DockSwitch { tabs, chosen })
     }
 
+    /// Goes from the tab shown last to the one before it. Those of hidden windows come last.
     pub fn begin_switch(&mut self, backwards: bool) {
-        let tabs: Vec<TabId> = self
+        let (hidden, mut tabs): (Vec<_>, Vec<_>) = self
             .recent_tabs()
             .into_iter()
-            .filter(|tab| !self.is_tab_hidden(*tab))
-            .collect();
+            .partition(|tab| self.is_tab_hidden(*tab));
+        let shows = !tabs.is_empty();
+        tabs.extend(hidden);
         let Some(first) = tabs.first().copied() else {
             self.switch = None;
             return;
@@ -43,7 +45,10 @@ impl DockState {
             tabs,
             chosen: first,
         });
-        self.step_switch(backwards);
+        // With none shown there is none to go from.
+        if shows {
+            self.step_switch(backwards);
+        }
     }
 
     pub fn step_switch(&mut self, backwards: bool) {

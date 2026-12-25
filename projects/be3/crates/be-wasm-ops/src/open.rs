@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind, Side};
 
 /// The names of the methods of the interfaces a host relays, from their `METHODS`, by id: what
-/// a report of an op names it by. An op's kind is its `Start` frame's own (`Frame::Start`'s
+/// a report of an op names it by. An op's kind is its `Start` frame's own (`FrameHead::Start`'s
 /// `standing`), never looked up here, so a host relays interfaces it has no names of.
 #[derive(Clone, Debug, Default)]
 pub struct MethodNames(HashMap<MethodId, &'static str>);
@@ -34,6 +34,15 @@ impl MethodNames {
     /// The name of the method `id` names, if it is of an interface listed.
     pub fn name(&self, id: MethodId) -> Option<&'static str> {
         self.0.get(&id).copied()
+    }
+
+    /// What a busy reason calls the method `id` names: its name, or its id for one of an
+    /// interface not listed.
+    pub fn named(&self, id: MethodId) -> String {
+        match self.name(id) {
+            Some(name) => name.to_owned(),
+            None => format!("method {id:#x}"),
+        }
     }
 
     /// Makes `self` the process's names (`installed`): a host installs those of the interfaces
@@ -87,7 +96,7 @@ impl OpenOps {
 
     /// Notes `frame`, relayed along the channel either way, before it is delivered.
     pub fn relayed(&mut self, frame: &[u8]) -> Result<(), FrameError> {
-        match FrameHead::of_start(frame)? {
+        match FrameHead::of(frame)? {
             FrameHead::Start {
                 op,
                 method,
@@ -109,7 +118,7 @@ impl OpenOps {
                     by,
                 });
             }
-            FrameHead::Complete { op } => {
+            FrameHead::Complete { op, .. } => {
                 self.open.remove(&op);
             }
             FrameHead::Yield { .. } | FrameHead::Cancel { .. } | FrameHead::Credit { .. } => {}
@@ -132,13 +141,7 @@ impl OpenOps {
     /// what a busy reason names.
     pub fn awaited_names(&self) -> Vec<(Side, String)> {
         self.awaited()
-            .map(|(_, open)| {
-                let name = match open.name {
-                    Some(name) => name.to_owned(),
-                    None => format!("method {:#x}", open.method),
-                };
-                (open.by, name)
-            })
+            .map(|(_, open)| (open.by, self.names.named(open.method)))
             .collect()
     }
 }

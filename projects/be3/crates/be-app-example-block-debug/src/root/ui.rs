@@ -34,14 +34,16 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
     });
     let item = Func::new(move |path: String| {
         rows.with(|rows| {
-            rows.iter()
-                .find(|row| row.path == path)
-                .map_or_else(TreeItem::default, |row: &Row| TreeItem {
+            rows.iter().find(|row| row.path == path).map_or_else(
+                CollectionItem::default,
+                |row: &Row| CollectionItem {
                     label: row.label.clone(),
                     depth: row.depth,
                     expandable: row.expandable,
                     expanded: row.expanded,
-                })
+                    ..CollectionItem::default()
+                },
+            )
         })
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -72,34 +74,33 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 <Preview editor target />
             </Frame>
             <ListItem grow=1.0>
-                <Tree
-                    keys={keys}
-                    item={item}
-                    selected={None}
-                    spacing=ROW_SPACING
-                    padding=PADDING
-                    row_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
-                    on_select={move |_: String| {}}
-                    on_expand={move |(path, _): (String, bool)| {
-                        toggled.update(|toggled| {
-                            if !toggled.insert(path.clone()) {
-                                toggled.remove(&path);
-                            }
+                <Collection item={item}>||
+                    <CollectionTree
+                        keys={keys}
+                        spacing=ROW_SPACING
+                        padding=PADDING
+                        entry_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
+                        on_expand={move |(path, _): (String, bool)| {
+                            toggled.update(|toggled| {
+                                if !toggled.insert(path.clone()) {
+                                    toggled.remove(&path);
+                                }
+                            });
+                        }}
+                    >|item: CollectionEntryHandle<String>| {
+                        let path = item.key;
+                        let label = create_memo(move || {
+                            rows.with(|rows| {
+                                rows.iter()
+                                    .find(|row| row.path == path)
+                                    .map_or_else(String::new, |row| row.label.clone())
+                            })
                         });
-                    }}
-                >|face: TreeRowFace<String>| {
-                    let path = face.key;
-                    let label = create_memo(move || {
-                        rows.with(|rows| {
-                            rows.iter()
-                                .find(|row| row.path == path)
-                                .map_or_else(String::new, |row| row.label.clone())
-                        })
-                    });
-                    view! {
-                        <Text style=TextStyle::CODE>{label}</Text>
-                    }
-                }</Tree>
+                        view! {
+                            <Text style=TextStyle::CODE>{label}</Text>
+                        }
+                    }</CollectionTree>
+                </Collection>
             </ListItem>
         </List>
     }
@@ -110,7 +111,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
 #[component]
 fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
     view! {
-        <Popover label="Preview" @test_id={"block-debug.preview"}>|_|
+        <Button label="Preview" @test_id={"block-debug.preview"}>|_|
             <Frame width={Length::Size(PREVIEW.0)} height={Length::Size(PREVIEW.1)}>
                 <ChildBlock
                     editor
@@ -120,7 +121,7 @@ fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
                     @test_id={"block-debug.preview.child"}
                 />
             </Frame>
-        </Popover>
+        </Button>
     }
 }
 

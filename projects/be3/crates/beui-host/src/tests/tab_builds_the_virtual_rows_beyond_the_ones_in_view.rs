@@ -38,7 +38,8 @@ fn tab_builds_the_virtual_rows_beyond_the_ones_in_view() {
         harness.key(Key::Tab, Modifiers::NONE);
         let focused = harness
             .document()
-            .focused_node()
+            .input()
+            .focused()
             .expect("Tab reaches every row");
         assert!(
             find_text(
@@ -63,7 +64,8 @@ fn tab_builds_the_virtual_rows_beyond_the_ones_in_view() {
     harness.settle();
     let last = harness
         .document()
-        .focused_node()
+        .input()
+        .focused()
         .expect("Shift+Tab reaches the last row");
     assert!(
         find_text(

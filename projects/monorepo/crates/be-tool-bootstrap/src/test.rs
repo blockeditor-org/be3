@@ -39,25 +39,48 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     unsafe { std::env::set_var("MONOREPO_VERBOSE", "1") };
     let buck2 = buck::prepare()?;
     buck::write_build_id()?;
-    let mut tests = find(&buck2, &targets)?;
-    if targets.is_empty() {
+    let Tests {
+        found: mut tests,
+        skipped,
+        missing,
+    } = find(&buck2, &targets)?;
+    if tests.is_empty() {
+        return Err(format!(
+            "Not a test: {}.",
+            [skipped, missing].concat().join(", ")
+        ));
+    }
+    // A target without a test of that name is left out: its harness would run none, or, one that
+    // runs its tests apart, all of them.
+    if !name.is_empty() {
         tests.retain(|test| test.names.iter().any(|names| names.contains(&name)));
         if tests.is_empty() {
             return Err(format!(
-                "No test has a test whose name contains '{name}'.\n\
+                "No test {}has a name that contains '{name}'.\n\
                  A Rust test's name is its module path and its function, such as media::tests::plays::plays for\n\
-                 src/media/tests/plays.rs in its crate; NAME may be any part of one."
+                 src/media/tests/plays.rs in its crate; NAME may be any part of one.",
+                match targets.is_empty() {
+                    true => String::new(),
+                    false => format!("in {} ", targets.join(", ")),
+                }
             ));
         }
-        targets = tests.iter().map(|test| test.label.clone()).collect();
     }
+    let targets: Vec<String> = tests.iter().map(|test| test.label.clone()).collect();
     eprintln!("Running {}", targets.join(" "));
     let failed = if update {
         update_snapshots(&buck2, &targets, name)?
     } else {
         run(&buck2, &tests, &name)?
     };
-    Ok(if failed {
+    // Last, where the results do not scroll it away.
+    if !skipped.is_empty() {
+        eprintln!("\nSkipped, as they are no tests: {}.", skipped.join(", "));
+    }
+    if !missing.is_empty() {
+        eprintln!("\nThese do not exist: {}.", missing.join(", "));
+    }
+    Ok(if failed || !missing.is_empty() {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
@@ -86,10 +109,9 @@ fn run(buck2: &Path, tests: &[Found], name: &str) -> Result<bool> {
             false => chosen.extend(parts),
         }
     }
-    let target = repository().join("target");
-    let events = target.join("test-events.json-lines");
-    let log = target.join("test.log");
-    let _ = std::fs::remove_file(&events);
+    let own = buck::OwnDirectory::new()?;
+    let events = own.file("events.json-lines");
+    let log = own.file("test.log");
     let mut arguments: Vec<String> = vec![
         "test".into(),
         "--unstable-allow-compatible-tests-on-re".into(),
@@ -195,8 +217,18 @@ struct Found {
     parts: Vec<(String, String)>,
 }
 
-/// Each test `targets` names, or every test without any.
-fn find(buck2: &Path, targets: &[String]) -> Result<Vec<Found>> {
+/// What the targets a command names are.
+#[derive(Default)]
+struct Tests {
+    found: Vec<Found>,
+    /// Those that are no test.
+    skipped: Vec<String>,
+    /// Those that do not exist.
+    missing: Vec<String>,
+}
+
+/// What each of `targets` is, or every test without any.
+fn find(buck2: &Path, targets: &[String]) -> Result<Tests> {
     let mut arguments: Vec<String> = ["bxl", "//projects/monorepo/buck/dev/test.bxl:names", "--"]
         .into_iter()
         .map(str::to_owned)
@@ -208,12 +240,12 @@ fn find(buck2: &Path, targets: &[String]) -> Result<Vec<Found>> {
     if status != 0 {
         return Err("Could not find the tests.".to_owned());
     }
-    let mut found: Vec<Found> = Vec::new();
+    let mut tests = Tests::default();
     let label = |label: &str| label.strip_prefix("root").unwrap_or(label).to_owned();
     for line in String::from_utf8_lossy(&output).lines() {
         let fields: Vec<&str> = line.trim_end_matches('\r').split('\t').collect();
         match fields[..] {
-            ["test", test, names] => found.push(Found {
+            ["test", test, names] => tests.found.push(Found {
                 label: label(test),
                 names: std::fs::read_to_string(names)
                     .unwrap_or_default()
@@ -223,14 +255,20 @@ fn find(buck2: &Path, targets: &[String]) -> Result<Vec<Found>> {
                 parts: Vec::new(),
             }),
             ["part", test, part, libtest] => {
-                if let Some(owner) = found.iter_mut().find(|found| found.label == label(test)) {
+                if let Some(owner) = tests
+                    .found
+                    .iter_mut()
+                    .find(|found| found.label == label(test))
+                {
                     owner.parts.push((label(part), libtest.to_owned()));
                 }
             }
+            ["skipped", target] => tests.skipped.push(label(target)),
+            ["missing", target] => tests.missing.push(target.to_owned()),
             _ => {}
         }
     }
-    Ok(found)
+    Ok(tests)
 }
 
 /// --update runs each test as an action through projects/monorepo/buck/dev/test.bxl, which keeps
@@ -258,24 +296,29 @@ fn update_snapshots(buck2: &Path, targets: &[String], name: String) -> Result<bo
         "true".to_owned(),
     ]);
     let failures = repository().join("target/test-failed");
-    let mut failed_before: BTreeSet<String> = std::fs::read_to_string(&failures)
-        .unwrap_or_default()
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect();
-    if !failed_before.is_empty() {
+    let failed_before = || -> BTreeSet<String> {
+        std::fs::read_to_string(&failures)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let again = failed_before();
+    if !again.is_empty() {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|since| since.as_nanos())
             .unwrap_or_default();
         arguments.extend(["--nonce".to_owned(), nonce.to_string()]);
-        for again in &failed_before {
-            arguments.extend(["--again".to_owned(), again.clone()]);
+        for again in again {
+            arguments.extend(["--again".to_owned(), again]);
         }
     }
     let (status, output) = buck::retrying(buck2, &arguments, false, true, None)?;
     let mut failed = status != 0;
+    // Read again: another run may have written it meanwhile.
+    let mut failed_before = failed_before();
     for line in String::from_utf8_lossy(&output).lines() {
         let Some((target, directory)) = line.trim_end_matches('\r').split_once('\t') else {
             continue;

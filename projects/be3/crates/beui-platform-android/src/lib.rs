@@ -21,7 +21,7 @@ use jni::objects::{JClass, JObject, JString, JValue};
 use jni::refs::Global;
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::vm::JavaVM;
-use jni::{EnvUnowned, jni_sig, jni_str};
+use jni::{Env, EnvUnowned, jni_sig, jni_str};
 use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
@@ -119,6 +119,8 @@ enum Message {
         at: Instant,
     },
     Scroll(Vec2),
+    /// What is held as the touch, pen or scroll after it happens.
+    Held(Modifiers),
     Key {
         key: Option<Key>,
         pressed: bool,
@@ -135,9 +137,6 @@ enum Message {
     InitialTreeRequested,
     Action(ActionRequest),
     Wake,
-    Destroy {
-        finishing: bool,
-    },
 }
 
 struct Shared {
@@ -156,6 +155,39 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static ACTIVITY: Mutex<Option<Global<JObject<'static>>>> = Mutex::new(None);
 static PICKS: Mutex<Vec<FilePickAnswer>> = Mutex::new(Vec::new());
 static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
+
+/// Logs a call into Java that failed, which scripts/android-emulator fails on.
+pub fn java_failed(error: &JniError) {
+    eprintln!("beui: a call into Java failed: {error}");
+}
+
+/// Calls accesskit's adapter in a frame of Java references of its own. The adapter makes one to the
+/// view each time and leaves it to its thread's return to Java, which the program's never does: the
+/// view, and its activity, would be held for ever.
+fn in_frame(vm: &JavaVM, call: impl FnOnce()) {
+    let called = vm.attach_current_thread(|_| -> Result<(), JniError> {
+        call();
+        Ok(())
+    });
+    if let Err(error) = called {
+        java_failed(&error);
+    }
+}
+
+/// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
+/// own: `nativeCreate` lets go of the last activity as it is made again, on Android's thread.
+pub fn on_activity<T>(
+    call: impl for<'local> FnOnce(&mut Env<'local>, &JObject<'local>) -> Result<T, JniError>,
+) -> Result<T, JniError> {
+    JavaVM::singleton()?.attach_current_thread_for_scope(|env| {
+        let activity = {
+            let current = ACTIVITY.lock().unwrap_or_else(PoisonError::into_inner);
+            let current = current.as_ref().ok_or(JniError::NullPtr("the activity"))?;
+            env.new_local_ref(current)?
+        };
+        call(env, &activity)
+    })
+}
 
 fn shared() -> &'static Shared {
     SHARED.get_or_init(|| {
@@ -220,6 +252,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         safe_area: SafeArea::default(),
         next_update: None,
         redraw: false,
+        held: Modifiers::NONE,
         error: None,
     };
     runner.run(&receiver);
@@ -239,6 +272,9 @@ struct Runner {
     safe_area: SafeArea,
     next_update: Option<Instant>,
     redraw: bool,
+    /// The modifiers the app last heard, which its runner lets go of as the window loses the
+    /// keyboard or the app goes to the background.
+    held: Modifiers,
     error: Option<String>,
 }
 
@@ -326,7 +362,10 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
-        if let Some(accessibility) = &mut self.accessibility {
+        let Some(accessibility) = &mut self.accessibility else {
+            return;
+        };
+        in_frame(&self.vm, || {
             accessibility.update_if_active(|| {
                 let update = tree();
                 // accesskit panics on a duplicate child without saying whose: name both parents.
@@ -337,12 +376,19 @@ impl PlatformHandle for AndroidPlatform {
                 );
                 update
             });
-        }
+        });
     }
 }
 
 // unsafe(ffi)
 impl AndroidPlatform {
+    /// Calls into Java where nothing waits on what comes of it.
+    fn tell_java(&self, call: impl FnOnce(&mut Env) -> Result<(), JniError>) {
+        if let Err(error) = self.vm.attach_current_thread(call) {
+            java_failed(&error);
+        }
+    }
+
     fn sync_ime(&mut self, ime: Option<&ImeArea>) {
         let sent = (ime.and_then(|area| area.text.clone()), self.ime_serial);
         if self.sent_ime.as_ref() != Some(&sent) {
@@ -357,14 +403,12 @@ impl AndroidPlatform {
             return;
         }
         let redraws = std::mem::take(&mut self.redraws);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                for finished in &redraws {
-                    env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
-                }
-                Ok(())
-            });
+        self.tell_java(|env| {
+            for finished in &redraws {
+                env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
+            }
+            Ok(())
+        });
     }
 
     fn set_keyboard(&self, shown: bool) {
@@ -372,17 +416,15 @@ impl AndroidPlatform {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setKeyboard"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(shown)],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setKeyboard"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(shown)],
+            )?;
+            Ok(())
+        });
     }
 
     fn set_ime_text(&self, text: Option<&ImeText>, serial: u64) {
@@ -390,36 +432,34 @@ impl AndroidPlatform {
             return;
         };
         let offset = |index: usize| jlong::try_from(index).unwrap_or(jlong::MAX);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                let (start, value, selection, composing) = match text {
-                    Some(text) => (
-                        offset(text.start),
-                        env.new_string(&text.text)?,
-                        (offset(text.selection.start), offset(text.selection.end)),
-                        text.composing
-                            .as_ref()
-                            .map_or((-1, -1), |range| (offset(range.start), offset(range.end))),
-                    ),
-                    None => (0, env.new_string("")?, (0, 0), (-1, -1)),
-                };
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setImeText"),
-                    jni_sig!("(JLjava/lang/String;JJJJJ)V"),
-                    &[
-                        JValue::Long(start),
-                        JValue::Object(&value),
-                        JValue::Long(selection.0),
-                        JValue::Long(selection.1),
-                        JValue::Long(composing.0),
-                        JValue::Long(composing.1),
-                        JValue::Long(jlong::try_from(serial).unwrap_or(jlong::MAX)),
-                    ],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            let (start, value, selection, composing) = match text {
+                Some(text) => (
+                    offset(text.start),
+                    env.new_string(&text.text)?,
+                    (offset(text.selection.start), offset(text.selection.end)),
+                    text.composing
+                        .as_ref()
+                        .map_or((-1, -1), |range| (offset(range.start), offset(range.end))),
+                ),
+                None => (0, env.new_string("")?, (0, 0), (-1, -1)),
+            };
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setImeText"),
+                jni_sig!("(JLjava/lang/String;JJJJJ)V"),
+                &[
+                    JValue::Long(start),
+                    JValue::Object(&value),
+                    JValue::Long(selection.0),
+                    JValue::Long(selection.1),
+                    JValue::Long(composing.0),
+                    JValue::Long(composing.1),
+                    JValue::Long(jlong::try_from(serial).unwrap_or(jlong::MAX)),
+                ],
+            )?;
+            Ok(())
+        });
     }
 
     fn sync_bars(&mut self, bars: SystemBars) {
@@ -431,34 +471,30 @@ impl AndroidPlatform {
             return;
         };
         self.light_bars = Some(light);
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setLightBars"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(light)],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setLightBars"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(light)],
+            )?;
+            Ok(())
+        });
     }
 
     fn set_back_handled(&self, handled: bool) {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("setBackHandled"),
-                    jni_sig!("(Z)V"),
-                    &[JValue::Bool(handled)],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setBackHandled"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(handled)],
+            )?;
+            Ok(())
+        });
     }
 
     /// Sends the clip's plain text with an `ACTION_SEND` intent, through the system's chooser.
@@ -466,35 +502,31 @@ impl AndroidPlatform {
         let (Some(view), Some(text)) = (&self.view, clip.plain_text()) else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                let text = env.new_string(&text)?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("share"),
-                    jni_sig!("(Ljava/lang/String;)V"),
-                    &[JValue::Object(&text)],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            let text = env.new_string(&text)?;
+            env.call_method(
+                view.as_obj(),
+                jni_str!("share"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&text)],
+            )?;
+            Ok(())
+        });
     }
 
     fn finish_activity(&self) {
         let Some(view) = &self.view else {
             return;
         };
-        let _ = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("finishActivity"),
-                    jni_sig!("()V"),
-                    &[],
-                )?;
-                Ok(())
-            });
+        self.tell_java(|env| {
+            env.call_method(
+                view.as_obj(),
+                jni_str!("finishActivity"),
+                jni_sig!("()V"),
+                &[],
+            )?;
+            Ok(())
+        });
     }
 
     fn pick_file(&self, request: FilePickRequest, answer: FilePickAnswer) {
@@ -672,6 +704,15 @@ impl Runner {
         });
     }
 
+    /// Tells the app what is held, if that is not what it last heard: a moving finger's samples
+    /// join only where nothing comes between them.
+    fn hold(&mut self, modifiers: Modifiers) {
+        if modifiers != self.held {
+            self.held = modifiers;
+            self.push(Input::Modifiers(modifiers));
+        }
+    }
+
     fn fail(&mut self, error: impl ToString) {
         self.error = Some(error.to_string());
         self.exit();
@@ -681,7 +722,9 @@ impl Runner {
         match message {
             Message::View(view) => {
                 let platform = &mut self.platform;
-                platform.accessibility = None;
+                if let Some(accessibility) = platform.accessibility.take() {
+                    in_frame(&platform.vm, || drop(accessibility));
+                }
                 platform.view = Some(view);
                 platform.attach_accessibility();
                 platform.ime_serial = 0;
@@ -731,11 +774,17 @@ impl Runner {
             }
             Message::Focus(focused) => {
                 self.push(Input::Focus(focused));
+                if !focused {
+                    self.held = Modifiers::NONE;
+                }
                 if focused {
                     self.app.lifecycle(Lifecycle::Focused);
                 }
             }
             Message::Lifecycle(change) => {
+                if change == Lifecycle::Background {
+                    self.held = Modifiers::NONE;
+                }
                 self.app.lifecycle(change);
                 self.redraw = true;
             }
@@ -778,6 +827,8 @@ impl Runner {
                     at,
                 );
             }
+            // A soft keyboard may send Shift with a key and nothing once it lets go of it.
+            Message::Held(modifiers) => self.hold(modifiers),
             Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
             Message::Key {
                 key,
@@ -787,7 +838,7 @@ impl Runner {
                 modifiers,
                 text,
             } => {
-                self.push(Input::Modifiers(modifiers));
+                self.hold(modifiers);
                 self.push(Input::Key(Keystroke {
                     key,
                     pressed,
@@ -811,11 +862,6 @@ impl Runner {
                 self.redraw = true;
             }
             Message::Wake => self.redraw = true,
-            Message::Destroy { finishing } => {
-                if finishing {
-                    self.exit();
-                }
-            }
         }
     }
 
@@ -1124,16 +1170,6 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
 
 // unsafe(ffi)
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_be3_beui_BeuiView_nativeDestroy<'local>(
-    _env: EnvUnowned<'local>,
-    _: JClass<'local>,
-    finishing: jboolean,
-) {
-    send(Message::Destroy { finishing });
-}
-
-// unsafe(ffi)
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeLifecycle<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
@@ -1264,6 +1300,16 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
         motion: reduce_motion.then_some(Motion::Instant),
         canvas_touch: None,
     }));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeHeld<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    meta: jint,
+) {
+    send(Message::Held(modifiers(meta)));
 }
 
 // unsafe(ffi)

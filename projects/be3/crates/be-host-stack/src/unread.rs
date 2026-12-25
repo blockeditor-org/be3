@@ -51,7 +51,7 @@ pub fn publish(kind: Uuid, layers: Vec<Vec<u8>>) {
     }
     published.insert(kind, layers.clone());
     drop(held);
-    crate::send(crate::worker::Command::Reads(kind, layers));
+    crate::send(crate::worker::Command::Reads { kind, layers });
 }
 
 /// What `publish` sent last, for a stack that starts.
@@ -105,7 +105,7 @@ pub(crate) struct Counting {
     /// The known kinds' revision every node was last looked at with.
     known: Option<u64>,
     /// The types whose module was started because their manifest says they count
-    /// (`discovery::counts_unread`) and a node of theirs is held.
+    /// (`apps::counts_unread`) and a node of theirs is held.
     started: HashSet<Uuid>,
     /// How many heads were loaded and counts made, for a test to tell only what moved was.
     #[cfg(test)]

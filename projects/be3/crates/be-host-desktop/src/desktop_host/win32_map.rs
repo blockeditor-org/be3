@@ -7,7 +7,7 @@ use be_host_win32::{
 };
 use be_sdk_api::{
     HostImage, HostProgram, HostWindow, HostWindowId, PickableWindow, Picture, Vec2, WindowKind,
-    WindowOrigin,
+    WindowOrigin, WindowRequests,
 };
 
 use crate::known_window::KnownWindow;
@@ -15,8 +15,7 @@ use crate::known_window::KnownWindow;
 pub const ELEVATED: &str = "This window runs as administrator, so be-host can't control it. Run be-host as administrator to use it.";
 pub const SECURE_DESKTOP: &str =
     "Windows is asking for permission on the secure desktop. Take off the headset to answer it.";
-
-pub const OFF_SCREEN: &str = "Off screen: drag the window by its title bar to reach this part";
+const OFF_SCREEN: &str = "Part of it is off screen: drag it by its title bar to reach that part";
 pub const PRESS_SLOP: f32 = 6.0;
 const FALLBACK_BACK: &str = "Alt+Tab";
 
@@ -114,50 +113,19 @@ fn subtract(rect: Rect, cut: Rect) -> Vec<Rect> {
     .collect()
 }
 
-pub fn off_screen(frame: Rect, monitors: &[Rect]) -> Vec<Rect> {
-    let mut parts = vec![frame]
-        .into_iter()
-        .filter(|rect| !rect.is_empty())
-        .collect::<Vec<_>>();
-    for monitor in monitors {
+/// Whether some of `entry` lies off every monitor, where the cursor cannot reach it.
+pub fn is_partly_off_screen(snapshot: &Snapshot, entry: &Entry) -> bool {
+    if entry.kind != EntryKind::Window || entry.minimized || snapshot.monitors.is_empty() {
+        return false;
+    }
+    let mut parts = vec![entry.frame];
+    for monitor in &snapshot.monitors {
         parts = parts
             .into_iter()
-            .flat_map(|part| subtract(part, *monitor))
+            .flat_map(|part| subtract(part, monitor.rect))
             .collect();
     }
-    parts.sort_by_key(|part| std::cmp::Reverse(i64::from(part.width()) * i64::from(part.height())));
-    parts
-}
-
-pub fn off_screen_parts(snapshot: &Snapshot, entry: &Entry) -> Vec<be_sdk_api::Rect> {
-    if entry.kind != EntryKind::Window || entry.minimized || entry.frame.is_empty() {
-        return Vec::new();
-    }
-    let monitors: Vec<Rect> = snapshot
-        .monitors
-        .iter()
-        .map(|monitor| monitor.rect)
-        .collect();
-    if monitors.is_empty() {
-        return Vec::new();
-    }
-    let frame = entry.frame;
-    let (width, height) = (frame.width() as f32, frame.height() as f32);
-    off_screen(frame, &monitors)
-        .into_iter()
-        .map(|part| {
-            be_sdk_api::Rect::from_min_max(
-                be_sdk_api::Pos2::new(
-                    (part.left - frame.left) as f32 / width,
-                    (part.top - frame.top) as f32 / height,
-                ),
-                be_sdk_api::Pos2::new(
-                    (part.right - frame.left) as f32 / width,
-                    (part.bottom - frame.top) as f32 / height,
-                ),
-            )
-        })
-        .collect()
+    parts.iter().any(|part| !part.is_empty())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -179,17 +147,16 @@ impl ContentPress {
         }
     }
 
+    /// Where it clicked, if letting go of `pointer` at `at` makes a click.
     pub fn up(
         &mut self,
         pointer: beui::PointerId,
         at: be_sdk_api::Pos2,
-        panel: be_sdk_api::Vec2,
     ) -> Option<be_sdk_api::Pos2> {
         self.moved(pointer, at);
         self.down.filter(|(held, _)| *held == pointer)?;
         self.down = None;
-        let inside = at.x >= 0.0 && at.y >= 0.0 && at.x < panel.x && at.y < panel.y;
-        inside.then_some(at)
+        Some(at)
     }
 
     pub fn cancel(&mut self) {
@@ -221,8 +188,17 @@ pub fn focus_refusal(error: &FocusError) -> Option<Refusal> {
     }
 }
 
-pub fn secure_notice(snapshot: &Snapshot, entry: &Entry) -> bool {
-    snapshot.secure_desktop() && entry.kind == EntryKind::Display
+/// What the person is told of `entry` in its tab's title: that a display shows the secure
+/// desktop, else what `notes` says, with what of the window the cursor cannot reach.
+fn told(snapshot: &Snapshot, entry: &Entry, notes: &Notes) -> Option<String> {
+    if snapshot.secure_desktop() && entry.kind == EntryKind::Display {
+        return Some(SECURE_DESKTOP.to_owned());
+    }
+    let note = notes.note(entry)?;
+    Some(match is_partly_off_screen(snapshot, entry) {
+        true => format!("{}. {OFF_SCREEN}", note.trim_end_matches('.')),
+        false => note,
+    })
 }
 
 pub fn window_id(id: EntryId) -> HostWindowId {
@@ -326,6 +302,9 @@ pub fn known_window(
     let (width, height) = shaping.own_size(entry);
     let fullscreen = shaping.fullscreen_area(snapshot, entry);
     KnownWindow {
+        // Windows itself keeps its windows' pointer, keys and keyboard, and moves them.
+        asks: WindowRequests::default(),
+        grab: None,
         id: window_id(entry.id),
         title: entry.title.clone(),
         program_id: entry.program_id.clone(),
@@ -356,8 +335,9 @@ pub fn known_window(
             program: entry.origin.program.clone(),
             command: entry.origin.command.clone(),
             launch: entry.origin.launch,
+            foreign: false,
         },
-        note: notes.note(entry),
+        note: told(snapshot, entry, notes),
         menu: None,
     }
 }
@@ -386,6 +366,7 @@ pub fn power_availability(
         log_out: available.log_out,
         session: true,
         ending: None,
+        too_late: false,
     }
 }
 
@@ -449,7 +430,30 @@ pub fn popup_rect(frame: Rect, popup: Rect, panel: Vec2) -> be_sdk_api::Rect {
     )
 }
 
-pub fn popup_point(frame: Rect, popup: Rect, shown: Vec2, local: be_sdk_api::Pos2) -> Point {
+/// The popup of `entry`, shown `shown` big, that `at` is on, the topmost, and where it is.
+pub fn popup_at(
+    entry: &Entry,
+    shown: Vec2,
+    at: be_sdk_api::Pos2,
+) -> Option<(Rect, be_sdk_api::Rect)> {
+    entry.popups.iter().rev().find_map(|popup| {
+        let rect = popup_rect(entry.frame, popup.frame, shown);
+        rect.contains(at).then_some((popup.frame, rect))
+    })
+}
+
+/// The point of `entry`'s frame, in pixels from its corner, that a click at `at` on the entry
+/// shown `shown` big, or on one of its popups, is on: none for one on neither.
+pub fn clicked_point(entry: &Entry, shown: Vec2, at: be_sdk_api::Pos2) -> Option<Point> {
+    if let Some((popup, rect)) = popup_at(entry, shown, at) {
+        let local = at - rect.min.to_vec2();
+        return Some(popup_point(entry.frame, popup, rect.size(), local));
+    }
+    let inside = at.x >= 0.0 && at.y >= 0.0 && at.x < shown.x && at.y < shown.y;
+    inside.then(|| frame_point(entry.frame, shown, at))
+}
+
+fn popup_point(frame: Rect, popup: Rect, shown: Vec2, local: be_sdk_api::Pos2) -> Point {
     let at = frame_point(popup, shown, local);
     Point::new(popup.left - frame.left + at.x, popup.top - frame.top + at.y)
 }

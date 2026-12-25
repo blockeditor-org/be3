@@ -8,6 +8,8 @@ use std::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StepTime {
+    /// The CPU time of the thread that ran it, or its wall time where the platform has no fine
+    /// enough clock of that (Windows, the web).
     pub step: Duration,
     pub gpu: Duration,
     pub submit: Duration,
@@ -156,6 +158,7 @@ pub struct Worker<C: Channel> {
     presents: u64,
     took: Option<StepTime>,
     stepped: (u64, Duration),
+    taken_in: u64,
     steps: u64,
     watched: Option<(u64, Duration)>,
     /// The ops either side started on the channel and has had no answer to, read from the frames
@@ -180,6 +183,7 @@ impl<C: Channel> Worker<C> {
             presents: 0,
             took: None,
             stepped: (0, Duration::ZERO),
+            taken_in: 0,
             steps: 0,
             watched: None,
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
@@ -226,6 +230,11 @@ impl<C: Channel> Worker<C> {
     /// rest wait, `queued`).
     pub fn sent(&self) -> u64 {
         self.queued - self.pending.len() as u64
+    }
+
+    /// How many of the frames it was handed a step has ended on.
+    pub fn taken_in(&self) -> u64 {
+        self.taken_in
     }
 
     /// Ends a step after the frames queued so far: those queued after go in a step of their own,
@@ -367,10 +376,6 @@ impl<C: Channel> Worker<C> {
         std::mem::take(&mut self.released)
     }
 
-    pub fn take_took(&mut self) -> Option<StepTime> {
-        self.took.take()
-    }
-
     pub fn take_stepped(&mut self) -> (u64, Duration) {
         std::mem::replace(&mut self.stepped, (0, Duration::ZERO))
     }
@@ -383,11 +388,15 @@ impl<C: Channel> Worker<C> {
             }
             Event::Stepped(produced) => {
                 self.stepping = false;
+                self.taken_in = self.sent();
                 self.stepped.0 += 1;
                 self.stepped.1 = self.stepped.1.max(produced.took.step);
                 self.absorb(produced);
             }
-            Event::Ran(produced) => self.absorb(produced),
+            Event::Ran(produced) => {
+                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.absorb(produced);
+            }
             Event::Failed(error) => return Some(error),
         }
         None

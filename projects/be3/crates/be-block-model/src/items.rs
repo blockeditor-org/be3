@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_lib_sequence::{Malformed, State};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use be_wasm_schema::{Decode, Describer, Encode, Error, Schema, Shape, Value, Wire, Writer};
 
 use crate::{Anchor, ObjectId, Pos, SeqOp, Sequence, Span};
 
@@ -11,7 +11,8 @@ pub struct Items {
     slots: BTreeMap<ObjectId, Pos>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub(crate) struct ItemsState {
     state: State,
     hidden: Vec<(ObjectId, Pos)>,
@@ -265,15 +266,39 @@ impl PartialEq for Items {
 
 impl Eq for Items {}
 
-impl Serialize for Items {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.sequence.serialize(serializer)
+impl Encode for Items {
+    const WIRE: Wire = <Vec<ObjectId> as Encode>::WIRE;
+    const FROZEN: bool = <Vec<ObjectId> as Encode>::FROZEN;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        self.ids().encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        <Vec<ObjectId>>::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        <Vec<ObjectId>>::examples(depth)
+            .into_iter()
+            .map(Self::from_ids)
+            .collect()
+    }
+
+    fn is_absent(&self) -> bool {
+        self.is_empty()
     }
 }
 
-impl<'de> Deserialize<'de> for Items {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Vec::<ObjectId>::deserialize(deserializer).map(Self::from_ids)
+impl<'de> Decode<'de> for Items {
+    const OPTIONAL: bool = true;
+
+    fn decode(value: Value<'de>) -> Result<Self, Error> {
+        <Vec<ObjectId>>::decode(value).map(Self::from_ids)
+    }
+
+    fn absent() -> Option<Self> {
+        Some(Self::default())
     }
 }
 

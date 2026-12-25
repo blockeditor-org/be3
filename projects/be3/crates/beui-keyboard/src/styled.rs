@@ -3,6 +3,7 @@ use crate::unstyled::{
     EMOJI_GROUPS, Face, KeyCapHandle, KeyboardHandle, Latch, Layer, Preview, Role, Slot, Value,
     composed_face, emojis_in, face,
 };
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_view::primitives::Layers;
 use beui_view::reactive::*;
@@ -11,11 +12,12 @@ use beui_view::types::{Key, Overflow, Rect};
 
 use beui_components_styled::List;
 use beui_components_styled::border::Separator;
-use beui_components_styled::button::{Button, ButtonSize};
+use beui_components_styled::button::Button;
 use beui_components_styled::frame::{ColorRole, Frame, Radius};
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
+use beui_components_styled::toolbar::Toolbar;
 use beui_view::types::{Align, Align2, Direction, Justify};
 
 pub const BAR_HEIGHT: f32 = 32.0;
@@ -85,22 +87,22 @@ fn KeyboardBar() -> NodeId {
             justify=Justify::End
             align=Align::Center
         >
-            <Button
-                icon_only=true
-                @test_id="keyboard.close"
-                glyph=icons::ICON_KEYBOARD_OFF
-                label="Close the keyboard"
-                size=ButtonSize::Toolbar
-                press_focus=false
-                on_click={close_keyboard}
-            />
+            <Toolbar>||
+                <Button
+                    icon_only=true
+                    @test_id="keyboard.close"
+                    glyph=icons::ICON_KEYBOARD_OFF
+                    label="Close the keyboard"
+                    on_click={close_keyboard}
+                />
+            </Toolbar>
         </List>
     }
 }
 
 fn key_fill(pressed: bool, latch: Latch, active: bool, faded: bool, role: Role) -> ColorRole {
     match (pressed, latch, active) {
-        (true, _, _) => ColorRole::Pressed,
+        (true, _, _) => ColorRole::State(StateShade::Pressed),
         _ if faded => ColorRole::None,
         (_, Latch::Locked, _) => ColorRole::Accent,
         (_, Latch::Latched, _) | (_, _, true) => ColorRole::AccentSoft,
@@ -250,10 +252,12 @@ fn Label(handle: KeyCapHandle, slot: Slot, locked: Memo<bool>, align: Align2) ->
 #[component]
 fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
     let group = create_signal(0usize);
+    let scale = pixels_per_point();
     let shown = create_memo(move || {
+        let scale = scale.get();
         emojis_in(group.get())
             .into_iter()
-            .filter(|emoji| drawn(emoji))
+            .filter(|emoji| drawn(emoji, scale))
             .collect::<Vec<_>>()
     });
     let groups: Vec<usize> = (0..EMOJI_GROUPS.len()).collect();
@@ -307,11 +311,12 @@ fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
     }
 }
 
-fn drawn(text: &str) -> bool {
+fn drawn(text: &str, scale: f32) -> bool {
     lay_out_text(
         text,
         beui_view::types::FontId::proportional(TextSize::Xl.px()),
         beui_view::types::TextLayout::DEFAULT,
+        scale,
     )
     .is_none_or(|block| block.has_every_glyph())
 }
@@ -329,12 +334,12 @@ fn EmojiTab(
             press_focus=false
             tab_stop=false
             on_click={on_click}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 view! {
                     <Frame
                         fill={move || match (selected.get(), button.hovered.get()) {
                             (true, _) => ColorRole::AccentSoft,
-                            (false, true) => ColorRole::Hover,
+                            (false, true) => ColorRole::State(StateShade::Hover),
                             (false, false) => ColorRole::None,
                         }}
                         radius=Radius::Sm
@@ -356,14 +361,14 @@ fn EmojiKey(emoji: &'static str, keyboard: KeyboardHandle) -> NodeId {
             press_focus=false
             tab_stop=false
             on_click={move || keyboard.type_text(emoji)}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 view! {
                     <Frame
                         width={Size::Custom(EMOJI_SIZE)}
                         height={Size::Custom(EMOJI_SIZE)}
                         align=Align2::CENTER
                         fill={move || match button.active.get() {
-                            true => ColorRole::Pressed,
+                            true => ColorRole::State(StateShade::Pressed),
                             false => ColorRole::None,
                         }}
                         radius=Radius::Sm
@@ -385,13 +390,13 @@ fn PanelKey(keyboard: KeyboardHandle, value: Value) -> NodeId {
             press_focus=false
             tab_stop=false
             on_click={move || keyboard.tap(value)}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 let Face { glyph, text, .. } = shown.clone();
                 view! {
                     <Frame padding=GAP>
                         <Frame
                             fill={move || match button.active.get() {
-                                true => ColorRole::Pressed,
+                                true => ColorRole::State(StateShade::Pressed),
                                 false => ColorRole::Surface,
                             }}
                             radius=Radius::Sm

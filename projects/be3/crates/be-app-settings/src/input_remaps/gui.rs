@@ -253,46 +253,46 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Show value={move || message.with(|message| !message.is_empty())}>
-                <SettingsSection>
-                    <SettingsRow label="Problem">
+                <Section grouped=true>
+                    <SettingsRow label="Problem">||
                         <Text style={TextStyle::CAPTION.color(TextColor::Danger)}>{message}</Text>
                     </SettingsRow>
-                </SettingsSection>
+                </Section>
             </Show>
             <Show
                 value={move || {
                     !blocked.get() && outline.with(|outline| !outline.iter().any(everywhere))
                 }}
             >
-                <SettingsSection title=EVERYWHERE description="In every program.">
-                    <SettingsRow
-                        label="No remaps yet"
-                        description="Add one, then pick the key you want to change."
-                        compact=true
-                    >
-                        <Button
-                            label="Add remap"
-                            glyph={Some(ICON_PLUS)}
-                            disabled={adding_off}
-                            @node_ref={&add_first}
-                            @test_id={"input-remaps.add-rule"}
-                            on_click={move || {
-                                opener.fill(add_first.get());
-                                change.call(Change::AddRule(None));
-                            }}
-                        />
-                    </SettingsRow>
-                </SettingsSection>
+                <Section grouped=true title=EVERYWHERE description="In every program.">
+                    <EmptyState
+                        title="No remaps yet"
+                        message="Add one, then pick the key you want to change."
+                        action={view! {
+                            <Button
+                                label="Add remap"
+                                glyph={Some(ICON_PLUS)}
+                                disabled={adding_off}
+                                @node_ref={&add_first}
+                                @test_id={"input-remaps.add-rule"}
+                                on_click={move || {
+                                    opener.fill(add_first.get());
+                                    change.call(Change::AddRule(None));
+                                }}
+                            />
+                        }}
+                    />
+                </Section>
             </Show>
             <ForEach value={groups}>|group: usize|
                 <GroupSection edits={edits} group={group} />
             </ForEach>
-            <SettingsSection>
+            <Section grouped=true>
                 <SettingsRow
                     label="Programs"
                     description="Remaps that apply only while a program's window has the keyboard."
                     compact=true
-                >
+                >||
                     <Button
                         label="Add a program"
                         glyph={Some(ICON_PLUS)}
@@ -301,7 +301,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                         on_click={move || scoping.set(Some(Scoping::Add))}
                     />
                 </SettingsRow>
-            </SettingsSection>
+            </Section>
             <KeyPicker editor={editor} picking={picking} opener={opener} choose={choose} />
             <ProgramDialog editor={editor} scoping={scoping} current={current} apply={apply} />
         </List>
@@ -342,19 +342,19 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
     });
     let add = NodeRef::new();
     view! {
-        <SettingsSection title={title} description={scope}>
+        <Section grouped=true title={title} description={scope}>
             <ForEach
                 value={rules}
                 fallback={|| view! {
-                    <SettingsRow
-                        label="No remaps here yet"
-                        description="Add one, then pick the key you want to change."
+                    <EmptyState
+                        title="No remaps here yet"
+                        message="Add one, then pick the key you want to change."
                     />
                 }}
             >|rule: usize|
                 <RuleItem edits={edits} group={group} rule={rule} />
             </ForEach>
-            <SettingsRow label="" separated=true compact=true>
+            <SettingsRow label="" compact=true>||
                 <Button
                     label="Add remap"
                     glyph={Some(ICON_PLUS)}
@@ -369,7 +369,6 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                 <Button
                     label="Where it applies"
                     glyph={Some(ICON_PENCIL)}
-                    variant=ButtonVariant::Ghost
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.scope")}
                     on_click={move || edits.scoping.set(Some(Scoping::Group(group)))}
@@ -378,12 +377,11 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                     label="Remove group"
                     glyph={Some(ICON_TRASH)}
                     icon_only=true
-                    variant=ButtonVariant::Ghost
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.remove")}
                     on_click={move || edits.change.call(Change::RemoveGroup(group))}
                 />
             </SettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }

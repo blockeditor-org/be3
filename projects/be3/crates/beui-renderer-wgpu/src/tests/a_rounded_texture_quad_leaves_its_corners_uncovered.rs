@@ -9,7 +9,7 @@ fn a_rounded_texture_quad_leaves_its_corners_uncovered() {
     paint_quad(
         &target,
         &picture,
-        beui_draw::texture_quad::Quad {
+        be_lib_texture_quad::Quad {
             rect: [0.0, 0.0, 64.0, 64.0],
             corner_radii: [16.0; 4],
             ..Default::default()
@@ -34,7 +34,7 @@ fn a_rounded_texture_quad_leaves_its_corners_uncovered() {
     paint_quad(
         &target,
         &picture,
-        beui_draw::texture_quad::Quad {
+        be_lib_texture_quad::Quad {
             rect: [0.0, 0.0, 32.0, 64.0],
             uv: [0.0, 0.0, 0.5, 1.0],
             corner_radii: [16.0, 0.0, 0.0, 16.0],

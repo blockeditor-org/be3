@@ -5,10 +5,11 @@ The Android emulator needs KVM. Check before anything else:
     test -r /dev/kvm && test -w /dev/kvm && echo ok
 
 Without KVM the emulator's system image never becomes usable, even booted without
-acceleration, so if that does not print `ok`, installing the SDK or working around it is wasted
-time: only building the APK works, and the handoff message should say the change was not run on
-Android. Claude Code's cloud containers have no KVM: `/dev/kvm` does not exist and the CPU does
-not expose `vmx`/`svm` to the guest.
+acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
+Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
+`.github/workflows/ci.yml` starts each pull request's APK in the emulator, fails if the app
+stops, shows nothing or does not come back after Back, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
+artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
 ## APK identities
 
@@ -18,7 +19,7 @@ storage. These variants install side by side:
 | Target | Package id | Launcher label |
 | --- | --- | --- |
 | `:android` (local) | `com.be3.host.dev` | be-host (Dev) |
-| `:android-dist` (CI) | `com.be3.host.ci` | be-host (CI) |
+| `:android-dist` (CI and the build helper) | `com.be3.host.ci` | be-host (CI) |
 | `:android-release` (deploy) | `com.be3.host` | be-host |
 
 Deploy can override its id and label with `-c be3.android_id=ID` and `-c be3.android_label=LABEL`.
@@ -32,9 +33,15 @@ select the Android package or storage directory.
     ./scripts/android-emulator
 
 The first command builds the APK into `target/android/be-host.apk`. The second boots the
-emulator if it is not running, installs the APK if it changed, launches be-host, waits
-`--wait` seconds (20 by default) and prints its log and whether it is still running.
-It exits non-zero if be-host died. It writes `logcat.txt`, `app.log` and `screen.png` to
+emulator if it is not running, installs the APK if it changed, launches be-host, waits until
+its root shows more than that it loads (the log line `be-host: the root shows`, once each time
+be-host comes to the front) and prints its log. It exits non-zero if
+be-host died or showed nothing in two minutes: its last `be-host: waiting for ...` line then says
+what the start hangs on. It also fails if the screen is one plain colour once the splash screen
+is gone, if a call into Java failed (logged as such), or if Back
+does not leave be-host and the launcher does not bring it back, its root showing again, in the
+same process. It
+writes `logcat.txt`, `app.log` and `screen.png` to
 `/tmp/be3-android`. `--apk PATH` installs a different APK, which is how to compare a
 branch against main. The runner defaults to the dev package; for a CI or
 deployed APK also pass `--package com.be3.host.ci` or `--package com.be3.host`.
@@ -71,8 +78,11 @@ Without KVM, most phone behaviour still reproduces headless at phone size:
 
 - Lock and unlock: `drive blur` and `drive focus` stand in.
 - The keyboard opening: `drive resize 390x480@3`. On API 30 and later the keyboard's inset
-  shrinks the area be-host lays out (`BeuiView`'s window insets, projects/be3/crates/beui-platform-android).
-- The back gesture: `drive back` is a whole one; `drive back left` (or `right`) starts one and
+  shrinks the area be-host lays out in, and a page's scroll goes on under the keyboard
+  (`BeuiView`'s window insets, projects/be3/crates/beui-platform-android).
+- The back gesture: Android hands it to be-host only while the root said something goes back
+  (`asked-of-window.handles-back`), and leaves the app otherwise, which `drive back` refuses
+  likewise. `drive back` is a whole one; `drive back left` (or `right`) starts one and
   leaves it running, `drive back 0.5` moves it, and `drive back commit` or `back cancel` ends it.
 - Offline: host tests have `HostTest::offline` (a drop the device notices at once) and
   `HostTest::unreachable` (connections stay open and carry nothing, noticed only once a ping
@@ -164,7 +174,7 @@ opens nothing.
 
 ## Signing the APK
 
-Both APKs require Android 7 (API 24), matching the native toolchain, target SDK 35, and are
+Both APKs require Android 9 (API 28), matching the native toolchain, target SDK 35, and are
 signed with APK Signature Scheme v2 alone (projects/be3/decisions/android_apks_signed_with_v2_only.md). Buck
 builds only aligned, unsigned templates without build metadata; `buck build --out` gives one of
 those, which cannot be installed. `buck run` adds `assets/build-info.json` and signs on this
@@ -172,6 +182,11 @@ machine with `be-tool-local apk-sign` (its doc comment has the key sources and f
 `target/android/be-host.apk` or `target/android/be-launcher.apk`. The build helper
 (projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
+
+Every pull request from this repository has its APK, `be-host-<number>-<commit>.apk`, among the
+artifacts of its CI run for 7 days. The `android` job builds it with the release profile, and
+`sign-android` signs it with CI's key (the `ANDROID_CI_KEYSTORE_BASE64` secret), running nothing from
+the pull request.
 
 Android accepts an update only when it is signed with the same key as the installed app, so
 losing a key means its installs can never be updated; replacing one means uninstalling first.

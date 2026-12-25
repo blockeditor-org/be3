@@ -1,6 +1,6 @@
 # A drag is a carry choosing among the places it can reach
 
-Every drag in beui that moves something, but the files tree's own hover (`Reorder`'s tree-only parts, until projects/be3/plans/declarative_dragging.md moves it), is a carry on the tree's drag board. `Interactive`'s
+Every drag in beui that moves something is a carry on the tree's drag board. `Interactive`'s
 `drag` lifts a `Carry` with a payload, every drop site that accepts the payload
 (`use_drop_site`) gives the places it could land as a `DragSpec`, and each point chooses the
 closest of them all (`closest`, `free`, `custom`, `when_far`, `snap_radius`, `thrown`, …). A
@@ -8,8 +8,7 @@ site draws what is chosen in it from its `over`, and only the release commits it
 does the floating, Escape, keyboard carries, edge scrolling, several pointers at once and
 what the inspector shows. The old API (`Draggable`, `DropTarget`, the board's `Target` and
 `DragSource`) is gone; drags that move no item (a pan, a text selection, a scrub) stay on
-`on_drag`. Adapted from *Declarative Dragging* (Horowitz, Blinn, Heer, UIST 2026); the steps
-are in projects/be3/plans/declarative_dragging.md.
+`on_drag`. Adapted from *Declarative Dragging* (Horowitz, Blinn, Heer, UIST 2026).
 
 ## Why
 

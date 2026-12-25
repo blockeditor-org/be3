@@ -1,5 +1,6 @@
 use crate::Action;
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::frame::{Border, ColorRole, Frame};
+use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
@@ -11,6 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
+use crate::place::{Place, Placed};
 use crate::tokens::{Padding, Space, Stroke};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -60,34 +62,47 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         tooltip,
         ..
     } = handle;
-    let padding = create_memo(move || match icon_only.get() {
-        true => Padding::all(Space::Md),
-        false => Padding::symmetric(Space::Lg, Space::Md),
+    let place = Placed::here();
+    let padding = create_memo(move || match (place.get(), icon_only.get()) {
+        (Place::Page, false) => Padding::symmetric(Space::Lg, Space::Md),
+        (place, icon_only) => place.padding(icon_only),
     });
+    let width = create_memo(move || place.get().width(icon_only.get()));
+    let text = create_memo(move || place.get().text(icon_only.get()));
+    let height = create_memo(move || place.get().height(icon_only.get()));
     let text_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
     });
-    let fill_color = create_memo(move || fill_for(checked.get(), hovered.get()));
-    let border = create_memo(move || {
-        Some(Border::new(match checked.get() {
-            true => ColorRole::Accent,
-            false => ColorRole::Border,
-        }))
+    let fill_color = create_memo(move || fill_for(place.get(), checked.get(), hovered.get()));
+    let border = create_memo(move || match (checked.get(), place.get().plain()) {
+        (true, _) => Some(Border::new(ColorRole::Accent)),
+        (false, true) => None,
+        (false, false) => Some(Border::DEFAULT),
     });
 
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused offset=Stroke::Focus>
-                <Frame fill={fill_color} border={border} radius=Radius::Md padding={padding}>
+                <Frame
+                    fill={fill_color}
+                    border={border}
+                    radius={place.look(Place::radius)}
+                    width={width}
+                    height={height}
+                    align={place.look(Place::align)}
+                    padding={padding}
+                >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                         <Show value={move || glyph.with(Option::is_some)}>
-                            <Text color={text_color} align=TextAlign::Center>
+                            <Text size={text} color={text_color} align=TextAlign::Center>
                                 <Icon glyph={glyph} />
                             </Text>
                         </Show>
                         <Show value={move || !icon_only.get()}>
-                            <Text overflow=Overflow::Ellipsis color={text_color}>{label}</Text>
+                            <Text size={text} overflow=Overflow::Ellipsis color={text_color}>
+                                {label}
+                            </Text>
                         </Show>
                     </List>
                 </Frame>
@@ -96,11 +111,13 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
     }
 }
 
-fn fill_for(pressed: bool, hovered: bool) -> ColorRole {
+fn fill_for(place: Place, pressed: bool, hovered: bool) -> ColorRole {
     if pressed {
         ColorRole::AccentSoft
     } else if hovered {
-        ColorRole::Hover
+        ColorRole::State(StateShade::Hover)
+    } else if place.plain() {
+        ColorRole::None
     } else {
         ColorRole::Surface
     }

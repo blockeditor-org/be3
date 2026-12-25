@@ -1,5 +1,5 @@
-// The worker every guest runs in in a browser: a type module, a pure guest the
-// page compiled from bytes, or an app.
+// The worker every guest runs in in a browser: a pure guest, such as a type
+// module, or an app, whose module it fetches or is handed compiled.
 //
 // be-wasm-guest-host embeds this file and starts it as a blob worker, so it needs
 // no file served beside the app. The page steps the guest the way the native
@@ -7,7 +7,8 @@
 // steps once and answers with what came out. A guest that wakes between steps
 // says so, so the page steps it again.
 //
-// On its own the worker answers be3_host and the few WASI calls a pure guest
+// On its own the worker answers what every guest calls its host by (be-wasm-guest-abi's
+// WIT), in the component model's canonical ABI, and the few WASI calls a pure guest
 // makes (pureWasi), and refuses any other import, which is all a type module
 // has. An app's start names an
 // extension, be-host's app.js, which instantiates the guest with its
@@ -118,7 +119,11 @@ export function pureWasi(guest, seed) {
             }
             const lines = line.split("\n");
             line = lines.pop();
-            for (const complete of lines) console.error(complete);
+            for (const complete of lines) {
+                // How Rust's standard library says, just before it traps, that an allocation failed.
+                if (complete.startsWith("memory allocation of ")) guest.outOfMemory = true;
+                console.error(complete);
+            }
             memory.setUint32(written >>> 0, total, true);
             return SUCCESS;
         },
@@ -132,8 +137,37 @@ export function pureWasi(guest, seed) {
     };
 }
 
+// The interface a guest calls, and what precedes the name of a function it exports.
+const HOST = "be3:guest/host@0.1.0";
+const PROGRAM = "be3:guest/program@0.1.0#";
+
+// The longest frame that crosses either way (be-wasm-canonical's LONGEST).
+const LONGEST = 2 ** 28 - 1;
+
 export function runtime(post) {
-    const guest = { exports: null, memory: null };
+    // Whether the guest is finding room for an answer, during which it may call its host for
+    // nothing but to say it panicked.
+    let reallocating = false;
+    const guest = {
+        exports: null,
+        memory: null,
+        // Whether it said that it ran out of memory, which its trap does not.
+        outOfMemory: false,
+        // The guest's cabi_realloc, by which it finds room for an answer.
+        realloc: null,
+        bindRealloc(exported) {
+            this.realloc =
+                exported &&
+                ((old, held, align, size) => {
+                    reallocating = true;
+                    try {
+                        return exported(old, held, align, size);
+                    } finally {
+                        reallocating = false;
+                    }
+                });
+        },
+    };
     let extension = null;
     let held = [];
     let running = false;
@@ -149,26 +183,75 @@ export function runtime(post) {
     let timersGranted = false;
     // Grants changed before the guest started, applied as it does.
     let regrants = [];
+    // The most bytes its memory may hold.
+    let limit = Infinity;
+
+    // The memory a module asks for, held to that limit: the browser refuses to grow it further.
+    function capped({ initial, maximum }) {
+        const cap = Math.floor(limit / 65536);
+        if (initial > cap) throw new Error(`the guest's memory starts at ${initial} pages, past its limit of ${cap}`);
+        return new WebAssembly.Memory({ initial, maximum: Math.min(maximum ?? cap, cap, 65536) });
+    }
+
+    // One that defines its memory instead, as a pure guest compiled from its URL does, is stopped
+    // as the step it outgrew that limit in ends.
+    function checkMemory() {
+        const held = guest.memory.buffer.byteLength;
+        if (held > limit) throw new Error(`the guest's memory grew to ${held} bytes, past its limit of ${limit}`);
+    }
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
+    // A pointer to `size` bytes, which JavaScript is given signed, refused as natively
+    // (be-wasm-canonical's `check`).
+    function checked(pointer, size, align) {
+        const at = pointer >>> 0;
+        if (at % align !== 0) throw new Error(`the pointer ${at} is not aligned to ${align} bytes`);
+        const held = guest.memory.buffer.byteLength;
+        if (at + size > held) throw new Error(`${size} bytes at ${at} run past the guest's memory of ${held}`);
+        return at;
+    }
+    // A copy of the guest's bytes at a pointer.
+    function lifted(pointer, length) {
+        const size = length >>> 0;
+        const at = checked(pointer, size, 1);
+        if (size > LONGEST) throw new Error(`the lists and strings of one call are longer than ${LONGEST} bytes`);
+        return bytes().slice(at, at + size);
+    }
+    function called() {
+        if (reallocating) throw new Error("the app called its host from cabi_realloc");
+    }
+    const run = (name) => guest.exports[PROGRAM + name]();
 
     const host = {
-        host_send(pointer, length) {
-            outbox.push(bytes().slice(pointer, pointer + length));
+        send(pointer, length) {
+            called();
+            outbox.push(lifted(pointer, length));
         },
-        host_receive(pointer, capacity) {
-            if (inbox.length === 0) return -1n;
-            const frame = inbox[0];
-            if (frame.length > capacity) return BigInt(frame.length);
-            bytes().set(frame, pointer);
-            inbox.shift();
-            return BigInt(frame.length);
+        receive(result) {
+            called();
+            const at = checked(result, 12, 4);
+            const frame = inbox.shift();
+            if (frame === undefined) {
+                bytes()[at] = 0;
+                return;
+            }
+            if (frame.length > LONGEST) throw new Error(`a list or string of ${frame.length} bytes is too long to answer`);
+            if (!guest.realloc) throw new Error("the app exports no cabi_realloc");
+            const pointer = checked(guest.realloc(0, 0, 1, frame.length), frame.length, 1);
+            // Finding room may have grown the memory, which makes its buffer another.
+            const memory = bytes();
+            memory.set(frame, pointer);
+            memory[at] = 1;
+            const words = new DataView(memory.buffer);
+            words.setUint32(at + 4, pointer, true);
+            words.setUint32(at + 8, frame.length, true);
         },
-        host_wake() {
+        wake() {
+            called();
             woken = true;
         },
-        host_panic(pointer, length) {
-            throw new Error(new TextDecoder().decode(bytes().slice(pointer, pointer + length)));
+        panic(pointer, length) {
+            throw new Error(new TextDecoder().decode(lifted(pointer, length)));
         },
     };
 
@@ -178,7 +261,7 @@ export function runtime(post) {
         const resolved = { __proto__: null };
         for (const wanted of WebAssembly.Module.imports(module)) {
             let answered;
-            if (wanted.module === "be3_host" && Object.hasOwn(host, wanted.name)) {
+            if (wanted.module === HOST && Object.hasOwn(host, wanted.name)) {
                 answered = host[wanted.name];
             } else {
                 answered = answer(wanted);
@@ -195,25 +278,23 @@ export function runtime(post) {
         guest.exports = null;
         running = false;
         stopCapabilities();
-        post({ kind: "error", message: String((error && error.message) || error) });
+        const message = guest.outOfMemory ? "the app ran out of memory" : String((error && error.message) || error);
+        post({ kind: "error", message });
     }
 
-    function report(kind, step) {
+    function report(kind, step, more = {}) {
         const extra = extension?.report() ?? {};
         const sent = capabilities ? routed(outbox) : outbox;
+        const busy = capabilities?.busy() ?? false;
+        const crossed = capabilities?.crossed() ?? [];
         const frames = sent.map((frame) => frame.buffer);
         outbox = [];
         const wasWoken = woken;
         woken = false;
-        post({ ...extra.fields, kind, frames, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
+        post({ ...extra.fields, ...more, kind, frames, busy, crossed, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
         if (extra.failure) fail(extra.failure);
     }
 
-    // A start names the module's URL, and the extension that links it if
-    // any, or hands over a pure guest's module the page compiled already
-    // (be-wasm-sandbox-host's `compile`), which is instantiated as it is,
-    // with the memory `data.memory` describes if it imports one. A pure guest
-    // draws its randomness from `data.seed`, 32 bytes, or the zero seed.
     // Steps the guest with what its capability calls answered, from a task of the browser's own
     // (never inside the shim's call that asked), and reports it as a step its host ran, which the
     // page never asked for (be-wasm-guest-host's `Event::Ran`).
@@ -225,7 +306,8 @@ export function runtime(post) {
         try {
             const started = performance.now();
             for (const frame of capabilities.answers()) inbox.push(frame);
-            guest.exports.app_step();
+            run("step");
+            checkMemory();
             report("ran", performance.now() - started);
         } catch (error) {
             fail(error);
@@ -271,7 +353,7 @@ export function runtime(post) {
         timersGranted = Boolean(data.grants?.timers);
         if (!data.grants) return;
         if (timersGranted) holdClock(data.grants.heldClock ?? null);
-        const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
+        const url = new URL("./block_capabilities_shim.js", data.extension).href;
         const shim = await import(url);
         await shim.default();
         shim.start(
@@ -284,33 +366,53 @@ export function runtime(post) {
         capabilities = shim;
     }
 
-    // A grant given or taken back while the instance runs (net, sound or the sandbox), after the
+    // A grant given or taken back while the instance runs, after the
     // frames the page sent before it: the shim serves it from now on, or ends what it held.
     function regrant(data) {
         capabilities?.regrant(data.what, Boolean(data.given), data.value ?? null);
     }
 
+    // A start names the module's URL, which this fetches and compiles, so the browser keeps its
+    // compiled code, with a port (`data.ahead`) if the page began to already (be-host's app.js,
+    // `prepare`), or hands over one compiled already (be-wasm-sandbox-host's `compile`), with
+    // the memory `data.memory` describes if it imports one. The extension it names links it; with
+    // none it is a pure guest, instantiated as it is, its randomness drawn from `data.seed`, 32
+    // bytes, or the zero seed.
     async function start(data) {
+        limit = data.limit;
+        // The libraries its spawner has compiled, which the extension links it to and which it
+        // hands on to what it spawns.
+        const handed = data.libraries?.size ?? 0;
+        if (data.libraries) globalThis.be3Libraries = data.libraries;
         await grant(data);
-        const loading = data.extension ? import(new URL(data.extension, data.url).href) : null;
+        const loading = data.extension ? import(data.extension) : null;
         let fetched = null;
         let module = data.module;
-        if (!module) {
+        if (data.ahead) {
+            // One the page compiles already, or why it could not.
+            const ahead = await new Promise((resolve) => (data.ahead.onmessage = (event) => resolve(event.data)));
+            if (ahead.error) throw new Error(ahead.error);
+            ({ module, bytes: fetched } = ahead);
+        } else if (!module) {
             const response = await fetch(data.url);
             if (!response.ok) throw new Error(`${data.url} could not be fetched: ${response.status}`);
-            fetched = await response.arrayBuffer();
-            module = await WebAssembly.compile(fetched);
+            // The compile streams, for which the browser keeps the compiled code; where it cannot
+            // (a server that says another type), the bytes compile without.
+            const [bytes, compiled] = await Promise.all([
+                response.clone().arrayBuffer(),
+                WebAssembly.compileStreaming(response).catch(() => null),
+            ]);
+            fetched = bytes;
+            module = compiled ?? (await WebAssembly.compile(bytes));
         }
         const wake = () => post({ kind: "wake" });
         if (loading) {
-            // A staged app granted files has its WASI's file calls answered by a files.js worker
+            // An app granted files has its WASI's file calls answered by a files.js worker
             // of its own, which this port reaches (be-host's app.js).
             const files = data.grants?.files ?? null;
-            extension = await (await loading).boot({ url: data.url, bytes: fetched, module, guest, imports, initialize, wake, files });
+            extension = await (await loading).boot({ bytes: fetched, memory: data.memory ?? null, module, guest, imports, initialize, capped, wake, files });
         } else {
-            // A pure guest from bytes imports its memory, which the page capped at
-            // its spawner's limit and names here by its pages.
-            const memory = data.memory ? new WebAssembly.Memory(data.memory) : undefined;
+            const memory = data.memory ? capped(data.memory) : undefined;
             const wasi = pureWasi(guest, data.seed);
             const answer = (wanted) => {
                 if (wanted.kind === "memory") return memory;
@@ -320,18 +422,22 @@ export function runtime(post) {
             const instance = await WebAssembly.instantiate(module, imports(module, answer));
             guest.exports = instance.exports;
             guest.memory = memory ?? guest.exports.memory;
+            guest.bindRealloc(guest.exports.cabi_realloc);
             initialize(guest.exports);
         }
         // Nothing reads the fetched bytes once the module is linked. Detaching frees them now: an
         // idle worker allocates nothing, so V8 would not collect them for the worker's life.
         fetched?.transfer(0);
-        guest.exports.app_start();
+        run("start");
+        checkMemory();
         for (const changed of regrants) regrant(changed);
         regrants = [];
         for (const message of held) extension?.receive(message);
         held = [];
         running = true;
-        report("ready", 0);
+        // Those it had to fetch, its spawner hands to the next.
+        const libraries = globalThis.be3Libraries;
+        report("ready", 0, libraries?.size > handed ? { libraries } : {});
     }
 
     return {
@@ -344,7 +450,8 @@ export function runtime(post) {
                     const started = performance.now();
                     if (capabilities) for (const frame of capabilities.answers()) inbox.push(frame);
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
-                    guest.exports.app_step();
+                    run("step");
+                    checkMemory();
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "regrant") {
                     if (running) regrant(data);
@@ -352,7 +459,7 @@ export function runtime(post) {
                 } else if (data.kind === "clock") {
                     if (timersGranted) holdClock(data.held);
                 } else if (data.kind === "shutdown") {
-                    if (guest.exports !== null) guest.exports.app_shutdown();
+                    if (guest.exports !== null) run("shutdown");
                     self.close();
                 } else if (!running) {
                     held.push(data);

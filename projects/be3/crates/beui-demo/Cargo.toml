@@ -12,6 +12,7 @@ path = "src/main.rs"
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-motion = { path = "../be-lib-motion" }
 beui = { path = "../beui" }
+beui-components-styled = { path = "../beui-components-styled" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 

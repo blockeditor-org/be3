@@ -29,7 +29,7 @@ fn a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again() {
         false,
     );
     hold(folder, FolderContent::CONTENT_TYPE);
-    let deleted = |shared: &Shared| shared.graph.deleted_root(note);
+    let deleted = |shared: &Shared| shared.graph.deletions().root(note);
     wait_until("listed the note", |shared| {
         shared.blocks.contains_key(&folder)
             && shared.graph.get(note).is_some()

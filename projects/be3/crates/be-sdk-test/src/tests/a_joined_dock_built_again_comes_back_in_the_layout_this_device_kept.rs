@@ -1,8 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
-    DockItemKind, DockLayout, DockMessage, DockPane as Pane, DockPlacedBar, DockRequest,
-    DockTabPath, DockTree, DockUpdate, ViewId,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
+    DockLayout, DockMessage, DockPane as Pane, DockPlacedBar, DockRequest, DockTabPath, DockTree,
+    DockUpdate,
 };
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
@@ -78,60 +78,63 @@ fn restores(messages: &[DockMessage]) -> Vec<DockLayout> {
 }
 
 fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
-            layout: DockLayout {
-                tree: DockTree {
-                    items: vec![
-                        DockItem {
-                            depth: 0,
-                            kind: DockItemKind::Pane(Pane {
-                                key: "stage".to_owned(),
-                                active: Some(0),
-                                vertical: false,
-                                icons_only: false,
-                                sidebar: 180.0,
-                                keep: false,
-                                area: Some("stage".to_owned()),
-                                empty: None,
-                                bare: true,
-                                hide_empty_bar: false,
-                            }),
-                        },
-                        DockItem {
-                            depth: 1,
-                            kind: DockItemKind::Tab(DockTabPath::own(stage)),
-                        },
-                    ],
-                    focus: None,
-                },
-                homes: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
-                bars: vec![DockPlacedBar {
-                    bar: DockTabPath::own(bar),
-                    owner: Some(DockTabPath::own(stage)),
-                    placement,
-                    hidden: false,
-                    pane: None,
-                }],
-                outside: Vec::new(),
+    DockUpdate::Hosted(Some(DockHosted {
+        layout: DockLayout {
+            tree: DockTree {
+                items: vec![
+                    DockItem {
+                        depth: 0,
+                        kind: DockItemKind::Pane(Pane {
+                            key: "stage".to_owned(),
+                            active: Some(0),
+                            vertical: false,
+                            icons_only: false,
+                            sidebar: 180.0,
+                            keep: false,
+                            area: Some("stage".to_owned()),
+                            empty: None,
+                            bare: true,
+                            hide_empty_bar: false,
+                        }),
+                    },
+                    DockItem {
+                        depth: 1,
+                        kind: DockItemKind::Tab(DockTabPath::own(stage)),
+                    },
+                ],
+                focus: None,
             },
-            tabs: vec![DockTabPath::own(stage)],
-            focused: None,
-            shown: None,
-            visible: vec![DockTabPath::own(stage)],
-            fullscreen: None,
-            mode: be_sdk_api::DockMode::Tiled,
-            covers: Vec::new(),
-            restored: 0,
-        }),
-    })
+            homes: Vec::new(),
+            unlocked: Vec::new(),
+            compact: Vec::new(),
+            auto_hidden: Vec::new(),
+            bars: vec![DockPlacedBar {
+                bar: DockTabPath::own(bar),
+                owner: Some(DockTabPath::own(stage)),
+                placement,
+                hidden: false,
+                pane: None,
+                home: None,
+                display: None,
+            }],
+            outside: Vec::new(),
+        },
+        tabs: vec![DockTabPath::own(stage)],
+        focused: None,
+        shown: None,
+        visible: vec![DockTabPath::own(stage)],
+        fullscreen: None,
+        mode: be_sdk_api::DockMode::Tiled,
+        covers: Vec::new(),
+        restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
+    }))
 }
 
-fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> String {
+fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> Vec<u8> {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .values()
@@ -168,10 +171,7 @@ fn a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept() {
         [None],
         "a dock torn down withdraws its declaration"
     );
-    test.receive_dock_updates(vec![DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: None,
-    })]);
+    test.receive_dock_updates(vec![DockUpdate::Hosted(None)]);
 
     host.set_presenting(false);
     test.run();

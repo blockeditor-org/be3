@@ -100,14 +100,40 @@ async fn a_kind_open_inside_passes_from_one_viewer_inside_to_another() {
         unsealed(&mut sharer).await.contains(&(key, viewer_id)),
         "the viewer is nobody's contact but the sharer's, and the sharer is not asked to pass the kind on"
     );
-    let passed = put(
-        &mut sharer,
-        vec![wrap(key, WrappedBy::Account(viewer_id), b"for the viewer")],
-    )
-    .await;
+    let from_sharer = |sealed: &[u8]| WrappedKey {
+        sealed_by: Some(test_secret(sharer_id).public().0),
+        ..wrap(key, WrappedBy::Account(viewer_id), sealed)
+    };
+    let passed = put(&mut sharer, vec![from_sharer(b"for the viewer")]).await;
     assert!(matches!(passed, Ok(())), "{passed:?}");
     assert!(!unsealed(&mut sharer).await.contains(&(key, viewer_id)));
     assert!(!unsealed(&mut owner).await.contains(&(key, viewer_id)));
+
+    // A seal to a key the viewer replaced is due again, from its sender or an editor: another
+    // viewer's takes no place of it, as the viewer may still open it with the retired secret.
+    let stale = |sender: Uuid| {
+        metadata_database(&harness.directory)
+            .execute(
+                "UPDATE wrapped_keys SET sender = ?1, sealed_to = zeroblob(32)
+                 WHERE key_id = ?2 AND wrapped_by = ?3",
+                [
+                    sender.to_string(),
+                    key.to_string(),
+                    format!("account:{viewer_id}"),
+                ],
+            )
+            .unwrap();
+    };
+    for (sender, replaced) in [(owner.id(), false), (sharer_id, true)] {
+        stale(sender);
+        assert!(unsealed(&mut sharer).await.contains(&(key, viewer_id)));
+        let again = put(&mut sharer, vec![from_sharer(b"for the viewer again")]).await;
+        assert!(matches!(again, Ok(())), "{again:?}");
+        assert_eq!(
+            !unsealed(&mut sharer).await.contains(&(key, viewer_id)),
+            replaced
+        );
+    }
 
     let other = Uuid::new_v4();
     let stored = owner

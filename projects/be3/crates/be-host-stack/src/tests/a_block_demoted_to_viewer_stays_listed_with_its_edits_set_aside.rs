@@ -6,55 +6,7 @@ use super::*;
 #[test]
 fn a_block_demoted_to_viewer_stays_listed_with_its_edits_set_aside() {
     let harness = Harness::relayed();
-    let sharer = Someone::register(
-        harness.server.directory(),
-        &harness.url,
-        "sharer@example.com",
-        "Sharer",
-    );
-    let personal = harness.connect_personal();
-    let code = made_link(None);
-    let runtime = runtime();
-    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
-    runtime
-        .block_on(be_block_client::contacts::accept_link(
-            &peer.connection(),
-            &sharer.phrase.secret(),
-            &sharer.me().card(),
-            &code,
-            be_block_client::contacts::Expected::Contact,
-            &Default::default(),
-        ))
-        .expect("the sharer accepts the link");
-    runtime
-        .block_on(peer.refresh_contacts())
-        .expect("the sharer lists its contacts");
-    let public = peer
-        .verified_identity(harness.account)
-        .expect("the sharer verified this account through the link");
-    let block = runtime.block_on(async {
-        let block = peer
-            .create::<CounterContent>(be_block_graph::BlockParent::Root)
-            .await
-            .unwrap();
-        peer.share(
-            block,
-            harness.account,
-            be_block_graph::Access::Edit,
-            &public,
-        )
-        .await
-        .unwrap();
-        block
-    });
-
-    ask_for(vec![Query::Shared]);
-    wait_until("listed the shared block", |held| {
-        held.graph
-            .get(block)
-            .is_some_and(|node| node.access.can_edit())
-    });
-    open(block, CounterContent::CONTENT_TYPE);
+    let (peer, runtime, block) = shared_counter(&harness);
     add(block, 1);
     wait_for_count(block, 1);
     flush_and_send();

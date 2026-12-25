@@ -1,13 +1,12 @@
-use std::collections::HashSet;
+use be_lib_stable_hash::HashSet;
 
+use be_sdk_beui::Editor;
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS,
-    ICON_PLUS, ICON_SEARCH,
+    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS, ICON_PLUS,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Key, KeyPhase, NodeId, TextAlign};
-use be_sdk_beui::{Editor, Toolbar};
 use beui::Overflow;
 use uuid::Uuid;
 
@@ -18,6 +17,7 @@ use super::ui::{Picker, add_to_section, row_test_id};
 use super::zoom::{Focus, Zoom};
 use beui::{Align, Direction};
 
+const BAND_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Md);
 const SPACING: Space = Space::Sm;
 
 #[derive(Clone, Copy)]
@@ -37,30 +37,50 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
     let account = NodeRef::new();
     let focus = zoom.focus();
     view! {
-        <Toolbar shown={shown} fit=true>
-            <ListItem grow=1.0>
-                <List spacing=SPACING>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <ListItem grow=1.0>
-                            <FilterField zoom query={adding.query} />
-                        </ListItem>
-                        <NewButton adding />
-                        <Button
-                            icon_only=true
-                            @node_ref={&account}
-                            glyph=ICON_CIRCLE_USER_ROUND
-                            label="Account and settings"
-                            variant=ButtonVariant::Ghost
-                            @test_id={"file-tree.host-menu"}
-                            on_click={move || editor.show_host_menu(account)}
-                        />
-                    </List>
-                    <Show value={focus}>|focus: ReadSignal<Focus>|
-                        <Location zoom focus arrangements={adding.arrangements} />
-                    </Show>
-                </List>
-            </ListItem>
-        </Toolbar>
+        <KeepAlive>
+            <Show value={shown}>
+                <Kept>
+                    <Frame fill=ColorRole::Surface>
+                        <List spacing=Space::None>
+                            <Toolbar label="Files">||
+                                <ListItem grow=1.0>
+                                    <Frame padding=BAND_PADDING>
+                                        <List spacing=SPACING>
+                                            <List
+                                                direction=Direction::Horizontal
+                                                align=Align::Center
+                                                spacing=SPACING
+                                            >
+                                                <ListItem grow=1.0>
+                                                    <FilterField zoom query={adding.query} />
+                                                </ListItem>
+                                                <NewButton adding />
+                                                <Button
+                                                    icon_only=true
+                                                    @node_ref={&account}
+                                                    glyph=ICON_CIRCLE_USER_ROUND
+                                                    label="Account and settings"
+                                                    @test_id={"file-tree.host-menu"}
+                                                    on_click={move || editor.show_host_menu(account)}
+                                                />
+                                            </List>
+                                            <Show value={focus}>|focus: ReadSignal<Focus>|
+                                                <Location
+                                                    zoom
+                                                    focus
+                                                    arrangements={adding.arrangements}
+                                                />
+                                            </Show>
+                                        </List>
+                                    </Frame>
+                                </ListItem>
+                            </Toolbar>
+                            <Separator />
+                        </List>
+                    </Frame>
+                </Kept>
+            </Show>
+        </KeepAlive>
     }
 }
 
@@ -84,16 +104,12 @@ fn FilterField(zoom: Zoom, query: Signal<String>) -> NodeId {
         },
     );
     view! {
-        <TextInput
+        <SearchField
             @node_ref={&field}
-            value={query}
             placeholder={move || match focus.with(|focus| focus.as_ref().map(|focus| focus.row.label.clone())) {
                 Some(label) => format!("Filter {label}"),
                 None => "Filter files".to_owned(),
             }}
-            label="Filter files"
-            glyph=ICON_SEARCH
-            clearable=true
             @test_id={"file-tree.filter"}
         />
     }
@@ -179,7 +195,7 @@ fn NewButton(adding: Adding) -> NodeId {
     };
     let menu = move || {
         view! {
-            <MenuButton
+            <Button
                 @node_ref={&menu_button}
                 label="New"
                 icon_only=true
@@ -196,7 +212,7 @@ fn NewButton(adding: Adding) -> NodeId {
                         </Text>
                     </List>
                 }}
-                items={view! {
+                menu={view! {
                     <ForEach value={workspaces}>|id: Uuid| {
                         let row = tree.row(RowKey::Block(vec![id]));
                         view! {
@@ -222,14 +238,19 @@ fn NewButton(adding: Adding) -> NodeId {
         }
     };
     view! {
-        <Show value={maker}>
+        <Show
+            value={maker}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <Show value={addable} fallback={menu}>|id: ReadSignal<Uuid>|
                     <Button
                         @node_ref={&here}
                         glyph=ICON_PLUS
                         label="New"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={"file-tree.new"}
                         on_click={move || add_here(id.get_untracked())}
                     />
@@ -247,7 +268,6 @@ fn Location(zoom: Zoom, focus: ReadSignal<Focus>, arrangements: Arrangements) ->
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <Button
                 icon_only=true
-                size=ButtonSize::Compact
                 @test_id={"file-tree.back"}
                 glyph=ICON_ARROW_UP
                 label="Up one level"
@@ -321,14 +341,12 @@ fn ViewButton(arrangements: Arrangements, id: Memo<Option<Uuid>>) -> NodeId {
         Some(display.unwrap_or_default().glyph())
     });
     view! {
-        <MenuButton
+        <Button
             label="View"
             icon_only=true
             glyph={glyph}
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Compact
             @test_id={"file-tree.view"}
-            items={view! {
+            menu={view! {
                 <ArrangeItems arrangements id on_display={|_: Display| {}} />
             }}
         />

@@ -6,7 +6,7 @@ use beui_components_unstyled::actions::{Action, MenuNode};
 use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, LeafId, TabId};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::window::WindowId;
+use beui_view::types::window::{WindowEdge, WindowId};
 use beui_view::types::{Direction, HostTransform, PointerPress, Pos2, Rect, Vec2};
 
 use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
@@ -14,16 +14,17 @@ use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 pub trait DockTabDriver {
     fn handle(&self, tab: TabId) -> Option<NodeId>;
     fn fullscreen(&self, tab: TabId) -> bool;
-    fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>);
+    fn enter_fullscreen(&self, tab: TabId);
     fn leave_fullscreen(&self, tab: TabId);
-    fn offer_fullscreen(&self, tab: TabId);
     fn focused(&self, tab: TabId) -> bool;
     fn attention(&self, tab: TabId) -> Option<u64>;
     fn show(&self, tab: TabId);
     fn content_focused(&self, tab: TabId);
-    fn show_notice(&self, tab: TabId, notice: Memo<Option<String>>);
     fn window_size(&self, tab: TabId) -> Option<Vec2>;
     fn resize_window(&self, tab: TabId, size: Vec2);
+    fn carry_window(&self, tab: TabId, edge: Option<WindowEdge>);
+    fn open_menu(&self, tab: TabId, at: Pos2);
+    fn hide_window(&self, tab: TabId);
     fn brought_forward(&self, tab: TabId) -> Option<u64>;
     fn keyboard(&self, tab: TabId) -> Option<u64>;
 }
@@ -128,10 +129,10 @@ impl DockTabControl {
             .is_some_and(|driver| driver.fullscreen(self.tab))
     }
 
-    pub fn enter_fullscreen(&self, area: Option<Rect>) {
-        self.ask(DockRequest::Fullscreen(Some((self.tab, area))));
+    pub fn enter_fullscreen(&self) {
+        self.ask(DockRequest::Fullscreen(Some(self.tab)));
         if let Some(driver) = self.driver() {
-            driver.enter_fullscreen(self.tab, area);
+            driver.enter_fullscreen(self.tab);
         }
     }
 
@@ -141,14 +142,6 @@ impl DockTabControl {
         }
         if let Some(driver) = self.driver() {
             driver.leave_fullscreen(self.tab);
-        }
-    }
-
-    /// Adds Full screen / Leave full screen to the tab's right-click menu. The dock binds no key to
-    /// leave fullscreen, so content that enters it some other way offers its own way out.
-    pub fn offer_fullscreen(&self) {
-        if let Some(driver) = self.driver() {
-            driver.offer_fullscreen(self.tab);
         }
     }
 
@@ -162,6 +155,11 @@ impl DockTabControl {
     /// Changes each time a press on the parent's panel flashes this modal dialog, so content whose
     /// keyboard lives in another document can take it there.
     pub fn attention(&self) -> Option<u64> {
+        if let Some(called) = self.read_hosted(|hosted| hosted.called) {
+            return called
+                .filter(|(tab, _)| *tab == self.tab)
+                .map(|(_, count)| count);
+        }
         self.driver()?.attention(self.tab)
     }
 
@@ -182,14 +180,6 @@ impl DockTabControl {
         }
     }
 
-    /// While `Some`, the tab, the dialog's header and the stacked bar show the notice in place of the
-    /// title. Kept until the calling scope ends.
-    pub fn show_notice(&self, notice: Memo<Option<String>>) {
-        if let Some(driver) = self.driver() {
-            driver.show_notice(self.tab, notice);
-        }
-    }
-
     pub fn window_size(&self) -> Option<Vec2> {
         self.driver()?.window_size(self.tab)
     }
@@ -199,6 +189,30 @@ impl DockTabControl {
     pub fn resize_window(&self, size: Vec2) {
         if let Some(driver) = self.driver() {
             driver.resize_window(self.tab, size);
+        }
+    }
+
+    /// The press that comes next on this tab's floating window moves it, or resizes it by `edge`:
+    /// its content hands on the press it holds (a program's own title bar). A docked tab ignores
+    /// it.
+    pub fn carry_window(&self, edge: Option<WindowEdge>) {
+        if let Some(driver) = self.driver() {
+            driver.carry_window(self.tab, edge);
+        }
+    }
+
+    /// Opens the tab's menu at `at`, in the points of the dock's window, while its tab shows.
+    pub fn open_menu(&self, at: Pos2) {
+        if let Some(driver) = self.driver() {
+            driver.open_menu(self.tab, at);
+        }
+    }
+
+    /// Hides the floating window showing this tab, which showing the tab brings back. A docked tab
+    /// ignores it, and one without `may_hide`.
+    pub fn hide_window(&self) {
+        if let Some(driver) = self.driver() {
+            driver.hide_window(self.tab);
         }
     }
 
@@ -302,6 +316,8 @@ pub fn dock_menu_items(menus: ReadSignal<DockMenus>, tab: Option<TabId>) -> Vec<
 
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
+    /// The display one of the dock's own bars is on.
+    fn display(&self, bar: TabId) -> Option<u32>;
     fn is_hidden(&self, bar: TabId) -> bool;
     fn set_hidden(&self, bar: TabId, hidden: bool);
     fn moving(&self, bar: TabId) -> bool;
@@ -316,6 +332,8 @@ pub trait DockBarDriver {
 pub struct DockBarControl {
     bar: TabId,
     backing: BarBacking,
+    /// Where it is until what holds it says.
+    declared: DockBarPlacement,
     menu: Memo<Vec<MenuNode>>,
     surface: NodeRef,
 }
@@ -356,18 +374,25 @@ struct Carry {
     at: Pos2,
 }
 
+/// Where a bar is whose dock says no place for it.
+const UNPLACED: DockBarPlacement = DockBarPlacement::Over(DockEdge::Top, DockAlign::Center);
+
 impl DockBarControl {
     pub fn local(bar: TabId, driver: Rc<dyn DockBarDriver>, menu: Memo<Vec<MenuNode>>) -> Self {
         Self {
             bar,
             backing: BarBacking::Local(store(driver)),
+            declared: UNPLACED,
             menu,
             surface: NodeRef::new(),
         }
     }
 
+    /// A bar a host shows, `declared` where its editor declared it, which it is until the host
+    /// says.
     pub fn hosted(
         bar: TabId,
+        declared: DockBarPlacement,
         hosted: Memo<Option<DockHosted>>,
         request: Callback<DockRequest>,
     ) -> Self {
@@ -384,6 +409,7 @@ impl DockBarControl {
                 request,
                 last: create_signal(None),
             },
+            declared,
             menu: bar_menu(placement, place, hide, None),
             surface: NodeRef::new(),
         }
@@ -407,6 +433,7 @@ impl DockBarControl {
                 request,
                 last: create_signal(None),
             },
+            declared: UNPLACED,
             menu,
             surface: NodeRef::new(),
         }
@@ -468,7 +495,19 @@ impl DockBarControl {
                 hosted.with(|hosted| hosted.as_ref()?.state.bar_placement(bar))
             }
         };
-        placement.unwrap_or(DockBarPlacement::Over(DockEdge::Top, DockAlign::Center))
+        placement.unwrap_or(self.declared)
+    }
+
+    /// The display one of the dock's own bars is on; `None` while it is on none there, and for a
+    /// tab's.
+    pub fn display(&self) -> Option<u32> {
+        let bar = self.bar;
+        match self.backing() {
+            Backed::Local(_) => self.driver()?.display(bar),
+            Backed::Hosted { hosted, .. } => {
+                hosted.with(|hosted| hosted.as_ref()?.bar_display(bar))
+            }
+        }
     }
 
     pub fn edge(&self) -> DockEdge {

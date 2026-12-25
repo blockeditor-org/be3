@@ -12,22 +12,18 @@ pub use beui_layer_drive as drive;
 mod cursor;
 pub mod testing;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
-pub use beui_platform_web::{accessibility_tree, let_go_kept, read_kept};
+pub use beui_platform_web::{let_go_kept, read_kept};
 #[cfg(not(target_arch = "wasm32"))]
 pub use beui_renderer_wgpu::present::read_texture;
-pub use beui_renderer_wgpu::present::{
-    GpuSetup, OpenDevice, OpenGpu, browser_features, open_vulkan_device,
-};
-pub use beui_renderer_wgpu::{
-    Lost, Renderer, Repaint, Repainting, Resources, renderer_info, wgpu_color,
-};
+pub use beui_renderer_wgpu::present::{GpuSetup, OpenDevice, OpenGpu, open_vulkan_device};
+pub use beui_renderer_wgpu::{Renderer, Repaint, Repainting, Resources, renderer_info};
 pub use beui_runner::environment;
-pub use beui_runner::{Incoming, Launch, Layer, LayerFrame, LayerView, Platform, Shown};
+pub use beui_runner::{Incoming, Layer, LayerFrame, LayerView, Shown};
 #[cfg(not(target_arch = "wasm32"))]
 pub use cursor::cursor_pixels;
 
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
-pub use crate::web::{run_web, web_platform};
+pub use crate::web::run_web;
 
 pub fn build(f: impl FnOnce() -> beui_view::primitives::Root) -> Document {
     let mut document = beui_view::native_api::build(f);

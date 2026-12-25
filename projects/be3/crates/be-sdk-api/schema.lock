@@ -58,29 +58,14 @@ struct AccountStorageUsageWatchNewArgs
 
 struct AccountStorageUsageWatchNextArgs
 
-enum Action
-  1 Click
-  2 Focus
-  3 Blur
-  4 Collapse
-  5 Expand
-  6 CustomAction
-  7 Decrement
-  8 Increment
-  9 HideTooltip
-  10 ShowTooltip
-  11 ReplaceSelectedText
-  12 ScrollDown
-  13 ScrollLeft
-  14 ScrollRight
-  15 ScrollUp
-  16 ScrollIntoView
-  17 ScrollToPoint
-  18 SetScrollOffset
-  19 SetTextSelection
-  20 SetSequentialFocusNavigationStartingPoint
-  21 SetValue
-  22 ShowContextMenu
+struct Action
+  1 id
+  2 label
+  3 glyph
+  4 shortcut
+  5 enabled
+  6 checked
+  7 live
 
 enum ActionData
   1 CustomAction
@@ -92,11 +77,20 @@ enum ActionData
   7 SetScrollOffset
   8 SetTextSelection
 
+enum ActionOf
+  1 Child
+  2 DockTab
+
 struct ActionRequest
   1 action
   2 target_tree
   3 target_node
   4 data
+
+struct ActionRun
+  1 of
+  2 id
+  3 anchor
 
 struct AnchorSpace
   1 to_host
@@ -114,41 +108,34 @@ struct AnchoredPlacement
 struct AppConfigureArgs
   1 serial
 
-struct AppDescribeArgs
-  1 on
-
 struct AppDrawArgs
   1 now_micros
   2 wall_micros
-  3 seen
-
-struct AppEditorCommitCreationArgs
-
-struct AppEditorHearArgs
-  1 events
+  3 retired seen
 
 struct AppEditorNewArgs
-  1 opening
-
-struct AppEditorRegenerateArtifactArgs
-  1 data
-
-struct AppEditorRenderClipArgs
-  1 serial
-  2 format
+  1 retired opening
+  2 instance
+  3 grant
 
 struct AppNodeActionArgs
   1 screen
   2 request
 
 struct AppRunActionArgs
-  1 screen
+  1 retired screen
   2 id
+  3 view
+  4 anchor
 
 struct AppScreensArgs
   1 screens
 
 struct AppShutdownArgs
+
+struct AppSurfaceEventArgs
+  1 instance
+  2 event
 
 enum AriaCurrent
   1 False
@@ -264,8 +251,8 @@ struct BlockInfo
   8 locked
   9 deleted
   10 sets_access
-  11 size
-  12 tree_size
+  11 retired size
+  12 retired tree_size
   13 out_of_reach
   14 unread
 
@@ -301,6 +288,11 @@ enum BlockQuery
   10 OpenSettings
   11 OwnerOffers
 
+struct BlockSize
+  1 block_id
+  2 own
+  3 tree
+
 enum BlockSubject
   1 Blocks
   2 History
@@ -308,6 +300,7 @@ enum BlockSubject
   4 Artifact
   5 Version
   6 Members
+  7 Sizes
 
 enum BlockValue
   1 Blocks
@@ -316,6 +309,7 @@ enum BlockValue
   4 Artifact
   5 Version
   6 Members
+  7 Sizes
 
 struct BlocksActArgs
   1 block
@@ -431,11 +425,6 @@ enum ChildLayer
   1 Below
   2 Above
 
-struct ChildMenuChoice
-  1 child
-  2 id
-  3 anchor
-
 enum ChildMode
   1 Passive
   2 Preview
@@ -470,6 +459,7 @@ struct ChildPlacements
   2 view
   3 children
   4 occluders
+  5 after
 
 enum ChildPreview
   1 Hosted
@@ -482,31 +472,33 @@ struct ChildStatus
   2 view
   3 child
   4 available
-  5 intrinsic
+  5 retired intrinsic
   6 active
   7 interaction
   8 capabilities
   9 resize
   10 error
-  11 menu
+  11 retired menu
   12 creation
   13 preview
-  14 dialog
+  14 retired dialog
   15 picked
-  16 card
+  16 retired card
   17 title
   18 icon
   19 group
   20 raised
   21 rung
-  22 minimized
-  23 fullscreen
+  22 retired minimized
+  23 retired fullscreen
   24 notice
-  25 menu_asked
-
-struct ClipOffer
-  1 serial
-  2 items
+  25 retired menu_asked
+  26 state
+  27 frame
+  28 answer
+  29 card
+  30 unresponsive
+  31 reopens
 
 struct Color
   1 red
@@ -523,6 +515,10 @@ enum ConflictSide
 struct ContactsContactsWatchNewArgs
 
 struct ContactsContactsWatchNextArgs
+
+struct CopiedItems
+  1 copy
+  2 items
 
 enum CreationProgress
   1 Options
@@ -550,15 +546,6 @@ struct DebugTemplate
   1 editor
   2 template
 
-struct DescribedAction
-  1 id
-  2 label
-  3 glyph
-  4 shortcut
-  5 enabled
-  6 checked
-  7 live
-
 struct Description
   1 tree
   2 kept
@@ -576,10 +563,6 @@ struct DialogRequest
   1 block
   2 dialog
 
-struct DialogStatus
-  1 handles_dismiss
-  2 answer
-
 struct DisplaysDesktopBarWatchNewArgs
 
 struct DisplaysDesktopBarWatchNextArgs
@@ -588,17 +571,14 @@ struct DisplaysDisplaysWatchNewArgs
 
 struct DisplaysDisplaysWatchNextArgs
 
-struct DisplaysScreenInputWatchNewArgs
-
-struct DisplaysScreenInputWatchNextArgs
-
-struct DisplaysSetScreenInputArgs
-  1 input
-
 enum DockAlign
   1 Start
   2 Center
   3 End
+
+struct DockBand
+  1 display
+  2 edge
 
 struct DockBar
   1 tab
@@ -608,6 +588,8 @@ struct DockBar
   5 placement
   6 size
   7 pane
+  8 open
+  9 display
 
 struct DockBarEdge
   1 edge
@@ -635,6 +617,10 @@ struct DockBarWindow
   1 edge
   2 origin
 
+struct DockCalled
+  1 tab
+  2 count
+
 struct DockChild
   1 instance
   2 child
@@ -648,20 +634,10 @@ struct DockChildHosted
   2 hold
   3 seen
 
-struct DockChildPick
-  1 child
-  2 tab
-  3 id
-  4 anchor
-
 struct DockChildRequest
   1 child
   2 owner
   3 request
-
-struct DockClosedTab
-  1 view
-  2 tab
 
 struct DockCompact
   1 stage
@@ -681,8 +657,9 @@ struct DockDeclaration
   4 bars
 
 struct DockDeclare
-  1 view
+  1 retired view
   2 declaration
+  3 instance
 
 struct DockDeclaredChild
   1 child
@@ -698,15 +675,11 @@ struct DockDialog
   6 modal
   7 dismiss_on_outside_press
   8 closable
+  9 notice
 
 enum DockDirection
   1 Horizontal
   2 Vertical
-
-struct DockDockWatchNewArgs
-  1 instance
-
-struct DockDockWatchNextArgs
 
 enum DockDragStage
   1 Move
@@ -719,15 +692,12 @@ enum DockEdge
   3 Left
   4 Right
 
-struct DockFullscreen
-  1 tab
-  2 area
-
 struct DockGroup
   1 key
   2 pinned
   3 child
   4 title
+  5 host
 
 enum DockHold
   1 Hosted
@@ -748,10 +718,20 @@ struct DockHosted
   7 mode
   8 covers
   9 restored
+  10 retired area
+  11 windows
+  12 called
+  13 pointed
+  14 areas
 
-struct DockHostedView
-  1 view
-  2 hosted
+struct DockHostedArea
+  1 display
+  2 name
+  3 rect
+
+struct DockInstanceRequest
+  1 instance
+  2 request
 
 struct DockItem
   1 depth
@@ -778,7 +758,7 @@ enum DockMessage
   2 Request
   3 Host
   4 Close
-  5 Pick
+  5 retired Pick
 
 enum DockMode
   1 Tiled
@@ -809,6 +789,10 @@ struct DockPane
   9 bare
   10 hide_empty_bar
 
+struct DockPicture
+  1 name
+  2 pixels
+
 enum DockPlace
   1 Area
   2 Group
@@ -819,6 +803,12 @@ struct DockPlacedBar
   3 placement
   4 hidden
   5 pane
+  6 home
+  7 display
+
+struct DockPlacedWindow
+  1 tab
+  2 place
 
 enum DockRequest
   1 Show
@@ -827,6 +817,16 @@ enum DockRequest
   4 PlaceBar
   5 MoveBar
   6 HideBar
+  7 PlaceWindow
+
+enum DockSnap
+  1 Left
+  2 Right
+  3 Fill
+
+struct DockSnapped
+  1 snap
+  2 display
 
 struct DockSplit
   1 key
@@ -846,7 +846,13 @@ struct DockTab
   5 closable
   6 back_closes
   7 unread
-  8 menu
+  8 retired menu
+  9 view
+  10 group
+  11 notice
+  12 picture
+  13 may_fullscreen
+  14 may_hide
 
 struct DockTabPath
   1 via
@@ -862,15 +868,30 @@ enum DockUpdate
   3 Child
   4 ChildRequest
 
-struct DockViewRequest
-  1 view
-  2 request
-
 struct DockWindow
   1 key
-  2 rect
+  2 retired rect
   3 placed
   4 hidden
+  5 opens
+
+struct DockWindowAt
+  1 rect
+  2 display
+
+enum DockWindowOpening
+  1 At
+  2 Sized
+  3 Filling
+
+enum DockWindowPlace
+  1 Hidden
+  2 Snapped
+  3 At
+
+struct DockedTab
+  1 child
+  2 tab
 
 struct DragOver
   1 view
@@ -878,15 +899,35 @@ struct DragOver
   3 items
   4 action
   5 dropped
+  6 own
+
+enum DragPointer
+  1 Mouse
+  2 Pen
+  3 Touch
 
 struct DragStart
-  1 block_id
-  2 block_type
+  1 retired block_id
+  2 retired block_type
+  3 view
+  4 pointer
+  5 items
+  6 label
+  7 rect
 
 enum DropAction
   1 Move
   2 Copy
   3 Reference
+
+struct EditorContext
+  1 editable
+  2 retired presenting
+  3 presence
+  4 focus
+  5 hosting
+  6 retired size
+  7 artifact
 
 struct EditorDescriptor
   1 editor
@@ -897,24 +938,49 @@ struct EditorDescriptor
   6 exporters
 
 enum EditorEvent
-  1 MenuPick
-  2 ChildDetails
-  3 ChildFocused
-  4 SetEditable
-  5 PresentingChanged
-  6 Presence
-  7 FocusChanged
-  8 Resized
-  9 Drag
-  10 ArtifactSettings
-  11 Dismiss
+  1 retired MenuPick
+  2 retired ChildDetails
+  3 retired ChildFocused
+  4 retired SetEditable
+  5 retired PresentingChanged
+  6 retired Presence
+  7 retired FocusChanged
+  8 retired Resized
+  9 retired Drag
+  10 retired ArtifactSettings
+  11 retired Dismiss
   12 ShowDialog
   13 Reveal
   14 Member
   15 Channel
-  16 Hosting
+  16 retired Hosting
+  17 retired StopPresenting
+  18 CommitCreation
+  19 RegenerateArtifact
 
 newtype EditorInstanceId
+
+struct EditorReport
+  1 instance
+  2 opened
+  3 state
+
+struct EditorShown
+  1 view_frame
+  2 presenting
+  3 size
+  4 hidden
+
+struct EditorState
+  1 intrinsic
+  2 accepts_drag
+  3 focus
+  4 handles_dismiss
+  5 retired card
+  6 presents
+  7 artifact
+  8 artifact_failure
+  9 retired artifact_draft
 
 enum EndingAnswer
   1 Cancel
@@ -966,11 +1032,12 @@ struct FrameReport
   9 drawing
   10 claims
   11 description
-  12 actions
+  12 retired actions
   13 anchored
-  14 work_area
+  14 retired work_area
   15 backdrop
   16 laid_view
+  17 keeps_focus
 
 struct FrameSpec
   1 chrome
@@ -1035,11 +1102,6 @@ struct HostImage
   1 width
   2 height
   3 rgba
-
-struct HostInputDevice
-  1 device
-  2 defaults
-  3 pointing
 
 struct HostInputNewArgs
 
@@ -1317,6 +1379,8 @@ struct LayoutCommit
   5 children
   6 window_requests
   7 docks
+  8 editors
+  9 views
 
 enum LinkAdmits
   1 Members
@@ -1373,40 +1437,15 @@ struct MemberSaid
   1 member
   2 payload
 
-struct MenuAsk
-  1 asked
-  2 at
-
-enum MenuCheck
-  1 None
-  2 Checkbox
-  3 Radio
-
-struct MenuChoice
-  1 view
-  2 id
-  3 anchor
-
-struct MenuCommand
+struct MenuAction
   1 id
   2 label
-  3 glyph
-  4 enabled
-  5 check
-  6 shortcut
-  7 pin
+  3 radio
+  4 pin
+  5 danger
 
-struct MenuHeading
-  1 id
-  2 label
-  3 glyph
-
-struct MenuItem
-  1 depth
-  2 kind
-
-enum MenuItemKind
-  1 Command
+enum MenuEntry
+  1 Action
   2 Submenu
   3 Separator
 
@@ -1416,9 +1455,11 @@ enum MenuPin
   3 Label
   4 Title
 
-struct MenuSet
-  1 view
-  2 items
+struct MenuSubmenu
+  1 id
+  2 label
+  3 glyph
+  4 entries
 
 struct NetworkFetchBodyArgs
 
@@ -1436,6 +1477,30 @@ struct Node
   3 actions
   4 flags
   5 properties
+
+enum NodeAction
+  1 Click
+  2 Focus
+  3 Blur
+  4 Collapse
+  5 Expand
+  6 CustomAction
+  7 Decrement
+  8 Increment
+  9 HideTooltip
+  10 ShowTooltip
+  11 ReplaceSelectedText
+  12 ScrollDown
+  13 ScrollLeft
+  14 ScrollRight
+  15 ScrollUp
+  16 ScrollIntoView
+  17 ScrollToPoint
+  18 SetScrollOffset
+  19 SetTextSelection
+  20 SetSequentialFocusNavigationStartingPoint
+  21 SetValue
+  22 ShowContextMenu
 
 enum NodeFlag
   1 Hidden
@@ -1601,10 +1666,6 @@ struct Occluder
   1 after
   2 rect
 
-struct OfferedClipItem
-  1 format
-  2 body
-
 struct OfferedLevel
   1 access
   2 name
@@ -1615,13 +1676,13 @@ struct OpenArtifact
   2 block_type
   3 source
   4 exporter
-  5 data
+  5 retired data
 
 struct OpenBlock
   1 block_id
   2 block_type
   3 view_block
-  4 editable
+  4 retired editable
   5 page_origin
   6 host_palette
 
@@ -1636,7 +1697,7 @@ struct OpenExport
 struct OpenHost
   1 block_id
   2 block_type
-  3 editable
+  3 retired editable
 
 struct OpenJoin
   1 block_id
@@ -1672,6 +1733,8 @@ struct Opening
   5 client_id
   6 offers_share
   7 kind
+  8 context
+  9 settings
 
 enum OpeningKind
   1 Block
@@ -1682,6 +1745,7 @@ enum OpeningKind
   6 Export
   7 Host
   8 Join
+  9 ArtifactSettings
 
 enum Orientation
   1 Horizontal
@@ -1739,9 +1803,6 @@ struct Point
   1 x
   2 y
 
-struct Pointing
-  1 automatic
-
 enum PowerAction
   1 Lock
   2 Suspend
@@ -1760,6 +1821,7 @@ struct PowerAvailability
   5 log_out
   6 session
   7 ending
+  8 too_late
 
 struct PowerPowerWatchNewArgs
 
@@ -2039,15 +2101,6 @@ struct ScreenDamage
 
 newtype ScreenId
 
-struct ScreenInput
-  1 walls
-  2 regions
-
-struct ScreenInputState
-  1 walls
-  2 regions
-  3 touch_downs
-
 struct ScreenLayout
   1 screens
 
@@ -2065,19 +2118,6 @@ struct ScreenPlacement
   7 scale_factor_millis
   8 raster_millis
 
-struct ScreenRegion
-  1 id
-  2 rect
-  3 captures_touch
-
-struct ScreenRegionState
-  1 id
-  2 pointer
-  3 touch_downs
-  4 touch
-  5 lifts
-  6 lifted
-
 struct ScreenRequest
   1 screen
   2 instance
@@ -2091,25 +2131,8 @@ struct ScreenRequest
   10 anchor_space
   11 origin
   12 fit
-  13 view_frame
-
-enum ScreenSide
-  1 Top
-  2 Bottom
-  3 Left
-  4 Right
-
-struct ScreenWall
-  1 id
-  2 display
-  3 side
-  4 start
-  5 end
-
-struct ScreenWallState
-  1 id
-  2 against
-  3 pushed
+  13 retired view_frame
+  14 shown
 
 struct ScreenWindow
   1 screen
@@ -2161,47 +2184,74 @@ struct ShareLink
   6 maker_name
   7 opened_by
 
+struct ShellArtifactRegeneratedArgs
+  1 retired instance
+  2 outcome
+  3 settings
+
 struct ShellBlockTypesWatchNewArgs
 
 struct ShellBlockTypesWatchNextArgs
 
 struct ShellChildStatusesWatchNewArgs
-  1 instance
+  1 retired instance
 
 struct ShellChildStatusesWatchNextArgs
+
+struct ShellCreationCommittedArgs
+  1 retired instance
+  2 created
 
 enum ShellDialog
   1 Share
   2 Export
   3 Close
 
+struct ShellEditorContextWatchNewArgs
+  1 retired instance
+
+struct ShellEditorContextWatchNextArgs
+
+struct ShellEditorEventsWatchNewArgs
+  1 retired instance
+
+struct ShellEditorEventsWatchNextArgs
+
 enum ShellMessage
-  1 Menu
+  1 retired Menu
   2 Details
-  3 ChildMenuPick
+  3 retired ChildMenuPick
   4 Copy
   5 Paste
-  6 DragBlock
-  7 DragAccepted
-  8 IntrinsicSize
+  6 retired DragBlock
+  7 retired DragAccepted
+  8 retired IntrinsicSize
   9 LeaveFrame
   10 ViewStopped
-  11 Present
+  11 retired Present
   12 ChangeView
   13 retired PlayAudio
-  14 Focused
-  15 HandlesDismiss
+  14 retired Focused
+  15 retired HandlesDismiss
   16 CloseDialog
   17 DismissChild
   18 CloseChild
   19 CommitChild
   20 Picked
   21 OpenPalette
-  22 ShowCard
-  23 ArtifactDescribed
-  24 ArtifactEdited
-  25 ArtifactFailed
+  22 retired ShowCard
+  23 retired ArtifactDescribed
+  24 retired ArtifactEdited
+  25 retired ArtifactFailed
   26 ReportFailure
+  27 RunAction
+  28 Copying
+  29 Drag
+  30 Dropped
+  31 ApplySettings
+  32 ReopenChild
+
+struct ShellOpeningArgs
 
 struct ShellTellArgs
   1 instance
@@ -2225,6 +2275,19 @@ struct StoredHead
   1 commit
   2 content_type
   3 bytes
+
+enum SurfaceEvent
+  1 ChildDetails
+  2 ChildFocused
+  3 Drag
+  4 DragEnded
+  5 Dismiss
+  6 StopPresenting
+  7 retired ChildGrabbed
+  8 Docks
+
+struct SurfaceEvent#DragEnded
+  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm
@@ -2503,9 +2566,19 @@ struct ViewRef
   1 instance
   2 view
 
+struct ViewReport
+  1 instance
+  2 view
+  3 state
+
 struct ViewSize
   1 screen
   2 logical
+  3 card
+
+struct ViewState
+  1 menu
+  2 actions
 
 struct ViewportMetrics
   1 logical
@@ -2568,16 +2641,6 @@ struct WifiWifiWatchNewArgs
 
 struct WifiWifiWatchNextArgs
 
-enum WindowEdge
-  1 Top
-  2 Bottom
-  3 Left
-  4 Right
-  5 TopLeft
-  6 TopRight
-  7 BottomLeft
-  8 BottomRight
-
 enum WindowKind
   1 Window
   2 Display
@@ -2594,6 +2657,7 @@ struct WindowOrigin
   1 program
   2 command
   3 launch
+  4 foreign
 
 struct WindowOver
   1 view
@@ -2625,6 +2689,9 @@ struct WindowResizeBegin
   1 view
   2 edge
 
+struct WindowsEndProgramArgs
+  1 window
+
 struct WindowsOpenProgramsWatchNewArgs
 
 struct WindowsOpenProgramsWatchNextArgs
@@ -2640,10 +2707,6 @@ struct WindowsPickableWindowsWatchNextArgs
 struct WindowsPicksWindowsWatchNewArgs
 
 struct WindowsPicksWindowsWatchNextArgs
-
-struct WindowsSuperKeptWatchNewArgs
-
-struct WindowsSuperKeptWatchNextArgs
 
 struct WindowsUnpickArgs
   1 window
@@ -2668,17 +2731,18 @@ interface account
 
 interface app
   1 editor.new
-  2 editor.hear
-  3 editor.commit_creation
-  4 editor.regenerate_artifact
-  5 editor.render_clip
-  6 describe
+  2 retired editor.hear
+  3 retired editor.commit_creation
+  4 retired editor.regenerate_artifact
+  5 retired editor.render_clip
+  6 retired describe
   7 run_action
   8 node_action
   9 screens
   10 configure
   11 draw
   12 shutdown
+  13 surface_event
 
 interface blocks
   1 replica.new
@@ -2711,13 +2775,9 @@ interface displays
   2 displays_watch.next
   3 desktop_bar_watch.new
   4 desktop_bar_watch.next
-  5 screen_input_watch.new
-  6 screen_input_watch.next
-  7 set_screen_input
-
-interface dock
-  1 dock_watch.new
-  2 dock_watch.next
+  5 retired screen_input_watch.new
+  6 retired screen_input_watch.next
+  7 retired set_screen_input
 
 interface epaper
   1 epaper_watch.new
@@ -2832,6 +2892,13 @@ interface shell
   10 block_types_watch.new
   11 block_types_watch.next
   12 tell
+  13 editor_context_watch.new
+  14 editor_context_watch.next
+  15 editor_events_watch.new
+  16 editor_events_watch.next
+  17 creation_committed
+  18 artifact_regenerated
+  19 opening
 
 interface tray
   1 tray_watch.new
@@ -2852,7 +2919,8 @@ interface windows
   6 picks_windows_watch.next
   7 pickable_windows_watch.new
   8 pickable_windows_watch.next
-  9 super_kept_watch.new
-  10 super_kept_watch.next
+  9 retired super_kept_watch.new
+  10 retired super_kept_watch.next
   11 pick
   12 unpick
+  13 end_program

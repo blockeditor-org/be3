@@ -31,12 +31,12 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
     wait_until("noticed the server was gone", |shared| !shared.connected);
 
     let (parent, chat) = (Uuid::new_v4(), Uuid::new_v4());
-    let lacked = be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"elsewhere"));
+    let lacked = be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"elsewhere"));
     with_shared_mut(|shared| {
         shared
             .graph
             .want(Owner::Editor(u64::MAX - 2), vec![Query::Children(parent)]);
-        shared.graph.listed(
+        shared.graph.listed([(
             crate::graph::Listing::Children(be_block_graph::BlockParent::Block(parent)),
             vec![Node {
                 id: chat,
@@ -57,7 +57,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
                 unread: 0,
             }],
             u64::MAX,
-        );
+        )]);
     });
     crate::unread::publish(ChatReads::CONTENT_TYPE, Vec::new());
     wait_until("tried to load the chat's head offline", |shared| {

@@ -11,7 +11,6 @@ use be_sdk_beui::{
 };
 
 const SECTION_SPACING: Space = Space::Md;
-const ROW_SPACING: Space = Space::Xs2;
 
 /// Whether the host shows only what the person picks.
 pub fn picks_windows(editor: Editor) -> Memo<bool> {
@@ -92,10 +91,9 @@ pub fn PickableList(
             )
         });
         view! {
-            <Button
+            <ActionRow
                 label
                 glyph
-                variant=ButtonVariant::Ghost
                 @test_id={format!("{}.{id}", row_prefix.get_untracked())}
                 on_click={move || {
                     editor.act(move || desktop::windows::guest::pick(id, launch).detach());
@@ -107,7 +105,7 @@ pub fn PickableList(
     let section = move |heading: &'static str, listed: Memo<Vec<u64>>| {
         view! {
             <Show value={move || listed.with(|listed| !listed.is_empty())}>
-                <List spacing=ROW_SPACING>
+                <List spacing=Space::None>
                     <Text style=TextStyle::CAPTION color=TextColor::Muted>{heading}</Text>
                     <ForEach value={listed}>|id: u64| { row(id) }</ForEach>
                 </List>

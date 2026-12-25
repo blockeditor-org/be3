@@ -6,6 +6,7 @@ fn view(children: Vec<ChildPlacement>) -> ChildPlacements {
         view: ViewId::MAIN,
         children,
         occluders: Vec::new(),
+        after: None,
     }
 }
 

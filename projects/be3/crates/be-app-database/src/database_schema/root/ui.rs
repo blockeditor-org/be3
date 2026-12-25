@@ -1,5 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::Edit;
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, choice_color_label, choice_glyph, choice_icon_label};
@@ -33,7 +34,6 @@ impl Schema {
     }
 }
 
-const PADDING: Space = Space::Xl2;
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
 const NAME_WIDTH: Size = Size::Custom(240.0);
@@ -120,65 +120,49 @@ pub fn SchemaView(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Frame padding=PADDING>
-            <List spacing=SECTION_SPACING>
-                <Text style=TextStyle::HEADING>"Fields"</Text>
-                <ListItem grow=1.0>
-                    <Scroll>
-                        <List spacing=SECTION_SPACING>
-                            <Reorder
-                                value={keys}
-                                payload={Func::new(|id: Uuid| Some(id))}
-                                disabled={read_only}
-                                lifts_on_long_press=true
-                                text={name}
-                                preview={preview}
-                                on_move={moved}
-                            >|reorder: ReorderHandle<Uuid, Uuid>|
-                                <List spacing=SECTION_SPACING>
-                                    <ForEach
-                                        value={reorder.order}
-                                        handle={reorder.rows}
-                                    >|id: Uuid| {
-                                        let field = create_memo(move || {
-                                            rows.with(|rows| {
-                                                rows.iter().find(|field| field.id == id).cloned()
-                                            })
-                                        });
-                                        view! {
-                                            <ReorderItem reorder item=id>|_: ReorderItemHandle|
-                                                <FieldRow
-                                                    editor={editor}
-                                                    schema={schema}
-                                                    reorder={reorder}
-                                                    id={id}
-                                                    field={field}
-                                                    read_only={read_only}
-                                                />
-                                            </ReorderItem>
-                                        }
-                                    }</ForEach>
-                                </List>
-                            </Reorder>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=ROW_SPACING
-                            >
-                                <Button
-                                    label="Add field"
-                                    variant=ButtonVariant::Primary
-                                    disabled={read_only}
-                                    @test_id={"database-schema.add-field"}
-                                    on_click={add}
+        <Page title="Fields">
+            <Reorder
+                value={keys}
+                payload={Func::new(|id: Uuid| Some(id))}
+                disabled={read_only}
+                lifts_on_long_press=true
+                text={name}
+                preview={preview}
+                on_move={moved}
+            >|reorder: ReorderHandle<Uuid, Uuid>|
+                <List spacing=SECTION_SPACING>
+                    <ForEach value={reorder.order} handle={reorder.rows}>|id: Uuid| {
+                        let field = create_memo(move || {
+                            rows.with(|rows| {
+                                rows.iter().find(|field| field.id == id).cloned()
+                            })
+                        });
+                        view! {
+                            <ReorderEntry reorder item=id>|_: ReorderEntryHandle|
+                                <FieldRow
+                                    editor={editor}
+                                    schema={schema}
+                                    reorder={reorder}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Spacer />
-                            </List>
-                        </List>
-                    </Scroll>
-                </ListItem>
+                            </ReorderEntry>
+                        }
+                    }</ForEach>
+                </List>
+            </Reorder>
+            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <Button
+                    label="Add field"
+                    role=ButtonRole::Primary
+                    disabled={read_only}
+                    @test_id={"database-schema.add-field"}
+                    on_click={add}
+                />
+                <Spacer />
             </List>
-        </Frame>
+        </Page>
     }
 }
 
@@ -241,7 +225,7 @@ fn FieldRow(
                                 <ForEach
                                     value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
                                 >|kind: DatabaseFieldType|
-                                    <ChoiceOption value=kind label={field_type_label(kind)} />
+                                    <ChoiceItem value=kind label={field_type_label(kind)} />
                                 </ForEach>
                             }}
                             selected={Binding::new(kind, retyped)}
@@ -252,35 +236,34 @@ fn FieldRow(
                     </List>
                 </Interactive>
                 <Spacer />
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_UP
-                    label="Move up"
-                    capture_presses=true
-                    variant=ButtonVariant::Ghost
-                    disabled={read_only}
-                    @test_id={format!("database-schema.up.{id}")}
-                    on_click={move || mover(-1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_DOWN
-                    label="Move down"
-                    capture_presses=true
-                    variant=ButtonVariant::Ghost
-                    disabled={read_only}
-                    @test_id={format!("database-schema.down.{id}")}
-                    on_click={move || mover(1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_TRASH
-                    label="Delete field"
-                    capture_presses=true
-                    disabled={read_only}
-                    @test_id={format!("database-schema.delete.{id}")}
-                    on_click={remove}
-                />
+                <Interactive capture_presses=true>
+                    <Toolbar label="Field" spacing=ROW_SPACING>||
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_UP
+                            label="Move up"
+                            disabled={read_only}
+                            @test_id={format!("database-schema.up.{id}")}
+                            on_click={move || mover(-1)}
+                        />
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_DOWN
+                            label="Move down"
+                            disabled={read_only}
+                            @test_id={format!("database-schema.down.{id}")}
+                            on_click={move || mover(1)}
+                        />
+                        <Button
+                            icon_only=true
+                            glyph=ICON_TRASH
+                            label="Delete field"
+                            disabled={read_only}
+                            @test_id={format!("database-schema.delete.{id}")}
+                            on_click={remove}
+                        />
+                    </Toolbar>
+                </Interactive>
             </List>
             <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
                 <Match value={kind}>
@@ -389,7 +372,7 @@ fn NumberOptions(
                                 <ForEach
                                     value={NUMBER_SCALES.map(|(scale, _)| scale).to_vec()}
                                 >|scale: DatabaseNumberScale|
-                                    <ChoiceOption value=scale label={number_scale_label(scale)} />
+                                    <ChoiceItem value=scale label={number_scale_label(scale)} />
                                 </ForEach>
                             }}
                             selected={Binding::new(scale, rescaled)}
@@ -622,19 +605,16 @@ fn EnumOptionRow(
         })
     });
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
-            <MenuButton
+        <Toolbar label="Option" spacing=ROW_SPACING wrap=true>||
+            <Button
                 label="Icon"
                 disabled={read_only}
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Compact
                 icon_only=true
-                arrow=false
                 leading={view! {
                     <ChoiceMark option={marked} size=TextSize::Base />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.icon")}
-                items={view! {
+                menu={view! {
                     <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon|
                         <MenuItem
                             label={choice_icon_label(icon)}
@@ -654,17 +634,14 @@ fn EnumOptionRow(
                     @test_id={format!("database-schema.enum.{id}.{option_id}.name")}
                 />
             </Frame>
-            <MenuButton
+            <Button
                 label={color_label}
                 disabled={read_only}
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Compact
-                arrow=false
                 leading={view! {
                     <ChoiceMark option={dotted} size=TextSize::Sm />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.color")}
-                items={view! {
+                menu={view! {
                     <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor|
                         <MenuItem
                             label={choice_color_label(color)}
@@ -690,7 +667,6 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_ARROW_UP
                 label="Move up"
-                variant=ButtonVariant::Ghost
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.up")}
                 on_click={move || mover(-1)}
@@ -699,7 +675,6 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_ARROW_DOWN
                 label="Move down"
-                variant=ButtonVariant::Ghost
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.down")}
                 on_click={move || mover(1)}
@@ -708,12 +683,11 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_TRASH
                 label="Delete option"
-                variant=ButtonVariant::Ghost
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.delete")}
                 on_click={remove}
             />
-        </List>
+        </Toolbar>
     }
 }
 
@@ -778,7 +752,7 @@ fn BlockOptions(
                             let label = create_memo(move || entry.with(|(_, name)| name.clone()));
                             let block_type = entry.with_untracked(|(block_type, _)| *block_type);
                             view! {
-                                <ChoiceOption value=block_type label={label} />
+                                <ChoiceItem value=block_type label={label} />
                             }
                         }</ForEach>
                     }}
@@ -877,7 +851,6 @@ fn RelationOptions(
                     <Button
                         @node_ref={&button}
                         label={label}
-                        variant=ButtonVariant::Secondary
                         disabled={read_only}
                         @test_id={format!("database-schema.relation.{id}.database")}
                         on_click={choose}

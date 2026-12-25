@@ -85,7 +85,7 @@ pub(crate) fn ClockButton(
                     </Show>
                 </List>
             }}
-        >|handle: PopoverHandle|
+        >|handle: PopupHandle|
             <ClockPanel
                 workspace={workspace}
                 notifications={notifications}
@@ -103,7 +103,7 @@ fn ClockPanel(
     notifications: DesktopNotifications,
     beside: Memo<bool>,
     room: Memo<Option<beui::Vec2>>,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     let offered = notifications.offered;
     let listed = notifications.listed();

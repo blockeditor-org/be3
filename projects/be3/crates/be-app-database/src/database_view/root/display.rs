@@ -18,7 +18,6 @@ use crate::database_view::root::data::Data;
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
-const LABEL_WIDTH: f32 = 96.0;
 pub const KINDS: [(DatabaseViewKind, &str, Glyph); 5] = [
     (DatabaseViewKind::List, "List", ICON_LIST),
     (DatabaseViewKind::Kanban, "Board", ICON_KANBAN),
@@ -54,7 +53,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
     });
     let others = data.sharing_prefix;
     view! {
-        <List spacing=SPACING>
+        <Form>
             <KindSwitch data={data} />
             <Separator />
             <Show value={grouped}>
@@ -77,21 +76,14 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                 </Case>
             </Match>
             <Separator />
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <ListItem length=LABEL_WIDTH>
-                    <Frame>
-                        <Text style=TextStyle::CAPTION>"Row id prefix"</Text>
-                    </Frame>
-                </ListItem>
-                <ListItem grow=1.0>
-                    <TextInput
-                        value={Binding::new(prefix, reprefix)}
-                        placeholder="BE"
-                        disabled={prefix_off}
-                        @test_id={"database-view.prefix"}
-                    />
-                </ListItem>
-            </List>
+            <Field label="Row id prefix">
+                <TextInput
+                    value={Binding::new(prefix, reprefix)}
+                    placeholder="BE"
+                    disabled={prefix_off}
+                    @test_id={"database-view.prefix"}
+                />
+            </Field>
             <Show value={shared}>
                 <List spacing=Space::Xs2 @test_id={"database-view.prefix-shared"}>
                     <Text style=TextStyle::CAPTION color=TextColor::Muted>{sharing}</Text>
@@ -119,12 +111,11 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                 <Button
                     glyph=ICON_TABLE_PROPERTIES
                     label="Edit fields"
-                    variant=ButtonVariant::Secondary
                     @test_id={"database-view.columns"}
                     on_click={fields_open}
                 />
             </List>
-        </List>
+        </Form>
     }
 }
 
@@ -190,7 +181,7 @@ fn GroupPicker(data: Data) -> NodeId {
         _ => "Group by".to_owned(),
     };
     view! {
-        <Labelled label={label}>
+        <Field label={label}>
             <FieldPicker
                 options={options}
                 chosen={chosen}
@@ -199,7 +190,7 @@ fn GroupPicker(data: Data) -> NodeId {
                 picker_id={"database-view.group-by".to_owned()}
                 on_change={picked}
             />
-        </Labelled>
+        </Field>
     }
 }
 
@@ -243,7 +234,7 @@ fn OrderPicker(data: Data) -> NodeId {
         }
     };
     view! {
-        <Labelled label="Order by">
+        <Field label="Order by">
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <ListItem grow=1.0>
                     <FieldPicker
@@ -273,7 +264,7 @@ fn OrderPicker(data: Data) -> NodeId {
                     />
                 </Show>
             </List>
-        </Labelled>
+        </Field>
     }
 }
 
@@ -302,7 +293,7 @@ fn AxisPickers(data: Data) -> NodeId {
     let (x_chosen, y_chosen) = (data.scatter_x, data.scatter_y);
     view! {
         <List spacing=SPACING>
-            <Labelled label="X axis">
+            <Field label="X axis">
                 <FieldPicker
                     options={options}
                     chosen={x_chosen}
@@ -311,8 +302,8 @@ fn AxisPickers(data: Data) -> NodeId {
                     picker_id={"database-view.scatter-x".to_owned()}
                     on_change={pick_x}
                 />
-            </Labelled>
-            <Labelled label="Y axis">
+            </Field>
+            <Field label="Y axis">
                 <FieldPicker
                     options={options}
                     chosen={y_chosen}
@@ -321,7 +312,7 @@ fn AxisPickers(data: Data) -> NodeId {
                     picker_id={"database-view.scatter-y".to_owned()}
                     on_change={pick_y}
                 />
-            </Labelled>
+            </Field>
         </List>
     }
 }
@@ -345,7 +336,7 @@ fn DatePickers(data: Data) -> NodeId {
     };
     view! {
         <List spacing=SPACING>
-            <Labelled label="Starts">
+            <Field label="Starts">
                 <FieldPicker
                     options={options}
                     chosen={data.calendar_start}
@@ -354,8 +345,8 @@ fn DatePickers(data: Data) -> NodeId {
                     picker_id={"database-view.calendar-start".to_owned()}
                     on_change={pick_start}
                 />
-            </Labelled>
-            <Labelled label="Ends">
+            </Field>
+            <Field label="Ends">
                 <FieldPicker
                     options={options}
                     chosen={data.calendar_end}
@@ -364,7 +355,7 @@ fn DatePickers(data: Data) -> NodeId {
                     picker_id={"database-view.calendar-end".to_owned()}
                     on_change={pick_end}
                 />
-            </Labelled>
+            </Field>
         </List>
     }
 }
@@ -434,25 +425,6 @@ fn ShownFields(data: Data) -> NodeId {
 }
 
 #[component]
-fn Labelled(
-    label: be_sdk_beui::beui::reactive::Prop<String>,
-    children: be_sdk_beui::beui::reactive::Child,
-) -> NodeId {
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-            <ListItem length=LABEL_WIDTH>
-                <Frame>
-                    <Text style=TextStyle::CAPTION>{label}</Text>
-                </Frame>
-            </ListItem>
-            <ListItem grow=1.0>
-                <Frame>{children}</Frame>
-            </ListItem>
-        </List>
-    }
-}
-
-#[component]
 pub fn FieldPicker(
     options: Memo<Vec<DatabaseField>>,
     chosen: Memo<Option<Uuid>>,
@@ -470,7 +442,7 @@ pub fn FieldPicker(
     view! {
         <Select
             options={view! {
-                <ChoiceOption value=None label=none />
+                <ChoiceItem value=None label=none />
                 <ForEach
                     value={options}
                     key={|field: &DatabaseField| field.id}
@@ -478,7 +450,7 @@ pub fn FieldPicker(
                     let name = create_memo(move || field.with(|field| field.name.clone()));
                     let id = field.with_untracked(|field| field.id);
                     view! {
-                        <ChoiceOption value={Some(id)} label={name} />
+                        <ChoiceItem value={Some(id)} label={name} />
                     }
                 }</ForEach>
             }}

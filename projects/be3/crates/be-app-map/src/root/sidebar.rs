@@ -12,7 +12,6 @@ use uuid::Uuid;
 use crate::points::marker_color;
 
 use super::state::MapState;
-use be_sdk_beui::beui::TextAlign;
 use beui::{Align, Direction};
 
 const PREVIEW_HEIGHT: Size = Size::Custom(130.0);
@@ -109,18 +108,13 @@ fn RegionInspector(state: MapState) -> NodeId {
                     >
                         <Button
                             label="Use current view"
-                            variant=ButtonVariant::Secondary
                             @test_id={"map.capture-region"}
                             on_click={move || {
                                 let region = Some(state.visible_region.get_untracked());
                                 state.record(Map::set_preview_region(region));
                             }}
                         />
-                        <Button
-                            label="Zoom to region"
-                            variant=ButtonVariant::Secondary
-                            on_click={move || state.request_fit()}
-                        />
+                        <Button label="Zoom to region" on_click={move || state.request_fit()} />
                     </List>
                 </List>
             </Show>
@@ -294,42 +288,23 @@ fn PointRow(state: MapState, id: Uuid) -> NodeId {
     let point = create_memo(move || state.points.get().into_iter().find(|point| point.id == id));
     let label = create_memo(move || point_name(&state, point.get()));
     let swatch = create_memo(move || {
-        point
-            .get()
-            .map_or(Color32::TRANSPARENT, |point| marker_color(point.color))
+        let color = point.get()?.color;
+        Some(TextColor::Custom(marker_color(color).into()))
     });
     let element_test_id = format!("map.point.{id}");
     view! {
-        <ListRow
+        <ActionRow
             @test_id={element_test_id}
+            label
+            glyph=ICON_CIRCLE
+            glyph_color={swatch}
             on_click={move || {
                 state.select(Some(id));
                 if let Some(point) = state.points.get_untracked().iter().find(|point| point.id == id) {
                     state.centre_on(point.position);
                 }
             }}
-            on_activate={move || {}}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <ListItem grow=1.0>
-                    <Text overflow=Overflow::Ellipsis>{label}</Text>
-                </ListItem>
-                <Swatch color={swatch} />
-            </List>
-        </ListRow>
-    }
-}
-
-#[component]
-fn Swatch(color: Memo<Color32>) -> NodeId {
-    view! {
-        <Text
-            size=TextSize::Xs
-            color={move || TextColor::Custom(color.get().into())}
-            align=TextAlign::Center
-        >
-            <Icon glyph=ICON_CIRCLE />
-        </Text>
+        />
     }
 }
 
@@ -357,13 +332,15 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_LEFT
-                    label="Back to all points"
-                    @test_id={"map.point.back"}
-                    on_click={move || state.select(None)}
-                />
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        glyph=ICON_ARROW_LEFT
+                        label="Back to all points"
+                        @test_id={"map.point.back"}
+                        on_click={move || state.select(None)}
+                    />
+                </Toolbar>
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>
@@ -379,7 +356,6 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Button
                     label="Edit"
-                    variant=ButtonVariant::Secondary
                     disabled={move || block.with(Option::is_none)}
                     on_click={move || {
                         if let Some(target) = block.get_untracked() {

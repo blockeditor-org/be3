@@ -49,7 +49,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     ));
     let host = test.host().clone();
     let listing = host.graph().watch(BlockQuery::Children(folder));
-    host.watch_history([history]);
+    let followed = host.watch_history(history);
     host.watch_artifacts([kept, dropped]);
     test.run();
     let before = test.block_watches();
@@ -111,11 +111,11 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         [child]
     );
     assert!(
-        host.history(history).can_undo,
+        host.history(history).is_some_and(|it| it.can_undo),
         "the history reached its block"
     );
     assert!(
-        !host.history(kept).can_undo,
+        host.history(kept).is_none(),
         "a history lands only on its own block"
     );
     assert_eq!(
@@ -129,6 +129,23 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         host.artifact(history).is_none(),
         "an artifact state lands only on its own block"
     );
+
+    let head = host.watch_head(history);
+    test.run();
+    assert!(op_of(&test.block_watches(), Subject::Head(history)).is_some());
+    drop(followed);
+    let followed = host.watch_history(history);
+    test.run();
+    assert!(
+        host.history(history).is_some_and(|it| it.can_undo),
+        "watched again before the host heard, it keeps what it heard"
+    );
+    drop((followed, head));
+    test.run();
+    for subject in [Subject::History(history), Subject::Head(history)] {
+        let watches = test.block_watches();
+        assert_eq!(op_of(&watches, subject), None, "{subject:?} is let go of");
+    }
 }
 
 test_editor!(Quiet);

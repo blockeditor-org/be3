@@ -18,7 +18,7 @@ use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
 
-use super::graph::{Listing, Node, Owner, Query};
+use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
 use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions};
@@ -70,11 +70,9 @@ fn jitter() -> f64 {
 }
 
 /// What a stack's worker starts from.
-#[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Start {
     pub(super) config: Config,
     /// The modules' clock as the host held it when the stack started (`hold_clock`).
-    #[serde(with = "crate::seen::moment::option")]
     pub(super) held_clock: Option<Instant>,
     /// What the settings choose to keep offline as the stack started, then each change as a
     /// command (`offline_choice::publish`).
@@ -105,7 +103,8 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum Command {
     Unsent {
         block: Uuid,
@@ -123,8 +122,8 @@ pub(super) enum Command {
     },
     Thumbnail {
         block: Uuid,
-        request: super::thumbnails::Asked,
-        reply: Reply<super::thumbnails::Answered>,
+        request: super::thumbnails::ThumbnailAsk,
+        reply: Reply<super::thumbnails::ThumbnailAnswer>,
     },
     /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
     /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
@@ -132,23 +131,22 @@ pub(super) enum Command {
     StoreDropped {
         block: Uuid,
         writer: u64,
-        #[serde(with = "serde_bytes")]
         chunk: Vec<u8>,
         last: bool,
-        reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
+        reply: Reply<Result<Option<be_lib_parts::PartRef>, String>>,
     },
     /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
     /// picked to import, which the import parses.
     ReadStored {
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         reply: Reply<Result<Vec<u8>, String>>,
     },
     /// The type that takes a file named `name` stored for an editor as `part`, by its name and
     /// first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
     OfStoredFile {
         name: String,
-        part: be_block_store::PartRef,
-        reply: Reply<Result<(Uuid, be_block_store::WrittenContent), String>>,
+        part: be_lib_parts::PartRef,
+        reply: Reply<Result<(Uuid, be_lib_parts::WrittenContent), String>>,
     },
     Open {
         block: Uuid,
@@ -160,15 +158,22 @@ pub(super) enum Command {
     /// Start or stop following the account's storage.
     Storage(bool),
     /// The full-text searches an owner shows (`want_searches`).
-    WantSearches(Owner, Vec<crate::SearchAsk>),
+    WantSearches {
+        owner: Owner,
+        searches: Vec<crate::SearchAsk>,
+    },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
-    Edit(u64, Vec<crate::seen::Edit>),
-    Operate(
-        Uuid,
-        #[serde(with = "serde_bytes")] Vec<u8>,
-        #[serde(with = "crate::seen::moment")] Instant,
-    ),
+    Edit {
+        number: u64,
+        edits: Vec<crate::seen::Edit>,
+    },
+    Operate {
+        block: Uuid,
+        operation: Vec<u8>,
+        #[schema(with = crate::seen::Ahead)]
+        at: Instant,
+    },
     ChangeChild {
         block: Uuid,
         content_type: Uuid,
@@ -182,7 +187,6 @@ pub(super) enum Command {
         block: Uuid,
         content_type: Uuid,
         name: String,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
     Attach {
@@ -212,7 +216,6 @@ pub(super) enum Command {
     /// A Join editor tells its block's host something (`crate::joining::tell`).
     TellHost {
         block: Uuid,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     FromEditor {
@@ -220,17 +223,19 @@ pub(super) enum Command {
         editor: EditorId,
         /// The app whose editor sent it.
         app: String,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
-        #[serde(with = "crate::seen::moment")]
+        #[schema(with = crate::seen::Ahead)]
         at: Instant,
     },
-    HoldClock(#[serde(with = "crate::seen::moment::option")] Option<Instant>),
+    HoldClock(#[schema(with = Option<crate::seen::Ahead>)] Option<Instant>),
     /// What the organization's settings choose to keep offline (`offline_choice::publish`).
     OfflineChoices(Option<crate::offline_choice::Choices>),
     /// The account's layers of a settings kind a type counts what is unread from
     /// (`unread::publish`): the kind, and each layer's content bytes, lowest first.
-    Reads(Uuid, Vec<Vec<u8>>),
+    Reads {
+        kind: Uuid,
+        layers: Vec<Vec<u8>>,
+    },
     Duplicate {
         from: Uuid,
         to: Uuid,
@@ -240,17 +245,17 @@ pub(super) enum Command {
     Seed {
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
     },
     Replace {
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
     },
     /// Answered with how many open blocks keep edits the device's journal does not hold yet,
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
     /// answer: commands sent since do not count.
-    Flush(FlushReply),
+    Flush(Reply<u64>),
     /// Seals what the open blocks owe now, waiting for nothing after (`seal_owed`): unlike
     /// `Flush`, nothing stays to seal what is edited later.
     SealOwed,
@@ -288,7 +293,7 @@ pub(super) enum Command {
         content_type: Uuid,
         parent: BlockParent,
         metadata: BlockMetadata,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         owner_only: bool,
     },
     SetParent {
@@ -354,7 +359,6 @@ pub(super) enum Command {
     },
     FileOfContent {
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
         content: Vec<u8>,
         name: String,
         reply: PlainReply,
@@ -390,7 +394,7 @@ pub(super) enum Command {
         name: String,
         reply: BlockAgentReply,
     },
-    /// An app's `Op::RotateAgentToken` or `remove-agent`, refused for anything but a block's agent
+    /// An app's `rotate-agent-token` or `remove-agent`, refused for anything but a block's agent
     /// the person made.
     BlockAgent {
         agent: Uuid,
@@ -401,18 +405,8 @@ pub(super) enum Command {
 
 /// Where a flush answers how much closing now would lose (`crate::flush`): sent once the `Seen`
 /// with what the flush did is handed over, so the page reads it as it hears the answer.
-#[derive(serde::Deserialize, serde::Serialize)]
-pub(super) struct FlushReply(pub(super) Reply<usize>);
-
-impl FlushReply {
-    pub(super) fn send(self, unsaved: usize) -> Result<(), ()> {
-        let Self(reply) = self;
-        reply.send(unsaved);
-        Ok(())
-    }
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum AgentChange {
     Rotate(Reply<Result<String, String>>),
     Remove(Reply<Result<(), String>>),
@@ -473,12 +467,12 @@ pub(super) fn command_channel() -> (CommandPost, Commands) {
 
 impl Command {
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a command encodes")
+        be_wasm_schema::encode(self).expect("a command encodes")
     }
 
     /// The page encoded it from a `Command`: bytes that do not decode are a bug.
     fn decode(bytes: &[u8]) -> Self {
-        postcard::from_bytes(bytes).expect("a command decodes")
+        be_wasm_schema::decode(bytes).expect("a command decodes")
     }
 
     /// What the command is, for a busy reason that names the work the block store is stuck on.
@@ -494,9 +488,9 @@ impl Command {
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
-            Command::WantSearches(..) => "want searches",
-            Command::Edit(..) => "edit",
-            Command::Operate(..) => "operate",
+            Command::WantSearches { .. } => "want searches",
+            Command::Edit { .. } => "edit",
+            Command::Operate { .. } => "operate",
             Command::ChangeChild { .. } => "change child",
             Command::FromFile { .. } => "from file",
             Command::Attach { .. } => "attach",
@@ -509,7 +503,7 @@ impl Command {
             Command::FromEditor { .. } => "from editor",
             Command::HoldClock(..) => "hold clock",
             Command::OfflineChoices(..) => "offline choices",
-            Command::Reads(..) => "reads",
+            Command::Reads { .. } => "reads",
             Command::Duplicate { .. } => "duplicate",
             Command::Seed { .. } => "seed",
 
@@ -577,6 +571,42 @@ impl Command {
         )
     }
 
+    /// Whether the command asks the server and is not kept for later, so with no connection it is
+    /// refused (`refuse_offline`).
+    fn needs_connection(&self) -> bool {
+        match self {
+            // Opening a push needs only the keys the device kept.
+            Command::Push(command) => !matches!(command, PushCommand::Open { .. }),
+            Command::Contact(command) => matches!(
+                command,
+                ContactCommand::Link { .. }
+                    | ContactCommand::Open { .. }
+                    | ContactCommand::Accept { .. }
+                    | ContactCommand::PreviewShare { .. }
+                    | ContactCommand::OpenShare { .. }
+                    | ContactCommand::Remove(_)
+            ),
+            command => matches!(
+                command,
+                Command::SetAccess { .. }
+                    | Command::Ban { .. }
+                    | Command::TransferOwnership { .. }
+                    | Command::AcceptOwnership { .. }
+                    | Command::Leave { .. }
+                    | Command::ApprovePairing { .. }
+                    | Command::ListAccess { .. }
+                    | Command::ShareLink { .. }
+                    | Command::ListNames { .. }
+                    | Command::SetMute { .. }
+                    | Command::Members(_)
+                    | Command::Invitations(_)
+                    | Command::CreateAgent { .. }
+                    | Command::CreateBlockAgent { .. }
+                    | Command::BlockAgent { .. }
+            ),
+        }
+    }
+
     /// Whether the command reaches only the blocks it names (`needs`), so it may run while the
     /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
     /// an import), wait for the lane to be empty.
@@ -586,11 +616,11 @@ impl Command {
         }
         matches!(
             self,
-            Command::Operate(..)
+            Command::Operate { .. }
                 | Command::FromEditor { .. }
                 | Command::HoldClock(_)
                 | Command::OfflineChoices(_)
-                | Command::Reads(..)
+                | Command::Reads { .. }
                 | Command::Attach { .. }
                 | Command::Detach { .. }
                 | Command::Open { .. }
@@ -599,8 +629,8 @@ impl Command {
                 | Command::Flush(_)
                 | Command::SealOwed
                 | Command::Storage(_)
-                | Command::WantSearches(..)
-                | Command::Edit(..)
+                | Command::WantSearches { .. }
+                | Command::Edit { .. }
                 | Command::WatchVersion(_)
                 | Command::UnwatchVersion(_)
                 | Command::DismissPairing(_)
@@ -628,16 +658,16 @@ impl Command {
     fn is_quick(&self) -> bool {
         matches!(
             self,
-            Command::Operate(..)
+            Command::Operate { .. }
                 | Command::FromEditor { .. }
                 | Command::HoldClock(_)
                 | Command::OfflineChoices(_)
-                | Command::Reads(..)
+                | Command::Reads { .. }
                 | Command::Attach { .. }
                 | Command::Detach { .. }
                 | Command::Open { .. }
-                | Command::Edit(..)
-                | Command::WantSearches(..)
+                | Command::Edit { .. }
+                | Command::WantSearches { .. }
         )
     }
 
@@ -662,7 +692,7 @@ impl Command {
             | Command::Thumbnail { block, .. }
             | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
-            | Command::Operate(block, ..)
+            | Command::Operate { block, .. }
             | Command::Seed { block, .. }
             | Command::Replace { block, .. }
             | Command::History { block, .. }
@@ -719,11 +749,11 @@ impl Command {
             | Command::Push(_)
             | Command::Sync
             | Command::Storage(_)
-            | Command::WantSearches(..)
-            | Command::Edit(..)
+            | Command::WantSearches { .. }
+            | Command::Edit { .. }
             | Command::HoldClock(_)
             | Command::OfflineChoices(_)
-            | Command::Reads(..)
+            | Command::Reads { .. }
             | Command::RestartHost(_)
             | Command::ReleaseHost(_)
             | Command::WantChannels(_)
@@ -771,7 +801,8 @@ type MembersReply = Reply<Result<crate::MemberList, String>>;
 /// otherwise).
 pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum ShareLinkCommand {
     List(Reply<Result<ShareLinks, String>>),
     Make {
@@ -796,7 +827,8 @@ impl ShareLinkCommand {
 }
 
 /// What a device does with push notifications; a reply is the peer's error as text.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum PushCommand {
     Key(Reply<Result<Vec<u8>, String>>),
     Register {
@@ -810,11 +842,12 @@ pub(super) enum PushCommand {
     /// Opens one a push carried, offline, from the keys the device keeps.
     Open {
         message: be_block_protocol::PushMessage,
-        reply: Reply<Result<crate::replies::Opened, String>>,
+        reply: Reply<Result<be_block_client::OpenedNotification, String>>,
     },
 }
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum MembersCommand {
     List(MembersReply),
     SetRole {
@@ -833,7 +866,8 @@ type LinkReply = Reply<Result<String, String>>;
 type InvitationsReply = Reply<Result<Vec<crate::Invite>, String>>;
 
 /// The organization's invitations: making one, listing them, revoking one.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum InvitationsCommand {
     /// Answers the new invitation's link.
     Create(LinkReply),
@@ -851,7 +885,8 @@ type BlockAgentReply = Reply<Result<(Uuid, crate::accounts::AgentCredentials), S
 
 type CardReply = Reply<Result<be_block_keys::ContactCard, String>>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum ContactCommand {
     Link {
         offer: Option<(Uuid, Access)>,
@@ -884,7 +919,8 @@ pub(super) enum ContactCommand {
 /// A share link as a person is asked to open it: its block and that block's name as its maker
 /// saw it, the organization and whether opening it joins that organization as a guest, and
 /// what it grants.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SharePreview {
     pub organization: Uuid,
     pub organization_name: String,
@@ -907,7 +943,8 @@ impl SharePreview {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct PairingRequest {
     pub from: u64,
     pub device: String,
@@ -965,7 +1002,7 @@ pub struct Shared {
     pub progressed: u64,
     /// The refs database's `PendingCounts::unsent_revision` as `unsent` was last read at
     /// (`report`).
-    pub(crate) unsent_revision: u64,
+    pub(crate) unsent_revision: Option<u64>,
     /// Commands the worker took and holds for the server: a seal behind the server's order
     /// (`after_order`), one behind an upload or the lane (`Uploads::defer`, `Served::defer`),
     /// and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
@@ -1023,6 +1060,14 @@ pub struct Shared {
     pub(crate) reach_worked_out: u64,
     pub leaving: bool,
     pub module_error: Option<(Uuid, String)>,
+    /// Blocks a seal of was taken back from the outbox as the server does not take their content
+    /// (`Drained::TakenBack`), until the server's heads move on, or a replica here holds the
+    /// block's lease: it seals again, and tells what the server says of that (`report`).
+    pub(crate) refused_seals: BTreeMap<Uuid, RefusedSeal>,
+    /// The head each open block's replica reported last, once it loaded: none while nothing of
+    /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it
+    /// (`Graph::drained_head`).
+    pub(crate) replica_heads: HashMap<Uuid, (Option<CommitId>, bool)>,
     /// Whether locked nodes are being read again as keys arrived (`Tasks::relearn_locked`), and
     /// whether more arrived meanwhile.
     pub(crate) relearning: Option<bool>,
@@ -1294,13 +1339,14 @@ pub struct Presence {
     pub value: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
     /// Undo and redo stopped at the session restart that committed this.
     pub restarted_at: Option<be_block_commit::CommitId>,
-    /// Edits by another build of the block's type were dropped when it opened.
+    /// Edits in other formats of the block's type were dropped when it opened.
     pub lost_edits: bool,
 }
 
@@ -1394,7 +1440,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
                     called,
                 )
             },
-            line: Line::down(&config, 0, Duration::ZERO),
+            line: Line::down(&config, &peer, &shared, 0, Duration::ZERO),
             tasks,
             drained_at: Duration::ZERO,
             versions_due: None,
@@ -1567,7 +1613,7 @@ async fn unless_stopped<T>(
 
 type Opened = tokio::sync::OwnedMutexGuard<()>;
 
-type Reaching = std::pin::Pin<Box<dyn Future<Output = Result<crate::link::Link, ClientError>>>>;
+type Reaching = std::pin::Pin<Box<dyn Future<Output = Result<Opened, ClientError>>>>;
 
 enum Line {
     Up {
@@ -1582,6 +1628,8 @@ enum Line {
         /// When it tries again, on the config's clock.
         #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
         at: Duration,
+        /// Signs in and attaches the peer beside the loop, which goes on as offline meanwhile:
+        /// what is typed is kept however long the server takes to answer.
         reaching: Reaching,
     },
 }
@@ -1599,20 +1647,36 @@ impl Line {
     /// Down for `delay` more on the config's clock. The moment it tries again is fixed here, not
     /// when the future first runs: a clock moved on between the two (a test's wait moving it to
     /// the moment `Shared::reconnect` says) would put the sleep's end past the moment it moved to.
-    fn down(config: &Config, failures: u32, delay: Duration) -> Self {
+    fn down(
+        config: &Config,
+        peer: &Arc<Peer<Store>>,
+        shared: &Arc<Mutex<Shared>>,
+        failures: u32,
+        delay: Duration,
+    ) -> Self {
         if config.is_local() {
             return Self::Local;
         }
         let clock = config.clock.clone();
         let url = config.server_url.clone();
         let token = config.token.clone();
+        let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         let at = clock.now() + delay;
         Self::Down {
             failures,
             at,
             reaching: Box::pin(async move {
                 clock.sleep_until(at).await;
-                crate::link::signed_in(&url, &token, &clock).await
+                let link = crate::link::signed_in(&url, &token, &clock).await?;
+                #[cfg(not(target_arch = "wasm32"))]
+                reconnecting_at(&shared, None);
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .connection = Some(Arc::clone(&link.connection));
+                let open = link.open_organization().await;
+                peer.attach(link.connection, token).await?;
+                Ok(open)
             }),
         }
     }
@@ -1727,6 +1791,8 @@ impl Session<'_> {
             }
             let wake_at = [
                 self.replicas.modules.wake_at(),
+                self.replicas.opens_at(),
+                self.replicas.follows_at(),
                 self.retry_at(),
                 self.versions_due,
                 shared
@@ -1807,7 +1873,7 @@ impl Session<'_> {
                 }
                 Woken::Nudged => {
                     if let Line::Down { failures, .. } = self.line {
-                        self.line = Line::down(self.config, failures, Duration::ZERO);
+                        self.line = Line::down(self.config, peer, shared, failures, Duration::ZERO);
                         #[cfg(not(target_arch = "wasm32"))]
                         reconnecting_at(shared, None);
                     }
@@ -1817,30 +1883,9 @@ impl Session<'_> {
                     self.depart(0);
                     true
                 }
-                Woken::Reached(Ok(link)) => {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    reconnecting_at(shared, None);
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .connection = Some(Arc::clone(&link.connection));
-                    let open = link.open_organization().await;
-                    match peer
-                        .attach(link.connection, self.config.token.clone())
-                        .await
-                    {
-                        Ok(()) => {
-                            self.nudged.mark_unchanged();
-                            self.arrive(open).await;
-                        }
-                        Err(error) => {
-                            peer.detach();
-                            let failures = self.failures();
-                            note_signed_out(shared, &error);
-                            fail(shared, error.to_string());
-                            self.depart(failures + 1);
-                        }
-                    }
+                Woken::Reached(Ok(open)) => {
+                    self.nudged.mark_unchanged();
+                    self.arrive(open).await;
                     true
                 }
                 Woken::Reached(Err(error)) => {
@@ -1869,14 +1914,14 @@ impl Session<'_> {
                         let quick = command.is_quick();
                         step(shared, Some(command.name()));
                         match command {
-                            Command::Edit(number, edits) => {
+                            Command::Edit { number, edits } => {
                                 shared
                                     .lock()
                                     .unwrap_or_else(PoisonError::into_inner)
                                     .apply(number, &edits);
                                 ran.done(false);
                             }
-                            Command::WantSearches(owner, searches) => {
+                            Command::WantSearches { owner, searches } => {
                                 shared
                                     .lock()
                                     .unwrap_or_else(PoisonError::into_inner)
@@ -2039,6 +2084,21 @@ impl Session<'_> {
                 self.tasks.0.sync(peer, shared);
                 moved = true;
             }
+            self.replicas.follow_due((peer, shared));
+            for block in self.replicas.take_openings_due() {
+                if let Some(content_type) = self.wanted.content_type(block) {
+                    open_wanted(
+                        peer,
+                        shared,
+                        &self.wanted,
+                        self.replicas,
+                        block,
+                        content_type,
+                        true,
+                    )
+                    .await;
+                }
+            }
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
@@ -2119,7 +2179,14 @@ impl Session<'_> {
             crate::joining::step(peer, shared, &self.tasks.0, |block| {
                 replicas.is_open(block) || replicas.is_opening(block) || replicas.is_leaving(block)
             });
+            let mut ready = match self.served.held() > 0 && !attaching(peer, shared) {
+                true => self.served.release(),
+                false => Vec::new(),
+            };
             if !after_order.is_empty() && !order_pending(self.replicas) {
+                ready.append(&mut after_order);
+            }
+            if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
                     replicas: &mut *self.replicas,
@@ -2132,7 +2199,7 @@ impl Session<'_> {
                     calls: &self.calls.0,
                     changed: self.changed,
                 };
-                for command in std::mem::take(&mut after_order) {
+                for command in ready {
                     if let Some(command) = admit(&mut self.uploads, ran.served, command) {
                         step(shared, Some(command.name()));
                         moved |= ran.carry_out(command).await;
@@ -2165,6 +2232,7 @@ impl Session<'_> {
                     let unsaved = undurable.len()
                         + self.uploads.deferred()
                         + self.served.deferred()
+                        + self.served.held()
                         + shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -2172,7 +2240,7 @@ impl Session<'_> {
                     self.replicas
                         .flushed(self.served.deferred() > 0 || self.uploads.deferred() > 0);
                     for done in flushes.drain(..) {
-                        let _ = done.send(unsaved);
+                        done.send(unsaved as u64);
                     }
                 }
             }
@@ -2216,8 +2284,10 @@ impl Session<'_> {
                 .then(|| self.replicas.modules.held_due())
                 .flatten();
                 held.typing = typing;
-                held.held_for_server =
-                    after_order.len() + self.uploads.deferred() + self.served.deferred();
+                held.held_for_server = after_order.len()
+                    + self.uploads.deferred()
+                    + self.served.deferred()
+                    + self.served.held();
                 (
                     typing_changed,
                     std::mem::replace(&mut held.modules_due, due),
@@ -2262,15 +2332,15 @@ impl Session<'_> {
     }
 
     fn retry_at(&self) -> Option<Duration> {
-        (self.line.is_up() && !self.tasks.0.syncing() && self.peer.pending().operations > 0)
+        // A drain also measures the server's clock again while this device's is too far ahead.
+        let waits =
+            self.peer.pending().operations > 0 || self.peer.clock_ahead_of_server().is_some();
+        (self.line.is_up() && !self.tasks.0.syncing() && waits)
             .then(|| self.drained_at + OUTBOX_RETRY)
     }
 
     async fn settle_outbox(&mut self) -> bool {
         let (peer, shared) = (self.peer, self.shared);
-        if !self.tasks.0.syncing() {
-            self.replicas.created((peer, shared));
-        }
         // How each lowering whose write's answer was lost ended, once a read settled it
         // (`Peer::take_lowerings`): the person was told it failed, so is told it went through
         // after all, or, when it did not, that whom it lowered keeps what they had and the change
@@ -2282,58 +2352,20 @@ impl Session<'_> {
                 false => crate::seen::Notice::Refused(message),
             });
         }
-        // Heads the server moved on to, by whatever read learned them (`Peer::take_moved_heads`):
-        // an open block's replica takes each unless it has it.
-        for (block, head) in peer.take_moved_heads() {
-            // One this device published past since is no news: the replica holds a descendant.
-            if !peer.superseded(block, head) {
-                self.replicas.heard_head((peer, shared), block, head);
-            }
-        }
-        // Only what was published drains: a seal kept since stays sending.
-        for (block, head, refused) in self.tasks.0.take_published() {
-            let commits = match refused {
-                true => be_block_type_host::replicas::refused_commits(peer, block),
-                false => head.into_iter().collect(),
-            };
-            self.replicas.drained(block, refused, commits);
-        }
-        // Entries of a log the server refused: the replica hears what the device keeps of them.
-        for block in self.tasks.0.take_not_appended() {
-            self.replicas.not_appended((peer, shared), block);
-        }
-        let diverged = self.tasks.0.take_diverged();
-        let merged = !diverged.is_empty();
-        for (block, local, remote) in diverged {
-            let waiting = peer.pending_commits(block);
-            match self
-                .replicas
-                .merge_diverged((peer, shared), block, remote)
-                .await
-            {
-                // The server holds what left the outbox: the replica's kept commits among them
-                // are sent. One kept behind the merge stays sending.
-                Ok(_) => {
-                    let left = peer.pending_commits(block);
-                    let sent: Vec<CommitId> = waiting
-                        .into_iter()
-                        .chain([local])
-                        .filter(|commit| !left.contains(commit))
-                        .collect();
-                    if !sent.is_empty() {
-                        self.replicas.drained(block, false, sent);
-                    }
-                }
-                Err(error) => record(shared, error),
-            }
-        }
+        let (draining, sent) = (self.tasks.0.syncing(), self.tasks.0.take_sent());
+        let settles = sent.unsettled();
+        let merged = self
+            .replicas
+            .settle_outbox((peer, shared), draining, sent)
+            .await;
         // What was kept since the last drain, a merge waiting behind what goes first among it.
         if self.replicas.take_kept() {
             self.tasks.0.sync(peer, shared);
         }
-        // The drain that met them left `draining` to the merge (`Tasks::sync`): with the merge
-        // written, and no drain sending it yet, the outbox is settled.
-        if merged && !self.tasks.0.syncing() {
+        // The drain that met them left `draining` to this (`Tasks::sync`): with the merge
+        // written and each replica told what was refused, and no drain under way, the outbox is
+        // settled.
+        if settles && !self.tasks.0.syncing() {
             set_draining(shared, false);
         }
         if !self.rejoin || self.tasks.0.syncing() {
@@ -2363,7 +2395,7 @@ impl Session<'_> {
             0 => Duration::ZERO,
             failures => reconnect_delay(failures - 1, jitter()),
         };
-        self.line = Line::down(self.config, failures, delay);
+        self.line = Line::down(self.config, self.peer, self.shared, failures, delay);
         #[cfg(not(target_arch = "wasm32"))]
         if let Line::Down { at, .. } = &self.line {
             reconnecting_at(
@@ -2541,26 +2573,18 @@ fn shared_offline(shared: &Arc<Mutex<Shared>>) {
     held.connection = None;
 }
 
-/// Publishes the outbox: answers the blocks that diverged, those with the head the drain
-/// published (false) or that the server refused (true, `Replicas::drained`), and those with
-/// entries of their log the server refused (`Replicas::not_appended`).
+/// Publishes the outbox, for the replicas to hear of (`Outbox::sent`); whether it kept a change
+/// that failed or was refused for now.
 async fn drain_outbox(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
-) -> (
-    Vec<(Uuid, CommitId, Option<CommitId>)>,
-    Vec<(Uuid, Option<CommitId>, bool)>,
-    std::collections::BTreeSet<Uuid>,
-    bool,
-) {
-    let mut diverged = Vec::new();
-    let mut published = Vec::new();
-    let mut not_appended = std::collections::BTreeSet::new();
+    outbox: &std::cell::RefCell<Outbox>,
+) -> bool {
     let mut missed = false;
-    if peer.pending().operations == 0 {
+    if peer.pending().operations == 0 && peer.clock_ahead_of_server().is_none() {
         // What waited for the server to be reached goes now.
         be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
-        return (diverged, published, not_appended, missed);
+        return missed;
     }
     #[cfg(test)]
     if shared
@@ -2568,9 +2592,22 @@ async fn drain_outbox(
         .unwrap_or_else(PoisonError::into_inner)
         .fail_drains
     {
-        return (diverged, published, not_appended, true);
+        return true;
     }
-    match peer.drain(|_| false).await {
+    let moves = peer.moves();
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .search
+        .sending = moves;
+    let drained = peer.drain(|_| false).await;
+    // The mirror shows what became of them before the loop indexes again.
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .search
+        .sent();
+    match drained {
         Ok(drained) => {
             // A change that failed, or that the server refused for now, is kept: it goes again
             // on what may let it through (`Tasks::drain_missed`), not only at `OUTBOX_RETRY`.
@@ -2596,31 +2633,12 @@ async fn drain_outbox(
                             | be_block_client::Drained::Published { .. }
                             | be_block_client::Drained::Moved { .. }
                             | be_block_client::Drained::Defined { .. }
+                            | be_block_client::Drained::Appended { .. }
                     )
                 })
                 .map(|outcome| format!("{outcome:?}"))
                 .collect();
-            // A block any of whose commits was refused or set aside keeps them unsent; one
-            // that failed or diverged tries again.
-            let refused: std::collections::HashSet<Uuid> = drained
-                .iter()
-                .filter_map(|outcome| match outcome {
-                    be_block_client::Drained::Refused { block, .. }
-                    | be_block_client::Drained::SetAside { block, .. }
-                    | be_block_client::Drained::Unsent { block } => Some(*block),
-                    _ => None,
-                })
-                .collect();
-            let missed: std::collections::HashSet<Uuid> = drained
-                .iter()
-                .filter_map(|outcome| match outcome {
-                    be_block_client::Drained::Diverged { block, .. }
-                    | be_block_client::Drained::Failed { block } => Some(*block),
-                    _ => None,
-                })
-                .chain(refused.iter().copied())
-                .collect();
-            published.extend(refused.iter().map(|block| (*block, None, true)));
+            outbox.borrow_mut().sent.hear(peer, &drained);
             for outcome in drained {
                 // The graph follows what the drain published of a block no replica holds
                 // (`Graph::drained_head`), and asks again for listings a creation or move it
@@ -2634,14 +2652,14 @@ async fn drain_outbox(
                             .drained_head(*block, *head);
                     }
                     be_block_client::Drained::Created { block } => {
-                        let parent = peer
+                        let node = peer
                             .known_summary(*block)
-                            .and_then(|summary| summary.parent);
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .graph
-                            .relist_around(*block, parent);
+                            .map(|summary| node_of(peer, &summary));
+                        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        match node {
+                            Some(node) => held.graph.created(node),
+                            None => held.graph.relist_around(*block, None),
+                        }
                     }
                     be_block_client::Drained::Moved { block, from } => {
                         let parent = peer
@@ -2652,6 +2670,7 @@ async fn drain_outbox(
                         if let Some(from) = from {
                             held.graph.relist(Listing::Children(*from));
                         }
+                        super::search::block_moved(&mut held, *block, *from, parent);
                     }
                     be_block_client::Drained::Refused {
                         block,
@@ -2660,56 +2679,52 @@ async fn drain_outbox(
                     } => {
                         shown_as_refused(peer, shared, *block);
                     }
-                    be_block_client::Drained::NotAppended { block, .. } => {
-                        not_appended.insert(*block);
-                    }
-                    // Shown among the unsent edits; it leaves the files with what was made in it.
+                    // Shown among the unsent edits. One the server never made leaves the files,
+                    // with what was made in it; one it has stays, without the edit.
                     be_block_client::Drained::SetAside { block, .. } => {
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .graph
-                            .forget(*block);
+                        match peer.refused_creation(*block) {
+                            Some(_) => shared
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .graph
+                                .forget(*block),
+                            None => shown_as_refused(peer, shared, *block),
+                        }
+                    }
+                    be_block_client::Drained::TakenBack { block, .. } => {
+                        shown_as_refused(peer, shared, *block);
                     }
                     _ => {}
                 }
+                // What this device made on an edit goes aside with it.
+                let along = match &outcome {
+                    be_block_client::Drained::SetAside { block, .. }
+                        if peer.more_went_aside(*block) =>
+                    {
+                        ", with what was made on it"
+                    }
+                    _ => "",
+                };
                 match outcome {
-                    // Each published head names what drained, so a seal kept meanwhile stays
-                    // sending.
-                    be_block_client::Drained::Published { block, head }
-                        if !missed.contains(&block) =>
-                    {
-                        published.push((block, Some(head), false));
-                        // What it was sealed again in the place of (`Drained::Resealed`) is
-                        // what a replica kept: it reached the server as this did.
-                        for before in peer.resealed_as(head) {
-                            published.push((block, Some(before), false));
-                        }
-                    }
-                    be_block_client::Drained::Created { block }
-                        if !missed.contains(&block) && peer.pending_commits(block).is_empty() =>
-                    {
-                        published.push((block, None, false));
-                    }
-                    be_block_client::Drained::Diverged {
-                        block,
-                        local,
-                        remote,
-                    } => {
-                        diverged.push((block, local, remote));
-                    }
+                    // Let go of (`let_index_writes_go`), so there is nothing to tell.
+                    be_block_client::Drained::SetAside { block, .. } if is_index(peer, block) => {}
                     be_block_client::Drained::SetAside {
                         block,
                         why: be_block_client::Aside::Refused(code),
                     } => {
-                        // Named by the block that was refused, not what was made in it.
-                        let named = named_block(peer, refused_above(peer, block));
+                        let refused = match peer.refused_creation(block) {
+                            // Named by the block that was refused, not what was made in it.
+                            Some(_) => {
+                                format!("to make {}", named_block(peer, peer.made_in(block)))
+                            }
+                            None => format!("an edit to {}", named_block(peer, block)),
+                        };
                         let why = crate::refusal(code);
                         shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "The server refused to make {named}: {why}. It waits among the unsent edits."
+                            "The server refused {refused}: {why}. It waits among the unsent edits{along}."
                         ));
                     }
                     be_block_client::Drained::SetAside {
@@ -2721,7 +2736,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits: discard it to go on editing {named}."
+                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits{along}."
                         ));
                     }
                     be_block_client::Drained::SetAside {
@@ -2733,8 +2748,25 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits: restore it later to send it."
+                            "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits{along}: restore it later to send it."
                         ));
+                    }
+                    be_block_client::Drained::TakenBack { block, why } => {
+                        let named = named_block(peer, block);
+                        let because = match why {
+                            be_block_client::Aside::Refused(code) => {
+                                format!(": {}", crate::refusal(code))
+                            }
+                            _ => String::new(),
+                        };
+                        let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        let refused = RefusedSeal {
+                            head: peer.known_remote_head(block),
+                            told: format!(
+                                "The server does not take {named} as it is{because}. Its edits are kept, and saved once an edit makes it pass."
+                            ),
+                        };
+                        shared.refused_seals.insert(block, refused);
                     }
                     be_block_client::Drained::Refused { block, code, .. } => {
                         let named = named_block(peer, block);
@@ -2760,13 +2792,17 @@ async fn drain_outbox(
         }
         Err(error) => record_sync(shared, error),
     }
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clock_ahead = peer.clock_ahead_of_server();
     // The drain published commits holding announced edits.
     be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
     report(peer, shared);
-    (diverged, published, not_appended, missed)
+    missed
 }
 
-/// After the server refused a move or a definition of `block`, the graph shows it as the server
+/// After the server refused a move, a definition or an edit of `block`, the graph shows it as the server
 /// has it again (the summary the drain put back, `Peer::unchanged`), in the listings of both the
 /// place the device showed and the server's.
 fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
@@ -2783,22 +2819,6 @@ fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid
     }
 }
 
-/// The topmost block set aside for a refusal that `block` was made in, or `block` itself.
-fn refused_above(peer: &Peer<Store>, block: Uuid) -> Uuid {
-    let mut top = block;
-    for _ in 0..256 {
-        let parent = peer
-            .known_summary(top)
-            .and_then(|summary| summary.parent)
-            .and_then(|parent| parent.block());
-        match parent {
-            Some(parent) if peer.refusal(parent).is_some() => top = parent,
-            _ => break,
-        }
-    }
-    top
-}
-
 /// A block as a message names it: by its name where this device knows one.
 fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
     match peer
@@ -2809,6 +2829,39 @@ fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
         Some(name) => format!("“{name}”"),
         None => format!("block {block}"),
     }
+}
+
+/// What the person is told of what `now` lists set aside that `before` did not, as this account
+/// may no longer write there, whether the drain found that or a summary read beside it; a
+/// refusal is told as the drain hears it.
+fn lost_notice(
+    peer: &Peer<Store>,
+    before: &[be_block_client::UnsentBlock],
+    now: &[be_block_client::UnsentBlock],
+) -> Option<String> {
+    use be_block_client::Aside;
+    let lost = now.iter().find(|unsent| {
+        matches!(unsent.refused, None | Some(Aside::Misplaced))
+            && unsent.made_in.is_none()
+            && !is_index(peer, unsent.block)
+            // Lost again, or more of it, unless it may be sent now (`UnsentBlock::since`).
+            && before.iter().all(|held| {
+                held.block != unsent.block
+                    || held.since != unsent.since && !unsent.access.can_edit()
+            })
+    })?;
+    let named = named_block(peer, lost.block);
+    Some(match (lost.refused, peer.uncreated(lost.block)) {
+        (Some(_), _) => format!(
+            "{named} was locked offline under a folder it is not really in, so it was not sent. It waits among the unsent edits."
+        ),
+        (None, true) => format!(
+            "You may no longer make {named} where it is, so it was not sent. It waits among the unsent edits."
+        ),
+        (None, false) => format!(
+            "You may no longer edit {named}, so what you changed in it was not sent. It waits among the unsent edits."
+        ),
+    })
 }
 
 /// What the person is told of how `lowering` ended (`Peer::take_lowerings`), and whether it
@@ -2857,11 +2910,28 @@ pub(super) fn expired_unsent(
         return Vec::new();
     }
     let grace = i64::try_from(choice.grace.as_millis()).unwrap_or(i64::MAX);
-    // What the server refused is not what losing access does: it is never deleted on a timer.
+    // What was made in a block that waits to be made itself goes with it, so that waits for the
+    // newest of it.
+    let mut newest: HashMap<Uuid, i64> = HashMap::new();
+    for unsent in unsent {
+        let since = newest
+            .entry(unsent.made_in.unwrap_or(unsent.block))
+            .or_insert(unsent.since);
+        *since = unsent.since.max(*since);
+    }
+    // What the server refused of a block this account may still read is not what losing access
+    // does: it is never deleted on a timer.
     unsent
         .iter()
-        .filter(|unsent| unsent.refused.is_none())
-        .filter(|unsent| now.saturating_sub(unsent.since) >= grace)
+        .filter(|unsent| match unsent.refused {
+            // Access that came back is not lost: it waits to be restored.
+            None => !unsent.access.can_edit(),
+            Some(_) => !unsent.access.can_view(),
+        })
+        .filter(|unsent| {
+            let since = newest[&unsent.made_in.unwrap_or(unsent.block)];
+            now.saturating_sub(since) >= grace
+        })
         .map(|unsent| unsent.block)
         .collect()
 }
@@ -2877,17 +2947,73 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
         .insert(block);
 }
 
-/// Lets go of the unsent edits too old to keep, and their blocks' cached content: answers the
-/// blocks let go of (`Shared::reach_dirty`).
+/// Lets go of what was not sent and is too old to keep (`Peer::expire_unsent`), and of its
+/// blocks' cached content: answers the blocks let go of (`Shared::reach_dirty`).
 pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
-    let expired = expired_unsent(&peer.unsent(), company, &choice, now);
+    let mut expired = expired_unsent(&peer.unsent(), company, &choice, now);
+    for block in expired.clone() {
+        // What was made in it goes with it.
+        expired.extend(peer.expire_unsent(block).unwrap_or_default());
+    }
+    expired.sort();
+    expired.dedup();
     for block in &expired {
-        let _ = peer.discard_unsent(*block);
         let _ = peer.forget_cached(*block);
     }
     expired
+}
+
+/// Lets go of what was set aside of each search index: it is made from the blocks, so it is no
+/// edit of a person's to list, and is made again from them.
+fn let_index_writes_go(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
+    let read = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .unsent_revision;
+    if read == Some(peer.pending().unsent_revision) {
+        return;
+    }
+    for unsent in peer.unsent() {
+        let index = unsent.block;
+        let Some(root) = unsent.belongs_to.filter(|_| is_index(peer, index)) else {
+            continue;
+        };
+        // One made with its workspace is restored with it.
+        if peer.uncreated(root) {
+            continue;
+        }
+        let made = peer.uncreated(index);
+        if let Err(error) = peer.discard_derived(index) {
+            eprintln!("be-host: could not let go of what a search index was refused: {error}");
+        }
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let access = held
+            .graph
+            .get(root)
+            .map_or(Access::default(), |node| node.access);
+        if made {
+            let _ = peer.forget_cached(index);
+            held.graph.forget(index);
+            held.search.give_up(root, access);
+        } else if !held.search.write_refused(root, access.can_edit()) {
+            let why = unsent.refused;
+            eprintln!("be-host: a search index was refused again: {why:?}");
+        }
+    }
+}
+
+fn is_index(peer: &Peer<Store>, block: Uuid) -> bool {
+    peer.known_summary(block)
+        .is_some_and(|summary| summary.content_type == be_block_graph::SEARCH_INDEX_TYPE)
+}
+
+/// What the server does not take of a block (`Shared::refused_seals`).
+pub(crate) struct RefusedSeal {
+    /// The server's head of the block, without it.
+    head: Option<CommitId>,
+    told: String,
 }
 
 fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
@@ -2897,8 +3023,10 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .wall
         .now();
     let expired = expire_unsent(peer, now);
+    let_index_writes_go(peer, shared);
     let counts = peer.pending();
-    let outbox = peer.outbox();
+    let outbox = peer.outbox_front(crate::seen::WAITING_NAMED);
+    let not_appended = peer.not_appended();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.discarded.extend(expired.iter().copied());
     held.reach_dirty.extend(expired);
@@ -2909,19 +3037,50 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .map(|(kind, block)| (kind.to_owned(), block))
         .collect();
     held.recounting = false;
-    if held.unsent_revision != counts.unsent_revision {
-        held.unsent_revision = counts.unsent_revision;
-        held.unsent = crate::Part::new(peer.unsent());
+    if held.unsent_revision != Some(counts.unsent_revision) {
+        let unsent = peer.unsent();
+        // What waited there as this run started was told as it was set aside.
+        if held.unsent_revision.is_some()
+            && let Some(told) = lost_notice(peer, &held.unsent, &unsent)
+        {
+            held.sync_error = Some(told);
+        }
+        held.unsent_revision = Some(counts.unsent_revision);
+        held.unsent = crate::Part::new(unsent);
         changed = true;
     }
+    let mut refused = std::mem::take(&mut held.refused_seals);
+    refused.retain(|block, refused| {
+        !held.holding.contains(block) && peer.known_remote_head(*block) == refused.head
+    });
+    // An open block's app shows what it said that was refused.
+    let not_appended = not_appended
+        .into_iter()
+        .find(|(block, _)| !held.blocks.contains_key(block));
+    let stands = refused
+        .values()
+        .next()
+        .map(|refused| refused.told.clone())
+        .or_else(|| {
+            let (block, kept) = not_appended?;
+            let why = kept.why;
+            let named = named_block(peer, block);
+            Some(format!(
+                "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
+            ))
+        });
+    held.refused_seals = refused;
     // What went wrong sending stops being news once the device is connected and in step: nothing
-    // waits to be sent and nothing was set aside.
-    if held.connected
+    // waits to be sent and nothing was set aside. What was refused of a block stands.
+    let in_step = held.connected
         && !held.draining
         && held.waiting + held.unsealed() == 0
-        && held.unsent.is_empty()
-        && held.sync_error.take().is_some()
-    {
+        && held
+            .unsent
+            .iter()
+            .all(|unsent| unsent.refused == Some(be_block_client::Aside::Entries));
+    if (in_step || held.sync_error.is_none()) && held.sync_error != stands {
+        held.sync_error = stands;
         changed = true;
     }
     changed
@@ -3053,7 +3212,7 @@ enum Woken {
     Module,
     Deadline,
     Disconnected,
-    Reached(Result<crate::link::Link, ClientError>),
+    Reached(Result<Opened, ClientError>),
     Nudged,
     Stopped,
 }
@@ -3212,7 +3371,7 @@ struct Ran<'a> {
     wanted: &'a mut Wanted,
     shared: &'a Arc<Mutex<Shared>>,
     config: &'a Config,
-    flushes: &'a mut Vec<FlushReply>,
+    flushes: &'a mut Vec<Reply<u64>>,
     tasks: &'a Tasks,
     served: &'a mut Served,
     calls: &'a LoopCalls,
@@ -3250,10 +3409,24 @@ pub const OFFLINE_PAIRING: &str =
 pub(crate) const NEEDS_CONNECTION: &str =
     "This needs a connection to the server. Try again once be-host is back online.";
 
+/// Whether the device is signed in and its peer attaches (`Line::Down`): soon it is online, or
+/// it failed and tries again later.
+fn attaching(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
+    !peer.is_attached()
+        && shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .connection
+            .is_some()
+}
+
+/// Answers a command that asks the server (`Command::needs_connection`) that there is none, and
+/// hands any other back.
 fn refuse_offline(command: Command, shared: &Arc<Mutex<Shared>>) -> Option<Command> {
+    if !command.needs_connection() {
+        return Some(command);
+    }
     match command {
-        // Opening a push needs only the keys the device kept.
-        Command::Push(PushCommand::Open { .. }) => return Some(command),
         Command::Push(PushCommand::Key(reply)) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
         Command::Push(
             PushCommand::Register { reply, .. } | PushCommand::Unregister { reply, .. },
@@ -3357,6 +3530,12 @@ impl Ran<'_> {
         let quiet = command.changes_nothing();
         let command = match self.peer.is_attached() {
             true => Some(command),
+            // Signed in, the server is about to answer: one that asks it waits for that, and is
+            // refused if it fails (`attaching`).
+            false if command.needs_connection() && attaching(self.peer, self.shared) => {
+                self.served.hold(command);
+                return false;
+            }
             false => refuse_offline(command, self.shared),
         };
         let Some(command) = command else {
@@ -3465,7 +3644,6 @@ impl Ran<'_> {
                         ),
                         PushCommand::Open { message, reply } => reply.send(
                             peer.open_notification(&message)
-                                .map(crate::replies::Opened)
                                 .map_err(|error| error.to_string()),
                         ),
                     }
@@ -3922,7 +4100,7 @@ async fn create_agent(
             name: agent.name,
             server: config.server_url.clone(),
             organization,
-            token,
+            token: token.0,
             phrase: phrase.to_string(),
         },
     ))
@@ -3955,12 +4133,13 @@ async fn change_block_agent(peer: &Peer<Store>, agent: Uuid, change: AgentChange
     }
     match change {
         AgentChange::Rotate(reply) => reply.send(
-            ask(be_block_protocol::write::<String, _>(
+            ask(be_block_protocol::write::<be_block_protocol::Secret, _>(
                 &connection,
                 Some(organization),
                 be_block_protocol::Op::RotateAgentToken(agent),
             ))
             .await
+            .map(|token| token.0)
             .map_err(|error| error.to_string()),
         ),
         // An agent not listed (removed, or collected with its block) is as removed as asked, and is
@@ -4315,7 +4494,7 @@ async fn apply(
     replicas: &mut Replicas,
     wanted: &mut Wanted,
     shared: &Arc<Mutex<Shared>>,
-    flushes: &mut Vec<FlushReply>,
+    flushes: &mut Vec<Reply<u64>>,
     tasks: &Tasks,
     command: Command,
 ) -> bool {
@@ -4324,15 +4503,28 @@ async fn apply(
         Command::SetParent { block, parent } => {
             // A block this device keeps moves here and its move waits in the outbox; one it
             // never saw asks the server.
-            let moved = match peer.known_summary(block) {
+            let known = peer.known_summary(block);
+            // What the server, or a local account, took already: a kept move is taken as the
+            // drain sends it (`Drained::Moved`).
+            let taken = known.is_none() || peer.is_local();
+            let moved = match &known {
                 Some(_) => peer.keep_move(block, parent),
                 None => peer.set_parent(block, parent).await,
             };
-            let settled = shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .graph
-                .settle(block);
+            let settled = {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let from = known.and_then(|summary| summary.parent);
+                match (&moved, taken) {
+                    (Ok(()), true) => {
+                        super::search::block_moved(&mut held, block, from, Some(parent));
+                    }
+                    (Ok(()), false) => {
+                        held.search.sending.entry(block).or_insert(from);
+                    }
+                    (Err(_), _) => {}
+                }
+                held.graph.settle(block)
+            };
             if let Err(error) = moved {
                 record(shared, error);
             }
@@ -4361,8 +4553,8 @@ async fn apply(
         | Command::SetMute { .. }
         | Command::Push(_)
         | Command::Storage(_)
-        | Command::WantSearches(..)
-        | Command::Edit(..) => false,
+        | Command::WantSearches { .. }
+        | Command::Edit { .. } => false,
         // Also starts a drain of what waits in the outbox, which otherwise waits for the
         // loop's retry.
         Command::Sync => {
@@ -4403,16 +4595,32 @@ async fn apply(
                     Err(error) => (Err(error), Vec::new()),
                 },
                 false => {
-                    let lost = peer
+                    let lost: Vec<Uuid> = peer
                         .unsent()
                         .iter()
-                        .any(|unsent| unsent.block == block && unsent.refused.is_none());
-                    let discarded = peer.discard_unsent(block);
-                    if lost && discarded.is_ok() {
-                        replicas.stop_keeping(block);
-                        let _ = peer.forget_cached(block);
+                        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
+                        .map(|unsent| unsent.block)
+                        .collect();
+                    let moved = peer.moved_from(block).is_some();
+                    let (discarded, gone) = match peer.discard_unsent(block) {
+                        Ok(gone) => (Ok(!gone.is_empty()), gone),
+                        Err(error) => (Err(error), Vec::new()),
+                    };
+                    for block in &gone {
+                        if lost.contains(block) {
+                            replicas.stop_keeping(*block);
+                            let _ = peer.forget_cached(*block);
+                        }
                     }
-                    set_marked(shared, block, peer.discarded(block));
+                    for block in
+                        std::iter::once(&block).chain(gone.iter().filter(|gone| **gone != block))
+                    {
+                        replicas.not_appended((peer, shared), *block);
+                        set_marked(shared, *block, peer.discarded(*block));
+                    }
+                    if moved {
+                        shown_as_refused(peer, shared, block);
+                    }
                     (discarded, Vec::new())
                 }
             };
@@ -4421,12 +4629,13 @@ async fn apply(
             }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.reach_dirty.insert(block);
+            held.search.look_over_held_back();
             if let Err(error) = done {
                 held.error = Some(error.to_string());
             }
             // A creation set aside left the graph (`Drained::SetAside`): restored, it is back,
             // with what was made in it.
-            for block in restored {
+            for block in restored.iter().copied() {
                 if peer.creating(block)
                     && let Some(summary) = peer.known_summary(block)
                 {
@@ -4435,11 +4644,16 @@ async fn apply(
                     held.graph.relist_around(block, parent);
                 }
             }
-            held.unsent_revision = peer.pending().unsent_revision;
+            held.unsent_revision = Some(peer.pending().unsent_revision);
             held.unsent = crate::Part::new(peer.unsent());
             crate::changes::stale();
             held.progressed += 1;
             drop(held);
+            for block in restored {
+                remember_head(peer, shared, block);
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.search.sealed(block);
+            }
             crate::changes::wake();
             true
         }
@@ -4513,7 +4727,7 @@ async fn apply(
         }
         Command::Thumbnail {
             block,
-            request: request @ super::thumbnails::Asked::Read,
+            request: request @ super::thumbnails::ThumbnailAsk::Read,
             reply,
         } => {
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
@@ -4631,7 +4845,7 @@ async fn apply(
             crate::offline_choice::set(choices);
             false
         }
-        Command::Reads(kind, layers) => {
+        Command::Reads { kind, layers } => {
             shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -4692,7 +4906,11 @@ async fn apply(
             replicas.change_later(block, change);
             false
         }
-        Command::Operate(block, operation, at) => {
+        Command::Operate {
+            block,
+            operation,
+            at,
+        } => {
             replicas.send_as_host(
                 block,
                 &FromEditor::Operate {
@@ -4823,7 +5041,7 @@ async fn apply(
                     shared,
                     to,
                     content_type,
-                    be_block_store::WrittenContent::whole(bytes),
+                    be_lib_parts::WrittenContent::whole(bytes),
                 )
                 .await
             {
@@ -4898,7 +5116,7 @@ async fn apply(
             let kind = replicas.modules.kind(content_type).await;
             let content = content.or_else(|| {
                 kind.as_ref()
-                    .map(|kind| be_block_store::WrittenContent::whole(kind.blank.clone()))
+                    .map(|kind| be_lib_parts::WrittenContent::whole(kind.blank.clone()))
             });
             if metadata.derived.is_empty()
                 && let Some(kind) = kind
@@ -5106,7 +5324,7 @@ async fn seed(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Result<(), ClientError> {
     if !be_block_type_host::is_known(content_type) {
         return Ok(());
@@ -5136,7 +5354,7 @@ async fn publish_written(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Result<(), ClientError> {
     let (content, _resealed) = resealed(peer, block, content).await?;
     if let Some(change) = described(peer, replicas, shared, content_type, content).await {
@@ -5153,11 +5371,11 @@ async fn publish_written(
 async fn resealed(
     peer: &Arc<Peer<Store>>,
     block: Uuid,
-    mut content: be_block_store::WrittenContent,
-) -> Result<(be_block_store::WrittenContent, Vec<be_block_store::Written>), ClientError> {
+    mut content: be_lib_parts::WrittenContent,
+) -> Result<(be_lib_parts::WrittenContent, Vec<be_block_store::Written>), ClientError> {
     let mut held = Vec::new();
     for part in &mut content.parts {
-        let be_block_store::WrittenPart::Reused(reused) = part else {
+        let be_lib_parts::WrittenPart::Reused(reused) = part else {
             continue;
         };
         let Some((mut writer, chunks)) = peer.resealer(block, *reused).await? else {
@@ -5189,7 +5407,7 @@ async fn described(
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Option<be_block_client::NewContent> {
     let description = replicas
         .describe((peer, shared), content_type, &content.bytes)
@@ -5207,8 +5425,14 @@ async fn imported(
     block: Uuid,
     imported: be_block_client::peer::Imported,
 ) {
-    if let Err(error) = settled(peer, shared, None, block, imported).await {
-        record(shared, error);
+    match settled(peer, shared, None, block, imported).await {
+        // Made here, as `create`'s blocks are: its root's index has yet to take it.
+        Ok(()) => shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .search
+            .sealed(block),
+        Err(error) => record(shared, error),
     }
     remember_head(peer, shared, block);
 }
@@ -5588,7 +5812,7 @@ async fn read_trees(
             let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
             let nodes = summaries
                 .iter()
-                .filter(|summary| peer.refusal(summary.id).is_none())
+                .filter(|summary| peer.refused_creation(summary.id).is_none())
                 .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
                 .collect();
             let departed = {
@@ -5696,14 +5920,8 @@ pub(crate) const STORAGE_FAILED: &str =
 struct Outbox {
     draining: bool,
     again: bool,
-    diverged: Vec<(Uuid, CommitId, Option<CommitId>)>,
-    /// Blocks with entries of their log the server refused (`Replicas::not_appended`).
-    not_appended: std::collections::BTreeSet<Uuid>,
-    /// Blocks whose kept commits all reached the server, or were refused
-    /// (`Replicas::drained`).
-    /// Each block a drain published, with the head it published (none for one only created),
-    /// or that the server refused.
-    published: Vec<(Uuid, Option<CommitId>, bool)>,
+    /// What the replicas have yet to hear of the drains.
+    sent: be_block_type_host::Sent,
     /// The last drain kept a change that failed or was refused for now (`Drained::Failed`): what
     /// may let it through (keys arriving, a rotation finishing) drains again
     /// (`Tasks::drain_missed`).
@@ -5770,26 +5988,23 @@ impl Tasks {
         );
         self.spawn(async move {
             loop {
-                let (diverged, published, not_appended, missed) =
-                    drain_outbox(&peer, &shared).await;
+                let missed = drain_outbox(&peer, &shared, &outbox).await;
                 let mut held = outbox.borrow_mut();
                 held.missed = missed;
                 // A signal heard while it ran may have come after the change it missed.
                 if std::mem::take(&mut held.signalled) && missed {
                     held.again = true;
                 }
-                held.diverged.extend(diverged);
-                held.published.extend(published);
-                held.not_appended.extend(not_appended);
                 if !std::mem::take(&mut held.again) || !peer.is_attached() {
                     held.draining = false;
                     break;
                 }
             }
             // Publishes that met another device's head left the outbox, and their merge is
-            // written once the loop settles the outbox (`settle_outbox`): the device is still
-            // sending until then, though its outbox may stand empty meanwhile.
-            if outbox.borrow().diverged.is_empty() {
+            // written once the loop settles the outbox (`settle_outbox`), which also has the
+            // replica of a commit refused leave it, and owe again what a seal taken back held:
+            // the device is still sending until then, though its outbox may stand empty meanwhile.
+            if !outbox.borrow().sent.unsettled() {
                 set_draining(&shared, false);
             }
             drained.send_modify(|drains| *drains += 1);
@@ -5877,16 +6092,8 @@ impl Tasks {
         self.outbox.borrow().draining
     }
 
-    fn take_published(&self) -> Vec<(Uuid, Option<CommitId>, bool)> {
-        std::mem::take(&mut self.outbox.borrow_mut().published)
-    }
-
-    fn take_diverged(&self) -> Vec<(Uuid, CommitId, Option<CommitId>)> {
-        std::mem::take(&mut self.outbox.borrow_mut().diverged)
-    }
-
-    fn take_not_appended(&self) -> std::collections::BTreeSet<Uuid> {
-        std::mem::take(&mut self.outbox.borrow_mut().not_appended)
+    fn take_sent(&self) -> be_block_type_host::Sent {
+        std::mem::take(&mut self.outbox.borrow_mut().sent)
     }
 
     /// Reads the locked nodes again as keys arrived, with one `learn` over all of them: one at
@@ -5998,7 +6205,7 @@ impl Tasks {
         );
     }
 
-    /// Reads the account's notices and shows them (`be_host_base::notices::account_notices`):
+    /// Reads the account's notices and shows them (`accounts::notices::show`):
     /// for an account with no email, what it would otherwise be mailed.
     fn account_notices(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
         let peer = Arc::clone(peer);
@@ -6011,7 +6218,7 @@ impl Tasks {
                     .ok()
             },
             |_, mailbox| {
-                crate::seen::notice(crate::seen::Notice::Account(crate::accounts::notices(
+                crate::seen::notice(crate::seen::Notice::Account(crate::accounts::notices_in(
                     mailbox,
                 )));
             },
@@ -6196,6 +6403,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         },
     ))
     .await;
+    let mut listed = Vec::with_capacity(wanted.len());
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {
             Ok(listed) => (listed.sequence, listed.blocks),
@@ -6223,13 +6431,14 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         if let Err(error) = peer.learn(&summaries).await {
             record(shared, error);
         }
-        let nodes = listed_nodes(peer, listing, summaries, since);
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .listed(listing, nodes, sequence);
+        listed.push((listing, summaries, sequence));
     }
+    let listed = listed_nodes(peer, listed, since);
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .graph
+        .listed(listed);
 }
 
 /// Answers each of `wanted` the server has yet to answer for the first time with what this
@@ -6250,6 +6459,7 @@ async fn keep_listed(
             .filter(|listing| held.graph.unanswered(*listing))
             .collect()
     };
+    let mut answers = Vec::with_capacity(unanswered.len());
     for listing in unanswered {
         let kept = match listing {
             Listing::Block(block) => peer
@@ -6263,41 +6473,49 @@ async fn keep_listed(
                 None => None,
             },
         };
-        let Some((sequence, summaries)) = kept else {
-            continue;
-        };
-        let nodes = listed_nodes(peer, listing, summaries, since);
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .kept(listing, nodes, sequence);
+        if let Some((sequence, summaries)) = kept {
+            answers.push((listing, summaries, sequence));
+        }
     }
+    let kept = listed_nodes(peer, answers, since);
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .graph
+        .kept(kept);
 }
 
-/// The nodes `listing` holds of `summaries`, which answered it.
+/// What `answers` hold for the graph: each listing with the summaries that answered it, and the
+/// sequence they were read at.
 fn listed_nodes(
     peer: &Arc<Peer<Store>>,
-    listing: Listing,
-    summaries: Vec<BlockSummary>,
+    answers: Vec<(Listing, Vec<BlockSummary>, u64)>,
     since: be_block_client::SentSince,
-) -> Vec<Node> {
-    // As the outbox stands now, and as this device has what the server took since the
-    // request went: a creation or move kept since, whose block is no longer pending in the
-    // graph, is in it, and one taken since is where this device has it (no await from here
-    // on).
-    let summaries = match listing.served() {
-        Some(served) => peer.with_outbox(served, summaries, since),
-        None => summaries,
+) -> Vec<Answer> {
+    let nodes = |listing: Listing, summaries| {
+        // As the outbox stands now, and as this device has what the server took since the
+        // request went: a creation or move kept since, whose block is no longer pending in the
+        // graph, is in it, and one taken since is where this device has it (no await from here
+        // on).
+        let summaries = match listing.served() {
+            Some(served) => peer.with_outbox(served, summaries, since),
+            None => summaries,
+        };
+        // A block the server refused to make left the files (`Graph::forget` when it was set
+        // aside), though its summary still answers from this device (`Peer::summary`), as do
+        // the blocks made in it. One whose edits alone were set aside is still on the server,
+        // and stays listed.
+        summaries
+            .iter()
+            .filter(|summary| {
+                summary.access.can_know_exists() && peer.refused_creation(summary.id).is_none()
+            })
+            .map(|summary| node_of(peer, summary))
+            .collect()
     };
-    // A block the server refused to make left the files (`Graph::forget` when it was set
-    // aside), though its summary still answers from this device (`Peer::summary`), as do
-    // the blocks made in it. One whose edits were set aside for lost access is still on the
-    // server, and stays listed.
-    summaries
-        .iter()
-        .filter(|summary| summary.access.can_know_exists() && peer.refusal(summary.id).is_none())
-        .map(|summary| node_of(peer, summary))
+    answers
+        .into_iter()
+        .map(|(listing, summaries, sequence)| (listing, nodes(listing, summaries), sequence))
         .collect()
 }
 

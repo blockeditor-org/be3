@@ -20,11 +20,19 @@ fn a_re_presented_preview_names_its_offered_picture_until_the_new_one_is_answere
         height: 30,
     };
 
+    let wanted = |image, asked| Wanted {
+        instance,
+        surface: 3,
+        placer,
+        image,
+        asked,
+    };
+
     // First present: asked for, waiting meanwhile.
     let told = named(placer, child, Some(instance), presented(10));
     assert_eq!(told.offered, None);
-    let (wanted, gone) = settled();
-    assert_eq!(wanted, vec![(instance, 3, placer, 10, 1)]);
+    let (asked, gone) = settled();
+    assert_eq!(asked, vec![wanted(10, 1)]);
     assert!(gone.is_empty());
     answered(placer, 10, 1, Some(size));
     let told = named(placer, child, Some(instance), presented(10));
@@ -38,8 +46,8 @@ fn a_re_presented_preview_names_its_offered_picture_until_the_new_one_is_answere
         (10, Some(size)),
         "no flash of waiting"
     );
-    let (wanted, gone) = settled();
-    assert_eq!(wanted, vec![(instance, 3, placer, 11, 2)]);
+    let (asked, gone) = settled();
+    assert_eq!(asked, vec![wanted(11, 2)]);
     assert!(gone.is_empty(), "the old picture is not withdrawn yet");
     let told = named(placer, child, Some(instance), presented(11));
     assert_eq!(told.image, 10, "still asking for the new one");

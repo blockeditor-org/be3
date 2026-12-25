@@ -1,19 +1,20 @@
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
+use beui_components_styled::place::{AtPlace, Place};
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
 use beui_view::types::Overflow;
 
-use crate::styled::{BarRoom, DockMenu};
+use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandle};
-use beui_components_styled::SHEET_STOPS;
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
-use beui_components_styled::button::ButtonVariant;
-use beui_components_styled::list_row::ListRow;
-use beui_components_styled::menu_button::MenuButton;
+use beui_components_styled::empty_state::EmptyState;
+use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
+use beui_components_styled::toolbar::ToolbarRoom;
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
@@ -40,6 +41,7 @@ const COUNT_OUTLINE: Stroke = Stroke::Focus;
 const CARD_SPACING: Space = Space::Md;
 const CARD_HEIGHT: Size = Size::Custom(96.0);
 const CARD_PADDING: Space = Space::Sm;
+const CARD_PADDING_ENDS: Space = Space::Xs;
 const CARD_OUTLINE: Stroke = Stroke::Focus;
 const CARD_LINES: Space = Space::Sm;
 
@@ -65,14 +67,15 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
             <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
                     <Show value={backward}>
-                        <Button
-                            icon_only=true
-                            @test_id={"dock.back"}
-                            glyph=ICON_ARROW_LEFT
-                            label="Back"
-                            variant=ButtonVariant::Ghost
-                            on_click={back}
-                        />
+                        <AtPlace place=Place::Line>||
+                            <Button
+                                icon_only=true
+                                @test_id={"dock.back"}
+                                glyph=ICON_ARROW_LEFT
+                                label="Back"
+                                on_click={back}
+                            />
+                        </AtPlace>
                     </Show>
                     <ListItem grow=1.0>
                         <List spacing=Space::None>
@@ -88,7 +91,12 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             </Show>
                         </List>
                     </ListItem>
-                    <DockMenu menu room=BarRoom::Phone test_prefix={"dock".to_owned()} />
+                    <DockMenu
+                        menu
+                        tab={title}
+                        room=ToolbarRoom::Phone
+                        test_prefix={"dock".to_owned()}
+                    />
                     <DockTabCount count={open_tabs} label={switch_label} on_click={open_switcher} />
                 </List>
             </Frame>
@@ -122,7 +130,7 @@ fn DockTitleButton(
         false => action.with(|action| {
             action
                 .as_ref()
-                .map(|action| action.glyph().unwrap_or(ICON_CHEVRON_DOWN))
+                .map(|action| action.glyph().get().unwrap_or(ICON_CHEVRON_DOWN))
         }),
     });
     view! {
@@ -138,7 +146,7 @@ fn DockTitleButton(
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
             let fill = create_memo(move || match hovered.get() && !disabled.get() {
-                true => ColorRole::Hover,
+                true => ColorRole::State(StateShade::Hover),
                 false => ColorRole::None,
             });
             view! {
@@ -198,7 +206,7 @@ fn DockTabCount(count: Memo<usize>, label: Memo<String>, on_click: Callback<()>)
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
             let fill = create_memo(move || match hovered.get() {
-                true => ColorRole::Hover,
+                true => ColorRole::State(StateShade::Hover),
                 false => ColorRole::None,
             });
             view! {
@@ -236,7 +244,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     let none = create_memo(move || tabs.with(Vec::is_empty));
     let rowed = create_memo(move || fixed.with(|fixed| !fixed.is_empty()));
     view! {
-        <ModalSheet open rest={SHEET_STOPS[2]} on_close={close}>
+        <ModalSheet open on_close={close}>
             <List spacing=Space::None>
                 <Frame padding={Padding::horizontal(SHEET_PADDING)}>
                     <Text style=TextStyle::HEADING>"Open tabs"</Text>
@@ -244,7 +252,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 <Frame padding=SHEET_PADDING>
                     <List spacing=CARD_SPACING>
                         <Show value={none}>
-                            <Text style=TextStyle::CAPTION>"Nothing else is open."</Text>
+                            <EmptyState title="Nothing else is open." />
                         </Show>
                         <Grid
                             columns={vec![Track::Fraction(1.0), Track::Fraction(1.0)]}
@@ -292,6 +300,7 @@ fn DockSwitcherRow(handle: DockSwitcherCardHandle) -> NodeId {
 
 #[component]
 fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
+    Place::Line.provide();
     let DockSwitcherCardHandle {
         test_key: id,
         title,
@@ -323,11 +332,12 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         >
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=1.0>
-                    <ListRow
+                    <Pressable
+                        padding={Padding::symmetric(CARD_PADDING, CARD_PADDING_ENDS)}
                         @test_id={format!("dock.switcher.tab.{id}")}
                         label={title}
                         on_click={pick}
-                    >
+                    >||
                         <Frame padding={Padding::vertical(CARD_PADDING)}>
                             <List spacing=CARD_LINES>
                                 <List direction=Direction::Horizontal spacing=Space::None>
@@ -338,7 +348,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                                 <Text overflow=Overflow::Ellipsis>{title}</Text>
                             </List>
                         </Frame>
-                    </ListRow>
+                    </Pressable>
                 </ListItem>
                 <List spacing=Space::None>
                     {closable.then(|| view! {
@@ -347,18 +357,16 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                             @test_id={close_id.clone()}
                             glyph=ICON_X
                             label="Close tab"
-                            variant=ButtonVariant::Ghost
                             on_click={close}
                         />
                     })}
                     <Show value={offered}>
-                        <MenuButton
+                        <Button
                             icon_only=true
-                            variant=ButtonVariant::Ghost
                             @test_id={menu_id.clone()}
                             label="More"
                             glyph=ICON_ELLIPSIS_VERTICAL
-                            items={view! {
+                            menu={view! {
                                 <unstyled::MenuNodes nodes={menu} test_prefix={menu_id.clone()} />
                             }}
                         />

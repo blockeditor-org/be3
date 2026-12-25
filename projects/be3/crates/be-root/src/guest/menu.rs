@@ -8,17 +8,18 @@ use beui::icons::{
     ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
     ICON_RADIO_TOWER, ICON_SHIELD_ALERT, ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
 };
-use beui::{Placement, ScrollPosition, Vec2};
+use beui::{ScrollPosition, Vec2};
 
 /// Where the root's menu is hit, in its surface's pixels: its button at the window's top
 /// right, and the menu it opens while it shows.
 pub(super) fn menu_area(menu: &BeuiSurface, window: Window) -> Area {
     let scale = window.pixels_per_point;
-    let right = window.width * scale;
+    let corner = window.clear().right_top();
     let button = Rect::from_min_max(
-        Pos2::new(right - MENU_BUTTON * scale, 0.0),
-        Pos2::new(right, MENU_BUTTON * scale),
-    );
+        pos2(corner.x - MENU_BUTTON, corner.y),
+        pos2(corner.x, corner.y + MENU_BUTTON),
+    )
+    .scaled(scale);
     match menu.overlay_area() {
         Area::Region(mut rects) => {
             rects.push(button);
@@ -46,6 +47,21 @@ fn sync_label(sync: &SyncState) -> &'static str {
         SyncState::Syncing => "Syncing changes…",
         SyncState::Offline(_) => "Offline",
         SyncState::Failed(_) => "Changes could not sync",
+    }
+}
+
+/// Whether this device hosts a block kept hosting, or why not: in its menu's row, and as a root
+/// with no UI says it to its host.
+pub(super) fn hosting_stands(stands: &HostingStands) -> String {
+    match stands {
+        HostingStands::Now => "Hosting here now".to_owned(),
+        HostingStands::Starting => "Starting".to_owned(),
+        HostingStands::Elsewhere => "Standing by: another device hosts it".to_owned(),
+        HostingStands::Offline(None) => "Waiting: offline".to_owned(),
+        HostingStands::Offline(Some(why)) => format!("Waiting: offline: {why}"),
+        HostingStands::SignedOut => "The server refuses this account's sign-in".to_owned(),
+        HostingStands::NoAccess => "Waiting: this account has no access to it".to_owned(),
+        HostingStands::Failed(why) => format!("Its host component failed: {why}"),
     }
 }
 
@@ -192,10 +208,7 @@ pub(super) fn HostMenu(
                 @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
                 label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
-                detail={move || kept.with(|kept| match kept.now {
-                    true => "Hosting here now".to_owned(),
-                    false => "Kept here, standing by".to_owned(),
-                })}
+                detail={move || kept.with(|kept| hosting_stands(&kept.stands))}
                 on_click={move || command(CoreCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
             />
         </ForEach>
@@ -313,21 +326,13 @@ pub(super) fn HostMenu(
         MenuShape::Button => view! {
             <Frame width=Length::FILL padding=Space::Sm>
                 <List direction=Direction::Horizontal spacing=Space::None justify=Justify::End>
-                    <MenuButton
-                        label="Menu"
-                        glyph=ICON_MENU
-                        icon_only=true
-                        arrow=false
-                        items={items}
-                    />
+                    <Button label="Menu" glyph=ICON_MENU icon_only=true menu={items} />
                 </List>
             </Frame>
         },
         MenuShape::Sheet { done } => view! {
             <MenuPopup
                 items
-                anchor={OverlayAnchor::Point(Pos2::ZERO)}
-                placement=Placement::Fill
                 open={Binding::new(true, move |open: bool| {
                     if !open {
                         done.call(());

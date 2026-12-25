@@ -24,7 +24,16 @@ use beui_types::{WindowId, WindowReport, WindowRequest};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
-pub(crate) struct DocumentWindows {
+/// What Tab and the keys nothing focused takes stay within (`WindowSpec::group`).
+#[derive(PartialEq)]
+enum KeyView {
+    Group(u64),
+    Window(WindowId),
+}
+
+/// A document's windows (`Document::windows`): views read and follow what its host does with them
+/// through these methods; its fields are private to beui-core.
+pub struct DocumentWindows {
     nodes: Vec<(WindowId, NodeOf<OverlayNode>)>,
     opens: ::beui_reactive::OwnedSignal<bool>,
     placed: ::beui_reactive::OwnedSignal<bool>,
@@ -49,6 +58,7 @@ pub(crate) struct DocumentWindows {
     pub(crate) appearances: HashMap<WindowId, be_lib_window_system::window::Appearance>,
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
     fitted: HashMap<WindowId, Vec2>,
+    pub(crate) fullscreen: ::beui_reactive::OwnedSignal<bool>,
 }
 
 impl Default for DocumentWindows {
@@ -73,11 +83,27 @@ impl Default for DocumentWindows {
             appearances: HashMap::default(),
             fit_nodes: HashMap::default(),
             fitted: HashMap::default(),
+            fullscreen: ::beui_reactive::OwnedSignal::new(false),
         }
     }
 }
 
 impl DocumentWindows {
+    /// Whether its host opens every window it asks for, as that changes.
+    pub fn watch_opens(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.opens.read_only()
+    }
+
+    /// Whether its host shows only the windows it places, as that changes.
+    pub fn watch_placed(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.placed.read_only()
+    }
+
+    /// Whether its main window fills its screen, as that changes.
+    pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.fullscreen.read_only()
+    }
+
     pub(crate) fn note(&mut self, id: WindowId, overlay: NodeOf<OverlayNode>) {
         self.nodes
             .retain(|(held, node)| *held != id && *node != overlay);
@@ -86,16 +112,8 @@ impl DocumentWindows {
 }
 
 impl Document {
-    pub fn opens_windows(&self) -> bool {
+    pub(crate) fn opens_windows(&self) -> bool {
         self.windows.opens.get_untracked() || self.windows.placed.get_untracked()
-    }
-
-    pub fn watch_opens_windows(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.windows.opens.read_only()
-    }
-
-    pub fn watch_placed_windows(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.windows.placed.read_only()
     }
 
     pub(crate) fn hosts_window(&self, spec: &beui_types::WindowSpec) -> bool {
@@ -215,17 +233,6 @@ impl Document {
         WindowId::MAIN
     }
 
-    /// The hosted window an overlay window is shown inside. Key listeners at
-    /// `KeyAt::Window` and actions belong to this window, so two app views each keep their
-    /// own Escape and shortcuts.
-    pub fn host_window_of(&self, window: WindowId) -> WindowId {
-        self.windows
-            .nodes
-            .iter()
-            .find(|(id, node)| *id == window && self.contains(*node))
-            .map_or(WindowId::MAIN, |(_, node)| self.window_of((*node).into()))
-    }
-
     pub fn window_hosts(&self) -> Vec<(WindowId, WindowId)> {
         self.windows
             .nodes
@@ -246,6 +253,51 @@ impl Document {
             .or(self.windows.host_focused)
     }
 
+    /// The view `node` is in for the keyboard: the outermost window around it, or that window's
+    /// group; `None` in the main window.
+    fn view_of(&self, node: NodeId) -> Option<KeyView> {
+        std::iter::successors(Some(node), |id| self.arena.parent(*id))
+            .take(ANCESTOR_LIMIT)
+            .filter_map(|id| self.arena.kind_of::<OverlayNode>(id))
+            .filter(|overlay| self.real_window(*overlay).is_some())
+            .last()
+            .and_then(|overlay| self.arena.get_as::<OverlayNode>(overlay).window.as_ref())
+            .map(|window| match window.group {
+                Some(group) => KeyView::Group(group),
+                None => KeyView::Window(window.id),
+            })
+    }
+
+    /// Whether `node` is in the view that has the keyboard.
+    pub(crate) fn in_key_view(&self, node: NodeId) -> bool {
+        self.key_window()
+            .is_none_or(|window| self.view_of(node) == self.view_of_window(window))
+    }
+
+    /// Whether `window` is of the view that has the keyboard.
+    pub fn window_in_key_view(&self, window: WindowId) -> bool {
+        self.key_window()
+            .is_none_or(|key| self.windows_in_one_view(window, key))
+    }
+
+    /// Whether both windows are of one view.
+    pub fn windows_in_one_view(&self, one: WindowId, other: WindowId) -> bool {
+        self.view_of_window(one) == self.view_of_window(other)
+    }
+
+    fn view_of_window(&self, window: WindowId) -> Option<KeyView> {
+        self.window_node(window)
+            .and_then(|root| self.view_of(root.into()))
+    }
+
+    /// Whether `node` is around the window keys go to, as an editor's scope is around the window
+    /// of its view.
+    pub(crate) fn around_key_window(&self, node: NodeId) -> bool {
+        self.key_window()
+            .and_then(|window| self.window_node(window))
+            .is_some_and(|window| self.is_within(window.into(), node))
+    }
+
     /// One window's layers, its own at index 0. Hit testing, press claims and forwarding
     /// use it, so a press in one window never reaches another's nodes at the same
     /// coordinates.
@@ -253,7 +305,7 @@ impl Document {
         self.layers().of_window(window)
     }
 
-    pub fn window_size(&self, window: WindowId) -> Option<Vec2> {
+    pub(crate) fn window_size(&self, window: WindowId) -> Option<Vec2> {
         let node = self.window_node(window)?;
         let spec = self.arena.get_as::<OverlayNode>(node).window.as_ref()?;
         if let Some(max) = spec.fit {
@@ -309,7 +361,7 @@ impl Document {
                 .get(&window)
                 .copied()
                 .unwrap_or(crate::window::WindowFit::Content);
-            let measured = match fit {
+            let named = match fit {
                 crate::window::WindowFit::Size(size) => {
                     let size = size.min(max).max(Vec2::splat(1.0));
                     if self.windows.fitted.insert(window, size) != Some(size) {
@@ -317,13 +369,16 @@ impl Document {
                     }
                     continue;
                 }
-                crate::window::WindowFit::Node(node) if self.arena.contains(node) => {
-                    Some(self.content_of_overlay(node).unwrap_or(node))
-                }
-                crate::window::WindowFit::Node(_) | crate::window::WindowFit::Content => self
-                    .overlay_content(overlay)
-                    .and_then(|frame| self.children(frame).first().copied()),
+                crate::window::WindowFit::Node(node) => node
+                    .try_get()
+                    .filter(|node| self.arena.contains(*node))
+                    .map(|node| self.content_of_overlay(node).unwrap_or(node)),
+                crate::window::WindowFit::Content => None,
             };
+            let measured = named.or_else(|| {
+                let frame = self.overlay_content(overlay)?;
+                self.children(frame).first().copied()
+            });
             let Some(measured) = measured else {
                 continue;
             };
@@ -487,6 +542,13 @@ impl Document {
                         .is_some_and(|focused| self.window_of(focused) == *window);
                     self.relayout_window(*window);
                 }
+                WindowReport::Scaled { window, .. } => {
+                    rastered = true;
+                    if let Some(root) = self.root.filter(|_| node.is_none()) {
+                        self.arena.invalidate_node(root);
+                    }
+                    self.relayout_window(*window);
+                }
                 WindowReport::Rastered { .. } => {
                     rastered = true;
                     if let Some(shown) = node.map(NodeId::from).or(self.root) {
@@ -510,8 +572,8 @@ impl Document {
                     }
                 }
             }
-            if let Some(spec) = node.and_then(|node| self.overlay_window(node)) {
-                heard.push((spec.on_report, report));
+            if let Some(node) = node {
+                heard.push((self.arena.get_as::<OverlayNode>(node).on_report, report));
             }
         }
         let context = self.reactive_scope().context();
@@ -531,7 +593,7 @@ impl Document {
                 && !self.focus_is_within(root)
                 && !self.focus_pending_within(root)
             {
-                crate::current::run_in(self, |document| document.focus_into(root));
+                crate::current::run_in(self, |document| document.focus_window(root));
             }
         }
     }
@@ -540,7 +602,8 @@ impl Document {
     /// remembers it; `true` gives it back if nothing took the focus since. Returns false
     /// when there was nothing to give back: after `on_report` has heard the report (a dock
     /// window then hands the keyboard to its shown tab), the caller focuses the window's
-    /// first focusable unless the focus is inside it. Where the platform opens only the
+    /// first focusable unless the focus is inside it or a press there would leave it alone
+    /// (`focus_window`). Where the platform opens only the
     /// windows it placed, focusing a window moves the focus into it instead and unfocusing
     /// leaves it where it is, remembered for the window: a dock tab whose window loses the
     /// keyboard before another takes it, and whose node goes as its tab is hidden, still has
@@ -643,13 +706,17 @@ impl Document {
     }
 
     /// Forgets what the document keeps for `window`, which will not open again: what it had
-    /// focused (`keep_focus`), a focus waiting for its controls (`focus_into_nth`), and the
-    /// focus in it now, which would be kept as its content goes (`keep_removed_focus`). A window
+    /// focused (`keep_focus`), a focus waiting for its controls (`focus_into_nth`), the focus in
+    /// it now, which would be kept as its content goes (`keep_removed_focus`), and what was
+    /// reported of it. A window
     /// is kept for while it is closed, as a hidden dock tab's view is, built again under the same
     /// id with its focus given back; whoever names a window says when it is gone for good
     /// (be-sdk-beui, as a dock tab closes).
     pub fn forget_window(&mut self, window: WindowId) {
         self.windows.kept_focus.remove(&window);
+        if let Some(context) = self.context() {
+            context.windows().forget(window);
+        }
         if self
             .input
             .focus_into
@@ -666,13 +733,6 @@ impl Document {
         }
     }
 
-    /// Keeps `node` as what `window` had focused, and where it was among the window's
-    /// focusables in order. A window whose content is built again each time it shows (a dock
-    /// tab's body) has new nodes by the time the keyboard comes back, but the same controls in
-    /// the same order, since the same view built them from the same state: the focusable at the
-    /// same place is the one that had the keyboard, where its first (a scroll view around the
-    /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
-    /// window with nothing kept does.
     /// Whether the window `window` has the keyboard: the document has it, and in a document whose
     /// host places its windows, the host said it is that window (`WindowReport::Focused`), not
     /// another or none yet. Another window of the document taking the keyboard (a dialog of the
@@ -710,6 +770,13 @@ impl Document {
         held.filter(|held| self.is_within(*held, root))
     }
 
+    /// Keeps `node` as what `window` had focused, and where it was among the window's
+    /// focusables in order. A window whose content is built again each time it shows (a dock
+    /// tab's body) has new nodes by the time the keyboard comes back, but the same controls in
+    /// the same order, since the same view built them from the same state: the focusable at the
+    /// same place is the one that had the keyboard, where its first (a scroll view around the
+    /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
+    /// window with nothing kept does.
     fn keep_focus(&mut self, window: WindowId, node: NodeId) {
         let at = self.window_node(window).and_then(|root| {
             self.focusables_within(root.id())
@@ -777,7 +844,7 @@ impl Document {
                 true => self.windows.asked.push(window),
                 false => {
                     if !self.windows.closed_by_host.contains(&window) {
-                        ctx.request_window(WindowRequest::Close(window));
+                        ctx.windows().request(WindowRequest::Close(window));
                     }
                 }
             }
@@ -788,7 +855,7 @@ impl Document {
                 .into_iter()
                 .partition(|request| asked.contains(&request.window()));
         for request in earlier {
-            ctx.request_window(request);
+            ctx.windows().request(request);
         }
         self.windows.requests = later;
         self.windows
@@ -809,7 +876,7 @@ impl Document {
             // A window that fits its content asks for the size it measured, once it has.
             let size = self.fitted_window_size(*window).unwrap_or(size);
             if !self.windows.asked.contains(window) {
-                ctx.request_window(WindowRequest::Open {
+                ctx.windows().request(WindowRequest::Open {
                     window: *window,
                     placement: placement.clone(),
                     size,
@@ -839,7 +906,7 @@ impl Document {
                     }
                 }
                 self.windows.wanted.insert(*window, size);
-                ctx.request_window(WindowRequest::Open {
+                ctx.windows().request(WindowRequest::Open {
                     window: *window,
                     placement,
                     size,
@@ -850,7 +917,7 @@ impl Document {
             }
             let wanted = self.windows.wanted.insert(*window, size);
             if wanted != Some(size) && ctx.windows().size(*window) != Some(size) {
-                ctx.request_window(WindowRequest::Resize {
+                ctx.windows().request(WindowRequest::Resize {
                     window: *window,
                     size,
                 });
@@ -858,7 +925,7 @@ impl Document {
         }
         for request in std::mem::take(&mut self.windows.requests) {
             if self.windows.asked.contains(&request.window()) {
-                ctx.request_window(request);
+                ctx.windows().request(request);
             }
         }
     }
@@ -900,7 +967,7 @@ impl Document {
                     (spec.title.clone(), spec.notice.clone())
                 });
             let appearance = self.windows.appearances.get(&window);
-            ctx.show_window(
+            ctx.windows().show(
                 window,
                 rect.size(),
                 &painting,

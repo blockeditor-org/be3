@@ -417,14 +417,16 @@ impl ServerStore {
             {
                 transaction.execute(
                     "INSERT OR REPLACE INTO wrapped_keys
-                        (organization_id, key_id, wrapped_by, sender, sealed)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                        (organization_id, key_id, wrapped_by, sender, sealed, sealed_by, sealed_to)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
                     params![
                         organization.to_string(),
                         key.to_string(),
                         encode_wrapped_by(WrappedBy::Account(caller)),
                         caller.to_string(),
-                        sealed
+                        sealed,
+                        // The keys its record names, which `append_opened` found current.
+                        crate::store::recovery_key_of(&transaction, caller)?
                     ],
                 )?;
             }

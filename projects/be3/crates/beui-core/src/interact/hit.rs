@@ -119,6 +119,9 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
         if layer.kind == LayerKind::Inert {
+            if shut_out(rects, layer, pos) {
+                break;
+            }
             continue;
         }
         if blocking {
@@ -203,6 +206,14 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
     }
 }
 
+/// Whether `layer`, which takes no input, keeps a press at `pos` from what is beneath it.
+fn shut_out(rects: &Rects, layer: &crate::layer::Layer, pos: Pos2) -> bool {
+    layer
+        .shuts_out
+        .and_then(|node| rects.visible(&node))
+        .is_some_and(|rect| rect.contains_half_open(pos))
+}
+
 fn window_layers(doc: &Document, window: WindowId) -> Option<(crate::layer::Layers, NodeId)> {
     let layers = doc.window_layers(window)?;
     let root = layers[0].content?;
@@ -230,6 +241,9 @@ pub fn claimant(
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
         if layer.kind == LayerKind::Inert {
+            if shut_out(rects, layer, pos) {
+                return None;
+            }
             continue;
         }
         let top = match index {
@@ -269,9 +283,7 @@ fn claiming(
     if claims(doc, rects, id, pos, held) {
         return Some(id);
     }
-    doc.arena
-        .get(id)
-        .pointer_children()
+    doc.children_as_drawn(id)
         .into_iter()
         .rev()
         .filter(|child| rects.contains_key(child))
@@ -351,7 +363,7 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
         return Walk::Nothing;
     }
     let mut declined = false;
-    for child in doc.arena.get(id).pointer_children().into_iter().rev() {
+    for child in doc.children_as_drawn(id).into_iter().rev() {
         if !rects.contains_key(&child) {
             continue;
         }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;
@@ -18,6 +18,8 @@ fn pending(block: Uuid, commit: CommitId, on: CommitId) -> Pending {
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
+        numbered: Vec::new(),
     }
 }
 
@@ -60,11 +62,12 @@ fn a_rewrite_of_waiting_commits_gives_way_to_a_seal_and_turns_later_seals_onto_i
     let both = HashMap::from([(first, again), (second, second_again)]);
     let mut all = rewritten();
     let second_sequence = refs
-        .pending_for(block)
-        .into_iter()
-        .find_map(|(sequence, op)| match op {
-            Op::Publish(pending) if pending.commit == second => Some(sequence),
-            _ => None,
+        .pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Publish(pending) if pending.commit == second => Some(sequence),
+                _ => None,
+            })
+            .next()
         })
         .unwrap();
     all.push((second_sequence, second, pending(block, second_again, again)));

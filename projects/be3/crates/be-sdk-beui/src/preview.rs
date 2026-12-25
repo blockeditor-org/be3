@@ -12,7 +12,8 @@ pub(crate) fn picture(image: PreviewImage, rotation: f32, opacity: f32) -> Drawi
     });
     #[cfg(target_arch = "wasm32")]
     if let Some(texture) = be_sdk::preview_texture(image.image) {
-        use beui::native::texture_quad::{Quad, TextureDraw};
+        use be_lib_texture_quad::Quad;
+        use beui::native::texture_quad::TextureDraw;
         let draw: Rc<dyn beui::native::Draw> = Rc::new(TextureDraw::new(texture).with(Quad {
             rotation,
             opacity,

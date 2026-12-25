@@ -1,8 +1,9 @@
+use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_api::blocks::HostingHere;
-use be_sdk_api::{MenuCheck, MenuCommand, MenuEntry, MenuPin, MenuSubmenu};
+use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
@@ -16,7 +17,7 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
 use crate::picking::Pickers;
-use crate::{BlockInfo, BlockList, BlockQuery, Editor, Pushed};
+use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor};
 
 const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 
@@ -196,7 +197,7 @@ pub(crate) fn FrameChrome(
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
                         let history = editor.host().history(block);
-                        editor.host().show_history(block, history.restarted_at);
+                        editor.host().show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
             />
@@ -214,7 +215,20 @@ pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str) {
     }
 }
 
-pub(crate) fn menu_entries(nodes: &[MenuNode]) -> Vec<MenuEntry> {
+/// The menu `nodes` make, with the actions it names, for the host.
+pub(crate) fn published_menu(nodes: &[MenuNode]) -> ViewState {
+    let mut actions = Vec::new();
+    let menu = menu_entries(nodes, &mut actions);
+    ViewState { actions, menu }
+}
+
+fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Vec<MenuEntry> {
+    let glyph_name = |glyph: Option<beui::icons::Glyph>| {
+        glyph
+            .and_then(|glyph| glyph.name())
+            .unwrap_or_default()
+            .to_owned()
+    };
     nodes
         .iter()
         .filter(|node| match node {
@@ -222,37 +236,36 @@ pub(crate) fn menu_entries(nodes: &[MenuNode]) -> Vec<MenuEntry> {
             _ => true,
         })
         .map(|node| match node {
-            MenuNode::Action { action, label } => MenuEntry::Command(MenuCommand {
-                id: action.id().to_owned(),
-                label: label.clone().unwrap_or_else(|| action.label().get()),
-                glyph: action
-                    .glyph()
-                    .and_then(|glyph| glyph.name())
-                    .unwrap_or_default()
-                    .to_owned(),
-                enabled: action.enabled().get(),
-                check: match (action.checked(), action.is_radio()) {
-                    (None, _) => MenuCheck::None,
-                    (Some(checked), false) => MenuCheck::Checkbox(checked.get()),
-                    (Some(checked), true) => MenuCheck::Radio(checked.get()),
-                },
-                shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
-                pin: match action.pinned() {
-                    None => MenuPin::None,
-                    Some(Pin::Icon) => MenuPin::Icon,
-                    Some(Pin::Label) => MenuPin::Label,
-                    Some(Pin::Title) => MenuPin::Title,
-                },
-            }),
+            MenuNode::Action { action, label } => {
+                if !actions.iter().any(|listed| listed.id == action.id()) {
+                    actions.push(be_sdk_api::Action {
+                        id: action.id().to_owned(),
+                        label: action.label().get(),
+                        glyph: glyph_name(action.glyph().get()),
+                        shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
+                        enabled: action.enabled().get(),
+                        checked: action.checked().map(|checked| checked.get()),
+                        live: false,
+                    });
+                }
+                MenuEntry::Action(MenuAction {
+                    id: action.id().to_owned(),
+                    label: label.clone(),
+                    radio: action.is_radio(),
+                    danger: action.is_danger(),
+                    pin: match action.pinned() {
+                        None => MenuPin::None,
+                        Some(Pin::Icon) => MenuPin::Icon,
+                        Some(Pin::Label) => MenuPin::Label,
+                        Some(Pin::Title) => MenuPin::Title,
+                    },
+                })
+            }
             MenuNode::Submenu(submenu) => MenuEntry::Submenu(MenuSubmenu {
                 id: submenu.id.clone(),
                 label: submenu.label.clone(),
-                glyph: submenu
-                    .glyph
-                    .and_then(|glyph| glyph.name())
-                    .unwrap_or_default()
-                    .to_owned(),
-                entries: menu_entries(&submenu.items),
+                glyph: glyph_name(submenu.glyph),
+                entries: menu_entries(&submenu.items, actions),
             }),
             MenuNode::Separator => MenuEntry::Separator,
         })
@@ -271,12 +284,12 @@ struct BarState {
 struct Watched {
     editor: Editor,
     list: RefCell<Option<BlockList>>,
-    watching: Cell<bool>,
+    history: Memo<Option<BlockHistory>>,
 }
 
 /// The notice undo shows when it reaches a session restart.
 const UNDO_STOPPED: u64 = 1;
-/// The notice that edits made with another build of the block's type were lost.
+/// The notice that edits of the block were lost.
 const EDITS_LOST: u64 = 2;
 const VERSION_HISTORY: &str = "history";
 
@@ -306,44 +319,25 @@ impl Watched {
     }
 
     fn read(&self) -> BarState {
-        let id = self.editor.block_id();
-        if !self.watching.replace(true) {
-            self.editor.host().watch_history([id]);
-        }
         let editable = self.editor.editable().get() && self.can_edit();
-        let (can_undo, can_redo) = match editable {
-            true => self.history(),
-            false => (false, false),
-        };
-        let undo_stopped = editable && self.stopped_at().is_some();
+        let history = self.history();
         BarState {
-            can_undo,
-            undo_stopped,
-            can_redo,
+            can_undo: editable && history.can_undo,
+            undo_stopped: editable && self.stopped_at().is_some(),
+            can_redo: editable && history.can_redo,
             can_rename: editable,
             can_share: self.can_manage(),
         }
     }
 
-    fn history(&self) -> (bool, bool) {
-        self.editor.pushed(Pushed::Histories).track();
-        let history = self.editor.host().history(self.editor.block_id());
-        (history.can_undo, history.can_redo)
+    fn history(&self) -> BlockHistory {
+        self.history.get().unwrap_or_default()
     }
 
     /// The commit of the session restart undo stopped at, once nothing after it is left.
     fn stopped_at(&self) -> Option<[u8; 32]> {
-        self.editor.pushed(Pushed::Histories).track();
-        let history = self.editor.host().history(self.editor.block_id());
+        let history = self.history();
         history.restarted_at.filter(|_| !history.can_undo)
-    }
-
-    fn lost_edits(&self) -> bool {
-        self.editor.pushed(Pushed::Histories).track();
-        self.editor
-            .host()
-            .history(self.editor.block_id())
-            .lost_edits
     }
 
     fn tell(&self, toast: Toast) {
@@ -362,12 +356,12 @@ impl Watched {
         if !self.editor.host().editable() || !self.can_edit() {
             return false;
         }
-        let (can_undo, can_redo) = self.history();
+        let history = self.history();
         let possible = match redo {
-            true => can_redo,
-            false => can_undo,
+            true => history.can_redo,
+            false => history.can_undo,
         };
-        if !redo && !can_undo && self.stopped_at().is_some() {
+        if !redo && self.stopped_at().is_some() {
             self.tell(Toast {
                 id: UNDO_STOPPED,
                 message: "Can't undo past here".to_owned(),
@@ -497,7 +491,7 @@ fn frame_actions(
         .then(|| crate::zoom::register(editor, live));
     let content = (!editor.joined()).then(|| ContentActions {
         undo: Action::new("editor.undo", "Undo", move || {
-            watched.with(|watched| watched.try_step(false));
+            untrack(|| watched.with(|watched| watched.try_step(false)));
         })
         .glyph(ICON_UNDO_2)
         .pin(Pin::Icon)
@@ -505,7 +499,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_undo || state.undo_stopped))
         .register(),
         redo: Action::new("editor.redo", "Redo", move || {
-            watched.with(|watched| watched.try_step(true));
+            untrack(|| watched.with(|watched| watched.try_step(true)));
         })
         .glyph(ICON_REDO_2)
         .pin(Pin::Icon)
@@ -569,18 +563,17 @@ pub(crate) fn FrameMenu(
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
-        watching: Cell::new(false),
+        history: editor.history(editor.block_id()),
     });
     let told_lost = Cell::new(false);
     create_effect(move || {
-        let lost = watched.with(Watched::lost_edits);
+        let lost = watched.with(|watched| watched.history().lost_edits);
         if lost && !told_lost.replace(true) {
             untrack(|| {
                 watched.with(|watched| {
                     watched.tell(Toast {
                         id: EDITS_LOST,
-                        message: "Edits made with an older version of this app were lost"
-                            .to_owned(),
+                        message: "Some edits were lost".to_owned(),
                         sticky: true,
                         ..Toast::default()
                     })
@@ -604,7 +597,7 @@ pub(crate) fn FrameMenu(
         on_exit,
     );
     on_finger_tap(move |fingers: usize| {
-        answering.get_untracked() && watched.with(|watched| watched.finger_tap(fingers))
+        answering.get_untracked() && untrack(|| watched.with(|watched| watched.finger_tap(fingers)))
     });
     create_effect(move || {
         if answering.get() {
@@ -650,10 +643,10 @@ pub(crate) fn FrameMenu(
     let host = editor.host();
     create_effect(move || {
         let menu = menu.get();
-        let entries = menu_entries(&menu);
+        let said = published_menu(&menu);
         *published.borrow_mut() = menu.clone();
         untrack(|| listed.set(menu));
-        host.set_menu(be_sdk::ViewId::MAIN, entries);
+        host.set_menu(be_sdk::ViewId::MAIN, said);
     });
     view! {
         <List spacing=Space::None />

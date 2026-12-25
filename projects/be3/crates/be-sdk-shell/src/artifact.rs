@@ -119,30 +119,32 @@ pub(crate) fn ArtifactBar(
                             <Show value={running}>
                                 <Text style=TextStyle::CAPTION>"Regenerating…"</Text>
                             </Show>
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.settings"}
-                                glyph=ICON_SETTINGS
-                                label="Settings"
-                                disabled={move || !editable.get()}
-                                on_click={settings}
-                            />
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.regenerate"}
-                                glyph=ICON_REFRESH_CW
-                                label="Regenerate"
-                                disabled={move || !editable.get() || running.get() || !described.get()}
-                                on_click={regenerate}
-                            />
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.unlink"}
-                                glyph=ICON_UNLINK
-                                label="Unlink from the source block"
-                                disabled={move || !editable.get() || running.get()}
-                                on_click={unlink}
-                            />
+                            <Toolbar label="Artifact">||
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.settings"}
+                                    glyph=ICON_SETTINGS
+                                    label="Settings"
+                                    disabled={move || !editable.get()}
+                                    on_click={settings}
+                                />
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.regenerate"}
+                                    glyph=ICON_REFRESH_CW
+                                    label="Regenerate"
+                                    disabled={move || !editable.get() || running.get() || !described.get()}
+                                    on_click={regenerate}
+                                />
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.unlink"}
+                                    glyph=ICON_UNLINK
+                                    label="Unlink from the source block"
+                                    disabled={move || !editable.get() || running.get()}
+                                    on_click={unlink}
+                                />
+                            </Toolbar>
                         </List>
                     </List>
                     <Show value={described}>
@@ -153,16 +155,17 @@ pub(crate) fn ArtifactBar(
                             spacing=SPACING
                         >
                             <Text style=TextStyle::CAPTION>"Generated from"</Text>
-                            <Button
-                                @test_id={"workspace.artifact.source"}
-                                label={source_name}
-                                variant=ButtonVariant::Ghost
-                                on_click={move || {
-                                    if let Some(source) = source.get_untracked() {
-                                        workspace.open(source, None);
-                                    }
-                                }}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    @test_id={"workspace.artifact.source"}
+                                    label={source_name}
+                                    on_click={move || {
+                                        if let Some(source) = source.get_untracked() {
+                                            workspace.open(source, None);
+                                        }
+                                    }}
+                                />
+                            </Toolbar>
                             <ListItem shrink=1.0>
                                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
                                     {summary}

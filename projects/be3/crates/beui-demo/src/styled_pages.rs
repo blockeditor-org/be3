@@ -2,8 +2,8 @@ use super::*;
 use be_lib_motion::SpringMotion;
 use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
-use beui::Pos2;
 use beui::TextAlign;
+use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
@@ -13,10 +13,11 @@ use beui::icons::{
     ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
-use beui::styled::theme::POINTER_REACH;
 use beui::text::Phrase;
 use beui::{Align, CanvasView, Extent};
+use beui_components_styled::state_shade::StateShade;
 
+const RECIPES_HEIGHT: Size = Size::Custom(160.0);
 const COLUMN_SPACING: Space = Space::Xl2;
 const COLUMNS_BREAKPOINT: f32 = 460.0;
 const NARROW_CHOICE_WIDTH: Size = Size::Custom(180.0);
@@ -31,7 +32,6 @@ const NESTED_SCROLL_HEIGHT: f32 = 160.0;
 const NESTED_SCROLL_ROWS: usize = 30;
 const SWATCH_HEIGHT: Size = Size::Custom(28.0);
 const PROGRESS_WIDTH: Size = Size::Custom(120.0);
-const DIALOG_WIDTH: Size = Size::Dialog;
 const LAUNCHER_ICON_PIXELS: u32 = 64;
 const LAUNCHER_ICON_BORDER: u32 = 6;
 const ROW_COUNT: usize = 10_000;
@@ -117,13 +117,13 @@ pub(crate) fn DockingPage() -> NodeId {
         <ScrollPage>
             <Sample title="The dock around this page" code={vec![DemoShell::SOURCE]}>
                 <List spacing=SECTION_SPACING>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drag a tab by its label. Drop it over a tab bar to land between the tabs \
                          there, or over the edge of a pane to split it. With a finger, pull the tab down out of its bar first: sliding \
                          along the bar scrolls it. The arrow keys walk a tab bar, and Ctrl+Tab and \
                          Ctrl+Shift+Tab walk the tabs of whichever pane you are in."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drag the bar between two panes to resize them, or focus it with Tab \
                          and use the arrow keys. Drag the grip at the start of a pane's bar to move \
                          the whole pane, or right-click it to move the tabs into a sidebar and back, \
@@ -131,17 +131,17 @@ pub(crate) fn DockingPage() -> NodeId {
                          narrowest shows only icons too, and any drag back the other way shows \
                          the titles again."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Hold Alt while dragging a tab, or right-click one and pop it out, to \
                          float it in a window. A window moves by the grip at the left of its bar and \
                          resizes from any edge."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drop a tab over the middle of a pane to group it with the tab the pane \
                          shows: the group becomes one tab, and choosing it shows a second tab bar holding the tabs \
                          inside. A group ungroups from its own right-click menu."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "A page picked in Components takes the place of the page shown, in \
                          the same tab. Hold Ctrl (Cmd on a Mac) while picking one to open it in a \
                          tab of its own instead. The Components pane is locked: its tab stays \
@@ -154,7 +154,7 @@ pub(crate) fn DockingPage() -> NodeId {
                 </List>
             </Sample>
             <Sample title="Switching tabs" code={vec![switch_tabs_with_alt_q::SOURCE]}>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "Hold Alt and press Q to switch between the tabs you looked at last, \
                      in every pane and window: each Q moves one further back, Shift+Q one \
                      forward, letting go of Alt shows the one chosen, and Escape with Alt still \
@@ -200,7 +200,6 @@ fn AttachedDialogs() -> NodeId {
                 <Button
                     @test_id="demo.dialog.open"
                     label="Open a dialog"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                             dialogs.open(tab, false);
@@ -210,7 +209,6 @@ fn AttachedDialogs() -> NodeId {
                 <Button
                     @test_id="demo.dialog.modal"
                     label="Open a modal dialog"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                             dialogs.open(tab, true);
@@ -221,7 +219,6 @@ fn AttachedDialogs() -> NodeId {
                     @test_id="demo.dialog.pointing"
                     @node_ref=&pointing
                     label="Open a card from here"
-                    variant=ButtonVariant::Secondary
                     on_click={move || card.set(true)}
                 />
             </List>
@@ -262,7 +259,6 @@ pub(crate) fn AttachedDialog(modal: bool) -> NodeId {
                     <Button
                         @test_id={format!("demo.dialog.{id}.nested")}
                         label="Open a modal dialog over this one"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                                 dialogs.open(tab, true);
@@ -272,7 +268,7 @@ pub(crate) fn AttachedDialog(modal: bool) -> NodeId {
                     <Button
                         @test_id={format!("demo.dialog.{id}.close")}
                         label="Close"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         on_click={move || {
                             if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                                 dialogs.close(tab);
@@ -298,7 +294,6 @@ fn PointingCard(open: Signal<bool>, control: NodeRef) -> NodeId {
             open={open}
             title="Choose something"
             anchor={DialogAnchor::Control(control)}
-            width={Size::Custom(520.0)}
             on_dismiss={move || open.set(false)}
         >
             <List @test_id="demo.pointing.card" spacing=SECTION_SPACING>
@@ -309,7 +304,6 @@ fn PointingCard(open: Signal<bool>, control: NodeRef) -> NodeId {
                 <Button
                     @test_id="demo.pointing.count"
                     label={label}
-                    variant=ButtonVariant::Secondary
                     on_click={move || presses.update(|presses| *presses += 1)}
                 />
             </List>
@@ -377,7 +371,7 @@ fn EditCounter() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Button action={edit} variant=ButtonVariant::Secondary />
+                <Button action={edit} />
                 <Text style=TextStyle::CAPTION>{counted}</Text>
             </List>
             <Text style=TextStyle::CAPTION>
@@ -397,9 +391,6 @@ fn EditCounter() -> NodeId {
 #[component]
 fn FullscreenTab() -> NodeId {
     let control = use_dock_tab();
-    if let Some(control) = control.as_ref() {
-        control.offer_fullscreen();
-    }
     let shown = create_memo(move || control.as_ref().is_some_and(|control| control.fullscreen()));
     let label = create_memo(move || match shown.get() {
         true => "Leave fullscreen".to_owned(),
@@ -419,14 +410,13 @@ fn FullscreenTab() -> NodeId {
                 <Button
                     @test_id="demo.fullscreen"
                     label
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         let Some(control) = control.as_ref() else {
                             return;
                         };
                         match shown.get_untracked() {
                             true => control.leave_fullscreen(),
-                            false => control.enter_fullscreen(None),
+                            false => control.enter_fullscreen(),
                         }
                     }}
                 />
@@ -454,7 +444,6 @@ fn TabSettings() -> NodeId {
                 <Button
                     @test_id="demo.tab-settings"
                     label="Open as Ctrl+. does"
-                    variant=ButtonVariant::Secondary
                     on_click={move || open.set(true)}
                 />
             </List>
@@ -467,7 +456,6 @@ fn TabSettings() -> NodeId {
                 open={open}
                 title="Tab settings"
                 anchor={move || DialogAnchor::Rect(tab.get())}
-                width={Size::Custom(240.0)}
                 on_dismiss={move || open.set(false)}
             >
                 <Text @test_id="demo.tab-settings.body" style=TextStyle::CAPTION>
@@ -481,15 +469,14 @@ fn TabSettings() -> NodeId {
 #[sample]
 #[component]
 fn NoticeTab() -> NodeId {
-    let noticed = create_signal(false);
-    let notice = create_memo(move || {
-        noticed
-            .get()
-            .then(|| "Press Escape to come back".to_owned())
+    // The `notice` of the `DockTab` this page is in.
+    let PageNotice(notice) = use_context().expect("the page is in a tab");
+    let noticed = create_memo(move || notice.with(Option::is_some));
+    on_cleanup(move || {
+        if notice.is_alive() {
+            notice.set(None);
+        }
     });
-    if let Some(control) = use_dock_tab() {
-        control.show_notice(notice);
-    }
     let label = create_memo(move || match noticed.get() {
         true => "Hide the notice".to_owned(),
         false => "Show a notice in this tab".to_owned(),
@@ -500,8 +487,10 @@ fn NoticeTab() -> NodeId {
                 <Button
                     @test_id="demo.notice"
                     label
-                    variant=ButtonVariant::Secondary
-                    on_click={move || noticed.update(|noticed| *noticed = !*noticed)}
+                    on_click={move || {
+                        let shown = noticed.get_untracked();
+                        notice.set((!shown).then(|| "Press Escape to come back".to_owned()));
+                    }}
                 />
             </List>
             <Text style=TextStyle::CAPTION>
@@ -566,7 +555,7 @@ fn TypeScale() -> NodeId {
             <Text style=TextStyle::HEADING>"Heading"</Text>
             <Text>"Body text for labels and values."</Text>
             <Text style=TextStyle::CAPTION>"Caption text, muted, for secondary details."</Text>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A paragraph wraps to the width it is given, so it reads well \
                  in a narrow pane as well as a wide one."
             </Text>
@@ -772,7 +761,7 @@ fn Links() -> NodeId {
 fn SelectableParagraph() -> NodeId {
     view! {
         <SelectableText child_grow=1.0>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 <Icon glyph=ICON_INFO />
                 "Drag across this paragraph to select it, or long-press a word with a finger. \
                  Right-click it for Copy and Select All. The icon is not part of the text, so a \
@@ -786,14 +775,17 @@ fn SelectableParagraph() -> NodeId {
 pub(crate) fn ButtonsPage() -> NodeId {
     view! {
         <ScrollPage>
-            <Sample title="Buttons" code={vec![ButtonVariants::SOURCE]}>
-                <ButtonVariants />
+            <Sample title="Buttons" code={vec![ButtonRoles::SOURCE]}>
+                <ButtonRoles />
+            </Sample>
+            <Sample title="A button in its places" code={vec![ButtonPlaces::SOURCE]}>
+                <ButtonPlaces />
             </Sample>
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
-            <Sample title="Row buttons" code={vec![RowButtons::SOURCE, badge::SOURCE]}>
-                <RowButtons />
+            <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
+                <ActionRows />
             </Sample>
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
@@ -801,7 +793,7 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Pressable content" code={vec![PressableRow::SOURCE]}>
                 <PressableRow />
             </Sample>
-            <Sample title="Tool pill" code={vec![ZoomControls::SOURCE]}>
+            <Sample title="Toolbar" code={vec![ZoomControls::SOURCE]}>
                 <ZoomControls />
             </Sample>
             <Sample title="Tooltips on hover and focus" code={vec![HoverTooltip::SOURCE]}>
@@ -825,18 +817,14 @@ fn ButtonsOnShade() -> NodeId {
     view! {
         <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Secondary"
-                    variant=ButtonVariant::Secondary
-                    on_click={|| {}}
-                    @test_id="buttons.shade.secondary"
-                />
-                <Button
-                    label="Ghost"
-                    variant=ButtonVariant::Ghost
-                    on_click={|| {}}
-                    @test_id="buttons.shade.ghost"
-                />
+                <Button label="Secondary" on_click={|| {}} @test_id="buttons.shade.secondary" />
+                <Toolbar>||
+                    <Button
+                        label="In a toolbar"
+                        on_click={|| {}}
+                        @test_id="buttons.shade.toolbar"
+                    />
+                </Toolbar>
             </List>
         </Frame>
     }
@@ -867,75 +855,120 @@ fn FocusedTile() -> NodeId {
 
 #[sample]
 #[component]
-fn ButtonVariants() -> NodeId {
+fn ButtonRoles() -> NodeId {
     let clicked = create_signal("Nothing clicked yet".to_owned());
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Primary"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicked.set("Clicked Primary".to_owned())}
                 />
                 <Button
                     label="Secondary"
-                    variant=ButtonVariant::Secondary
                     on_click={move || clicked.set("Clicked Secondary".to_owned())}
                 />
                 <Button
                     label="Danger"
-                    variant=ButtonVariant::Danger
+                    role=ButtonRole::Destructive
                     on_click={move || clicked.set("Clicked Danger".to_owned())}
-                />
-                <Button
-                    label="Ghost"
-                    variant=ButtonVariant::Ghost
-                    on_click={move || clicked.set("Clicked Ghost".to_owned())}
                 />
                 <Button
                     label="With an icon"
                     glyph=ICON_PLAY
-                    variant=ButtonVariant::Secondary
                     on_click={move || clicked.set("Clicked With an icon".to_owned())}
                 />
-                <Button label="Compact" variant=ButtonVariant::Secondary size=ButtonSize::Compact />
-                <Button label="Disabled" variant=ButtonVariant::Primary disabled=true />
+                <Button label="Disabled" role=ButtonRole::Primary disabled=true />
             </List>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
         </List>
     }
 }
 
+/// The same button on its own, in a toolbar, in a row and in a setting.
 #[sample]
 #[component]
-fn RowButtons() -> NodeId {
-    let chosen = create_signal(0usize);
+fn ButtonPlaces() -> NodeId {
+    let opened = create_signal(0);
+    let open = move || opened.update(|opened| *opened += 1);
+    let count = create_memo(move || format!("Opened {} times", opened.get()));
     view! {
         <Frame width={Extent::at_most(360.0)}>
-            <List spacing=Space::Xs2>
-                <ListRow
-                    label="Wi-Fi"
-                    detail="Home network"
-                    glyph=ICON_WIFI
-                    trailing=RowTrailing::Chevron
-                    on_click={move || chosen.set(0)}
-                />
-                <ListRow
-                    @test_id="rows.chat"
-                    label="Chat"
-                    detail="3 unread"
-                    image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
-                    selected={create_memo(move || chosen.get() == 1)}
-                    on_click={move || chosen.set(1)}
-                />
-                <ListRow
-                    label="Dark theme"
-                    glyph=ICON_CONTRAST
-                    trailing=RowTrailing::Check
-                    on_click={move || chosen.set(2)}
-                />
+            <List spacing=SECTION_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                    <Toolbar>||
+                        <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                        <Button
+                            label="Open"
+                            glyph=ICON_PLAY
+                            role=ButtonRole::Primary
+                            on_click={open}
+                        />
+                    </Toolbar>
+                </List>
+                <RowWithControls
+                    controls={move || view! {
+                        <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                    }}
+                >
+                    <ActionRow label="In a row" on_click={open} />
+                </RowWithControls>
+                <SettingsRow label="In a setting" compact=true>||
+                    <Button label="Open" glyph=ICON_PLAY on_click={open} />
+                </SettingsRow>
+                <Text style=TextStyle::CAPTION>{count}</Text>
             </List>
         </Frame>
+    }
+}
+
+/// Rows that act, and what else can be done with what one is of.
+#[sample]
+#[component]
+fn ActionRows() -> NodeId {
+    let clicked = create_signal("Nothing clicked yet".to_owned());
+    let linked = create_signal(true);
+    let click = move |name: &str| clicked.set(format!("Clicked {name}"));
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Frame width={Extent::at_most(360.0)}>
+                <List spacing=Space::Xs2>
+                    <RowWithControls
+                        controls={move || view! {
+                            <Show value={linked}>
+                                <Button label="Disconnect" on_click={move || linked.set(false)} />
+                            </Show>
+                        }}
+                    >
+                        <ActionRow
+                            @test_id="rows.wifi"
+                            label="Home network"
+                            detail={move || match linked.get() {
+                                true => "Connected".to_owned(),
+                                false => "Saved".to_owned(),
+                            }}
+                            glyph=ICON_WIFI
+                            on_click={move || linked.set(true)}
+                        />
+                    </RowWithControls>
+                    <ActionRow
+                        label="Appearance"
+                        glyph=ICON_CONTRAST
+                        trailing=RowTrailing::Chevron
+                        on_click={move || click("Appearance")}
+                    />
+                    <ActionRow
+                        label="Delete"
+                        glyph=ICON_TRASH
+                        danger=true
+                        on_click={move || click("Delete")}
+                    />
+                </List>
+            </Frame>
+            <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
     }
 }
 
@@ -950,7 +983,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_COPY
                     label="Copy"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicked.set("Clicked Copy".to_owned())}
                 />
                 <Button
@@ -963,17 +996,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_TRASH
                     label="Delete"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Small
                     on_click={move || clicked.set("Clicked Delete".to_owned())}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_UNDO_2
-                    label="Undo"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Toolbar
-                    on_click={move || clicked.set("Clicked Undo".to_owned())}
                 />
                 <Button icon_only=true glyph=ICON_PENCIL label="Edit" disabled=true />
             </List>
@@ -1052,31 +1075,22 @@ fn ZoomControls() -> NodeId {
     let readout = create_memo(move || format!("{}%", zoom.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <ToolPill @test_id="demo.tool-pill">
+            <Toolbar @test_id="demo.toolbar-sample">||
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_OUT
                     label="Zoom out"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Toolbar
                     on_click={move || zoom.update(|zoom| *zoom = (*zoom - 25).max(25))}
                 />
-                <Button
-                    label={readout}
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Toolbar
-                    on_click={move || zoom.set(100)}
-                />
+                <Button label={readout} on_click={move || zoom.set(100)} />
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_IN
                     label="Zoom in"
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Toolbar
-                    @test_id="demo.tool-pill.zoom-in"
+                    @test_id="demo.toolbar-sample.zoom-in"
                     on_click={move || zoom.update(|zoom| *zoom += 25)}
                 />
-            </ToolPill>
+            </Toolbar>
         </List>
     }
 }
@@ -1150,11 +1164,6 @@ fn NameInput() -> NodeId {
                 "Click to place the caret, drag to select, and Ctrl+Z to undo."
             </Text>
             <TextInput
-                value=String::new()
-                placeholder="A note, over several lines"
-                multiline=true
-            />
-            <TextInput
                 value="https://blocks.example/invite/3f9c"
                 label="Invite link"
                 copyable=true
@@ -1184,7 +1193,6 @@ fn ShareLink() -> NodeId {
                 <Button
                     @test_id={"demo.share"}
                     label="Share link"
-                    variant=ButtonVariant::Secondary
                     on_click={|| share(Clip::text("https://blocks.example/invite/3f9c"))}
                 />
             </Show>
@@ -1220,26 +1228,26 @@ fn SignInForm() -> NodeId {
     let signed_in = create_signal(String::new());
     view! {
         <Form on_submit={move || signed_in.set(format!("Signed in as {}", email.get_untracked()))}>
-            <List spacing=SECTION_SPACING>
+            <Field label="Email">
                 <TextInput
                     value={email}
                     label="Email"
-                    placeholder="Email"
                     kind=InputKind::Email
                     name="email"
                     autocomplete="username"
                 />
+            </Field>
+            <Field label="Password">
                 <TextInput
                     value={password}
                     label="Password"
-                    placeholder="Password"
                     kind=InputKind::Password
                     name="password"
                     autocomplete="current-password"
                 />
-                <Button label="Sign in" variant=ButtonVariant::Primary submit=true />
-                <Text style=TextStyle::CAPTION>{signed_in}</Text>
-            </List>
+            </Field>
+            <Button label="Sign in" role=ButtonRole::Primary submit=true />
+            <Text style=TextStyle::CAPTION>{signed_in}</Text>
         </Form>
     }
 }
@@ -1260,11 +1268,7 @@ fn KeyboardInput() -> NodeId {
             <Text style=TextStyle::CAPTION>
                 "Tap a key, or drag toward a corner for what it shows there. Circle up, right and down for a capital."
             </Text>
-            <Button
-                label="Open the on-screen keyboard"
-                variant=ButtonVariant::Secondary
-                on_click={toggle_keyboard}
-            />
+            <Button label="Open the on-screen keyboard" on_click={toggle_keyboard} />
         </List>
     }
 }
@@ -1372,7 +1376,6 @@ fn SlowGreeting() -> NodeId {
                 <Text style=TextStyle::CAPTION>{error}</Text>
                 <Button
                     label="Retry"
-                    variant=ButtonVariant::Secondary
                     on_click={move || errored.reset()}
                     @test_id="demo.loading.retry"
                 />
@@ -1384,16 +1387,11 @@ fn SlowGreeting() -> NodeId {
             <List direction=Direction::Horizontal spacing=ROW_SPACING>
                 <Button
                     label="Arrive"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={arrive}
                     @test_id="demo.loading.arrive"
                 />
-                <Button
-                    label="Fail"
-                    variant=ButtonVariant::Secondary
-                    on_click={fail}
-                    @test_id="demo.loading.fail"
-                />
+                <Button label="Fail" on_click={fail} @test_id="demo.loading.fail" />
             </List>
             <Errored fallback={failed}>||
                 <Loading fallback={waiting}>|| {
@@ -1452,8 +1450,8 @@ fn LockedControls() -> NodeId {
             <TextInput value="Read only while locked" disabled={locked} />
             <Select
                 options={view! {
-                    <ChoiceOption value="string" label="String" />
-                    <ChoiceOption value="number" label="Number" />
+                    <ChoiceItem value="string" label="String" />
+                    <ChoiceItem value="number" label="Number" />
                 }}
                 selected=Some("string")
                 label="Field type"
@@ -1462,7 +1460,7 @@ fn LockedControls() -> NodeId {
             <Checkbox label="Minimum" checked=false disabled={locked} />
             <Button
                 label="Save"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={locked}
                 description={move || match locked.get() {
                     true => "Unlock to save".to_owned(),
@@ -1542,13 +1540,10 @@ pub(crate) fn ChoicesPage() -> NodeId {
             >
                 <PanelSwitches />
             </Sample>
-            <Sample title="Tabs" code={vec![ScaleTabs::SOURCE]}>
-                <ScaleTabs />
-            </Sample>
             <Sample title="Segmented control" code={vec![PeriodSegments::SOURCE]}>
                 <PeriodSegments />
             </Sample>
-            <Sample title="Tabs and segments without room" code={vec![NarrowChoices::SOURCE]}>
+            <Sample title="Segments without room" code={vec![NarrowChoices::SOURCE]}>
                 <NarrowChoices />
             </Sample>
             <Sample title="Tile buttons" code={vec![ShapeTiles::SOURCE]}>
@@ -1570,9 +1565,9 @@ fn UpdateModes() -> NodeId {
         <List spacing=SECTION_SPACING>
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value="Automatic" label="Automatic" />
-                    <ChoiceOption value="Manual" label="Manual" />
-                    <ChoiceOption value="Scheduled" label="Scheduled" />
+                    <ChoiceItem value="Automatic" label="Automatic" />
+                    <ChoiceItem value="Manual" label="Manual" />
+                    <ChoiceItem value="Scheduled" label="Scheduled" />
                 }}
                 selected={mode}
             />
@@ -1596,7 +1591,7 @@ fn FruitSelect() -> NodeId {
             <Select
                 options={view! {
                     <ForEach value={FRUITS.to_vec()}>|label: &'static str|
-                        <ChoiceOption value=label label />
+                        <ChoiceItem value=label label />
                     </ForEach>
                 }}
                 selected={fruit}
@@ -1607,33 +1602,13 @@ fn FruitSelect() -> NodeId {
             <Select
                 options={view! {
                     <ForEach value={FRUITS.to_vec()}>|label: &'static str|
-                        <ChoiceOption value=label label />
+                        <ChoiceItem value=label label />
                     </ForEach>
                 }}
                 selected=None
                 label="Add a fruit"
                 placeholder="Add a fruit"
             />
-        </List>
-    }
-}
-
-#[sample]
-#[component]
-fn ScaleTabs() -> NodeId {
-    let scale = create_signal(2u32);
-    let scale_text = create_memo(move || format!("Drawn at {}x", scale.get()));
-    view! {
-        <List spacing=SECTION_SPACING>
-            <Tabs
-                options={view! {
-                    <ChoiceOption value=1 label="1x" />
-                    <ChoiceOption value=2 label="2x" />
-                    <ChoiceOption value=3 label="3x" />
-                }}
-                selected={scale}
-            />
-            <Text style=TextStyle::CAPTION>{scale_text}</Text>
         </List>
     }
 }
@@ -1648,10 +1623,10 @@ fn PeriodSegments() -> NodeId {
             <SegmentedControl
                 label="Period"
                 options={view! {
-                    <ChoiceOption value="day" label="Day" />
-                    <ChoiceOption value="week" label="Week" />
-                    <ChoiceOption value="month" label="Month" />
-                    <ChoiceOption value="year" label="Year" />
+                    <ChoiceItem value="day" label="Day" />
+                    <ChoiceItem value="week" label="Week" />
+                    <ChoiceItem value="month" label="Month" />
+                    <ChoiceItem value="year" label="Year" />
                 }}
                 selected={period}
             />
@@ -1696,34 +1671,17 @@ fn ShapeTiles() -> NodeId {
 #[component]
 fn NarrowChoices() -> NodeId {
     view! {
-        <List
-            @test_id="demo.choices.narrow"
-            direction=Direction::Horizontal
-            spacing=SECTION_SPACING
-        >
-            <Frame width=NARROW_CHOICE_WIDTH>
-                <Tabs
-                    label="Section"
-                    options={view! {
-                        <ChoiceOption value="overview" label="Overview" />
-                        <ChoiceOption value="details" label="Details" />
-                        <ChoiceOption value="history" label="History" />
-                    }}
-                    selected="overview"
-                />
-            </Frame>
-            <Frame width=NARROW_CHOICE_WIDTH>
-                <SegmentedControl
-                    label="Sort"
-                    options={view! {
-                        <ChoiceOption value="newest" label="Newest" />
-                        <ChoiceOption value="oldest" label="Oldest" />
-                        <ChoiceOption value="largest" label="Largest" />
-                    }}
-                    selected="largest"
-                />
-            </Frame>
-        </List>
+        <Frame @test_id="demo.choices.narrow" width=NARROW_CHOICE_WIDTH>
+            <SegmentedControl
+                label="Sort"
+                options={view! {
+                    <ChoiceItem value="newest" label="Newest" />
+                    <ChoiceItem value="oldest" label="Oldest" />
+                    <ChoiceItem value="largest" label="Largest" />
+                }}
+                selected="largest"
+            />
+        </Frame>
     }
 }
 
@@ -1785,7 +1743,7 @@ fn DayField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{day_text}</Text>
         </List>
     }
@@ -1797,15 +1755,14 @@ fn AlarmField() -> NodeId {
     let today = today();
     let alarm = create_signal(Some(DateTime::new(today, Time::new(7, 30))));
     let alarm_text = create_memo(move || match alarm.get() {
-        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H12)),
+        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H24)),
         None => "No alarm".to_owned(),
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField
+            <DateTimePicker
                 value={alarm}
                 parts=DateTimeParts::Time
-                hour_cycle=HourCycle::H12
                 label="Alarm"
                 today={Some(today)}
             />
@@ -1829,13 +1786,7 @@ fn MeetingField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField
-                value={meeting}
-                label="Meeting"
-                today={Some(today)}
-                clearable=true
-                step_minutes=30
-            />
+            <DateTimePicker value={meeting} label="Meeting" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{meeting_text}</Text>
         </List>
     }
@@ -1848,17 +1799,12 @@ fn BookingCalendar() -> NodeId {
     let booked = create_signal(None::<Date>);
     let booked_text = create_memo(move || match booked.get() {
         Some(booked) => format!("Booked for {}", booked.label()),
-        None => "Bookings open for the next 60 days".to_owned(),
+        None => "Bookings open from today".to_owned(),
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::CAPTION>"Limited to the next 60 days"</Text>
-            <Calendar
-                selected={booked}
-                min={Some(today)}
-                max={Some(today.add_days(60))}
-                today={Some(today)}
-            />
+            <Text style=TextStyle::CAPTION>"From today on"</Text>
+            <Calendar selected={booked} min={Some(today)} today={Some(today)} />
             <Text style=TextStyle::CAPTION>{booked_text}</Text>
         </List>
     }
@@ -1969,7 +1915,7 @@ pub(crate) fn MenusPage() -> NodeId {
             <Sample title="Menus built from actions" code={vec![ActionMenu::SOURCE]}>
                 <ActionMenu />
             </Sample>
-            <Sample title="Action bar" code={vec![EditorActions::SOURCE]}>
+            <Sample title="Toolbar of actions" code={vec![EditorActions::SOURCE]}>
                 <EditorActions />
             </Sample>
             <Sample title="Menu buttons" code={vec![SortMenus::SOURCE]}>
@@ -2033,24 +1979,25 @@ fn EditorActions() -> NodeId {
     ];
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
-                "An action bar shows the actions pinned to it and offers the rest under More. \
-                 A bar of icons shows a labelled action by its icon, and one with no icon \
-                 (Publish) in the menu. Where there is no room for labels, the actions pinned \
-                 with one move into the menu too."
+            <Text color=TextColor::Muted>
+                "A toolbar shows the actions pinned to it and offers the rest under More. Where \
+                 there is no room for labels, the actions pinned with one move into the menu \
+                 too. One down a side shows a labelled action by its icon, and one with no icon \
+                 (Publish) in the menu."
             </Text>
-            <ActionBar menu={menu.clone()} test_prefix={"bar".to_owned()} />
-            <ActionBar
-                menu={menu.clone()}
-                labels=ActionLabels::Icons
-                test_prefix={"bar.icons".to_owned()}
-            />
-            <ActionBar
-                menu
-                labels=ActionLabels::Overflow
-                size=ButtonSize::Regular
+            <Toolbar actions={menu.clone()} test_prefix={"bar".to_owned()} />
+            <Toolbar
+                actions={menu.clone()}
+                room=ToolbarRoom::Phone
                 test_prefix={"bar.narrow".to_owned()}
             />
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <Toolbar
+                    actions={menu}
+                    direction=Direction::Vertical
+                    test_prefix={"bar.icons".to_owned()}
+                />
+            </List>
             <Text style=TextStyle::CAPTION>{said}</Text>
         </List>
     }
@@ -2078,7 +2025,7 @@ fn GlobalActions() -> NodeId {
     let locked = create_memo(move || format!("Locked {} times", locks.get()));
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A global action answers its chord wherever the focus is, even in a text \
                  field or under an open menu; Super chords count like Ctrl and Alt. While a \
                  program's window or an editor has the focus, its keys are its own, unless \
@@ -2093,12 +2040,8 @@ fn GlobalActions() -> NodeId {
                 description="open the palette: global, but a focused program keeps the keys"
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <Button action={lock} variant=ButtonVariant::Primary />
-                <Button
-                    @test_id="demo.palette.open"
-                    action={palette}
-                    variant=ButtonVariant::Secondary
-                />
+                <Button action={lock} role=ButtonRole::Primary />
+                <Button @test_id="demo.palette.open" action={palette} />
             </List>
             <Text style=TextStyle::CAPTION>{locked}</Text>
             <CommandPalette open />
@@ -2171,7 +2114,7 @@ fn ActionMenu() -> NodeId {
                 }}
             >
                 <Card @test_id="demo.actions">
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "One description of actions, separators and submenus fills this menu, a \
                          app's frame menu and the command palette. Each row shows its action's \
                          shortcut. A checkable action shows its tick where its icon would be, and a \
@@ -2256,7 +2199,7 @@ fn CardMenu() -> NodeId {
                 <Card @test_id="demo.menu.card">
                     <List spacing=Space::Xs>
                         <Text style=TextStyle::CAPTION>"Right-click or long-press this card"</Text>
-                        <Text style=TextStyle::PARAGRAPH>
+                        <Text color=TextColor::Muted>
                             "A mouse opens the menu at the pointer and a finger opens \
                              it as a sheet. Paste stays disabled until Copy is chosen. Share \
                              and Export open a submenu once the pointer stays on them or on \
@@ -2301,44 +2244,40 @@ fn TrayIcons() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
-                    icon_only=true
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Compact
-                    secondary_opens=true
-                    label="Chat"
-                    image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
-                    click_opens=false
-                    items={view! {
-                        <MenuItem
-                            label="Open"
-                            on_click={move || outcome.set("Chose Open".to_owned())}
-                        />
-                        <MenuItem
-                            label="Quit"
-                            separated=true
-                            on_click={move || outcome.set("Chose Quit".to_owned())}
-                        />
-                    }}
-                    on_click={move || outcome.set("Clicked Chat".to_owned())}
+            <Toolbar spacing=Space::Md>||
+                <MouseActions
                     on_middle_click={move || outcome.set("Middle-clicked Chat".to_owned())}
                     on_scroll={move |_: ScrollGesture| outcome.set("Scrolled over Chat".to_owned())}
-                />
-                <MenuButton
+                >
+                    <Button
+                        icon_only=true
+                        label="Chat"
+                        image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
+                        menu={view! {
+                            <MenuItem
+                                label="Open"
+                                on_click={move || outcome.set("Chose Open".to_owned())}
+                            />
+                            <MenuItem
+                                label="Quit"
+                                separated=true
+                                on_click={move || outcome.set("Chose Quit".to_owned())}
+                            />
+                        }}
+                        on_click={move || outcome.set("Clicked Chat".to_owned())}
+                    />
+                </MouseActions>
+                <Button
                     icon_only=true
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Compact
-                    secondary_opens=true
                     label="Sync"
                     open={sync_open}
-                    image={None}
                     glyph=ICON_BLOCKS
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="Pause syncing" />
                     }}
+                    on_click={move || sync_open.update(|open| *open = !*open)}
                 />
-            </List>
+            </Toolbar>
             <Text style=TextStyle::CAPTION>
                 "A picture, or a glyph without one. Chat activates on a click and shows \
                  its menu on a right click; Sync shows its menu on either."
@@ -2367,9 +2306,9 @@ fn SortMenus() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <MenuButton
+                <Button
                     label="Sort"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="By name"
                             on_click={move || sort_text.set("Sorted by name".to_owned())}
@@ -2384,23 +2323,19 @@ fn SortMenus() -> NodeId {
                         />
                     }}
                 />
-                <MenuButton
+                <Button
                     label="More"
                     glyph=ICON_MENU
                     icon_only=true
-                    arrow=false
-                    variant=ButtonVariant::Ghost
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Reverse the order"
                             on_click={move || sort_text.set("Sorted in reverse".to_owned())}
                         />
                     }}
                 />
-                <MenuButton
+                <Button
                     label={status}
-                    variant=ButtonVariant::Ghost
-                    arrow=false
                     leading={view! {
                         <Frame
                             width=Size::Track
@@ -2409,17 +2344,15 @@ fn SortMenus() -> NodeId {
                             fill={status_fill}
                         />
                     }}
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="In progress" on_click={move || done.set(false)} />
                         <MenuItem label="Done" on_click={move || done.set(true)} />
                     }}
                 />
-                <MenuButton
+                <Button
                     label={priority_label}
                     placeholder={unset}
-                    variant=ButtonVariant::Ghost
-                    arrow=false
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="High" on_click={move || priority.set(Some("High"))} />
                         <MenuItem label="Low" on_click={move || priority.set(Some("Low"))} />
                         <MenuItem
@@ -2542,11 +2475,11 @@ fn NewBlockMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     @test_id="demo.new"
                     label="Add block"
                     glyph=ICON_PLUS
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             lead="New in"
                             label={place}
@@ -2633,14 +2566,12 @@ fn HeldMenu() -> NodeId {
                     @node_ref=&button
                     @test_id="demo.held"
                     label="Ask for a colour"
-                    variant=ButtonVariant::Secondary
                     on_click={move || open.set(true)}
                 />
             </List>
             <MenuPopup
                 anchor=button
                 open
-                min_width={Size::Custom(240.0)}
                 items={view! {
                     <MenuItem
                         label="Red"
@@ -2676,7 +2607,6 @@ fn MenuInPlace() -> NodeId {
             <Frame align={beui::Align2::START}>
                 <MenuRows
                     @test_id="demo.menu-rows"
-                    min_width={Size::Custom(240.0)}
                     items={view! {
                         <MenuItem
                             label="Circle"
@@ -2710,13 +2640,13 @@ fn NewSlideMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     @test_id="demo.slide"
                     label="New slide"
                     glyph=ICON_PLUS
-                    items={view! {
+                    menu={view! {
                         <MenuCaption label="New slide" />
-                        <MenuGrid columns=2>
+                        <MenuGrid>
                             <ForEach
                                 value={(0..SLIDE_LAYOUTS.len()).collect::<Vec<_>>()}
                             >|layout: usize|
@@ -2763,12 +2693,12 @@ fn RunButtons() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <SplitButton
+                <Button
                     label="Run the program"
                     glyph=ICON_PLAY
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     menu_label="More ways to run it"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Run with fresh data"
                             on_click={move || run_text.set("Running the program with fresh data".to_owned())}
@@ -2780,11 +2710,10 @@ fn RunButtons() -> NodeId {
                     }}
                     on_click={move || run_text.set("Running the program".to_owned())}
                 />
-                <SplitButton
+                <Button
                     label="Save"
-                    variant=ButtonVariant::Secondary
                     menu_label="More ways to save"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Save as a copy"
                             on_click={move || save_text.set("Saved a copy".to_owned())}
@@ -2806,8 +2735,8 @@ pub(crate) fn OverlaysPage() -> NodeId {
             <Sample title="Popover" code={vec![FiltersButton::SOURCE, FilterPopover::SOURCE]}>
                 <FiltersButton />
             </Sample>
-            <Sample title="Popover with an arrow" code={vec![ShareButton::SOURCE]}>
-                <ShareButton />
+            <Sample title="Popover without a button" code={vec![HeldPopover::SOURCE]}>
+                <HeldPopover />
             </Sample>
             <Sample title="Dialog" code={vec![DiscardDialog::SOURCE]}>
                 <DiscardDialog />
@@ -2871,6 +2800,35 @@ fn FailedImport() -> NodeId {
     }
 }
 
+/// What a list shows while it loads and while it is empty.
+#[sample]
+#[component]
+fn RecipeList() -> NodeId {
+    let loading = create_signal(false);
+    view! {
+        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+            <Show
+                value={loading}
+                fallback={move || view! {
+                    <EmptyState
+                        title="No recipes yet"
+                        message="Recipes you save are kept here."
+                        action={view! {
+                            <Button
+                                label="Import recipes"
+                                @test_id="demo.empty.import"
+                                on_click={move || loading.set(true)}
+                            />
+                        }}
+                    />
+                }}
+            >
+                <LoadingState label="Importing recipes" />
+            </Show>
+        </Frame>
+    }
+}
+
 /// Its panel is kept, so the choices made in it are still there when it opens again.
 #[sample]
 #[component]
@@ -2878,42 +2836,47 @@ fn FiltersButton() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <KeepAlive>
-                <Popover label="Filters" @test_id="demo.filters">|handle: PopoverHandle|
+                <Button label="Filters" @test_id="demo.filters">|handle: PopupHandle|
                     <Kept>
                         <FilterPopover handle />
                     </Kept>
-                </Popover>
+                </Button>
             </KeepAlive>
         </List>
     }
 }
 
-/// Centred under its button, a gap off it for the arrow that points back at it.
+/// Shown while a signal says so, over the middle of the node it is given.
 #[sample]
 #[component]
-fn ShareButton() -> NodeId {
+fn HeldPopover() -> NodeId {
+    let open = create_signal(false);
+    let place = NodeRef::new();
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <Popover
-                label="Share"
-                arrow=true
-                placement={beui::Placement::BELOW_CENTER
-                .gap(POINTER_REACH as u16)
-                .margin(Space::Md.px() as u16)}
-                @test_id="demo.share"
-            >|_: PopoverHandle|
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>"Share"</Text>
-                    <Text>"Anyone with the link can view."</Text>
-                </List>
-            </Popover>
-        </List>
+        <Frame
+            @node_ref=&place
+            border={Border::DEFAULT}
+            radius=Radius::Lg
+            padding={Padding::all(Space::Xl3)}
+            align=Align::Center
+        >
+            <List align=Align::Center spacing=Space::None>
+                <Button
+                    label="Show it here"
+                    @test_id="demo.held-popover"
+                    on_click={move || open.set(true)}
+                />
+                <PopoverPopup label="Held popover" over=place open>|_popup: PopupHandle|
+                    <Text>"Escape or a press outside closes this."</Text>
+                </PopoverPopup>
+            </List>
+        </Frame>
     }
 }
 
 #[sample]
 #[component]
-fn FilterPopover(handle: PopoverHandle) -> NodeId {
+fn FilterPopover(handle: PopupHandle) -> NodeId {
     let close = handle.close;
     view! {
         <List spacing=SECTION_SPACING>
@@ -2921,11 +2884,7 @@ fn FilterPopover(handle: PopoverHandle) -> NodeId {
             <Checkbox label="Only starred" checked=false />
             <Checkbox label="Include archived" checked=true />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Done"
-                    variant=ButtonVariant::Primary
-                    on_click={move || close.call(())}
-                />
+                <Button label="Done" role=ButtonRole::Primary on_click={move || close.call(())} />
             </List>
         </List>
     }
@@ -2942,7 +2901,6 @@ fn DiscardDialog() -> NodeId {
                 <Button
                     @test_id={"demo.discard.open"}
                     label="Discard changes…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
@@ -2950,7 +2908,6 @@ fn DiscardDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Discard changes?"
-                width=DIALOG_WIDTH
                 kind=DialogKind::Alert
                 id="demo.discard"
                 actions={vec![
@@ -2962,9 +2919,9 @@ fn DiscardDialog() -> NodeId {
                 ]}
                 on_dismiss={move || dialog.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "Escape, a click outside or the back gesture dismisses a dialog."
-                </Text>
+                <DialogMessage
+                    text="Escape, a click outside or the back gesture dismisses a dialog."
+                />
             </Dialog>
         </List>
     }
@@ -2989,7 +2946,6 @@ fn RenameDialog() -> NodeId {
                     @node_ref=&opener
                     @test_id={"demo.rename.open"}
                     label="Rename…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         typed.set(name.get_untracked());
                         dialog.set(true);
@@ -3000,7 +2956,6 @@ fn RenameDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Rename"
-                width=DIALOG_WIDTH
                 anchor={DialogAnchor::Control(opener)}
                 id="demo.rename"
                 actions={vec![
@@ -3032,23 +2987,25 @@ fn OnceDialog() -> NodeId {
                 <Button
                     @test_id={"demo.once.open"}
                     label="Show code…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
-            <Dialog
+            <DialogFrame
                 open={dialog}
-                title="Recovery code"
-                width=DIALOG_WIDTH
-                id="demo.once"
-                actions={vec![DialogAction::cancel("Done")]}
                 dismiss_on_outside_press=false
                 on_dismiss={move || dialog.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH @test_id={"demo.once.code"}>
-                    "4512-8830-1197. It is shown only once: a press outside leaves it open."
-                </Text>
-            </Dialog>
+                <DialogBody
+                    title="Recovery code"
+                    id="demo.once"
+                    actions={vec![DialogAction::cancel("Done")]}
+                    on_dismiss={move || dialog.set(false)}
+                >
+                    <Text color=TextColor::Muted @test_id={"demo.once.code"}>
+                        "4512-8830-1197. It is shown only once: a press outside leaves it open."
+                    </Text>
+                </DialogBody>
+            </DialogFrame>
         </List>
     }
 }
@@ -3067,14 +3024,12 @@ fn InviteDialog() -> NodeId {
                 <Button
                     @test_id={"demo.invite.open"}
                     label="Invite…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
             <Dialog
                 open={dialog}
                 title="Invite member"
-                width=DIALOG_WIDTH
                 id="demo.invite"
                 actions={vec![
                     DialogAction::secondary("Clear", move || asking.set(true))
@@ -3105,9 +3060,7 @@ fn InviteDialog() -> NodeId {
                     ]}
                     on_dismiss={move || asking.set(false)}
                 >
-                    <Text style=TextStyle::PARAGRAPH>
-                        "A confirmation inside a dialog is an alert of its own."
-                    </Text>
+                    <DialogMessage text="A confirmation inside a dialog is an alert of its own." />
                 </Dialog>
             </Dialog>
         </List>
@@ -3121,7 +3074,7 @@ fn program(
     detail: &str,
     terms: &[&str],
     color: Option<Color32>,
-) -> PaletteItem {
+) -> CommandPaletteItem {
     let side = LAUNCHER_ICON_PIXELS;
     let image = color.map(|color| {
         let pixels = (0..side * side)
@@ -3136,19 +3089,19 @@ fn program(
             .collect();
         Image::from_rgba(side, side, pixels)
     });
-    PaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
         detail: detail.to_owned(),
         terms: terms.iter().map(|term| (*term).to_owned()).collect(),
         glyph: Some(ICON_LAYOUT_GRID),
         image,
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
 #[sample]
-fn programs() -> Vec<PaletteItem> {
+fn programs() -> Vec<CommandPaletteItem> {
     vec![
         program(
             "calculator",
@@ -3200,19 +3153,17 @@ fn ProgramLauncher() -> NodeId {
                 <Button
                     @test_id={"demo.launcher.open"}
                     label="Open the launcher"
-                    variant=ButtonVariant::Secondary
                     on_click={move || launcher.set(true)}
                 />
             </List>
             <Text style=TextStyle::CAPTION>{outcome}</Text>
             <CommandPalette
                 open={launcher}
-                items={PaletteItems::list(items)}
-                score={PaletteItem::fuzzy_score as PaletteScore}
+                items={CommandPaletteItems::list(items)}
                 placeholder="Search programs"
                 label="Search programs"
                 id="launcher"
-                on_choose={move |key: String| outcome.set(format!("Launched {key}"))}
+                on_select={move |key: String| outcome.set(format!("Launched {key}"))}
             />
         </List>
     }
@@ -3233,17 +3184,52 @@ fn ProgramGrid() -> NodeId {
             <Frame width={Extent::at_most(360.0)}>
                 <SearchList
                     items={programs()}
-                    score={PaletteItem::fuzzy_score as PaletteScore}
                     query
                     columns
-                    list_height=240.0
+                    list_height={Length::AtMost(Size::Custom(240.0))}
                     placeholder="Search programs"
                     label="Search programs"
                     id="demo.programs"
-                    on_choose={move |key: String| outcome.set(format!("Launched {key}"))}
+                    on_select={move |key: String| outcome.set(format!("Launched {key}"))}
                 />
             </Frame>
         </List>
+    }
+}
+
+#[sample]
+#[component]
+fn PlacedSearch() -> NodeId {
+    let query = create_signal(String::new());
+    let outcome = create_signal("Nothing opened".to_owned());
+    let found = create_memo(move || {
+        let query = query.get().trim().to_lowercase();
+        ["Launch plan", "Launch notes", "Packing list"]
+            .into_iter()
+            .filter(|name| !query.is_empty() && name.to_lowercase().contains(&query))
+            .collect::<Vec<_>>()
+    });
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <SearchResults
+                query
+                results={found}
+                label="Search files"
+                on_select={move |name: &'static str| outcome.set(format!("Opened {name}"))}
+            >||
+                <List spacing=Space::Md>
+                    <SearchField placeholder="Search files, such as launch" />
+                    <Text style=TextStyle::CAPTION>{outcome}</Text>
+                    <SearchResultList>
+                        <ForEach value={found}>|name: &'static str|
+                            <SearchResult key=name label=name>
+                                <Text>{name}</Text>
+                            </SearchResult>
+                        </ForEach>
+                    </SearchResultList>
+                </List>
+            </SearchResults>
+        </Frame>
     }
 }
 
@@ -3255,17 +3241,13 @@ fn LongSheet() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Pick a row"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || sheet.set(true)}
-                />
+                <Button label="Pick a row" on_click={move || sheet.set(true)} />
             </List>
             <Text style=TextStyle::CAPTION>
                 "Swipe up on the sheet to raise it, then keep swiping to scroll its rows."
             </Text>
             <Text style=TextStyle::CAPTION>{picked}</Text>
-            <ModalSheet open={sheet} rest=0.5 on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow
@@ -3290,9 +3272,9 @@ fn ActionsSheet() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Show actions"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Duplicate"
                             glyph=ICON_COPY_PLUS
@@ -3357,7 +3339,6 @@ fn ToastArea() -> NodeId {
                 <List direction=Direction::Horizontal align=Align::Start spacing=Space::Md>
                     <Button
                         label="Show a toast"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             let id = next.get_untracked();
                             next.set(id + 1);
@@ -3371,7 +3352,6 @@ fn ToastArea() -> NodeId {
                     />
                     <Button
                         label="Show a message"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             let id = next.get_untracked();
                             next.set(id + 1);
@@ -3429,11 +3409,7 @@ fn FullscreenButton() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Go fullscreen"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || fullscreen.set(true)}
-                />
+                <Button label="Go fullscreen" on_click={move || fullscreen.set(true)} />
             </List>
             <Fullscreen open={fullscreen} on_dismiss={move || fullscreen.set(false)}>
                 <FullscreenBody on_close={move || fullscreen.set(false)} />
@@ -3452,9 +3428,9 @@ fn FullscreenBody(on_close: Callback<()>) -> NodeId {
                     <ListItem grow=1.0>
                         <Text style=TextStyle::TITLE>"Fullscreen"</Text>
                     </ListItem>
-                    <Button label="Close" variant=ButtonVariant::Secondary on_click={on_close} />
+                    <Button label="Close" on_click={on_close} />
                 </List>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "This covers the whole window. Escape closes it too."
                 </Text>
             </List>
@@ -3492,6 +3468,12 @@ pub(crate) fn RowsPage() -> NodeId {
                 code={vec![ProgramGrid::SOURCE, programs::SOURCE, program::SOURCE]}
             >
                 <ProgramGrid />
+            </Sample>
+            <Sample title="Search whose results a page places" code={vec![PlacedSearch::SOURCE]}>
+                <PlacedSearch />
+            </Sample>
+            <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
+                <RecipeList />
             </Sample>
         </ScrollPage>
     }
@@ -3583,14 +3565,9 @@ fn FittedScroll() -> NodeId {
                  and scrolls from there on."
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Button
-                    label="Add a row"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || count.update(|count| *count += 1)}
-                />
+                <Button label="Add a row" on_click={move || count.update(|count| *count += 1)} />
                 <Button
                     label="Remove a row"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = count.saturating_sub(1))}
                 />
             </List>
@@ -3635,16 +3612,8 @@ fn FollowingLog() -> NodeId {
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <LabelledSwitch label="Running" on={running} />
-                <Button
-                    label="Add a line"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || count.update(|count| *count += 1)}
-                />
-                <Button
-                    label="Jump to the end"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || api.get().scroll_to_end()}
-                />
+                <Button label="Add a line" on_click={move || count.update(|count| *count += 1)} />
+                <Button label="Jump to the end" on_click={move || api.get().scroll_to_end()} />
             </List>
             <Frame
                 height=LOG_HEIGHT
@@ -3786,7 +3755,7 @@ fn ScrollRowFace(
     });
     let fill_color = create_memo(move || match (selected.get(), hovered.get()) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     view! {
@@ -3822,19 +3791,26 @@ pub(crate) fn TreePage() -> NodeId {
                     tree_ancestors::SOURCE,
                     has_children::SOURCE,
                     visible_tree_rows::SOURCE,
+                    moved_tree_rows::SOURCE,
                     moved_tree_row::SOURCE,
                 ]}
             >
                 <ProjectTree />
             </Sample>
             <Sample
+                title="A collection, as a tree, a list or icons"
+                code={vec![DiskFiles::SOURCE, disk_rows::SOURCE, disk_depth::SOURCE]}
+            >
+                <DiskFiles />
+            </Sample>
+            <Sample title="A collection, as the cells of a table" code={vec![Slots::SOURCE]}>
+                <Slots />
+            </Sample>
+            <Sample
                 title="Treemap"
                 code={vec![DiskTreemap::SOURCE, disk_level::SOURCE, disk_size::SOURCE]}
             >
                 <DiskTreemap />
-            </Sample>
-            <Sample title="Tile grid" code={vec![DiskTiles::SOURCE]}>
-                <DiskTiles />
             </Sample>
             <Sample title="Bar chart" code={vec![FrameTimes::SOURCE, frame_time::SOURCE]}>
                 <FrameTimes />
@@ -3865,63 +3841,251 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 ];
 
 const TREEMAP_HEIGHT: f32 = 280.0;
-const TILE_WIDTH: Size = Size::Custom(96.0);
-const TILE_GRID_HEIGHT: f32 = 240.0;
+const DISK_HEIGHT: f32 = 240.0;
+/// About how tall a row of the groups is.
+const GROUP_ROW: f32 = 28.0;
 
-/// The disk's top level as tiles: arrows, Home and End move between them, typing jumps to a
-/// name, and text pasted on a tile (Ctrl+V) reaches the grid with the tile's key.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Arranged {
+    Tree,
+    List,
+    Groups,
+    Icons(TileSize),
+}
+
+/// The disk as a tree of all of it, its top folders as headers over their files, or its top level as
+/// a list or icons: one collection, whose arrangement the control picks. What is selected stays,
+/// text pasted on an item (Ctrl+V) reaches the collection with its key, and F2 edits a name in any.
 #[sample]
 #[component]
-fn DiskTiles() -> NodeId {
-    let selected = create_signal(None::<usize>);
-    let pasted = create_signal(String::from("Nothing pasted yet"));
-    let keys: Vec<usize> = (0..DISK.len()).filter(|at| DISK[*at].1.is_none()).collect();
+fn DiskFiles() -> NodeId {
+    let shown = create_signal(Arranged::Tree);
+    let names = create_signal(DISK.map(|(name, ..)| name.to_owned()).to_vec());
+    let editing = create_signal(None::<usize>);
+    let expanded = create_signal(vec![0usize]);
+    let status = create_signal(String::from("Nothing pasted yet"));
+    let rows = create_memo(move || expanded.with(|expanded| disk_rows(None, expanded)));
+    // The top folders as headers, over the files in them.
+    let disk_groups = create_memo(move || {
+        let mut groups = rows.get();
+        groups.retain(|at| disk_depth(*at) == 0 || (disk_depth(*at) == 1 && !DISK[*at].3));
+        groups
+    });
+    let expand = move |(at, open): (usize, bool)| {
+        expanded.update(|expanded| match open {
+            true => expanded.push(at),
+            false => expanded.retain(|shown| *shown != at),
+        });
+    };
+    let glyph = |at: usize| match DISK[at].3 {
+        true => ICON_FOLDER,
+        false => ICON_FILE,
+    };
+    let name = move |at: usize| create_memo(move || names.with(|names| names[at].clone()));
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::CAPTION @test_id={"demo.tiles.pasted"}>{pasted}</Text>
-            <ListItem length=TILE_GRID_HEIGHT>
-                <TileGrid
-                    keys={keys}
-                    item={|at: usize| TileItem {
-                        label: DISK[at].0.to_owned(),
+            <SegmentedControl
+                selected={shown}
+                options={view! {
+                    <ChoiceItem value={Arranged::Tree} label="Tree" @test_id="demo.disk.tree" />
+                    <ChoiceItem value={Arranged::List} label="List" @test_id="demo.disk.list" />
+                    <ChoiceItem
+                        value={Arranged::Groups}
+                        label="Groups"
+                        @test_id="demo.disk.groups"
+                    />
+                    <ChoiceItem
+                        value={Arranged::Icons(TileSize::Small)}
+                        label="Small"
+                        @test_id="demo.disk.small"
+                    />
+                    <ChoiceItem
+                        value={Arranged::Icons(TileSize::Large)}
+                        label="Large"
+                        @test_id="demo.disk.large"
+                    />
+                }}
+            />
+            <Text style=TextStyle::CAPTION @test_id="demo.disk.status">{status}</Text>
+            <ListItem length=DISK_HEIGHT>
+                <Collection
+                    item={move |at: usize| CollectionItem {
+                        label: names.with(|names| names[at].clone()),
                         description: disk_size(DISK[at].2),
+                        heading: DISK[at].3 && shown.get() == Arranged::Groups,
+                        depth: disk_depth(at),
+                        expandable: DISK[at].3,
+                        expanded: expanded.with(|expanded| expanded.contains(&at)),
+                        ..CollectionItem::default()
                     }}
-                    selected={selected}
-                    tile_test_id={|at: usize| format!("demo.tiles.{at}")}
+                    editing
                     pastes={|_: usize| vec![beui::clipboard::formats::TEXT.to_owned()]}
                     on_paste={move |(at, clip): (usize, beui::ClipItem)| {
                         let text = clip.as_text().unwrap_or_default();
-                        pasted.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
+                        status.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
                     }}
-                    on_select={move |at: usize| selected.set(Some(at))}
-                >|face: TileFace<usize>| {
-                    let at = face.key;
-                    view! {
-                        <Frame width=TILE_WIDTH>
-                            <List align=Align::Center spacing=Space::Xs>
-                                <Text
-                                    size=TextSize::Xl2
-                                    color=TextColor::Muted
-                                    align=TextAlign::Center
-                                >
-                                    <Icon
-                                        glyph={match DISK[at].3 {
-                                            true => ICON_FOLDER,
-                                            false => ICON_FILE,
+                    on_edit={move |at: usize| editing.set(Some(at))}
+                    on_rename={move |(at, renamed): (usize, String)| {
+                        names.update(|names| names[at] = renamed);
+                        editing.set(None);
+                    }}
+                    on_cancel_edit={move |_: usize| editing.set(None)}
+                >||
+                    <Dynamic value={shown}>|shown: Arranged| {
+                        match shown {
+                            Arranged::Tree => view! {
+                                <CollectionTree
+                                    keys={rows}
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    on_expand={expand}
+                                    leading={move |row: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text color=TextColor::Muted>
+                                                <Icon glyph={glyph(row.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                >|row: CollectionEntryHandle<usize>|
+                                    <Text>{name(row.key)}</Text>
+                                </CollectionTree>
+                            },
+                            Arranged::List => view! {
+                                <CollectionList
+                                    keys={disk_rows(None, &[])}
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    leading={move |row: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text color=TextColor::Muted align=TextAlign::Center>
+                                                <Icon glyph={glyph(row.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                />
+                            },
+                            Arranged::Groups => view! {
+                                <Scroll>
+                                    <CollectionGroups
+                                        keys={disk_groups}
+                                        item_size=GROUP_ROW
+                                        entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                        on_expand={expand}
+                                        header={move |row: CollectionEntryHandle<usize>| view! {
+                                            <Frame
+                                                fill=ColorRole::Surface
+                                                padding={Padding::symmetric(Space::Md, Space::Xs)}
+                                            >
+                                                <Text style=TextStyle::CAPTION>
+                                                    {name(row.key)}
+                                                </Text>
+                                            </Frame>
                                         }}
-                                    />
-                                </Text>
-                                <Text align=TextAlign::Center>{DISK[at].0}</Text>
-                                <Text style=TextStyle::CAPTION align=TextAlign::Center>
-                                    {disk_size(DISK[at].2)}
-                                </Text>
-                            </List>
-                        </Frame>
-                    }
-                }</TileGrid>
+                                    >|row: CollectionEntryHandle<usize>|
+                                        <Text>{name(row.key)}</Text>
+                                    </CollectionGroups>
+                                </Scroll>
+                            },
+                            Arranged::Icons(size) => view! {
+                                <CollectionGrid
+                                    keys={disk_rows(None, &[])}
+                                    size
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    leading={move |tile: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text
+                                                size={size.icon()}
+                                                color=TextColor::Muted
+                                                align=TextAlign::Center
+                                            >
+                                                <Icon glyph={glyph(tile.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                >|tile: CollectionEntryHandle<usize>|
+                                    <Text align=TextAlign::Center>{name(tile.key)}</Text>
+                                </CollectionGrid>
+                            },
+                        }
+                    }</Dynamic>
+                </Collection>
             </ListItem>
         </List>
     }
+}
+
+/// The hours free for a meeting, a cell for each over the days. One that is taken is disabled, which
+/// the arrow keys pass, and one that is not offered has no cell.
+#[sample]
+#[component]
+fn Slots() -> NodeId {
+    let picked = create_signal(None::<usize>);
+    // A cell's key is its row's number times the columns, and its column's.
+    let offered = |slot: &usize| *slot != 5;
+    let day = |slot: usize| ["Monday", "Tuesday", "Wednesday"][slot % 3];
+    let hour = |slot: usize| ["9:00", "10:00", "11:00"][slot / 3];
+    let said = create_memo(move || match picked.get() {
+        Some(slot) => format!("{} at {}", day(slot), hour(slot)),
+        None => "Nothing picked yet".to_owned(),
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Collection
+                label="Hours"
+                item={move |slot: usize| CollectionItem {
+                    label: hour(slot).to_owned(),
+                    description: day(slot).to_owned(),
+                    disabled: slot == 4,
+                    ..CollectionItem::default()
+                }}
+                on_open={move |open: CollectionOpen<usize>| picked.set(Some(open.key))}
+            >||
+                <CollectionTable keys={(0..9).filter(offered).collect::<Vec<usize>>()}>||
+                    <List spacing=Space::Xs>
+                        <ForEach value={vec![0usize, 1, 2]}>|row: usize|
+                            <List direction=Direction::Horizontal spacing=Space::Xs>
+                                <ForEach value={vec![0usize, 1, 2]}>|column: usize| {
+                                    let slot = row * 3 + column;
+                                    view! {
+                                        <ListItem grow=1.0>
+                                            {match offered(&slot) {
+                                                true => view! {
+                                                    <CollectionCell
+                                                        key={slot}
+                                                        @test_id={format!("demo.slot.{slot}")}
+                                                    />
+                                                },
+                                                false => view! {
+                                                    <Frame />
+                                                },
+                                            }}
+                                        </ListItem>
+                                    }
+                                }</ForEach>
+                            </List>
+                        </ForEach>
+                    </List>
+                </CollectionTable>
+            </Collection>
+            <Text style=TextStyle::CAPTION @test_id="demo.slot.picked">{said}</Text>
+        </List>
+    }
+}
+
+/// What is in `parent`, each folder of `expanded` followed by what is in it.
+#[sample]
+fn disk_rows(parent: Option<usize>, expanded: &[usize]) -> Vec<usize> {
+    let mut rows = Vec::new();
+    for at in (0..DISK.len()).filter(|at| DISK[*at].1 == parent) {
+        rows.push(at);
+        if expanded.contains(&at) {
+            rows.extend(disk_rows(Some(at), expanded));
+        }
+    }
+    rows
+}
+
+#[sample]
+fn disk_depth(at: usize) -> usize {
+    DISK[at].1.map_or(0, |parent| 1 + disk_depth(parent))
 }
 
 /// The series a frame's time stacks, each in the chart colour of its place.
@@ -4038,35 +4202,51 @@ fn ProjectTree() -> NodeId {
             .collect::<Vec<_>>(),
     );
     let collapsed = create_signal(Vec::<usize>::new());
-    let selected = create_signal(None::<usize>);
+    let open = create_signal(None::<usize>);
     let chosen = create_signal(None::<String>);
     let comfortable = create_signal(false);
     let names = create_signal(TREE_NODES.map(|(name, _)| name.to_owned()).to_vec());
     let editing = create_signal(None::<usize>);
-    let landing = create_signal(None::<usize>);
-    let tree = ComponentRef::new();
     let name = move |row: usize| names.with(|names| names[row].clone());
     provide_density(create_memo(move || match comfortable.get() {
         true => Density::Comfortable,
         false => Density::Compact,
     }));
     let keys = create_memo(move || nodes.with(|nodes| visible_tree_rows(nodes, &collapsed.get())));
-    let status_text = create_memo(move || match (chosen.get(), selected.get()) {
-        (Some(chosen), _) => chosen,
-        (None, Some(row)) => format!("{} selected", name(row)),
-        (None, None) => "Nothing selected".to_owned(),
+    let selected = create_signal(Vec::<usize>::new());
+    let status_text = create_memo(move || {
+        let several = selected.with(Vec::len);
+        match (chosen.get(), open.get()) {
+            (Some(chosen), _) => chosen,
+            _ if several > 1 => format!("{several} rows are selected"),
+            (None, Some(row)) => format!("{} is open", name(row)),
+            (None, None) => "Nothing is open".to_owned(),
+        }
     });
-    let over = move |row: usize, at: Pos2| {
-        let tree: TreeApi<usize> = tree.get();
-        tree.drag_over(Some(at), |drop: &TreeDrop<usize>| {
-            nodes.with(|nodes| moved_tree_row(nodes, row, drop).is_some())
-        })
-        .and_then(|over| over.drop)
-    };
+    // The rows carried are lifted by their keys, which the tree takes back wherever moving them
+    // there changes it.
+    let drops = RowDrops::new(
+        move |rows: &Vec<usize>| {
+            let rows = rows.clone();
+            move |drop: &RowDrop<usize>| {
+                nodes.with(|nodes| moved_tree_rows(nodes, &rows, drop).is_some())
+            }
+        },
+        move |rows: Vec<usize>, drop: RowDrop<usize>| {
+            let moved = nodes.with_untracked(|nodes| moved_tree_rows(nodes, &rows, &drop));
+            if let Some(moved) = moved {
+                chosen.set(Some(match &rows[..] {
+                    [row] => format!("Moved {}", name(*row)),
+                    rows => format!("Moved {} rows", rows.len()),
+                }));
+                nodes.set(moved);
+            }
+        },
+    );
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Arrow keys walk the tree and Enter selects; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside"
+                "Click a row to select it, with Ctrl or Shift to select several, or hold a finger on one and tap others. Drag rows to move them, or press F2 to rename one."
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
@@ -4074,32 +4254,33 @@ fn ProjectTree() -> NodeId {
                 on={comfortable}
             />
             <ListItem length=TREE_HEIGHT>
-                <Tree
-                    api=tree
-                    keys
+                <Collection
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}
-                    selected
+                    current={open}
                     editing
-                    reorder=true
-                    ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
-                    row_test_id={|row: usize| format!("demo.tree.{row}")}
-                    outline={move |row: usize| (landing.get() == Some(row)).then_some(ColorRole::Accent)}
-                    menu={move |row: usize| Some(ItemMenu {
-                        items: view! {
-                            <MenuItem
-                                label="Rename"
-                                glyph=ICON_PENCIL
-                                @test_id={"demo.tree.rename".to_owned()}
-                                on_click={move || editing.set(Some(row))}
-                            />
-                            <MenuItem
-                                label="Delete"
-                                glyph=ICON_TRASH
-                                danger=true
-                                on_click={move || chosen.set(Some(format!("Delete {}", name(row))))}
-                            />
-                        },
-                    })}
+                    drag={|rows: Vec<usize>| Some(beui::drag::Carry::new(rows))}
+                    drops={vec![drops.clone()]}
+                    menu={move |row: usize| Some(ItemMenu::new(move || view! {
+                        <MenuItem
+                            label="Rename"
+                            glyph=ICON_PENCIL
+                            @test_id={"demo.tree.rename".to_owned()}
+                            on_click={move || editing.set(Some(row))}
+                        />
+                        <MenuItem
+                            label="Delete"
+                            glyph=ICON_TRASH
+                            danger=true
+                            on_click={move || {
+                                let several = selected.get_untracked();
+                                chosen.set(Some(match several.len() > 1 && several.contains(&row) {
+                                    true => format!("Delete {} rows", several.len()),
+                                    false => format!("Delete {}", name(row)),
+                                }));
+                            }}
+                        />
+                    }))}
+                    on_select={selected}
                     on_edit={move |row: usize| editing.set(Some(row))}
                     on_rename={move |(row, renamed): (usize, String)| {
                         chosen.set(Some(format!("Renamed {} to {renamed}", name(row))));
@@ -4110,57 +4291,47 @@ fn ProjectTree() -> NodeId {
                         chosen.set(Some(format!("Kept {}", name(row))));
                         editing.set(None);
                     }}
-                    on_reveal={move |row: usize| {
-                        collapsed.update(|collapsed| {
-                            let ancestors = nodes.with(|nodes| tree_ancestors(nodes, row));
-                            collapsed.retain(|candidate| !ancestors.contains(candidate));
-                        });
-                    }}
-                    on_select={move |row: usize| {
+                    on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<usize>| {
+                        // A folder is selected and nothing more: what is open stays so.
                         chosen.set(None);
-                        selected.set(Some(row));
-                    }}
-                    leading={move |row: TreeRowFace<usize>| {
-                        let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
-                            true => ICON_FOLDER,
-                            false => ICON_FILE,
-                        };
-                        Children::from([into_segment(view! {
-                            <Text color=TextColor::Muted>
-                                <Icon glyph=glyph />
-                            </Text>
-                        })])
-                    }}
-                    on_expand={move |(row, expanded): (usize, bool)| {
-                        collapsed.update(|collapsed| {
-                            collapsed.retain(|candidate| *candidate != row);
-                            if !expanded {
-                                collapsed.push(row);
-                            }
-                        });
-                    }}
-                    on_drag_move={move |(row, at): (usize, Pos2)| {
-                        let into = match over(row, at) {
-                            Some(TreeDrop::Into(folder)) => Some(folder),
-                            _ => None,
-                        };
-                        landing.set(into);
-                    }}
-                    on_drop={move |(row, at): (usize, Pos2)| {
-                        landing.set(None);
-                        let moved = over(row, at).and_then(|drop| {
-                            nodes.with_untracked(|nodes| moved_tree_row(nodes, row, &drop))
-                        });
-                        let tree: TreeApi<usize> = tree.get();
-                        tree.drag_end(moved.is_some());
-                        if let Some(moved) = moved {
-                            chosen.set(Some(format!("Moved {}", name(row))));
-                            nodes.set(moved);
+                        if !nodes.with_untracked(|nodes| has_children(nodes, row)) {
+                            open.set(Some(row));
                         }
                     }}
-                >|row: TreeRowFace<usize>|
-                    <Text>{create_memo(move || name(row.key))}</Text>
-                </Tree>
+                >||
+                    <CollectionTree
+                        keys
+                        ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
+                        entry_test_id={|row: usize| format!("demo.tree.{row}")}
+                        on_reveal={move |row: usize| {
+                            collapsed.update(|collapsed| {
+                                let ancestors = nodes.with(|nodes| tree_ancestors(nodes, row));
+                                collapsed.retain(|candidate| !ancestors.contains(candidate));
+                            });
+                        }}
+                        leading={move |row: CollectionEntryHandle<usize>| {
+                            let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
+                                true => ICON_FOLDER,
+                                false => ICON_FILE,
+                            };
+                            Children::from([into_segment(view! {
+                                <Text color=TextColor::Muted>
+                                    <Icon glyph=glyph />
+                                </Text>
+                            })])
+                        }}
+                        on_expand={move |(row, expanded): (usize, bool)| {
+                            collapsed.update(|collapsed| {
+                                collapsed.retain(|candidate| *candidate != row);
+                                if !expanded {
+                                    collapsed.push(row);
+                                }
+                            });
+                        }}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{create_memo(move || name(row.key))}</Text>
+                    </CollectionTree>
+                </Collection>
             </ListItem>
             <Text style=TextStyle::CAPTION>{status_text}</Text>
         </List>
@@ -4168,12 +4339,18 @@ fn ProjectTree() -> NodeId {
 }
 
 #[sample]
-fn tree_item(nodes: &[(usize, usize)], row: usize, name: &str, collapsed: &[usize]) -> TreeItem {
-    TreeItem {
+fn tree_item(
+    nodes: &[(usize, usize)],
+    row: usize,
+    name: &str,
+    collapsed: &[usize],
+) -> CollectionItem {
+    CollectionItem {
         label: name.to_owned(),
         depth: depth_of(nodes, row),
         expandable: has_children(nodes, row),
         expanded: !collapsed.contains(&row),
+        ..CollectionItem::default()
     }
 }
 
@@ -4244,11 +4421,43 @@ fn subtree_end(nodes: &[(usize, usize)], at: usize) -> usize {
             .count()
 }
 
+/// The tree once `moved` go where `drop` says, one after the other: none where one would go beneath
+/// itself, or nothing changes.
+#[sample]
+fn moved_tree_rows(
+    nodes: &[(usize, usize)],
+    moved: &[usize],
+    drop: &RowDrop<usize>,
+) -> Option<Vec<(usize, usize)>> {
+    let beneath = |row: usize| {
+        let above = tree_ancestors(nodes, row);
+        above.iter().any(|above| moved.contains(above))
+    };
+    let into = match drop {
+        RowDrop::Into(folder) => Some(*folder),
+        RowDrop::Among { parent, .. } => *parent,
+    };
+    if into.is_some_and(|into| moved.contains(&into) || beneath(into)) {
+        return None;
+    }
+    let (mut placed, mut drop) = (nodes.to_vec(), drop.clone());
+    // What is beneath another of them goes with it.
+    for row in moved.iter().filter(|row| !beneath(**row)) {
+        if let Some(moved) = moved_tree_row(&placed, *row, &drop) {
+            placed = moved;
+        }
+        if let RowDrop::Among { after, .. } = &mut drop {
+            *after = Some(*row);
+        }
+    }
+    (placed != nodes).then_some(placed)
+}
+
 #[sample]
 fn moved_tree_row(
     nodes: &[(usize, usize)],
     moved: usize,
-    drop: &TreeDrop<usize>,
+    drop: &RowDrop<usize>,
 ) -> Option<Vec<(usize, usize)>> {
     let from = nodes.iter().position(|(id, _)| *id == moved)?;
     let carried = nodes[from..subtree_end(nodes, from)].to_vec();
@@ -4259,11 +4468,11 @@ fn moved_tree_row(
         .collect();
     let find = |id: usize| rest.iter().position(|(shown, _)| *shown == id);
     let (at, depth) = match drop {
-        TreeDrop::Into(folder) => {
+        RowDrop::Into(folder) => {
             let at = find(*folder).filter(|at| has_children(&rest, rest[*at].0))?;
             (subtree_end(&rest, at), rest[at].1 + 1)
         }
-        TreeDrop::Among { parent, after } => {
+        RowDrop::Among { parent, after } => {
             let depth = match parent {
                 Some(parent) => rest[find(*parent)?].1 + 1,
                 None => 0,
@@ -4291,11 +4500,14 @@ pub(crate) fn LayoutPage() -> NodeId {
             <Sample title="Cards in a stack" code={vec![StackedCards::SOURCE]}>
                 <StackedCards />
             </Sample>
-            <Sample title="Accordions" code={vec![Accordions::SOURCE]}>
-                <Accordions />
+            <Sample title="Disclosures" code={vec![Disclosures::SOURCE]}>
+                <Disclosures />
             </Sample>
             <Sample title="Settings sections" code={vec![SettingsSections::SOURCE]}>
                 <SettingsSections />
+            </Sample>
+            <Sample title="Page" code={vec![ProfilePage::SOURCE]}>
+                <ProfilePage />
             </Sample>
             <Sample title="Table" code={vec![PlanetTable::SOURCE]}>
                 <PlanetTable />
@@ -4318,8 +4530,11 @@ pub(crate) fn LayoutPage() -> NodeId {
             <Sample title="A scroll inside a scroll" code={vec![NestedScroll::SOURCE]}>
                 <NestedScroll />
             </Sample>
-            <Sample title="A scroll that bleeds into its card" code={vec![BleedingScroll::SOURCE]}>
-                <BleedingScroll />
+            <Sample
+                title="A scroll that reaches its card's edges"
+                code={vec![ReachingScroll::SOURCE]}
+            >
+                <ReachingScroll />
             </Sample>
         </ScrollPage>
     }
@@ -4569,7 +4784,7 @@ fn StackedCards() -> NodeId {
             <Text style=TextStyle::CAPTION>
                 "A stack lays its children side by side, and one above the other once it is narrow."
             </Text>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <Card>
                         <List spacing=Space::Xs>
@@ -4593,38 +4808,81 @@ fn StackedCards() -> NodeId {
 
 #[sample]
 #[component]
-fn Accordions() -> NodeId {
+fn Disclosures() -> NodeId {
     view! {
         <Card>
             <List spacing=ROW_SPACING>
-                <Accordion title="About" open=true>
-                    <Text style=TextStyle::PARAGRAPH>
+                <Disclosure title="About" open=true>
+                    <Text color=TextColor::Muted>
                         "beui keeps a retained tree of nodes. Base nodes carry \
                          behaviour only, unstyled components compose them, and the \
                          styled components paint them."
                     </Text>
-                </Accordion>
+                </Disclosure>
                 <Separator />
-                <Accordion title="Layout" open=false>
-                    <Text style=TextStyle::PARAGRAPH>
+                <Disclosure title="Layout" open=false>
+                    <Text color=TextColor::Muted>
                         "Layout is linear in the number of nodes, and only the \
                          parts of the tree whose inputs changed are laid out again."
                     </Text>
-                </Accordion>
+                </Disclosure>
                 <Separator />
-                <Accordion
+                <Disclosure
                     title="More options"
                     detail="Repeats, ends at midnight"
                     size=TextSize::Base
                     open=false
                 >
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "A smaller one tucks options away inside a form, and says \
                          what is set while it is closed."
                     </Text>
-                </Accordion>
+                </Disclosure>
             </List>
         </Card>
+    }
+}
+
+const PAGE_HEIGHT: f32 = 340.0;
+
+#[sample]
+#[component]
+fn ProfilePage() -> NodeId {
+    let name = create_signal("Ada".to_owned());
+    let handle = create_signal("ada lovelace".to_owned());
+    let problem = create_memo(move || match handle.with(|handle| handle.contains(' ')) {
+        true => "A handle has no spaces.".to_owned(),
+        false => String::new(),
+    });
+    view! {
+        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Lg>
+            <Page
+                title="Profile"
+                description="A page insets its sections, keeps them no wider than reads well, and scrolls."
+            >
+                <Section
+                    title="You"
+                    description="How other people see you."
+                    @test_id="demo.page.you"
+                >
+                    <Form>
+                        <Field label="Name">
+                            <TextInput value={name} label="Name" />
+                        </Field>
+                        <Field
+                            label="Handle"
+                            description="What people type to mention you."
+                            error={problem}
+                        >
+                            <TextInput value={handle} label="Handle" @test_id="demo.page.handle" />
+                        </Field>
+                    </Form>
+                </Section>
+                <Section title="Devices" @test_id="demo.page.devices">
+                    <Text color=TextColor::Muted>"Only this one."</Text>
+                </Section>
+            </Page>
+        </Frame>
     }
 }
 
@@ -4637,7 +4895,8 @@ fn PlanetTable() -> NodeId {
         ("Jupiter", "12 years", "95", "Four large ones"),
     ];
     view! {
-        <SettingsSection
+        <Section
+            grouped=true
             title="Planets"
             description="A table heads its rows down the side and its columns along the top. A cell can carry a caption under its value."
         >
@@ -4652,7 +4911,7 @@ fn PlanetTable() -> NodeId {
                     <TableRow
                         label={name.to_owned()}
                         @test_id={format!("table.{}", name.to_lowercase())}
-                    >
+                    >||
                         <TableCell
                             text={year.to_owned()}
                             color=TextColor::Muted
@@ -4666,7 +4925,7 @@ fn PlanetTable() -> NodeId {
                     </TableRow>
                 </ForEach>
             </Table>
-        </SettingsSection>
+        </Section>
     }
 }
 
@@ -4689,7 +4948,8 @@ fn SettingsSections() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <SettingsSection
+            <Section
+                grouped=true
                 title="Sound"
                 description="A row lays its label beside its control, and stacks them once narrow. A changed setting is marked, and its menu brings back the default and can hold more, with a note under its label."
             >
@@ -4697,12 +4957,11 @@ fn SettingsSections() -> NodeId {
                     label="Sounds"
                     description="Play a sound when something finishes."
                     compact=true
-                >
+                >||
                     <Switch label="Sounds" on={sounds} />
                 </SettingsRow>
                 <SettingsRow
                     label="Volume"
-                    separated=true
                     modified={volume_changed}
                     menu={view! {
                         <MenuItem
@@ -4711,14 +4970,13 @@ fn SettingsSections() -> NodeId {
                             on_click={move || volume.set(DEFAULT_VOLUME)}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Slider value={volume} min=0.0 max=1.0 label="Volume" />
                     </ListItem>
                 </SettingsRow>
                 <SettingsRow
                     label="Text size"
-                    separated=true
                     modified={size_changed}
                     menu={view! {
                         <MenuItem
@@ -4727,14 +4985,14 @@ fn SettingsSections() -> NodeId {
                             on_click={move || size.set(Some("medium"))}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Select
                             width={Extent::fraction(1.0)}
                             options={view! {
-                                <ChoiceOption value="small" label="Small" />
-                                <ChoiceOption value="medium" label="Medium" />
-                                <ChoiceOption value="large" label="Large" />
+                                <ChoiceItem value="small" label="Small" />
+                                <ChoiceItem value="medium" label="Medium" />
+                                <ChoiceItem value="large" label="Large" />
                             }}
                             selected={size}
                             label="Text size"
@@ -4743,7 +5001,6 @@ fn SettingsSections() -> NodeId {
                 </SettingsRow>
                 <SettingsRow
                     label="Vibrate"
-                    separated=true
                     compact=true
                     modified={haptics_changed}
                     note={note}
@@ -4760,17 +5017,18 @@ fn SettingsSections() -> NodeId {
                             on_click={move || haptics.set(false)}
                         />
                     }}
-                >
+                >||
                     <Switch label="Vibrate" on={haptics} />
                 </SettingsRow>
-                <SettingsLink
-                    label="Sound effects"
-                    description="A link row opens a page of its own."
-                    separated=true
-                    modified={effects}
-                    on_click={|| {}}
-                />
-            </SettingsSection>
+                <GroupedRow modified={effects}>
+                    <ActionRow
+                        label="Sound effects"
+                        detail="A row that acts opens a page of its own."
+                        trailing=RowTrailing::Chevron
+                        on_click={|| {}}
+                    />
+                </GroupedRow>
+            </Section>
         </List>
     }
 }
@@ -4819,12 +5077,12 @@ fn NestedScroll() -> NodeId {
 
 #[sample]
 #[component]
-fn BleedingScroll() -> NodeId {
+fn ReachingScroll() -> NodeId {
     view! {
         <Card>
             <List spacing=Space::None>
                 <ListItem length=NESTED_SCROLL_HEIGHT>
-                    <Scroll bleed=Bleed::CARD>
+                    <Scroll>
                         <List spacing=Space::Md>
                             <ForEach
                                 value={(1..=NESTED_SCROLL_ROWS).collect::<Vec<usize>>()}
@@ -4865,12 +5123,10 @@ fn MarkdownEditor() -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Button
                     label="Bold"
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.execute(EditorCommand::Markdown(MarkdownCommand::Bold))}
                 />
                 <Button
                     label="Italic"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         state.execute(EditorCommand::Markdown(MarkdownCommand::Italic));
                     }}
@@ -4938,24 +5194,12 @@ fn ZoomableStage() -> NodeId {
                     <Text style=TextStyle::CAPTION>{zoom_label}</Text>
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button
-                        label="-"
-                        variant=ButtonVariant::Secondary
-                        on_click={move || stage_view.update(scale_out)}
-                    />
+                    <Button label="-" on_click={move || stage_view.update(scale_out)} />
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button
-                        label="+"
-                        variant=ButtonVariant::Secondary
-                        on_click={move || stage_view.update(scale_in)}
-                    />
+                    <Button label="+" on_click={move || stage_view.update(scale_in)} />
                 </ListItem>
-                <Button
-                    label="Reset"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || stage_view.set(STAGE_VIEW)}
-                />
+                <Button label="Reset" on_click={move || stage_view.set(STAGE_VIEW)} />
             </List>
             <ListItem length=STAGE_HEIGHT>
                 <CanvasStage view={stage_view} />
@@ -5050,11 +5294,11 @@ pub(crate) fn ThemesPage() -> NodeId {
 fn ThemedSamples() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "Theme, in the toolbar, changes the theme of the whole document. \
                  A theme provider restyles only what it holds, as the samples below show."
             </Text>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <ThemeProvider theme=Theme::DARK>
                         <ThemeSample name="Dark" />
@@ -5066,7 +5310,7 @@ fn ThemedSamples() -> NodeId {
                     </ThemeProvider>
                 </ListItem>
             </Stack>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <ThemeProvider theme=Theme::LIGHT>
                         <ThemeSample name="Light" />
@@ -5088,15 +5332,15 @@ fn WindowSample() -> NodeId {
     let window = use_context::<DemoWindow>().expect("the demo provides its window");
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "The Root at the top of the document sets the window's title and the \
                  colour it is cleared to, which shows wherever nothing paints over it."
             </Text>
             <TextInput @test_id="demo.window.title" value={window.title} label="Window title" />
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value=ColorRole::Background label="Background" />
-                    <ChoiceOption value=ColorRole::Surface label="Surface" />
+                    <ChoiceItem value=ColorRole::Background label="Background" />
+                    <ChoiceItem value=ColorRole::Surface label="Surface" />
                 }}
                 selected={Binding::new(
                     Prop::dynamic(move || Some(window.clear_color.get())),
@@ -5132,8 +5376,8 @@ fn ThemeSample(name: &'static str) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <Button label="Primary" variant=ButtonVariant::Primary />
-                        <Button label="Secondary" variant=ButtonVariant::Secondary />
+                        <Button label="Primary" role=ButtonRole::Primary />
+                        <Button label="Secondary" />
                     </List>
                 </List>
             </Card>
@@ -5203,7 +5447,7 @@ fn ReorderTabs() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Drag a tab along the strip, or focus one and press Alt with an arrow key."
+                "Drag a tab along the strip, or focus one and press Ctrl+Shift with an arrow key."
             </Text>
             <Reorder
                 value={tabs}
@@ -5219,14 +5463,14 @@ fn ReorderTabs() -> NodeId {
             >|reorder: ReorderHandle<ReorderTab, ReorderTab>|
                 <List direction=Direction::Horizontal spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|tab: ReorderTab|
-                        <ReorderItem reorder item=tab>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=tab>|_: ReorderEntryHandle|
                             <Interactive
                                 @test_id={format!("demo.reorder.tab.{}", tab.0)}
                                 focusable=true
                             >
                                 <ReorderChip label={REORDER_TABS[tab.0].to_owned()} />
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5257,14 +5501,14 @@ fn ReorderTasks() -> NodeId {
             >|reorder: ReorderHandle<ReorderTask, ReorderTask>|
                 <List spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|task: ReorderTask|
-                        <ReorderItem reorder item=task>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=task>|_: ReorderEntryHandle|
                             <Interactive
                                 @test_id={format!("demo.reorder.task.{}", task.0)}
                                 focusable=true
                             >
                                 <ReorderChip label={REORDER_TASKS[task.0].to_owned()} />
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5316,11 +5560,11 @@ fn ReorderColumn(column: usize, columns: Signal<Vec<Vec<ReorderCard>>>) -> NodeI
             >|reorder: ReorderHandle<ReorderCard, ReorderCard>|
                 <List spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|card: ReorderCard|
-                        <ReorderItem reorder item=card>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=card>|_: ReorderEntryHandle|
                             <Frame @test_id={format!("demo.reorder.card.{}", card.0)}>
                                 <ReorderChip label={REORDER_TASKS[card.0].to_owned()} />
                             </Frame>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5336,12 +5580,8 @@ fn PartingTasks() -> NodeId {
             .map(ReorderTask)
             .collect::<Vec<_>>()
     });
-    let parting = Parting::new(
-        tasks,
-        None,
-        Movement::Settle.spring(),
-        Prop::Static(Direction::Vertical),
-    );
+    beui::unstyled::provide_settle(Movement::Settle.spring());
+    let parting = Parting::new(tasks, None, Prop::Static(Direction::Vertical));
     // The row the gap opens before: one past the last opens it at the end.
     let before = create_signal(None::<usize>);
     let move_gap = move || {
@@ -5363,30 +5603,20 @@ fn PartingTasks() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "A tree or a tile grid parts its rows like this for a drag the host carries: the gap moves on a spring and nothing is carried."
+                "A collection parts its entries like this for a drag the host carries: the gap moves on a spring and nothing is carried."
             </Text>
             <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
-                <Button
-                    @test_id="demo.parting.move"
-                    label="Move the gap"
-                    variant=ButtonVariant::Secondary
-                    on_click={move_gap}
-                />
-                <Button
-                    @test_id="demo.parting.close"
-                    label="Close it"
-                    variant=ButtonVariant::Secondary
-                    on_click={close}
-                />
+                <Button @test_id="demo.parting.move" label="Move the gap" on_click={move_gap} />
+                <Button @test_id="demo.parting.close" label="Close it" on_click={close} />
             </List>
             <Frame width=REORDER_LIST_WIDTH>
                 <List spacing=Space::Xs>
                     <ForEach value={tasks} handle={parting.rows}>|task: ReorderTask|
-                        <PartingItem parting item=task>
+                        <PartingEntry parting item=task>
                             <Frame @test_id={format!("demo.parting.task.{}", task.0)}>
                                 <ReorderChip label={REORDER_TASKS[task.0].to_owned()} />
                             </Frame>
-                        </PartingItem>
+                        </PartingEntry>
                     </ForEach>
                 </List>
             </Frame>
@@ -5445,7 +5675,7 @@ fn NestedNote(text: &'static str) -> NodeId {
     view! {
         <Scroll>
             <Frame padding=PAGE_PADDING>
-                <Text style=TextStyle::PARAGRAPH>{text}</Text>
+                <Text color=TextColor::Muted>{text}</Text>
             </Frame>
         </Scroll>
     }
@@ -5457,35 +5687,28 @@ const BLEND_MODES: [&str; 6] = [
     "Normal", "Multiply", "Screen", "Overlay", "Darken", "Lighten",
 ];
 
-/// The side pane's tab: a select as wide as the narrow pane, whose list keeps within the pane
-/// (its `bounds`), so it never covers the status bars' band below it.
+/// The side pane's tab: a select as wide as the narrow pane.
 #[sample]
 #[component]
 fn LayersSide() -> NodeId {
-    let area = NodeRef::new();
-    let bounds = create_memo(move || {
-        let area = area.try_get()?;
-        measure(area).get().map(|measured| measured.rect)
-    });
     let blend = create_signal(Some(BLEND_MODES[0]));
     view! {
-        <Frame @node_ref=&area @test_id="bars.note" width=Length::FILL height=Length::FILL>
+        <Frame @test_id="bars.note" width=Length::FILL height=Length::FILL>
             <Scroll>
                 <Frame padding=PAGE_PADDING>
                     <List spacing=SECTION_SPACING>
                         <Select
                             options={view! {
                                 <ForEach value={BLEND_MODES.to_vec()}>|label: &'static str|
-                                    <ChoiceOption value=label label />
+                                    <ChoiceItem value=label label />
                                 </ForEach>
                             }}
                             selected={blend}
                             label="Blend mode"
                             width=Length::FILL
-                            bounds
                             @test_id="bars.blend"
                         />
-                        <Text style=TextStyle::PARAGRAPH>
+                        <Text color=TextColor::Muted>
                             "The three status bars belong to this page's dock rather than to a tab, so they show whichever tab is shown. They share one band, at its start, its centre and its end. A dock standing alone gives that band the whole length of the dock, out of every pane; joined into the demo's dock, as here, the page's tab holds them, and they sit beside the first pane. The blend mode's list is as wide as its select and keeps within this pane."
                         </Text>
                     </List>
@@ -5558,7 +5781,7 @@ fn BarsStage(layout: DockingLayout<u64>) -> NodeId {
             <Scroll>
                 <Frame padding=PAGE_PADDING align=Align::Center>
                     <List spacing=SECTION_SPACING>
-                        <Text style=TextStyle::PARAGRAPH color=TextColor::Muted>
+                        <Text color=TextColor::Muted>
                             "This page is a Docking of its own with a bare stage with two tool bars, a side \
                      pane, three status bars of the whole dock and a history bar floating over the \
                      whole dock's right edge. A bar follows its grip as it is dragged: near an edge \
@@ -5630,7 +5853,7 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
         name => format!("bars.{name}.grip"),
     };
     view! {
-        <DockBarSurface @test_id={format!("bars.{name}")}>
+        <DockBarSurface label="Tools" @test_id={format!("bars.{name}")}>||
             <Frame @test_id={grip}>
                 <DockBarGrip />
             </Frame>
@@ -5640,8 +5863,6 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
                     label
                     glyph={Some(glyph)}
                     icon_only=true
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Toolbar
                 />
             </ForEach>
         </DockBarSurface>
@@ -5664,11 +5885,16 @@ pub(crate) fn WindowManagerPage() -> NodeId {
     create_effect(move || {
         let area = host.area();
         let middle = (area.min.x + area.width() / 2.0).round();
+        let half = |display: u32, name: &str, from: f32, to: f32| DockDisplay {
+            display,
+            name: name.to_owned(),
+            screen: Rect::from_min_max(beui::pos2(from, area.min.y), beui::pos2(to, area.max.y)),
+        };
         let halves = vec![
-            DockArea::whole(Rect::from_min_max(area.min, beui::pos2(middle, area.max.y))),
-            DockArea::whole(Rect::from_min_max(beui::pos2(middle, area.min.y), area.max)),
+            half(0, "left", area.min.x, middle),
+            half(1, "right", middle, area.max.x),
         ];
-        untrack(|| host.set_areas(halves));
+        untrack(|| host.set_displays(halves));
     });
     let actions = host.window_actions(create_memo(|| false));
     let nodes: Vec<MenuNode> = [
@@ -5701,15 +5927,15 @@ pub(crate) fn WindowManagerPage() -> NodeId {
         <List spacing=Space::None>
             <Frame padding=PAGE_PADDING>
                 <List spacing=SECTION_SPACING>
-                    <MenuButton
+                    <Button
                         @test_id="wm.menu"
                         label="Window"
                         glyph={Some(ICON_APP_WINDOW)}
-                        items={view! {
+                        menu={view! {
                             <MenuNodes nodes test_prefix="wm.menu" />
                         }}
                     />
-                    <Text style=TextStyle::PARAGRAPH color=TextColor::Muted>
+                    <Text color=TextColor::Muted>
                         "Below is a Docking with a DockHost of its own, so it joins no dock around it, split into \
                          two areas side by side the way a desktop's dock spans two displays. The \
                          Window menu holds the dock's window actions, which act on the focused \
@@ -5737,7 +5963,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                             view! {
                                 <DockWindow
                                     id={format!("wm.window.{id}")}
-                                    rect={Rect::from_min_size(at, DESK_WINDOW_SIZE)}
+                                    opens={DockWindowOpening::At(Rect::from_min_size(at, DESK_WINDOW_SIZE))}
                                 >
                                     <DockPane id={format!("wm.pane.{id}")}>
                                         <DockTab
@@ -5745,6 +5971,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                                             title
                                             icon=ICON_APP_WINDOW
                                             group={Some(group.to_owned())}
+                                            may_hide=true
                                             on_close={move || closed.update(|closed| closed.push(id))}
                                         >
                                             <Frame

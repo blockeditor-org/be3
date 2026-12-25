@@ -8,11 +8,10 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::wire;
-use be_sdk_app_host::wire::Wire;
+use be_sdk_api::ops::encode;
+use be_sdk_app_host::editor_wire::EditorWire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
-type BodyEncoding = wire::Schema;
 
 /// A request the editor sent with `EditorHost::fetch`, whole as it asked, which the test
 /// answers with `BeuiTest::respond` or `BeuiTest::fail_fetch`.
@@ -30,7 +29,7 @@ impl Fetch {
 
 struct Held {
     head: Option<Result<ResponseHead, Failure>>,
-    asked: Option<Reply<Result<ResponseHead, Failure>, be_sdk_api::ops::wire::Schema>>,
+    asked: Option<Reply<Result<ResponseHead, Failure>>>,
     /// The body's stream, by its op, once the editor asked for it.
     body: Option<OpId>,
     /// The body's items, each encoded as the stream yields it.
@@ -57,7 +56,7 @@ impl Fetches {
         std::mem::take(&mut self.sent)
     }
 
-    pub(crate) fn call(&mut self, call: Call, wire: &mut Wire) {
+    pub(crate) fn call(&mut self, call: Call, wire: &mut EditorWire) {
         match call {
             Call::FetchNew { resource, request } => {
                 let op = resource.op();
@@ -103,7 +102,7 @@ impl Fetches {
         held.items.extend(
             chunks
                 .into_iter()
-                .map(|chunk| wire::encode::<BodyEncoding, BodyItem>(&Ok(chunk))),
+                .map(|chunk| encode::<BodyItem>(&Ok(chunk))),
         );
         held.ended = true;
     }
@@ -114,13 +113,12 @@ impl Fetches {
             .get_mut(&fetch.op())
             .expect("the editor still holds the fetch the test fails");
         held.head.get_or_insert(Err(failure.clone()));
-        held.items
-            .push_back(wire::encode::<BodyEncoding, BodyItem>(&Err(failure)));
+        held.items.push_back(encode::<BodyItem>(&Err(failure)));
         held.ended = true;
     }
 
     /// Sends each response that was asked for, and as much of each body as its credit allows.
-    pub(crate) fn answer(&mut self, wire: &mut Wire) {
+    pub(crate) fn answer(&mut self, wire: &mut EditorWire) {
         for held in self.held.values_mut() {
             if let Some(head) = &held.head
                 && let Some(reply) = held.asked.take()
@@ -145,13 +143,13 @@ impl Fetches {
     }
 
     /// The editor dropped a fetch, which its wire has answered.
-    pub(crate) fn ended(&mut self, op: OpId, wire: &mut Wire) {
+    pub(crate) fn ended(&mut self, op: OpId, wire: &mut EditorWire) {
         self.stop(op, wire);
     }
 
     /// Whether `op` is a fetch's response or body the editor gave up on, which its wire has
     /// answered: that stops the whole fetch, as the host stops it.
-    pub(crate) fn withdrawn(&mut self, op: OpId, wire: &mut Wire) -> bool {
+    pub(crate) fn withdrawn(&mut self, op: OpId, wire: &mut EditorWire) -> bool {
         let fetch = self.held.iter().find_map(|(fetch, held)| {
             let asked = held.asked.as_ref().is_some_and(|reply| reply.op() == op);
             let body = held.body == Some(op);
@@ -165,7 +163,7 @@ impl Fetches {
     }
 
     /// Forgets the fetch whose resource is `fetch`, ending what the editor still waits on.
-    fn stop(&mut self, fetch: OpId, wire: &mut Wire) {
+    fn stop(&mut self, fetch: OpId, wire: &mut EditorWire) {
         if let Some(held) = self.held.remove(&fetch) {
             if let Some(reply) = held.asked {
                 wire.answer(reply.into_op(), Outcome::Err(OpError::Canceled));

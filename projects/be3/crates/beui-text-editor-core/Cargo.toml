@@ -5,9 +5,9 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 memchr.workspace = true
 be-lib-sequence = { path = "../be-lib-sequence" }
-serde = { workspace = true, features = ["derive"] }
 similar.workspace = true
 tree-sitter.workspace = true
 tree-sitter-md = { workspace = true, features = ["parser"] }

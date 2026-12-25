@@ -26,6 +26,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         scrim_radius,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -33,6 +34,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
@@ -42,6 +44,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     let overlay = with_document(|document| {
         let overlay = document.create_overlay(anchor.get_untracked(), Placement::BELOW_START);
         document.set_overlay_pointer(overlay, pointer);
+        document.set_overlay_on_report(overlay, on_report);
         document.set_overlay_on_escape(overlay, on_escape);
         document.set_overlay_on_press_outside(overlay, on_press_outside);
         overlay
@@ -68,6 +71,10 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     create_binding(move || {
         let window = window.get();
         with_document(|document| document.set_overlay_window(overlay, window))
+    });
+    create_binding(move || {
+        let shuts_out = shuts_out.get();
+        with_document(|document| document.set_overlay_shuts_out(overlay, shuts_out))
     });
     create_binding(move || {
         let radius = scrim_radius.get();

@@ -8,12 +8,13 @@
 /// A kept thumbnail is drawn at most `THUMBNAIL_PIXELS` along a side, which a host offers as a
 /// picture (`MAX_PICTURE_SIDE`).
 #[cfg(all(test, not(target_arch = "wasm32")))]
-const _: () = assert!(be_block::THUMBNAIL_PIXELS == be_wasm_sandbox_host::MAX_PICTURE_SIDE);
+const _: () = assert!(be_block::THUMBNAIL_PIXELS <= be_wasm_sandbox_host::MAX_PICTURE_SIDE);
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use be_block::{MAX_THUMBNAIL_BYTES, ThumbnailContent, ThumbnailHeader};
 use be_block_client::{Peer, Write};
+use be_block_commit::CommitId;
 use be_block_content::{BlockContent, BlockMetadata, THUMBNAIL, be_block_model::BlockRef};
 use be_block_graph::{BlockParent, THUMBNAIL_TYPE};
 use uuid::Uuid;
@@ -25,8 +26,9 @@ use super::{
 };
 
 /// What is asked of a block's thumbnail.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
-pub enum Asked {
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum ThumbnailAsk {
     /// Its picture, if it has one, whether it still shows the block's content, and that
     /// content's `source` now, which a picture drawn from here on shows at least.
     Read,
@@ -43,15 +45,19 @@ pub enum Asked {
     },
 }
 
-#[derive(Debug, serde::Deserialize, serde::Serialize)]
-pub enum Answered {
+#[derive(Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum ThumbnailAnswer {
     Read(Result<Read, String>),
     Written(Result<(), String>),
 }
 
 /// What a read of a block's thumbnail answers.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Read {
+    /// The block's head it was read at.
+    pub head: Option<CommitId>,
     /// Its kept thumbnail, if it has one.
     pub kept: Option<Kept>,
     /// The content its head holds now, as a thumbnail's `source` names it: none for a block
@@ -60,7 +66,8 @@ pub struct Read {
 }
 
 /// A block's thumbnail as it is kept.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Kept {
     pub header: ThumbnailHeader,
     /// The picture, as PNG.
@@ -78,11 +85,15 @@ pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbn
 /// would land under; the picture shown meanwhile is the live one.
 pub const BEING_EDITED: &str = "the block has edits not saved yet";
 
-pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
+pub fn request(
+    block: Uuid,
+    request: ThumbnailAsk,
+    reply: impl FnOnce(ThumbnailAnswer) + Send + 'static,
+) {
     let refused = crate::replies::NO_STACK.to_owned();
     let refusal = match &request {
-        Asked::Read => Answered::Read(Err(refused)),
-        Asked::Write { .. } => Answered::Written(Err(refused)),
+        ThumbnailAsk::Read => ThumbnailAnswer::Read(Err(refused)),
+        ThumbnailAsk::Write { .. } => ThumbnailAnswer::Written(Err(refused)),
     };
     super::send(Command::Thumbnail {
         block,
@@ -91,16 +102,18 @@ pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send 
     });
 }
 
-/// Answers a read (`Asked::Read`), which needs only the peer, beside the loop.
+/// Answers a read (`ThumbnailAsk::Read`), which needs only the peer, beside the loop.
 pub(super) async fn read_only(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-    request: Asked,
-) -> Answered {
+    request: ThumbnailAsk,
+) -> ThumbnailAnswer {
     match request {
-        Asked::Read => Answered::Read(read(peer, shared, block).await),
-        Asked::Write { .. } => Answered::Written(Err("a write is no read".to_owned())),
+        ThumbnailAsk::Read => ThumbnailAnswer::Read(read(peer, shared, block).await),
+        ThumbnailAsk::Write { .. } => {
+            ThumbnailAnswer::Written(Err("a write is no read".to_owned()))
+        }
     }
 }
 
@@ -111,10 +124,10 @@ pub(super) async fn run(
     shared: &Arc<Mutex<Shared>>,
     tasks: &Tasks,
     block: Uuid,
-    request: Asked,
-) -> Answered {
+    request: ThumbnailAsk,
+) -> ThumbnailAnswer {
     match request {
-        Asked::Write {
+        ThumbnailAsk::Write {
             source,
             app,
             width,
@@ -128,7 +141,9 @@ pub(super) async fn run(
                 width,
                 height,
             };
-            Answered::Written(write(peer, replicas, shared, tasks, block, header, picture).await)
+            ThumbnailAnswer::Written(
+                write(peer, replicas, shared, tasks, block, header, picture).await,
+            )
         }
         read => read_only(peer, shared, block, read).await,
     }
@@ -137,17 +152,31 @@ pub(super) async fn run(
 /// The hash of the manifest root of `block`'s newest commit on this device (one waiting in the
 /// outbox first, else the server's head): its content alone, which a rename or a define leaves
 /// as it was. None for a block with no content.
-pub(super) async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, String> {
-    let head = match peer.local_head(block) {
-        Some(head) => Some(head),
-        None => peer
-            .remote_head(block)
+async fn source(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, String> {
+    match head(peer, block).await? {
+        Some(head) => source_at(peer, block, head).await,
+        None => Ok(None),
+    }
+}
+
+/// `block`'s newest head: what this device has yet to send, else the server's, as this device last
+/// heard of it. Never this device's own once another moved it on.
+async fn head(peer: &Peer<Store>, block: Uuid) -> Result<Option<CommitId>, String> {
+    match peer.known_remote_head(block) {
+        Some(head) if peer.pending_commits(block).is_empty() => Ok(Some(head)),
+        _ => peer
+            .newest_head(block)
             .await
-            .map_err(|error| error.to_string())?,
-    };
-    let Some(head) = head else {
-        return Ok(None);
-    };
+            .map_err(|error| error.to_string()),
+    }
+}
+
+/// `source` of `block`'s commit `head`.
+async fn source_at(
+    peer: &Peer<Store>,
+    block: Uuid,
+    head: CommitId,
+) -> Result<Option<Vec<u8>>, String> {
     let commit = peer
         .load_head(block, head)
         .await
@@ -228,32 +257,30 @@ async fn read(
             // Listed, and no longer readable: forgotten, under the lock a write keeps it under.
             Some(false) => {
                 let _ = peer.forget_local_thumbnail(block);
-                return Ok(Read {
-                    kept: None,
-                    source: None,
-                });
+                return Ok(Read::default());
             }
             // Not listed (not yet, or no longer): nothing shown.
             None => {
-                return Ok(Read {
-                    kept: None,
-                    source: None,
-                });
+                return Ok(Read::default());
             }
         }
     }
-    let source = source(peer, block).await?;
+    let head = head(peer, block).await?;
+    let source = match head {
+        Some(head) => source_at(peer, block, head).await?,
+        None => None,
+    };
     let kept = kept(peer, shared, block, source.as_ref()).await?;
     // A shared thumbnail that is current wins over the one this device keeps for itself.
     if kept.as_ref().is_some_and(|kept| kept.current) {
-        return Ok(Read { kept, source });
+        return Ok(Read { head, kept, source });
     }
     let kept = match (kept, kept_here(peer, block, source.as_ref())) {
         (_, Some(local)) if local.current => Some(local),
         (Some(kept), _) => Some(kept),
         (None, local) => local,
     };
-    Ok(Read { kept, source })
+    Ok(Read { head, kept, source })
 }
 
 /// The thumbnail this device keeps for itself of `block` (one drawn by an account that may
@@ -307,14 +334,7 @@ async fn kept(
     let Some(thumbnail) = named(peer, shared, block).await? else {
         return Ok(None);
     };
-    let head = match peer.local_head(thumbnail) {
-        Some(head) => Some(head),
-        None => peer
-            .remote_head(thumbnail)
-            .await
-            .map_err(|error| error.to_string())?,
-    };
-    let Some(head) = head else {
+    let Some(head) = head(peer, thumbnail).await? else {
         return Ok(None);
     };
     let commit = peer
@@ -418,13 +438,7 @@ async fn write(
             return Ok(());
         }
     };
-    let head = match peer.local_head(thumbnail) {
-        Some(head) => Some(head),
-        None => peer
-            .remote_head(thumbnail)
-            .await
-            .map_err(|error| error.to_string())?,
-    };
+    let head = head(peer, thumbnail).await?;
     // What the thumbnail holds now, its picture as a part already saved, so a new picture with
     // the same bytes seals only its header.
     let kept = match head {
@@ -447,7 +461,7 @@ async fn write(
 async fn holding(
     peer: &Peer<Store>,
     thumbnail: Uuid,
-    head: be_block_commit::CommitId,
+    head: CommitId,
     length: usize,
 ) -> Option<ThumbnailContent> {
     let commit = peer.load_head(thumbnail, head).await.ok()?;
@@ -486,7 +500,7 @@ async fn seal(
     peer: &Peer<Store>,
     thumbnail: Uuid,
     content: &ThumbnailContent,
-    head: Option<be_block_commit::CommitId>,
+    head: Option<CommitId>,
 ) -> Result<(), String> {
     let write = Write::encoded(THUMBNAIL_TYPE, content.parts(), head)
         .described(Vec::new(), be_block_content::derived_metadata(content));

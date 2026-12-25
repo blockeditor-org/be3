@@ -63,7 +63,6 @@ pub(crate) fn DeletedBar(
                         @test_id={"workspace.deleted.restore"}
                         label="Restore"
                         glyph=ICON_ROTATE_CCW_CLOCK
-                        variant=ButtonVariant::Secondary
                         disabled={locked}
                         on_click={move || workspace.host().restore_block(deleted.with_untracked(|deleted| deleted.root))}
                     />

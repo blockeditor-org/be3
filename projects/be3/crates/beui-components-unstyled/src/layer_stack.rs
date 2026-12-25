@@ -103,11 +103,9 @@ impl LayerStack {
             let (policy, dismissable) = match owner {
                 Some(owner) => {
                     let spec = owner.spec;
-                    let locks = spec.level.get_untracked() == LayerLevel::Lock
-                        && spec.policy.get_untracked() == LayerPolicy::BlocksAll;
                     (
                         spec.policy.get_untracked(),
-                        spec.dismissable.get_untracked() && !spec.on_dismiss.is_empty() && !locks,
+                        spec.dismissable.get_untracked() && !spec.on_dismiss.is_empty(),
                     )
                 }
                 // A layer no policy owns (a tooltip, a drag preview, a window) closes on
@@ -436,14 +434,55 @@ pub fn dismiss_layer(overlay: NodeId, reason: Dismiss) {
     stack().asked(overlay, reason);
 }
 
+/// What an overlay's beak points from, for the face that draws it to say.
+#[derive(Clone, Copy)]
+pub struct Beak {
+    frame: NodeRef,
+    reach: Signal<f32>,
+}
+
+impl Beak {
+    pub fn new() -> Self {
+        Self {
+            frame: NodeRef::new(),
+            reach: create_signal(0.0),
+        }
+    }
+
+    /// The reference to bind to the frame it points from, whose edge it reaches `reach` past to
+    /// what it points at.
+    pub fn frame(self, reach: f32) -> NodeRef {
+        self.reach.set(reach);
+        self.frame
+    }
+
+    /// How far it reaches while it `points`.
+    pub(crate) fn reach(self, points: bool) -> f32 {
+        match points {
+            true => self.reach.get(),
+            false => 0.0,
+        }
+    }
+
+    pub(crate) fn node(self) -> NodeRef {
+        self.frame
+    }
+}
+
+impl Default for Beak {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// The base `Overlay` with the layer policy deciding its dismissal: Escape with the focus in it, back,
 /// and a press outside it (not on its `trigger`) reach `on_dismiss` as the policy says
 /// (projects/be3/guides/beui/overlays.md, Dismissing). Without `on_dismiss`, or with `dismissable` false, it
 /// closes on none of them. A layer closed because its parent closed hears
 /// `Dismiss::WithParent`. It stays shown while what its content registers lingers
-/// (`OverlayPresence::linger_while`), provides that presence and whether it is modal to its
-/// content, and counts in the `OverlaysWithin` around it unless `Inert`. Every other prop is the
-/// base `Overlay`'s.
+/// (`OverlayPresence::linger_while`), `Inert` from the moment it closes. It provides that presence
+/// and whether it is modal to its content, and counts in the `OverlaysWithin` around it unless
+/// `Inert`. Every other prop is the base `Overlay`'s.
 #[component]
 pub fn Overlay(
     anchor: Prop<OverlayAnchor>,
@@ -456,8 +495,10 @@ pub fn Overlay(
     #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
-    pointer: Option<NodeRef>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
+    pointer: Option<Beak>,
+    /// Whether `pointer` points at the anchor.
+    #[prop(default = false)]
+    beak: Prop<bool>,
     open: Prop<bool>,
     #[prop(default = true)] dismissable: Prop<bool>,
     on_dismiss: Callback<Dismiss>,
@@ -482,6 +523,8 @@ pub fn Overlay(
             untrack(|| presence.prune());
         }
     });
+    // On its way out only its panel shuts presses out, so one beside it goes to what it lands on.
+    let leaving = presence.leaving();
     let held = NodeRef::new();
     let reports = use_layer(
         LayerSpec {
@@ -501,12 +544,13 @@ pub fn Overlay(
             bounds={bounds}
             inert_below={move || policy.get().inert_below()}
             takes_input={move || policy.get().takes_input()}
+            shuts_out={leaving}
             level={level}
             contains_focus={contains_focus}
             shown_in={shown_in}
             trigger={trigger}
-            pointer={pointer}
-            beak={beak}
+            pointer={pointer.map(Beak::node)}
+            beak={move || pointer.map_or(0.0, |pointer| pointer.reach(beak.get()))}
             open={shown}
             on_escape={reports.on_escape}
             on_press_outside={reports.on_press_outside}

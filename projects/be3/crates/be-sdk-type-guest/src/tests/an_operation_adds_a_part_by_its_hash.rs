@@ -2,7 +2,7 @@ use super::*;
 
 use be_block_commit::MergeResult;
 use be_block_content::{ContentError, Merge, Part, PartRef};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// Segments added by an operation that names each by the part it was put as, with the hash of
 /// its bytes and what to rebuild them from, as chat closes a segment. Its first part is the
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// from the parts it loaded (`from_stored`), never from its own bytes: a save after a rotation
 /// reseals a reused part under a new ref.
 #[derive(Clone, Debug, Default)]
-struct Shelf {
+pub(super) struct Shelf {
     segments: Vec<Segment>,
 }
 
@@ -22,8 +22,9 @@ struct Segment {
     held: Option<Vec<u8>>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-enum ShelfOp {
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen, closed)]
+pub(super) enum ShelfOp {
     Add {
         part: PartRef,
         hash: [u8; 32],
@@ -48,7 +49,7 @@ impl BlockContent for Shelf {
     const LOADS: be_block_content::Loads = be_block_content::Loads::FirstPart;
 
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(&(self.segments.len() as u32)).unwrap()
+        be_wasm_schema::encode(&(self.segments.len() as u32)).unwrap()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
@@ -56,7 +57,7 @@ impl BlockContent for Shelf {
             return Ok(Self::default());
         }
         let count: u32 =
-            postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
+            be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
         let unknown = Segment {
             part: None,
             held: None,

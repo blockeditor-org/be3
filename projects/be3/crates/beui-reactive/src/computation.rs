@@ -250,6 +250,7 @@ impl Computation {
             if !slot.live {
                 return;
             }
+            RUNTIME.with(|runtime| runtime.runs.set(runtime.runs.get() + 1));
             let result =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (slot.callback)()));
             if self.state.get() == State::Disposed {

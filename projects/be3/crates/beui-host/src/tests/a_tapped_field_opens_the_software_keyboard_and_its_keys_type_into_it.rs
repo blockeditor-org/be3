@@ -33,7 +33,7 @@ fn a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it() {
     let field = harness.find("field");
     harness.click(harness.center(field));
     harness.frame(Vec::new());
-    let focused = harness.document().focused_node();
+    let focused = harness.document().input().focused();
     let keyboard = harness
         .context()
         .software_keyboard()
@@ -52,7 +52,7 @@ fn a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it() {
         "its keys type into the focused field"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         focused,
         "pressing keys leaves the focus in the field"
     );

@@ -85,9 +85,12 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
 it starts declaring is placed (beside the tab declared before it, else the nearest open declared
 tab, else a declared window, else a window of its own). Closing is a request: `on_close` gives the
 tab a close button (the tab's only pointing-hand cursor), a pane or window whose every tab has one
-gets a close button on its bar too, even with a single tab, and the tab goes only when the caller stops declaring it. A tab's
-`unread` shows beside its title as a `CountBadge`, labelled "N unread", when it is not zero (what is
-unread in a block tab's block), and travels across apps with the title (`dock-tab.unread`). Two traps follow:
+gets a close button on its bar too, even with a single tab, and the tab goes only when the caller
+stops declaring it. A tab's `unread` shows beside its title as a `CountBadge`, labelled "N unread",
+when it is not zero (what is unread in a block tab's block), and `notice` stands in for the title
+while there is one. `group` names the tabs whose windows are stepped through together, and
+`may_fullscreen` puts Full screen in the tab's menu. All of it travels across apps with the title
+(`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new
   keys) is closed and loses its place, history and panel. Keep each tab's declaration in one stable
@@ -152,7 +155,7 @@ command palette lists them: Next tab and Previous tab walk the focused pane's ta
 editor's stage, the tabs of the pane its group stands in, `DockState::standing_leaf`), and Split
 right, Split down and Close tab act on the tab the focused pane shows. Next and Previous are bound
 to `DockHost`'s `tab_keys` (`DockTabKeys::CTRL`, Ctrl+Tab and Ctrl+Shift+Tab, by default; the
-desktop passes Super+Tab so a program keeps Ctrl+Tab) at `KeyAt::Window` with `.capture()`: they
+root passes Super+Tab over programs, which keep Ctrl+Tab) at `KeyAt::Window` with `.capture()`: they
 work from inside a text input and, as intercepted keys (projects/be3/guides/beui_keyboard.md), over an
 embedded editor's view, which is how workspace-ui walks its tabs while an editor has the keyboard.
 They are enabled only while the focus is in the dock: in its area (a `DockDialog` included), in one
@@ -162,7 +165,7 @@ the tab under it, and of several docks in one document the one holding the focus
 A dock in another document (an editor whose dock stands alone, not joined) hears them only when
 the shell's dock does not take them first: while the shell's focused pane has several tabs, the
 shell walks those.
-The dock binds no other key: the switcher and window actions are actions the shell binds.
+The dock binds no other key: the switcher and window actions are actions whoever hosts it binds.
 
 ## Modes
 
@@ -188,8 +191,8 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
 A tab hands the dock its menu with `dock_menu(items)`, shown behind More; actions marked `.pin(..)`
 go into the bar. A horizontal bar too narrow for labels (a pane under `ROOMY_BAR`, or a phone's
 stacked bar) leaves `Pin::Label` actions to More; an icons-only sidebar shows them as icons, and leaves one with no glyph to More. A menu is data, not a node, so a dock showing another app's tabs draws it from rows
-it was sent (`ActionBuilder::detached`) and passes the pick back. `unstyled::ActionBar` does the
-split between bar and More for any toolbar.
+it was sent (`ActionBuilder::detached`) and passes the pick back. `unstyled::ToolbarActions` does the
+split between bar and More for any `Toolbar`.
 
 A pane's tab strip scrolls when its tabs do not fit. The face's `strip` gets the tabs and, as
 `DockStripHandle::menu`, a row for every tab that shows it, with the tab's icon (the shown one chosen, marked at the row's end); the styled strip
@@ -227,18 +230,26 @@ follows. The dock's drop site offers each window's places relative to that windo
 window first; the board chooses only places in the window the `DragPoint` names.
 
 The window manager (`beui-dock-host/src/unstyled/hosting/manager.rs`, `snap.rs`,
-`beui-dock-state/src/hidden.rs`) is on `DockHostLayout` for any shell: areas (`set_areas`, one `DockArea`
-per display: the whole screen, where a window goes fullscreen, and the work area it is kept, snapped
-and maximized in; a window belongs to the area it overlaps most), snapping, hiding and show-desktop
-(a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown),
+`beui-dock-state/src/hidden.rs`) is on `DockHostLayout` for any shell: the displays it is over
+(`set_displays`, one `DockDisplay` each, with its number, its name and its screen; a dock given none
+is one display), their `areas` (one `DockArea` per display: the whole screen, where a window goes
+fullscreen, and the work area its docked bars leave, which a window is kept, snapped and maximized
+in; a window belongs to the area it overlaps most, and its place
+names that display), snapping, which follows the area as it changes, hiding and show-desktop
+(a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown;
+the person and the content hide one only where its tab has `may_hide`, which a shell that lists
+hidden windows gives its tabs, and the switcher lists them last and dim),
+where a new window opens (`DockWindow`'s `opens`: `At` a place, or `Sized` or `Filling`, which go down
+the one cascade, no larger than the work area, `Filling` ones and ones too wide for an upright area
+filling it; `hosting/opening.rs`),
 cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `dock.window.*` and
-`dock.switch.*` actions with no keys, acting on the focused window. The desktop binds them
-(projects/be3/guides/desktop.md); the demo's Window manager page puts them in a menu.
+`dock.switch.*` actions with no keys, acting on the focused window. The root binds them
+(projects/be3/guides/desktop/window_manager.md); the demo's Window manager page puts them in a menu.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a
 primary drag anywhere in a floating window moves it, a secondary drag resizes it (or moves the
 nearest split on a docked pane). Each window and pane claims those presses, so content never sees
-them (`unstyled/modifier_drag.rs`; the desktop sets Super).
+them (`unstyled/modifier_drag.rs`; the root sets Super).
 
 ## Dragging, groups and locks
 
@@ -293,7 +304,7 @@ same; Space stays unbound.
 **The preview.** Nothing is written until the release. While a place is chosen (or a tab bar parts
 for a tab from another pane, `part_for_bar`), each tree canvas lays its panes and splitters out
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
-(`Parting`, on `DockCurves::settle`): a pane that would close shrinks into its edge away from the
+(`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes is left open, empty. A pane's panel
 keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
 the pane as it moves, so no app or program in it lays out again until the drop commits; a panel
@@ -322,6 +333,11 @@ host to place. The link comes from the `DockJoin` of the tab body the `Docking` 
 `DockHostSlot` context above; with neither it panics. A `DockHost` provides a slot that draws the
 dock in place; a platform's slot (`DockHostSlot::new`) hosts it elsewhere, which is how a dock in an
 app reaches the host across the app protocol (be-sdk-api PROTOCOL.md, "Docks cross apps").
+
+Of a floating window, `DockRequest::PlaceWindow` asks and `DockHosted::windows` reports one
+`DockWindowPlace`: hidden, snapped to a part of a display, or at a rectangle from a display's
+corner. `DockHosted::area` is what the dock's own docked bars leave, and `called` the tab a press
+on what a modal dialog blocks called the user back to (`DockTabControl::attention`).
 
 A `Docking` inside a `DockTab` of another joins it and draws nothing. Built in a `Kept`, the join
 lets the tab go while that subtree is hidden (`kept_shown`) and takes it back,
@@ -355,6 +371,13 @@ alone even inside another dock's tab.
   edge, docked in a band, or popped into a window. At the root, bars are placed by key
   (`{block type}/{key}` across apps), so every canvas's `tools` bar shares one placement and one
   popped-out window. The dock offers no way to show a hidden bar again: its owner must.
+  A bar of the dock's own is on one display of the dock's (`set_displays`): the one its `display`
+  names (its home), or the first with none, until it is dragged to another, whose name the layout
+  keeps. While the display it was moved to is away it is on its home, and shows on none while that is
+  away too, or is the first display, which has its own. Its owner hears where it is
+  (`DockingLayout::bar_display`) and what the bars leave of each display (`area`), and declares a bar
+  for every display it may be asked for. One declared for a display the layout knows no bars of takes
+  the place of the bar its `like` names. Placements are shared by key only between bars of one home.
   A bar of a tab that hosts a joined dock (its dock's own bars, which the joined dock lends that
   tab) shows on the joined dock's first pane until it is dropped on any edge of another of its
   panes, those of docks joined inside it included (`DockState::bar_panes`, `place_bar_on`, saved
@@ -395,19 +418,22 @@ alone even inside another dock's tab.
   keyboard between the slots of every band ("the top band of Files"). An app's grip (a hosted
   `DockBarControl`) sends `DockRequest::MoveBar`, which the root dock relays onto the board as a
   `PointerId::Relayed` carry.
-- **Hidden bands** (`unstyled/reveal.rs`): a band of the dock's own bars along an edge the user
-  auto-hid (`DockState::is_edge_auto_hidden`, saved with the layout) takes no room and is drawn in
-  a layer of its own at `LayerLevel::Raised`, slid out from its edge by however far the owner says
-  (`DockHostLayout::reveal`). Only a dock whose owner calls `offer_hidden_bands` (the desktop)
-  shows Auto-hide in a dock bar's grip menu, and hides every band while a fullscreen tab or
-  `set_covered` covers it. The owner hears each band's rect, whether it is covered and whether a
+- **The dock's own bands** (`DockEdgeBand`, `unstyled/reveal.rs`) are drawn in a layer of their own
+  at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
+  do beneath a floating bar.
+- **Hidden bands**: a band of the dock's own bars along an edge the user
+  auto-hid (by `DockBand`, a display and an edge; saved with the layout) takes no room and slides out
+  from its edge by however far the owner says
+  (`DockHostLayout::reveal`). Only a dock whose owner calls `offer_hidden_bands` (the root)
+  shows Auto-hide in a dock bar's grip menu, and hides a display's bands while a fullscreen tab
+  covers it. The owner hears each band's rect, whether it is covered and whether a
   bar holds it out (`hidden_bands`), and decides when to reveal it. A bar holds its band out while any
   overlay opened from inside it, other than an inert one, is open: the dock provides an
   `OverlaysWithin` (`beui-components-unstyled/src/presence.rs`) around each bar's content, so a menu, its
   grip's menu or a panel never has the band slide away from under it.
 - **Fullscreen**: one tab at a time (`DockState::set_fullscreen`) moves its panel into an overlay,
   or a hosted `Window`, over an area; leaving puts it back without rebuilding. The dock binds no key
-  to leave: whoever enters offers the way out.
+  to leave: whoever enters offers the way out, or the tab's `may_fullscreen` does.
 
 ## Test ids
 
@@ -423,20 +449,20 @@ windows. The code is `beui-core/src/window.rs` and `window/`; the component is
 `beui::unstyled::Window` (`beui-components-unstyled/src/window.rs`), which shows through the base
 `WindowLayer` (an `Overlay` a host may show as a window of its own). The mechanisms it uses are
 beui-view's `window` module: `WindowHandle` and `use_window` (the window something is built in),
-`opens_windows`, `placed_windows`, `locked`, `clear_window`.
+`opens_windows`, `placed_windows`, `clear_window`.
 
 - **Output**: `FrameOutput::windows` holds a `WindowOutput` per window (`WindowId::MAIN` first)
   with its own layers, damage and pixels per point; what happens once per program stays on
   `FrameOutput`.
 - **Requests and reports**: the program asks with `WindowRequest`s (`Open` with a `WindowRole`,
   `Resize`, `Raise`, `BeginMove`, `Place`, `Close`), and the host answers with `WindowReport`s
-  (`Resized`, `Placed`, `Moved`, `Rastered`, `Focused`, `Closed`) applied before the frame lays
+  (`Resized`, `Placed`, `Moved`, `Scaled`, `Rastered`, `Focused`, `Closed`) applied before the frame lays
   out. A `WindowPlacement::Host` is opaque to the program: store it from `Placed` and hand it back.
 - **Hosting** (`Context::windows().window_hosting()`): `None`, every `Window` is an overlay in the main window;
   `Any`, a layer opens every window (space; `Context::windows().opens_windows()` is true only here); `Placed`,
   the platform opens only windows opened with a placement it handed out (an app's views), the rest
   are overlays inside their window. Hosting may change while running, and a `Window` follows. A
-  platform with no main window of its own calls `Context::windows().set_shows_main(false)`.
+  platform with no main window of its own (an app's) calls `Context::windows().set_shows_main(false)`.
 
 A `Window` is an `Overlay` with a window spec, so a program looks the same hosted or not. While it
 is an overlay it may hang from an `owner` node (a reactive prop: an owner built after the window
@@ -467,16 +493,19 @@ A dialog's window of its own (one with an `anchor`, or that `blocks`):
 - It opens at `WindowLevel::Normal` unless its `level` is above `LayerLevel::Normal`, which
   `Dialog` passes for a dialog about the whole session (the desktop's notices): then
   `WindowLevel::Above`, so programs' windows do not cover it.
-- It closes while the document is locked (`Document::watch_locked`, published as a lock layer
-  opens or closes), since the lock layer of a display's window does not paint over a window of
-  its own, and opens again once unlocked, at a fresh place from its anchor; a dock's windows are
-  left to the host.
 - A `DockDialog` or `Dialog` asks for one (`own_window`) only where a host opens windows
   (`opens_windows()`) and not as a sheet; where it only places them (an app whose region has no
   windows) it stays an overlay, an anchored view.
 
 `WindowHandle::begin_move`, `begin_resize` and `close` return false when the window is an overlay,
-and then the caller moves it itself.
+and then the caller moves it itself. What is built once and shown in one window after another (a
+dock's panel, a docked tab's body) is given a `WindowHandle::following`, so its `use_window()` and
+`pixels_per_point()` are those of the window showing it.
+
+What a window's reports said is kept while it is closed, for the same id opened again, until
+`forget_window`; a report that repeats it is dropped. A host that knows a window's size and scale
+before it is built (an app's views) says so with `Context::windows().expect`, so its first frame
+is laid out once.
 
 Across windows:
 
@@ -487,10 +516,11 @@ Across windows:
   window and `true` gives it back; with nothing to give back, a dock window hands it to its shown
   tab (`window_focused` in `beui-dock-host/src/unstyled.rs`), else the document focuses the first
   focusable. Under `Placed` hosting, `Focused` moves the focus between windows instead.
-- Key listeners at `KeyAt::Window` and actions belong to the hosted window they are registered in
-  (`Document::host_window_of`), so two app views each keep their own Escape and shortcuts.
-- Damage, scroll copies and raster scale are per window; every window is laid out at the
-  context's scale (`Context::window_painter`).
+- Key listeners at `KeyAt::Window` and actions are heard in the view of the window they are
+  registered in (`Document::window_in_key_view`), so two app views each keep their own Escape and
+  shortcuts, while an editor's page and tool bars, each a window of its own, share theirs.
+- Damage, scroll copies, layout scale and raster are per window (projects/be3/guides/beui/text.md,
+  "Layout scale and raster").
 - Pointer input carries its window. A press held across into another window keeps dragging, its
   `PointerPress` naming the window under the pointer. Forwarding catchers (app regions, Wayland
   windows) get it in their own coordinates once the host has reported both windows' `Moved`.

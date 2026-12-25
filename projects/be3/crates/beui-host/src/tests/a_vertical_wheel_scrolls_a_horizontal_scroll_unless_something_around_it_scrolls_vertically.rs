@@ -2,19 +2,18 @@ use super::*;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 #[component]
 fn Strip() -> NodeId {
     view! {
-        <Scroll @test_id="strip" direction=Direction::Horizontal style={plain_scroll()}>
+        <PlainScroll @test_id="strip" direction=Direction::Horizontal>
             <ForEach value={indices(20)}>|index: usize|
                 <Frame width=120.0 height=40.0>
                     <Text color=Color32::WHITE>{format!("Card {index}")}</Text>
                 </Frame>
             </ForEach>
-        </Scroll>
+        </PlainScroll>
     }
 }
 
@@ -43,14 +42,14 @@ fn a_vertical_wheel_scrolls_a_horizontal_scroll_unless_something_around_it_scrol
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="page" style={plain_scroll()}>
+                    <PlainScroll @test_id="page">
                         <Strip />
                         <ForEach value={indices(40)}>|index: usize|
                             <Frame height=40.0>
                                 <Text color=Color32::WHITE>{format!("Row {index}")}</Text>
                             </Frame>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -29,7 +29,7 @@ fn cancelled_pointers_end_the_press_the_pen_the_fingers_and_a_carry() {
         "a cancelled finger goes nowhere"
     );
     router.route(&test, press(250.0, 250.0, true));
-    router.start_drag(&test, EDITOR);
+    router.start_drag(&test, Pointer::Mouse);
     let ended = router.route(&test, Input::PointersCancelled);
     assert_eq!(
         ended,
@@ -46,7 +46,7 @@ fn cancelled_pointers_end_the_press_the_pen_the_fingers_and_a_carry() {
             .all(|routed| !matches!(
                 routed,
                 Routed::Drag {
-                    drag: Drag::Dropped { .. },
+                    drag: Drag::Dropped(_),
                     ..
                 }
             ))

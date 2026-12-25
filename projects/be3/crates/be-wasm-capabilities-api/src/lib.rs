@@ -28,16 +28,23 @@ pub mod net {
         pub url: String,
         pub headers: Vec<Header>,
         pub body: Vec<u8>,
-        /// The most bytes of the answer's body read: a longer answer fails as `TooLarge`.
+        /// The most bytes of the answer's body read, unpacked: a longer answer fails as
+        /// `TooLarge`.
         pub limit: u64,
-        /// Whether a browser sends its cookies for the URL's origin with it; ignored elsewhere,
-        /// where there are none.
+        /// Whether a browser sends the cookies it keeps for the URL's origin with it, which only
+        /// a server that names the page's origin may answer: an object's presigned URL, which
+        /// answers any origin and carries its own signature, is asked for without. It means
+        /// nothing natively, where no cookies are kept: what a native host is to send, the
+        /// guest gives as `headers`.
         pub cookies: bool,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Response {
+        /// Where it came from: the request's URL natively, where a redirect is answered as it
+        /// is, and where its redirects ended in a browser, which follows them itself.
+        pub url: String,
         pub status: u16,
         pub headers: Vec<Header>,
         pub body: Vec<u8>,

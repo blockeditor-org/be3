@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use beui_text_editor_core::{
     LineLook, ListMarker, MarkSet, SynHlColorScope, SynHlFontFamily, SynHlStyle, SynHlTextSize,
-    TableRow, TextLanguage, TextRun, VOID,
+    TableRow, TextLanguage, VOID,
 };
 
 use beui_view::reactive::*;
@@ -13,8 +13,7 @@ use beui_view::types::text::BLANK;
 use beui_view::types::{DEFAULT_FONT_SIZE, GapWidth, Piece};
 use beui_view::types::{FontId, TextAlign, TextLayout};
 
-use super::colors::TextAreaColors;
-use super::look::{BlockGeometry, TextAreaGeometry};
+use super::geometry::DocumentGeometry;
 use super::state::Snapshot;
 
 mod quote;
@@ -42,7 +41,51 @@ const ELLIPSIS: &str = "...";
 const CONTROL_NAME_EM: f32 = 0.7;
 /// Set either side of a control character's name, so it does not run into the text.
 const CONTROL_SPACE: char = '\u{2009}';
-const DELETED_PREVIEW: usize = 48;
+
+/// What a piece of a row's text is, for a face to colour.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TextTone {
+    /// The document's own text, by what it is in its syntax.
+    Scope(SynHlColorScope),
+    Placeholder,
+    /// The dots after a folded section's first line.
+    Fold,
+    /// Laid out for its room alone: something else is drawn there.
+    Unseen,
+}
+
+/// How a run of text is lettered: its font, its tone and the lines drawn through and under it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lettering {
+    pub font: FontId,
+    pub tone: TextTone,
+    pub underline: bool,
+    pub strikethrough: bool,
+}
+
+impl Lettering {
+    fn new(font: FontId, tone: TextTone) -> Self {
+        Self {
+            font,
+            tone,
+            underline: false,
+            strikethrough: false,
+        }
+    }
+
+    pub(super) fn unseen(font: FontId) -> Self {
+        Self::new(font, TextTone::Unseen)
+    }
+
+    fn span(self, color: Color) -> SpanStyle {
+        SpanStyle {
+            font: self.font,
+            color,
+            underline: self.underline,
+            strikethrough: self.strikethrough,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextWidget {
@@ -89,10 +132,12 @@ impl Default for Prose {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct RowOptions {
     pub body_size: f32,
+    /// What the window the rows show in is laid out at (`beui_view::reactive::pixels_per_point`).
+    pub pixels_per_point: f32,
     pub mask: bool,
     pub single_line: bool,
     pub prose: Option<Prose>,
-    pub geometry: TextAreaGeometry,
+    pub geometry: DocumentGeometry,
     /// The room a code block leaves inside its background before its text
     /// (`Margin::code_padding`), which a quoted code line lays out after its quote's gutter.
     pub code_padding: f32,
@@ -111,6 +156,10 @@ impl RowOptions {
         self.body_size / BODY_SIZE
     }
 
+    fn lay_out(&self, text: &str, font: FontId) -> Option<TextBlock> {
+        lay_out_text(text, font, TextLayout::DEFAULT, self.pixels_per_point)
+    }
+
     fn bold(&self) -> bool {
         self.prose.is_some_and(|prose| prose.bold)
     }
@@ -125,14 +174,13 @@ pub enum Inline {
     Marker(ListMarker),
     Quote,
     Widget(usize),
-    Run,
     Void,
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct InlineItem {
     pub inline: Inline,
-    pub style: SpanStyle,
+    pub style: Lettering,
     pub label: String,
     pub props: MarkSet,
 }
@@ -156,7 +204,7 @@ pub enum SpanKind {
 #[derive(Clone, PartialEq, Debug)]
 pub struct RowSpan {
     pub range: Range<usize>,
-    pub style: SpanStyle,
+    pub style: Lettering,
     pub leaf: Option<SynHlStyle>,
     pub kind: SpanKind,
 }
@@ -305,18 +353,25 @@ impl Row {
             .map_or(0, |segment| segment.display.end)
     }
 
-    pub fn pieces(&self, item: Vec2) -> Vec<Piece<'_>> {
+    /// The row's text to lay out in one colour, its inline items each the size of `item`.
+    pub fn pieces(&self, item: Vec2, color: Color) -> Vec<Piece<'_>> {
+        let styled = |style: Lettering| {
+            style.span(match style.tone {
+                TextTone::Unseen => Color::TRANSPARENT,
+                _ => color,
+            })
+        };
         let mut flow = 0;
         self.spans
             .iter()
             .map(|span| {
                 let text = self.display.get(span.range.clone()).unwrap_or_default();
                 match span.kind {
-                    SpanKind::Text => Piece::text(text, span.style),
+                    SpanKind::Text => Piece::text(text, styled(span.style)),
                     SpanKind::Space(width) => Piece::Gap(width),
                     SpanKind::Blank(width) => Piece::Blank {
                         width,
-                        style: span.style,
+                        style: styled(span.style),
                     },
                     SpanKind::Inline(_) => {
                         flow += 1;
@@ -346,9 +401,7 @@ impl Row {
 pub struct RowInputs<'a> {
     pub snapshot: &'a Snapshot,
     pub widgets: &'a [TextWidget],
-    pub client_colors: &'a [(u64, Color)],
     pub composition: Option<&'a Composition>,
-    pub colors: &'a TextAreaColors,
     pub options: RowOptions,
     pub placeholder: Option<&'a str>,
     pub columns: Option<std::rc::Rc<TableColumns>>,
@@ -497,11 +550,11 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn span_style(&self, style: SynHlStyle) -> SpanStyle {
-        SpanStyle {
+    fn span_style(&self, style: SynHlStyle) -> Lettering {
+        Lettering {
             font: style_font(style, self.inputs.options.body_size)
                 .bold(style.bold || self.inputs.options.bold()),
-            color: self.inputs.colors.syntax.scope(style.color),
+            tone: TextTone::Scope(style.color),
             underline: style.underline,
             strikethrough: style.strikethrough,
         }
@@ -512,7 +565,7 @@ impl Builder<'_> {
         text: &str,
         source: Range<usize>,
         mapped: bool,
-        style: SpanStyle,
+        style: Lettering,
         kind: SpanKind,
     ) {
         let start = self.row.display.len();
@@ -562,7 +615,7 @@ impl Builder<'_> {
         }
     }
 
-    fn marker(&mut self, look: &LineLook, source: Range<usize>, body: SpanStyle) {
+    fn marker(&mut self, look: &LineLook, source: Range<usize>, body: Lettering) {
         let shown =
             String::from_utf8_lossy(&self.inputs.snapshot.bytes[source.clone()]).into_owned();
         let (text, mapped) = match source.is_empty() {
@@ -579,7 +632,7 @@ impl Builder<'_> {
         self.row.hang = self.row.display.len();
     }
 
-    fn gap(&mut self, width: GapWidth, style: SpanStyle) {
+    fn gap(&mut self, width: GapWidth, style: Lettering) {
         let at = self.row.display.len();
         self.row.spans.push(RowSpan {
             range: at..at,
@@ -589,64 +642,12 @@ impl Builder<'_> {
         });
     }
 
-    fn client_color(&self, client: u64) -> Option<Color> {
-        self.inputs
-            .client_colors
-            .iter()
-            .find(|(named, _)| *named == client)
-            .map(|(_, color)| *color)
-    }
-
-    fn author_color(&self, index: usize) -> Option<Color> {
-        if self.inputs.client_colors.is_empty() {
-            return None;
-        }
-        let runs = self.inputs.snapshot.runs.as_deref()?;
-        let before = runs.partition_point(|run| run.at <= index);
-        let run = runs[..before].iter().rev().find(|run| run.visible)?;
-        (run.at + run.len > index)
-            .then(|| self.client_color(run.pos.client))
-            .flatten()
-    }
-
-    fn runs(&mut self, runs: &[TextRun], at: usize, style: SpanStyle) {
-        let gutter = self.inputs.colors.gutter_text;
-        let first = runs.partition_point(|run| run.at < at);
-        for run in runs[first..].iter().take_while(|run| run.at == at) {
-            let color = self.client_color(run.pos.client).unwrap_or(gutter);
-            let mut label = format!("@{}+{}", run.pos.client, run.pos.offset);
-            if !run.visible && run.deleted.is_empty() {
-                label.push_str(&format!(" -{}", run.len));
-            }
-            let chip = SpanStyle::new(
-                FontId::monospace(self.inputs.options.geometry.run_chip.font_size),
-                color,
-            );
-            self.inline(Inline::Run, at..at, chip, label);
-            if !run.visible && !run.deleted.is_empty() {
-                let struck = SpanStyle {
-                    color,
-                    strikethrough: true,
-                    underline: false,
-                    ..style
-                };
-                self.push(
-                    &deleted_preview(&run.deleted),
-                    at..at,
-                    false,
-                    struck,
-                    SpanKind::Text,
-                );
-            }
-        }
-    }
-
-    fn inline(&mut self, inline: Inline, source: Range<usize>, style: SpanStyle, label: String) {
+    fn inline(&mut self, inline: Inline, source: Range<usize>, style: Lettering, label: String) {
         let index = self.push_inline(inline, style, label);
         self.push(OBJECT, source, false, style, SpanKind::Inline(index));
     }
 
-    fn push_inline(&mut self, inline: Inline, style: SpanStyle, label: String) -> usize {
+    fn push_inline(&mut self, inline: Inline, style: Lettering, label: String) -> usize {
         self.row.inline.push(InlineItem {
             inline,
             style,
@@ -677,23 +678,6 @@ fn marker_label(list: Option<ListMarker>, shown: &str) -> String {
     }
 }
 
-fn deleted_preview(deleted: &[u8]) -> String {
-    let text = String::from_utf8_lossy(deleted);
-    let mut preview: String = text
-        .chars()
-        .take(DELETED_PREVIEW)
-        .map(|character| match character {
-            '\n' => NEWLINE_MARKER.to_owned(),
-            other => other.to_string(),
-        })
-        .collect();
-    let shown: usize = text.chars().take(DELETED_PREVIEW).map(char::len_utf8).sum();
-    if shown < text.len() {
-        preview.push_str(&format!("{ELLIPSIS} +{} bytes", text.len() - shown));
-    }
-    preview
-}
-
 pub fn widget_label(widget: &TextWidget) -> String {
     format!(" {} ", widget.label)
 }
@@ -720,17 +704,14 @@ impl RowKey {
     }
 }
 
-pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> Option<RowKey> {
+pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> RowKey {
     let snapshot = inputs.snapshot;
-    if snapshot.runs.is_some() {
-        return None;
-    }
     let bytes = &snapshot.bytes;
     let highlight = snapshot.highlight();
     let held = start.min(bytes.len().saturating_sub(1));
     let relative =
         |range: &Range<usize>| range.start.saturating_sub(start)..range.end.saturating_sub(start);
-    Some(RowKey {
+    RowKey {
         bytes: bytes[start..end].to_vec(),
         newline,
         styles: highlight.styles_in(held..(end + 1).min(bytes.len())),
@@ -777,7 +758,7 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> O
                     .collect()
             }),
         columns: inputs.columns.clone(),
-    })
+    }
 }
 
 pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newline: bool) -> Row {
@@ -823,18 +804,12 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         },
         fonts: Vec::new(),
     };
-    let body = SpanStyle::new(
+    let body = Lettering::new(
         FontId::proportional(options.body_size).bold(options.bold()),
-        inputs
-            .colors
-            .syntax
-            .scope(SynHlColorScope::MarkdownPlainText),
+        TextTone::Scope(SynHlColorScope::MarkdownPlainText),
     );
     if let Some(placeholder) = inputs.placeholder {
-        let style = SpanStyle {
-            color: inputs.colors.placeholder,
-            ..body
-        };
+        let style = Lettering::new(body.font, TextTone::Placeholder);
         builder.push(placeholder, start..start, false, style, SpanKind::Text);
         builder.row.placeholder = true;
         return finish(builder, body);
@@ -848,7 +823,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     let mut marked = look.list.is_some() || !marker.is_empty();
     // A code line's prefix and marker take its code's monospace, so they make it no taller.
     let lead = match look.code_block && look.list.is_none() {
-        true => SpanStyle {
+        true => Lettering {
             font: builder.span_style(style_at(marker.end)).font,
             ..body
         },
@@ -890,11 +865,6 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         .iter()
         .rposition(|byte| !matches!(*byte, b' ' | b'\t' | b'\r'))
         .map_or(start, |index| start + index + 1);
-    let runs = match options.mask {
-        true => &[][..],
-        false => snapshot.runs_in(start, end),
-    };
-    let run_starts = |at: usize| runs.binary_search_by_key(&at, |run| run.at).is_ok();
     let shared = marker.is_empty();
     let mut rule = None;
     if look.rule && !options.mask {
@@ -914,9 +884,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             continue;
         }
         let base = builder.span_style(style_at(index));
-        builder.runs(runs, index, base);
-        let base = builder.span_style(style_at(index));
-        let base = SpanStyle {
+        let base = Lettering {
             underline: base.underline || composed(index),
             ..base
         };
@@ -965,12 +933,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         if let Some(glyph) = control_marker(byte).filter(|_| invisibles) {
             // The marker drawn over it (`invisibles_of`) is laid out in its place, unseen, with
             // a thin space on each side, so the row makes room for it apart from the text.
-            let unseen = SpanStyle {
-                font: control_font(base.font),
-                color: Color::TRANSPARENT,
-                underline: false,
-                strikethrough: false,
-            };
+            let unseen = Lettering::unseen(control_font(base.font));
             let room = format!("{CONTROL_SPACE}{glyph}{CONTROL_SPACE}");
             builder.push(&room, index..index + 1, false, unseen, SpanKind::Text);
             builder.leaf(style_at(index));
@@ -993,7 +956,6 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
                     .iter()
                     .any(|widget| widget.range.start == stop)
                 || style_at(stop) != style
-                || run_starts(stop)
                 || (formats.is_some() && bytes[stop..end].starts_with(VOID.as_bytes()))
                 || (invisibles && control_marker(bytes[stop]).is_some())
             {
@@ -1005,15 +967,10 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             stop += len;
         }
         let text = String::from_utf8_lossy(&bytes[index..stop]).into_owned();
-        let base = match builder.author_color(index) {
-            Some(color) => SpanStyle { color, ..base },
-            None => base,
-        };
         builder.push(&text, index..stop, true, base, SpanKind::Text);
         builder.leaf(style);
         index = stop;
     }
-    builder.runs(runs, end, builder.span_style(style_at(end)));
     let ending = builder.span_style(style_at(end)).font;
     if !builder.fonts.contains(&ending) {
         builder.fonts.push(ending);
@@ -1021,19 +978,15 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     if invisibles {
         builder.row.invisibles = invisibles_of(&builder.row, bytes, &marker, trailing_from);
     }
-    hang_into_margin(&mut builder.row, &look);
+    hang_into_margin(&mut builder.row, &look, &options);
     builder.row.space = line_space(&look, line, &options);
     if newline && invisibles {
-        let style = SpanStyle {
-            color: Color::TRANSPARENT,
-            underline: false,
-            strikethrough: false,
-            ..builder.span_style(style_at(end))
-        };
+        let style = Lettering::unseen(ending);
         let at = builder.row.display.len();
         // The newline's marker is drawn in a blank as wide as it, which hangs past the row's
         // end, so it never wraps the last word, or itself, onto a row of its own.
-        let width = lay_out_text(NEWLINE_MARKER, style.font, TextLayout::DEFAULT)
+        let width = options
+            .lay_out(NEWLINE_MARKER, style.font)
             .map_or(style.font.size, |line| line.size().x);
         builder.push(BLANK, end..end + 1, false, style, SpanKind::Blank(width));
         builder.row.invisibles.push(Invisible {
@@ -1050,10 +1003,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         .any(|section| section.collapsed && section.line_start == start)
     {
         builder.gap(GapWidth::px(options.geometry.ellipsis_gap), body);
-        let style = SpanStyle::new(
-            FontId::monospace(options.body_size),
-            inputs.colors.gutter_arrow,
-        );
+        let style = Lettering::new(FontId::monospace(options.body_size), TextTone::Fold);
         builder.push(ELLIPSIS, end..end, false, style, SpanKind::Text);
     }
     if let Some(rule) = rule {
@@ -1062,7 +1012,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     finish(builder, body)
 }
 
-fn hang_into_margin(row: &mut Row, look: &LineLook) {
+fn hang_into_margin(row: &mut Row, look: &LineLook, options: &RowOptions) {
     if look.hang.is_empty() || !look.marker.is_empty() {
         return;
     }
@@ -1073,7 +1023,9 @@ fn hang_into_margin(row: &mut Row, look: &LineLook) {
         .filter(|span| span.kind == SpanKind::Text && span.range.start < end)
         .filter_map(|span| {
             let text = row.display.get(span.range.start..span.range.end.min(end))?;
-            lay_out_text(text, span.style.font, TextLayout::DEFAULT).map(|line| line.size().x)
+            options
+                .lay_out(text, span.style.font)
+                .map(|line| line.size().x)
         })
         .sum();
     row.outdent = width;
@@ -1081,13 +1033,13 @@ fn hang_into_margin(row: &mut Row, look: &LineLook) {
 }
 
 fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) {
-    let BlockGeometry {
+    let DocumentGeometry {
         heading_space,
         quote_space,
         code_space,
         table_space,
         ..
-    } = options.geometry.blocks;
+    } = options.geometry;
     let scale = options.scale();
     let mut above = match look.heading {
         1..=3 if line > 0 => heading_space[usize::from(look.heading) - 1],
@@ -1116,12 +1068,14 @@ fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) 
     (above * scale, below * scale)
 }
 
-fn finish(mut builder: Builder, body: SpanStyle) -> Row {
-    let padding = builder.inputs.options.padding();
-    let mut height =
-        lay_out_text("", body.font, TextLayout::DEFAULT).map_or(0.0, |line| line.line_height());
+fn finish(mut builder: Builder, body: Lettering) -> Row {
+    let options = &builder.inputs.options;
+    let padding = options.padding();
+    let mut height = options
+        .lay_out("", body.font)
+        .map_or(0.0, |line| line.line_height());
     for font in &builder.fonts {
-        if let Some(line) = lay_out_text("", *font, TextLayout::DEFAULT) {
+        if let Some(line) = options.lay_out("", *font) {
             height = height.max(line.line_height());
         }
     }

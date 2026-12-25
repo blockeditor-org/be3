@@ -3,7 +3,6 @@ use accesskit::{Action, ActionData, ActionRequest, Point, Role, TreeId};
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 #[test]
@@ -12,11 +11,11 @@ fn a_screen_reader_reads_and_scrolls_a_horizontal_scroll_sideways() {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <Scroll @test_id="strip" direction=Direction::Horizontal style={plain_scroll()}>
+                <PlainScroll @test_id="strip" direction=Direction::Horizontal>
                     <ForEach value={indices(40)}>|_: usize|
                         <Frame width=120.0 height=40.0 />
                     </ForEach>
-                </Scroll>
+                </PlainScroll>
             </List>
         }
     });

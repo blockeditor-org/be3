@@ -18,7 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -31,7 +31,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -44,7 +44,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -57,7 +57,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -70,7 +70,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -83,7 +83,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -96,7 +96,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],
@@ -109,7 +109,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
                 "//projects/be3/crates/beui-lucide:beui-lucide",
                 "//third-party/rust:uuid-1.29.1",
             ],

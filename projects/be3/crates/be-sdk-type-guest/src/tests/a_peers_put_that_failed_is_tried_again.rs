@@ -1,7 +1,7 @@
 use super::*;
 
 /// A follower whose put of an edit's part fails keeps the edit and puts it again after
-/// `PUT_RETRY_INTERVAL`, with nothing else to prompt it.
+/// `RETRY_INTERVAL`, with nothing else to prompt it.
 #[test]
 fn a_peers_put_that_failed_is_tried_again() {
     let mut sim = Sim::<ProseContent>::new(2, prose_module);

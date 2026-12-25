@@ -40,7 +40,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     });
     let bar = editor.offered::<DesktopBarWatch>();
     let rotate_shown = create_memo(move || bar.get() && offered.get());
-    let before_rotate = create_memo(move || none.get() || arranged.get());
     let in_bar = create_memo(move || merged.with(DisplaySettings::rotate_in_bar));
     let rotate_in_bar = DisplaySettings::rotate_in_bar_setting();
     let in_bar_row = settings.row(&rotate_in_bar);
@@ -52,17 +51,18 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let power = editor.offered::<PowerWatch>();
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
+        <Page @node_ref=&page>
             <AppearanceSection editor={editor} settings={settings} read_only={read_only} />
             <Show value={move || bar.get() || offered.get()}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title={move || match offered.get() {
                         true => "Screens".to_owned(),
                         false => "Desktop bar".to_owned(),
                     }}
                 >
                     <Show value={none}>
-                        <SettingsRow label="No screen is connected to this session." />
+                        <EmptyState title="No screen is connected to this session." />
                     </Show>
                     <Show value={arranged}>
                         <ArrangementRow
@@ -76,11 +76,10 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             setting={in_bar_row}
                             label="Rotate button in the bar"
                             description="A button in the desktop's bar that turns the screen."
-                            separated={before_rotate}
                             compact=true
                             locked={read_only}
                             id={"display.rotate-in-bar".to_owned()}
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(in_bar, move |on: bool| show_in_bar.call(Some(on)))}
                                 label="Rotate button in the bar"
@@ -94,11 +93,10 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             setting={keyboard_row}
                             label="Keyboard button in the bar"
                             description="A button in the desktop's bar that opens the on-screen keyboard."
-                            separated={move || before_rotate.get() || rotate_shown.get()}
                             compact=true
                             locked={read_only}
                             id={"display.keyboard-in-bar".to_owned()}
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(keyboard_shown, move |on: bool| show_keyboard.call(Some(on)))}
                                 label="Keyboard button in the bar"
@@ -107,7 +105,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             />
                         </LayeredSettingsRow>
                     </Show>
-                </SettingsSection>
+                </Section>
             </Show>
             <ForEach value={ids}>|id: String|
                 <ScreenSection
@@ -121,6 +119,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                 <PowerSection settings={settings} read_only={read_only} />
             </Show>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }

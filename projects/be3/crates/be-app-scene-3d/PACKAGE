@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-type-scene-3d:be-type-scene-3d",
                 "//projects/be3/crates/beui:beui",

@@ -1,27 +1,32 @@
+use std::collections::hash_map::Entry;
+
+use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
-use std::collections::HashSet;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{BlockMetadata, Root};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
-use be_sdk_beui::beui::clipboard::formats;
+use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
+use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{ClipItem, NodeId, Pos2, Rect};
+use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, block_icon_color, phone_layout,
+    AccountRole, Arrival, BlockFilter, Editor, Press, RoleWatch, block_icon_color, phone_layout,
 };
-use be_sdk_beui::{BlockParent, DropAction};
+use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::hits::{ContentHits, content_hits};
+use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
-use super::menu::{RowMenu, RowTools, paste_into};
+use super::menu::{RowMenu, RowTools, has_menu, paste_into};
 use super::rename::Renaming;
-use super::rows::{Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker};
+use super::rows::{
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
+};
 use super::toolbar::{Adding, FilesToolbar};
 use super::zoom::{Zoom, zooms};
 use be_sdk_beui::beui::TextAlign;
@@ -31,7 +36,6 @@ use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Sm;
-const INSPECT_WIDTH: Size = Size::Dialog;
 const FIELD_SPACING: Space = Space::Xs2;
 const SETTINGS_TYPE: Uuid = <Settings as Root>::CONTENT_TYPE;
 
@@ -42,10 +46,9 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let zoom = Zoom::new(editor, tree);
     let keys = zoom.keys();
     let renaming = Renaming::new(editor, tree, keys);
-    let tree_ref = ComponentRef::new();
-    let picker = picker(editor, renaming, tree_ref);
+    let collection = ComponentRef::new();
+    let picker = picker(editor, renaming, collection);
     let exporter = Exporter::new(editor);
-    let held: Held = store(std::cell::RefCell::new(None));
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
     let focus = zoom.focus();
@@ -56,6 +59,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
             .map_or(Display::Tree, |id| arrangements.of(id).display)
     });
+    let selection = create_signal(Vec::<RowKey>::new());
     let tools = RowTools {
         editor,
         tree,
@@ -65,31 +69,36 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         inspected_from,
         zoom,
         renaming,
-        tree_api: tree_ref,
+        collection,
         arrangements,
-        grid_api: ComponentRef::new(),
+        selection,
     };
     let focused_block = editor.focused_block();
     let focused = create_memo(move || focused_block.with(focused_key));
 
-    let landing = create_signal(None::<(RowKey, bool)>);
-    let drag = editor.drag();
-    let arriving = create_memo(move || landing.get());
-
     let item = move |key: RowKey| {
         let row = tree.find(&key);
-        TreeItem {
+        CollectionItem {
             label: row
                 .as_ref()
                 .map(|row| row.label.clone())
                 .unwrap_or_default(),
+            description: row
+                .as_ref()
+                .filter(|row| row.id.is_some())
+                .map(|row| row_kind(editor, row))
+                .unwrap_or_default(),
+            heading: row
+                .as_ref()
+                .is_some_and(|row| row.section || row.id.is_none()),
             depth: zoom.depth(row.as_ref().map_or(0, |row| row.depth)),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
+            ..CollectionItem::default()
         }
     };
 
-    let open = move |key: RowKey| {
+    let open = move |CollectionOpen { key, beside, .. }: CollectionOpen<RowKey>| {
         let Some(row) = tree.find(&key) else {
             return;
         };
@@ -99,7 +108,10 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             return;
         }
         if zooms(&row) {
-            zoom.enter(key);
+            // The files show one block at a time, so there is nowhere beside it to show another.
+            if !beside {
+                zoom.enter(key);
+            }
             return;
         }
         // A block this account may only join opens as a Join member (projects/be3/guides/blocks/hosted.md).
@@ -111,7 +123,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             None => editor.host().open_block(id, row.block_type),
         }
     };
-    let expand = move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded);
 
     let reveal = move |key: RowKey| {
         let focused = editor.host().focused_block();
@@ -149,32 +160,27 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         });
     });
 
-    let outline = move |key: RowKey| {
-        let (landed, accepts) = arriving.get()?;
-        (landed == key).then_some(match accepts {
-            true => ColorRole::Accent,
-            false => ColorRole::Danger,
-        })
-    };
-    let start = move |key: RowKey| {
-        let Some(row) = tree.find(&key) else {
-            return;
+    let drag: RowDrag<RowKey> = Func::new(move |keys: Vec<RowKey>| {
+        let rows = each_once(topmost(tree, &keys));
+        let named = match &rows[..] {
+            [] => return None,
+            [row] => row.label.clone(),
+            rows => format!("{} blocks", rows.len()),
         };
-        let Some(id) = row.id else {
-            return;
+        let blocks = rows.iter().filter_map(|row| {
+            Some(ClipBlock {
+                id: row.id?,
+                organization: None,
+                block_type: row.block_type,
+                title: row.label.clone(),
+            })
+        });
+        let blocks = Blocks {
+            blocks: blocks.collect(),
         };
-        let block_type = row.block_type;
-        let carried = Carried {
-            id,
-            block_type,
-            source: row.source,
-            is_reference: row.is_reference,
-            key,
-            can_reorder: row.can_reorder,
-        };
-        held.with(|held| *held.borrow_mut() = Some(carried));
-        editor.host().drag_block(id, block_type);
-    };
+        let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
+        Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], named))
+    });
 
     let narrow = phone_layout();
     let chrome = editor.chrome_shown();
@@ -183,16 +189,18 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));
     let shown_keys = create_memo(move || found.get().keys);
-    let content = content_hits(editor, filter);
+    let (content, looking) = content_hits(editor, filter);
     let count = create_memo(move || {
         let hits = found.with(|found| found.hits);
         let in_content = content.with(Vec::len);
         match (hits, in_content) {
+            (0, 0) if looking.get() => String::new(),
             (0, 0) => format!("Nothing matches \u{201c}{}\u{201d}", query.get().trim()),
             (0, 1) => "1 match in content".to_owned(),
             (0, in_content) => format!("{in_content} matches in content"),
-            (1, _) => "1 match".to_owned(),
-            (hits, _) => format!("{hits} matches"),
+            (1, 0) => "1 match".to_owned(),
+            (hits, 0) => format!("{hits} matches"),
+            (hits, in_content) => format!("{hits} by name, {in_content} in content"),
         }
     });
     let adding = Adding {
@@ -206,91 +214,95 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     };
     let content_node = NodeRef::new();
     editor.content(&content_node);
-    let carrying = Carrying::default();
-    let landed_on = std::cell::RefCell::new(None::<Landing>);
-    create_effect(move || {
-        let target = match display.get() {
-            Display::Tree => tree_ref.try_get().map(Landing::Tree),
-            Display::SmallIcons | Display::LargeIcons => {
-                let container =
-                    focus.with(|focus| focus.as_ref().map(|focus| focus.row.key.clone()));
-                tools
-                    .grid_api
-                    .try_get()
-                    .zip(container)
-                    .map(|(grid, container)| Landing::Icons(grid, container))
-            }
-        };
-        // A drag that moves to another landing (the files switched between the tree and the
-        // icons, or zoomed elsewhere) leaves the one it was over, if that one is still built.
-        let left = landed_on.replace(target.clone());
-        if let Some(left) =
-            left.filter(|left| target.as_ref().is_none_or(|target| !left.same(target)))
-        {
-            if carrying.get() && left.shown() {
-                left.drag_over(None, |_| false);
-            }
-        }
-        let landed = arrival(editor, held, tree, target, drag, &carrying);
-        landing.set(landed);
+    let answers = create_memo(move || {
+        let named = found.with(|found| found.first.clone()).map(Answer::Row);
+        content.with(|hits| {
+            let hits = hits.iter().map(|hit| Answer::Hit(HitKey::of(hit)));
+            named.into_iter().chain(hits).collect::<Vec<_>>()
+        })
     });
+    // What Enter opens is said with the count where it is a row, which the field does not name as it
+    // does a hit.
+    let said = create_memo(move || {
+        if !filtering.get() {
+            return String::new();
+        }
+        let named = found.with(|found| found.first.clone());
+        match named.and_then(|key| tree.find(&key)) {
+            Some(row) => format!("{}. Enter opens {}", count.get(), row.label),
+            None => count.get(),
+        }
+    });
+    let highlighted = create_signal(None::<RowKey>);
+    let highlight = move |answer: Option<Answer>| {
+        let row = answer.and_then(|answer| match answer {
+            Answer::Row(key) => Some(key),
+            Answer::Hit(_) => None,
+        });
+        if let Some(collection) = collection.try_get()
+            && let Some(key) = &row
+        {
+            collection.reveal(key);
+        }
+        highlighted.set(row);
+    };
+    let choose = move |answer: Answer| match answer {
+        Answer::Row(key) => open(CollectionOpen {
+            key,
+            clicks: 2,
+            beside: false,
+        }),
+        Answer::Hit(key) => open_hit(editor, content, &key),
+    };
     view! {
-        <List spacing=Space::None>
-            <FilesToolbar adding shown={chrome} />
-            <ListItem grow=1.0>
-                <Frame @node_ref={&content_node}>
-                    <BackSlide
-                        enabled={move || narrow.get() && focus.with(Option::is_some)}
-                        on_back={move || zoom.up()}
-                    >
-                        <Frame fill=ColorRole::Background>
-                            <List spacing=Space::None>
-                                <Show value={filtering}>
-                                    <Frame
-                                        padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
-                                    >
-                                        <Text
-                                            style=TextStyle::CAPTION
-                                            @test_id={"file-tree.matches"}
+        <SearchResults
+            query
+            results={answers}
+            label="Filter files"
+            said
+            on_highlight={highlight}
+            on_select={choose}
+        >||
+            <List spacing=Space::None>
+                <FilesToolbar adding shown={chrome} />
+                <ListItem grow=1.0>
+                    <Frame @node_ref={&content_node}>
+                        <BackSlide
+                            enabled={move || narrow.get() && focus.with(Option::is_some)}
+                            on_back={move || zoom.up()}
+                        >
+                            <Frame fill=ColorRole::Background>
+                                <List spacing=Space::None>
+                                    <Show value={filtering}>
+                                        <Frame
+                                            padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
                                         >
-                                            {count}
-                                        </Text>
-                                    </Frame>
-                                    <ContentHits editor hits={content} />
-                                </Show>
-                                <ListItem grow=1.0>
-                                    <Dynamic value={display}>|shown: Display| {
-                                        if shown != Display::Tree {
-                                            return view! {
-                                                <IconGrid
-                                                    tools
-                                                    display={shown}
-                                                    focus
-                                                    shown={shown_keys}
-                                                    selected={focused}
-                                                    outline={outline}
-                                                    on_open={open}
-                                                    on_drag_start={start}
-                                                />
-                                            };
-                                        }
-                                        view! {
-                                            <Tree
-                                                api=tree_ref
-                                                keys={shown_keys}
+                                            <Text
+                                                style=TextStyle::CAPTION
+                                                @test_id={"file-tree.matches"}
+                                            >
+                                                {count}
+                                            </Text>
+                                        </Frame>
+                                        <ContentHits editor hits={content} />
+                                    </Show>
+                                    <ListItem grow=1.0>
+                                        <PointerOver over={tree.under_pointer()}>
+                                            <Collection
+                                                api=collection
                                                 item={item}
-                                                selected={focused}
-                                                ancestors={move |key: RowKey| ancestors(&key)}
-                                                spacing=Space::Xs2
-                                                padding=PADDING
-                                                row_test_id={move |key: RowKey| row_test_id(&key)}
-                                                reveal_test_id={"file-tree.reveal".to_owned()}
-                                                outline={outline}
-                                                menu={move |key: RowKey| view! {
-                                                    <RowMenu tools key />
+                                                current={focused}
+                                                highlighted
+                                                menu={move |key: RowKey| {
+                                                    has_menu(tree, &key).then(|| {
+                                                        ItemMenu::new(move || view! {
+                                                            <RowMenu tools key={key.clone()} />
+                                                        })
+                                                    })
                                                 }}
                                                 editing={renaming.editing()}
-                                                reorder=true
+                                                drag={drag}
+                                                drops={row_drops(editor, tree)}
                                                 pastes={move |key: RowKey| {
                                                     match tree.find(&key).is_some_and(|row| row.can_add) {
                                                         true => vec![formats::BLOCKS.to_owned()],
@@ -300,60 +312,98 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                 on_paste={move |(key, pasted): (RowKey, ClipItem)| {
                                                     paste_into(editor, tree.find(&key), pasted)
                                                 }}
-                                                on_select={open}
-                                                on_expand={expand}
-                                                on_reveal={reveal}
-                                                on_drag_start={start}
+                                                on_open={open}
+                                                on_select={selection}
                                                 on_edit={move |key: RowKey| renaming.start(key)}
                                                 on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                                                 on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                                leading={move |face: TreeRowFace<RowKey>| view! {
-                                                    <RowGlyph row={tree.row(face.key)} />
-                                                }}
-                                            >|face: TreeRowFace<RowKey>| {
-                                                let row = tree.row(face.key.clone());
-                                                let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
-                                                if workspace {
-                                                    return view! {
-                                                        <SectionRow
-                                                            editor={editor}
-                                                            row={row}
-                                                            face={face}
-                                                            filter={filter}
-                                                        />
+                                            >||
+                                                <Dynamic value={display}>|shown: Display| {
+                                                    let size = match shown {
+                                                        Display::Tree => return view! {
+                                                            <RowTree
+                                                                tools
+                                                                shown={shown_keys}
+                                                                filter
+                                                                on_reveal={reveal}
+                                                            />
+                                                        },
+                                                        Display::SmallIcons => TileSize::Small,
+                                                        Display::LargeIcons => TileSize::Large,
                                                     };
-                                                }
-                                                view! {
-                                                    <TreeRow
-                                                        editor={editor}
-                                                        row={row}
-                                                        face={face}
-                                                        filter={filter}
-                                                    />
-                                                }
-                                            }</Tree>
-                                        }
-                                    }</Dynamic>
-                                </ListItem>
-                            </List>
-                        </Frame>
-                    </BackSlide>
-                </Frame>
-            </ListItem>
-            <Inspector inspecting={inspecting} opened_from={inspected_from} />
-        </List>
+                                                    view! {
+                                                        <IconGrid
+                                                            tools
+                                                            size
+                                                            focus
+                                                            shown={shown_keys}
+                                                        />
+                                                    }
+                                                }</Dynamic>
+                                            </Collection>
+                                        </PointerOver>
+                                    </ListItem>
+                                </List>
+                            </Frame>
+                        </BackSlide>
+                    </Frame>
+                </ListItem>
+                <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
+            </List>
+        </SearchResults>
     }
 }
 
 #[component]
-fn Inspector(inspecting: Signal<Option<Inspection>>, opened_from: NodeRef) -> NodeId {
+fn RowTree(
+    tools: RowTools,
+    shown: Memo<Vec<RowKey>>,
+    filter: Memo<String>,
+    on_reveal: Callback<RowKey>,
+) -> NodeId {
+    let RowTools { editor, tree, .. } = tools;
+    view! {
+        <CollectionTree
+            keys={shown}
+            ancestors={move |key: RowKey| ancestors(&key)}
+            spacing=Space::Xs2
+            padding=PADDING
+            entry_test_id={move |key: RowKey| row_test_id(&key)}
+            reveal_test_id={"file-tree.reveal".to_owned()}
+            on_expand={move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded)}
+            on_reveal={on_reveal}
+            leading={move |item: CollectionEntryHandle<RowKey>| view! {
+                <RowGlyph row={tree.row(item.key)} />
+            }}
+        >|item: CollectionEntryHandle<RowKey>| {
+            let row = tree.row(item.key.clone());
+            let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
+            if workspace {
+                return view! {
+                    <SectionRow editor={editor} row={row} item filter={filter} />
+                };
+            }
+            view! {
+                <TreeRow editor={editor} row={row} item filter={filter} />
+            }
+        }</CollectionTree>
+    }
+}
+
+#[component]
+fn Inspector(
+    editor: Editor,
+    inspecting: Signal<Option<Inspection>>,
+    opened_from: NodeRef,
+) -> NodeId {
     let field = |read: fn(&Inspection) -> &String| {
         create_memo(move || {
             inspecting.with(|shown| shown.as_ref().map(read).cloned().unwrap_or_default())
         })
     };
     let name = field(|shown| &shown.name);
-    let id = field(|shown| &shown.id);
+    let block = create_memo(move || inspecting.with(|shown| shown.as_ref().map(|it| it.block)));
+    let id = create_memo(move || block.get().map(|id| id.to_string()).unwrap_or_default());
     let block_type = field(|shown| &shown.block_type);
     let author = field(|shown| &shown.author);
     let parent = field(|shown| &shown.parent);
@@ -361,13 +411,24 @@ fn Inspector(inspecting: Signal<Option<Inspection>>, opened_from: NodeRef) -> No
     let access = field(|shown| &shown.access);
     let generated = field(|shown| &shown.generated);
     let shown_as = field(|shown| &shown.shown_as);
-    let size = field(|shown| &shown.size);
+    // Asked for only while the dialog shows it, as every edit in the block changes it.
+    let sizes = create_memo(move || {
+        let block = block.get()?;
+        Some((block, editor.blocks().watch_sizes(BlockQuery::Block(block))))
+    });
+    let size = create_memo(move || {
+        let size = sizes.with(|sizes| sizes.as_ref().map(|(block, sizes)| sizes.of(*block)));
+        match size {
+            None | Some(Err(_)) => "Loading…".to_owned(),
+            Some(Ok(None)) => "Unknown".to_owned(),
+            Some(Ok(Some(size))) => size_label(size),
+        }
+    });
     let dismiss = move || inspecting.set(None);
     view! {
         <Dialog
             open={move || inspecting.with(Option::is_some)}
             title="Inspect"
-            width=INSPECT_WIDTH
             anchor={DialogAnchor::Control(opened_from)}
             id="file-tree.inspect"
             on_dismiss={dismiss}
@@ -393,11 +454,7 @@ fn Field(label: Prop<String>, value: Memo<String>, named: String) -> NodeId {
     view! {
         <List spacing=FIELD_SPACING>
             <Text style=TextStyle::CAPTION>{label}</Text>
-            <Text
-                style=TextStyle::PARAGRAPH
-                color=TextColor::Default
-                @test_id={format!("file-tree.inspect.{named}")}
-            >
+            <Text color=TextColor::Default @test_id={format!("file-tree.inspect.{named}")}>
                 {value}
             </Text>
         </List>
@@ -469,10 +526,10 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
 fn TreeRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    face: TreeRowFace<RowKey>,
+    item: CollectionEntryHandle<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
-    let row_focused = face.focused;
+    let row_focused = item.focused;
     let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
     let (before, hit, after) = highlighted(label, filter);
     let tag_keys = create_memo(move || {
@@ -498,7 +555,7 @@ fn TreeRow(
         false => String::new(),
     });
     let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let unread_test_id = format!("{}.unread", row_test_id(&face.key));
+    let unread_test_id = format!("{}.unread", row_test_id(&item.key));
     let generated_color = TextColor::Muted;
     let access_color = TextColor::Muted;
     let muted = move || {
@@ -523,7 +580,7 @@ fn TreeRow(
                         overflow=Overflow::Ellipsis
                     >
                         {before}
-                        <Span background=ColorRole::AccentSoft>{hit}</Span>
+                        <Mark>{hit}</Mark>
                         {after}
                         <Span size=TextSize::Sm color=TextColor::Muted>{beside}</Span>
                     </Text>
@@ -571,7 +628,7 @@ fn TreeRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={face.key.clone()}
+                    key={item.key.clone()}
                     row_focused={row_focused}
                 />
             </Show>
@@ -604,10 +661,10 @@ fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
 fn SectionRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    face: TreeRowFace<RowKey>,
+    item: CollectionEntryHandle<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
-    let row_focused = face.focused;
+    let row_focused = item.focused;
     let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
     let (before, hit, after) = highlighted(label, filter);
     let (detail, detailed, _) = detail(editor, row);
@@ -617,7 +674,7 @@ fn SectionRow(
                 <List spacing=Space::None>
                     <Text weight=Weight::Bold overflow=Overflow::Ellipsis>
                         {before}
-                        <Span background=ColorRole::AccentSoft>{hit}</Span>
+                        <Mark>{hit}</Mark>
                         {after}
                     </Text>
                     <Show value={detailed}>
@@ -630,7 +687,7 @@ fn SectionRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={face.key.clone()}
+                    key={item.key.clone()}
                     row_focused={row_focused}
                 />
             </Show>
@@ -666,9 +723,9 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
             return detail;
         }
         let kind = row_kind(editor, &row);
-        match row.tree_size {
-            0 => kind,
-            bytes => format!("{kind} · {}", bytes_label(bytes)),
+        match row.size {
+            None | Some(0) => kind,
+            Some(bytes) => format!("{kind} · {}", bytes_label(bytes)),
         }
     });
     let own =
@@ -683,7 +740,7 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
 }
 
 /// What a row's block is, as its detail says: how much a container holds, else its kind.
-pub(crate) fn row_kind(editor: Editor, row: &Row) -> String {
+fn row_kind(editor: Editor, row: &Row) -> String {
     if zooms(row) || row.expandable {
         return match row.references {
             1 => "1 item".to_owned(),
@@ -787,10 +844,7 @@ fn RowButton(
             icon_only=true
             glyph={glyph}
             label={label}
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Small
             tab_stop={move || row_focused.get() || focused.get()}
-            capture_presses=true
             on_focus_change={focused}
             on_click={on_click}
         />
@@ -852,8 +906,12 @@ fn RowActions(
     }
 }
 
+/// The rows carried, in their order.
 #[derive(Clone)]
-pub(crate) struct Carried {
+pub(crate) struct Carried(Vec<CarriedRow>);
+
+#[derive(Clone)]
+struct CarriedRow {
     id: Uuid,
     block_type: Uuid,
     source: BlockParent,
@@ -862,157 +920,104 @@ pub(crate) struct Carried {
     can_reorder: bool,
 }
 
-pub(crate) type Held = Stored<std::cell::RefCell<Option<Carried>>>;
-
-/// Whether a drag is over the files, which a row carried from here or a block carried in from
-/// elsewhere starts.
-type Carrying = std::cell::Cell<bool>;
-
-/// What a drag over the files lands on: the tree's rows, or the icons' tiles, the children of
-/// the container zoomed into, which a drop among them goes among.
-#[derive(Clone)]
-enum Landing {
-    Tree(TreeApi<RowKey>),
-    Icons(TileGridApi<RowKey>, RowKey),
-}
-
-impl Landing {
-    /// Whether this is the same landing as `other`: the tree, or the icons of one container.
-    fn same(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Tree(_), Self::Tree(_)) => true,
-            (Self::Icons(_, container), Self::Icons(_, other)) => container == other,
-            _ => false,
-        }
+impl CarriedRow {
+    fn of(row: Row) -> Option<Self> {
+        Some(Self {
+            id: row.id?,
+            block_type: row.block_type,
+            source: row.source,
+            is_reference: row.is_reference,
+            key: row.key,
+            can_reorder: row.can_reorder,
+        })
     }
 
-    fn drag_over(
-        &self,
-        at: Option<Pos2>,
-        allow: impl Fn(&TreeDrop<RowKey>) -> bool,
-    ) -> Option<TreeDragOver<RowKey>> {
-        match self {
-            Self::Tree(tree) => tree.drag_over(at, allow),
-            Self::Icons(grid, container) => {
-                let among = |drop: TileDrop<RowKey>| match drop {
-                    TileDrop::Into(key) => TreeDrop::Into(key),
-                    TileDrop::Among { after } => TreeDrop::Among {
-                        parent: Some(container.clone()),
-                        after,
-                    },
-                };
-                let over = grid.drag_over(at, |drop| allow(&among(drop.clone())))?;
-                Some(TreeDragOver {
-                    row: over.tile,
-                    drop: over.drop.map(among),
-                })
+    /// Whether it is one of the children listed in `parent`.
+    fn is_child_of(&self, parent: &RowKey) -> bool {
+        container_key(&self.key).as_ref() == Some(parent)
+    }
+}
+
+/// The rows of `keys` that show a block, but for those beneath another of them, which go where it
+/// goes.
+pub(crate) fn topmost(tree: FileTree, keys: &[RowKey]) -> Vec<Row> {
+    let among: HashSet<&RowKey> = keys.iter().collect();
+    keys.iter()
+        .filter(|key| !ancestors(key).iter().any(|above| among.contains(above)))
+        .filter_map(|key| tree.find(key))
+        .filter(|row| row.id.is_some())
+        .collect()
+}
+
+/// `rows` with each block once: a block listed in several places moves out of the one it lives in,
+/// where that is among them, rather than one that links to it.
+pub(crate) fn each_once(rows: Vec<Row>) -> Vec<Row> {
+    let mut once: Vec<Row> = Vec::new();
+    let mut places = HashMap::default();
+    for row in rows {
+        match places.entry(row.id) {
+            Entry::Vacant(place) => {
+                place.insert(once.len());
+                once.push(row);
             }
+            Entry::Occupied(place) if !row.is_reference => once[*place.get()] = row,
+            Entry::Occupied(_) => {}
         }
     }
-
-    fn shown(&self) -> bool {
-        match self {
-            Self::Tree(tree) => tree.shown(),
-            Self::Icons(grid, _) => grid.shown(),
-        }
-    }
-
-    fn drag_end(&self, settle: bool) {
-        match self {
-            Self::Tree(tree) => tree.drag_end(settle),
-            Self::Icons(grid, _) => grid.drag_end(settle),
-        }
-    }
+    once
 }
 
-fn arrival(
-    editor: Editor,
-    held: Held,
-    tree: FileTree,
-    landing: Option<Landing>,
-    drag: ReadSignal<Option<Drag>>,
-    carrying: &Carrying,
-) -> Option<(RowKey, bool)> {
-    let drag = drag.get();
-    let landing = landing?;
-    let Some(drag) = drag else {
-        if carrying.replace(false) {
-            landing.drag_over(None, |_| false);
-        }
-        return None;
-    };
-    carrying.set(!drag.dropped);
-    // A row carried from here, or a block carried in from elsewhere (a tab, a card), which only
-    // drops into a folder.
-    let own = held
-        .with(|held| held.borrow().clone())
-        .filter(|carried| carried.id == drag.block_id);
-    let from_here = own.is_some();
-    let carried = own.unwrap_or_else(|| arriving(editor, &drag));
-    let over = landing.drag_over(Some(drag.position), |drop| allows(tree, &carried, drop));
-    let drop = over.as_ref().and_then(|over| over.drop.clone());
-    if drag.dropped {
-        held.with(|held| held.borrow_mut().take());
-        let settles = untrack(|| match from_here {
-            true => land(editor, tree, &carried, drop),
-            false => land_arrival(editor, tree, &carried, drag.action, drop),
-        });
-        landing.drag_end(settles);
-        return None;
-    }
-    editor.accept_drag(drop.is_some());
-    let over = over?;
-    match drop {
-        Some(TreeDrop::Into(key)) => Some((key, true)),
-        Some(TreeDrop::Among { .. }) => None,
-        None => untrack(|| tree.find(&over.row).is_some_and(|row| row.id.is_some()))
-            .then_some((over.row, false)),
-    }
+/// What the files take: their own rows, into folders and among a folder's children, and blocks
+/// carried in from elsewhere, into folders.
+fn row_drops(editor: Editor, tree: FileTree) -> Vec<RowDrops<RowKey>> {
+    vec![
+        RowDrops::new(
+            move |carried: &Carried| allows(tree, carried.clone()),
+            move |carried: Carried, drop| land(editor, tree, carried, drop),
+        ),
+        RowDrops::new(
+            move |arrival: &Arrival| {
+                let sources = arrival.blocks().map(|blocks| {
+                    let sources = blocks
+                        .iter()
+                        .map(|block| (block.id, source_of(editor, block)));
+                    sources.collect::<Vec<_>>()
+                });
+                move |drop: &RowDrop<RowKey>| match (drop, &sources) {
+                    (RowDrop::Into(key), Some(sources)) => tree.find(key).is_some_and(|row| {
+                        let mut sources = sources.iter();
+                        sources.all(|(id, source)| takes(&row, *id, *source))
+                    }),
+                    _ => false,
+                }
+            },
+            move |arrival: Arrival, drop| {
+                if let RowDrop::Into(key) = drop
+                    && let Some(folder) = tree.find(&key).and_then(|row| row.id)
+                {
+                    for block in arrival.blocks().unwrap_or_default() {
+                        land_arrival(editor, &block, arrival.action(), folder);
+                    }
+                }
+            },
+        ),
+    ]
 }
 
-/// A block carried in from elsewhere, as a row of it would be: it is not among the rows, so it
-/// is never reordered, only dropped into a folder.
-fn arriving(editor: Editor, drag: &Drag) -> Carried {
-    let source = editor
-        .blocks()
-        .info(drag.block_id)
-        .and_then(|info| info.parent)
-        .unwrap_or(BlockParent::Detached);
-    Carried {
-        id: drag.block_id,
-        block_type: drag.block_type,
-        source,
-        is_reference: false,
-        key: RowKey::Block(Vec::new()),
-        can_reorder: false,
-    }
+/// Where a block carried in from elsewhere is.
+fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
+    let parent = editor.blocks().info(block.id).and_then(|info| info.parent);
+    parent.unwrap_or(BlockParent::Detached)
 }
 
-/// Drops a block carried in from elsewhere into the folder it landed on, as the drag asks: moved
-/// there, linked from it, or copied into it.
-fn land_arrival(
-    editor: Editor,
-    tree: FileTree,
-    carried: &Carried,
-    action: DropAction,
-    drop: Option<TreeDrop<RowKey>>,
-) -> bool {
-    let Some(TreeDrop::Into(key)) = drop else {
-        return false;
-    };
-    let Some(folder) = tree.find(&key).and_then(|row| row.id) else {
-        return false;
-    };
+/// Drops a block carried in from elsewhere into `folder`, as the drag asks: moved there, linked
+/// from it, or copied into it.
+fn land_arrival(editor: Editor, block: &ClipBlock, action: DropAction, folder: Uuid) {
     let host = editor.host();
-    let (id, block_type) = (carried.id, carried.block_type);
+    let (id, block_type) = (block.id, block.block_type);
     match action {
-        // Moved out of wherever it was; a block in no place (not yet known here) is placed.
-        DropAction::Move => match carried.source {
-            BlockParent::Block(_) | BlockParent::Root | BlockParent::Unfiled => {
-                host.move_block(id, block_type, carried.source, folder, false);
-            }
-            BlockParent::Detached => host.place_block(id, block_type, folder, false),
-        },
+        // Out of wherever it was, which the host knows of blocks no row here lists.
+        DropAction::Move => host.place_block(id, block_type, folder, false),
         DropAction::Reference => host.place_block(id, block_type, folder, true),
         DropAction::Copy => {
             let asked = host.copy_blocks(id, BlockParent::Block(folder));
@@ -1025,7 +1030,6 @@ fn land_arrival(
             });
         }
     }
-    false
 }
 
 fn holds(key: &RowKey, id: Uuid) -> bool {
@@ -1055,84 +1059,130 @@ fn container_key(key: &RowKey) -> Option<RowKey> {
     }
 }
 
-fn takes(row: &Row, carried: &Carried) -> bool {
-    row.id.is_some_and(|id| {
-        row.can_add && !holds(&row.key, carried.id) && carried.source != BlockParent::Block(id)
+/// Whether `row` takes the block `id` that is in `source`: not itself, nor one it is in already.
+fn takes(row: &Row, id: Uuid, source: BlockParent) -> bool {
+    row.id.is_some_and(|folder| {
+        row.can_add && !holds(&row.key, id) && source != BlockParent::Block(folder)
     })
 }
 
-fn allows(tree: FileTree, carried: &Carried, drop: &TreeDrop<RowKey>) -> bool {
-    match drop {
-        TreeDrop::Into(key) => tree.find(key).is_some_and(|row| takes(&row, carried)),
-        TreeDrop::Among { parent, .. } => {
-            let Some(parent) = parent.as_ref().and_then(|parent| tree.find(parent)) else {
-                return false;
-            };
-            let home = container_key(&carried.key).as_ref() == Some(&parent.key);
-            carried.can_reorder
-                && parent.orders_children
-                && matches!(parent.key, RowKey::Block(_))
-                && (home || takes(&parent, carried))
-        }
-    }
+/// The blocks listed in the row of `parent`, in order.
+fn children_of(tree: FileTree, parent: &RowKey) -> Vec<Uuid> {
+    tree.outline().with_untracked(|outline| {
+        outline
+            .iter()
+            .filter(|row| container_key(&row.key).as_ref() == Some(parent))
+            .filter_map(|row| row.id)
+            .collect()
+    })
 }
 
-fn land(editor: Editor, tree: FileTree, carried: &Carried, drop: Option<TreeDrop<RowKey>>) -> bool {
-    let host = editor.host();
-    let parent = match drop {
-        None => return false,
-        Some(TreeDrop::Into(key)) => {
-            if let Some(id) = tree.find(&key).and_then(|row| row.id) {
-                host.move_block(
-                    carried.id,
-                    carried.block_type,
-                    carried.source,
-                    id,
-                    carried.is_reference,
-                );
-            }
-            return false;
-        }
-        Some(TreeDrop::Among { parent, after }) => parent.map(|parent| (parent, after)),
-    };
-    let Some((parent, after)) = parent else {
-        return false;
-    };
-    let Some(id) = tree.find(&parent).and_then(|row| row.id) else {
-        return false;
-    };
-    let after = after
-        .as_ref()
-        .and_then(|after| tree.find(after))
-        .filter(|row| matches!(row.key, RowKey::Block(_)))
-        .and_then(|row| row.id);
-    if container_key(&carried.key) == Some(parent.clone()) {
-        let siblings: Vec<Uuid> = tree.outline().with(|outline| {
-            let inside = outline
-                .iter()
-                .filter(|row| container_key(&row.key).as_ref() == Some(&parent));
-            inside.filter_map(|row| row.id).collect()
+/// Where the rows carried from here may go, as the rows are now: where one of them is not already.
+fn allows(tree: FileTree, Carried(carried): Carried) -> impl Fn(&RowDrop<RowKey>) -> bool {
+    let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
+    // The container they are all listed in, and its blocks.
+    let home = carried
+        .first()
+        .and_then(|row| container_key(&row.key))
+        .filter(|home| carried.iter().all(|row| row.is_child_of(home)))
+        .map(|home| {
+            let listed = children_of(tree, &home);
+            (home, listed)
         });
-        let at = siblings.iter().position(|sibling| *sibling == carried.id);
-        let previous = at.and_then(|at| at.checked_sub(1)).map(|at| siblings[at]);
-        if after == Some(carried.id) || after == previous {
+    move |drop| {
+        let (parent, after) = match drop {
+            RowDrop::Into(key) => {
+                return tree.find(key).is_some_and(|folder| {
+                    let there = |row: &CarriedRow| {
+                        folder
+                            .id
+                            .is_some_and(|id| row.source == BlockParent::Block(id))
+                    };
+                    let may = |row: &CarriedRow| takes(&folder, row.id, row.source);
+                    carried.iter().any(may) && carried.iter().all(|row| may(row) || there(row))
+                });
+            }
+            RowDrop::Among { parent, after } => (parent, after),
+        };
+        let Some(parent) = parent.as_ref().and_then(|parent| tree.find(parent)) else {
+            return false;
+        };
+        if !parent.orders_children
+            || !matches!(parent.key, RowKey::Block(_))
+            || !carried.iter().all(|row| {
+                row.can_reorder
+                    && (row.is_child_of(&parent.key) || takes(&parent, row.id, row.source))
+            })
+        {
             return false;
         }
-    } else {
-        host.move_block(
-            carried.id,
-            carried.block_type,
-            carried.source,
-            id,
-            carried.is_reference,
-        );
+        match &home {
+            Some((home, listed)) if *home == parent.key => {
+                let after = place_after(listed, &moved, block_after(tree, after.as_ref()));
+                let mut placed = listed.clone();
+                placed.retain(|block| !moved.contains(block));
+                let at = after.map_or(0, |after| {
+                    let before = placed.iter().position(|block| *block == after);
+                    before.map_or(placed.len(), |before| before + 1)
+                });
+                placed.splice(at..at, moved.iter().copied());
+                placed != *listed
+            }
+            _ => true,
+        }
     }
-    host.reorder_block(carried.id, id, after);
-    true
 }
 
-fn row_rect(tree: TreeApi<RowKey>, key: &RowKey) -> Option<Rect> {
-    Some(measure(tree.row_node(key)?).get_untracked()?.rect)
+/// The block of `listed` that what goes after `after` is after, once those `moved` are gone.
+fn place_after(listed: &[Uuid], moved: &[Uuid], after: Option<Uuid>) -> Option<Uuid> {
+    let after = after?;
+    if !moved.contains(&after) {
+        return Some(after);
+    }
+    let at = listed.iter().position(|block| *block == after)?;
+    let before = listed[..at].iter().rev();
+    before.copied().find(|block| !moved.contains(block))
+}
+
+/// The block a place among a container's children is after, if any.
+fn block_after(tree: FileTree, after: Option<&RowKey>) -> Option<Uuid> {
+    let row = tree.find(after?)?;
+    row.id.filter(|_| matches!(row.key, RowKey::Block(_)))
+}
+
+/// Puts the rows carried from here where they were dropped (`allows`), one after the other.
+fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop<RowKey>) {
+    let host = editor.host();
+    let (parent, among) = match drop {
+        RowDrop::Into(parent) => (Some(parent), None),
+        RowDrop::Among { parent, after } => (parent, Some(after)),
+    };
+    let row = parent.and_then(|parent| tree.find(&parent));
+    let Some((parent, id)) = row.and_then(|row| Some((row.key, row.id?))) else {
+        return;
+    };
+    let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
+    let mut after = among.as_ref().and_then(|after| {
+        let listed = children_of(tree, &parent);
+        place_after(&listed, &moved, block_after(tree, after.as_ref()))
+    });
+    for row in carried {
+        let there = match among {
+            Some(_) => row.is_child_of(&parent),
+            None => row.source == BlockParent::Block(id),
+        };
+        if !there {
+            host.move_block(row.id, row.block_type, row.source, id, row.is_reference);
+        }
+        if among.is_some() {
+            host.reorder_block(row.id, id, after);
+            after = Some(row.id);
+        }
+    }
+}
+
+fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
+    Some(measure(collection.entry_node(key)?).get_untracked()?.rect)
 }
 
 #[derive(Clone, Copy)]
@@ -1144,7 +1194,7 @@ type Picked = std::rc::Rc<dyn Fn(be_sdk_beui::PickedBlock, Uuid)>;
 
 struct PickerInner {
     picked: Picked,
-    tree: ComponentRef<TreeApi<RowKey>>,
+    collection: ComponentRef<CollectionApi<RowKey>>,
 }
 
 impl Picker {
@@ -1171,12 +1221,16 @@ impl Picker {
     }
 
     pub(crate) fn row_anchor(&self, key: &RowKey) -> Option<Rect> {
-        let tree = self.inner.try_value()?.tree.try_get()?;
-        row_rect(tree, key)
+        let collection = self.inner.try_value()?.collection.try_get()?;
+        row_rect(collection, key)
     }
 }
 
-fn picker(editor: Editor, renaming: Renaming, tree_ref: ComponentRef<TreeApi<RowKey>>) -> Picker {
+fn picker(
+    editor: Editor,
+    renaming: Renaming,
+    collection: ComponentRef<CollectionApi<RowKey>>,
+) -> Picker {
     let host = editor.host();
     // On a phone the block opens in the files' place, so its row cannot be renamed where it
     // shows: a name field left open there would come back with the files and take their first
@@ -1195,10 +1249,7 @@ fn picker(editor: Editor, renaming: Renaming, tree_ref: ComponentRef<TreeApi<Row
         host.open_block_via(picked.id(), block_type, parent);
     });
     Picker {
-        inner: store(PickerInner {
-            picked,
-            tree: tree_ref,
-        }),
+        inner: store(PickerInner { picked, collection }),
     }
 }
 
@@ -1213,16 +1264,23 @@ pub(crate) fn leavable(editor: Editor, row: Memo<Option<Row>>) -> Memo<bool> {
 struct Found {
     keys: Vec<RowKey>,
     hits: usize,
+    /// The first whose own name matches and that opens.
+    first: Option<RowKey>,
 }
 
 fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     let keys = keys.get();
     if filter.is_empty() {
-        return Found { keys, hits: 0 };
+        return Found {
+            keys,
+            hits: 0,
+            first: None,
+        };
     }
-    let mut kept = HashSet::new();
+    let mut kept = HashSet::default();
     let mut above: Vec<(usize, &RowKey)> = Vec::new();
     let mut hits = 0;
+    let mut first = None;
     for key in &keys {
         let Some(row) = tree.find(key) else {
             continue;
@@ -1232,6 +1290,11 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
         }
         if (row.id.is_some() || row.section) && row.label.to_lowercase().contains(filter) {
             hits += 1;
+            let opens =
+                row.id.is_some() && (row.access.can_join() || matches!(key, RowKey::Offer(_)));
+            if opens {
+                first.get_or_insert_with(|| key.clone());
+            }
             kept.insert(key);
             kept.extend(above.iter().map(|(_, key)| *key));
         }
@@ -1241,6 +1304,7 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     Found {
         keys: kept.collect(),
         hits,
+        first,
     }
 }
 

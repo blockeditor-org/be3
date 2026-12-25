@@ -6,8 +6,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-wasm-ops = { path = "../be-wasm-ops" }
-be-wasm-schema = { path = "../be-wasm-schema" }
+be-sdk-descriptors = { path = "../be-sdk-descriptors" }
+be-wasm-schema-json = { path = "../be-wasm-schema-json" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 uuid = { workspace = true, features = ["default"] }

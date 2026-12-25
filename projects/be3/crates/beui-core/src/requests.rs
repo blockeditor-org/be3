@@ -6,13 +6,14 @@ use crate::context::Context;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
+use beui_reactive::{OwnedSignal, ReadSignal, Set};
 use beui_types::{FileFilter, FilePick, FileSave, SavedFile};
 
 type PickedCallback = Box<dyn FnOnce(FilePick)>;
 type SavedCallback = Box<dyn FnOnce(FileSave)>;
 
-#[derive(Default)]
-pub(crate) struct DocumentRequests {
+/// What a document asks of its platform (`Document::requests`).
+pub struct DocumentRequests {
     copied: Option<Clip>,
     shared: Option<Clip>,
     paste: bool,
@@ -20,18 +21,44 @@ pub(crate) struct DocumentRequests {
     waiting_picks: Vec<(FilePickId, PickedCallback)>,
     unsent_saves: Vec<(SavedFile, SavedCallback)>,
     waiting_saves: Vec<(FileSaveId, SavedCallback)>,
+    share_sheet: OwnedSignal<bool>,
 }
 
 impl DocumentRequests {
-    pub(crate) fn copy(&mut self, clip: Clip) {
+    pub(crate) fn new() -> Self {
+        Self {
+            copied: None,
+            shared: None,
+            paste: false,
+            unsent_picks: Vec::new(),
+            waiting_picks: Vec::new(),
+            unsent_saves: Vec::new(),
+            waiting_saves: Vec::new(),
+            share_sheet: OwnedSignal::new(false),
+        }
+    }
+
+    /// Puts `clip` on the clipboard at the end of the frame.
+    pub fn copy(&mut self, clip: Clip) {
         self.copied = Some(clip);
     }
 
-    pub(crate) fn share(&mut self, clip: Clip) {
+    /// Hands `clip` to the platform's share sheet at the end of the frame.
+    pub fn share(&mut self, clip: Clip) {
         self.shared = Some(clip);
     }
 
-    pub(crate) fn request_paste(&mut self) {
+    /// Whether the platform has a share sheet for `share`.
+    pub fn watch_share_sheet(&self) -> ReadSignal<bool> {
+        self.share_sheet.read_only()
+    }
+
+    pub(crate) fn set_share_sheet(&self, sheet: bool) {
+        self.share_sheet.set(sheet);
+    }
+
+    /// Asks for what the clipboard holds, which comes as a paste in a later frame.
+    pub fn request_paste(&mut self) {
         self.paste = true;
     }
 
@@ -39,12 +66,14 @@ impl DocumentRequests {
         self.paste
     }
 
-    pub(crate) fn pick_file(&mut self, filter: FileFilter, picked: PickedCallback) {
-        self.unsent_picks.push((filter, picked));
+    /// Opens a dialog to pick a file `filter` takes; `picked` hears what came of it.
+    pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
+        self.unsent_picks.push((filter, Box::new(picked)));
     }
 
-    pub(crate) fn save_file(&mut self, file: SavedFile, saved: SavedCallback) {
-        self.unsent_saves.push((file, saved));
+    /// Opens a dialog to save `file`; `saved` hears what came of it.
+    pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
+        self.unsent_saves.push((file, Box::new(saved)));
     }
 
     /// Hands the frame's clipboard, share and paste requests to `ctx`.

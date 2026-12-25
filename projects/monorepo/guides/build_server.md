@@ -32,7 +32,7 @@ remote execution settings only when the daemon starts.
 `.buckconfig.local` is read after it and is only ever a person's, handwritten: `./scripts/buck`
 never writes it. When it exists, buck2 builds where it says, on the server it names or on this
 machine: `./scripts/buck` asks for no server or key and removes `target/build-server.buckconfig`,
-so its addresses and header are not mixed into the person's. Every server runs actions in the one
+so its addresses and header are not mixed into the person's; it refuses one that names neither. Every server runs actions in the one
 image `worker_properties` (projects/monorepo/buck/tools/defs.bzl) names; nothing in the rules depends on which
 server it is.
 
@@ -132,9 +132,10 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
   scheduler gives every action that platform (`platformKeyExtractor.static`).
 - **Builds share the worker, and CI's take what is left.** The scheduler keeps a queue per buck2 command (its
   `tool_invocation_id`, which re-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
-  with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. CI's
-  builds send 1000 and everything else 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so an agent's
-  `./scripts/test` started during a verify, or during a merge queue's build, gets slots as soon as some free. The
+  with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. So an
+  agent that runs several commands at once takes several shares. CI's builds send 1000 and everything else,
+  `./scripts/verify` too, sends 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so a
+  `./scripts/test` started during a verify, or during a merge queue's build, still gets slots as soon as some free. The
   priority is in the request, not the action, so it changes no cache key. When two commands ask for one action, it
   runs once for both.
 - **Only the merge queue's last entry is built.** Every merge queue run shares one concurrency group in
@@ -193,6 +194,10 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   what finished cached. Failing every time means the server is down or overloaded. The proxy
   also cuts every call after five minutes; the relay then repeats the `Execute`, which joins the
   running action (`broke off ..., making it again` in its log), and buck2 sees nothing.
+- **`http2 error`, `KeepAliveTimedOut`**: this machine is short of memory (`free -m`), so buck2 is too slow to answer
+  the server, which looks like an outage. Each checkout keeps its own daemon and relay, 1 to 3 GB together once it
+  has built the apps: run `./scripts/buck kill` in the worktrees that build nothing, kill their relays by PID
+  (below), and run the command again.
 - **`Failed to obtain input file ...: Record not found`**, or another `Record not found` from the server: it lost a blob
   that a client remembers it holding. re-storage does that only when the disk holds nothing used longer ago than the
   window (Storage, above), or when its cache was emptied by hand. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
@@ -212,10 +217,15 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
 - **`could not run ...: No such file`** after a full disk forced clearing part of `buck-out`:
   the daemon still believes the outputs it deleted exist. `./scripts/buck kill`, then remove all of
   `buck-out`, never only part of it.
+- **`Failed to create build directory "...": file exists`**: a worker left behind the directory of
+  an action it did not finish, which is named after the action's digest. That action fails each
+  time it is run, so retrying does not help, while the same action with other inputs passes.
+  Someone with access to the server has to remove the directory: say which one the error names.
 - **`the proxy answered 401 Unauthorized`**: the session has no key for that server
   (`credentials missing`) or a refused one (`invalid token`).
-- **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote to
-  `target/test-events.json-lines`; when nothing ran, what buck2 said is in `target/test.log`.
+- **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote, or
+  what buck2 said when a test did not run. Each run has an event log of its own, gone once it
+  ends, so runs in one checkout at once do not mix.
 - **A test that hangs**: a test run is stopped after `TEST_TIME_LIMIT` (projects/monorepo/buck/dev/test.bzl);
   libtest's `has been running for over 60 seconds` line names it. Build the binary with
   `./scripts/buck build -M all //projects/<project>/crates/X:test --show-full-output` and run it here with a name filter

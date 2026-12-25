@@ -25,7 +25,7 @@ fn rich_text_a_paste_between_two_rich_texts_keeps_bold_links_and_an_embed() {
     let copied = source.editor.copy(CopyMode::Copy);
     assert_eq!(copied.schema.as_deref(), Some("basic"));
 
-    let mut item = copied.encode();
+    let mut item = copied.to_item();
     assert_eq!(item.refs, vec![embedded], "the embed travels as a ref");
     item.refs = vec![translated];
     let pasted = item.decode::<TextFragment>().expect("the fragment decodes");

@@ -24,6 +24,13 @@ impl Display {
         display
     }
 
+    /// A display that never has a device, for `why`: that of a host that draws nothing.
+    pub fn none(why: String) -> Self {
+        let display = Self::pending();
+        display.fail(why);
+        display
+    }
+
     /// A display whose device comes later (`connect`).
     pub fn pending() -> Self {
         Self::default()
@@ -50,6 +57,16 @@ impl Display {
             *held = Some(device);
             self.0.connected.notify_all();
         }
+    }
+
+    /// Whether it has a device, or may yet have one.
+    pub fn draws(&self) -> bool {
+        let held = self
+            .0
+            .device
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        !matches!(&*held, Some(Err(_)))
     }
 
     /// Its device, if it was connected yet.

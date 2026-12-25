@@ -33,6 +33,10 @@ struct BlockCatalog
   3 debug_templates
   4 apps
 
+struct BrokenApp
+  1 instance
+  2 why
+
 struct BrowserSignIn
   1 url
   2 code
@@ -109,6 +113,7 @@ enum CoreCommand
   47 ConfirmDiscard
   48 CancelDiscard
   49 OpenLink
+  50 HostBlock
 
 enum CoreSecret
   1 Link
@@ -137,6 +142,11 @@ enum DeviceClass
   3 Tablet
   4 EpaperTablet
 
+struct DeviceSettings
+  1 generation
+  2 display
+  3 input
+
 struct EditorApp
   1 app
   2 module
@@ -153,6 +163,7 @@ struct EditorAsks
   2 session_closes
   3 editors
   4 phone_layout
+  5 broken
 
 struct FoundApp
   1 id
@@ -180,19 +191,31 @@ struct HeadlessRole#Host
   1 block
   2 host
 
-struct HeldLayers
-  1 generation
-  2 read
-
-struct HeldRemap
-  1 generation
-  2 read
-  3 run
+struct HostTask
+  1 server
+  2 gateway
+  3 token
+  4 account
+  5 organization
+  6 identity
+  7 block
+  8 block_type
 
 struct HostedBlock
   1 block
   2 name
-  3 now
+  3 retired now
+  4 retired failed
+  5 stands
+
+enum HostingStands
+  1 Now
+  2 Starting
+  3 Elsewhere
+  4 Offline
+  5 SignedOut
+  6 NoAccess
+  7 Failed
 
 struct Invitation
   1 organization
@@ -223,10 +246,6 @@ struct InvitationsArea
   2 rows
   3 busy
   4 error
-
-struct LayerSettings
-  1 every_device
-  2 this_device
 
 struct Leaving
   1 block
@@ -268,7 +287,7 @@ struct OpenableBlock
 
 struct OpenedEditor
   1 editor
-  2 frames
+  2 retired frames
   3 name
 
 struct OpenedIn
@@ -304,10 +323,23 @@ enum PanMode
   2 None
   3 OneFinger
 
+struct PlacedAfter
+  1 instance
+  2 editor
+  3 op
+
 struct PreviewPicture
   1 surface
   2 image
   3 offered
+
+struct PreviewedHead
+  1 block
+  2 head
+
+struct PreviewedHeads
+  1 generation
+  2 heads
 
 struct ProfileRow
   1 id
@@ -339,11 +371,6 @@ enum Refusal
   3 Policy
   4 NotPermitted
   5 Unexplained
-
-struct RelayedFrames
-  1 instance
-  2 frames
-  3 broke
 
 struct RoleChange
   1 account
@@ -410,6 +437,14 @@ struct SessionRow
   3 session_type
   4 current
 
+struct SessionSettings
+  1 displays
+  2 preferences
+  3 displays_off_after
+  4 lock_after
+  5 scale
+  6 keyboard_height
+
 struct SessionsArea
   1 loaded
   2 sessions
@@ -422,19 +457,8 @@ enum SetAside
   2 KeyOutdated
   3 Withheld
   4 Misplaced
-
-enum SettingsKind
-  1 Display
-  2 Input
-
-enum SettingsLayer
-  1 EveryDevice
-  2 ThisDevice
-
-struct SettingsWrite
-  1 layer
-  2 base
-  3 wanted
+  5 Uncombined
+  6 Entries
 
 enum ShareAccess
   1 View
@@ -471,8 +495,12 @@ struct ShownChild
   6 error
   7 preview
   8 picture
-  9 intrinsic
-  10 menu
+  9 retired intrinsic
+  10 retired menu
+  11 room
+  12 frame
+  13 card
+  14 reopens
 
 struct ShownDialog
   1 content
@@ -494,46 +522,33 @@ struct SigningIn
 struct StackAskCoreArgs
   1 command
 
-struct StackAssignSizeArgs
-  1 instance
-  2 editor
-  3 size
-
 struct StackBlockNamesArgs
   1 blocks
 
 struct StackBlockTypesArgs
   1 seen
 
-struct StackCloseEditorArgs
-  1 instance
-  2 editor
+struct StackChangeDisplaysArgs
+  1 change
 
 struct StackCoreArgs
   1 seen
 
+struct StackDeviceSettingsArgs
+  1 seen
+
 struct StackDismissNoticeArgs
   1 id
-
-struct StackDockArgs
-  1 instance
-  2 editor
-  3 updates
 
 struct StackEditorAsksArgs
   1 seen
 
 struct StackEditorOfArgs
   1 shown
+  2 after
 
 struct StackFindBlocksArgs
   1 text
-
-struct StackForwardArgs
-  1 instance
-  2 frames
-
-struct StackForwardedArgs
 
 struct StackHeadlessArgs
   1 seen
@@ -541,10 +556,6 @@ struct StackHeadlessArgs
 struct StackHeadlessFailedArgs
   1 key
   2 why
-
-struct StackHeldSettingsArgs
-  1 kind
-  2 seen
 
 struct StackInStepArgs
   1 seen
@@ -557,8 +568,10 @@ struct StackKeepThumbnailArgs
   5 height
   6 picture
 
-struct StackLetGoArgs
-  1 instance
+struct StackKnownAsArgs
+  1 blocks
+  2 from
+  3 to
 
 struct StackLifecycleArgs
   1 change
@@ -576,10 +589,12 @@ struct StackOpenBlockArgs
 struct StackOpenEditorArgs
   1 instance
   2 shown
+  3 grant
 
 struct StackOpenHeadlessArgs
   1 instance
   2 key
+  3 grant
 
 struct StackOpenPushArgs
   1 retired message
@@ -589,19 +604,27 @@ struct StackOpenPushedArgs
   1 organization
   2 block
 
+struct StackPreviewedHeadsArgs
+  1 seen
+
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
   1 endpoint
 
-struct StackRemapRunArgs
-  1 seen
+struct StackReportEditorArgs
+  1 instance
+  2 editor
+  3 state
 
 struct StackSavingArgs
   1 seen
 
 struct StackSetPushAddressArgs
   1 address
+
+struct StackSetThemeArgs
+  1 theme
 
 struct StackShowChildrenArgs
   1 instance
@@ -635,16 +658,15 @@ struct StackStateShown
 
 struct StackStopArgs
 
+struct StackStopped
+  1 lost
+  2 unsent
+
 struct StackStoreDroppedArgs
   1 block
   2 writer
   3 chunk
   4 last
-
-struct StackTellEditorArgs
-  1 instance
-  2 editor
-  3 event
 
 struct StackTellShellArgs
   1 instance
@@ -657,20 +679,17 @@ struct StackThumbnailArgs
 struct StackUnregisterPushArgs
   1 address
 
-struct StackWriteSettingsArgs
-  1 kind
-  2 writes
-
 struct StagedApp
-  1 name
+  1 retired name
   2 manifest
-  3 type_module_tag
+  3 retired type_module_tag
+  4 id
 
 struct StartConfig
   1 retired account
   2 apps
   3 build
-  4 utc_offset
+  4 retired utc_offset
   5 dev_workspace
   6 device
   7 desktop
@@ -680,7 +699,7 @@ struct StoredThumbnail
   1 picture
   2 current
   3 app
-  4 source
+  4 retired source
 
 enum SyncState
   1 Saved
@@ -689,10 +708,10 @@ enum SyncState
   4 Offline
   5 Failed
 
-enum ThumbnailRead
-  1 Live
-  2 None
-  3 Kept
+struct ThumbnailRead
+  1 head
+  2 source
+  3 kept
 
 struct UnlockArea
   1 account
@@ -705,6 +724,8 @@ struct UnsentEdit
   3 offerable
   4 aside
   5 kept_edits
+  6 entries
+  7 made_in
 
 interface services
   1 pick_file
@@ -723,16 +744,16 @@ interface stack
   6 editor_of
   7 open_editor
   8 tell_shell
-  9 close_editor
-  10 forward
-  11 forwarded
+  9 retired close_editor
+  10 retired forward
+  11 retired forwarded
   12 show_children
-  13 tell_editor
+  13 retired tell_editor
   14 show_panel
-  15 assign_size
-  16 dock
+  15 retired assign_size
+  16 retired dock
   17 make_secret
-  18 let_go
+  18 retired let_go
   19 sign_in_pages
   20 notices
   21 dismiss_notice
@@ -741,8 +762,8 @@ interface stack
   24 unregister_push
   25 open_push
   26 retired hold_settings
-  27 held_settings
-  28 write_settings
+  27 retired held_settings
+  28 retired write_settings
   29 block_names
   30 block_types
   31 find_blocks
@@ -765,5 +786,11 @@ interface stack
   48 open_pushed
   49 store_dropped
   50 retired audio_status
-  51 remap_run
+  51 retired remap_run
   52 state
+  53 device_settings
+  54 change_displays
+  55 set_theme
+  56 report_editor
+  57 previewed_heads
+  58 known_as

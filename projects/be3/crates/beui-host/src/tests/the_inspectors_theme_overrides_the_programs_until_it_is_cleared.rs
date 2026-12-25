@@ -19,7 +19,8 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     };
     harness
         .context()
-        .set_preference_layer(PreferenceSource::Program, program);
+        .preferences()
+        .set_layer(PreferenceSource::Program, program);
     let captions = |output: &crate::native::FrameOutput, theme: Theme| {
         output
             .main().shapes()
@@ -37,14 +38,16 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     harness.choose_in_simulation("theme", Some(ThemeKind::EPaper));
     let restyled = harness.frame(vec![]);
     assert_eq!(
-        Theme::of(harness.document().preferences().theme),
+        Theme::of(harness.document().preferences().current().theme),
         Theme::EPAPER
     );
     assert_eq!(captions(&restyled, Theme::EPAPER), 1);
     assert_eq!(
         harness
             .context()
-            .preference_layer(PreferenceSource::Program),
+            .preferences()
+            .layers()
+            .layer(PreferenceSource::Program),
         program,
         "the override is not the program's own preference"
     );
@@ -52,7 +55,7 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     harness.choose_in_simulation("theme", None::<ThemeKind>);
     harness.frame(vec![]);
     assert_eq!(
-        Theme::of(harness.document().preferences().theme),
+        Theme::of(harness.document().preferences().current().theme),
         Theme::LIGHT
     );
 }

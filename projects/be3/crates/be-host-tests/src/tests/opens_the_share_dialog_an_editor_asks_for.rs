@@ -12,11 +12,11 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);
     host.click("#picker.more");
-    host.click("ListBoxOption \"Chat\"");
+    host.click("ListBoxOption \"Chat\" #picker.item.");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");
-    host.click("#dock.editors.pin.editor.share");
+    host.click("#dock.editors.pin.child.editor.share");
     // The dialog grows and centres itself anew as who has access arrives from the server,
     // which settling does not wait for: its field is pressed once it has come to rest.
     host.wait("Label value=\"Can manage, from My files\"");

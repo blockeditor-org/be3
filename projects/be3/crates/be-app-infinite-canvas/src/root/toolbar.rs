@@ -87,7 +87,7 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
     let content = Render::new(move |()| {
         let tools = actions.clone();
         let pill = view! {
-            <DockBarSurface @test_id={"infinite-canvas.dock"}>
+            <DockBarSurface label="Tools" @test_id={"infinite-canvas.dock"}>||
                 <Frame @test_id={"infinite-canvas.dock.grip"}>
                     <DockBarGrip />
                 </Frame>
@@ -109,18 +109,12 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
                     icon_only=true
                     @node_ref={&block_button}
                     label="Block"
-                    glyph={actions.add_block.glyph().to_owned()}
+                    glyph={actions.add_block.glyph()}
                     disabled={actions.add_block.disabled()}
                     @test_id={"infinite-canvas.dock.block"}
                     on_click={add_block}
                 />
-                <Separator
-                    direction={move || match direction.get() {
-                        Direction::Horizontal => Direction::Vertical,
-                        Direction::Vertical => Direction::Horizontal,
-                    }}
-                    length=Size::Md
-                />
+                <Separator direction={move || direction.get().across()} length=Size::Md />
                 <ToggleButton
                     icon_only=true
                     action={actions.ignore_touch.clone()}
@@ -211,7 +205,12 @@ pub(crate) fn SelectionDock(
     });
     view! {
         <Frame align={align} padding={padding}>
-            <Show value={chosen}>
+            <Show
+                value={chosen}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <SelectionTools state layout direction />
             </Show>
         </Frame>

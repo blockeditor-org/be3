@@ -1,24 +1,29 @@
 //! What the host keeps of the platform that the root shows (projects/be3/plans/host_as_platform_adapter.md,
 //! What the host keeps), each answering the capability `be3:root` gives it: the session's screen
 //! lock with its password check and power actions (`host.lock`), the displays' keep changes
-//! (`host.displays`), and the program windows the desktop host shows (`host.windows`,
-//! `host.close-window`). The lock is the login session's (`login_session::ScreenLock`, PAM),
-//! which runs in a login session and under `--desktop`. Its triggers lock it (idle, logind, a
-//! suspend, Quick settings' Lock), and Super+L through the root (`host.lock-session`), which
-//! takes every key.
+//! (`host.displays`), how the root sets the displays and the input devices up
+//! (`host.configure-displays`, `host.configure-input`), what it watches the pointer and fingers
+//! at (`host.watch-screen`), and the program windows the desktop host
+//! shows (`host.windows`, `host.close-window`). The lock is the login session's
+//! (`login_session::ScreenLock`, PAM), which runs in a login session and under `--desktop`. Its
+//! triggers lock it (logind, a suspend, Quick settings' Lock), and the root (`host.lock-session`,
+//! at Super+L and once idle), which takes every key.
 
 use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 use super::nanos;
 use be_host_base::notices;
+#[cfg(not(target_arch = "wasm32"))]
+use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_ui_types::ClipItem;
 use be_lib_window_system::clip::Clip;
 use be_wasm_host_types::Notice;
-use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
+use be_wasm_root_api::{CoreFailure, DisplayQuestion, HostView, StatisticRow};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
-use be_wasm_stack_api::SettingsKind;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::host_platform::Platform;
@@ -30,10 +35,12 @@ pub(super) struct Shown {
     /// core's own repaint requests are not the root's (`RootShell::update`), so these are asked
     /// for here.
     due: Option<Duration>,
+    /// Whether the root's last frame drew its lock screen.
+    lock_drawn: bool,
 }
 
 impl Shown {
-    /// After the root's frame at `time` (its frame clock's), which drew its lock screen if
+    /// After the root's frame at `time` on its clock, which drew its lock screen if
     /// `locked` (`frame-done.locked`): does what it asked of the lock and the displays, then
     /// shows it both as they stand, which its next frame hears.
     pub(super) fn serve(
@@ -47,12 +54,40 @@ impl Shown {
         let host_now = be_host_base::host::now();
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
         self.due = None;
+        self.lock_drawn = locked;
         self.serve_lock(core, root, on_roots, locked);
         // The web runs no desktop.
         #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
+        // Neither does the page set up displays or input devices.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let state = &core.host_state;
+            root.configure_input(|config| crate::input::configure(state, config));
+            root.configure_displays(|config| crate::display::configure(state, config));
+        }
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
+    }
+
+    /// Whether the root's last frame is held back, and input with it: the session is locked, and
+    /// the frame drew no lock screen, whether it came before a lock request or a resume, or asked
+    /// for the lock itself. The window then shows nothing new and has no tree of the root's, and
+    /// the root would route input over the layers it drew last.
+    pub(super) fn holds_back(&self, core: &Platform) -> bool {
+        locked(core) && !self.lock_drawn
+    }
+
+    /// Tells the root how long nobody has used the session at `now`, and turns the displays off
+    /// where it asked. After `serve`. The web cannot tell.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn serve_idle(&mut self, root: &mut Root, now: Instant) {
+        if let Some(used) = Host::idle_since() {
+            self.need(root.show_idle(now, used));
+        }
+        if root.take_displays_off() {
+            Host::turn_displays_off();
+        }
     }
 
     /// When the host next needs a frame for the lock or the displays, as the last frame said.
@@ -216,6 +251,15 @@ fn serve_displays(
     for (round, keep) in root.take_display_answers() {
         core.answer_display(round, keep);
     }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(watched) = root.take_watched_screen() {
+            crate::display::watch_screen(watched);
+        }
+        if let Some(state) = crate::display::screen_input() {
+            root.show_screen_input(state);
+        }
+    }
     let now = be_host_base::host::now();
     let (asking, revert) = match crate::display::prompt(now) {
         crate::display::Prompt::Asking { round, left } => (
@@ -228,13 +272,18 @@ fn serve_displays(
         crate::display::Prompt::Settled | crate::display::Prompt::Expired => (None, None),
     };
     root.show_displays(asking);
+    // The web sets up no display, so it changes none.
+    #[cfg(not(target_arch = "wasm32"))]
+    for change in core.display_changes.drain(..) {
+        root.change_displays(change);
+    }
     revert
 }
 
-/// What the host's platform asks of the block stack for this device's pushes, relayed through
-/// the root (`host.push-asks`): asks made before the root runs wait for it, each by the id the
-/// platform asked it by, and how the root answered them and what it told the platform to do
-/// (`host.sync-push`) wait for the platform to take them.
+/// What the host's platform asks of the root for this device's pushes (`host.push-asks`): asks
+/// made before the root runs wait for it, each by the id the platform asked it by, and how the
+/// root answered them and what it told the platform to do (`host.sync-push`) wait for the platform
+/// to take them.
 #[derive(Default)]
 pub(super) struct PushRelay {
     next: u64,
@@ -300,40 +349,35 @@ impl PushRelay {
 }
 
 /// Does what the root asked of the host itself since the last frame: the pages it opens
-/// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
-/// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it
-/// holds (`apply-remap`).
-pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
+/// (`host.open-page`) and its commands of the host (`ask-host`). Why the root refuses to run, if
+/// it does.
+pub(super) fn serve_host(
+    core: &mut Platform,
+    root: &mut Root,
+    context: &beui::native::Context,
+) -> Option<String> {
+    let mut refused = None;
     for page in root.take_pages() {
         core.open_root_page(&page);
     }
     for command in root.take_host_commands() {
-        core.ask_host(context, command);
-    }
-    let platform: &mut Platform = core;
-    for (kind, held) in root.take_applied_settings() {
-        match kind {
-            SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
-            SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
+        match command {
+            be_wasm_root_api::HostCommand::Refuse(why) => refused = Some(why),
+            command => core.ask_host(context, command),
         }
     }
-    if let Some(run) = root.take_applied_remap() {
-        be_host_desktop::remap::apply(run.map(|run| (run.app, run.module, run.config)));
-    }
+    refused
 }
 
-/// What the root is shown of the host itself (`host.core`): its failure, its About and whether
-/// it closes. The block stack's part is the instance's, which the root reads there.
+/// What the root is shown of the host itself (`host.core`): its failure, its About and whether it
+/// closes.
 pub(super) fn host_view(core: &Platform) -> HostView {
     HostView {
         generation: 0,
         failure: core.error.as_ref().map(|message| CoreFailure {
             message: message.clone(),
         }),
-        about: AboutHost {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-            build: crate::build().to_owned(),
-        },
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         // Closing be-host is offered everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
         kept_in_browser: cfg!(target_arch = "wasm32"),
@@ -343,6 +387,7 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         login_session: core.login_session_mode,
         #[cfg(target_arch = "wasm32")]
         login_session: false,
+        keeps_super: cfg!(windows),
     }
 }
 
@@ -555,7 +600,7 @@ fn serve_windows(core: &Platform, root: &mut Root) {
 /// What a program window says of itself, as the desktop host keeps it, as `be3:root` carries it.
 #[cfg(not(target_arch = "wasm32"))]
 fn window_state(
-    status: be_host_desktop::window_body::WindowStatus,
+    status: be_host_desktop::window_status::WindowStatus,
 ) -> be_wasm_host_types::WindowState {
     let intrinsic = status.intrinsic();
     be_wasm_host_types::WindowState {
@@ -570,15 +615,19 @@ fn window_state(
         rung: status.rung,
         minimized: status.minimized,
         fullscreen: status.fullscreen,
+        unresponsive: status.unresponsive,
         notice: status.notice,
-        menu_asked: status.menu.map(|ask| be_wasm_host_types::WindowMenuAsk {
-            asked: ask.asked,
-            x: ask.at.x,
-            y: ask.at.y,
+        menu_asked: (status.menu).map(|(asked, at)| be_wasm_host_types::WindowMenuAsk {
+            asked,
+            x: at.x,
+            y: at.y,
         }),
+        grab_asked: (status.grab)
+            .map(|(asked, edge)| be_wasm_host_types::WindowGrabAsk { asked, edge }),
         intrinsic: intrinsic.map(|size| be_wasm_host_types::ViewSize {
             width: size.x,
             height: size.y,
         }),
+        asks: status.asks,
     }
 }

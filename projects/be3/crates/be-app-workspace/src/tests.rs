@@ -13,7 +13,7 @@ use be_sdk_beui::{
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::picker::PickerRoot;
@@ -29,6 +29,7 @@ mod a_block_tab_shows_what_is_unread_in_its_block;
 mod a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar;
 mod a_block_tabs_menu_mutes_its_notifications;
 mod a_block_tabs_menu_previews_its_access_and_comes_back;
+mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick;
@@ -42,6 +43,8 @@ mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
 mod a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches;
 mod a_pick_into_unfiled_says_it_makes_the_block_there;
 mod a_pick_made_with_no_place_commits_its_block_to_unfiled;
+mod a_picker_whose_place_cannot_be_read_still_opens;
+mod a_picker_whose_places_name_is_known_opens_as_it_loads;
 mod a_presentation_offers_its_slide_templates_first;
 mod a_profile_keeps_its_tabs_as_view_blocks_and_reopens_them;
 mod a_programs_dialog_opens_at_its_listed_size_before_its_status_is_heard;
@@ -51,6 +54,7 @@ mod a_reopened_block_gets_back_the_view_it_was_closed_with;
 mod a_reopened_phone_goes_back_through_the_files_in_the_order_they_were_shown;
 mod a_reopened_tab_shows_its_saved_title_before_its_block_is_known;
 mod a_reopened_workspace_with_no_file_open_says_so;
+mod a_revision_saved_behind_another_tab_is_shown_once_it_is_listed;
 mod a_save_adds_one_revision_row_from_what_changed;
 mod a_share_refused_offline_says_why_in_the_dialog;
 mod a_shown_block_is_remembered_in_the_recents;
@@ -64,6 +68,7 @@ mod a_window_tab_never_shown_is_named_and_shown_when_its_program_raises_it;
 mod a_window_tab_shows_the_icon_its_program_set;
 mod a_window_the_host_makes_fullscreen_covers_the_workspace_until_it_leaves;
 mod a_window_the_host_runs_gets_a_tab_until_its_program_closes_it;
+mod a_window_whose_program_stopped_responding_offers_to_end_it;
 mod a_window_with_a_parent_hangs_from_its_tab_and_hides_with_it;
 mod a_workspace_opens_on_its_landing_page;
 mod an_acceptance_the_host_refuses_says_why_in_the_share_dialog;
@@ -75,6 +80,7 @@ mod an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_
 mod an_open_menu_is_withheld_from_the_block_under_it;
 mod an_unlocked_tab_moved_into_the_sidebar_is_still_there_when_the_workspace_reopens;
 mod an_unreadable_layout_is_kept_until_the_person_resets_it;
+mod arrows_from_the_type_search_choose_a_block_type;
 mod back_asks_a_creation_dialog_to_dismiss_itself_first;
 mod block_type_colors_are_shown_in_the_add_menu_and_full_list;
 mod block_type_colors_are_shown_on_a_phone;
@@ -131,6 +137,9 @@ struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRo
     host: EditorHost,
     windows: Vec<TestWindow>,
     reported: HashMap<ChildId, TestWindow>,
+    opened: HashSet<ChildId>,
+    /// Whether the blocks it places open.
+    opens: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +154,8 @@ struct TestWindow {
     fullscreen: bool,
     icon: Option<Picture>,
     raised: u64,
+    unresponsive: bool,
+    foreign: bool,
 }
 
 impl TestWindow {
@@ -173,7 +184,10 @@ impl TestWindow {
             parent: self.parent.map(HostWindowId),
             modal: self.modal,
             program_id: self.program_id.clone(),
-            origin: Default::default(),
+            origin: be_sdk_beui::WindowOrigin {
+                foreign: self.foreign,
+                ..Default::default()
+            },
             size: (self.size.x >= 1.0 && self.size.y >= 1.0).then_some(self.size),
             maximized: false,
         }
@@ -187,13 +201,15 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
             host,
             windows: Vec::new(),
             reported: HashMap::new(),
+            opened: HashSet::new(),
+            opens: true,
         }
     }
 
     fn settle(&mut self) {
         self.test.run();
         for _ in 0..4 {
-            if !self.report_windows() {
+            if !self.report_windows() && !(self.opens && self.open_blocks()) {
                 break;
             }
             self.test.run();
@@ -205,6 +221,24 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         let listed: Vec<be_sdk_beui::HostWindow> = windows.iter().map(TestWindow::listed).collect();
         self.host.set_watched::<WindowsWatch>(&listed);
         self.settle();
+    }
+
+    /// Reports each block newly placed as opened, as the host does.
+    fn open_blocks(&mut self) -> bool {
+        let placed: HashSet<ChildId> = self
+            .test
+            .every_child()
+            .iter()
+            .filter(|placement| matches!(placement.content, ChildContent::Block { .. }))
+            .map(|placement| placement.child)
+            .collect();
+        let opened = std::mem::replace(&mut self.opened, placed.clone());
+        let mut new = false;
+        for child in placed.difference(&opened) {
+            self.test.report_child(*child, |_| {});
+            new = true;
+        }
+        new
     }
 
     fn report_windows(&mut self) -> bool {
@@ -235,8 +269,9 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
                 status.icon = window.icon;
                 status.group = Some(window.program_id).filter(|id| !id.is_empty());
                 status.raised = window.raised;
-                status.fullscreen = window.fullscreen;
-                status.intrinsic = Some(be_sdk_beui::Vec2 {
+                status.unresponsive = window.unresponsive;
+                status.state.presents = window.fullscreen;
+                status.state.intrinsic = Some(be_sdk_beui::Vec2 {
                     x: window.size.x,
                     y: window.size.y,
                 });
@@ -322,6 +357,7 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         self.test.step(vec![be_sdk_beui::beui::Input::ScrollEnded]);
         self.settle();
         self.click_text("History");
+        self.settle();
     }
 
     fn open_tabs(&self) -> usize {
@@ -384,6 +420,8 @@ fn window(id: u64, title: &str, parent: Option<u64>) -> TestWindow {
         fullscreen: false,
         icon: None,
         raised: 0,
+        unresponsive: false,
+        foreign: false,
     }
 }
 
@@ -447,7 +485,6 @@ fn open_editor(size: Option<Vec2>, profile: Option<EditorViewContent>) -> (Fixtu
 fn unreadable_layout() -> ViewState {
     ViewState {
         bytes: vec![0xff; 6],
-        refs: vec![Uuid::from_u128(0x3a_00f1)],
     }
 }
 
@@ -718,47 +755,24 @@ fn report_creation<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     fixture: &mut Fixture<A>,
     progress: be_sdk_beui::CreationProgress,
 ) {
-    report_creation_dialog(fixture, progress, be_sdk_beui::DialogStatus::default());
+    report_creation_answer(fixture, progress, None);
 }
 
-fn report_creation_dialog<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
+fn report_creation_answer<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     fixture: &mut Fixture<A>,
     progress: be_sdk_beui::CreationProgress,
-    dialog: be_sdk_beui::DialogStatus,
+    answer: Option<be_sdk_beui::DialogAnswer>,
 ) {
-    fixture
-        .test
-        .report_children(|placement| be_sdk_beui::ChildStatus {
-            instance: be_sdk_beui::EditorInstanceId(0),
-            view: be_sdk_beui::ViewId::MAIN,
-            child: placement.child,
-            available: true,
-            intrinsic: None,
-            active: false,
-            interaction: be_sdk_beui::InteractionMode::Live,
-            capabilities: be_sdk_beui::EditorCapabilities::default(),
-            resize: be_sdk_beui::ResizeMode::None,
-            error: None,
-            menu: Vec::new(),
-            creation: matches!(
-                placement.content,
-                be_sdk_beui::ChildContent::Creation { .. }
-            )
-            .then(|| progress.clone()),
-            preview: Default::default(),
-            dialog,
-            picked: None,
-            card: false,
-            title: None,
-            icon: None,
-            group: None,
-            raised: 0,
-            rung: 0,
-            minimized: 0,
-            fullscreen: false,
-            notice: None,
-            menu_asked: None,
-        });
+    fixture.test.report_children(|placement, status| {
+        status.interaction = be_sdk_beui::InteractionMode::Live;
+        status.answer = answer;
+        if matches!(
+            placement.content,
+            be_sdk_beui::ChildContent::Creation { .. }
+        ) {
+            status.creation = Some(progress.clone());
+        }
+    });
     fixture.settle();
 }
 

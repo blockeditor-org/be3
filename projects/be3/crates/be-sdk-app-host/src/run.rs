@@ -1,11 +1,13 @@
 //! One run of an app as its host keeps it: what the host told the app and heard from it since
 //! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
 //! `Run` per app and drives its pieces; an app that stops starts again as a new run.
-use be_sdk_api::{Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest};
+use be_sdk_api::{
+    EditorInstanceId, Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest,
+};
 
 use crate::{
-    calls::{AppCall, Outbound},
-    holds::{Holds, Presents, Shown},
+    calls::AppCall,
+    holds::{Holds, Shown},
     pacing::Pacing,
     session::Session,
 };
@@ -14,15 +16,20 @@ use crate::{
 pub struct Run<A> {
     pub session: Session,
     /// What the host has to send the app once its session runs.
-    queued: Vec<Outbound>,
+    queued: Vec<AppCall>,
+    /// The editors that opened before the app said hello, which it is told of before anything
+    /// queued.
+    opening: Vec<EditorInstanceId>,
     pub holds: Holds<A>,
     pub shown: Shown,
-    pub presents: Presents,
     pub pacing: Pacing,
+    /// The frames asked of the app as it was last sent something it answers with one
+    /// (`send_for_frame`), once it was.
+    sent_at: Option<u64>,
     /// The screens last sent (`AppCall::Screens`).
     pub screens: Vec<ScreenRequest>,
     /// The app's screens as the host lays them out: its last layout, with the anchored views it
-    /// closed kept until the frame that closed them is drawn (`place`, `lay_out`).
+    /// closed kept until the present that closed them is taken in (`place`, `lay_out`).
     layout: ScreenLayout,
     told: Told,
 }
@@ -30,7 +37,6 @@ pub struct Run<A> {
 /// What the host told the run that it tells every run: each is sent again only when it changes.
 struct Told {
     fonts: bool,
-    describing: bool,
     preferences: Preferences,
     utc_offset: Option<i32>,
 }
@@ -39,7 +45,6 @@ impl Told {
     fn new(preferences: Preferences) -> Self {
         Self {
             fonts: false,
-            describing: false,
             preferences,
             utc_offset: None,
         }
@@ -50,22 +55,21 @@ impl Told {
 pub struct Telling<F> {
     /// The fonts the host bundles, made only when the run has yet to hear them.
     pub fonts: F,
-    /// Whether the host asks apps to describe their views (`AppCall::Describe`).
-    pub describing: bool,
     pub preferences: Preferences,
     pub utc_offset: i32,
 }
 
 impl<A> Run<A> {
     /// A first run, told `preferences` with its hello (`Run::preferences`).
-    pub fn new(session: Session, draws_presents: bool, preferences: Preferences) -> Self {
+    pub fn new(session: Session, preferences: Preferences) -> Self {
         Self {
             session,
             queued: Vec::new(),
+            opening: Vec::new(),
             holds: Holds::default(),
-            shown: Shown::new(draws_presents),
-            presents: Presents::default(),
+            shown: Shown::default(),
             pacing: Pacing::default(),
+            sent_at: None,
             screens: Vec::new(),
             layout: ScreenLayout::default(),
             told: Told::new(preferences),
@@ -111,44 +115,96 @@ impl<A> Run<A> {
     }
 
     /// Sends the app `messages` it answers with a frame (input, an action, a change it shows):
-    /// asks it for one if there are any (`Pacing::need_if`), and queues them as `ready` readies
-    /// them for the wire (be-host translates their ids and holds what waits for a report), or
-    /// drops them where it answers None (an app that failed). Answers what to send now
+    /// asks it for one if there are any (`Pacing::need_if`). Answers what to send now
     /// (`queue`).
-    pub fn send_for_frame(
-        &mut self,
-        messages: Vec<Outbound>,
-        ready: impl FnOnce(Vec<Outbound>) -> Option<Vec<Outbound>>,
-    ) -> Vec<Outbound> {
-        self.pacing.need_if(!messages.is_empty());
-        if messages.is_empty() {
-            return Vec::new();
+    pub fn send_for_frame(&mut self, messages: Vec<AppCall>) -> Vec<AppCall> {
+        if !messages.is_empty() {
+            self.pacing.need();
+            self.sent_at = Some(self.pacing.answered().0);
         }
-        match ready(messages) {
-            Some(messages) => self.queue(messages),
-            None => Vec::new(),
-        }
+        self.queue(messages)
+    }
+
+    /// What it was last sent for a frame (`send_for_frame`), once it was, for `took_in`.
+    pub fn last_sent(&self) -> Option<u64> {
+        self.sent_at
+    }
+
+    /// Whether the app drew a frame that took in what it was sent up to `sent` (`last_sent`): what
+    /// a key pressed before changed is with whatever serves its editors by then.
+    pub fn took_in(&self, sent: Option<u64>) -> bool {
+        sent.is_none_or(|sent| self.pacing.answered().1 > sent)
     }
 
     /// Queues `messages` for the app, asking it for a frame if any comes with one
-    /// (`Outbound::comes_with_frame`). Answers what to send now: everything queued, once its
+    /// (`AppCall::comes_with_frame`). Answers what to send now: everything queued, once its
     /// session runs (`deliverable`).
-    pub fn queue(&mut self, messages: impl IntoIterator<Item = Outbound>) -> Vec<Outbound> {
+    pub fn queue(&mut self, messages: impl IntoIterator<Item = AppCall>) -> Vec<AppCall> {
         let before = self.queued.len();
         self.queued.extend(messages);
-        // What comes with a frame asks for one however it is sent (`Outbound::comes_with_frame`),
+        // What comes with a frame asks for one however it is sent (`AppCall::comes_with_frame`),
         // so the app, which asks none of its own for it, is drawn after it.
         self.pacing
-            .need_if(self.queued[before..].iter().any(Outbound::comes_with_frame));
+            .need_if(self.queued[before..].iter().any(AppCall::comes_with_frame));
         self.deliverable()
     }
 
     /// What is queued, taken once the session runs: until then it waits.
-    pub fn deliverable(&mut self) -> Vec<Outbound> {
+    pub fn deliverable(&mut self) -> Vec<AppCall> {
         match self.session.running() {
             true => std::mem::take(&mut self.queued),
             false => Vec::new(),
         }
+    }
+
+    /// Has the app told of the editor `editor` once it says hello (`take_opening`).
+    pub fn open_once_started(&mut self, editor: EditorInstanceId) {
+        self.opening.push(editor);
+    }
+
+    /// The editors to tell the app of as it says hello, before what is queued (`deliverable`),
+    /// which may ask for their screens.
+    pub fn take_opening(&mut self) -> Vec<EditorInstanceId> {
+        std::mem::take(&mut self.opening)
+    }
+
+    /// Closes the editor `editor` if the app has yet to be told of it, and answers whether it
+    /// did. The app is then never told of it, nor sent what was queued for it: an app stops at
+    /// the screen of an editor it does not have.
+    pub fn close_unopened(&mut self, editor: EditorInstanceId) -> bool {
+        let Some(at) = self.opening.iter().position(|opening| *opening == editor) else {
+            return false;
+        };
+        self.opening.remove(at);
+        let mut screens = Vec::new();
+        self.queued.retain_mut(|call| {
+            if let AppCall::Screens(asked) = call {
+                asked.retain(|request| {
+                    let forgotten = request.instance == editor;
+                    if forgotten {
+                        screens.push(request.screen);
+                    }
+                    !forgotten
+                });
+            }
+            // No wildcard: a call added to the protocol says here whether it is an editor's.
+            match call {
+                AppCall::Input(batch) => !screens.contains(&batch.screen),
+                AppCall::NodeAction { screen, .. } => !screens.contains(screen),
+                AppCall::RunAction { view, .. } => view.instance != editor,
+                AppCall::Surface(instance, _) => *instance != editor,
+                AppCall::Screens(_)
+                | AppCall::Preferences(_)
+                | AppCall::UtcOffset(_)
+                | AppCall::Fonts(_)
+                | AppCall::Configure(_)
+                | AppCall::Draw { .. }
+                | AppCall::BlockTypes(_)
+                | AppCall::DebugTemplates(_)
+                | AppCall::Paintings => true,
+            }
+        });
+        true
     }
 
     /// The preferences the app was last told, which the host's answer to its hello carries.
@@ -156,8 +212,8 @@ impl<A> Run<A> {
         self.told.preferences
     }
 
-    /// What of `telling` the app has yet to be told: the fonts once, then whether to describe,
-    /// the preferences and the UTC offset whenever they change. All but the preferences wait
+    /// What of `telling` the app has yet to be told: the fonts once, then the
+    /// preferences and the UTC offset whenever they change. All but the preferences wait
     /// for the session to run; the preferences a starting app is told with its hello.
     pub fn tell(&mut self, telling: Telling<impl FnOnce() -> Fonts>) -> Vec<AppCall> {
         let running = self.session.running();
@@ -166,10 +222,6 @@ impl<A> Run<A> {
         if running && !told.fonts {
             told.fonts = true;
             calls.push(AppCall::Fonts((telling.fonts)()));
-        }
-        if running && told.describing != telling.describing {
-            told.describing = telling.describing;
-            calls.push(AppCall::Describe(telling.describing));
         }
         if told.preferences != telling.preferences {
             told.preferences = telling.preferences;

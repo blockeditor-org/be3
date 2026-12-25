@@ -25,13 +25,12 @@ pub struct LinkHandle {
 /// while disabled); natively the URL is only read out, and `on_click` acts.
 #[component]
 pub fn Link(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<LinkApi>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] href: Prop<Option<String>>,
     #[prop(default = false)] disabled: Prop<bool>,
     on_click: Callback<()>,
-    #[prop(children)] content: Render<LinkHandle, NodeId>,
+    #[prop(children)] face: Render<LinkHandle, NodeId>,
 ) -> NodeId {
     let hovered = create_signal(false);
     let active = create_signal(false);
@@ -56,12 +55,7 @@ pub fn Link(
         }
         node
     }));
-    api.fill(LinkApi {
-        hovered: hovered.read_only(),
-        active: active.read_only(),
-        focused: focused.read_only(),
-    });
-    let face = content.call(LinkHandle {
+    let face = face.call(LinkHandle {
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: focused.read_only(),
@@ -122,27 +116,5 @@ pub fn Link(
         >
             {face}
         </Interactive>
-    }
-}
-
-/// A `Link`'s state, for tests (`document.api`).
-#[derive(Clone, Copy)]
-pub struct LinkApi {
-    hovered: ReadSignal<bool>,
-    active: ReadSignal<bool>,
-    focused: ReadSignal<bool>,
-}
-
-impl LinkApi {
-    pub fn hovered(&self) -> ReadSignal<bool> {
-        self.hovered
-    }
-
-    pub fn active(&self) -> ReadSignal<bool> {
-        self.active
-    }
-
-    pub fn focused(&self) -> ReadSignal<bool> {
-        self.focused
     }
 }

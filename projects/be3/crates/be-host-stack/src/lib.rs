@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub mod accounts;
 pub mod app_graph;
 pub mod apps;
+mod asks;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
@@ -42,7 +43,6 @@ mod worker;
 
 #[cfg(be_guest)]
 mod guest;
-#[cfg(be_guest)]
 pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -52,11 +52,13 @@ use guest as platform;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
 
+pub use platform::{Request, spawn_request};
+
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use search::{SearchAsk, SearchHit, Searched};
-pub use seen::{Frame, Part, Seen};
+pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
     History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
     Shared,
@@ -121,8 +123,17 @@ fn lock_data_dir(_: &std::path::Path) -> Result<Option<std::fs::File>, String> {
     Ok(None)
 }
 
+/// The device an editor opens for.
+#[derive(Clone, Debug, Default)]
+pub struct Device {
+    /// Its id among its account's devices.
+    pub client: Uuid,
+    /// The blocks the account's settings on it are read from, each with its type
+    /// (`be_block::root_settings::read_from`), which its editors open knowing.
+    pub settings: Vec<(Uuid, Uuid)>,
+}
+
 /// What a stack starts from.
-#[derive(serde::Deserialize, serde::Serialize)]
 pub struct Config {
     /// A local account's, which has no server (projects/be3/guides/blocks/client.md, Saving and the outbox): its stack runs on a
     /// peer of its own (`Peer::local`) and `server_url` is unused. Said outright, not read
@@ -137,7 +148,6 @@ pub struct Config {
     pub display_name: String,
     pub email: String,
     pub data_dir: PathBuf,
-    #[serde(skip)]
     pub clock: be_block_client::Clock,
 }
 
@@ -151,11 +161,11 @@ impl Config {
     }
 }
 
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Content {
     pub content_type: Uuid,
     /// Behind an `Arc`, so copying a `Seen` to hand it over copies no open block's content.
-    #[serde(with = "seen::bytes")]
     bytes: Arc<Vec<u8>>,
     pub revision: u64,
 }
@@ -221,7 +231,6 @@ impl Status {
 pub struct UnsentEdit {
     pub block: Uuid,
     pub name: Option<String>,
-    pub since: i64,
     pub offerable: bool,
     /// Why the server refused it, in words (`refusal`), when it did rather than access being
     /// lost (`UnsentBlock::refused`).
@@ -230,6 +239,10 @@ pub struct UnsentEdit {
     pub aside: Option<be_block_client::Aside>,
     /// Edits kept on this device that never became a commit (`UnsentBlock::kept_edits`).
     pub kept_edits: usize,
+    /// Entries of its log that were refused (`UnsentBlock::entries`).
+    pub entries: usize,
+    /// How many blocks made in it wait with it (`UnsentBlock::made_in`).
+    pub made_in: usize,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -249,7 +262,7 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
     match why {
         be_block_client::Aside::Refused(code) => refusal(code),
         be_block_client::Aside::KeyOutdated => {
-            "it was locked offline with a key someone who lost access may hold: discard it to go on editing"
+            "it was locked offline with a key someone who lost access may hold, so it was not sent"
         }
         be_block_client::Aside::Withheld => {
             "the server did not show who may see it now, so it could not be locked again: restore it later to send it"
@@ -257,6 +270,10 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
         be_block_client::Aside::Misplaced => {
             "it was locked offline under a folder it is not really in: discard it to go on editing"
         }
+        be_block_client::Aside::Uncombined => {
+            "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
+        }
+        be_block_client::Aside::Entries => "what was said in it could not be sent",
     }
 }
 
@@ -327,7 +344,7 @@ pub fn reset(block: Uuid) {
     replace(
         block,
         node.content_type,
-        be_block_store::WrittenContent::whole(kind.blank.to_vec()),
+        be_lib_parts::WrittenContent::whole(kind.blank.to_vec()),
     );
 }
 
@@ -401,9 +418,9 @@ struct Stack {
     shared: Arc<Mutex<Shared>>,
     #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
-    /// Natively, the stack's clock (`Config::clock`), which a wait on the worker's answer
-    /// measures its patience on (`wait_for_answer`).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The stack's clock (`Config::clock`), which a wait on the worker's answer measures its
+    /// patience on (`wait_for_answer`, and `stop_and_tell`).
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     clock: be_block_client::Clock,
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     running: platform::Running,
@@ -423,7 +440,7 @@ impl Stack {
         taken.took = true;
         for handed in handed {
             match handed.update {
-                Some(seen::Update::Whole(seen)) => self.base = *seen,
+                Some(seen::Update::Whole(delta)) => self.base = delta.whole(),
                 Some(seen::Update::Changed(delta)) => diff::Diff::apply(&mut self.base, delta),
                 None => {}
             }
@@ -435,7 +452,8 @@ impl Stack {
                 }
             }
             #[cfg(debug_assertions)]
-            if let Some(mut check) = handed.check {
+            if let Some(check) = handed.check {
+                let mut check = check.whole();
                 // A moment travels as an offset from now, read back as the update carrying it is
                 // taken: the page's copy is shifted by the delay of the update that last changed
                 // it, the check's by this one's, and under load the two differ by any amount. So
@@ -472,7 +490,7 @@ impl Stack {
         for bytes in self.handover.take() {
             // The worker encoded it from a `Handed`: bytes that do not decode are a bug.
             self.fetched
-                .push(postcard::from_bytes(&bytes).expect("the worker's update decodes"));
+                .push(be_wasm_schema::decode(&bytes).expect("the worker's update decodes"));
         }
     }
 
@@ -484,10 +502,10 @@ impl Stack {
         let mut frames = self.view.editor_frames.get(&editor).cloned();
         for handed in &self.fetched {
             match &handed.update {
-                Some(seen::Update::Whole(seen)) => {
-                    frames = seen.editor_frames.get(&editor).cloned();
-                }
-                Some(seen::Update::Changed(delta)) => {
+                Some(update @ (seen::Update::Whole(delta) | seen::Update::Changed(delta))) => {
+                    if matches!(update, seen::Update::Whole(_)) {
+                        frames = None;
+                    }
                     if let Some(changed) = &delta.editor_frames {
                         if changed.removed.contains(&editor) {
                             frames = None;
@@ -823,7 +841,7 @@ pub fn start(config: Config) {
     let organization = config.organization;
     let local = config.is_local();
     let name = config.display_name.clone();
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     let clock = config.clock.clone();
     // A test that runs no frames has nothing to take the worker's updates in, so a thread takes
     // each as it lands, until a frame takes them (`take_updates_in_frame`): a test that runs
@@ -910,7 +928,7 @@ pub fn start(config: Config) {
         channels: std::collections::HashMap::new(),
         shared,
         changed,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         clock,
         running,
     });
@@ -1017,12 +1035,61 @@ pub fn stop_and_wait() {
     platform::wait_for_stopped();
 }
 
-/// Stops the stack, as `stop` does, and answers once its worker ended, having kept what open
-/// replicas held, so its spawner may let the instance go (`be3:stack`'s `stop`).
-#[cfg(be_guest)]
-pub async fn stop_and_wait() {
-    stop();
+/// Stops the stack for the instance that serves it, waiting as a guest can for the server to order the
+/// edits on their way to it, and beside that for the outbox to drain while it is connected, for
+/// as long as a flush may take. Answers once its worker ended, having kept what open replicas
+/// held, so its spawner may let the instance go (`be3:stack`'s `stop`): with what it left.
+pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
+    let running = stack()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|stack| {
+            (
+                stack.clock.clone(),
+                Arc::clone(&stack.handover),
+                Arc::clone(&stack.shared),
+            )
+        });
+    let Some((clock, handover, shared)) = running else {
+        platform::stopped().await;
+        return be_wasm_stack_api::StackStopped::default();
+    };
+    let (done, sealed) = tokio::sync::oneshot::channel();
+    send(Command::Flush(replies::expect(move |unsaved: u64| {
+        let _ = done.send(unsaved);
+    })));
+    let sent = async {
+        let _ = sealed.await;
+        loop {
+            let handed = handover.handed();
+            take_updates();
+            // Drained, the server has every edit: it ordered those no seal holds yet.
+            let drained = with_seen(|seen| {
+                let drained = seen.waiting == 0 && !seen.draining && !seen.recounting;
+                (drained || !seen.connected).then_some(seen.connected)
+            });
+            if let Some(drained) = drained.unwrap_or(Some(false)) {
+                break drained;
+            }
+            handover.handed_past(handed).await;
+        }
+    };
+    let patience = std::pin::pin!(clock.sleep(FLUSH_TIMEOUT));
+    let sent = match futures_util::future::select(std::pin::pin!(sent), patience).await {
+        futures_util::future::Either::Left((sent, _)) => sent,
+        futures_util::future::Either::Right(_) => false,
+    };
+    let status = status();
+    let unsent = !sent && !status.local && status.waiting > 0;
+    stop_now();
     platform::stopped().await;
+    // As the worker left them once it ended.
+    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    be_wasm_stack_api::StackStopped {
+        lost: u32::try_from(held.undurable + held.importing).unwrap_or(u32::MAX),
+        unsent,
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1049,6 +1116,10 @@ pub fn retry_now() {
     }
 }
 
+/// How long a stop waits for the worker to answer its flush.
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
+const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Seals what the open blocks owe and waits for the worker to answer, then returns what closing
 /// now would lose, as the worker counted it when it answered: open blocks whose edits the
 /// device's journal does not hold yet, commands sent before the flush that still wait their turn
@@ -1059,11 +1130,9 @@ pub fn retry_now() {
 pub fn flush() -> usize {
     let unsaved = status().unsaved;
     let (done, sealed) = std::sync::mpsc::channel();
-    send(Command::Flush(worker::FlushReply(replies::expect(
-        move |unsaved| {
-            let _ = done.send(unsaved);
-        },
-    ))));
+    send(Command::Flush(replies::expect(move |unsaved: u64| {
+        let _ = done.send(unsaved as usize);
+    })));
     platform::await_flush(sealed).unwrap_or(unsaved)
 }
 
@@ -1301,35 +1370,14 @@ pub fn is_versioned(content_type: Uuid) -> bool {
 }
 
 pub fn operate(block: Uuid, operation: Vec<u8>) {
-    send(Command::Operate(
+    send(Command::Operate {
         block,
         operation,
-        be_host_base::host::clock(),
-    ));
-}
-
-/// The editors attached to each block on this device, as the host attached them: changed at
-/// once, unlike the replica a detach closes later.
-static ATTACHED: std::sync::Mutex<
-    std::collections::BTreeMap<Uuid, std::collections::BTreeSet<u64>>,
-> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-
-/// Whether an editor of `block` is attached on this device now: open here, where what it
-/// shows may be ahead of any picture kept of it.
-pub fn editing(block: Uuid) -> bool {
-    ATTACHED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .contains_key(&block)
+        at: be_host_base::host::clock(),
+    });
 }
 
 pub fn attach(block: Uuid, content_type: Uuid, editor: u64, editable: bool) {
-    ATTACHED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .entry(block)
-        .or_default()
-        .insert(editor);
     show_staged(block);
     send(Command::Attach {
         block,
@@ -1340,17 +1388,6 @@ pub fn attach(block: Uuid, content_type: Uuid, editor: u64, editable: bool) {
 }
 
 pub fn detach(block: Uuid, editor: u64) {
-    {
-        let mut attached = ATTACHED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(editors) = attached.get_mut(&block) {
-            editors.remove(&editor);
-            if editors.is_empty() {
-                attached.remove(&block);
-            }
-        }
-    }
     send(Command::Detach { block, editor });
 }
 
@@ -1420,18 +1457,17 @@ pub fn hosted() -> std::collections::HashSet<Uuid> {
     with_seen(|seen| seen.hosted.iter().copied().collect()).unwrap_or_default()
 }
 
-/// Who hosts `block`'s session, by the last word the server sent: `None` while this device's
-/// replica is not in it, else no one (`Some(None)`), this device (`Some(Some(true))`) or
-/// another (`Some(Some(false))`).
-pub fn session_host(block: Uuid) -> Option<Option<bool>> {
-    with_seen(|seen| seen.session_hosts.get(&block).copied()).flatten()
-}
-
 /// Whether a host component may start on `block` here: this device's replica is in its session
 /// and no one hosts it, or this device does, by the last word the server sent of who hosts.
 /// Starting one claims the lease (`restart_host`).
 pub fn may_host(block: Uuid) -> bool {
     with_seen(|seen| matches!(seen.session_hosts.get(&block), Some(None | Some(true))))
+        .unwrap_or_default()
+}
+
+/// Whether another device hosts `block`, by the last word the server sent of who hosts.
+pub fn hosted_elsewhere(block: Uuid) -> bool {
+    with_seen(|seen| matches!(seen.session_hosts.get(&block), Some(Some(false))))
         .unwrap_or_default()
 }
 
@@ -1463,7 +1499,8 @@ pub fn channel_host(block: Uuid) -> Option<Uuid> {
 }
 
 /// A Join editor of `block` tells its host `payload`, sealed on this device's channel to it:
-/// nothing while the channel is not open.
+/// nothing while the channel is not open. An empty one asks the host for the block's state
+/// (`member-event.joined`).
 pub fn tell_host(block: Uuid, payload: Vec<u8>) {
     send(Command::TellHost { block, payload });
 }
@@ -1479,14 +1516,11 @@ pub fn tell_member(block: Uuid, member: u64, payload: Vec<u8>) {
 
 /// What `app`'s editor sends its block's replica.
 pub fn from_editor(block: Uuid, editor: u64, app: &str, frame: &[u8]) {
-    let Some(bytes) = replicas::unframe(frame) else {
-        return;
-    };
     send(Command::FromEditor {
         block,
         editor,
         app: app.to_owned(),
-        bytes,
+        bytes: frame.to_vec(),
         at: held_clock().unwrap_or_else(be_host_base::host::clock),
     });
 }
@@ -1516,8 +1550,6 @@ pub fn hold_clock(at: Option<std::time::Instant>) {
 pub fn pin_wall_clock(at: Option<std::time::Duration>) {
     be_block_commit::pin_now(at.map(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX)));
 }
-
-pub use replicas::unframe;
 
 /// What the worker has for `editor` since the last take, after what the host kept back
 /// (`keep_editor_frames`). The worker forgets them once it hears they were taken
@@ -1712,7 +1744,7 @@ pub fn store_dropped(
     writer: u64,
     chunk: Vec<u8>,
     last: bool,
-    reply: impl FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send + 'static,
+    reply: impl FnOnce(Result<Option<be_lib_parts::PartRef>, String>) + Send + 'static,
 ) {
     send(Command::StoreDropped {
         block,
@@ -1723,7 +1755,7 @@ pub fn store_dropped(
     });
 }
 
-pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
+pub fn replace(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
     send(Command::Replace {
         block,
         content_type,
@@ -1731,7 +1763,7 @@ pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::Written
     });
 }
 
-pub fn seed(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
+pub fn seed(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
     send(Command::Seed {
         block,
         content_type,
@@ -1920,25 +1952,29 @@ pub fn unsent_part() -> Option<Part<Vec<be_block_client::UnsentBlock>>> {
     with_seen(|shared| shared.unsent.clone())
 }
 
-/// The block a person knows `unsent`'s edits by: the block it belongs to when its parent holds
-/// it by metadata (its search index, its thumbnail), which shows as no block of its own.
+/// The block a person knows `unsent`'s edits by: the one it was made in when both wait to be
+/// made, and the block it belongs to when its parent holds it by metadata (its search index,
+/// its thumbnail), which shows as no block of its own.
 fn unsent_row(unsent: &be_block_client::UnsentBlock) -> Uuid {
-    unsent.belongs_to.unwrap_or(unsent.block)
+    unsent.made_in.or(unsent.belongs_to).unwrap_or(unsent.block)
 }
 
-/// The edits set aside, a row for each block a person made: what its parent holds by metadata
-/// is folded into its parent's, which Restore and Discard act on together.
+/// The edits set aside, a row for each block a person made: what its parent holds by metadata,
+/// and what was made in one that waits to be made itself, is folded into its row, which Restore
+/// and Discard act on together.
 pub fn unsent() -> Vec<UnsentEdit> {
     with_seen(|shared| {
         let mut rows: Vec<UnsentEdit> = Vec::new();
         for unsent in shared.unsent.iter() {
             let block = unsent_row(unsent);
             let own = unsent.block == block;
+            let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
             match rows.iter_mut().find(|row| row.block == block) {
                 Some(row) => {
-                    row.since = row.since.min(unsent.since);
-                    row.offerable &= unsent.offerable;
+                    row.offerable &= unsent.access.can_edit();
                     row.kept_edits += unsent.kept_edits;
+                    row.entries += unsent.entries;
+                    row.made_in += made_in;
                     if own {
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
@@ -1952,11 +1988,12 @@ pub fn unsent() -> Vec<UnsentEdit> {
                         .get(block)
                         .and_then(|node| node.metadata.name())
                         .or_else(|| own.then(|| unsent.name.clone()).flatten()),
-                    since: unsent.since,
-                    offerable: unsent.offerable,
+                    offerable: unsent.access.can_edit(),
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,
+                    entries: unsent.entries,
+                    made_in,
                 }),
             }
         }
@@ -1986,13 +2023,14 @@ pub fn discard_unsent(block: Uuid) {
 }
 
 /// The blocks whose edits `unsent` lists under `row`'s: the block itself and what it holds by
-/// metadata, or `row` alone when none is listed.
+/// metadata, or `row` alone when none is listed. What was made in it goes with it
+/// (`Peer::restore_unsent`, `Peer::discard_unsent`).
 fn unsent_in_row(row: Uuid) -> Vec<Uuid> {
     let blocks: Vec<Uuid> = with_seen(|shared| {
         shared
             .unsent
             .iter()
-            .filter(|unsent| unsent_row(unsent) == row)
+            .filter(|unsent| unsent.made_in.is_none() && unsent_row(unsent) == row)
             .map(|unsent| unsent.block)
             .collect()
     })
@@ -2045,7 +2083,13 @@ fn edit(edits: Vec<Edit>) {
         stack.edits.push((stack.edited, edits.clone()));
         if let Some(commands) = &stack.commands {
             stack.sent.fetch_add(1, Ordering::AcqRel);
-            if commands.send(Command::Edit(stack.edited, edits)).is_err() {
+            if commands
+                .send(Command::Edit {
+                    number: stack.edited,
+                    edits,
+                })
+                .is_err()
+            {
                 stack.sent.fetch_sub(1, Ordering::AcqRel);
             }
         }
@@ -2221,6 +2265,12 @@ pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
         // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
         // which hear it from the root's host.
         Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
+        // Published to the editors that watch them (`PreferenceSourcesWatch`).
+        Lifecycle::Preferences { system, developer } => {
+            return be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
+                &be_sdk_api::HostPreferenceSources { system, developer },
+            );
+        }
         Lifecycle::SavesHeld(held) => return worker::hold_saves(held),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -2240,9 +2290,7 @@ static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 4] =
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
 /// `seal_owed`): edits made before the app is really suspended are sealed with it too.
 pub fn backgrounded() {
-    send(Command::Flush(worker::FlushReply(replies::expect(
-        |_: usize| {},
-    ))));
+    send(Command::Flush(replies::expect(|_: u64| {})));
 }
 
 /// How long a test waits for a stack that makes no progress before failing: a wait that never
@@ -2254,9 +2302,11 @@ pub fn backgrounded() {
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How long a wait may go on in all, however much progress the stack makes: one that keeps
-/// changing and never gets there (a connection retried over and over) still has to end.
+/// changing and never gets there (a connection retried over and over) still has to end. Below
+/// the five minutes the test runner gives a whole run, which ends saying nothing of the wait: a
+/// wait that starts in a run's first minute says what it waited for.
 #[cfg(not(target_arch = "wasm32"))]
-pub const WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(300);
+pub const WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(240);
 
 /// Waits until `read` finds what it wants in the stack's state, and panics at the caller after
 /// `WAIT_LIMIT` without progress from the stack, or `WAIT_CAP` in all, naming `what` it waited
@@ -2340,6 +2390,7 @@ fn stack_state(held: &Shared) -> String {
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
+         search: {}\n  \
          open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
         held.connected,
         held.reached,
@@ -2368,6 +2419,7 @@ fn stack_state(held: &Shared) -> String {
             .iter()
             .filter_map(|(block, state)| Some((block.to_string(), state.status.error.as_ref()?)))
             .collect::<Vec<_>>(),
+        held.search.state(),
         held.blocks
             .keys()
             .map(|block| format!(
@@ -2530,14 +2582,6 @@ pub fn fail_listings(query: Query, error: &str) {
     });
 }
 
-/// Queues `blocks` to be indexed again, read whole (`Search::reread`), and wakes the worker to
-/// do it: a test's stand-in for an index that asks for text it lacks.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn reread_search(blocks: impl IntoIterator<Item = Uuid>) {
-    with_shared_mut(|shared| shared.search.reread(blocks));
-    send(Command::Sync);
-}
-
 #[cfg(not(target_arch = "wasm32"))]
 pub fn refetch(query: Query) {
     let query = sourced(query);
@@ -2659,7 +2703,7 @@ pub fn want(owner: Owner, queries: Vec<Query>) {
     if with_seen(|seen| seen.graph.wanted(owner) == queries.as_slice()).unwrap_or(true) {
         return;
     }
-    edit(vec![Edit::Want(owner, queries)]);
+    edit(vec![Edit::Want { owner, queries }]);
     if with_seen(|seen| seen.graph.fetching()).unwrap_or_default() {
         send(Command::Sync);
     }
@@ -2683,7 +2727,7 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
     })
     .unwrap_or_default();
     if changed {
-        send(Command::WantSearches(owner, searches));
+        send(Command::WantSearches { owner, searches });
     }
 }
 
@@ -2859,7 +2903,6 @@ pub(crate) fn rest() -> Rest {
     *REST.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Makes a block; with `owner_only`, one only this account reads (`KindVisibility::Owner`).
 /// Whether the account is a guest of the organization open, which keeps there only its shell:
 /// its settings, readable by it alone (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
 static GUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2875,12 +2918,13 @@ pub fn guest() -> bool {
     GUEST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Makes a block; with `owner_only`, one only this account reads (`KindVisibility::Owner`).
 pub fn create(
     block: Uuid,
     content_type: Uuid,
     parent: be_block_graph::BlockParent,
     mut metadata: be_block_content::BlockMetadata,
-    content: Option<be_block_store::WrittenContent>,
+    content: Option<be_lib_parts::WrittenContent>,
     owner_only: bool,
 ) {
     // Everything a guest makes lies in its own settings, which only it reads already: nothing
@@ -2927,7 +2971,7 @@ pub fn create(
 }
 
 pub fn placing(block: Uuid, placing: bool) {
-    edit(vec![Edit::Placing(block, placing)]);
+    edit(vec![Edit::Placing { block, placing }]);
 }
 
 pub fn set_parent(block: Uuid, parent: be_block_graph::BlockParent) {
@@ -2960,7 +3004,7 @@ pub fn set_parent(block: Uuid, parent: be_block_graph::BlockParent) {
             );
         }
     }
-    edit(vec![Edit::Parent(block, parent)]);
+    edit(vec![Edit::Parent { block, parent }]);
     send(Command::SetParent { block, parent });
 }
 
@@ -2990,7 +3034,7 @@ pub fn set_name(block: Uuid, name: Option<String>) {
 }
 
 pub fn describe_implicitly(block: Uuid, derived: be_block_content::Entries) {
-    edit(vec![Edit::Derive(block, derived)]);
+    edit(vec![Edit::Derive { block, derived }]);
 }
 
 /// Gives `account` `access` to `block`; `reply` hears whether the server did, or the refusal
@@ -3105,9 +3149,7 @@ pub fn open_push(
 ) {
     send(Command::Push(worker::PushCommand::Open {
         message,
-        reply: replies::expect(move |opened: Result<replies::Opened, String>| {
-            reply(opened.map(|replies::Opened(opened)| opened));
-        }),
+        reply: replies::expect(reply),
     }));
 }
 
@@ -3125,7 +3167,8 @@ type MembersReply = Box<dyn FnOnce(Result<MemberList, String>) + Send>;
 /// The organization's members, and those of them no record in its log signed in
 /// (`Peer::unsigned_members`): every such member, to an administrator. A person signs in as they
 /// accept an invitation, so one listed here is a member the server added on its own.
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct MemberList {
     pub members: Vec<be_block_protocol::Member>,
     pub unsigned: Vec<Uuid>,
@@ -3248,7 +3291,8 @@ pub fn is_own_invitation(
 }
 
 /// An invitation in the organization's invite list.
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Invite {
     pub id: Uuid,
     /// Who made it.
@@ -3439,8 +3483,7 @@ pub fn export(block: Uuid, reply: impl FnOnce(Exported) + Send + 'static) {
 /// Reads a file stored for an editor (a file picked to import, `store_dropped`), whole, by its
 /// part as `stored` names it (be-sdk-api's `StoredFile`): `reply` hears its bytes.
 pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
-    else {
+    let Some(part) = be_sdk_api::ops::decode(stored) else {
         return reply(Err("the stored file names no part".to_owned()));
     };
     send(Command::ReadStored {
@@ -3567,8 +3610,7 @@ pub fn import_stored(
     if account().is_none() {
         return reply(Err("Sign in to import files.".to_owned()));
     }
-    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
-    else {
+    let Some(part) = be_sdk_api::ops::decode(stored) else {
         return reply(Err("the stored file names no part".to_owned()));
     };
     let mut metadata = be_block_content::BlockMetadata::named(&name);
@@ -3580,7 +3622,7 @@ pub fn import_stored(
         name,
         part,
         reply: replies::expect_or(
-            move |made: Result<(Uuid, be_block_store::WrittenContent), String>| {
+            move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
                 reply(made.map(|(content_type, content)| {
                     create(block, content_type, parent, metadata, Some(content), false);
                     content_type

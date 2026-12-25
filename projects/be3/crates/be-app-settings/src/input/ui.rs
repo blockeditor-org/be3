@@ -8,8 +8,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{
-    ChangesToast, DisplaysWatch, Editor, HostDisplay, HostInputDevice, InputDevicesWatch,
-    InputReachWatch, LayeredSettings, LayeredSettingsRow, SettingHandle,
+    ChangesToast, DisplaysWatch, Editor, HostDisplay, InputDevicesWatch, InputReachWatch,
+    LayeredSettings, LayeredSettingsRow, PointerDevice, SettingHandle,
 };
 
 use super::remapper::RemapperSetting;
@@ -48,16 +48,17 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let pasting = create_memo(move || reach.get().middle_click_paste);
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
+        <Page @node_ref=&page>
             <Show value={move || !keyboard.get() && !pasting.get() && !pointers.get()}>
-                <SettingsSection title="Input">
+                <Section grouped=true title="Input">
                     <SettingsRow
                         label="These settings take effect in a desktop session on Linux, and this session is not one."
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={keyboard}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title="Keyboard"
                     description={move || match pointers.get() {
                         true => String::new(),
@@ -70,7 +71,6 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                         field={layout}
                         read_only={read_only}
                         id="layout"
-                        separated=false
                     />
                     <TextSetting
                         label="Variant"
@@ -114,7 +114,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                             set_rate.call(rate.map(|rate| rate.round() as u32))
                         }}
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={pointers}>
                 <Pointers
@@ -125,7 +125,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                 />
             </Show>
             <Show value={pasting}>
-                <SettingsSection title="Programs">
+                <Section grouped=true title="Programs">
                     <SwitchSetting
                         label="Middle-click paste"
                         description="Lets programs paste the text last selected in them with the middle button."
@@ -133,20 +133,19 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                         on={paste_on}
                         read_only={read_only}
                         id={"middle-click-paste".to_owned()}
-                        separated=false
                         on_change={move |on: Option<bool>| set_paste.call(on)}
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={pointers}>
                 <RemapperSetting editor={editor} settings={settings} read_only={read_only} />
             </Show>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }
 
-fn device_key(device: &HostInputDevice) -> DeviceKey {
+fn device_key(device: &PointerDevice) -> DeviceKey {
     (
         device.device.name.clone(),
         device.device.vendor,
@@ -171,10 +170,10 @@ struct FieldState<T> {
 
 fn field_state<T: Copy + PartialEq>(
     effective: &InputSettings,
-    devices: &[HostInputDevice],
+    devices: &[PointerDevice],
     scope: Option<&DeviceKey>,
     get: fn(&PointerSettings) -> Option<T>,
-    default: fn(&HostInputDevice) -> Option<T>,
+    default: fn(&PointerDevice) -> Option<T>,
     fallback: T,
 ) -> FieldState<T> {
     if let Some(key) = scope {
@@ -213,7 +212,7 @@ fn field_state<T: Copy + PartialEq>(
 #[component]
 fn Pointers(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     read_only: Memo<bool>,
 ) -> NodeId {
@@ -233,14 +232,14 @@ fn Pointers(
         false => String::new(),
     };
     view! {
-        <SettingsSection title="Pointers" description={description}>
-            <SettingsRow label="Change" description="Every pointer at once, or one on its own.">
+        <Section grouped=true title="Pointers" description={description}>
+            <SettingsRow label="Change" description="Every pointer at once, or one on its own.">||
                 <ListItem grow=1.0>
                     <Select
                         options={view! {
-                            <ChoiceOption value=None label="All pointers" />
+                            <ChoiceItem value=None label="All pointers" />
                             <ForEach value={keys}>|key: DeviceKey|
-                                <ChoiceOption value={Some(key.clone())} label={key.0} />
+                                <ChoiceItem value={Some(key.clone())} label={key.0} />
                             </ForEach>
                         }}
                         width={Extent::fraction(1.0)}
@@ -263,18 +262,18 @@ fn Pointers(
                     read_only={read_only}
                 />
             </ForEach>
-        </SettingsSection>
+        </Section>
     }
 }
 
 #[component]
 fn PointerRows(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     scope: Option<DeviceKey>,
     read_only: Memo<bool>,
-) -> NodeId {
+) -> Children<ListItem> {
     let effective = settings.effective();
     let pointed = create_memo({
         let scope = scope.clone();
@@ -297,7 +296,7 @@ fn PointerRows(
     let tap_setting = InputSettings::pointer_setting(device.clone(), PointerField::TapToClick);
     let natural_setting = InputSettings::pointer_setting(device, PointerField::NaturalScroll);
     let state = |get: fn(&PointerSettings) -> Option<bool>,
-                 default: fn(&HostInputDevice) -> Option<bool>| {
+                 default: fn(&PointerDevice) -> Option<bool>| {
         let scope = scope.clone();
         create_memo(move || {
             let effective = effective.get();
@@ -345,69 +344,67 @@ fn PointerRows(
         settings.setter(&natural_setting),
     );
     view! {
-        <List spacing=Space::None>
-            <ForEach value={pointed}>|key: DeviceKey|
-                <DisplayChoice
-                    settings={settings}
-                    devices={devices}
-                    displays={displays}
-                    key={key}
-                    read_only={read_only}
-                />
-            </ForEach>
-            <Show value={move || speed.with(|speed| speed.supported)}>
-                <SliderSetting
-                    label="Speed"
-                    description="How far the pointer moves for each movement of the device."
-                    row={speed_row}
-                    value={speed_value}
-                    shown={speed_text as fn(f32) -> String}
-                    mixed={speed_mixed}
-                    min=MIN_POINTER_SPEED
-                    max=MAX_POINTER_SPEED
-                    read_only={read_only}
-                    id={"pointer.speed".to_owned()}
-                    on_change={move |speed: Option<f32>| {
-                        set_speed.call(speed.map(|speed| PointerSetting::Speed(Some(PointerSpeed::new(speed)))))
-                    }}
-                />
-            </Show>
-            <Show value={has_tap}>
-                <SwitchSetting
-                    label="Tap to click"
-                    description="A tap on a touchpad clicks."
-                    row={tap_row}
-                    on={tap_on}
-                    mixed={tap_mixed}
-                    read_only={read_only}
-                    id={"pointer.tap-to-click".to_owned()}
-                    on_change={move |tap: Option<bool>| {
-                        set_tap.call(tap.map(|tap| PointerSetting::TapToClick(Some(tap))))
-                    }}
-                />
-            </Show>
-            <Show value={has_natural}>
-                <SwitchSetting
-                    label="Natural scrolling"
-                    description="Content moves the way your fingers do."
-                    row={natural_row}
-                    on={natural_on}
-                    mixed={natural_mixed}
-                    read_only={read_only}
-                    id={"pointer.natural-scroll".to_owned()}
-                    on_change={move |natural: Option<bool>| {
-                        set_natural.call(natural.map(|natural| PointerSetting::NaturalScroll(Some(natural))))
-                    }}
-                />
-            </Show>
-        </List>
+        <ForEach value={pointed}>|key: DeviceKey|
+            <DisplayChoice
+                settings={settings}
+                devices={devices}
+                displays={displays}
+                key={key}
+                read_only={read_only}
+            />
+        </ForEach>
+        <Show value={move || speed.with(|speed| speed.supported)}>
+            <SliderSetting
+                label="Speed"
+                description="How far the pointer moves for each movement of the device."
+                row={speed_row}
+                value={speed_value}
+                shown={speed_text as fn(f32) -> String}
+                mixed={speed_mixed}
+                min=MIN_POINTER_SPEED
+                max=MAX_POINTER_SPEED
+                read_only={read_only}
+                id={"pointer.speed".to_owned()}
+                on_change={move |speed: Option<f32>| {
+                    set_speed.call(speed.map(|speed| PointerSetting::Speed(Some(PointerSpeed::new(speed)))))
+                }}
+            />
+        </Show>
+        <Show value={has_tap}>
+            <SwitchSetting
+                label="Tap to click"
+                description="A tap on a touchpad clicks."
+                row={tap_row}
+                on={tap_on}
+                mixed={tap_mixed}
+                read_only={read_only}
+                id={"pointer.tap-to-click".to_owned()}
+                on_change={move |tap: Option<bool>| {
+                    set_tap.call(tap.map(|tap| PointerSetting::TapToClick(Some(tap))))
+                }}
+            />
+        </Show>
+        <Show value={has_natural}>
+            <SwitchSetting
+                label="Natural scrolling"
+                description="Content moves the way your fingers do."
+                row={natural_row}
+                on={natural_on}
+                mixed={natural_mixed}
+                read_only={read_only}
+                id={"pointer.natural-scroll".to_owned()}
+                on_change={move |natural: Option<bool>| {
+                    set_natural.call(natural.map(|natural| PointerSetting::NaturalScroll(Some(natural))))
+                }}
+            />
+        </Show>
     }
 }
 
 #[component]
 fn DisplayChoice(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     key: DeviceKey,
     read_only: Memo<bool>,
@@ -456,20 +453,19 @@ fn DisplayChoice(
             setting={row}
             label="Display"
             description="Where its touches land. Automatic picks the display it is built into or matches in size."
-            separated=true
             locked={read_only}
             id={"input.pointer.display".to_owned()}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}
                     options={view! {
-                        <ChoiceOption value=None label={automatic} />
+                        <ChoiceItem value=None label={automatic} />
                         <ForEach value={shown}>|display: (String, String)|
-                            <ChoiceOption value={Some(display.0)} label={display.1} />
+                            <ChoiceItem value={Some(display.0)} label={display.1} />
                         </ForEach>
                         <ForEach value={custom}>|id: String|
-                            <ChoiceOption value={Some(id.clone())} label="Disconnected display" />
+                            <ChoiceItem value={Some(id.clone())} label="Disconnected display" />
                         </ForEach>
                     }}
                     selected={Binding::new(selected, move |chosen: Option<Option<String>>| {
@@ -518,7 +514,6 @@ fn TextSetting(
     field: TextField,
     read_only: Memo<bool>,
     id: &'static str,
-    #[prop(default = true)] separated: bool,
 ) -> NodeId {
     let TextField {
         value,
@@ -532,10 +527,9 @@ fn TextSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <TextInput
                     value={Binding::new(shown, move |text: String| {
@@ -568,7 +562,6 @@ fn SliderSetting(
     max: f32,
     read_only: Memo<bool>,
     id: String,
-    #[prop(default = true)] separated: bool,
     on_change: Callback<Option<f32>>,
 ) -> NodeId {
     // A drag shows on the slider and sets the setting once, when it is kept.
@@ -589,10 +582,9 @@ fn SliderSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <Slider
                     value={held.value}
@@ -622,7 +614,6 @@ fn SwitchSetting(
     #[prop(default = false)] mixed: Prop<bool>,
     read_only: Memo<bool>,
     id: String,
-    #[prop(default = true)] separated: bool,
     on_change: Callback<Option<bool>>,
 ) -> NodeId {
     view! {
@@ -630,11 +621,10 @@ fn SwitchSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             compact=true
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <Switch
                 on={Binding::new(on, move |on: bool| on_change.call(Some(on)))}
                 indeterminate={mixed}

@@ -16,7 +16,7 @@ Guides:
 - projects/be3/guides/beui/core.md: writing views, the frame, layout and measurement, coordinates, developing a base component, the HTML core and beui-html (strings, live DOM, hydration), testing beui
 - projects/be3/guides/beui/components.md: the unstyled and styled component layers, tokens and theme colours, controls and anchored popups, scrolling and long lists, inputs and forms, drag and drop, touch, timers and animation, preferences, drawing with the gpu, writing unstyled and styled components
 - projects/be3/guides/beui/text.md: the base and styled Text, layout scale and raster, fonts and Lucide icons, the text area editor, its looks and rich text, selecting text
-- projects/be3/guides/beui/overlays.md: overlays and layers: the layer tree and stacking, anchors and placement, policies, dismissing and back, focus and layers, the lock screen, modals and dialogs, toasts, trees, claiming presses, layers that escape their window
+- projects/be3/guides/beui/overlays.md: overlays and layers: the layer tree and stacking, anchors and placement, policies, dismissing and back, focus and layers, the lock screen, modals and dialogs, toasts, collections (trees, lists and icons), claiming presses, layers that escape their window
 - projects/be3/guides/beui/docking.md: the dock (beui-dock, beui-dock-host, beui-dock-state): declaring and reconciling, saving, panels and focus, modes, the window manager, nested docks, dialogs, tool bars, fullscreen; and windows and window hosts
 - projects/be3/guides/beui/programs.md: a standalone beui program (Program, Root, features, RunOptions), the layer stack, drivers, the inspector and its simulation tools, and beui inside an app
 - projects/be3/guides/beui/platforms.md: what runs under a beui program: the runner, window state and reports, unseen windows, input normalization, clipboard and paste, the share sheet, renderers, winit, the web, Android, headless, the conformance suite every platform is held to, and displays under beui-platform-drm
@@ -29,7 +29,8 @@ Guides:
 - projects/be3/guides/frozen_formats.md: that no saved format is frozen yet, and how to freeze one later: the rules, and the tests that would hold it
 - projects/be3/guides/hosting.md
 - projects/be3/guides/desktop.md: be-host as a desktop, what every host shares: the `be3:desktop` package, DesktopHost and the mailbox, program windows as tabs, displays as one space, a shell that stops
-- projects/be3/guides/desktop/shell.md: the desktop app: its bars per display, the Status bar and Quick settings, the Apps panel, window chips, window keys
+- projects/be3/guides/desktop/shell.md: the desktop app: its bars per display, the Status bar and Quick settings, the Apps panel, window chips
+- projects/be3/guides/desktop/window_manager.md: the window manager be-host's root runs over a session's windows, tabs and bars: window keys, the switcher, displays, bands that hide
 - projects/be3/guides/desktop/linux.md: the Linux host: running it windowed or as a login session (`BEUI_PLATFORM=drm`), where the code is, displays and outputs, files opened in programs
 - projects/be3/guides/desktop/wayland.md: be-host-wayland, the compositor: program windows, input, keyboard layouts and the on-screen keyboard, cursors, frame pacing, X11 programs, clipboard
 - projects/be3/guides/desktop/login_session.md: the Linux login session: installing it, the log, panics, screens turning off, switching terminals, power and logging out, the lock screen, rotation and pointing devices, input remaps
@@ -60,7 +61,7 @@ Guides:
 - projects/be3/guides/blocks/version_control.md: repositories, checkouts, snapshots, conflicts as data, local ids
 - projects/be3/guides/blocks/keys.md: keys, scopes, rotation, escrow, identity and pairing, contacts, what the server can and cannot do
 - projects/be3/guides/blocks/hosted.md: hosted blocks: the Join level, the share dialog's levels, the host channel, who hosts and when, banning, the gem hunt
-- projects/be3/guides/blocks/workspaces.md: organizations, workspaces and the files pane, device profiles and host-applied settings, sessions and view state
+- projects/be3/guides/blocks/workspaces.md: organizations, workspaces and the files pane, device profiles and the device's own settings, sessions and view state
 - projects/be3/guides/tracker.md: the issue tracker in be-host, and `be`, the command line tool agents use to read and change it
 - projects/be3/guides/type_modules.md: block types as app wasm modules: the host-to-type protocol (`be-sdk-type-api`) and the replica library types link (`be-sdk-type-guest`)
 
@@ -78,15 +79,17 @@ Design principles:
 - If a request seems to require violating one of these, confirm with the user using AskUserQuestion before going ahead.
 - If a request asks for a feature that seems to violate standard conventions or user expectations, use AskUserQuestion to confirm.
 - These apply to be3, beside the repository's own in AGENTS.md.
+- General:
+  - Send updates from what changed, by identity: damage, the accessibility tree, layouts, anything that crosses the app protocol. Never find them by comparing outputs or trees, and never send a whole tree again because a part of it changed.
 - Sharing:
   - No in-app reach to strangers: every sharing or messaging relationship starts with an out-of-band contact link.
 - Testing:
-  - Don't sleep in tests. Wait on an explicit signal, and read time from the frame clock (`ctx.now()` or `timer::now()`), never `Instant::now()`, so tests can advance time instead.
+  - Don't sleep in tests. Wait on an explicit signal, and read time from the frame clock (`ctx.clock().now()` or `timer::now()`), never `Instant::now()`, so tests can advance time instead.
   - Add a painting that demonstrates each visual change or feature (see projects/be3/guides/testing_a_gui.md). If an existing painting already shows the change, that's enough.
+  - Code for a platform you can't test on (a headset, Windows, macOS, Android) is complete once you've done your best to get it right and it compiles there. Don't defer it, or keep the code it replaces, until someone tests it on the platform: what that finds is fixed later.
 - beui:
   - beui is retained-mode and fine-grained reactive, like SolidJS. It is not like React or an immediate-mode UI: a component runs once, and changes reach the UI through signals. Use that reactivity rather than working around it: push changes, never poll for them, and don't rebuild trees to update them.
   - Keep a full layout from scratch O(n) in the number of nodes. Incremental relayout may do less, but don't add anything that makes a full layout worse than linear.
-  - Derive damage from the retained tree by identity, never by comparing paint output.
   - Add new beui components to beui-demo too.
   - Give styled components design tokens (a text size, a weight, a color role), never raw pixels or colors. Base components take concrete values and know nothing about the theme.
 - Apps:

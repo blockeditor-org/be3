@@ -1,11 +1,12 @@
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind};
 use be_block_content::plain::{extension, media_type_of};
 use be_sdk_type_guest::BlobFile;
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct AudioHeader {
     pub source_name: String,
     pub media_type: String,

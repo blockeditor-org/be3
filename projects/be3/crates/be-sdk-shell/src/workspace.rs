@@ -7,25 +7,25 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockingLayout, TabId,
+    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
+    DockingLayout, TabId,
 };
-use be_sdk_beui::beui::dock_host::styled::DockHostLayout;
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
-    EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
-    ShellDialog, WindowsWatch,
+    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
+    FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
+    ShareLink, ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
-use super::host_panel::{HostPanelView, panel_icon, panel_tab, panel_window, tab_panel};
+use super::host_panel::{HostPanelView, panel_icon, panel_size, panel_tab, tab_panel};
 use super::panel::BlockPanel;
 use super::program::{Heard, Program, Programs, listed_windows};
 use super::saved::{self, ClosedView, ClosedViews, MAX_CLOSED_VIEWS, SavedLayout, SavedTitles};
@@ -35,8 +35,6 @@ use super::tab::TabItem;
 pub const SHELL_BARS: u64 = 1 << 42;
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
-const PANEL_PADDING: Space = Space::Lg;
-const PANEL_SPACING: Space = Space::Sm;
 
 type Tabs = HashMap<TabId, TabItem>;
 
@@ -48,7 +46,6 @@ pub struct Focus {
 
 struct State {
     layout: DockingLayout<TabId>,
-    host: DockHostLayout,
     /// The saved layout was put back, or there was none: what `save` waits for.
     restored: Signal<bool>,
     handles: RefCell<HashMap<Uuid, BlockList>>,
@@ -105,9 +102,9 @@ pub struct Workspace {
     pub(crate) ending: Signal<bool>,
     pub(crate) catalog: Memo<Vec<HostProgram>>,
     pub(crate) launchable: Memo<bool>,
-    pub(crate) screens: Memo<Vec<Rect>>,
     unreadable: Signal<Option<String>>,
     panels: Signal<Vec<HostPanel>>,
+    bar_homes: Signal<Vec<String>>,
     history_request: Signal<Option<be_sdk_beui::HistoryRequest>>,
     landing_for: Signal<Option<Uuid>>,
     default_editors: Memo<EditorSettings>,
@@ -169,15 +166,10 @@ impl Workspace {
         let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
         let listing = editor.watch::<ProgramsWatch>();
         let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
-        let displays = editor.watch::<DisplaysWatch>();
-        let screens = create_memo(move || {
-            displays.with(|displays| displays.iter().map(|display| display.rect).collect())
-        });
         let default_editors = editor.effective_settings::<EditorSettings>();
         let workspace = Self {
             state: store(State {
                 layout: DockingLayout::new(),
-                host: DockHostLayout::new(),
                 restored: create_signal(false),
                 handles: RefCell::new(HashMap::new()),
                 block_types: RefCell::new(HashMap::new()),
@@ -227,9 +219,9 @@ impl Workspace {
             ending: create_signal(false),
             catalog,
             launchable: editor.offered::<ProgramsWatch>(),
-            screens,
             unreadable: create_signal(None),
             panels,
+            bar_homes: create_signal(Vec::new()),
             history_request: create_signal(None),
             landing_for: create_signal(None),
         };
@@ -370,20 +362,6 @@ impl Workspace {
         self.history_request.read_only()
     }
 
-    pub fn dock_host(&self) -> DockHostLayout {
-        let inner = self.state.value();
-        inner.host
-    }
-
-    pub fn on_dock_host<R>(
-        &self,
-        tab: TabId,
-        act: impl FnOnce(DockHostLayout, TabId) -> R,
-    ) -> Option<R> {
-        let placed = self.layout().tab_of(&tab)?;
-        Some(act(self.dock_host(), placed))
-    }
-
     pub fn phone(&self) -> ReadSignal<bool> {
         self.phone.read_only()
     }
@@ -394,6 +372,11 @@ impl Workspace {
 
     pub fn focus(&self) -> ReadSignal<Focus> {
         self.focus.read_only()
+    }
+
+    /// The displays but the first the layout it restored has bars of, by their names.
+    pub fn bar_homes(&self) -> ReadSignal<Vec<String>> {
+        self.bar_homes.read_only()
     }
 
     pub fn panels(&self) -> ReadSignal<Vec<HostPanel>> {
@@ -433,22 +416,15 @@ impl Workspace {
         })
     }
 
-    pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
-        self.on_dock_host(tab, |host, tab| host.window_rect(tab))
-            .flatten()
-    }
-
     pub fn is_hidden(&self, tab: TabId) -> bool {
-        self.on_dock_host(tab, |host, tab| host.is_hidden(tab))
-            .unwrap_or(false)
+        self.layout().window_place(&tab) == Some(DockWindowPlace::Hidden)
     }
 
     pub fn hide(&self, tab: TabId) {
-        self.on_dock_host(tab, |host, tab| {
-            if untrack(|| host.window_rect(tab)).is_some() {
-                host.hide_window(tab);
-            }
-        });
+        let layout = self.layout();
+        if untrack(|| layout.window_place(&tab)).is_some() {
+            layout.place_window(&tab, DockWindowPlace::Hidden);
+        }
     }
 
     pub fn show(&self, tab: TabId) {
@@ -601,7 +577,7 @@ impl Workspace {
         self.dialog.set(Some(dialog));
     }
 
-    pub(crate) fn open_rename(&self, block: Uuid, anchor: Option<Rect>) {
+    pub(crate) fn open_rename(&self, block: Uuid, anchor: PickAnchor) {
         self.editor.rename_block(block, anchor);
     }
 
@@ -1025,6 +1001,7 @@ impl Workspace {
             self.tabs.set(tabs);
             self.views.set(views);
             self.panels.set(panels);
+            self.bar_homes.set(restored.dock.state().bar_homes());
             self.programs.set(programs);
             inner.layout.restore(restored.dock);
         }
@@ -1498,13 +1475,13 @@ impl Workspace {
                 }
                 workspace.open(TabItem::new(picked.id(), block_type), container);
                 if !picked.named {
-                    workspace.open_rename(picked.id(), None);
+                    workspace.open_rename(picked.id(), PickAnchor::Centre);
                 }
             },
         );
     }
 
-    pub(crate) fn open_picker(&self, parent: Uuid, anchor: Option<Rect>) {
+    pub(crate) fn open_picker(&self, parent: Uuid, anchor: PickAnchor) {
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
@@ -1536,6 +1513,7 @@ pub fn BlockTab(
     bar: Option<BuildFn<NodeId>>,
     #[prop(default = None)] preview: Prop<Option<ChildTarget>>,
     on_details: Callback<()>,
+    #[prop(default = false)] may_hide: bool,
 ) -> DockEntry {
     let title = workspace.tab_title(tab);
     let icon = workspace.tab_glyph(tab);
@@ -1552,7 +1530,7 @@ pub fn BlockTab(
             .map(|item| format!("block:{}", item.block_type))
     });
     view! {
-        <DockTab id=tab title icon unread group on_close={move || workspace.close(tab)}>
+        <DockTab id=tab title icon unread group may_hide on_close={move || workspace.close(tab)}>
             <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details />
         </DockTab>
     }
@@ -1563,7 +1541,7 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
     let key = format!("panel.{panel:?}");
     let editor = workspace.editor();
     view! {
-        <DockWindow id={key.clone()} rect={panel_window(panel)}>
+        <DockWindow id={key.clone()} opens={DockWindowOpening::Sized(panel_size(panel))}>
             <DockPane id={key}>
                 <DockTab
                     id={panel_tab(panel)}
@@ -1579,22 +1557,20 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
 }
 
 #[component]
-pub fn PanelStatus(state: ReadSignal<ChildState>, loading: String) -> NodeId {
-    let message = create_memo(move || {
-        state.with(|state| match &state.error {
-            Some(error) => error.clone(),
-            None => loading.clone(),
-        })
-    });
+pub fn PanelStatus(editor: Editor, state: ReadSignal<ChildState>, loading: String) -> NodeId {
+    let failed = create_memo(move || state.with(|state| state.error.is_some()));
+    let loading = create_signal(loading);
     view! {
         <Layers>
             <Show value={move || state.with(|state| !state.available || state.error.is_some())}>
-                <Frame padding=PANEL_PADDING>
-                    <List spacing=PANEL_SPACING>
-                        <Text style=TextStyle::CAPTION>{message}</Text>
-                        <Spacer />
-                    </List>
-                </Frame>
+                <Show
+                    value={failed}
+                    fallback={move || view! {
+                        <LoadingPane label={loading} />
+                    }}
+                >
+                    <FailedChild editor state />
+                </Show>
             </Show>
         </Layers>
     }

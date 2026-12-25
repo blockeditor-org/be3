@@ -2,13 +2,12 @@ use std::sync::OnceLock;
 
 use accesskit::{Node, Role};
 
-use crate::choice::{Choice, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
+use crate::choice::{Choice, ChoiceKind};
 use crate::color_area::{ColorArea, ColorAreaHandle};
 use crate::slider::{Slider, SliderHandle};
 use crate::value_drag::ValueDrag;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 use beui_view::types::Image;
 use beui_view::types::{Color32, Hsva, Oklch, format_hex, parse_hex};
 use beui_view::types::{Rect, pos2};
@@ -277,7 +276,7 @@ pub fn ColorPickerArea(
     picker: ColorPickerState,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<ColorAreaHandle, NodeId>,
+    #[prop(children)] face: Render<ColorAreaHandle, NodeId>,
 ) -> NodeId {
     view! {
         <ColorArea
@@ -286,16 +285,16 @@ pub fn ColorPickerArea(
             focused
             disabled={picker.disabled()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
 #[component]
-pub fn HueSlider(
+pub fn ColorPickerHue(
     picker: ColorPickerState,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<SliderHandle, NodeId>,
+    #[prop(children)] face: Render<SliderHandle, NodeId>,
 ) -> NodeId {
     let color = picker.color();
     let hue = create_memo(move || color.get().hue);
@@ -308,16 +307,16 @@ pub fn HueSlider(
             disabled={picker.disabled()}
             accessibility={picker.hue_accessibility()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
 #[component]
-pub fn AlphaSlider(
+pub fn ColorPickerAlpha(
     picker: ColorPickerState,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<SliderHandle, NodeId>,
+    #[prop(children)] face: Render<SliderHandle, NodeId>,
 ) -> NodeId {
     let color = picker.color();
     let alpha = create_memo(move || color.get().alpha);
@@ -328,22 +327,18 @@ pub fn AlphaSlider(
             disabled={picker.disabled()}
             accessibility={picker.alpha_accessibility()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
-pub struct SwatchHandle {
-    pub color: Color32,
-    pub option: ChoiceOptionHandle<Color32>,
-}
-
+/// A radio group of colours that picks the one chosen: what it builds places a `ChoiceOption` for
+/// each of its `swatches`.
 #[component]
-pub fn Swatches(
+pub fn ColorPickerSwatches(
     picker: ColorPickerState,
     swatches: Vec<Color32>,
-    spacing: f32,
-    #[prop(children)] content: RenderFn<SwatchHandle, NodeId>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let shown = picker.shown();
     let held = swatches.clone();
@@ -353,24 +348,15 @@ pub fn Swatches(
     });
     view! {
         <Choice
-            options={view! {
-                <ForEach value={swatches}>|swatch: Color32|
-                    <ChoiceOption value=swatch label={format_hex(swatch, false)} />
-                </ForEach>
-            }}
+            values={swatches}
             selected={Binding::new(chosen, move |swatch: Option<Color32>| {
                 if let Some(swatch) = swatch {
                     picker.pick(swatch);
                 }
             })}
             kind=ChoiceKind::Radio
-            direction=Direction::Horizontal
-            wrap=true
-            spacing
-        >|option: ChoiceOptionHandle<Color32>| {
-            let color = option.value;
-            content.call(SwatchHandle { color, option })
-        }</Choice>
+            content
+        />
     }
 }
 

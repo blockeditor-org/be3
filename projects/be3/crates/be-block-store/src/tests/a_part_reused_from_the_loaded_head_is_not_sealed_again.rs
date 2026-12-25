@@ -1,3 +1,4 @@
+use be_lib_parts::Part;
 use std::collections::HashSet;
 
 use super::*;

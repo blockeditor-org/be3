@@ -31,6 +31,7 @@ fn placements(occluders: Vec<Occluder>) -> LayoutCommit {
             keyboard_ask: 0,
         }],
         occluders,
+        after: None,
     })
 }
 

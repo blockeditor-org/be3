@@ -1,11 +1,15 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, Schema, Wire, Writer};
 
-use crate::{Change, FieldRef, Object, ObjectId, Shape, Stored, Tree, Value, field::Field};
+use crate::{Change, FieldRef, Object, ObjectId, Shape, Tree, Value, field::Field};
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+/// The most bytes a grid's cells take: 4096 by 4096 of four bytes each.
+const LARGEST_GRID: u64 = 1 << 26;
+
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Bounds {
     pub left: i32,
     pub top: i32,
@@ -38,6 +42,16 @@ impl Bounds {
         self.width as usize * self.height as usize
     }
 
+    /// Whether a grid of cells of `size` bytes may be this large: a few bytes of an edit could
+    /// ask for any size, and every replica would make it.
+    pub(crate) fn fits(self, size: u8) -> bool {
+        // Its rows are walked though they have no columns, so neither side counts as less than one.
+        u64::from(self.width.max(1))
+            .checked_mul(u64::from(self.height.max(1)))
+            .and_then(|cells| cells.checked_mul(u64::from(size.max(1))))
+            .is_some_and(|bytes| bytes <= LARGEST_GRID)
+    }
+
     pub fn points(self) -> impl Iterator<Item = (i32, i32)> {
         (0..self.height).flat_map(move |row| {
             (0..self.width).map(move |column| {
@@ -50,11 +64,75 @@ impl Bounds {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Serialize)]
+#[derive(Clone, Debug, Default, Eq)]
 pub struct Cells {
     size: u8,
     bounds: Bounds,
     bytes: Arc<Vec<u8>>,
+}
+
+/// Cells as they are written.
+#[derive(Schema)]
+#[schema(unfrozen)]
+struct StoredCells<'a> {
+    cell_size: u8,
+    left: i32,
+    top: i32,
+    width: u32,
+    height: u32,
+    cells: &'a [u8],
+}
+
+impl Encode for Cells {
+    const WIRE: Wire = <StoredCells<'_> as Encode>::WIRE;
+    const FROZEN: bool = <StoredCells<'_> as Encode>::FROZEN;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        let Bounds {
+            left,
+            top,
+            width,
+            height,
+        } = self.bounds;
+        StoredCells {
+            cell_size: self.size,
+            left,
+            top,
+            width,
+            height,
+            cells: &self.bytes,
+        }
+        .encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> be_wasm_schema::Shape {
+        StoredCells::describe(d)
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        vec![Self {
+            size: 1,
+            bounds: Bounds::new(-1, 2, 2, 1),
+            bytes: Arc::new(vec![3, 4]),
+        }]
+    }
+}
+
+impl<'de> Decode<'de> for Cells {
+    fn decode(value: be_wasm_schema::Value<'de>) -> Result<Self, Error> {
+        let stored = StoredCells::decode(value)?;
+        let bounds = Bounds::new(stored.left, stored.top, stored.width, stored.height);
+        if !bounds.fits(stored.cell_size)
+            || bounds.area() * usize::from(stored.cell_size) != stored.cells.len()
+        {
+            return Err(Error::new(ErrorKind::OutOfRange));
+        }
+        Ok(Self {
+            size: stored.cell_size,
+            bounds,
+            bytes: Arc::new(stored.cells.to_vec()),
+        })
+    }
 }
 
 impl PartialEq for Cells {
@@ -78,44 +156,9 @@ impl Cells {
         self.bounds
     }
 
-    pub(crate) fn to_stored(&self) -> Stored {
-        Stored::Map(vec![
-            (Stored::from("cell_size"), Stored::from(self.size)),
-            (Stored::from("left"), Stored::from(self.bounds.left)),
-            (Stored::from("top"), Stored::from(self.bounds.top)),
-            (Stored::from("width"), Stored::from(self.bounds.width)),
-            (Stored::from("height"), Stored::from(self.bounds.height)),
-            (Stored::from("cells"), Stored::Bytes(self.bytes.to_vec())),
-        ])
-    }
-
-    pub(crate) fn from_stored(value: Stored) -> Option<Self> {
-        let mut size = None;
-        let mut bounds = Bounds::default();
-        let mut bytes = None;
-        for (key, value) in value.into_map().ok()? {
-            let integer = value.as_integer().map(i128::from);
-            match key.as_text()? {
-                "cell_size" => size = u8::try_from(integer?).ok(),
-                "left" => bounds.left = i32::try_from(integer?).ok()?,
-                "top" => bounds.top = i32::try_from(integer?).ok()?,
-                "width" => bounds.width = u32::try_from(integer?).ok()?,
-                "height" => bounds.height = u32::try_from(integer?).ok()?,
-                "cells" => bytes = value.into_bytes().ok(),
-                _ => {}
-            }
-        }
-        let size = size?;
-        let bytes = bytes?;
-        let expected = usize::try_from(bounds.width)
-            .ok()?
-            .checked_mul(usize::try_from(bounds.height).ok()?)?
-            .checked_mul(usize::from(size))?;
-        (bytes.len() == expected).then_some(Self {
-            size,
-            bounds,
-            bytes: Arc::new(bytes),
-        })
+    /// Whether it may be reshaped to `bounds`.
+    pub(crate) fn takes(&self, bounds: Bounds) -> bool {
+        bounds.fits(self.size)
     }
 
     pub(crate) fn emptied(&self) -> Self {
@@ -272,7 +315,8 @@ impl Cells {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Paint {
     pub x: i32,
     pub y: i32,
@@ -338,6 +382,12 @@ impl<T: Cell> Grid<T> {
 }
 
 impl<T: Cell> Field for Grid<T> {
+    type Stored = Cells;
+
+    fn from_stored(cells: Cells) -> Self {
+        Self::read(&Tree::default(), &Value::Grid(cells))
+    }
+
     fn blank() -> Value {
         Value::Grid(Cells::blank(T::SIZE, Bounds::default()))
     }

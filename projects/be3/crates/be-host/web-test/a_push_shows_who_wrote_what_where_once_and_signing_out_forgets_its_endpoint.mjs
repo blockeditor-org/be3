@@ -58,15 +58,15 @@ export default async function (test) {
     await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");
     await press(test, "#picker.more");
-    await press(test, 'ListBoxOption "Chat"');
+    await press(test, 'ListBoxOption "Chat" #picker.item.');
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");
     await test.drive("type", "Roadmap");
     await test.drive("key", "Enter");
     await test.drive("wait", 'TreeItem "Roadmap"');
-    await test.drive("wait", "#dock.editors.pin.editor.share");
-    await press(test, "#dock.editors.pin.editor.share");
+    await test.drive("wait", "#dock.editors.pin.child.editor.share");
+    await press(test, "#dock.editors.pin.child.editor.share");
     await test.drive("wait", "#share.query");
     await press(test, "#share.query");
     await test.drive("wait", 'TextInput "Add contacts" focused');
@@ -166,7 +166,7 @@ export default async function (test) {
     await press(test, "#account.options.Dev");
     await test.drive("wait", 'MenuItem "Log out"');
     await press(test, 'MenuItem "Log out"');
-    await test.drive("wait", 'Label value="No accounts yet. Add one to get started."');
+    await test.drive("wait", 'Heading "No accounts yet"');
     await test.until(
         async () => !(await test.endpoints()).some((held) => held.address === endpoint.address),
         "the server forgetting Dev's endpoint once Dev signed out",

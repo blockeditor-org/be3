@@ -2,12 +2,14 @@ use std::cell::{Cell, RefCell};
 
 use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::{NodeId, dock::TabId, reactive::*, styled::*};
-use be_sdk_beui::{ChildTarget, Editor, Pushed, answer};
+use be_sdk_beui::{ChildTarget, Editor, answer};
 use be_sdk_beui::{Revision, RevisionPreview, RevisionsPage};
 use uuid::Uuid;
 
 use be_sdk_shell::{TabItem, Workspace};
 use beui::Direction;
+
+use crate::root::REVISIONS;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Selected {
@@ -68,20 +70,22 @@ struct Requests {
 }
 
 impl RevisionHistory {
-    pub(crate) fn new(editor: Editor) -> Self {
+    pub(crate) fn new(workspace: Workspace) -> Self {
+        let editor = workspace.editor();
         let target = create_signal(None::<TabItem>);
-        create_effect(move || {
-            if let Some(item) = target.get() {
-                editor.host().watch_history([item.id]);
-            }
+        // Listed only while the panel shows: every edit saved in the file adds a revision.
+        let listed = create_memo(move || {
+            let shown = workspace.layout().is_shown(&REVISIONS);
+            target.get().filter(|_| shown)
         });
-        let changed = editor.pushed(Pushed::Histories);
-        let host = editor.host();
+        let history = create_memo(move || {
+            let item = listed.get()?;
+            Some((item.id, editor.history(item.id)))
+        });
+        // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
-            changed.track();
-            target
-                .get()
-                .map(|item| (item.id, host.history(item.id).head))
+            let (block, history) = history.get()?;
+            Some((block, history.get()?.head))
         });
         let host = editor.host();
         let state = store(Requests::default());
@@ -137,11 +141,7 @@ impl RevisionHistory {
                         shown.set(Some(*block));
                         false
                     }
-                    Ok(None) => {
-                        clear(rows, shown, state);
-                        false
-                    }
-                    Err(Pending::Loading) => false,
+                    Ok(None) | Err(Pending::Loading) => false,
                     Err(Pending::Failed(_)) => {
                         let target = target.with(|target| target.as_ref().map(|item| item.id));
                         if shown.get() != target {
@@ -174,7 +174,11 @@ impl RevisionHistory {
             let Some((block, commit)) = history.wanted.get() else {
                 return;
             };
-            let found = (shown.get() == Some(block)).then(|| {
+            // The rows of a listing before may lack it.
+            let listed = head.get().is_some_and(|(listed, _)| listed == block)
+                && !listing.pending()
+                && shown.get() == Some(block);
+            let found = listed.then(|| {
                 order.track();
                 rows.try_get(&commit).map(|row| row.get_untracked())
             });
@@ -199,6 +203,9 @@ impl RevisionHistory {
             return;
         }
         self.current();
+        if target.is_none() {
+            clear(self.rows, self.shown, self.state);
+        }
         self.target.set(target);
     }
 
@@ -335,94 +342,77 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
             _ => None,
         })
     });
-    let name = create_memo(move || {
-        history
-            .target
-            .get()
-            .map(|item| workspace.label(item.id, item.block_type).name)
-            .unwrap_or_default()
+    let about = create_memo(move || match history.target.get() {
+        Some(item) => workspace.label(item.id, item.block_type).name,
+        None => "Open a file to see its revision history.".to_owned(),
     });
     // The listing has its own boundary, so the workspace never waits for it: before the first
     // listing arrives it says so here.
     let fallback = move |pending: Pending| match pending {
         Pending::Loading => view! {
-            <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
+            <LoadingState label="Loading revisions" />
         },
         Pending::Failed(error) => view! {
             <ListingFailed history error />
         },
     };
     view! {
-        <Scroll @test_id={"workspace.revisions"}>
-            <Frame padding=Space::Lg>
-                <List spacing=Space::Md>
-                    <Text style=TextStyle::HEADING>"Revision history"</Text>
+        <Page title="Revision history" description={about} @test_id={"workspace.revisions"}>
+            <Section>
+                <Loading fallback>||
+                    <Show value={move || history.listing.pending() && elsewhere.get()}>
+                        <LoadingState label="Loading revisions" />
+                    </Show>
+                    <Show value={history.busy}>
+                        <Text style=TextStyle::CAPTION>"Working…"</Text>
+                    </Show>
                     <Show
-                        value={no_file}
-                        fallback={move || view! {
-                            <Text>{name}</Text>
+                        value={move || {
+                            !no_file.get()
+                                && !history.listing.pending()
+                                && error.with(Option::is_none)
+                                && none_listed.get()
                         }}
                     >
-                        <Text style=TextStyle::CAPTION>
-                            "Open a file to see its revision history."
-                        </Text>
+                        <EmptyState title="No saved revisions yet." />
                     </Show>
-                    <Loading fallback>||
-                        <Show value={move || history.listing.pending() && elsewhere.get()}>
-                            <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
-                        </Show>
-                        <Show value={history.busy}>
-                            <Text style=TextStyle::CAPTION>"Working…"</Text>
-                        </Show>
-                        <Show
-                            value={move || {
-                                !no_file.get()
-                                    && !history.listing.pending()
-                                    && error.with(Option::is_none)
-                                    && none_listed.get()
-                            }}
-                        >
-                            <Text style=TextStyle::CAPTION>"No saved revisions yet."</Text>
-                        </Show>
-                        <Show value={error}>|error: ReadSignal<String>|
-                            <ListingFailed history error />
-                        </Show>
-                        <VirtualList
-                            value={history.order}
-                            item_size=REVISION_ROW
-                        >|key: ReadSignal<[u8; 32]>| {
-                            let row = create_memo(move || {
-                                let commit = key.get();
-                                history.rows.try_get(&commit).map(|row| row.get())
-                            });
-                            let label = create_memo(move || row.with(|row| row.map(|entry| {
-                                let date = revision_time(entry.time);
-                                format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
-                            }).unwrap_or_default()));
-                            view! {
-                                <Frame padding={Padding::ZERO.bottom(Space::Md)}>
-                                    <Button
-                                        label
-                                        variant=ButtonVariant::Secondary
-                                        disabled={stale}
-                                        @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
-                                        on_click={move || {
-                                            if let Some(revision) = row.get_untracked() {
-                                                history.choose(revision);
-                                                if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
-                                                    && let Some(tab) = workspace.tab_showing(item.id) {
-                                                    workspace.layout().show(&tab);
-                                                }
+                    <Show value={error}>|error: ReadSignal<String>|
+                        <ListingFailed history error />
+                    </Show>
+                    <VirtualList
+                        value={history.order}
+                        item_size=REVISION_ROW
+                    >|key: ReadSignal<[u8; 32]>| {
+                        let row = create_memo(move || {
+                            let commit = key.get();
+                            history.rows.try_get(&commit).map(|row| row.get())
+                        });
+                        let label = create_memo(move || row.with(|row| row.map(|entry| {
+                            let date = revision_time(entry.time);
+                            format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
+                        }).unwrap_or_default()));
+                        view! {
+                            <Frame padding={Padding::ZERO.bottom(Space::Md)}>
+                                <Button
+                                    label
+                                    disabled={stale}
+                                    @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
+                                    on_click={move || {
+                                        if let Some(revision) = row.get_untracked() {
+                                            history.choose(revision);
+                                            if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
+                                                && let Some(tab) = workspace.tab_showing(item.id) {
+                                                workspace.layout().show(&tab);
                                             }
-                                        }}
-                                    />
-                                </Frame>
-                            }
-                        }</VirtualList>
-                    </Loading>
-                </List>
-            </Frame>
-        </Scroll>
+                                        }
+                                    }}
+                                />
+                            </Frame>
+                        }
+                    }</VirtualList>
+                </Loading>
+            </Section>
+        </Page>
     }
 }
 
@@ -433,7 +423,6 @@ fn ListingFailed(history: RevisionHistory, error: Prop<String>) -> NodeId {
         <List spacing=Space::Md>
             <Text style=TextStyle::CAPTION>{error}</Text>
             <Button
-                variant=ButtonVariant::Secondary
                 label="Retry"
                 @test_id={"workspace.revisions.retry"}
                 on_click={move || history.listing.refresh()}
@@ -465,7 +454,6 @@ pub(crate) fn RevisionPreviewBar(
                         <List direction=Direction::Horizontal spacing=Space::Md>
                             <Button
                                 label="Back to current"
-                                variant=ButtonVariant::Secondary
                                 disabled={history.busy}
                                 @test_id={"workspace.revision.current"}
                                 on_click={move || history.current()}
@@ -479,7 +467,7 @@ pub(crate) fn RevisionPreviewBar(
                                 }}
                             >
                                 <Button
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     label="Restore this revision"
                                     disabled={history.busy}
                                     @test_id={"workspace.revision.restore"}
@@ -494,14 +482,13 @@ pub(crate) fn RevisionPreviewBar(
                                 </Text>
                                 <List direction=Direction::Horizontal spacing=Space::Md>
                                     <Button
-                                        variant=ButtonVariant::Primary
+                                        role=ButtonRole::Primary
                                         label="Restore"
                                         @test_id={"workspace.revision.confirm"}
                                         on_click={move || history.restore()}
                                     />
                                     <Button
                                         label="Cancel"
-                                        variant=ButtonVariant::Secondary
                                         @test_id={"workspace.revision.cancel"}
                                         on_click={move || history.confirm.set(false)}
                                     />

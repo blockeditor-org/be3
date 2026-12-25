@@ -4,40 +4,42 @@
 
 The build stages every `be-app-*` crate beside be-host: its module built for
 `wasm32-wasip1`, single-threaded (projects/be3/decisions/guests_are_single_threaded.md), with the app profile (apps link wgpu with only its `custom`
-backend, and a pure guest links no wgpu), its manifest as
-`<app id>.app.json`, its type module, its worker modules under
+backend, and a pure guest links no wgpu), its type module, its worker modules under
 `workers/<app id>/` (projects/be3/guides/adding_an_app.md, Workers) and the shared libraries
 (projects/be3/guides/app_libraries.md), only as `.wasm`: the host compiles each module as
-it loads. `apps.json` lists the manifests.
-They sit beside the executable natively, in the APK's assets on Android and
-at the bundle root in the browser; native and Android share one loader
-(`editors/app/discovery/bundle.rs`).
+it loads. `apps.json` lists the apps, each with its
+manifest's text, and `library-imports.txt` the names the staged modules
+import from libraries. They sit beside the executable natively, in the APK's assets on Android and
+at the bundle root in the browser. The host reads the native ones by path (be-host-shipped) and
+knows nothing of what they are: be-root finds the apps among them (be-sdk-root's `staged`), as
+be-host-staged does for `be`
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 
 ## Backends
 
-`be-host-runtime/src/runtime.rs` owns the runtimes `be` runs natively, their
-instances, input, errors and restarts, over a `Backend` (`wasm.rs`, V8): a
-`be_wasm_guest_host::Channel` under a `Worker`, which queues frames, steps the guest when it is ready and finds a
-hung step. Neither side polls: everything an app says wakes the host, in
-order, and the reverse.
+A root runs every app, an instance it spawns through the sandbox (below). Neither side polls:
+everything an app says wakes the host, in order, and the reverse.
 
-`wasm.rs` runs the guest through `projects/be3/crates/be-wasm-host`, which embeds V8 (the
+Natively a guest runs through `projects/be3/crates/be-wasm-host`, which embeds V8 (the
 rusty_v8 `v8` crate) and runs every wasm guest outside the browser: apps,
 type modules and the wasm app tests. V8 compiles a module when
 it loads (Liftoff, then TurboFan on hot code); each module's bytes are
 compiled once per process and shared between isolates as a
 `v8::CompiledWasmModule`. Libraries are trimmed as they load to the exports
-the staged apps import (`keep_exports`), since V8 wraps every export of an
-instance. What TurboFan optimised is kept in a code cache
+the staged modules import (`library-imports.txt`) and those the module that links them does, since V8 wraps
+every export of an instance. What TurboFan optimised is kept in a code cache
 (`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`; tests
 run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
 single-threaded (projects/be3/decisions/guests_are_single_threaded.md) and has an isolate of
 its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 
-- **Imports.** The gpu and transport imports are generated from
-  `gpu_local_imports!` and `transport_functions!` as V8 fast-API calls,
+- **Imports.** The gpu imports are the component model's canonical ABI
+  (be-wasm-canonical), generated from be-wasm-gpu-abi's WIT, and so are those every
+  guest has, from be-wasm-guest-abi's; both are V8 fast-API calls,
   reached from wasm code with no JavaScript between
-  (`--wasm-unsafe-fast-api-wrapper`). A fast call may not ask V8 where the
+  (`--wasm-unsafe-fast-api-wrapper`). A result that holds a string or a list
+  is written by an ordinary call after it, since that calls the guest's
+  `cabi_realloc` (`owing.rs`). A fast call may not ask V8 where the
   memory is, so it reads the memory's backing store, which stays where it was
   made: be-wasm-host turns on V8's trap handler, under which a wasm32 memory
   is reserved in full with guard regions and only ever grows in place
@@ -60,64 +62,51 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 - **Pure guests.** A type module is validated without threads, shared memory,
   relaxed SIMD, garbage-collected types or a second memory, and its memory's
   maximum is capped (`MEMORY_LIMIT`). Of WASI it gets only be-wasm-pure-wasi's
-  answers (`wasi::define_pure`; projects/be3/guides/app_libraries.md, Pure guests), and the
-  page's `compile` (be-wasm-sandbox-host's web.rs) refuses any other import. The app host has no fuel and no
+  answers (`wasi::define_pure`; projects/be3/guides/app_libraries.md, Pure guests), and one that
+  imports more does not start. The app host has no fuel and no
   canonical NaNs.
 - **The sandbox.** `be_wasm_host::sandbox` is the native half of the sandbox
-  API (projects/be3/plans/host_as_platform_adapter.md). `spawn` starts an `Instance` of a
-  `Source`, on a thread and isolate of its own, with a memory capped at its
-  `Config::memory_limit`; an `Instance` is a `Worker` over that thread's
-  channel, and dropping it terminates its isolate. A source is either
-  - a module from bytes: `compile` checks a pure guest's module and compiles
-    it on a thread of its own, once per process for the same bytes (by
-    SHA-256, held while anything holds the `Module`, never in the code cache),
-    with the memory it defines turned into an import
-    (`be_wasm_dylink::importing_memory`), so each instance gets a memory of its own
-    size; or
-  - a staged app's module (`Staged`): the app's entry point or one of its
-    workers, and an `Open` that reads it and its libraries, loaded as the host
-    loads that app, with WASI and, unless its `Config::display` gives it the host's device, no
-    display (its gpu calls fail). An instance with a display keeps what each of its surfaces
-    presented last (`Instance::surface`) until the app lets that surface go, which the gpu host
-    reports with what it presented (`Produced::released`). A be-sdk app lets go of each screen
-    surface its new layout drops (`Surfaces::place`); another guest, only of those it drops
-    itself. An app run as `Presenting` reports what it presented
-    each step (`PresentedTexture`), for an instance as for be-host-runtime's apps. A type module
-    runs as a plain `App`, which presents nothing.
-    be-host's `staged_app(app id, module)` (`src/root/start.rs`) is the one place that
-    maps a module's name to a file for a root: the manifest's `entry_point`, or one
-    of its `workers` under `workers/<app id>/` (be-host-stack's
-    `discovery::worker_file`); any other name is refused. be-host-runtime's own app
-    starts load through `Staged` too (`discovery::staged_module`).
+  API. `spawn` starts an `Instance` of a `Source`, on a thread and isolate of its own, with a
+  memory capped at its `Config::memory_limit`; an `Instance` is a `Worker` over that thread's
+  channel, and dropping it terminates its isolate. A source is a file shipped with the host, read
+  by the instance's thread, or a module `compile` compiled from bytes on a thread of its own, once
+  per process for the same bytes (by SHA-256, held while anything holds the `Module`, never in the
+  code cache). Either way the libraries the module links are read from the shipped files
+  (`Config::shipped`). With `Config::pure` the instance is a pure guest; otherwise it has WASI and,
+  unless its `Config::display` gives it the host's device, no display (its gpu calls fail). An
+  instance with a display keeps what each of its surfaces
+  presented last (`Instance::surface`) until the app lets that surface go, which the gpu host
+  reports with what it presented (`Produced::released`). A be-sdk app lets go of each screen
+  surface its new layout drops (`Surfaces::place`); another guest, only of those it drops
+  itself. An app run as `Presenting` reports what it presented
+  each step (`PresentedTexture`). A type module runs as a plain `App`, which presents nothing.
 
   `projects/be3/crates/be-wasm-sandbox-host` serves it to a guest as `be3:sandbox`
-  (`projects/be3/crates/be-wasm-sandbox-api`), whose `instance` constructor takes a
-  `source`, `module(module-id)` or `app({app, module})`. Its `Server` is given
-  a `Loader` for staged modules, which the host plugs in (`staged_app`), since
-  finding staged apps lies above be-wasm. An instance granted the sandbox
-  (`grant.sandbox`) is served a `Server::granted` of its own at its own end, where its
-  capabilities are (below). It may compile pure guests' modules from bytes and spawn them,
-  which talk to it in whatever protocol the two agree on, and spawn the staged modules its grant
-  names (`Spawnable`): `type-modules` for the block stack, and `workers`, its own app's, which be-sdk-root
-  grants every app it embeds (projects/be3/guides/adding_an_app.md, Workers). It grants what it
-  spawns nothing (`GRANTS_NOTHING`), caps each instance's memory at `WORKER_MEMORY_LIMIT` and
-  runs at most `WORKERS` at once, workers, modules and compiles under way together, type modules
-  not counted. What it compiled is not bounded: it stays until the instance stops, as all plugins
-  are trusted for now. A headless runtime's app (be-host-runtime) is granted no sandbox: the apps
-  with host components have no workers. A worker gets no gpu: a
-  worker computes and sends its result back as bytes, which the app uploads
-  itself, so no device is handed to it, and on the web, where each worker
-  would need a device of its own, it needs none. `projects/be3/crates/be-wasm-root-host`
-  serves the root guest one with `Server::new`, which may spawn any staged app
-  and compile modules, and `with_display`, so the staged apps it spawns draw on
-  the host's device: the root names what one presented in its layer list as
+  (`projects/be3/crates/be-wasm-sandbox-api`), whose `instance` constructor takes a module the
+  guest holds: one it compiled, or one it was given by a name
+  (projects/be3/decisions/a_guest_spawns_modules_it_holds.md). There is one `Server`, whichever
+  guest it serves, made from what that guest holds (`Holds`): the modules it may name, how many
+  instances it may have and how much memory they may hold together, and what it may grant them, the
+  same or narrower. A host gives the root its `Holds` (be-host-root's `root_holds`): every shipped file by
+  its path, the network, sound on the device's output, timers, the display, the platform's
+  extensions, and directories under `granted` in its data directory. An instance granted the
+  sandbox (`Grant::Sandbox`) is served a `Server` of its own at its own end, where its capabilities
+  are (below), made from what it was granted; its instances and their memory come out of its
+  spawner's. be-sdk-root grants every app it embeds its workers
+  (projects/be3/guides/adding_an_app.md, Workers) and the block stack the type modules. What a
+  guest compiled stays until it stops, as all plugins are trusted for now. A worker
+  is granted no display: it computes and sends its result back as bytes, which the app uploads
+  itself, so on the web, where each worker would need a device of its own, it needs none. One
+  instance may serve another of the same spawner (`Grant::Sibling`, given while both run): every
+  call the other makes under its `Held`, but those the host answers, crosses straight between their
+  threads or workers (`be_wasm_guest_host::pipe`, routed by be-wasm-capabilities-host's
+  `siblings`), and the spawner sees only what is under way there, which counts in its `settled` and
+  `awaited`. What an
+  instance the root spawned with the display presented, the root names in its layer list as
   `Surface::Screen { instance, surface }`, `instance` being the op of its
   `instance` resource, and `Root::surface` answers the texture for it, which
-  never leaves the GPU. The root's `Server` may also grant a staged app's
-  instance capabilities (`grant`s in its `config`),
-  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, sound on the device's output, the sandbox for the staged apps' type modules and workers, and directories under `granted` in its data directory, `src/root/start.rs`); a module from bytes is granted nothing
-  (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
-  host's (made if need be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
+  never leaves the GPU. `files(name)` preopens a directory within the spawner's own (made if need
+  be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
   `be3:capabilities` (`projects/be3/crates/be-wasm-capabilities-api`), answered on the instance's own
   thread by be-wasm-host's `capabilities::Capable`, which wraps the guest the thread runs:
   of what the guest sends, frames starting a capability call, and the cancels and
@@ -147,7 +136,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`granted_interface`). As each step ends it writes what they are doing for the spawner's
   thread: `Instance::unsettled` holds while one has work left (a type module or a worker mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
-  as its own waits on `instance.settled`, answered once the instance has nothing left to do.
+  as its own waits on `instance.settled`, answered once the instance has nothing left to do; one that must
+  only know that what was sent so far arrived, by itself or by a sibling, waits on
+  `instance.taken_in`, which work the instance goes on with on its own does not hold up.
   `timers` sleep on the server's `Clock` (be-wasm-host's `clock.rs`), the host's frame clock,
   which the instance's WASI monotonic clock reads too: it follows the monotonic clock until the
   host holds it (`Server::hold_clock`, be-wasm-root-host's `Root::hold_clock`), as be-host does
@@ -157,24 +148,22 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   to each instance's worker (a `clock` message), whose `wasi.js` and shim follow it,
   best-effort.
   `Capable` answers through be-wasm-capabilities-host's `Serving`, which the web shares: there
-  a granted staged app's worker answers its own calls
+  a granted instance's worker answers its own calls
   (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
   be-wasm-capabilities-shim, which the `program` rule binds beside every bundle with a
   `bindgen` list, routes the frames `guest.js` hands it, with `setTimeout` as its timers, and
   asks `guest.js` for the steps that deliver what it answered, which the worker reports as
   `ran`. Its network is the browser's WebSockets and `fetch`: a socket's handshake carries no
   header the guest gives, the headers the browser sets itself are dropped from a request, one it
-  refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. A web host
-  lets its root grant the network with `Capabilities::net`. Files granted on the web are a
-  directory of the origin private file system (`Capabilities::files` names where they are
+  refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. Files granted on the web are a
+  directory of the origin private file system (`Holds::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
-  grants staged apps everything but a platform extension, which it offers none of yet. An extension
+  grants everything but a platform extension, which it offers none of yet. An extension
   a host offers nothing of is granted as nothing, natively too (be-host-grants'
-  `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
+  `platform_grant::platform`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
-  be-host's page lets its root grant the network, timers, the sandbox for the staged apps' type
-  modules and workers, and a directory each under `/be-host/granted` (`src/root/page.rs`). The block stack's instance
+  The root's directories on be-host's page are kept under `/be-host/granted`. The block stack's instance
   (`projects/be3/crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`projects/be3/crates/be-wasm-stack-api`:
   `start` with the staged apps, their type modules' session tags and whether the dev
@@ -193,20 +182,21 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   shares `be3:stack`'s `types`. The input remapper runs on
   `be_wasm_host::sandbox` (projects/be3/guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` runs on be-wasm-sandbox-host's `web`
-  half: each instance is a web worker of its own (`WebGuest`). An app's worker is
-  started from the URL it is staged at and linked by be-host's `web/worker.js`, which
-  links it as `app.js` links an app but opens no gpu device. A module from
+  half: each instance is a web worker of its own (`WebGuest`). A shipped module is
+  fetched, compiled and linked in that worker, from its URL, by be-host's `web/app.js`, or
+  `web/worker.js`, which opens no gpu device, for one that does not draw. A module from
   bytes is compiled where its spawner's sandbox is served, on the page for the root's
   and in its worker for any other's, with `WebAssembly.compile` (once per thread for
   the same bytes, by the SHA-256 `crypto.subtle` takes, while anything holds
   the `Module`), with its memory imported as natively
-  (`be_wasm_dylink::importing_memory`, which both share), and refused if it
-  imports anything else but its transport. The rewrite runs there too,
+  (`be_wasm_dylink::importing_memory`, which both share); a pure guest that
+  imports anything else but its transport is refused. The rewrite runs there too,
   synchronously, in one pass over the bytes. Each instance of it is a worker its
-  spawner's thread posts the compiled `WebAssembly.Module` to (`WebGuest::start_module`),
-  with the pages of a memory capped at the instance's `memory_limit`, which the
-  worker makes and instantiates it with. The browser cannot cap a staged app's
-  worker's memory.
+  spawner's thread posts the compiled `WebAssembly.Module` to (`Code::Compiled`),
+  with the limits of its memory. A worker makes the memory a module imports, that one's or a
+  linked app's, capped at the instance's `memory_limit` (`guest.js`'s `capped`). A shipped pure
+  guest defines its own, so the worker stops it once a step leaves it past its limit
+  (`checkMemory`, projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 - **The root guest.** `projects/be3/crates/be-wasm-root-host`'s `Root` runs a root guest
   (projects/be3/plans/host_as_platform_adapter.md, The root guest) on the calling thread,
   stepping a `be_wasm_host::App` inline rather than on a thread of its own.
@@ -225,7 +215,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its next resume), or else ahead of the next frame, so it routes by the
   layers it drew last; the host does not await the answer, which the root
   gives once it has routed. `Root::drag_files` (`input.drag-files`) hands it
-  files dragged over the window from outside it, in order with that input:
+  files dragged over the window from outside it, in order with that input,
+  which it carries over the views as it does what an editor drags
+  (`Embedding::carried`; projects/be3/guides/apps/host_services.md):
   a dropped file goes by an id the host keeps it under, never its bytes. The
   root reads it a chunk at a time (`host.read-dropped`, which the host reads
   off the frame's thread) into the stack (`stack.store-dropped`), which seals
@@ -349,9 +341,15 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `host.ask-host(host-command)` takes the host's own (the theme, restarting,
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
-  `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
-  person to discard what is not saved, if anything is, and closes the host
-  (`host-command.close`), as its menu's Close does. `saving.losing` counts what deleting this
+  `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
+  (`be_sdk_root::input_taken`) and the stack it reaches to take in what they sent it
+  (`Stack::taken_in`), and closes the host (`host-command.close`) once `saving` says all is
+  saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
+  host all the same, as its menu's Close does, or says the person stays
+  (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
+  system stops the host (SIGTERM, the end of the Windows session; be-host's `stopping`), nobody is
+  left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
+  saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
@@ -360,14 +358,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`opens-pages-only-in-a-press`, the web's page), where the person presses Open browser
   instead, and a login session's (`host-view.login-session`), which has no browser of the
   person's: its sign-in shows the link and code. The
-  settings the host applies itself (projects/be3/guides/blocks/workspaces.md) go between the host and a
-  stack's instance through the root, which holds the layer blocks it names itself:
-  `host.apply-settings` hands the host each layer's
-  settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
-  and `host.settings-writes` hands the root the host's writes to them, once there are some
-  (`Root::write_settings`); `host.apply-remap` hands it the input remaps the instance reads
-  from the remapper block those settings name (`be3:stack`'s `remap-run`,
-  `Root::take_applied_remap`).
+  settings for the device itself reach the host through the root as plain configuration
+  (`host.configure-displays`, `host.configure-input`), and its changes to the displays come back
+  so (`host.display-changes`; projects/be3/guides/blocks/workspaces.md, "Settings for the device
+  itself").
   A secret the stack hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own, `be3:stack`'s `make-secret`,
@@ -389,8 +383,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   platform's own dialogs, which `be3:root` does not carry yet. `frame-request` carries the frame clock's
   time and the host's wall clock (`wall-clock`), the only clocks a root reads, the host's
   time zone (`utc-offset`, seconds east of UTC), and its windows (`windows`: the host's own
-  first, then each the root opened, by its id, with its size in points and its pixels per
-  point), which a root lays its surfaces out in, resizing them as they change.
+  first, then each the root opened, by its id, with its size in points, its pixels per
+  point and its safe area, how far in from each side it is kept clear), which a root lays its
+  surfaces out in, resizing them as they change (projects/be3/guides/beui/core.md, Insets).
   A root opens windows of its own beside the host's (be-sdk-root's `OpenedWindows`): it asks
   with be-lib-ui-types' `WindowRequest`s (`frame-done.window-requests`, in their encoding),
   names each window by the id it chose in its layer list and input, and hears what came of
@@ -398,12 +393,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its document, drawing that window's layers (`src/root/window.rs`), so beui hosts it as it
   hosts windows on the platform: a window of its own where the platform opens them, an overlay
   in the host's window under winit. It closes again at once, reporting `Closed`, a window asked
-  open by the host's own id or by one open already, and on the page every one. A window opened
-  `WindowPlacement::Offscreen` is shown nowhere: be-host draws its layers into a texture on the
-  window's device (`Offscreen`, again only when they changed what it shows, or its size did),
-  which a layer of another of the root's windows shows by naming it (be-lib-layers'
-  `Surface::Offscreen`), at its size in pixels at its pixels per point. Without a GPU renderer it
-  shows nothing. It takes no input yet.
+  open by the host's own id or by one open already, and on the page every one.
+  Where the platform shows windows on displays, `frame-request.displays` lists them, the host's
+  own window's first, each with its place on the desktop, its size and scale, and the
+  `HostPlacement` that opens a window filling it. be-root opens one on each display but the first
+  and lays all of them out as one space
+  (projects/be3/decisions/the_displays_are_one_space_with_one_router.md); files dragged from
+  outside name the window they are over.
   A root, single-threaded as every guest is, starts no threads, and nothing
   it runs waits: it runs on the host's frame thread. The root's
   `paintings` export answers what its surfaces painted, in
@@ -414,15 +410,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `Root::take_paintings`), for the host's tests. The root draws surfaces of
   its own as an app draws its screens, through `be3:gpu`'s surfaces on the
   host's device, which it may call only when it was loaded on a host given
-  that device (`be_wasm_host::Host::new`, as an app is, or
+  that device (`be_wasm_host::Host::drawing`, as an app is, or
   `Host::with_display`, which gives a pure guest the gpu); its
   layer list names each as `Surface::Root(id)`, and `Root::own_surface`
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
   presented again. be-host runs a root
-  (`projects/be3/crates/be-host/src/root.rs`), be-root unless `--root=APP` names
-  another: the staged
-  app, whose manifest says `"root": true`, is loaded as an app is,
+  (`projects/be3/crates/be-host/src/root.rs`), be-root, a file shipped with it: the module is loaded as an app's is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
@@ -433,15 +427,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   waiting on an app; drive's `frames` counts the passes), so an app's call is answered in the frame it asked and draws each
   `Surface::Screen` of its list from the texture `Root::surface` resolves, and
   each `Surface::Root` from `Root::own_surface`, as `compose::quad` places it,
-  with the window's plain background where the root draws nothing. A window
+  with the background the root asks of each window (`asked-of-window.background`) where the root
+  draws nothing: be-root's is its theme's, and the host, which knows no theme, keeps the last its
+  own window had for its next start (`Kept::Background`). A window
   with no GPU renderer (`BEUI_RENDERER=none`, as host tests run) has no
   device to give: be-host tells the root it does not draw (`host.draws`), the
   root and every app it spawns (`surface-spec.render` false) get none, and
   each layer is shown by its painting alone. An app told not to render still
   presents each frame it painted, with no damage, so its host knows what each
   screen shows and which still load; what the
-  frame asks of the window is beui's window requests (`set_ime_area`,
-  `set_cursor_icon`, `set_pointer_locked`, `want_every_sample`), set after the
+  frame asks of the window is beui's window requests (through
+  `ctx.text_input()`, `ctx.cursor()` and `ctx.windows()`), set after the
   document it shows the frame in, whose own the root's replace. The host keeps
   no list of chords the root intercepts: the root takes every key before beui
   sees it and gives its own `Router` its chords (`Router::intercept`). It hands
@@ -464,13 +460,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   paint` asks the root for its paintings and places each where its layer
   shows it.
   It keeps the platform alone (`host_platform::Platform`: its data
-  directory and state, the settings it applies itself, the displays, input, the
-  lock and power, and under `--desktop` the desktop's OS services, as be-host's own
-  UI keeps them, `Platform::start_platform`, the host's frame begun before the
+  directory and state, the displays, input, the
+  lock and power, and under `--desktop` the desktop's OS services, `Platform::start_platform`, the host's frame begun before the
   root's for its clock), so it runs as a login session too, and fills `host.core`
-  with its failure and About alone: the root reaches the block stack, its accounts
-  and sessions through the stack's instance, on the page as natively (the page
-  offers `host.stack-start` from the apps it staged, `src/root/page.rs`). A
+  with its failure and About alone: it knows of no block, account or session. It tells the root
+  the device it runs on (`host.device`), and hands it unread what it was started with that it
+  does not know itself (`host.arguments`, on the page its query, and `host.secret`), which
+  be-root reads (`guest/arguments.rs`). A
   root that stops closes the window and be-host exits saying why. Every
   host stages be-root, and Android runs it as natively, and the web page always
   (projects/be3/guides/running/web.md). The host test
@@ -555,18 +551,25 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   opens and serves. be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`,
   of that instance (`stack::reach()`, `reach_through`) through `be3:stack`:
   - `editor-of` names the app, once the stack read the block's listing;
-  - `open-editor` opens the editor in it, which the instance does with be-host-runtime's
-    `Forwarded`, whose connection's ops carry be-wasm-ops' `RELAYED_BIT`;
-  - the root's `Wire` sends the instance every frame on those ops and on what the app starts
-    under them (`Wire::take_forwarded`, through `forward`), and relays its answers unread
-    (`forwarded`, `Wire::relay_forwarded`);
-  - what the root shows of an editor's children, what it saw of them and what its docks have
-    for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
+  - the root grants the app an `editor-N` the instance serves (`be3:sandbox`'s
+    `Grant::Sibling`), and `open-editor` has the instance serve the editor over it
+    (be-host-blocks' `ServedApp`, one be-sdk-app-host `EditorWire` an editor);
+  - the root makes the editor in the app (`Wire::open`), which reads the rest over the grant
+    (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content). No frame of it reaches the
+    root;
+  - closing it, the root lets go of its place at once and takes the grant back once the app
+    answered, on which the instance drops what it held for the editor. Until then the root tells
+    its host something is unsaved (`InStep::unsaved`), so quitting asks the root, which waits
+    (`be_sdk_root::closes_answered`), then on the stack's instance, and once that takes a while says
+    for what, with a way to close anyway. After half a minute the root gives up on the close and takes the grant back; a
+    toast says the app's last changes may be lost, as when it stops without answering;
+  - what the root shows of an editor's children and what it saw of them the instance tells
+    the editor (`show-children`, `tell-placer`;
     projects/be3/guides/apps/children.md, Under a root).
 
-  An instance the root lets go of, or one that broke the protocol, the stack's instance stops
-  serving after closing its editors (`Forwarded::close_all`), which detach from their blocks'
-  replicas as a closed editor does.
+  The grants of an instance that stops end with it, so its editors detach from their blocks'
+  replicas as closed ones do. An app that breaks the protocol on an editor's grant the stack's
+  instance serves no more and names in `editor-asks`' `broken`, and the root stops it.
 
   What else an app asks of a host the root refuses (`Wire::refuse_unserved`: block calls,
   host services, the network, the shell but `tell`), and it restarts nothing.
@@ -577,11 +580,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   down owes its hello or its going and wants a frame by `FRAME_TIMEOUT`; one
   that runs and draws owes a frame due or in flight, and wants one at once
   while one is due or it animates, or when its pacing says; one with no
-  surface or that closed wants and owes nothing. What the stack's instance forwards
-  an app (`be3:stack`'s `forwarded`: a screen it asked anew, an answer) is a frame
-  due, as `Run::send_for_frame`'s messages are, so the root owes it until the
-  app draws it: a host waiting for its root to settle never ends between the
-  relay and the app's own `FrameNeeded`. A `FrameNeeded` heard later
+  surface or that closed wants and owes nothing. A `FrameNeeded` heard later
   in the same step, after the frame was done, is not in `frame-done`: be-root
   compares `Embedding::wants` after every step with what its apps wanted when
   its last frame was done, and wakes its host when they want a frame sooner or
@@ -641,35 +640,6 @@ web each layer shows in a canvas of its own (projects/be3/guides/running/web.md,
 window's input goes to the root, which routes it between surfaces over the list's hit test
 (be-sdk-root's `Windows`; projects/be3/guides/beui_keyboard.md, One input path).
 
-A beui window can also be composited from a list its own drawings make (`beui_draw::compose`,
-turned on by `composite_windows`, which be-host-runtime's `presenter::install` calls natively;
-beui-renderer-wgpu's `composite.rs`). The renderer (present.rs's, and each display's in
-beui-platform-drm) renders the UI into textures of its own: `Surface::Root(0)`, and above each
-anchored view it shows, one more for what the UI paints after that view (`Root(1)` above the
-first). Every drawing that shows a surface lists it (`Draw::layers`): be-host-wayland's
-`WindowDraw` and a `TextureDraw` made `hosted` (win32's captured windows) their program windows
-as `Surface::Host`. Screens and program windows are drawn in place, in the UI's paint order
-(`Placed::inline`), so they blend over what lies beneath them and fade with the groups they are
-in; only an anchored view, which lies over the UI, is left to the renderer, which draws the
-window from the list in a pass of its own: `Root(0)`, the first anchored view, `Root(1)`, the
-next, and so on, so what the UI paints between two anchored views (a second view's scrim) lies
-between them. An anchored view inside a group or filter splits the roots after it, so it
-ignores the group's opacity and filter, and what the group paints after it lands below it; the
-renderer says so once on stderr. Each anchored view shown costs a root texture the window's
-size, on top of `Root(0)`.
-
-The renderer finds every drawing the window shows each frame by walking only the displays
-that hold drawings (`Display::drawings`), and keeps what each placed while it stays where it
-was (`Drawing::identity` and its `DrawAt`), so only a damaged or moved drawing is prepared. It
-visits a drawing that placed an anchored view whether or not it is damaged, so the roots split
-where it paints; when the anchored views change, the frame is painted whole, since what the UI
-paints after them moves between the roots. Finding the drawings costs a walk of the displays
-that hold them and their ancestors each composited frame, on the CPU; keeping the list across
-frames and patching it from the tree's changes would remove it. The pass draws again only where
-the list's damage against last frame's says (`WindowLayers::damage`, each root's own damage
-through its layer, overlapping rects merged), which is what `Renderer::scissors` reports and the
-e-paper display reads. Paintings are unchanged: they come from `Paints`, not from the GPU.
-
 ## Frames and pacing
 
 An app draws only when the host asks for a frame. When something changes what
@@ -679,6 +649,14 @@ host holds that until due and asks once in its own frame, so an animating
 editor draws once per host frame and an editor not on screen is asked for
 nothing.
 
+An editor kept open that nothing shows (a hidden dock tab's) is told so
+(`EditorShown::hidden`, a view's `ShownView::hidden`). News still reaches it, so
+its tab's title and its dock stay right, but it paints nothing and what it asks
+of the clock is dropped (`Panes::run`); its first frame once shown again paints
+what it owes. A beui view's timers wait and its animations finish
+(`pause_while`, given by be-sdk-beui's `ViewWindow`), since one app's clock
+serves every editor it holds and a shown one would run a hidden one's.
+
 Each step's time is recorded per app in the host's performance report (the
 pacing group): the whole step, "GPU calls" (the time inside every gpu import
 except those that only record into a pass or bundle, such as draws, which are
@@ -687,35 +665,48 @@ left untimed since the clock costs more than they do and count in the step;
 
 ### When the host asks
 
-The request leaves as soon as the frame's input is delivered when the host has
-nothing to lay out (so the editor draws while the host finishes), and otherwise
-after the host's layout, at `settle`. A runtime is asked at most once per host
-frame (`Pacing::ask`). A child whose placer draws in this frame is held until
-the placer's layout commit lands (`request_frames` in be-host-runtime's
-`runtime.rs`), so it is asked once, at its new place; `pacing::held_behind`
-breaks a cycle of two apps placing each other. Input the host routes always
-brings a request: whatever the app answers with a frame (input, an action, a
-change it shows) goes through `Run::send_for_frame`, which asks for one if it
-sends anything, and the rest through `Run::queue`; both hold it until the
-session runs. Input, an action (`run-action`, `node-action`) and an editor's
-event (`editor.hear`) come with a frame however a host sends them: `Run::queue`
-asks for one for them too (`Outbound::comes_with_frame`), and a root asks for
-one for whatever its host relays an app. So an app asks for no frame of its own
-for them (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`): its
-`frame-needed` would often reach the host after the host had sent the frame's
-`Draw`, while that frame is in flight, and the host would ask for another after
-it (`Pacing::need`), an empty frame what comes next then waits behind. Its
-other calls (a watch's answer, `commit-creation`, `render-clip`) still ask for
-their own. So every event costs a draw request, even one that changes nothing
-the app shows, whose frame then presents nothing new. A hover is drawn in the
+The request leaves as soon as the frame's input is delivered when the host has nothing to lay
+out (so the editor draws while the host finishes), and otherwise after the host's layout, at
+`settle`. An app is asked at most once per host frame (`Pacing::ask`). A child whose placer
+draws in this frame is held until the placer's layout commit lands, so it is asked once, at its
+new place; `pacing::held_behind` breaks a cycle of two apps placing each other. Input the host
+routes always brings a request: whatever the app answers with a frame (input, an action, a
+change it shows) goes through `Run::send_for_frame`, which asks for one if it sends anything,
+and the rest through `Run::queue`; both hold it until the session runs. Input and an action
+(`run-action`, `node-action`) come with a frame however a host sends them: `Run::queue` asks for
+one for them too (`Outbound::comes_with_frame`), so an app asks for none of its own for them
+(be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`). For what it reads from a watch, an
+editor's events among it, the app asks (`frame-needed`). One the root hears before the app has
+laid out the frame in flight was said before the app began that frame, which meets it
+(`Pacing::app_needs`), so no empty frame follows; so every draw is answered with a `laid-out`,
+even an empty one.
+
+An app asks in the step that took the news in: waking an editor within a step marks it, and the
+step sees to every mark as it ends (`Screens::end_step`), so only what is marked between steps
+wakes the app for one. A change an editor makes itself in a frame wakes nothing if its readers
+follow it there, as a text's do (`LiveText`).
+
+So a key in a text takes eight steps of it: two take in the input, two lay out and paint it, one
+hears that the stack took its edits in (`replica.send`'s answers, which let it send more and
+which settle waits for, so they are not held as `Wire::acks` holds those nothing waits for),
+one takes in that the edit was saved, and two are the frame that asks for. That frame presents
+nothing, but only a frame takes news into an editor's signals, so the app cannot know before it.
+
+An app that was told nothing and asked for nothing takes no step however many frames the window
+draws; one that is told something takes a frame whether or not it changed what it shows, as
+only the app knows, and a root that waits for its apps to settle has only the frame to wait
+for. So what keeps an idle app still is telling it nothing: a watch is held only while what it
+answers is shown, above all one that changes with every edit saved (a listing's `sizes`, a
+block's `history`; be-host-tests'
+`a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace`). A hover is drawn in the
 frame the pointer moved in and nothing follows it (be-host-tests'
 `a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves`).
 
 The pacing is be-sdk-app-host's (`be_sdk_app_host::pacing`), so any host of the
 protocol paces as be-host does: `Pacing` decides when one app is asked and what
 its answers count for, `FrameClock` keeps the deadline and settles against it,
-and `held_behind` orders placers before their children. be-host-runtime keeps
-what it decides from (which apps are asked, their placers, the bell) and sends
+and `held_behind` orders placers before their children. be-sdk-root keeps
+what it decides from (which apps are asked, their placers) and sends
 the `Draw` itself.
 
 Input reaches an app on its own stream, apart from the screens it is given, so
@@ -723,11 +714,29 @@ input aimed at a screen the host just took back can follow the screens that
 dropped it: the app ignores it (`be_sdk::session::ClientSession`), and refuses
 input for a screen it was never given.
 
+### What an opening editor shows
+
+An editor's first word is followed by more: its placer's header takes its menu, its dock joins
+the placer's, and it draws its tabs and bars in the room those leave. A root's frame waits, until
+its deadline as for its apps' frames, for the stack to open an editor in an app that runs
+(be-sdk-root's `Opening`): the frame it began in alone, so one that opens slowly does not hold
+those after, and wakes the root once it opened. The root asks again those of its apps that an answer had it tell something,
+up to `FRAME_ROUNDS` times (be-sdk-root's `frame_rounds`). What it draws may itself tell an
+app something (`Embedded::retold`): the keyboard goes back to one as what had it closes, and from
+that one into the child it was in. The root has those answer in the same frame too and draws it
+anew, in the rounds the frame has left (be-root's `frame`). What the apps then ask of the stack and the
+host a frame does not wait for, but another pass of the root takes it in while the frame has time
+left (be-host's `ROOT_PASSES`). What misses the deadline comes in the next frame, and input never
+waits for any of it. Beyond that, what keeps an opening to few rounds is
+that an app is told and tells at once what goes together: it opens knowing its settings' blocks
+(`opening.settings`), declares a bar with its measured size, says a card with its size
+(`view-size.card`), and its first word waits for its content.
+
 ### Settling
 
-After laying out, the host sends each runtime its views' new sizes and places,
+After laying out, the root sends each app its views' new sizes and places,
 asks for a frame where that changed anything, and waits for every answer at
-once before painting (`be_host_runtime::settle`, from beui's
+once before painting (be-sdk-root's `settle`, from beui's
 `Document::on_laid_out`). When an answer changes what the host lays out (a
 placer resizing a child), beui lays out and runs the hook again
 (`Document::run_laid_out_again`, up to `LAYOUTS_PER_FRAME`), so the resized
@@ -786,18 +795,17 @@ size. A host need not know to lay such an app out again.
 
 Only what draws the frame (texture, layout, placements that move existing
 children while none comes or goes) is applied at once; the rest (children coming or going, window
-requests) waits for the next `be_host_runtime::poll`, where the browser takes
-every answer, so host state changes at the same point on both. It also waits
+requests) waits, so host state changes at the same point natively and in the browser. It waits
 until the app has sent the `PresentCommit` that follows that layout
 (`Laid::presented_by`; the holds are be-sdk-app-host's `holds`, which
-be-host-runtime drives: `Holds`, `Shown` and `Presents`), so a child leaves or arrives in the frame whose
+be-sdk-root drives: `Holds` and `Shown`), so a child leaves or arrives in the frame whose
 painting fills or punches its space: a closed child never shows its hole in
 the placer's old painting. The commit's dock messages wait with its children
 (`Laid::docks`): which tabs a root shows decides which of the tab bodies it
 places are drawn (`docks::resolve`), so the body of a tab switched away from
 and the body of the tab switched to change in the same frame. Answers held
 after it wait with it, in order. The frame drawn after that layout waits too
-(`Runtime::received`, `Holds::waits_for_children`, from the sequence of the last painted present heard
+(`Holds::waits_for_children`, from the sequence of the last painted present heard
 before it, so also when it arrives ahead of its `PresentCommit`): shown at
 once, its painting (a stacked dock's bar showing the document opened from the
 files) would sit a frame over the children it replaces. It is shown at the
@@ -810,16 +818,15 @@ answer a `Draw` (`be_sdk::runtime`); the host sends no `Draw` while one is
 unanswered, and at most one a pass, after that pass's poll; so the next `Draw`
 goes out after the poll that shows the held frame.
 
-A driven host can take presents in late (`drive present late`, `host::presents_late`): outside
-a poll, `Runtime::pump` holds everything an app sent from its first present on (`late`), and
-the app's presented frame with the worker, and settling counts the app as answered once only
-those are owed; the next poll hears them first. So a host test reaches the frame between a
+A driven host can have its root take presents in late (`drive present late`,
+`frame-request.presents-late`): the root holds everything an app sent from its first present on
+(`Deferred`) until its next frame, and counts the app as answered once only those are owed. So a
+host test reaches the frame between a
 layout and its present, as a present that misses its frame's deadline does
 (`on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`).
-A driven host can also hold one app back (`drive hold APP`, `host::holds`): `Runtime::take_in`
-keeps everything the app sends (`withheld`), shows none of its frames, and `busy` counts the app
-settled, until the hold ends and the next poll hears it all, after `late`.
-A root does both for its own apps (`frame-request.presents-late`, `frame-request.held`). While
+It can also have it hold one app back (`drive hold APP`, `frame-request.held`): the root keeps
+everything the app sends, shows none of its frames and counts it settled, until the hold ends.
+While
 the driven host's clock is stopped (`frame-request.clock-stopped`), a root also keeps everything
 an app sends after the frame it asked of it was answered (its answers relayed through the host,
 the work it goes on with) until the root's next frame starts, which takes it in first, for every
@@ -840,9 +847,9 @@ fills its own surface, under everything, with the backdrop of the view its sessi
 An app's layout that leaves out a view its host still holds (a dock tab, or a dock bar hidden
 with its tab) lets that view's surface go, and the host keeps the view's last frame
 (`Shown::keep_left_out` in be-sdk-app-host's `holds`: its placement, textures and painting)
-until the app's new frame of it has been drawn, so a text's format bar never blanks for a frame
+until the app's new frame of it is taken in, so a text's format bar never blanks for a frame
 when a tab switch brings it back before its app answers. The kept frame goes when that frame is
-drawn, the instance closes, or the app restarts, and only the eight views of an app hidden last
+taken in, the instance closes, or the app restarts, and only the eight views of an app hidden last
 keep theirs (`MOST_KEPT`): one hidden longer may show empty for a frame when shown again.
 On the web the kept frame is a canvas: the page hides a canvas whose surface the root's list
 names unshown or whose app still holds it, rather than removing it, with what was last drawn
@@ -871,10 +878,9 @@ app let it go: natively be-host hands the root host the surfaces its frame's lis
 (`Root::retain` in be-wasm-root-host, be-wasm-host's `Instance::retain`, which holds a texture
 an app let go of until then), and on the page a canvas the list names unshown stays hidden.
 
-An anchored view the app closes leaves the same way (`Runtime::place`, `Shown::place`): the app sends
+An anchored view the app closes leaves the same way (`Shown::place`): the app sends
 its screens ahead of the frame's commits, and the host keeps the closed view, showing its last
-frame, until the present that follows and, where it composites the app's surfaces, that present's
-pixels have arrived. What the view showed may have moved into another of the app's surfaces (a
+frame, until the present that follows is taken in. What the view showed may have moved into another of the app's surfaces (a
 dragged dock bar settling back into its band), so it is never missing for a frame in between.
 
 A child that has taken its parent's frame does not wait on the parent to learn
@@ -884,10 +890,8 @@ both editors in the same frame (projects/be3/guides/pan_and_zoom.md).
 ### Events for the host
 
 What an instance asks of its host one way (to leave its frame, move its view, open a
-block, its focus, the child it gives the keyboard to, ...) has no owner in a headless
-runtime: be-host-runtime's `Outside` hands only a dock that shows the instance its details
-and menus, and drops the rest. Under a root, the stack's instance serves editors and the
-root acts on what they ask.
+block, its focus, the child it gives the keyboard to, ...) reaches the root:
+the stack's instance serves editors and the root acts on what they ask.
 
 ### Late answers and idle editors
 
@@ -934,72 +938,76 @@ and the app asks for a frame through `request_repaint` or a
 
 ## Headless
 
-`be_host_runtime::Headless` runs the same runtime with no beui: no window, no
-presenter, no gpu and no audio output (`install_headless`, so an app that asks
-for the device is told there is none, and one that plays sound is refused its stream, which
-its player shows as an error). It
-steps when something wakes the host, or when the runtime asked to step again,
-rather than when a display wants a frame: a step starts the host frame
-(`begin_host_frame`), then `begin_frame`, `poll`, `flush` and `settle`. Nothing in it is laid out or painted, so it runs only instances with no
-screen, host components (projects/be3/guides/apps/host_services.md, "Host components").
-The runtime keeps passing while one runs (`Instances::has_hosts`) without
-asking for frames. Libraries are trimmed to what the apps with a host component
-import (`keep_exports`), since no other app runs there and `be` stages the
-others' manifests alone.
+`be BLOCK host` hosts a block from the command line, with no window, gpu or audio output: it
+runs be-root in the background (`be_tool_cli::hosting::Hosting`, over be-host-root's `start_root`
+and be-wasm-root-host, `Root::in_background`), as Android runs it for a push, and hands it the
+block to host (`Root::with_task`). `be` first signs in to check the account, organization and
+recovery secret (`session::host_task`) and refuses a type no staged app's manifest `hosts`.
 
-`be` runs them this way, one host component per `be_tool_cli::hosting::Hosting`,
-on a block stack it has already started and connected:
-`Hosting::start(block, type, client)` finds the app whose manifest's `hosts` names
-the block's type, starts a `Headless`, opens the component with `be_host_runtime::host`, and fails, naming the
-app, if it could not start. `run_until` steps it until a condition holds or a time
-passes, and dropping it closes the instance and steps once more so it stops cleanly. Its
-graph calls and host services are answered by be-host-stack as be-host answers them,
-within a host component's reach (projects/be3/guides/apps/host_services.md, "Host components"), so
-nothing it may call needs a person or a screen. be-tool-cli's
-`be_runs_an_apps_host_component_with_no_display` runs the counter's.
+The root asks for its task (`host.task`, afresh for each stack it spawns) and
+asks the stack's instance to host it (`CoreCommand::HostBlock`, a `HostTask`), which signs in as
+the account the task names in place of the accounts the device keeps, and keeps nothing of it.
+Its `Hosts` (be-host-blocks' `hosting.rs`) hosts the block as a block kept hosted: it holds the
+block's replica open, so the device is in its session, and whenever no other device hosts it
+(`be_host_stack::may_host`) has the root open the type's host component, which claims the lease
+(`restart_host`, projects/be3/guides/blocks/hosted.md, "Who hosts"); while another device hosts it
+the component is closed and it stands by.
 
-`be BLOCK host` hosts a block from the command line (`be_tool_cli::hosting::host_block`):
-it signs be-host-stack in as the account `be` signs in as (`session::stack_config`), holds
-the block's replica open (`be_host_stack::open`) so the device is in its session, and runs
-one `Headless` for as long as it runs, until Ctrl-C. Whenever no other device hosts the block
-(`be_host_stack::may_host`) it starts the type's host component, which claims the lease
-(`restart_host`, projects/be3/guides/blocks/hosted.md, "Who hosts"); while another device hosts it, it closes
-the component and stands by; it says which as the server names who hosts, and refuses a block
-the account may not edit. It sleeps until the stack, the app or a stop wakes it
-(`hosting::wake`); the first Ctrl-C stops it, closing the component, and a second exits at
-once. Its stack keeps its data in `cache/host/<organization>/<account>`, which it holds as
-be-host holds its data directory, for the life of the process, so a second `be ... host` of
-the account and organization on the machine is refused before it starts
-(`session::hold_host_data`). be-tool-cli's
-`be_hosts_a_block_while_no_other_device_does`, `a_second_be_host_of_an_organization_is_refused`.
+The root says how the task goes (`host.task-said`, a `TaskSaid`), which `be` prints:
+
+- `Stands`, each time it changes: it hosts, or why it waits (`HostingStands`, the words the host
+  menu uses too): another device hosts it, it is offline and why, or the account has no access.
+- `Told`, what happened meanwhile: the stack's notices, why its changes could not sync, and a
+  stack that stopped and is started again (as one is under a UI, `stack::respawns`), whose last
+  changes may be lost.
+- `Failed`, which ends `be` with a failure: the account holds less than Edit on the block or its
+  sign-in is refused, the component failed, or the stack did not start or stopped as it started.
+
+Between frames `be` waits on the root's wake and on the time the root asked for its next frame.
+The first Ctrl-C, SIGTERM (as a service manager stops it) or SIGHUP (as its terminal closes)
+stops it (`be_tool_cli::stopping::asked`, which every command that runs until stopped uses), and a
+second exits at once (130, 143 or 129).
+Stopping, after a failure too, `be` has the root end its task (`Root::end_task`,
+`host.task-ends`): the root has the component's app end and hands the stack what it sent until
+then (`headless::shut_down`), then stops the stack, which gives the server up to 5 seconds to take
+what is on its way, keeps the rest on the device and answers what it could not keep and whether
+some is still unsent (`stop`'s `StackStopped`), and says `Ended`. `be` exits 0 if nothing was lost
+and no stack stopped meanwhile
+(what is kept is sent the next time it runs there, which it says), else with a failure saying what
+may be, as it does when that takes longer than 15 seconds. The stack keeps its data under
+`cache/host/<organization>/<account>`, which `be` locks for as long as it runs
+(`session::hold_host_data`), so a second `be ... host` of the account and organization on the
+machine is refused before it starts. be-tool-cli's `hosting::tests` and
+`a_second_be_host_of_an_organization_is_refused`.
 
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
-`be_host_staged::discovery` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
+`be_host_staged::apps` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
 (`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts") and the apps whose
 host components it runs. No app's wasm, manifest, type module, list or hash is compiled
 into it, so an app changing never relinks `be`. A build that was
 not deployed reads the apps staged beside it: `//projects/be3/crates/be-tool-cli:dev` stages every
 app's manifest and type module, and the modules and data of the apps with a host component
 (`HOST_APPS` in its BUCK) and those `-c be3.apps=NAME,...` names, as be-host's `:dev` takes
-them (a program's `modules` entry may be `None`, which stages the manifest alone);
+them (a program's `modules` entry may be `None`, which stages its type module alone);
 `:terminal-host`, what a development build uploads as a terminal host (projects/be3/guides/terminal.md),
-stages every manifest and type module and no module. The tests stage the counter through
-`BE_BUNDLE` and install every editor's manifest. `:native`, `be` alone as a deploy ships it,
+stages every manifest and type module and no module. The tests stage the counter and the roots, with every app's manifest, through
+`BE_BUNDLE`. `:native`, `be` alone as a deploy ships it,
 finds none built here. A deployed `be` ships alone, so it reads its release's apps: the
 web bundle a deploy publishes at `data/BUILD/web/` on the mirror (projects/be3/guides/hosting.md,
-Deploying), staged as be-host stages them, served to be-host-staged's discovery
-through `use_assets` (a reader in place of the bundle beside the executable, as
+Deploying), staged as be-host stages them, served through
+be-host-shipped's `use_assets` (a reader in place of the bundle beside the executable, as
 Android's assets are). Serving it downloads nothing (`be` reads its own `build-info.json`,
 never the release's), so a command that needs no block type fetches nothing; the first that
-names a type reads `apps.json` and the manifests, and the first that reads a block's content
+names a type reads `apps.json`, and the first that reads a block's content
 starts the type modules (`Tracker::types`, every one, since `be sync` asks each type for its
-plain form), then a host component's module and libraries only when one runs.
+plain form), then, only when it hosts a block, the modules of the root, the stack's instance and
+the apps with a host component, and the libraries they link.
 
 What it trusts is what it shipped with, as be-host trusts the apps it ships
 with. The deploy writes the release's `apps` into the `build-info.json` beside
 every executable it ships, `be`'s too: the bundle's URL and the SHA-256 of its
-`app-hashes.json` (be-host's `app-hashes`, a `bundle_hashes` over its `:apps`,
-which the web bundle carries). `be` downloads that list and refuses it unless it
+`hashes.json`, which lists every file of the bundle but `build-info.json` (`hashes` in
+projects/be3/buck/program/defs.bzl's `program`). `be` downloads that list and refuses it unless it
 hashes to what its `build-info.json` names, then refuses any file that does not
 hash to what the list says, so what the mirror serves later cannot change which
 manifests, type modules or apps a deployed `be` reads. Each file is kept in `be`'s
@@ -1008,24 +1016,44 @@ certificates be-block-client trusts (`tls_config`, which takes `SSL_CERT_FILE`'s
 with no list fails, naming the file. A terminal host's `be` gets the host's own `apps`
 (`Metadata::for_be`). A `be` deployed with `--skip-web` names none, so it reads no block
 type and runs no host component, and says so (`be_tool_cli::apps::found` reports what
-discovery could not read, once, when a command first needs the apps). A development build's
+could not be read, once, when a command first needs the apps). A development build's
 terminal host gets `:terminal-host`'s files uploaded beside it instead (projects/be3/guides/terminal.md).
 
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
-message to the host through `be3_host.host_panic` (a guest's stderr does not
-reach the host); every view of the app then shows `CrashNotice` with a Reload
-button, and the host shows a toast. A panic in host code working for one app
-(inside `Runtime::contain`), a wasm trap, a failed session, a step not
+message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
+reach the host), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
 finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
-(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A stopped
-app describes nothing to the window's tree: its views say why it stopped. Under
-a root, the root says so of an app it let go of once it stopped too
-(`Embedding::take_stopped`), as the children showing it close.
+(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
+does not say that the guest's memory ran out; the line Rust's standard library writes
+before it does, which the host listens for (`OutOfMemory` in be-wasm-host's wasi.rs,
+`outOfMemory` in be-wasm-guest-host's guest.js).
+
+The session's own app shows its notice with a Reload button in its place (`SessionNotice`). What
+its children showed is opened again at once. What the app was opening as it stopped, or
+everything it showed if it was opening nothing, opens in an instance of its own, so if it stops
+again it is known to be at fault, and the app's other editors, in other instances, run on. An
+app that stops on the same thing three times within ten minutes is not started for it again
+(`children/stops.rs` in be-sdk-root): its placer shows why (`child-status.error`), with a button
+that asks the root to try again (`FailedChild`, `shell-message.reopen-child`); a preview shows
+its block's label, and a dialog closes. `ChildBlock` shows `FailedChild` over its child itself,
+unless its placer gives it `content`, which then says so.
+
+An editor sends each edit to its block in the step that makes it, so what is lost is the step
+that stopped, edits still waiting for room to be sent (be-sdk's link.rs), and what the app keeps
+for itself: its scroll, or what was typed in a dialog, which opens anew.
+
+Kill in Running Apps is the person's decision, not a stop (`Embedded::end`): everything the app
+showed stays closed at once, its places saying it was ended, with the same button.
+
+A toast says only what no place does (`tell_stopped` in be-root): that an app's last changes may
+be lost, as it had yet to finish closing an editor, that a preview or a dialog is opened no more
+(`be_sdk_root::take_unsaid`), that the session's own app stopped, whose notice the session
+picker covers, and that the block stack did. What is opened again by itself is only logged.
 
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
-catches one: the host's own work for an app (`Runtime::contain`), every guest thread
+catches one: every guest thread
 (`be_wasm_guest_host::thread::spawn`, which runs apps, type modules and sandbox workers) and
 in-process guests. While it runs, a panic hook hears the panic as contained
 (`be_wasm_panic::containing`), so a guest's panic is that guest's failure and never the whole
@@ -1039,12 +1067,8 @@ of CPU and hundreds of MB, and tests running side by side ran out of memory.
 Stopping drops the backend, which interrupts the guest: the host terminates
 its isolates (`terminate_execution`), so every thread stops at its next loop
 or call, including one blocked in `memory.atomic.wait`; in the browser the worker and
-its threads' workers are terminated. Every such stop goes through
-`Runtime::crashed` then `Runtime::stopped`; the Apps debug window's Crash and
-Kill buttons try both paths.
-
-`Frame::stopped` is how a view says it will draw nothing more (closed, or
-failed with the panic); the host shows the error in its place with a restart.
+its threads' workers are terminated. The Apps debug window's Crash and
+Kill buttons try both ways an app stops.
 
 An app that stopped starts again as a new instance, which the root spawns (under the root, the
 session picker starts a stopped session's app again); no app restarts in place. The host keeps

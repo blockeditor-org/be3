@@ -57,7 +57,6 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                     },
                                     Loaded::Failed(reason) => view! {
                                         <Text
-                                            style=TextStyle::PARAGRAPH
                                             align=TextAlign::Center
                                             color=TextColor::Danger
                                             @test_id={"game-module.error"}
@@ -66,9 +65,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                         </Text>
                                     },
                                     Loaded::Loading => view! {
-                                        <Text style=TextStyle::CAPTION align=TextAlign::Center>
-                                            "Loading…"
-                                        </Text>
+                                        <LoadingState label="Loading the game" />
                                     },
                                     }
                                 }</Dynamic>

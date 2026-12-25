@@ -14,7 +14,7 @@ fn an_overlay_brings_only_what_it_draws_not_the_views_clear_color() {
             view! {
                 <styled::Layers>
                     <styled::Frame />
-                    <styled::Overlay
+                    <beui::canvas::Overlay
                         anchor={OverlayAnchor::Rect(Rect::from_min_size(
                             pos2(20.0, 20.0),
                             vec2(160.0, 100.0),
@@ -29,7 +29,7 @@ fn an_overlay_brings_only_what_it_draws_not_the_views_clear_color() {
                             fill=styled::ColorRole::Surface
                             radius=styled::Radius::Lg
                         />
-                    </styled::Overlay>
+                    </beui::canvas::Overlay>
                 </styled::Layers>
             }
         })

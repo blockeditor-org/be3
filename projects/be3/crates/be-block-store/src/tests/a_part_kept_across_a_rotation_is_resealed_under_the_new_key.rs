@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_parts::Part;
 
 #[test]
 fn a_part_kept_across_a_rotation_is_resealed_under_the_new_key() {

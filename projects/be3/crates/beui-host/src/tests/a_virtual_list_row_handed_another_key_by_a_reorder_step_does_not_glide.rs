@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Reorder;
-use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, Scroll};
+use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 #[test]
 fn a_virtual_list_row_handed_another_key_by_a_reorder_step_does_not_glide() {
@@ -12,7 +12,7 @@ fn a_virtual_list_row_handed_another_key_by_a_reorder_step_does_not_glide() {
     let document = build_node(move || {
         view! {
             <Frame height={5.0 * REORDER_ROW}>
-                <Scroll style={plain_scroll()}>
+                <PlainScroll>
                     <Reorder
                         value={keys}
                         payload={Func::new(|key: u32| Some(key))}
@@ -32,16 +32,16 @@ fn a_virtual_list_row_handed_another_key_by_a_reorder_step_does_not_glide() {
                                 item_size=REORDER_ROW
                                 overscan=0.0
                             >|key: ReadSignal<u32>|
-                                <ReorderItem reorder item={key}>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item={key}>|_: ReorderEntryHandle|
                                     <Frame
                                         @test_id={move || format!("row.{}", key.get())}
                                         height=REORDER_ROW
                                     />
-                                </ReorderItem>
+                                </ReorderEntry>
                             </VirtualList>
                         }
                     }</Reorder>
-                </Scroll>
+                </PlainScroll>
             </Frame>
         }
     });

@@ -5,8 +5,9 @@ version.workspace = true
 license.workspace = true
 
 # What the host serves editors of blocks, apart from drawing them: no beui, wgpu or V8, so the
-# block stack's instance builds on it as be-host-runtime does.
+# block stack's instance builds on it.
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-host-grants = { path = "../be-host-grants" }
 be-block = { path = "../be-block" }
 be-block-client = { path = "../be-block-client" }
@@ -24,17 +25,24 @@ be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
+futures-util = { workspace = true, features = ["default"] }
 serde_json.workspace = true
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+tokio = { workspace = true, features = ["sync"] }
+url.workspace = true
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }
 be-host-testing = { path = "../be-host-testing" }
 pollster.workspace = true
+be-block-repository = { path = "../be-block-repository" }
 be-type-checklist = { path = "../be-type-checklist" }
+be-type-database = { path = "../be-type-database" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-text = { path = "../be-type-text" }
 

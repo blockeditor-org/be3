@@ -1,3 +1,10 @@
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
 
-cargo_crate()
+cargo_package()
+
+# The host's side of the games' WIT is generated (src/canonical.rs).
+WIT = {"foreign_resources": {"//projects/be3/crates/tabletop-api:wit": "projects/be3/crates/tabletop-api"}}
+
+cargo_library(**WIT)
+
+cargo_test(**WIT)

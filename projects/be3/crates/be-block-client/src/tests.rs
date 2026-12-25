@@ -1,7 +1,13 @@
-use be_block_content::{BlockContent, ContentError, Signer};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use be_block_content::{BlockContent, BlockMetadata, ContentError, Signer};
 use be_block_graph::BlockParent;
 use be_block_protocol::Listing;
-use be_block_store::{ChunkerConfig, MemoryStore};
+use be_block_store::{ChunkerConfig, MemoryStore, ObjectStore, StoreError};
+use be_lib_parts::Hash;
 use be_server::Running;
 use uuid::Uuid;
 
@@ -22,7 +28,7 @@ async fn put_part<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     bytes: &[u8],
-) -> Result<be_block_store::PartRef, ClientError> {
+) -> Result<be_lib_parts::PartRef, ClientError> {
     let mut writer = peer.part_writer(block).await?;
     writer.write(bytes)?;
     let written = writer.finish()?;
@@ -39,7 +45,7 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
     let lengths = objects
         .iter()
         .map(|bytes| be_block_protocol::ObjectLength {
-            hash: be_block_store::Hash::of(bytes),
+            hash: be_lib_parts::Hash::of(bytes),
             length: Some(bytes.len() as u64),
         })
         .collect();
@@ -61,7 +67,7 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
             .into_iter()
             .map(|header| (header.name, header.value))
             .collect();
-        crate::http::put(&url.url, &headers, bytes)
+        crate::http::put(&url.url, &headers, bytes, None)
             .await
             .map_err(|error| ClientError::Disconnected(error.to_string()))?;
     }
@@ -77,6 +83,7 @@ mod a_block_known_only_through_a_reference_is_told_when_it_changes;
 mod a_block_made_offline_keeps_its_edits_when_read_before_it_is_sent;
 mod a_block_made_offline_takes_the_access_the_server_will_give_it;
 mod a_block_made_offline_under_a_scope_the_server_claims_is_set_aside;
+mod a_block_made_offline_where_access_was_lost_is_offered_and_restored_once_it_returns;
 mod a_block_made_under_one_whose_keys_cannot_be_asked_for_is_not_locked;
 mod a_block_made_while_an_escrow_key_is_minted_wraps_under_the_one_the_server_holds;
 mod a_block_moved_back_into_a_scope_takes_what_was_made_below_it_meanwhile;
@@ -90,11 +97,13 @@ mod a_block_referencing_too_many_blocks_is_refused;
 mod a_block_restored_into_a_scope_rotated_while_it_was_in_the_trash_is_wrapped_under_its_new_key;
 mod a_block_s_ownership_moves_and_its_old_owner_grants_no_more;
 mod a_block_sent_after_a_new_escrow_key_is_wrapped_under_it;
+mod a_block_the_server_lacks_keeps_its_head_when_set_aside;
 mod a_block_the_server_places_under_a_contacts_scope_is_wrapped_under_nothing_there;
 mod a_block_the_server_refused_to_make_is_not_listed_offline;
 mod a_block_the_server_says_is_open_inside_is_sealed_to_no_contact;
 mod a_block_this_account_makes_on_another_device_after_a_discard_pins_its_root;
-mod a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one_once_it_is_discarded;
+mod a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one;
+mod a_block_whose_journal_does_not_open_leaves_the_others_read;
 mod a_block_whose_root_the_server_swaps_is_refused;
 mod a_bound_agent_lowered_to_view_still_opens_its_block;
 mod a_change_the_server_refuses_leaves_the_rest_of_the_outbox_to_send;
@@ -102,7 +111,9 @@ mod a_chats_imported_history_survives_a_second_export_and_import;
 mod a_chunk_a_named_part_shares_survives_a_collection;
 mod a_claim_moves_the_lease_and_the_old_holders_next_seal_is_rejected;
 mod a_clock_too_far_ahead_of_the_servers_is_told_until_a_measurement_is_believed;
+mod a_collection_costs_the_same_however_long_the_blocks_history_is;
 mod a_commit_names_the_log_head_it_was_made_on_and_a_reader_compares_it;
+mod a_commit_withdrawn_late_leaves_the_head_where_it_was_settled_or_set_aside;
 mod a_connect_nobody_answers_times_out;
 mod a_connection_asked_to_close_is_closed_to_everyone_at_once;
 mod a_connection_outlives_a_stall_of_this_process;
@@ -122,7 +133,9 @@ mod a_contacts_row_a_new_phrase_could_not_seal_again_outlasts_it;
 mod a_contacts_seal_waits_on_a_log_short_of_what_was_kept;
 mod a_creation_another_device_of_the_account_made_first_keeps_its_root;
 mod a_creation_discarded_unsent_lets_its_root_go;
+mod a_creation_sent_while_its_scope_is_rotated_ends_under_the_new_epoch;
 mod a_creation_the_server_refuses_is_set_aside_and_nothing_waits_behind_it;
+mod a_creation_waiting_as_its_scope_is_outdated_goes_up_under_a_new_epoch;
 mod a_data_key_a_revoked_member_makes_up_is_never_written_under;
 mod a_debug_print_shows_no_key;
 mod a_definition_the_server_refuses_leaves_the_block_as_the_server_has_it;
@@ -131,6 +144,7 @@ mod a_demoted_administrator_with_the_server_reads_nothing_written_after_the_demo
 mod a_demotion_hidden_from_an_organization_path_names_no_administrator;
 mod a_device_following_a_tree_hears_another_devices_publish;
 mod a_device_moves_the_head_its_account_shares_forward_only_over_one_that_agrees;
+mod a_device_on_a_replaced_phrase_leaves_a_rotation_to_the_new_one;
 mod a_device_reads_every_page_of_its_keys;
 mod a_device_shown_a_kind_still_open_seals_the_new_epoch_to_no_contact;
 mod a_device_shown_a_log_without_a_revocation_seals_the_new_epoch_to_no_one;
@@ -138,11 +152,14 @@ mod a_device_shown_an_administrator_not_yet_demoted_seals_them_no_new_escrow_key
 mod a_device_that_knows_a_head_only_from_its_summary_saves_on_it_offline;
 mod a_device_that_read_fewer_key_changes_never_rolls_a_contact_back;
 mod a_device_that_starts_offline_reads_and_lists_what_it_saved;
+mod a_drain_costs_the_same_however_long_the_blocks_history_is;
 mod a_file_added_to_a_shared_folder_opens_and_saves_for_who_it_was_shared_with;
 mod a_folder_listed_again_answers_offline_as_of_the_newer_listing;
 mod a_folder_of_blocks_with_large_metadata_reads_in_answers_that_fit_a_frame;
 mod a_folder_read_again_while_thousands_of_operations_wait_reads_only_its_blocks_own;
 mod a_folder_shared_with_a_contact_opens_for_them_alone;
+mod a_folder_too_large_for_one_part_imports_with_its_new_ids;
+mod a_full_organization_still_takes_its_policies_and_lets_go_of_blocks;
 mod a_grantee_inside_a_workspace_writes_once_an_editor_above_tends_after_a_demotion;
 mod a_grantee_who_is_not_a_contact_gets_the_key_by_the_log;
 mod a_grantee_who_never_signed_retires_its_old_key_too;
@@ -164,15 +181,22 @@ mod a_join_link_opener_refuses_a_log_the_server_makes_up;
 mod a_join_member_checks_a_hosts_log_once_per_join;
 mod a_join_member_refuses_a_host_the_server_makes_up;
 mod a_joiner_whose_grant_was_revoked_is_refused_by_the_host;
+mod a_journal_entry_whose_write_failed_is_written_with_the_next;
+mod a_journal_rebased_past_what_it_heard_numbers_on_from_its_base;
 mod a_kept_contact_a_later_build_wrote_is_kept_as_it_is;
 mod a_kept_edit_a_later_build_wrote_is_never_replayed;
 mod a_key_a_contact_may_not_send_stays_refused_across_the_readers_new_phrase;
 mod a_key_a_contact_may_not_send_stays_refused_once_sealed_again_after_its_key_change;
+mod a_key_a_contact_sealed_before_its_chain_broke_is_sealed_again_after_a_new_link;
 mod a_key_a_contact_sealed_between_two_of_its_new_phrases_opens_once_both_are_followed;
 mod a_key_a_contact_sealed_to_a_replaced_phrase_before_its_own_new_one_opens_with_the_new_one;
 mod a_key_a_contact_sealed_to_a_replaced_phrase_opens_after_the_two_link_again;
 mod a_key_a_contact_seals_after_their_revocation_is_not_taken;
+mod a_key_a_stranger_sealed_as_it_took_a_new_phrase_is_sealed_again;
+mod a_key_a_stranger_sealed_as_its_reader_took_a_new_phrase_reaches_the_new_one;
 mod a_key_change_reaches_a_contact_offline_and_is_read_from_its_mailbox;
+mod a_key_judged_while_the_log_it_goes_by_is_being_read_waits_for_the_read;
+mod a_key_nobody_opens_leaves_the_account_free_to_take_a_new_phrase;
 mod a_key_of_a_block_closed_to_the_reader_outlasts_its_new_phrase;
 mod a_key_opened_from_escrow_arrives_and_unlocks_its_block;
 mod a_key_opened_through_a_chain_longer_than_any_tree_is_outdated;
@@ -199,13 +223,20 @@ mod a_local_account_keeps_what_it_makes_as_final_with_no_server;
 mod a_local_accounts_log_is_numbered_on_the_device;
 mod a_local_move_into_the_blocks_own_descendant_is_refused;
 mod a_log_appended_offline_is_sent_in_order_once_the_device_reconnects;
+mod a_log_entry_made_offline_is_sent_under_a_key_one_revoked_meanwhile_never_gets;
+mod a_log_entry_waits_for_a_key_on_its_way_however_many_drains_it_takes;
+mod a_log_entry_waits_for_who_may_make_its_new_key_however_many_drains_it_takes;
+mod a_log_entry_whose_new_key_never_comes_is_given_back_after_some_drains;
+mod a_log_that_does_not_arrive_holds_back_only_the_block_it_judges;
 mod a_log_that_grows_while_heads_are_compared_is_read_again;
 mod a_log_the_server_cut_or_forked_is_reported_and_not_taken;
 mod a_long_listing_is_read_page_by_page;
+mod a_long_send_of_log_entries_ends_under_a_key_one_revoked_meanwhile_never_gets;
 mod a_lowering_sent_again_once_the_server_holds_it_is_answered_as_appended;
 mod a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten;
 mod a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it;
 mod a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_before_any_log_shows_it;
+mod a_manager_who_does_not_open_a_blocks_scope_makes_it_no_other;
 mod a_managers_revocation_on_a_block_above_whose_write_was_lost_is_sent_again;
 mod a_member_removal_whose_write_was_lost_and_is_refused_when_sent_again_is_told_to_have_not_gone_through;
 mod a_member_served_the_organizations_log_short_of_a_demotion_escrows_and_seals_nothing_to_them;
@@ -216,16 +247,22 @@ mod a_member_with_view_is_served_no_other_members_grant;
 mod a_merge_left_waiting_is_sent_once_the_device_reconnects;
 mod a_merge_on_a_local_commit_under_a_made_up_key_is_set_aside_not_uploaded;
 mod a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacements_objects;
+mod a_message_with_no_key_yet_whose_writer_may_no_longer_write_is_given_back;
 mod a_move_refused_to_an_editor_drops_only_the_move;
+mod a_name_given_offline_is_sealed_again_once_its_scope_is_outdated;
+mod a_name_given_offline_with_no_key_to_seal_it_is_set_aside_alone;
 mod a_new_device_opens_a_company_organization_from_the_pin_in_the_accounts_block;
 mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer;
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
 mod a_new_phrase_on_an_account_that_never_made_its_account_block_seals_that_blocks_key_too;
 mod a_new_phrase_too_large_for_one_write_goes_in_parts;
+mod a_note_made_offline_where_nothing_is_any_more_is_set_aside;
+mod a_note_moved_out_of_an_unsent_folder_is_made_where_it_is_now;
 mod a_notification_is_sealed_in_the_one_format;
 mod a_notification_opens_only_for_the_blocks_members;
 mod a_notification_sealed_under_another_blocks_key_is_refused;
 mod a_page_checked_against_a_head_that_moved_meanwhile_is_read_again;
+mod a_page_no_longer_shared_is_shared_again_by_a_manager_who_came_later;
 mod a_part_one_scopes_kept_edits_name_survives_another_scopes_collection;
 mod a_part_only_a_stash_made_offline_names_survives_a_collection;
 mod a_part_only_an_older_commit_names_survives_a_collection;
@@ -254,6 +291,9 @@ mod a_redaction_made_while_a_device_was_away_is_told_as_it_reconnects;
 mod a_refused_move_with_a_definition_behind_it_puts_the_block_back_at_once;
 mod a_relay_sealed_under_another_blocks_key_is_refused;
 mod a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_already_awaits;
+mod a_renewal_covers_a_block_moved_offline_into_an_unsent_folder;
+mod a_renewal_covers_a_block_set_aside_as_someone_elses;
+mod a_renewal_covers_a_block_whose_creation_the_server_took_unheard;
 mod a_reordered_reference_list_keeps_its_new_order;
 mod a_request_fails_once_a_ping_goes_unanswered;
 mod a_request_on_a_link_gone_silent_fails_without_waiting_for_the_idle_ping;
@@ -267,6 +307,9 @@ mod a_revocation_the_server_makes_is_signed_into_the_log_by_a_manager;
 mod a_save_keeps_defined_metadata_it_does_not_know_and_drops_stale_derived_metadata;
 mod a_save_under_an_epoch_the_log_outdates_rotates_first;
 mod a_saved_record_that_does_not_decode_leaves_the_rest_readable;
+mod a_seal_replaced_as_a_new_phrase_is_taken_is_never_put_back;
+mod a_seal_whose_journal_base_the_server_never_takes_goes_without_it;
+mod a_sealer_seals_again_once_the_reader_ends_a_broken_chain_by_a_link_of_its_own;
 mod a_second_administrator_edits_the_organizations_settings;
 mod a_server_that_serves_a_contacts_older_name_card_takes_back_no_rename;
 mod a_share_link_admits_only_members_unless_the_policy_lets_it_admit_guests;
@@ -281,6 +324,7 @@ mod a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_refused;
 mod a_stale_card_does_not_make_a_replaced_signing_key_current;
 mod a_stale_save_is_rejected_with_the_head_to_merge_against;
 mod a_submission_reaches_every_participant_numbered_and_sealed;
+mod a_summary_read_before_a_publish_never_brings_back_the_name_a_waiting_rename_changed;
 mod a_summary_read_before_a_publish_never_brings_back_the_old_head;
 mod a_summary_read_before_a_rotation_never_brings_back_the_old_key;
 mod a_summary_read_while_a_move_waits_to_be_sent_shows_the_move;
@@ -314,14 +358,19 @@ mod an_edit_made_offline_across_a_demotion_is_sealed_again_under_a_key_the_demot
 mod an_edit_made_offline_across_a_removal_is_sealed_again_under_a_key_the_removed_never_get;
 mod an_edit_made_offline_by_an_author_demoted_since_stays_set_aside;
 mod an_edit_made_offline_under_a_made_up_key_is_sealed_again_under_a_key_bob_never_gets;
+mod an_edit_sealed_online_is_saved_though_the_server_never_takes_its_journal_base;
+mod an_edit_the_server_kept_unanswered_settles_below_the_head_while_one_beside_it_waits;
 mod an_edit_the_server_kept_without_answering_settles_once_another_device_builds_on_it;
 mod an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_after_some_drains;
 mod an_editor_rotates_a_workspace_a_reader_was_taken_off;
 mod an_editor_served_part_of_the_organizations_log_signs_into_it;
 mod an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_comes;
 mod an_entry_signed_with_a_replaced_key_after_its_replacement_answers_replaced;
+mod an_entry_the_server_could_not_store_waits_and_is_sent_once;
 mod an_entry_the_server_refuses_is_kept_until_it_is_let_go;
+mod an_epoch_made_while_a_block_waits_to_be_sent_leaves_it_out;
 mod an_escrow_key_a_demoted_administrator_makes_is_refused;
+mod an_escrow_key_sealed_as_an_administrator_took_a_new_phrase_opens_with_the_new_one;
 mod an_escrow_key_the_server_puts_in_place_is_refused;
 mod an_escrow_secret_is_held_apart_from_content_keys;
 mod an_escrow_wrap_from_a_revoked_editor_waits_on_a_log_short_of_what_was_kept;
@@ -330,13 +379,17 @@ mod an_exported_log_verifies_elsewhere_against_the_block_it_was_written_in;
 mod an_image_round_trips_without_being_re_encoded;
 mod an_import_another_device_of_the_account_made_first_stands;
 mod an_import_under_the_id_of_a_block_someone_else_made_is_set_aside;
+mod an_imports_signature_is_no_message_its_importer_wrote;
 mod an_invitation_is_made_and_opens_where_share_links_are_off_but_the_organization_shares_outside;
 mod an_invitation_makes_its_first_opener_a_contact_with_the_access_chosen;
 mod an_invitation_whose_contact_link_fails_leaves_no_share_link;
 mod an_offer_of_ownership_ends_with_the_access_of_whom_it_was_made_to;
 mod an_offline_edit_merges_against_the_head_it_left_after_the_server_pruned_it;
 mod an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it;
+mod an_offline_edit_on_a_head_the_device_never_had_is_sealed;
 mod an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base;
+mod an_offline_edit_on_a_merge_whose_stash_the_server_pruned_reaches_it;
+mod an_offline_edit_on_a_rename_the_device_never_had_keeps_the_new_name;
 mod an_offline_save_under_a_key_named_between_the_last_lowering_and_the_head_goes_through;
 mod an_offline_save_whose_log_read_failed_reads_it_again_before_it_is_sent;
 mod an_old_key_the_server_relabels_as_a_new_epoch_opens_nothing;
@@ -369,8 +422,10 @@ mod commits_made_offline_by_a_fast_clock_are_sent_once_the_device_connects;
 mod contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase;
 mod contents_read_together_match_what_each_block_saved;
 mod devices_shown_two_logs_find_the_fork_when_they_compare_heads;
+mod discarding_a_folder_the_server_never_had_discards_what_was_made_in_it;
 mod edits_sealed_offline_are_published_when_the_device_reconnects;
 mod edits_to_a_block_whose_access_was_lost_wait_aside_until_it_returns;
+mod entries_the_server_takes_no_more_of_for_now_are_each_read_a_few_times;
 mod every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in;
 mod history_is_thinned_but_the_head_and_bookmarks_survive;
 mod kept_edits_sealed_with_a_key_not_on_the_device_keep_their_origin_until_it_arrives;
@@ -382,19 +437,25 @@ mod making_a_block_whose_log_this_device_holds_keeps_its_root;
 mod metadata_is_sealed_on_the_server_and_opened_by_members;
 mod metadata_that_does_not_decode_is_an_error_rather_than_blank;
 mod moving_a_block_to_the_top_follows_who_may_make_workspaces;
+mod notes_made_offline_are_sent_under_the_epoch_there_is;
 mod objects_move_between_devices_and_a_bucket_directly;
 mod objects_move_through_the_servers_own_s3_endpoint;
 mod of_two_joins_of_one_block_on_their_way_only_the_newer_answers_for_the_session;
 mod one_bad_entry_among_good_ones_is_the_only_one_refused;
+mod only_what_goes_on_a_refused_edit_is_set_aside_with_it;
 mod participants_of_a_session_compare_the_log_heads_they_kept;
 mod references_declared_by_content_reach_the_graph;
 mod relayed_messages_reach_one_peer_or_all_of_them_sealed;
 mod removing_a_member_rotates_a_workspaces_search_index_with_it;
 mod removing_a_member_rotates_the_organizations_settings;
 mod removing_a_member_shuts_them_out_and_rotates_what_they_could_read;
+mod seals_made_offline_the_journal_cannot_start_from_go_without_it;
+mod sending_what_waits_reads_each_operation_a_few_times;
 mod summaries_naming_a_block_twice_keep_its_newer_head;
 mod swapping_ids_replaces_every_written_form_of_each;
+mod telling_what_waits_reads_no_more_of_it_however_much_waits;
 mod the_account_block_shares_a_bounded_set_of_heads;
+mod the_end_of_a_log_is_read_from_the_length_this_device_last_heard;
 mod the_first_page_of_a_long_log_costs_that_page_and_log_n_hashes;
 mod the_next_editor_seals_once_the_server_writes_a_lost_holders_leave;
 mod the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_by_its_head;
@@ -408,8 +469,13 @@ mod two_peers_of_one_account_read_each_others_blocks;
 mod what_a_policy_governs_waits_while_the_server_cannot_read_it;
 mod what_another_scope_on_the_device_names_survives_a_collection;
 mod what_changed_of_a_history_let_go_meanwhile_is_never_kept_as_the_whole;
+mod what_is_in_a_folder_moved_offline_is_readable_where_it_is_and_nowhere_else;
 mod what_is_in_force_at_a_block_not_sent_yet_is_answered_from_this_device;
 mod what_is_made_in_a_block_the_server_refused_waits_aside_with_it;
+mod what_the_server_refused_of_a_fast_clock_is_sent_once_the_clock_is_right;
+mod what_waits_in_a_folder_someone_else_made_goes_there_and_outlives_what_was_made_of_it;
+mod what_waits_under_a_key_no_log_can_be_read_to_judge_is_not_sent;
+mod what_was_made_in_a_folder_moved_offline_is_made_in_it_where_it_is;
 mod whether_a_blocks_key_is_here_is_not_told_offline;
 
 struct Harness {
@@ -446,10 +512,19 @@ impl Harness {
     }
 
     async fn second(&self, owner: &Peer<MemoryStore>) -> Peer<MemoryStore> {
+        self.on_phrase(owner, owner.keys().identity().clone()).await
+    }
+
+    /// Another device of `owner`'s account, holding `phrase`.
+    async fn on_phrase(
+        &self,
+        owner: &Peer<MemoryStore>,
+        phrase: be_block_keys::RecoverySecret,
+    ) -> Peer<MemoryStore> {
         Peer::connect(
             PeerConfig::new(
                 &self.url,
-                owner.keys().identity().clone(),
+                phrase,
                 Credentials::Token(owner.token().to_owned()),
             )
             .organization(Some(owner.organization()))
@@ -530,23 +605,23 @@ impl Harness {
         .refs(refs.clone())
     }
 
-    async fn device(
+    async fn device<S: ObjectStore + Clone>(
         &self,
         like: &Peer<MemoryStore>,
         refs: &refs::RefsDb,
-        store: &MemoryStore,
-    ) -> Peer<MemoryStore> {
+        store: &S,
+    ) -> Peer<S> {
         Peer::connect(self.config(like, refs), store.clone())
             .await
             .unwrap()
     }
 
-    fn offline(
+    fn offline<S: ObjectStore + Clone>(
         &self,
         like: &Peer<MemoryStore>,
         refs: &refs::RefsDb,
-        store: &MemoryStore,
-    ) -> Peer<MemoryStore> {
+        store: &S,
+    ) -> Peer<S> {
         Peer::cached(self.config(like, refs), like.account(), store.clone()).unwrap()
     }
 
@@ -563,7 +638,7 @@ impl Harness {
             .0
     }
 
-    async fn reconnect(&self, peer: &Peer<MemoryStore>, token: String) {
+    async fn reconnect<S: ObjectStore>(&self, peer: &Peer<S>, token: String) {
         self.reconnect_on(peer, token, &Clock::real()).await;
     }
 
@@ -574,12 +649,12 @@ impl Harness {
             .await;
     }
 
-    async fn reconnect_on(&self, peer: &Peer<MemoryStore>, token: String, clock: &Clock) {
+    async fn reconnect_on<S: ObjectStore>(&self, peer: &Peer<S>, token: String, clock: &Clock) {
         let (connection, signed_in) =
             Connection::connect(&self.url, clock, &Credentials::Token(token))
                 .await
                 .expect("the server signs the device in");
-        peer.attach(connection, signed_in.token).await.unwrap();
+        peer.attach(connection, signed_in.token.0).await.unwrap();
     }
 
     fn database(&self) -> rusqlite::Connection {
@@ -724,6 +799,43 @@ async fn import_one(
     peer.upload_import(queued, |_, imported| answers.push(imported))
         .await;
     answers
+}
+
+/// A store that counts the objects looked for or read.
+#[derive(Clone, Default)]
+struct Counting {
+    inner: MemoryStore,
+    looked: Arc<AtomicUsize>,
+}
+
+impl ObjectStore for Counting {
+    fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
+        self.inner.put(bytes)
+    }
+
+    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
+        self.looked.fetch_add(1, Ordering::Relaxed);
+        self.inner.get(hash)
+    }
+
+    fn has(&self, hash: Hash) -> Result<bool, StoreError> {
+        self.looked.fetch_add(1, Ordering::Relaxed);
+        self.inner.has(hash)
+    }
+
+    fn remove(&self, hash: Hash) -> Result<(), StoreError> {
+        self.inner.remove(hash)
+    }
+
+    fn identity(&self) -> Option<Vec<u8>> {
+        self.inner.identity()
+    }
+}
+
+impl Counting {
+    fn looked(&self) -> usize {
+        self.looked.load(Ordering::Relaxed)
+    }
 }
 
 async fn text(peer: &Peer<MemoryStore>, block: Uuid) -> String {
@@ -947,7 +1059,7 @@ impl Drop for RefsFile {
 }
 
 /// The build of a block's type the test peers run.
-const BUILD: be_block_store::Hash = be_block_store::Hash::from_bytes([3; 32]);
+const BUILD: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([3; 32]);
 
 /// Two notes `peer` saved, each in a workspace of its own: one whose readers are many, say, and
 /// one whose readers are few. A server that holds both could serve what was sealed in the open
@@ -1024,14 +1136,16 @@ fn plant_wrap(harness: &Harness, organization: Uuid, wrap: &be_block_protocol::W
         .database()
         .execute(
             "INSERT OR REPLACE INTO wrapped_keys
-                (organization_id, key_id, wrapped_by, sender, sealed)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+                (organization_id, key_id, wrapped_by, sender, sealed, sealed_by, sealed_to)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             rusqlite::params![
                 organization.to_string(),
                 wrap.key.to_string(),
                 format!("account:{to}"),
                 wrap.sender.to_string(),
-                wrap.sealed
+                wrap.sealed,
+                wrap.sealed_by,
+                wrap.sealed_to
             ],
         )
         .unwrap();
@@ -1051,6 +1165,8 @@ fn served_wrap(
         wrapped: vec![be_block_protocol::WrappedKey {
             key,
             wrapped_by: be_block_protocol::WrappedBy::Account(account),
+            sealed_by: None,
+            sealed_to: None,
             sender,
             sealed,
         }],
@@ -1346,7 +1462,7 @@ impl LostRevocation {
         .await
         .expect("the server signs the device in");
         self.tablet
-            .attach(connection, signed_in.token)
+            .attach(connection, signed_in.token.0)
             .await
             .unwrap();
     }
@@ -1388,6 +1504,139 @@ impl LostRevocation {
         drop(self.relay);
         self.harness.stop().await;
     }
+}
+
+/// A workspace `owner` shares with `member` to edit, and what a device of `member`'s kept of it
+/// before it went offline.
+struct Away {
+    harness: Harness,
+    owner: Peer<MemoryStore>,
+    member: Peer<MemoryStore>,
+    team: Uuid,
+    refs: refs::RefsDb,
+    store: MemoryStore,
+}
+
+impl Away {
+    async fn start() -> Self {
+        let harness = Harness::start().await;
+        let owner = harness.owner("owner@example.com").await;
+        let member = harness.member(&owner, "member@example.com").await;
+        let team = workspace(&owner, "Team").await;
+        let public = owner.verified_identity(member.account()).unwrap();
+        owner
+            .share(team, member.account(), Access::Edit, &public)
+            .await
+            .unwrap();
+        let away = Self {
+            harness,
+            owner,
+            member,
+            team,
+            refs: refs::RefsDb::memory(),
+            store: MemoryStore::new(),
+        };
+        let laptop = away
+            .harness
+            .device(&away.member, &away.refs, &away.store)
+            .await;
+        laptop.summary(team).await.unwrap();
+        laptop.refresh_keys(None).await.unwrap();
+        away
+    }
+
+    /// The device, started offline.
+    fn device(&self) -> Peer<MemoryStore> {
+        self.harness.offline(&self.member, &self.refs, &self.store)
+    }
+
+    async fn back(&self, device: &Peer<MemoryStore>) {
+        self.harness.reconnect(device, self.member.token()).await;
+    }
+
+    async fn grant(&self, access: Access) {
+        self.owner
+            .grant(self.team, self.member.account(), access)
+            .await
+            .unwrap();
+    }
+
+    /// Takes the member's access away and gives it back, which outdates the workspace's epoch.
+    async fn outdate(&self) {
+        self.grant(Access::View).await;
+        self.grant(Access::Edit).await;
+    }
+}
+
+/// A block named `name` made on `device`, which is offline.
+async fn made_offline<C: BlockContent>(
+    device: &Peer<MemoryStore>,
+    name: &str,
+    parent: Uuid,
+) -> Uuid {
+    device
+        .keep_creation(
+            Uuid::now_v7(),
+            C::CONTENT_TYPE,
+            BlockParent::Block(parent),
+            &BlockMetadata::named(name),
+            false,
+        )
+        .await
+        .unwrap()
+        .id
+}
+
+/// A note named `text` that says so, made on `device`, which is offline.
+async fn note_offline(device: &Peer<MemoryStore>, text: &str, parent: Uuid) -> Uuid {
+    let note = made_offline::<TextContent>(device, text, parent).await;
+    let kept = device.save(note, &TextBlock::of(text), None).await;
+    assert!(matches!(kept, Ok(Saved::Kept(_))), "{kept:?}");
+    note
+}
+
+/// Has `device` give `away`'s workspace the new epoch it is due, by making a block in it.
+async fn renew(away: &Away, device: &Peer<MemoryStore>) {
+    let before = epochs(device, away.team);
+    device
+        .create::<TextContent>(BlockParent::Block(away.team))
+        .await
+        .expect("the workspace gets a new epoch, and a block is made in it");
+    assert!(epochs(device, away.team) > before, "no epoch was made");
+}
+
+/// Checks that the name and content the server has of `block` are sealed under its newest key,
+/// one of the newest epoch of `away`'s workspace.
+async fn served_under_current_keys(away: &Away, block: Uuid) {
+    let reader = away
+        .harness
+        .device(&away.owner, &refs::RefsDb::memory(), &MemoryStore::new())
+        .await;
+    reader.refresh_keys(None).await.unwrap();
+    let served = reader.summary(block).await.unwrap();
+    let key = served.key.expect("the server names its key");
+    assert!(
+        !reader.key_outdated(block, key).await.unwrap(),
+        "its key is of an outdated epoch"
+    );
+    assert_eq!(
+        be_block_store::sealed_key(&served.metadata).unwrap(),
+        key,
+        "its name is sealed under another key"
+    );
+    if let Some(head) = served.head {
+        reader.fetch_history(head).await.unwrap();
+        assert_eq!(
+            reader.commits().vault().sealed_under(head.hash()).unwrap(),
+            key,
+            "its content is sealed under another key"
+        );
+    }
+}
+
+/// How many epochs `device` holds of `block`'s scope.
+fn epochs(device: &Peer<MemoryStore>, block: Uuid) -> usize {
+    device.keys().keys_of(block, KeyKind::Scope).len()
 }
 
 /// A second device of `like`, connected through a fault relay in front of the server, with its
@@ -1441,11 +1690,8 @@ async fn lose_write<T>(
     let fired = std::sync::atomic::AtomicBool::new(false);
     let mut writes = relay.count(move |method, args| {
         let write = method == be_block_protocol::server::__args::SERVER_WRITE
-            && be_wasm_ops::wire::decode::<
-                be_wasm_ops::wire::Schema,
-                be_block_protocol::server::__args::ServerWriteArgs,
-            >(args)
-            .is_some_and(|written| matching(&written.ops))
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+                .is_some_and(|written| matching(&written.ops))
             && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
         if write && let Some(relay) = watching.upgrade() {
             relay.hold_requests(true);
@@ -1457,6 +1703,36 @@ async fn lose_write<T>(
         relay.cut();
     });
     relay.hold_requests(false);
+    sent
+}
+
+/// Runs `sending`, on a device connected through `relay`, cutting the connection once the server
+/// answered the first write that makes a block, before the device hears it.
+async fn lose_answer<T>(
+    relay: &Arc<be_block_fault_relay::Relay>,
+    sending: impl std::future::Future<Output = T>,
+) -> T {
+    let answering = Arc::downgrade(relay);
+    let mut made = relay.count(move |method, args| {
+        let makes = method == be_block_protocol::server::__args::SERVER_WRITE
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+                .is_some_and(|written| {
+                    written
+                        .ops
+                        .iter()
+                        .any(|op| matches!(op, be_block_protocol::Op::CreateBlock { .. }))
+                });
+        if makes && let Some(relay) = answering.upgrade() {
+            relay.hold_answers(true);
+        }
+        makes
+    });
+    let (sent, ()) = tokio::join!(sending, async {
+        let _ = made.wait_for(|made| *made > 0).await;
+        relay.held_beyond(0).await;
+        relay.cut();
+    });
+    relay.hold_answers(false);
     sent
 }
 
@@ -1473,7 +1749,7 @@ async fn reconnect_through(
     )
     .await
     .expect("the server signs the device in");
-    device.attach(connection, signed_in.token).await.unwrap();
+    device.attach(connection, signed_in.token.0).await.unwrap();
 }
 
 /// Makes `accepter` and `maker` each other's verified contacts, by a contact link `maker` makes.
@@ -1713,16 +1989,18 @@ async fn submitted(peer: &Peer<MemoryStore>, block: Uuid, counter: u64) {
 }
 
 /// A seal of a block's session: `content` on `expected`, holding the order through
-/// `through`.
-fn sealing<C: BlockContent>(
-    content: &C,
+/// `through`, in the run the order of a block starts in on `peer`'s server.
+fn sealing<'a, C: BlockContent>(
+    peer: &Peer<MemoryStore>,
+    content: &'a C,
     expected: be_block_commit::CommitId,
     through: u64,
-) -> Write<'_> {
+) -> Write<'a> {
     Write::encoded(C::CONTENT_TYPE, content.parts(), Some(expected)).seals_journal(Some(
         SealsJournal {
+            commit: None,
             tag: BUILD,
-            run: 0,
+            run: peer.first_run(),
             through,
             state: format!("state through {through}").into_bytes(),
             parts: Vec::new(),
@@ -1737,7 +2015,10 @@ async fn server_journal(
     block: Uuid,
 ) -> Option<(Option<be_block_commit::CommitId>, u64, Vec<u64>)> {
     let read = peer.read_contents(&[(block, None)]).await.unwrap();
-    let journal = read.into_iter().next().and_then(|read| read.journal)?;
+    let journal = read
+        .into_iter()
+        .next()
+        .and_then(|read| read.journal.unwrap())?;
     Some((
         journal.base.commit,
         journal.base.sequence,

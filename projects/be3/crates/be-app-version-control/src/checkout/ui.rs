@@ -14,9 +14,6 @@ use beui::Overflow;
 use beui::{Align, Direction};
 use uuid::Uuid;
 
-const PADDING: Space = Space::Xl3;
-const SECTION_SPACING: Space = Space::Xl2;
-
 type ChangeRow = (Uuid, Uuid, Option<String>, &'static str);
 
 type ConflictRow = (
@@ -164,166 +161,116 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
     };
 
     view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
-                <Scroll>
-                    <Frame padding=PADDING>
-                        <List spacing=SECTION_SPACING>
-                            <List spacing=Space::Sm>
-                                <Text style=TextStyle::HEADING>"Checkout"</Text>
-                                <Text style=TextStyle::CAPTION @test_id={"checkout.summary"}>
-                                    {summary}
-                                </Text>
-                                <BlockLink
-                                    editor={editor}
-                                    block={repository}
-                                    @test_id={"checkout.repository"}
-                                />
-                                <Show value={move || !note.with(String::is_empty)}>
-                                    <Text style=TextStyle::CAPTION @test_id={"checkout.note"}>
-                                        {note}
-                                    </Text>
-                                </Show>
-                            </List>
-                            <Show value={behind}>
-                                <Card>
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Md
-                                    >
-                                        <ListItem grow=1.0>
-                                            <Text>
-                                                "Someone saved newer changes on this branch."
-                                            </Text>
-                                        </ListItem>
-                                        <Button
-                                            label="Bring them in"
-                                            glyph=ICON_ARROW_DOWN_TO_LINE
-                                            variant=ButtonVariant::Primary
-                                            disabled={blocked}
-                                            @test_id={"checkout.update"}
-                                            on_click={move || editor.version(VersionCommand::Update)}
-                                        />
-                                    </List>
-                                </Card>
-                            </Show>
-                            <Show value={move || !conflicts.with(Vec::is_empty)}>
-                                <Card>
-                                    <List spacing=Space::Lg>
-                                        <Text style=TextStyle::HEADING>"Clashing edits"</Text>
-                                        <Text style=TextStyle::CAPTION>
-                                            "These blocks were changed in two ways at once. Choose a version for each, or edit it and keep it as it is. You can keep working and save changes before you decide."
-                                        </Text>
-                                        <ForEach value={conflicts} view={conflict_rows} />
-                                    </List>
-                                </Card>
-                            </Show>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"Current change"</Text>
-                                    <Text style=TextStyle::CAPTION>
-                                        "Your edits are kept here as you make them. Describe them and save to start a new change on top."
-                                    </Text>
-                                    <Show value={unchanged}>
-                                        <Show
-                                            value={combining}
-                                            fallback={|| view! {
-                                                <Text style=TextStyle::CAPTION>
-                                                    "Nothing has changed since the last saved change."
-                                                </Text>
-                                            }}
-                                        >
-                                            <Text style=TextStyle::CAPTION>
-                                                "This change combines another branch into this one."
-                                            </Text>
-                                        </Show>
-                                    </Show>
-                                    <ForEach value={changes} view={change_rows} />
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Md
-                                    >
-                                        <ListItem grow=1.0>
-                                            <TextInput
-                                                value={description}
-                                                placeholder="What does this change do?"
-                                                label="Description"
-                                                @test_id={"checkout.description"}
-                                            />
-                                        </ListItem>
-                                        <Button
-                                            label="Save change"
-                                            glyph=ICON_CHECK
-                                            variant=ButtonVariant::Primary
-                                            disabled={save_blocked}
-                                            @test_id={"checkout.save"}
-                                            on_click={move || {
-                                                let text = description.get().trim().to_owned();
-                                                editor.version(VersionCommand::Finish { description: text });
-                                                description.set(String::new());
-                                            }}
-                                        />
-                                    </List>
-                                </List>
-                            </Card>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"Branches"</Text>
-                                    <ForEach value={branches} view={branch_rows} />
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Md
-                                    >
-                                        <ListItem grow=1.0>
-                                            <TextInput
-                                                value={branch_name}
-                                                placeholder="New branch"
-                                                label="New branch name"
-                                                @test_id={"checkout.branch-name"}
-                                            />
-                                        </ListItem>
-                                        <Button
-                                            label="Make branch"
-                                            glyph=ICON_GIT_BRANCH
-                                            variant=ButtonVariant::Secondary
-                                            disabled={branch_blocked}
-                                            @test_id={"checkout.make-branch"}
-                                            on_click={move || {
-                                                let name = branch_name.get().trim().to_owned();
-                                                editor.version(VersionCommand::CreateBranch { name });
-                                                branch_name.set(String::new());
-                                            }}
-                                        />
-                                    </List>
-                                </List>
-                            </Card>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"Saved changes"</Text>
-                                    <VersionHistory log={log} />
-                                </List>
-                            </Card>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"What was done"</Text>
-                                    <Text style=TextStyle::CAPTION>
-                                        "Every step is kept here, so any of them can be undone."
-                                    </Text>
-                                    <VersionSteps
-                                        editor={editor}
-                                        operations={operations}
-                                        blocked={blocked}
-                                    />
-                                </List>
-                            </Card>
-                        </List>
-                    </Frame>
-                </Scroll>
-            </ListItem>
-        </List>
+        <Page title="Checkout" description={summary}>
+            <List spacing=Space::Sm>
+                <BlockLink editor={editor} block={repository} @test_id={"checkout.repository"} />
+                <Show value={move || !note.with(String::is_empty)}>
+                    <Text style=TextStyle::CAPTION @test_id={"checkout.note"}>{note}</Text>
+                </Show>
+            </List>
+            <Show value={behind}>
+                <Card>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <ListItem grow=1.0>
+                            <Text>"Someone saved newer changes on this branch."</Text>
+                        </ListItem>
+                        <Button
+                            label="Bring them in"
+                            glyph=ICON_ARROW_DOWN_TO_LINE
+                            role=ButtonRole::Primary
+                            disabled={blocked}
+                            @test_id={"checkout.update"}
+                            on_click={move || editor.version(VersionCommand::Update)}
+                        />
+                    </List>
+                </Card>
+            </Show>
+            <Show value={move || !conflicts.with(Vec::is_empty)}>
+                <Card>
+                    <Section
+                        title="Clashing edits"
+                        description="These blocks were changed in two ways at once. Choose a version for each, or edit it and keep it as it is. You can keep working and save changes before you decide."
+                    >
+                        <ForEach value={conflicts} view={conflict_rows} />
+                    </Section>
+                </Card>
+            </Show>
+            <Section
+                title="Current change"
+                description="Your edits are kept here as you make them. Describe them and save to start a new change on top."
+            >
+                <Show value={unchanged}>
+                    <Show
+                        value={combining}
+                        fallback={|| view! {
+                            <Text style=TextStyle::CAPTION>
+                                "Nothing has changed since the last saved change."
+                            </Text>
+                        }}
+                    >
+                        <Text style=TextStyle::CAPTION>
+                            "This change combines another branch into this one."
+                        </Text>
+                    </Show>
+                </Show>
+                <ForEach value={changes} view={change_rows} />
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <TextInput
+                            value={description}
+                            placeholder="What does this change do?"
+                            label="Description"
+                            @test_id={"checkout.description"}
+                        />
+                    </ListItem>
+                    <Button
+                        label="Save change"
+                        glyph=ICON_CHECK
+                        role=ButtonRole::Primary
+                        disabled={save_blocked}
+                        @test_id={"checkout.save"}
+                        on_click={move || {
+                            let text = description.get().trim().to_owned();
+                            editor.version(VersionCommand::Finish { description: text });
+                            description.set(String::new());
+                        }}
+                    />
+                </List>
+            </Section>
+            <Section title="Branches">
+                <ForEach value={branches} view={branch_rows} />
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <TextInput
+                            value={branch_name}
+                            placeholder="New branch"
+                            label="New branch name"
+                            @test_id={"checkout.branch-name"}
+                        />
+                    </ListItem>
+                    <Button
+                        label="Make branch"
+                        glyph=ICON_GIT_BRANCH
+                        disabled={branch_blocked}
+                        @test_id={"checkout.make-branch"}
+                        on_click={move || {
+                            let name = branch_name.get().trim().to_owned();
+                            editor.version(VersionCommand::CreateBranch { name });
+                            branch_name.set(String::new());
+                        }}
+                    />
+                </List>
+            </Section>
+            <Section title="Saved changes">
+                <VersionHistory log={log} />
+            </Section>
+            <Section
+                title="What was done"
+                description="Every step is kept here, so any of them can be undone."
+            >
+                <VersionSteps editor={editor} operations={operations} blocked={blocked} />
+            </Section>
+        </Page>
     }
 }
 
@@ -381,7 +328,12 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
                 <Text style=TextStyle::CAPTION>{label}</Text>
             </List>
             {compared.then(|| view! {
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=Space::Md
+                    wrap=true
+                >
                     <Text style=TextStyle::CAPTION>"Before"</Text>
                     <BlockLink editor={editor} block={base} fallback="none" />
                     <Text style=TextStyle::CAPTION>"Yours"</Text>
@@ -390,31 +342,27 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
                     <BlockLink editor={editor} block={theirs} fallback="none" />
                 </List>
             })}
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Use before"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.base.{block}")}
                     on_click={take_base}
                 />
                 <Button
                     label="Use yours"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.ours.{block}")}
                     on_click={take_ours}
                 />
                 <Button
                     label="Use incoming"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.theirs.{block}")}
                     on_click={take_theirs}
                 />
                 <Button
                     label="Keep as it is"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.keep.{block}")}
                     on_click={keep}
@@ -444,23 +392,23 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             <ListItem grow=1.0>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            {(!current).then(|| view! {
+            <Toolbar label="Branch">||
+                {(!current).then(|| view! {
+                    <Button
+                        label="Combine into this"
+                        glyph=ICON_GIT_MERGE
+                        disabled={blocked}
+                        @test_id=merge_test_id
+                        on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
+                    />
+                })}
                 <Button
-                    label="Combine into this"
-                    glyph=ICON_GIT_MERGE
-                    variant=ButtonVariant::Ghost
-                    disabled={blocked}
-                    @test_id=merge_test_id
-                    on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
+                    label={label}
+                    disabled={move || blocked.get() || current}
+                    @test_id=switch_test_id
+                    on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}
                 />
-            })}
-            <Button
-                label={label}
-                variant=ButtonVariant::Secondary
-                disabled={move || blocked.get() || current}
-                @test_id=switch_test_id
-                on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}
-            />
+            </Toolbar>
         </List>
     }
 }

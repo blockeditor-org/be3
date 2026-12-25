@@ -79,7 +79,10 @@ impl Document {
         let Some(root) = self.root() else {
             return found;
         };
-        let viewport = self.viewport.as_ref().map(|(_, rect, _)| *rect);
+        let viewport = self
+            .viewport
+            .as_ref()
+            .map(|(_, rect, _)| self.with_insets(*rect));
         // How far the frames above each node translate it, and the overlay it is in,
         // so a clip is checked moved with whatever moved its content under it: a toast
         // or page sliding under a clip is in motion, not cut off. An overlay is placed
@@ -143,7 +146,7 @@ impl Document {
 
     pub(crate) fn outlined_extent(&self, rects: &Rects, id: NodeId) -> Option<Rect> {
         let mut extent = rects.get(&id)?;
-        let grid = self.pixel_grid();
+        let grid = self.pixel_grid_in(self.window_of(id));
         let mut pending = vec![id];
         let mut visited = 0;
         while let Some(node) = pending.pop() {
@@ -253,7 +256,7 @@ impl Document {
         }
     }
 
-    pub fn node_path(&self, id: NodeId) -> String {
+    pub(crate) fn node_path(&self, id: NodeId) -> String {
         let mut parts = Vec::new();
         let mut current = Some(id);
         while let Some(node) = current {

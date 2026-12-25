@@ -119,7 +119,7 @@ pub(crate) fn StatusButton(
                         </Show>
                     </List>
                 }}
-            >|handle: PopoverHandle|
+            >|handle: PopupHandle|
                 <QuickSettings status={status} power={power} page={page} popover={handle} />
             </BarPopup>
             <PowerDialog choice={power} />
@@ -132,7 +132,7 @@ fn QuickSettings(
     status: Status,
     power: PowerChoice,
     page: Signal<Page>,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     let back = Callback::new(move |()| page.set(Page::Main));
     let close = Callback::new(move |()| popover.close.call(()));
@@ -289,14 +289,14 @@ fn QuickTile(
 #[component]
 pub(crate) fn BackButton(on_click: Callback<()>) -> NodeId {
     view! {
-        <Button
-            icon_only=true
-            glyph=ICON_ARROW_LEFT
-            label="Back"
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Small
-            @test_id={"desktop.quick.back"}
-            on_click={move || on_click.call(())}
-        />
+        <Toolbar>||
+            <Button
+                icon_only=true
+                glyph=ICON_ARROW_LEFT
+                label="Back"
+                @test_id={"desktop.quick.back"}
+                on_click={move || on_click.call(())}
+            />
+        </Toolbar>
     }
 }

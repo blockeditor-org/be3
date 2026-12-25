@@ -21,12 +21,10 @@ fn the_stacks_instance_finds_blocks_for_quick_open() {
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     start_and_open(&mut served, config);
     let block = uuid::Uuid::new_v4();

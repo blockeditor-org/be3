@@ -1,6 +1,8 @@
-use be_sdk_beui::{Drag, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{Arrival, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
 use be_type_image::BlobFile as _;
 use beui::NodeId;
+use beui::clipboard::ClipBlock;
+use beui::drag;
 use beui::reactive::*;
 use beui::styled::*;
 use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
@@ -8,7 +10,7 @@ use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
 use super::embeds::ResolvedEmbed;
 use super::large_embed::{LargeEmbed, embed_is_live};
 use super::state::{FocusedEmbed, State};
-use beui::{Align, PickedFile};
+use beui::{Align, PickedFile, Pos2};
 
 #[component]
 pub(crate) fn TextSurface(state: State) -> NodeId {
@@ -31,8 +33,19 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
                 .map(|(_, cursor)| (cursor.caret, cursor.color)),
         )
     });
-    let drag = state.editor.drag();
-    let drop_caret = create_memo(move || drop_target(state, drag.get()));
+    let surface = NodeRef::new();
+    let site = use_drop_site(
+        Func::new(move |arrival: Arrival| {
+            state.editor.editable().get_untracked() && arrival.blocks_into(state.block_id).is_some()
+        }),
+        Func::new(move |_: Arrival| {
+            drag::custom(surface, move |_, at| untrack(|| drop_target(state, at.pos)))
+        }),
+        Callback::new(move |(arrival, byte): (Arrival, usize)| {
+            embed_blocks(state, &arrival.blocks().unwrap_or_default(), byte);
+        }),
+    );
+    let drop_caret = site.over;
     let embed_row = move |widget: usize| {
         let embed = state.embeds.get_untracked().get(widget).cloned();
         match embed {
@@ -50,11 +63,6 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
         }
     };
 
-    let dragged = state.editor.drag();
-    create_effect(move || {
-        let drag = dragged.get();
-        untrack(|| take_drag(state, drag));
-    });
     create_effect(move || {
         state.text.content().track();
         state.refresh_embeds();
@@ -90,6 +98,8 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
             read_only={state.editor.read_only()}
             line_numbers={state.line_numbers}
             scroll_past_end=true
+            @node_ref={&surface}
+            keyboard_on_focus=false
             @test_id={"text.surface"}
             on_widget_press={move |widget: usize| focus_embed(state, widget)}
             on_image_paste={move |image: PickedFile| paste_image(state, image)}
@@ -147,7 +157,6 @@ fn OpenEmbed(state: State, widget: usize) -> NodeId {
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <Button
                     label="Edit"
-                    variant=ButtonVariant::Secondary
                     @test_id={"text.embed.open"}
                     on_click={move || {
                         if let Some((id, block_type)) = target {
@@ -179,43 +188,30 @@ fn focus_embed(state: State, widget: usize) -> bool {
     true
 }
 
-fn drop_target(state: State, drag: Option<Drag>) -> Option<usize> {
-    let drag = drag?;
-    if drag.block_id == state.block_id {
-        return None;
-    }
-    let byte = state.text.byte_at(drag.position)?;
+/// The byte of the text an embed dropped at `at`, in the window's points, goes in at.
+fn drop_target(state: State, at: Pos2) -> Option<usize> {
+    let byte = state.text.byte_at(at)?;
     let position = state
         .text
         .with_core(|core| core.cursor_stop(byte, CursorLeftRightStop::UnicodeGraphemeCluster));
     state.text.with_core(|core| core.position_index(position))
 }
 
-fn take_drag(state: State, drag: Option<Drag>) {
-    let Some(drag) = drag else {
-        return;
-    };
-    if drag.block_id == state.block_id {
-        return;
-    }
-    state.editor.accept_drag(true);
-    if !drag.dropped {
-        return;
-    }
-    let Some(byte) = drop_target(state, Some(drag)) else {
-        return;
-    };
+/// Embeds `blocks` in the text at `byte`, after one another.
+fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
     let position = state.text.with_core(|core| core.position(byte));
     state.text.execute(EditorCommand::SetSelection {
         anchor: position,
         focus: position,
     });
     let types = state.host().block_types();
-    let name = match state.inner().client.info(drag.block_id) {
-        Some(info) => info.label(types.as_ref()).name,
-        None => BlockLabel::new(types.as_ref(), drag.block_type, None, false).name,
-    };
-    state.insert_image_embed(drag.block_id, &name);
+    for block in blocks {
+        let name = match state.inner().client.info(block.id) {
+            Some(info) => info.label(types.as_ref()).name,
+            None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
+        };
+        state.insert_image_embed(block.id, &name);
+    }
     state.text.reveal_cursor();
 }
 

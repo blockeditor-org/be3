@@ -60,6 +60,13 @@ pub(crate) fn start(page: MessagePort) {
     PAGE.set(Some(page));
 }
 
+/// How a worker started from this one reaches the page's Web Audio: through this one's channel to
+/// it, while it has one.
+pub(crate) fn reach() -> Option<be_wasm_guest_host::web::Sound> {
+    PAGE.with_borrow(Clone::clone)
+        .map(be_wasm_guest_host::web::Sound::Through)
+}
+
 /// Lets go of every stream and of the page's channel, as the instance stopped.
 pub(crate) fn stop() {
     let streams = STREAMS.take();

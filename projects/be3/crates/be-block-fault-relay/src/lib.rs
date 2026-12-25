@@ -31,12 +31,14 @@ struct State {
     counters: Mutex<Vec<Counter>>,
     /// Which requests end the connection they come on (`refuse`).
     refusing: Mutex<Option<Refused>>,
+    holding_at: Mutex<Option<Refused>>,
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
 }
 
-/// The requests a test's network refuses, by method and encoded arguments (`Relay::refuse`).
+/// The requests a test's network refuses or holds back, by method and encoded arguments
+/// (`Relay::refuse`, `Relay::hold_requests_at`).
 pub type Refused = std::sync::Arc<dyn Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + Sync>;
 
 /// What a counter counts: the calls whose method and encoded arguments it matches.
@@ -91,6 +93,7 @@ impl Relay {
             held: watch::Sender::new(0),
             counters: Mutex::new(Vec::new()),
             refusing: Mutex::new(None),
+            holding_at: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
         });
         runtime.spawn(accept(listener, Arc::clone(&state)));
@@ -121,6 +124,16 @@ impl Relay {
             .stalling
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = true;
+    }
+
+    /// Holds back, as `hold_requests` does, the first request a client sends that `asked`
+    /// matches, with all its connection sends after it, until `hold_requests(false)`.
+    pub fn hold_requests_at(&self, asked: Refused) {
+        *self
+            .state
+            .holding_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(asked);
     }
 
     pub fn jam_at_next_request(&self) {
@@ -428,6 +441,19 @@ async fn pump(
                 link.cut.send_replace(true);
                 return;
             }
+            {
+                let mut holding_at = state
+                    .holding_at
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if holding_at
+                    .as_ref()
+                    .is_some_and(|asked| messages.iter().any(|(method, args)| asked(*method, args)))
+                {
+                    *holding_at = None;
+                    link.holding_requests.send_replace(true);
+                }
+            }
             if !messages.is_empty() {
                 let counters = state
                     .counters
@@ -525,10 +551,10 @@ impl Requests {
         }
         let mut messages = Vec::new();
         while let Some((payload, length)) = frame(&self.unread) {
-            if let Ok(be_wasm_ops::Frame::Start { method, args, .. }) =
-                be_wasm_ops::decode_frame(&payload)
+            if let Ok((be_wasm_ops::FrameHead::Start { method, .. }, args)) =
+                be_wasm_ops::FrameHead::split(&payload)
             {
-                messages.push((method, args));
+                messages.push((method, args.to_vec()));
             }
             self.unread.drain(..length);
         }

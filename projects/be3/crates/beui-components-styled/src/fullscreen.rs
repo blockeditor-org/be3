@@ -1,4 +1,6 @@
-use crate::dialog::{Modal, Scrim};
+use crate::backdrop::{Backdrop, Scrim};
+use crate::place::Place;
+use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -8,7 +10,10 @@ pub fn Fullscreen(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    Place::Page.provide();
     view! {
-        <Modal open scrim=Scrim::Strong on_dismiss={on_dismiss}>{content.call()}</Modal>
+        <unstyled::Modal open on_dismiss={on_dismiss}>||
+            <Backdrop scrim=Scrim::Strong>{content.call()}</Backdrop>
+        </unstyled::Modal>
     }
 }

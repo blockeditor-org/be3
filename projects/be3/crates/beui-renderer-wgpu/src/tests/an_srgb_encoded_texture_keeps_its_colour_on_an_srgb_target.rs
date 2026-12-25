@@ -9,7 +9,7 @@ fn an_srgb_encoded_texture_keeps_its_colour_on_an_srgb_target() {
     paint_quad(
         &target,
         &picture,
-        beui_draw::texture_quad::Quad {
+        be_lib_texture_quad::Quad {
             rect: [0.0, 0.0, 64.0, 64.0],
             srgb_encoded: true,
             ..Default::default()

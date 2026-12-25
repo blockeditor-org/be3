@@ -43,9 +43,13 @@ pub trait Instance: std::any::Any {
         Err("this editor does not create blocks".into())
     }
 
-    /// Opens on an artifact block (`opening-kind.artifact`), made from `data`, its settings as
+    /// Opens to keep an artifact block made (`opening-kind.artifact`) from `data`, its settings as
     /// stored.
     fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8]) {}
+
+    /// Opens as the dialog of an artifact's settings (`opening-kind.artifact-settings`), which
+    /// makes nothing.
+    fn connect_artifact_settings(&mut self, _artifact: Artifact) {}
 
     /// Opens as the Export dialog of another block (`opening-kind.export`), which the instance
     /// draws and closes with a dialog answer once the export is done or cancelled.
@@ -108,12 +112,6 @@ pub trait ViewHandler: std::any::Any {
     fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect>;
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SettingsDraft {
-    pub saved: Vec<u8>,
-    pub draft: Vec<u8>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShownView {
     pub instance: EditorInstanceId,
@@ -126,14 +124,17 @@ pub struct ShownView {
     pub pixels: [u32; 2],
     pub age: u32,
     pub spec: FrameSpec,
-    /// Whether the host asks the view to describe itself: a number that changes whenever the
-    /// host holds none of its tree, so it describes the whole tree again rather than what
-    /// changed (its screen changed, or describing started again).
+    /// The number of the accessibility tree the host holds of the view, whose changes the view
+    /// describes each frame: another number is another tree (its screen changed), which it
+    /// describes whole. None for a view the host takes no tree of.
     pub describe: Option<u64>,
-    pub seen: bool,
+    /// Nothing shows its editor (`editor-shown.hidden`).
+    pub hidden: bool,
     pub windows: bool,
     pub fit: bool,
     pub docked: bool,
+    /// The host draws over it: the dock it declares is hosted there.
+    pub covered: bool,
     pub host_place: Option<String>,
     pub anchor_space: Option<AnchorSpace>,
     pub origin: Option<Pos2>,
@@ -180,12 +181,12 @@ pub struct Frame {
     pub scrims: Vec<be_sdk_api::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
-    pub work_area: Option<Rect>,
+    pub keeps_focus: Vec<Rect>,
     pub window: WindowRequests,
     pub description: Option<be_sdk_api::Description>,
     /// The view's actions when they changed since its last frame, whether or not the host asks
-    /// the app to describe (`frame-report.actions`).
-    pub actions: Option<Vec<be_sdk_api::DescribedAction>>,
+    /// the app to describe (`view-state.actions`).
+    pub actions: Option<Vec<be_sdk_api::Action>>,
     pub stopped: Option<be_sdk_api::Stopped>,
     pub asks: Vec<be_sdk_api::WindowRequest>,
     pub anchored: Vec<Anchored>,

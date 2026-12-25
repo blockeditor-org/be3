@@ -4,14 +4,14 @@ use super::*;
 fn retention_prefers_states_that_were_left_alone() {
     let now = 100 * DAY;
     let policy = RetentionPolicy::default();
-    let quiet = CommitId::from_hash(be_block_store::Hash::of(b"quiet"));
+    let quiet = CommitId::from_hash(be_lib_parts::Hash::of(b"quiet"));
     let mut summaries = vec![
-        summary(CommitId::from_hash(be_block_store::Hash::of(b"head")), now),
+        summary(CommitId::from_hash(be_lib_parts::Hash::of(b"head")), now),
         summary(quiet, now - 10 * DAY - 6 * HOUR),
     ];
     for burst in 0..8i64 {
         summaries.push(summary(
-            CommitId::from_hash(be_block_store::Hash::of(&burst.to_le_bytes())),
+            CommitId::from_hash(be_lib_parts::Hash::of(&burst.to_le_bytes())),
             now - 10 * DAY - 7 * HOUR + burst * MINUTE,
         ));
     }

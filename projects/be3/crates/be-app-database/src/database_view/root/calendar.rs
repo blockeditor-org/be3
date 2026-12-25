@@ -18,10 +18,12 @@ use timeline::Timeline;
 
 const HOUR: i64 = 3600;
 const FIRST_DAY: Weekday = Weekday::Sunday;
+/// Around the number of a day and the title of an event.
+const ITEM_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 enum Layout {
     Day,
     Week,
@@ -154,7 +156,6 @@ fn Calendar(data: Data) -> NodeId {
                     />
                     <Button
                         label="Today"
-                        variant=ButtonVariant::Secondary
                         @test_id={"database-view.calendar.today"}
                         on_click={to_today}
                     />
@@ -169,9 +170,9 @@ fn Calendar(data: Data) -> NodeId {
                     <SegmentedControl
                         label="Layout"
                         options={view! {
-                            <ChoiceOption value=Layout::Day label={Layout::Day.label()} />
-                            <ChoiceOption value=Layout::Week label={Layout::Week.label()} />
-                            <ChoiceOption value=Layout::Month label={Layout::Month.label()} />
+                            <ChoiceItem value=Layout::Day label={Layout::Day.label()} />
+                            <ChoiceItem value=Layout::Week label={Layout::Week.label()} />
+                            <ChoiceItem value=Layout::Month label={Layout::Month.label()} />
                         }}
                         selected={layout}
                         @test_id={"database-view.calendar.layout"}

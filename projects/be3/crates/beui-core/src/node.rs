@@ -1,10 +1,11 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::PixelGrid;
-use beui_types::layout::Direction;
+use beui_types::layout::{Direction, Sides};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::document::Document;
@@ -84,6 +85,20 @@ pub enum FocusChild {
 pub struct Outlined {
     pub inner: Rect,
     pub outer: Rect,
+}
+
+/// How a scroll takes a child of what it holds as the anchor it keeps in place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScrollAnchor {
+    /// It may be the anchor: the first one in view is.
+    Holds,
+    /// It sticks to the edge of what scrolls it (CSS `position: sticky`), so it never is, as in
+    /// CSS's scroll anchoring: it moves with the offset, so holding it in place would shift the
+    /// offset again after every shift.
+    Sticks,
+    /// Rows are missing after it (`Sizing::rows_missing`): in view, what is shown after it is the
+    /// anchor, so the rows that come in push that nowhere.
+    RowsMissing,
 }
 
 pub trait Element: Any {
@@ -177,19 +192,51 @@ pub trait Element: Any {
         false
     }
 
-    /// Whether a scroll looking for its anchor (the node at the top of its viewport,
-    /// held in place when rows above it change size) may walk through this node to
-    /// its children: true for nodes that lay children out in place (`List`, an
-    /// unmoved `Frame`).
-    fn passes_scroll_anchor(&self) -> bool {
-        false
+    /// Whether anything is shown where the node is placed, as nothing is of an overlay or of what
+    /// holds only overlays: a list's first and last insets go to what is.
+    fn shows(&self, _doc: &Document) -> bool {
+        !self.collapsed()
     }
 
-    /// Whether `child` sticks to the edge of what scrolls it (CSS `position: sticky`). A
-    /// scroll never anchors on it, as CSS's scroll anchoring does not: it moves with the
-    /// offset, so holding it in place would shift the offset again after every shift.
-    fn sticks(&self, _child: NodeId) -> bool {
-        false
+    /// Hands `offer` each child with the insets the node passes it, `offered` those itself
+    /// (`beui_types::insets`). One that says nothing passes none.
+    fn pass_insets(&self, _doc: &Document, _offered: Sides, _offer: &mut dyn FnMut(NodeId, Sides)) {
+    }
+
+    /// The insets the node takes: its parent lays it out where it would be without them, and it
+    /// reaches past that by these.
+    fn taken_insets(&self) -> Sides {
+        Sides::ZERO
+    }
+
+    /// Whether a scroll looking for its anchor (the node at the top of its viewport,
+    /// held in place when rows above it change size) may walk through this node to
+    /// its children, and how far from their places it laid them out: nothing for nodes that
+    /// lay children out in place (`List`), its translation for a `Frame`, which moves what it
+    /// holds without moving what is around it.
+    fn scroll_anchor_shift(&self) -> Option<Vec2> {
+        None
+    }
+
+    /// How far in its own padding put what it holds when it was laid out, for a scroll that
+    /// walked through this node to its anchor. A change of it is not one the scroll makes up
+    /// for, as in CSS: a gap that opens over the first row in view (`Parting`) pushes the row
+    /// down rather than scrolling.
+    fn scroll_anchor_inset(&self) -> Vec2 {
+        Vec2::ZERO
+    }
+
+    /// Its children in order, and how a scroll looking for its anchor among them takes each.
+    fn for_each_scroll_anchor(
+        &self,
+        visit: &mut dyn FnMut(NodeId, ScrollAnchor) -> ControlFlow<()>,
+    ) {
+        let mut on = ControlFlow::Continue(());
+        self.for_each_child(&mut |child| {
+            if on.is_continue() {
+                on = visit(child, ScrollAnchor::Holds);
+            }
+        });
     }
 
     fn turns_children(&self) -> bool {

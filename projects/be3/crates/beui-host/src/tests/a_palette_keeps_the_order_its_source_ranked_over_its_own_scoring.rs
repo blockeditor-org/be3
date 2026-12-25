@@ -2,12 +2,12 @@ use super::*;
 use crate::reactive::*;
 use crate::styled::*;
 
-fn ranked(key: &str, title: &str, rank: u32) -> PaletteItem {
-    PaletteItem {
+fn ranked(key: &str, title: &str, rank: u32) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
         ranked: Some(rank),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -25,10 +25,9 @@ fn a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring() {
         view! {
             <CommandPalette
                 open
-                items={PaletteItems::list(items)}
-                score={PaletteItem::fuzzy_score as PaletteScore}
+                items={CommandPaletteItems::list(items)}
                 id="hits"
-                on_choose={move |key: String| heard.update(|heard| heard.push(key))}
+                on_select={move |key: String| heard.update(|heard| heard.push(key))}
             />
         }
     });

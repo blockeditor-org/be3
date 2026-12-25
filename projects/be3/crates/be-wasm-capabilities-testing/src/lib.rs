@@ -8,16 +8,22 @@
 //!   and reports what it heard back, `heard TEXT`;
 //! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
 //!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
-//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`,
-//!   waits for it to settle and reports `typed TEXT` for the frame it answered with;
-//! - `granting APP`: spawns APP's type module granting it timers, and reports `spawned` once it
-//!   started, or why not;
-//! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
-//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it (and a
-//!   request `hold-fetch` keeps) and reports `let go`;
-//! - `app APP MODULE`: spawns a staged app's module, reporting `spawned`, or why not;
-//! - `compile BYTES` (`compile_command`): compiles the module BYTES, sends an instance of it `hello`
-//!   and reports `echoed hello` once it answers with that, or why not;
+//! - `pure NAME`: spawns the module it holds as NAME, an echo guest, as a pure guest, waits for it
+//!   to answer `hello`, and reports `echoed hello`;
+//! - `granting timers`: spawns itself, a module it need not hold, granted timers, and reports
+//!   `spawned`, or why not;
+//! - `hang NAME`: spawns the module it holds as NAME, an echo guest, as a pure guest, waits for it
+//!   to start, sends it the echo guest's `hang` and reports `hanging`, keeping the instance
+//!   mid-step until `let-go`, which drops it (and a request `hold-fetch` keeps and the instance `below` does)
+//!   and reports `let go`;
+//! - `below GRANT COMMAND`: runs COMMAND in an instance of itself granted `net`, `audio`, the
+//!   directory `below` of its own (`files`) or the platform extension GRANT names, spawned once
+//!   and kept, and reports what it reported;
+//! - `grow BYTES`: sleeps, then takes BYTES more bytes in the step its host runs for it alone, and
+//!   reports `grew`;
+//! - `open NAME`: opens `/data/NAME`, keeps it open and reports `open`;
+//! - `check ...` (`checks::command`): runs one of the checks of the sandbox it holds, or has an
+//!   instance of itself run it, and reports `passed` or why it failed;
 //! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
 //!   reporting `heard COUNT then ended` or `heard COUNT then failed WHY`;
 //! - `sends COUNT BYTES URL`: opens a WebSocket to URL and, without waiting for it to open, sends
@@ -30,17 +36,36 @@
 //! - `fetch-bad URL`: GETs URL with a header whose value holds a line break, which no request
 //!   may send, and reports what it fetched or `failed` and why;
 //! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
+//! - `hear`: reports what the socket `hold` keeps hears next, as `listen` does;
 //! - `panic`: panics, which stops the guest;
 //! - `play FRAMES`: opens a sound stream of mono at 8 kHz, writes FRAMES frames rising from 0
 //!   towards 1, waits for them to play and reports `played FRAMES` as the stream counts them;
 //! - `sleep MILLISECONDS`: sleeps that long on its host's frame clock, which WASI reads to it as
 //!   its monotonic one, and reports `slept` once that clock has passed it;
+//! - `now`: reports `now NANOSECONDS`, WASI's monotonic clock as it reads it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
 //! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
+//! - `serve NAME`: serves the shelf (be-wasm-interface-test) by NAME to another instance
+//!   (`Grant::Sibling`): it answers what a book's cover is with its title and leaves every
+//!   `restocked` and `shelve` waiting, until the grant ends, when it reports
+//!   `served, COUNT waiting: WHY`; its books have one page each, and it closes one read past it;
+//! - `cover NAME TITLE`: asks what it holds as NAME, which it then keeps, for the cover of TITLE,
+//!   and reports `covers TITLE`;
+//! - `restock NAME`: waits for the shelf it holds as NAME to be restocked;
+//! - `shelve NAME`: puts a book on it, and waits for the answer;
+//! - `shelve-last NAME`: puts a book on it and reports `asked` in the same step, waiting for no
+//!   answer;
+//! - `pages NAME`: hears a book's pages from it as a stream, and reports `heard COUNT pages`;
+//! - `read-book NAME AT`: reads the page AT of the one book of it that it opened and keeps, and
+//!   reports `read it`, or `no page`;
+//! - `nap NAME`: sleeps under what it holds as NAME, which its own host answers, and reports
+//!   `slept`;
+//! - `toil`: works in every step of its own from now on, and reports `toiling` first;
+//! - `let-go-of NAME`: drops what it holds as NAME, or serves by it, and reports `let go`;
 //! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
 //!   one call, reads them back in one, and reports `wrote BYTES bytes` if they came back intact.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 use be_wasm_capabilities_api::{
     audio::{Format, guest as audio},
@@ -53,14 +78,15 @@ use be_wasm_ops::{
     guest::{Executor, Serve},
 };
 use be_wasm_sandbox_api::{
-    guest::sandbox::{Instance, compile},
-    sandbox::{Config, FromBytes, Grant, Source, StagedModule, TypeModule},
+    held::guest::Held,
+    sandbox::{Config, ExtensionGrant, Grant, Module, guest::Instance},
 };
 
-/// The id its manifest gives it.
-pub const APP_ID: &str = "be3.capabilities-testing";
+pub mod checks;
+mod shelf;
+pub mod unruly;
 
-/// Its entry point's name among the staged files.
+/// Its module's name among the shipped files.
 pub const ENTRY: &str = "capabilities.wasm";
 
 /// What a command frame begins with.
@@ -69,9 +95,9 @@ pub const RUN: &[u8] = b"run ";
 /// The header it sends with its socket and its request, which a test's server echoes.
 pub const HEADER: (&str, &str) = ("be3-test", "granted");
 
-/// A call its spawner may start (`be_wasm_ops::Frame::Start`, no arguments): it sleeps until the
+/// A call its spawner may start (`be_wasm_ops::FrameHead::Start`, no arguments): it sleeps until the
 /// monotonic clock's start, under the spawner's op, and answers with what the sleep answered
-/// (`Ok(())`, or why not), as a postcard string.
+/// (`Ok(())`, or why not).
 pub const SLEEP_UNDER: be_wasm_ops::MethodId =
     be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
 
@@ -80,42 +106,26 @@ pub fn command(command: &str) -> Vec<u8> {
     [RUN, command.as_bytes()].concat()
 }
 
-/// The command frame that has it compile `module` and run it.
-pub fn compile_command(module: &[u8]) -> Vec<u8> {
-    [RUN, COMPILE, module].concat()
-}
-
-const COMPILE: &[u8] = b"compile ";
+const CHECK: &[u8] = b"check ";
 
 type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 
 thread_local! {
-    /// The type module `hang` keeps mid-step, until `let-go`.
+    /// The instance `below` runs its commands in.
+    static BELOW: RefCell<Option<Rc<Instance>>> = const { RefCell::new(None) };
+    /// The module `hang` keeps mid-step, until `let-go`.
     static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
     /// The request `hold-fetch` keeps waiting, until `let-go`.
     static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
     /// The socket `hold` keeps open.
-    static HELD: RefCell<Option<net::Socket>> = const { RefCell::new(None) };
-}
-
-/// APP's type module, spawned through the sandbox this guest was granted.
-fn type_module(app: &str) -> Instance {
-    type_module_granted(app, Vec::new())
-}
-
-fn type_module_granted(app: &str, grants: Vec<Grant>) -> Instance {
-    Instance::new(
-        Source::TypeModule(TypeModule {
-            app: app.to_owned(),
-            seed: [0; 32],
-        }),
-        Config {
-            name: format!("{app}'s types"),
-            memory_limit: 16 << 20,
-            grants,
-            between_passes: false,
-        },
-    )
+    static HELD: RefCell<Option<Rc<net::Socket>>> = const { RefCell::new(None) };
+    /// What it holds of other instances, by name, which `cover` keeps.
+    static SHELVES: RefCell<BTreeMap<String, Rc<Held>>> = const { RefCell::new(BTreeMap::new()) };
+    /// The book of each `read-book` keeps open.
+    static BOOKS: RefCell<BTreeMap<String, Rc<shelf::guest::Book>>> =
+        const { RefCell::new(BTreeMap::new()) };
+    /// The file `open` keeps open.
+    static OPEN: RefCell<Option<std::fs::File>> = const { RefCell::new(None) };
 }
 
 pub struct Capable {
@@ -132,10 +142,7 @@ impl Guest for Capable {
                     let slept =
                         be_wasm_ops::guest::with_parent(started.op, || timers::sleep_until(0));
                     Serve::Later(Box::pin(async move {
-                        Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&format!(
-                            "{:?}",
-                            slept.await
-                        ))
+                        Outcome::returned(&format!("{:?}", slept.await))
                     }))
                 }
                 _ => Serve::Done(Outcome::Err(OpError::Unsupported)),
@@ -147,12 +154,7 @@ impl Guest for Capable {
         Ok(guest)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         let (commands, frames): (Vec<_>, Vec<_>) = inbound
             .into_iter()
             .partition(|frame| frame.starts_with(RUN));
@@ -161,8 +163,8 @@ impl Guest for Capable {
             let reports = Rc::clone(&self.reports);
             self.executor.enter(|| {
                 be_wasm_ops::guest::spawn(async move {
-                    let report = match command.strip_prefix(COMPILE) {
-                        Some(module) => compiled(module.to_vec()).await,
+                    let report = match command.strip_prefix(CHECK) {
+                        Some(words) => checks::asked(words).await,
                         None => run(&String::from_utf8_lossy(&command)).await,
                     };
                     let report = report.unwrap_or_else(|why| format!("failed {why}"));
@@ -183,44 +185,84 @@ fn header() -> Vec<Header> {
     }]
 }
 
-/// Compiles `module`, an echo guest, and has an instance of it echo `hello`.
-async fn compiled(module: Vec<u8>) -> Result<String, String> {
-    let module = compile(module)
-        .await
-        .map_err(|error| format!("{error:?}"))??;
-    let instance = Instance::new(
-        Source::Module(FromBytes {
-            module,
-            seed: [0; 32],
-        }),
-        Config {
-            name: "compiled".to_owned(),
-            memory_limit: 16 << 20,
-            grants: Vec::new(),
-            between_passes: false,
-        },
-    );
-    echoed(&instance).await
-}
-
-/// Sends `instance`, an echo guest, `hello`, and answers once it echoed it.
-async fn echoed(instance: &Instance) -> Result<String, String> {
+/// What `instance`, one of this guest, reports of the command `frame`.
+pub async fn reported(instance: &Instance, frame: Vec<u8>) -> Result<String, String> {
     instance
-        .send(vec![b"hello".to_vec()])
+        .send(vec![frame])
         .await
         .map_err(|error| format!("{error:?}"))?;
+    heard(instance).await
+}
+
+/// The next report of `instance`, one of this guest.
+pub(crate) async fn heard(instance: &Instance) -> Result<String, String> {
     loop {
         let frames = instance
             .next()
             .await
             .map_err(|error| format!("{error:?}"))??;
-        if frames.iter().any(|frame| frame.as_slice() == b"hello") {
-            return Ok("echoed hello".to_owned());
+        if let Some(frame) = frames.first() {
+            return Ok(String::from_utf8_lossy(frame).into_owned());
         }
     }
 }
 
+/// What `command` reports in the instance of this guest `below` keeps.
+async fn below(grant: &str, command: &str) -> Result<String, String> {
+    let grant = match grant {
+        "net" => Grant::Net,
+        "audio" => Grant::Audio,
+        "files" => Grant::Files("below".to_owned()),
+        name => Grant::Extension(ExtensionGrant {
+            name: name.to_owned(),
+            shell: false,
+        }),
+    };
+    let kept = BELOW.with_borrow_mut(|below| {
+        Rc::clone(below.get_or_insert_with(|| {
+            Rc::new(Instance::new(
+                Module::Named(ENTRY.to_owned()),
+                Config {
+                    name: "below".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![grant],
+                    between_passes: false,
+                    pure: None,
+                },
+            ))
+        }))
+    });
+    reported(&kept, self::command(command)).await
+}
+
+/// Runs `call` under what this guest holds as `name`, which it keeps.
+fn under<T>(name: &str, call: impl FnOnce() -> T) -> T {
+    let held = SHELVES.with_borrow_mut(|shelves| {
+        let held = shelves.entry(name.to_owned());
+        Rc::clone(held.or_insert_with(|| Rc::new(Held::new(name.to_owned()))))
+    });
+    be_wasm_ops::guest::with_parent(held.op(), call)
+}
+
+/// What `socket` hears next.
+async fn next_of(socket: &net::Socket) -> Result<String, String> {
+    let next = socket
+        .next()
+        .await
+        .map_err(|error| format!("{error:?}"))??;
+    Ok(next.map_or_else(
+        || "ended".to_owned(),
+        |heard| format!("heard {}", String::from_utf8_lossy(&heard)),
+    ))
+}
+
 async fn run(command: &str) -> Result<String, String> {
+    if let Some((grant, command)) = command
+        .strip_prefix("below ")
+        .and_then(|below| below.split_once(' '))
+    {
+        return below(grant, command).await;
+    }
     let words: Vec<&str> = command.splitn(3, ' ').collect();
     match words.as_slice() {
         ["socket", url] => {
@@ -242,14 +284,7 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["listen", url] => {
             let socket = net::Socket::new(url.to_string(), header());
-            match socket
-                .next()
-                .await
-                .map_err(|error| format!("{error:?}"))??
-            {
-                Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
-                None => Ok("ended".to_owned()),
-            }
+            next_of(&socket).await
         }
         ["drain", url] => {
             let socket = net::Socket::new(url.to_string(), header());
@@ -301,35 +336,25 @@ async fn run(command: &str) -> Result<String, String> {
             FETCHING.set(Some(Box::new(fetching)));
             Ok("fetching".to_owned())
         }
-        ["type", app] => {
-            let instance = type_module(app);
-            instance
-                .send(vec![b"hello".to_vec()])
-                .await
-                .map_err(|error| format!("{error:?}"))?;
-            instance
-                .settled()
-                .await
-                .map_err(|error| format!("{error:?}"))?;
-            loop {
-                let frames = instance
-                    .next()
-                    .await
-                    .map_err(|error| format!("{error:?}"))??;
-                if let Some(frame) = frames.iter().find(|frame| frame.as_slice() == b"hello") {
-                    return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
-                }
-            }
+        ["pure", name] => {
+            let instance = Instance::new(Module::Named(name.to_string()), checks::pure());
+            checks::echoes(&instance).await?;
+            Ok("echoed hello".to_owned())
         }
-        ["granting", app] => {
-            type_module_granted(app, vec![Grant::Timers])
+        ["granting", "timers"] => {
+            let config = Config {
+                grants: vec![Grant::Timers],
+                pure: None,
+                ..checks::pure()
+            };
+            Instance::new(Module::Named(ENTRY.to_owned()), config)
                 .started()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
             Ok("spawned".to_owned())
         }
-        ["hang", app] => {
-            let instance = type_module(app);
+        ["hang", name] => {
+            let instance = Instance::new(Module::Named(name.to_string()), checks::pure());
             instance
                 .started()
                 .await
@@ -343,27 +368,9 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["let-go"] => {
             HANGING.take();
+            BELOW.take();
             FETCHING.take();
             Ok("let go".to_owned())
-        }
-        ["app", app, module] => {
-            let instance = Instance::new(
-                Source::App(StagedModule {
-                    app: app.to_string(),
-                    module: module.to_string(),
-                }),
-                Config {
-                    name: "an app".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: Vec::new(),
-                    between_passes: false,
-                },
-            );
-            instance
-                .started()
-                .await
-                .map_err(|error| format!("{error:?}"))??;
-            Ok("spawned".to_owned())
         }
         ["fetch", url] => {
             let response = net::fetch(Request {
@@ -406,8 +413,12 @@ async fn run(command: &str) -> Result<String, String> {
                 .opened()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
-            HELD.set(Some(socket));
+            HELD.set(Some(Rc::new(socket)));
             Ok("holding".to_owned())
+        }
+        ["hear"] => {
+            let socket = HELD.with_borrow(Clone::clone).ok_or("holds no socket")?;
+            next_of(&socket).await
         }
         ["panic"] => panic!("asked to panic"),
         ["play", frames] => {
@@ -435,11 +446,96 @@ async fn run(command: &str) -> Result<String, String> {
                 false => Err("woke early".to_owned()),
             }
         }
+        ["serve", name] => shelf::serve(name).await,
+        ["cover", name, title] => {
+            let asked = under(name, || shelf::guest::cover(title.to_string()));
+            let cover = asked.await.map_err(|error| format!("{error:?}"))?;
+            cover
+                .map(|cover| format!("covers {}", cover.title))
+                .map_err(|missing| format!("{missing:?}"))
+        }
+        ["restock", name] => {
+            let asked = under(name, || shelf::guest::restocked(0));
+            let count = asked.await.map_err(|error| format!("{error:?}"))?;
+            Ok(format!("restocked to {count}"))
+        }
+        ["shelve", name] => {
+            let asked = under(name, || shelf::guest::shelve(0, 0, 1));
+            let fit = asked.await.map_err(|error| format!("{error:?}"))?;
+            Ok(format!("shelved {fit}"))
+        }
+        ["shelve-last", name] => {
+            under(name, || shelf::guest::shelve(0, 0, 1)).detach();
+            Ok("asked".to_owned())
+        }
+        ["pages", name] => {
+            let mut pages = under(name, || shelf::guest::pages(String::new()));
+            let mut heard = 0;
+            while pages.recv().await.is_some() {
+                heard += 1;
+            }
+            match pages.failed() {
+                Some(error) => Err(format!("{error:?}")),
+                None => Ok(format!("heard {heard} pages")),
+            }
+        }
+        ["read-book", name, at] => {
+            let at = at.parse().map_err(|_| "not a number")?;
+            let kept = BOOKS.with_borrow(|books| books.get(*name).cloned());
+            let book = kept.unwrap_or_else(|| {
+                let book = under(name, || shelf::guest::Book::new(String::new()));
+                let book = Rc::new(book);
+                BOOKS.with_borrow_mut(|books| books.insert(name.to_string(), Rc::clone(&book)));
+                book
+            });
+            let page = book.read(at).await.map_err(|error| format!("{error:?}"))?;
+            Ok(page.unwrap_or_else(|| "no page".to_owned()))
+        }
+        ["nap", name] => {
+            let slept = under(name, || timers::sleep_until(0)).await;
+            slept.map_err(|error| format!("{error:?}"))?;
+            Ok("slept".to_owned())
+        }
+        ["toil"] => {
+            be_wasm_ops::guest::spawn(async {
+                loop {
+                    be_wasm_ops::guest::next_step().await;
+                }
+            });
+            Ok("toiling".to_owned())
+        }
+        ["let-go-of", name] => {
+            shelf::stop(name);
+            BOOKS.with_borrow_mut(|books| books.remove(*name));
+            SHELVES.with_borrow_mut(|shelves| shelves.remove(*name));
+            Ok("let go".to_owned())
+        }
+        ["now"] => Ok(format!("now {}", monotonic())),
         ["file", name, text] => {
             let path = format!("/data/{name}");
             std::fs::write(&path, text).map_err(|error| error.to_string())?;
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
             Ok(format!("wrote {read}"))
+        }
+        ["open", name] => {
+            let file = std::fs::File::open(format!("/data/{name}"));
+            OPEN.set(Some(file.map_err(|error| error.to_string())?));
+            Ok("open".to_owned())
+        }
+        ["grow", bytes] => {
+            let bytes: usize = bytes.parse().map_err(|_| "not a number")?;
+            timers::sleep_until(monotonic() + 1)
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            let mut room = Vec::<u8>::new();
+            if std::hint::black_box(&mut room)
+                .try_reserve_exact(bytes)
+                .is_err()
+            {
+                return Ok("found no room".to_owned());
+            }
+            std::mem::forget(room);
+            Ok("grew".to_owned())
         }
         ["read", name] => {
             let read = std::fs::read_to_string(format!("/data/{name}"))

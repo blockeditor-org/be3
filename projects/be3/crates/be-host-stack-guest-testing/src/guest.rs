@@ -55,8 +55,8 @@ impl be_host_stack::instance::Core for FakeCore {
         }
     }
 
-    fn client(&self) -> Result<Uuid, String> {
-        Ok(Uuid::nil())
+    fn device(&self) -> Result<be_host_stack::Device, String> {
+        Ok(be_host_stack::Device::default())
     }
 
     fn showing(&self) -> Option<Uuid> {
@@ -79,12 +79,11 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn start(&mut self, _: be_host_stack::instance::CoreStart) {}
 
-    fn settings_layers(
-        &self,
-        _: be_wasm_stack_api::SettingsKind,
-    ) -> Option<be_block_content::Layers> {
+    fn settings_layers(&self) -> Option<be_host_stack::instance::SettingsLayers> {
         None
     }
+
+    fn make_display_layer(&mut self) {}
 
     fn stop(&mut self) {}
 
@@ -107,11 +106,6 @@ impl be_host_stack::instance::Core for FakeCore {
     }
 
     fn note_push_address(&mut self, _: Option<String>) {}
-}
-
-thread_local! {
-    /// What the requests spawned (`request`) reported, for the next step to send.
-    static REQUESTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 pub struct HostStack {
@@ -142,12 +136,7 @@ impl Guest for HostStack {
         Ok(guest)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         let (commands, frames): (Vec<_>, Vec<_>) = inbound
             .into_iter()
             .partition(|frame| frame.first().is_some_and(u8::is_ascii_lowercase));
@@ -178,7 +167,6 @@ impl Guest for HostStack {
             reports.push(format!("counted {counted}"));
             self.counting = None;
         }
-        reports.extend(REQUESTED.with_borrow_mut(std::mem::take));
         outbound.extend(reports.into_iter().map(String::into_bytes));
         Ok(Flow::Running)
     }
@@ -207,11 +195,10 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
         if let Some(manifest) = command.strip_prefix("apps ") {
             // The apps its host hands it, as a host hands them a stack it starts in a guest, with
             // a session tag for the app's type module.
-            be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
-                None,
-                vec![("app".to_owned(), manifest.to_owned())],
-            ));
-            be_host_stack::types::hand_tags([("be3.counter".to_owned(), [7; 32])]);
+            be_host_staged::adopt(vec![be_sdk_manifest::staged::StagedApp {
+                id: "be3.counter".to_owned(),
+                manifest: manifest.to_owned(),
+            }]);
             return Ok(Some("adopted".to_owned()));
         }
         let words: Vec<&str> = command.split(' ').collect();
@@ -264,15 +251,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     |organization| organization.to_string()
                 )
             ))),
-            ["offset", seconds] => {
-                be_host_base::platform::set_utc_offset(
-                    seconds.parse().map_err(|_| "not a number")?,
-                );
-                Ok(Some(format!(
-                    "offset {}",
-                    be_host_base::platform::utc_offset()
-                )))
-            }
             // How many blocks the root, or the editor EDITOR (its instance), asks the stack to
             // list.
             ["wanted", "root"] => Ok(Some(format!(
@@ -285,12 +263,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     "wanted {}",
                     be_host_stack::wanted(be_host_stack::Owner::Editor(editor)).len()
                 )))
-            }
-            ["request"] => {
-                be_host_base::platform::spawn_request(async {
-                    REQUESTED.with_borrow_mut(|requested| requested.push("requested".to_owned()));
-                });
-                Ok(None)
             }
             _ => Err(format!("no command {command:?}")),
         }

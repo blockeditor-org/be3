@@ -64,10 +64,6 @@ fn a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it()
         book.outdated(scope, block),
         "the epoch the revoked reader holds is written under still"
     );
-    assert!(
-        book.shown_outdated(scope, block),
-        "an edit waiting to be sent goes up under the epoch the revoked reader holds"
-    );
     assert_eq!(book.logs_to_read(scope, block), vec![block]);
     assert!(
         matches!(

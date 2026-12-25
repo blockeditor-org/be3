@@ -16,10 +16,11 @@ pub struct Delivery {
     /// The modifier keys held as it was routed, which say which of the chords the root
     /// intercepted a key it hears was (its palette's, F6 or Shift+F6).
     pub modifiers: Modifiers,
-    /// Another surface the pointer is over while a press made on this one holds it, the input's
-    /// position in that surface's pixels: another screen of the same app (`timed-input.over`),
-    /// as be-host tells an app, so a tab dragged out of one of an app's windows is over
-    /// another; or another program window, which a program's drag reaches (`host-input.over`).
+    /// Another surface the pointer is over while a press made on this one holds it: another
+    /// screen of the same app (`timed-input.over`), as be-host tells an app, so a tab dragged
+    /// out of one of an app's windows is over another, the input's position in that screen's
+    /// pixels; or another program window, which a program's drag reaches (`host-input.over`),
+    /// the position still in this one's.
     pub over: Option<Surface>,
 }
 
@@ -29,7 +30,7 @@ pub struct Delivery {
 pub struct Dragged {
     pub target: LayerId,
     pub surface: Surface,
-    pub drag: Drag<LayerId>,
+    pub drag: Drag,
     /// The modifier keys held as it did, which say what a drop does.
     pub modifiers: Modifiers,
 }
@@ -45,6 +46,71 @@ struct Window {
     /// or the focus moved), which is not granted it again until it stops asking for it, so a
     /// lock the user let go of is not taken back at once from a request not yet withdrawn.
     unlocked: Option<LayerId>,
+    /// The layers beneath the one capturing presses that had the keyboard as it came, or were to
+    /// be given it since, the latest last: the last one drawn gets it once it may
+    /// (`Windows::settle_focus`).
+    behind: Vec<LayerId>,
+    /// The one of `behind` it was last moved to (`Windows::focus`).
+    promised: Option<LayerId>,
+    /// Whether it went where something asked since `Windows::take_moved`.
+    moved: bool,
+    /// The layer that captured presses when the focus was last settled.
+    capturing: Option<LayerId>,
+    /// One opened over the others since `Windows::take_covered`.
+    covered: bool,
+}
+
+impl Window {
+    /// The layer beneath the one capturing presses that has the keyboard, until the focus is
+    /// settled, or gets it once that one goes.
+    fn beneath(&self) -> Option<LayerId> {
+        let drawn = |id: &LayerId| self.layers.layer(*id).is_some();
+        let focused = self.router.focused();
+        focused
+            .filter(|focused| !self.layers.keyable(*focused))
+            .or_else(|| self.behind.iter().rev().copied().find(drawn))
+    }
+
+    /// Keeps the keyboard out of the layers beneath the one that captures presses, which takes
+    /// it, and gives it to the last of those once nothing captures over it. What those held as
+    /// it came ends.
+    fn settle_focus(&mut self) -> Vec<Routed<LayerId>> {
+        let focused = self.router.focused();
+        let capturing = self.layers.capturing().map(|layer| layer.id);
+        let mut routed = Vec::new();
+        if std::mem::replace(&mut self.capturing, capturing) != capturing && capturing.is_some() {
+            self.covered = true;
+            routed = self.router.let_go(|holder| self.layers.keyable(holder));
+        }
+        if focused.is_some_and(|focused| self.layers.keyable(focused)) {
+            if capturing.is_none() {
+                self.behind.clear();
+                self.promised = None;
+            }
+            return routed;
+        }
+        if let Some(focused) = focused {
+            self.keep_behind(focused);
+        }
+        let back = self
+            .behind
+            .iter()
+            .rposition(|layer| self.layers.keyable(*layer));
+        let next = back.map(|at| self.behind.remove(at)).or(capturing);
+        self.moved |= next.is_some() && next == self.promised;
+        if capturing.is_none() {
+            self.behind.clear();
+            self.promised = None;
+        }
+        routed.extend(self.router.focus(next));
+        routed
+    }
+
+    /// Has `layer` get the keyboard once it may.
+    fn keep_behind(&mut self, layer: LayerId) {
+        self.behind.retain(|held| *held != layer);
+        self.behind.push(layer);
+    }
 }
 
 /// A router per window over the layers drawn last.
@@ -88,21 +154,169 @@ impl Windows {
         self.intercepted = chords;
     }
 
-    /// Moves the keyboard in `window` to `target`, or takes it from every layer there: a dialog
-    /// that opens takes it, and gives it back to the layer that had it once it closes. Answers
+    /// Moves the keyboard in `window` to `target`, or takes it from every layer there. Answers
     /// what that tells the layer that had it and the one that gets it. A layer the window was not
-    /// drawn with last cannot take it, so the keyboard goes to no layer: a layer is focused
-    /// once it has been drawn, and the focus given back to one that went meanwhile is lost.
+    /// drawn with last cannot take it, so the keyboard goes to no layer. While a layer captures
+    /// presses (a dialog, the lock screen), one beneath it gets the keyboard only once that layer
+    /// goes, and none takes it from it.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
+        self.give(window, target, true)
+    }
+
+    /// Gives the keyboard in `window` back to `target`, which had it before what now went took it:
+    /// as `focus`, but nothing asked for it (`take_moved`).
+    pub(crate) fn give_back(&mut self, window: Option<u64>, target: LayerId) -> Vec<Delivery> {
+        self.give(window, Some(target), false)
+    }
+
+    fn give(&mut self, window: Option<u64>, target: Option<LayerId>, asked: bool) -> Vec<Delivery> {
         let at = self.at(window);
         let routing = &mut self.windows[at];
         // A layer that went while the focus was elsewhere cannot take it: it goes nowhere.
         let target = target.filter(|target| routing.layers.layer(*target).is_some());
-        let routed = routing.router.focus(target);
+        let routed = match target {
+            Some(target) if !routing.layers.keyable(target) => {
+                // What had it as the capturing layer came goes behind first.
+                let routed = routing.settle_focus();
+                routing.keep_behind(target);
+                if asked {
+                    routing.promised = Some(target);
+                }
+                routed
+            }
+            None if routing.layers.capturing().is_some() => routing.settle_focus(),
+            target => routing.router.focus(target),
+        };
         let modifiers = routing.router.modifiers();
         let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
         self.dragged.extend(dragged);
         deliveries
+    }
+
+    /// Moves the keyboard in `window` to `target`, which asked for it as it opened (`focus`,
+    /// `take_moved`).
+    pub(crate) fn hand(&mut self, window: Option<u64>, target: LayerId) -> Vec<Delivery> {
+        let told = self.focus(window, Some(target));
+        let at = self.at(window);
+        let routing = &mut self.windows[at];
+        routing.moved |= routing.router.focused() == Some(target);
+        told
+    }
+
+    /// Whether the keyboard in `window` went where something asked it to go since the last call:
+    /// a layer it was handed to (`hand`), or one it was moved to beneath another that captured
+    /// presses, which went.
+    pub(crate) fn take_moved(&mut self, window: Option<u64>) -> bool {
+        self.windows
+            .iter_mut()
+            .find(|routing| routing.window == window)
+            .is_some_and(|routing| std::mem::take(&mut routing.moved))
+    }
+
+    /// The root made its surface `surface` anew, so what shows it now heard nothing of its layer's
+    /// input: a press held on it holds nothing, and it is told of the keyboard if it has it.
+    pub(crate) fn remade(&mut self, surface: u32) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let mut layers = routing.layers.layers.iter();
+            let Some(layer) = layers.find(|layer| layer.surface == Surface::Root(surface)) else {
+                continue;
+            };
+            let layer = layer.id;
+            let focused = routing.router.focused() == Some(layer);
+            routing.router.went(layer);
+            if focused {
+                let routed = routing.router.focus(Some(layer));
+                let modifiers = routing.router.modifiers();
+                let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+                deliveries.extend(told);
+                self.dragged.extend(dragged);
+            }
+        }
+        deliveries
+    }
+
+    /// Tells the layers drawn last what a mouse that rests is over, where they came, went or moved
+    /// under it, those in `shut` that it is over none of them (`Router::rest`).
+    pub(crate) fn rest(&mut self, shut: &[LayerId]) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let routed = routing.router.rest(&routing.layers, shut);
+            let modifiers = routing.router.modifiers();
+            let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            deliveries.extend(told);
+            self.dragged.extend(dragged);
+        }
+        deliveries
+    }
+
+    /// The layers `shut` in `window` did not hear what `route` answered for them.
+    pub(crate) fn unheard(&mut self, window: Option<u64>, shut: &[LayerId]) {
+        let at = self.at(window);
+        for layer in shut {
+            self.windows[at].router.unheard(*layer);
+        }
+    }
+
+    /// Has the layer that captures presses in each window hold the keyboard, and gives it back to
+    /// the layer beneath that had it, or was to be given it meanwhile, once it no longer does:
+    /// after the layers drawn last changed (`drew`), and what follows of that has moved it.
+    /// Answers what that tells the layers it moved between.
+    pub(crate) fn settle_focus(&mut self) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let routed = routing.settle_focus();
+            let modifiers = routing.router.modifiers();
+            let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            deliveries.extend(told);
+            self.dragged.extend(dragged);
+        }
+        deliveries
+    }
+
+    /// The layer that has the keyboard in `window` as `layer` would take it: the focused one, or
+    /// while `layer` is beneath one that captures presses, the one that gets the keyboard once
+    /// it goes.
+    pub(crate) fn keyed_with(&self, window: Option<u64>, layer: LayerId) -> Option<LayerId> {
+        let routing = self.routing(window)?;
+        match routing.layers.keyable(layer) || routing.layers.capturing().is_none() {
+            true => routing.router.focused(),
+            false => routing.beneath(),
+        }
+    }
+
+    /// The layer that has the keyboard in `window` among the apps and what the root shows with
+    /// them: the focused one, or while a surface of the root's own captures presses over them (a
+    /// dialog, the lock screen), the one that gets it once that goes.
+    pub fn keyed(&self, window: Option<u64>) -> Option<LayerId> {
+        let routing = self.routing(window)?;
+        match self.own_capturing(window) {
+            Some(_) => routing.beneath(),
+            None => routing.router.focused(),
+        }
+    }
+
+    /// The surface of the root's own that captures presses over everything in `window` (a dialog,
+    /// the lock screen), if one does.
+    pub fn own_capturing(&self, window: Option<u64>) -> Option<&Layer> {
+        let capturing = self.routing(window)?.layers.capturing();
+        capturing.filter(|layer| matches!(layer.surface, Surface::Root(_)))
+    }
+
+    /// Whether a layer that captures presses came over the others in `window` since the last
+    /// call: what those held ended.
+    pub(crate) fn take_covered(&mut self, window: Option<u64>) -> bool {
+        self.windows
+            .iter_mut()
+            .find(|routing| routing.window == window)
+            .is_some_and(|routing| std::mem::take(&mut routing.covered))
+    }
+
+    /// Whether `layer` is reached in `window`: none beneath a layer that captures presses is
+    /// (`WindowLayers::keyable`).
+    pub(crate) fn keyable(&self, window: Option<u64>, layer: LayerId) -> bool {
+        self.routing(window)
+            .is_some_and(|routing| routing.layers.keyable(layer))
     }
 
     /// The window whose layers drawn last hold the layer `layer`.
@@ -136,37 +350,65 @@ impl Windows {
         routing.layers.layer(routing.router.hovered()?)
     }
 
-    /// The layer a pointer at `at` in `window`, in its points, lands on, as it was drawn last.
-    pub fn layer_at(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<&Layer> {
-        use be_lib_input_router::HitTest;
-        let routing = self.routing(window)?;
-        routing.layers.layer(routing.layers.hit(at)?)
+    /// Starts carrying something from the layer showing `surface`, whose press `pointer` holds, in
+    /// whichever window it is held (be-lib-input-router's `start_drag`): its press ends
+    /// cancelled, and from then on the layer under the pointer hears the carry, until the release
+    /// drops it there or Escape puts it down (`take_dragged`). Nothing when no layer showing it
+    /// holds a press of `pointer`. Answers what the layer that held the press hears.
+    pub fn start_drag(&mut self, surface: Surface, pointer: Pointer) -> Option<Vec<Delivery>> {
+        for routing in &mut self.windows {
+            let Some(from) = routing.router.held(pointer) else {
+                continue;
+            };
+            if routing
+                .layers
+                .layer(from)
+                .is_none_or(|layer| layer.surface != surface)
+            {
+                continue;
+            }
+            let routed = routing.router.start_drag(&routing.layers, pointer);
+            let modifiers = routing.router.modifiers();
+            let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+            return Some(deliveries);
+        }
+        None
     }
 
-    /// Starts carrying something from the layer showing a screen of the app `instance` that
-    /// holds the mouse's press, in whichever window it is held (be-lib-input-router's
-    /// `start_drag`): its press ends cancelled, and from then on the layer under the pointer
-    /// hears the carry, until the release drops it there or Escape puts it down
-    /// (`take_dragged`). Nothing when no layer of the app holds a press. Answers what the layer
-    /// that held the press hears.
-    pub fn start_drag(&mut self, instance: u64) -> Vec<Delivery> {
-        let Some(routing) = self.windows.iter_mut().find(|routing| {
-            routing.router.pressed().is_some_and(|pressed| {
-                routing.layers.layer(pressed).is_some_and(|layer| {
-                    matches!(layer.surface, Surface::Screen { instance: held, .. } if held == instance)
-                })
-            })
-        }) else {
-            return Vec::new();
-        };
-        let Some(from) = routing.router.pressed() else {
-            return Vec::new();
-        };
-        let routed = routing.router.start_drag(&routing.layers, from);
-        let modifiers = routing.router.modifiers();
-        let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
-        self.dragged.extend(dragged);
-        deliveries
+    /// Carries something over `window` from outside it, where the mouse is there
+    /// (be-lib-input-router's `carry_in`), until `drop_in` or `put_down` (`take_dragged`).
+    pub fn carry_in(&mut self, window: Option<u64>) {
+        self.carry_with(window, |routing| routing.router.carry_in(&routing.layers));
+    }
+
+    /// Lets go of what is carried over `window` from outside it, where the mouse is there.
+    pub fn drop_in(&mut self, window: Option<u64>) {
+        self.carry_with(window, |routing| {
+            routing.router.drop_carried(&routing.layers)
+        });
+    }
+
+    fn carry_with(
+        &mut self,
+        window: Option<u64>,
+        carry: impl FnOnce(&mut Window) -> Vec<Routed<LayerId>>,
+    ) {
+        let mut windows = self.windows.iter_mut();
+        if let Some(routing) = windows.find(|routing| routing.window == window) {
+            let routed = carry(routing);
+            let modifiers = routing.router.modifiers();
+            let (_, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+        }
+    }
+
+    /// The layer showing `surface`, in whichever window.
+    pub fn showing(&self, surface: Surface) -> Option<&Layer> {
+        self.windows
+            .iter()
+            .flat_map(|routing| &routing.layers.layers)
+            .find(|layer| layer.surface == surface)
     }
 
     /// Hands the press `pointer` holds in `window` to the layer `to` (`Router::hand_down`): a child its
@@ -194,10 +436,41 @@ impl Windows {
         deliveries
     }
 
+    /// Hands the press the layer `from` holds to `to`, one it is placed in (`Router::hand_over`): a
+    /// program window moved by it there. Answers what each hears; nothing while it holds none.
+    pub fn hand_over(&mut self, from: LayerId, to: LayerId) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let routed = routing.router.hand_over(&routing.layers, from, to);
+            let modifiers = routing.router.modifiers();
+            let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+            deliveries.extend(told);
+        }
+        deliveries
+    }
+
     /// Whether a window carries something between surfaces (`start_drag`), until it is dropped
     /// or put down.
     pub fn carrying(&self) -> bool {
         self.windows.iter().any(|routing| routing.router.carrying())
+    }
+
+    /// Where the pointer that carries something between surfaces is, in its window's points.
+    pub fn carried_at(&self) -> Option<be_lib_geometry::Pos2> {
+        self.windows
+            .iter()
+            .find_map(|routing| routing.router.carried_at())
+    }
+
+    /// Puts down what is carried between surfaces, over nothing (`take_dragged`).
+    pub fn put_down(&mut self) {
+        for routing in &mut self.windows {
+            let routed = routing.router.put_down();
+            let modifiers = routing.router.modifiers();
+            let (_, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+        }
     }
 
     /// What carries between surfaces did since the last call, in order.
@@ -214,9 +487,9 @@ impl Windows {
     /// Grants the pointer lock in each window to its focused layer if `wants` says it asks for
     /// it, and releases it from a layer that no longer asks or lost the focus. A layer whose
     /// lock the window's input took away (the platform released it) is granted it again only
-    /// once it stopped asking and asks anew. Answers what that tells the layer that lost it.
-    pub fn lock(&mut self, wants: impl Fn(&Layer) -> bool) -> Vec<Delivery> {
-        let mut deliveries = Vec::new();
+    /// once it stopped asking and asks anew. A layer that stops asking let go of it itself, so
+    /// it hears nothing: it may have asked again since.
+    pub fn lock(&mut self, wants: impl Fn(&Layer) -> bool) {
         for routing in &mut self.windows {
             if let Some(unlocked) = routing.unlocked
                 && !routing.layers.layer(unlocked).is_some_and(&wants)
@@ -228,20 +501,30 @@ impl Windows {
                     && routing.layers.layer(*focused).is_some_and(&wants)
             });
             if routing.router.locked().is_some() && routing.router.locked() != asking {
-                let released = routing.router.unlock();
-                let modifiers = routing.router.modifiers();
-                let (released, dragged) = delivered(&routing.layers, released, None, modifiers);
-                deliveries.extend(released);
-                self.dragged.extend(dragged);
+                routing.router.unlock();
             }
             if let Some(asking) = asking {
                 routing.router.lock(asking);
             }
         }
-        deliveries
     }
 
-    /// The layers `window` was drawn with last, bottom first: none for a window never drawn.
+    /// Takes the pointer in `window` back from the layer with the keyboard, with whatever else it
+    /// was given (`Embedding::hand_intercepted`). Answers what that tells it.
+    pub fn take_back(&mut self, window: Option<u64>) -> Vec<Delivery> {
+        let at = self.at(window);
+        let routing = &mut self.windows[at];
+        let mut released = routing.router.unlock();
+        if released.is_empty() {
+            released.extend(routing.router.focused().map(|target| Routed::Input {
+                target,
+                input: Input::PointerUnlocked,
+            }));
+        }
+        let modifiers = routing.router.modifiers();
+        delivered(&routing.layers, released, None, modifiers).0
+    }
+
     /// The layer a mouse press at `at` in `window` would reach now, as its router would route
     /// it, changing nothing (`Router::reaches`): the one a press already holds, a placer
     /// claiming it with the modifiers held, or the one under it, among the layers drawn last.
@@ -253,6 +536,7 @@ impl Windows {
             .reaches(&routing.layers, be_lib_input_router::Pointer::Mouse, at)
     }
 
+    /// The layers `window` was drawn with last, bottom first: none for a window never drawn.
     pub fn layers(&self, window: Option<u64>) -> &[Layer] {
         self.routing(window)
             .map_or(&[], |routing| &routing.layers.layers)
@@ -298,6 +582,11 @@ impl Windows {
                     layers,
                     gone: false,
                     unlocked: None,
+                    behind: Vec::new(),
+                    promised: None,
+                    moved: false,
+                    capturing: None,
+                    covered: false,
                 }),
             }
         }
@@ -312,13 +601,20 @@ impl Windows {
         let mut deliveries = Vec::new();
         for Timed { input, time } in events {
             let locked = routing.router.locked();
-            // The layers a press holds the pointer or the pen for as it came, its release among
-            // them: what they hear over another screen of their app says so (`over`).
+            let finger = match &input {
+                Input::Touch { id, .. } => Some(Pointer::Touch(*id)),
+                _ => None,
+            };
+            // The layers a press holds the pointer, the pen or the finger for as it came, its
+            // release among them: what they hear over another screen of their app says so
+            // (`over`).
             let holding: Vec<LayerId> = [Pointer::Mouse, Pointer::Pen]
                 .into_iter()
+                .chain(finger)
                 .filter_map(|pointer| routing.router.held(pointer))
                 .collect();
-            let routed = routing.router.route(&routing.layers, input);
+            let mut routed = routing.router.route(&routing.layers, input);
+            routed.extend(routing.settle_focus());
             if locked.is_some() && routing.router.locked().is_none() {
                 routing.unlocked = locked;
             }
@@ -335,6 +631,12 @@ impl Windows {
         }
         deliveries.extend(self.prune());
         deliveries
+    }
+
+    /// The modifiers held in `window`.
+    pub(crate) fn modifiers(&self, window: Option<u64>) -> Modifiers {
+        let routing = self.routing(window);
+        routing.map_or(Modifiers::NONE, |routing| routing.router.modifiers())
     }
 
     /// Where `window`'s routing is, made for it if it has none: one never drawn routes against
@@ -357,6 +659,11 @@ impl Windows {
             },
             gone: true,
             unlocked: None,
+            behind: Vec::new(),
+            promised: None,
+            moved: false,
+            capturing: None,
+            covered: false,
         });
         self.windows.len() - 1
     }
@@ -440,8 +747,8 @@ mod tests;
 
 /// For `input`, a pointer's or a pen's the router sent `target` while a press made on it holds
 /// it, with its position in `target`'s pixels: another surface of its kind the position is
-/// over, with `input`'s position moved into that surface's pixels. For a screen, another screen
-/// of the same app, the nearest among the layer under it and its placers (as be-host's desktop
+/// over. For a screen, with `input`'s position moved into its pixels, another screen of the
+/// same app, the nearest among the layer under it and its placers (as be-host's desktop
 /// `aim` finds it): a tab dragged over another app's editor in one of its app's windows is over
 /// that window. For a program window, another program window under it, which a drag the
 /// program began (a Wayland data-device drag) enters.
@@ -464,7 +771,8 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     let at = match input {
         Input::PointerMoved(at)
         | Input::PointerButton { pos: at, .. }
-        | Input::Pen { pos: at, .. } => at,
+        | Input::Pen { pos: at, .. }
+        | Input::Touch { pos: at, .. } => at,
         _ => return None,
     };
     let window = layer.transform.apply(*at);
@@ -474,6 +782,8 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     if under.surface == layer.surface {
         return None;
     }
-    *at = under.local(window)?;
+    if let Surface::Screen { .. } = under.surface {
+        *at = under.local(window)?;
+    }
     Some(under.surface)
 }

@@ -53,8 +53,9 @@ pub fn own_settings_blocks(graph: &dyn SettingsGraph) -> Option<Vec<Uuid>> {
     Some(blocks)
 }
 
-pub fn is_own_settings(graph: &dyn SettingsGraph, block: Uuid) -> bool {
-    own_settings_blocks(graph).is_some_and(|blocks| blocks.contains(&block))
+/// Whether the account authored the settings `block`, or `None` until the roots have been listed.
+pub fn is_own_settings(graph: &dyn SettingsGraph, block: Uuid) -> Option<bool> {
+    own_settings_blocks(graph).map(|blocks| blocks.contains(&block))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +146,29 @@ pub fn layers(
 ) -> Layers {
     let profile = profile.and_then(|profile| graph.settings_profile(profile));
     settings.layers(kind, profile.as_ref())
+}
+
+/// Every block the settings of the account on the device `client` are read from, with its type: its
+/// settings, their profiles for the device, and each kind's layers. A block is named by one before
+/// it, so whoever holds them all at once need not read one to learn of the next. Those not read
+/// yet are left out with what they name.
+pub fn read_from(graph: &dyn SettingsGraph, client: Uuid) -> Vec<(Uuid, Uuid)> {
+    let mut found = Vec::new();
+    for block in own_settings_blocks(graph).unwrap_or_default() {
+        found.push((block, Settings::CONTENT_TYPE));
+        let Some(settings) = graph.settings(block) else {
+            continue;
+        };
+        found.extend(settings.kinds.iter().map(|(kind, block)| (*block, *kind)));
+        let Some(profile) = settings.profile(client) else {
+            continue;
+        };
+        found.push((profile, SettingsProfile::CONTENT_TYPE));
+        if let Some(profile) = graph.settings_profile(profile) {
+            found.extend(profile.kinds.iter().map(|(kind, block)| (*block, *kind)));
+        }
+    }
+    found
 }
 
 pub struct RootSetting<C> {

@@ -136,11 +136,12 @@ struct ActionData {
     key: Cell<u64>,
     id: String,
     label: Prop<String>,
-    glyph: Option<Glyph>,
+    glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
     radio: bool,
+    danger: bool,
     pin: Option<Pin>,
     at: Option<KeyAt>,
     capture: bool,
@@ -167,11 +168,12 @@ impl Action {
         ActionBuilder {
             id: id.into(),
             label: label.into_prop_value(),
-            glyph: None,
+            glyph: Prop::Static(None),
             shortcuts: Vec::new(),
             enabled: Prop::Static(true),
             checked: None,
             radio: false,
+            danger: false,
             pin: None,
             at: None,
             capture: false,
@@ -191,8 +193,8 @@ impl Action {
         self.0.label.clone()
     }
 
-    pub fn glyph(&self) -> Option<Glyph> {
-        self.0.glyph
+    pub fn glyph(&self) -> Prop<Option<Glyph>> {
+        self.0.glyph.clone()
     }
 
     pub fn shortcuts(&self) -> &[Chord] {
@@ -215,12 +217,17 @@ impl Action {
         self.0.checked
     }
 
+    pub fn is_danger(&self) -> bool {
+        self.0.danger
+    }
+
     pub fn is_radio(&self) -> bool {
         self.0.radio
     }
 
     pub fn is_alive(&self) -> bool {
         self.0.label.is_alive()
+            && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
@@ -255,9 +262,16 @@ impl Action {
         self.0.window.get()
     }
 
-    fn belongs(&self, window: Option<WindowId>, host: &dyn Fn(WindowId) -> WindowId) -> bool {
+    fn in_key_view(&self) -> bool {
+        self.window()
+            .is_none_or(beui_view::actions_host::in_key_view)
+    }
+
+    /// Whether an action asked for in `window` may be this one: one in no window answers in
+    /// every one.
+    fn answers_in(&self, window: Option<WindowId>) -> bool {
         match (self.window(), window) {
-            (Some(own), Some(window)) => host(own) == window,
+            (Some(own), Some(asked)) => beui_view::actions_host::in_one_view(own, asked),
             _ => true,
         }
     }
@@ -282,11 +296,12 @@ impl Action {
 pub struct ActionBuilder {
     id: String,
     label: Prop<String>,
-    glyph: Option<Glyph>,
+    glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
     radio: bool,
+    danger: bool,
     pin: Option<Pin>,
     at: Option<KeyAt>,
     capture: bool,
@@ -294,8 +309,8 @@ pub struct ActionBuilder {
 }
 
 impl ActionBuilder {
-    pub fn glyph(mut self, glyph: impl Into<Option<Glyph>>) -> Self {
-        self.glyph = glyph.into();
+    pub fn glyph<M>(mut self, glyph: impl IntoPropValue<Prop<Option<Glyph>>, M>) -> Self {
+        self.glyph = glyph.into_prop_value();
         self
     }
 
@@ -318,6 +333,12 @@ impl ActionBuilder {
     pub fn radio<M1>(mut self, chosen: impl IntoPropValue<Prop<bool>, M1>) -> Self {
         self.checked = Some(chosen.into_prop_value());
         self.radio = true;
+        self
+    }
+
+    /// It loses something that cannot be brought back, so menus mark it as dangerous.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
         self
     }
 
@@ -349,6 +370,7 @@ impl ActionBuilder {
             enabled: self.enabled,
             checked: self.checked,
             radio: self.radio,
+            danger: self.danger,
             pin: self.pin,
             at: self.at,
             capture: self.capture,
@@ -375,7 +397,7 @@ impl ActionBuilder {
         action
             .0
             .window
-            .set(beui_view::window::use_window().map(|window| window.id));
+            .set(beui_view::window::use_opened_window().map(|window| window.id));
         scope.add(action.clone());
         if let Some(KeyAt::Node(node)) = &action.0.at {
             let phase = match action.0.capture {
@@ -536,9 +558,6 @@ impl Registry {
 
     fn root_key(&self, event: KeyEvent) -> bool {
         let path = beui_view::actions_host::focus_ancestry();
-        let window = beui_view::actions_host::key_window();
-        let hosts = beui_view::actions_host::window_hosts();
-        let host = |own: WindowId| host_of(&hosts, own);
         let scopes = self.scopes();
         let scoped = path
             .iter()
@@ -552,20 +571,17 @@ impl Registry {
         run_matching(
             actions
                 .iter()
-                .filter(|action| action.rooted(event.phase) && action.belongs(window, &host)),
+                .filter(|action| action.rooted(event.phase) && action.in_key_view()),
             event,
         )
     }
 
     fn outer_key(&self, at: &KeyAt, event: KeyEvent) -> bool {
         let actions = self.all();
-        let window = beui_view::actions_host::key_window();
-        let hosts = beui_view::actions_host::window_hosts();
-        let host = |own: WindowId| host_of(&hosts, own);
         run_matching(
             actions
                 .iter()
-                .filter(|action| action.listens(at, event.phase) && action.belongs(window, &host)),
+                .filter(|action| action.listens(at, event.phase) && action.in_key_view()),
             event,
         )
     }
@@ -590,25 +606,18 @@ impl Registry {
         &self,
         requests: &[(Option<WindowId>, String)],
         focus_path: &[NodeId],
-        hosts: &[(WindowId, WindowId)],
     ) -> Vec<String> {
         let live = self.actions(focus_path);
         let all = self.all();
-        let host = |own: WindowId| host_of(hosts, own);
-        let hosted = |action: &Action| action.window().map(host);
         let mut ran = Vec::new();
         for (window, requested) in requests {
-            let window = *window;
+            let asked = |action: &&Action| action.id() == requested && action.answers_in(*window);
             let found = live
                 .iter()
                 .chain(all.iter())
-                .filter(|action| action.id() == requested)
-                .find(|action| window.is_none() || hosted(action) == window)
-                .or_else(|| {
-                    live.iter()
-                        .chain(all.iter())
-                        .find(|action| action.id() == requested && action.belongs(window, &host))
-                });
+                .filter(asked)
+                // Asked for in a window, one of its view's own before one in no window.
+                .min_by_key(|action| window.is_some() && action.window().is_none());
             if let Some(action) = found {
                 untrack(|| action.run());
                 ran.push(requested.clone());
@@ -619,7 +628,7 @@ impl Registry {
 
     /// What the document describes outside itself: the actions live where the focus is,
     /// innermost first, then every other one marked not live; and the actions of each window
-    /// they were registered in. Reads each action's label, enabled and checked state tracked, so
+    /// they were registered in. Reads each action's label, glyph, enabled and checked state tracked, so
     /// an effect around it follows them.
     fn groups(&self, focus_path: &[NodeId], hosts: &[(WindowId, WindowId)]) -> Vec<ActionGroup> {
         let live = self.actions(focus_path);
@@ -632,6 +641,7 @@ impl Registry {
             label: action.label().get(),
             glyph: action
                 .glyph()
+                .get()
                 .and_then(|glyph| glyph.name())
                 .map(str::to_owned),
             shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
@@ -735,10 +745,8 @@ fn install(registry: &Registry) {
     }
     let weak = Rc::downgrade(&registry.0);
     let run: Rc<RunRequested> = Rc::new(
-        move |requests: &[(Option<WindowId>, String)],
-              path: &[NodeId],
-              hosts: &[(WindowId, WindowId)]| match weak.upgrade() {
-            Some(registry) => Registry(registry).run_requested(requests, path, hosts),
+        move |requests: &[(Option<WindowId>, String)], path: &[NodeId]| match weak.upgrade() {
+            Some(registry) => Registry(registry).run_requested(requests, path),
             None => Vec::new(),
         },
     );
@@ -961,7 +969,7 @@ pub fn action_label(action: Option<&Action>, label: Prop<String>) -> Prop<String
 
 pub fn action_glyph(action: Option<&Action>, glyph: Prop<Option<Glyph>>) -> Prop<Option<Glyph>> {
     match action {
-        Some(action) if matches!(glyph, Prop::Static(None)) => Prop::Static(action.glyph()),
+        Some(action) if matches!(glyph, Prop::Static(None)) => action.glyph(),
         _ => glyph,
     }
 }

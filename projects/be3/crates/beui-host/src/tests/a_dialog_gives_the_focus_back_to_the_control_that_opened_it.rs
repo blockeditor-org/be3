@@ -17,24 +17,14 @@ fn a_dialog_gives_the_focus_back_to_the_control_that_opened_it() {
         let aimed = create_signal(false);
         view! {
             <List spacing=8.0>
-                <Button
-                    @node_ref=&opener
-                    variant=ButtonVariant::Secondary
-                    label="Open"
-                    on_click={move || open.set(true)}
-                />
-                <Button
-                    @node_ref=&target
-                    variant=ButtonVariant::Secondary
-                    label="Elsewhere"
-                    focus_request={aimed}
-                />
+                <Button @node_ref=&opener label="Open" on_click={move || open.set(true)} />
+                <Button @node_ref=&target label="Elsewhere" focus_request={aimed} />
                 <Dialog open={open} title="Rename" on_dismiss={move || open.set(false)}>
                     <List spacing=8.0>
                         <TextInput @node_ref=&field value="" focused={open} />
                         <Button
                             @node_ref=&go
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             label="Go elsewhere"
                             on_click={move || {
                                 aimed.set(true);

@@ -28,6 +28,10 @@ impl HostRunner for Runner {
         Opening::Starting
     }
 
+    fn failure(&self, _: EditorInstanceId) -> String {
+        "it failed".to_owned()
+    }
+
     fn close(&mut self, _: &Arc<AppManifest>, _: EditorInstanceId) {
         self.asked.push("close".to_owned());
     }
@@ -43,7 +47,7 @@ impl HostRunner for Runner {
 fn a_block_the_account_may_not_edit_runs_no_host_component() {
     let block_type = Uuid::from_u128(2);
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.counter".to_owned(),
             name: "Counter".to_owned(),
             version: "0.1.0".to_owned(),
@@ -62,8 +66,6 @@ fn a_block_the_account_may_not_edit_runs_no_host_component() {
             levels: Vec::new(),
         }],
         workers: Vec::new(),
-        root: false,
-        stack: false,
     });
     let types = HostedTypes::of(&[app]);
     let block = Uuid::from_u128(1);

@@ -29,7 +29,7 @@ pub struct Metadata {
 }
 
 /// A deployed build's apps: the URL of the directory they are staged in (the web bundle's,
-/// without a trailing slash) and the SHA-256 in lower-case hex of its `app-hashes.json`, which
+/// without a trailing slash) and the SHA-256 in lower-case hex of its `hashes.json`, which
 /// lists every file's.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
 pub struct ReleaseApps {

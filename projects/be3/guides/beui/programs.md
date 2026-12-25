@@ -85,7 +85,7 @@ beui-host-window's `run` calls there.
 starting size (the runner is handed them as the contract's `MainWindow`), where
 `saving_preferences` keeps the program's preferences, `device_extensions` for wgpu's Vulkan device (be-host imports
 Wayland clients' buffers with them), and `platforms` the program offers beside
-the native one (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
+the native one, each with the loader of its renderer (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
 by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and
 `BEUI_LAYERS` pick the renderer and the layer stack the same way; the stacking
 is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/runner.rs.
@@ -102,7 +102,7 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   thread the newest wins, and once it drops, futures queue until another is
   installed. An app's platform installs be-sdk's executor over it instead.
 - `close_requested` may refuse a close (to ask about unsaved work, then call
-  `Context::close_window`).
+  `Windows::close`).
 - `exiting` runs once, while the GPU device and displays still exist; the
   program is dropped right after. Anything kept in a `thread_local!` has to be
   taken out here: the main thread's thread-locals are dropped after `main`
@@ -115,11 +115,12 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   put somewhere durable, without blocking.
 - `input(window, &Input)` takes the platform's input before beui makes the
   document's events of it: each `Input` in order, once, in its window's
-  points, after the layers' (`Layer::input`) and drive's. What it takes (it
+  physical pixels, after the layers' (`Layer::input`) and drive's. What it takes (it
   answers true) no document hears, not even beui's own chords (the
   inspector's). It is for a program that routes its windows' input itself:
   be-host's root takes all of it, IME composition, raw touches and
-  pens included. A layer rewrites input for whatever is above it; this hook
+  pens included. beui's on-screen keyboard keeps its own: a pointer over it, or
+  pressed on it, is not offered (`SoftwareKeyboard::route`). A layer rewrites input for whatever is above it; this hook
   only takes it for the program. `file_drag(&FileDrag)` is its like for files
   dragged over the windows from outside them, which the root takes too.
 - `busy`, `drawing` and `environment` are read only by a driver (below).
@@ -137,13 +138,13 @@ the field it was typed into.
 ## Layers
 
 A `beui_runner::Layer` is middleware between a platform and the program:
-drive, space (projects/be3/guides/beui/space.md), xr and be-host's own. `Launch::layers` is
+drive, space (projects/be3/guides/beui/space.md), xr and be-host's own. `Runner::layers` takes
 the stack, the layer nearest the platform first. Input goes up the stack from
 the platform to the program; the program's output and its calls on the
 platform go down. The hooks, in frame order (each documented on the trait):
 
 - `pace` blocks for a paced display (a headset) and gives the frame's time;
-  `now` may change the time (`Context::stop_clock` and `advance_clock` stop and
+  `now` may change the time (`Context::clock`'s `stop` and `advance` stop and
   step the clock everyone then reads).
 - `input` sees everything that arrived for the frame, bottom first, and may
   rewrite, drop or add entries, name each pointer event's window, and push
@@ -179,8 +180,9 @@ its commands, taps and sessions. The native run functions stack one where
 (`drive,space,drive`). be-host's web build stacks one its `automate` export
 feeds. What a driver relies on from beui:
 
-- `Context::accessibility().keep`, on by default for a bare `Context` and a
-  headless app, and turned on by other runners only for a driver.
+- Each frame's output says what changed of the accessibility tree
+  (`FrameOutput::accessibility_tree`). Whoever reads the tree whole keeps it itself
+  (`AccessibilityDump::follow`): the driver, and a test harness. A program keeps none.
 - Its input commands become `Incoming`s already in points, skipping the
   platform's intake (`beui_core::input::typing` names the keys); a tap under
   another layer sends physical pixels, as a platform does.
@@ -211,7 +213,7 @@ tools pin a Pick toggle and every tool pins Close to the dock's bar.
 - **Whose inspector.** The chords (Ctrl+Shift+I, C, M, F) belong to the
   innermost document with the keyboard; while focus is on a node that forwards
   keys (be-host's app region) they go to that app. A document with no main
-  window (`Context::windows().shows_main()` false: an app, the DRM session) gets an
+  window (`Context::windows().shows_main()` false: an app) gets an
   inspector with no Program tab, drawn over the right edge of the window that
   has the keyboard.
 - **Drag** lists what the program's drag board carries and every fixed place it

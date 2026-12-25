@@ -47,27 +47,27 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
     let mut time = 1;
     step(&mut root, time);
 
-    // After a failure: Restart, Copy its message, Exit, or deleting the client database,
+    // After a failure: Restart, Copy its message, Exit, or deleting the device's data,
     // asked first.
     show_core(&mut root, failed());
     beui_paint_snapshot::assert_painting(
         "a_root_shows_its_hosts_failure",
         painting(&mut root, &mut time, ONBOARDING_SURFACE),
     );
-    let commands = asks(&mut root, &mut time, click(pos2(225.0, 327.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(225.0, 85.0)));
     assert!(
         matches!(commands.as_slice(), [HostCommand::Restart]),
         "{commands:?}"
     );
-    let commands = asks(&mut root, &mut time, click(pos2(306.0, 327.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(306.0, 85.0)));
     assert!(commands.is_empty(), "{commands:?}");
     assert_eq!(root.take_copies().len(), 1, "Copy copies the message");
-    let commands = asks(&mut root, &mut time, click(pos2(576.0, 327.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(576.0, 85.0)));
     assert!(
         matches!(commands.as_slice(), [HostCommand::Exit]),
         "{commands:?}"
     );
-    let commands = asks(&mut root, &mut time, click(pos2(443.0, 327.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(443.0, 85.0)));
     assert!(commands.is_empty(), "asking deletes nothing: {commands:?}");
     beui_paint_snapshot::assert_painting(
         "a_root_asks_before_deleting_its_hosts_local_copy",

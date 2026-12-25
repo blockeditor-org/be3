@@ -29,7 +29,7 @@ pub fn Progress(
     /// at this.
     #[prop(default = 1.0)]
     most: Prop<f32>,
-    #[prop(children)] content: Render<ProgressHandle, NodeId>,
+    #[prop(children)] face: Render<ProgressHandle, NodeId>,
 ) -> NodeId {
     let most = create_memo(move || most.get().max(0.0));
     let value = create_memo(move || value.get().map(|value| value.clamp(0.0, most.get())));
@@ -75,7 +75,7 @@ pub fn Progress(
             phase.set(RESTING_PHASE);
         }
     });
-    content.call(ProgressHandle {
+    face.call(ProgressHandle {
         value,
         phase: phase.read_only(),
     })

@@ -41,14 +41,22 @@ struct Orders {
     made: usize,
 }
 
-/// A test's stand-in for a slow store: the push of each order's first entry waits this many
-/// turns of the runtime (`hold_first_push`), so one numbered after it would go first were the
-/// order not held.
+/// A test's stand-in for a slow store: the push of each order's first entry, and of each seal,
+/// waits this many turns of the runtime (`hold_first_push`), so one numbered after it would go
+/// first were the order not held.
 #[cfg(test)]
 static HELD_FIRST_PUSH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Holds back each order's first push until what it returns is dropped, which the test that sets
-/// it does as it ends, so the tests run after it in the same process are not slowed.
+#[cfg(test)]
+async fn held_first_push() {
+    for _ in 0..HELD_FIRST_PUSH.load(std::sync::atomic::Ordering::SeqCst) {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Holds back each order's first push, and each seal's, until what it returns is dropped, which
+/// the test that sets it does as it ends, so the tests run after it in the same process are not
+/// slowed.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn hold_first_push(turns: usize) -> impl Drop {
@@ -322,7 +330,7 @@ impl SessionRegistry {
         client: ClientId,
         account: uuid::Uuid,
         may_edit: bool,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> (SessionState, Option<SessionHost>, u64) {
         let mut sessions = self.sessions.lock().await;
         sessions.session(block).accounts.insert(client, account);
@@ -467,9 +475,7 @@ impl SessionRegistry {
     pub async fn sequenced(&self, block: Place, entry: JournalEntry) {
         #[cfg(test)]
         if entry.sequence == 1 {
-            for _ in 0..HELD_FIRST_PUSH.load(std::sync::atomic::Ordering::SeqCst) {
-                tokio::task::yield_now().await;
-            }
+            held_first_push().await;
         }
         let mut sessions = self.sessions.lock().await;
         let Some(session) = sessions.sessions.get_mut(&block) else {
@@ -505,15 +511,17 @@ impl SessionRegistry {
     }
 
     /// A seal trimmed `block`'s journal, and the order goes on from `trimmed.sequence`; with
-    /// `told`, it moved the head to `commit`, holding the order through that number in that
-    /// run, which every participant hears.
+    /// `told`, it starts from that commit, holding the order through that number in that run,
+    /// which every participant hears with the block's `head`.
     pub async fn sealed(
         &self,
         block: Place,
-        commit: CommitId,
-        told: Option<(u64, u64)>,
-        trimmed: &crate::journal::Trimmed,
+        head: CommitId,
+        told: Option<(CommitId, u64, be_block_commit::Run)>,
+        trimmed: crate::journal::Trimmed,
     ) {
+        #[cfg(test)]
+        held_first_push().await;
         let mut sessions = self.sessions.lock().await;
         let Some(session) = sessions.sessions.get_mut(&block) else {
             return;
@@ -523,7 +531,7 @@ impl SessionRegistry {
             true => trimmed.sequence,
             false => session.tip.max(trimmed.sequence),
         };
-        let Some((through, run)) = told else {
+        let Some((commit, through, run)) = told else {
             return;
         };
         let participants = session.state.clients();
@@ -535,6 +543,9 @@ impl SessionRegistry {
                     commit,
                     through,
                     run,
+                    head,
+                    on: trimmed.on,
+                    state: trimmed.state,
                 },
             )
             .await;

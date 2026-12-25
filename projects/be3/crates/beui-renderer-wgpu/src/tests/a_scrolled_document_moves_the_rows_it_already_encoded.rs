@@ -1,5 +1,4 @@
 use super::*;
-use beui_components_unstyled::Scroll;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 
@@ -14,7 +13,7 @@ fn a_scrolled_document_moves_the_rows_it_already_encoded() {
     let mut document = build(|| {
         view! {
             <Root clear_color={beui_types::color::Color32::BLACK}>
-                <Scroll @test_id="scroll" style={plain_scroll()}>
+                <PlainScroll @test_id="scroll">
                     <ForEach value={(0..12).collect::<Vec<usize>>()}>|row: usize|
                         <Frame
                             height=16.0
@@ -25,7 +24,7 @@ fn a_scrolled_document_moves_the_rows_it_already_encoded() {
                             }}
                         />
                     </ForEach>
-                </Scroll>
+                </PlainScroll>
             </Root>
         }
     });

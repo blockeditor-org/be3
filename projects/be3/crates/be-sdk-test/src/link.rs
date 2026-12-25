@@ -10,7 +10,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::{
     blocks::{self, BlockStore, Created, CreatedOfFile, EditorBlocks, Reply, Subject, Written},
-    wire::Wire,
+    editor_wire::EditorWire,
 };
 use be_sdk_beui::FromEditor;
 use uuid::Uuid;
@@ -26,7 +26,7 @@ pub(crate) enum Sent {
 
 /// The editor's block calls, answered from the test's `ContentStore` by the library's dispatcher
 /// (`be_sdk_app_host::blocks`) through the editor's wire, which holds its watches' `next`s, its
-/// replicas' streams and its sends (`Wire`).
+/// replicas' streams and its sends (`EditorWire`).
 pub(crate) struct Link {
     instance: EditorInstanceId,
     held: EditorBlocks,
@@ -52,6 +52,14 @@ impl BlockStore for Linked<'_> {
 
     fn holder(&self, op: OpId) -> Option<EditorInstanceId> {
         self.link.held.holds(op).then_some(self.link.instance)
+    }
+
+    fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool {
+        self.store.may_edit(instance, block)
+    }
+
+    fn lists(&self, block: Uuid) -> bool {
+        self.store.block(block).is_some()
     }
 
     fn open_block(&mut self, _: EditorInstanceId, request: OpenRequest) -> Result<bool, OpError> {
@@ -141,7 +149,7 @@ impl BlockStore for Linked<'_> {
     }
 
     fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let Some(message) = FromEditor::from_frame(&frame) else {
+        let Some(message) = FromEditor::decode(&frame) else {
             return false;
         };
         self.store.editor_sent(block, instance, message.clone());
@@ -160,6 +168,10 @@ impl BlockStore for Linked<'_> {
     fn watch_opened(&mut self, _: EditorInstanceId, _: OpId, subject: Subject) -> bool {
         if let Some((_, value)) = self.link.values.iter().find(|(set, _)| *set == subject) {
             self.link.held.offer(subject, value);
+        } else if let Subject::History(_) = subject {
+            // The host answers for any block, one with nothing to undo too.
+            let nothing = BlockValue::History(history(Default::default()));
+            self.link.held.offer(subject, &nothing);
         }
         true
     }
@@ -186,6 +198,7 @@ impl Link {
     fn watch_store(&self, store: &ContentStore) {
         let subjects = || self.held.watching();
         store.watch_heads(
+            self.instance,
             subjects()
                 .filter_map(|subject| match subject {
                     Subject::Head(block) => Some(block),
@@ -193,20 +206,38 @@ impl Link {
                 })
                 .collect::<BTreeSet<_>>(),
         );
-        let mut queries: Vec<_> = subjects()
-            .filter_map(|subject| match subject {
-                Subject::Blocks(query) => Some(be_sdk_beui::BlockQuery::decode(query)),
+        let queries = |of: fn(Subject) -> Option<be_sdk_api::BlockQuery>| -> Vec<_> {
+            let queries: BTreeSet<_> = subjects()
+                .filter_map(of)
+                .map(be_sdk_beui::BlockQuery::decode)
+                .collect();
+            queries.into_iter().collect()
+        };
+        store.watch_queries(
+            self.instance,
+            queries(|subject| match subject {
+                Subject::Blocks(query) => Some(query),
                 _ => None,
-            })
-            .collect();
-        queries.sort();
-        queries.dedup();
-        store.watch_queries(queries);
+            }),
+        );
+        store.watch_sizes(
+            self.instance,
+            queries(|subject| match subject {
+                Subject::Sizes(query) => Some(query),
+                _ => None,
+            }),
+        );
     }
 
     /// `author` is the account the editor's host is signed in to, which the blocks it makes
     /// are by. Each call is answered at once, as be-host's runtime answers it.
-    pub(crate) fn call(&mut self, call: Call, store: &ContentStore, wire: &mut Wire, author: Uuid) {
+    pub(crate) fn call(
+        &mut self,
+        call: Call,
+        store: &ContentStore,
+        wire: &mut EditorWire,
+        author: Uuid,
+    ) {
         let instance = self.instance;
         match blocks::call(&mut self.linked(store, Some(author)), instance, call).reply {
             Some(Reply::Answer(op, outcome)) => wire.answer(op, outcome),
@@ -253,7 +284,7 @@ impl Link {
 
     /// Relays what the store has for the editor's replicas, and answers each watch the editor
     /// waits on that has a new value.
-    pub(crate) fn answer(&mut self, store: &ContentStore, wire: &mut Wire) {
+    pub(crate) fn answer(&mut self, store: &ContentStore, wire: &mut EditorWire) {
         self.watch_store(store);
         let held = &self.held;
         let outgoing = store.outgoing(self.instance, |block, frame| {
@@ -269,6 +300,12 @@ impl Link {
             self.held.offer(
                 Subject::Blocks(query.encode()),
                 &BlockValue::Blocks(Ok(listed)),
+            );
+        }
+        for (query, sizes) in outgoing.sizes {
+            self.held.offer(
+                Subject::Sizes(query.encode()),
+                &BlockValue::Sizes(Ok(sizes)),
             );
         }
         let waiting = wire.waiting();

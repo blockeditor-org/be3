@@ -1,7 +1,7 @@
 use super::*;
 
 fn commit(name: &[u8]) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name))
+    CommitId::from_hash(be_lib_parts::Hash::of(name))
 }
 
 /// The worker hands the page a `Seen` that shares the graph (`seen::Part`), and changes its own
@@ -13,7 +13,7 @@ fn a_head_change_copies_one_node_not_the_graph_a_seen_shares() {
     let mut graph = Graph::default();
     graph.want(Owner::Host, vec![Query::Roots]);
     let nodes: Vec<Node> = (1..=20_000).map(|id| node(Uuid::from_u128(id))).collect();
-    graph.listed(Listing::Children(BlockParent::Root), nodes, 1);
+    graph.listed([(Listing::Children(BlockParent::Root), nodes, 1)]);
     let (typed, remote) = (Uuid::from_u128(7), Uuid::from_u128(19_000));
     let handed = graph.clone();
 

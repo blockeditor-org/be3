@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_SQUARE, ICON_SQUARE_CHECK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -38,9 +39,7 @@ pub fn Spreadsheet(data: Data) -> NodeId {
                         </ListItem>
                     }}
                 >
-                    <Frame padding=Space::Lg>
-                        <Text style=TextStyle::CAPTION>"This database has no columns yet."</Text>
-                    </Frame>
+                    <EmptyState title="This database has no columns yet." />
                 </Show>
             </List>
         </Frame>

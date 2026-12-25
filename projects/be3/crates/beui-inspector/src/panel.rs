@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::profiler::FrameProfiler;
 use crate::screen_reader::Command;
 use beui_components_styled::*;
-use beui_components_unstyled::{ChoiceOption, SliderScale, TreeItem};
+use beui_components_unstyled::{ChoiceItem, CollectionItem, SliderScale};
 use beui_core::base::embed::EmbedSlot;
 use beui_core::current::{enter, with_document};
 use beui_core::document::Document;
@@ -178,7 +178,7 @@ pub struct TreeView {
     pub selection: Signal<Vec<Key>>,
     pub selection_text: Signal<String>,
     pub total: Signal<usize>,
-    pub tree: ComponentRef<beui_components_styled::TreeApi<Key>>,
+    pub tree: ComponentRef<beui_components_styled::CollectionApi<Key>>,
 }
 
 impl TreeView {
@@ -362,28 +362,33 @@ fn TreePanel(
             <ListItem grow=1.0>
                 <List spacing=Space::None>
                     <ListItem grow={1.0 - PROPERTIES_SHARE}>
-                        <Tree
+                        <Collection
                             api=tree
-                            keys
                             item={move |key: Key| item(&entries, key)}
-                            selected={selected}
-                            ancestors={move |key: Key| ancestors(selection.read_only(), key)}
-                            padding=BODY_PADDING
-                            row_test_id={move |key: Key| key.test_id()}
-                            reveal_test_id={"inspector.reveal".to_owned()}
-                            on_select={move |key: Key| state.value().select_row(key)}
-                            on_expand={move |(key, expanded): (Key, bool)| {
-                                state.value().set_expanded(key, expanded);
-                            }}
-                            on_reveal={move |key: Key| {
-                                state.value().expand_ancestors(&ancestors(selection.read_only(), key));
-                            }}
-                            on_hover_change={move |(key, hovered): (Key, bool)| {
-                                state.value().hover(key.node(), hovered);
-                            }}
-                        >|row: TreeRowFace<Key>|
-                            <TreeCells row_key={row.key} entries={entries} />
-                        </Tree>
+                            current={selected}
+                            on_open={move |CollectionOpen { key, .. }: CollectionOpen<Key>| state.value().select_row(key)}
+                        >||
+                            <CollectionTree
+                                keys
+                                ancestors={move |key: Key| ancestors(selection.read_only(), key)}
+                                padding=BODY_PADDING
+                                entry_test_id={move |key: Key| key.test_id()}
+                                reveal_test_id={"inspector.reveal".to_owned()}
+                                on_expand={move |(key, expanded): (Key, bool)| {
+                                    state.value().set_expanded(key, expanded);
+                                }}
+                                on_reveal={move |key: Key| {
+                                    state.value().expand_ancestors(&ancestors(selection.read_only(), key));
+                                }}
+                            >|row: CollectionEntryHandle<Key>| {
+                                create_effect(move || {
+                                    state.value().hover(row.key.node(), row.hovered.get());
+                                });
+                                view! {
+                                    <TreeCells row_key={row.key} entries={entries} />
+                                }
+                            }</CollectionTree>
+                        </Collection>
                     </ListItem>
                     <Show value={move || properties.with(|properties| !properties.is_empty())}>
                         <ListItem grow=PROPERTIES_SHARE>
@@ -440,7 +445,6 @@ fn PerformanceTool(
                 <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
                     <Button
                         label="Reset samples"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             paused.set(false);
                             state.value().reset_performance();
@@ -505,7 +509,6 @@ fn SimulationPanel(
                     <Button
                         @test_id={"inspector.simulation.keyboard"}
                         label="Show or hide the on-screen keyboard"
-                        variant=ButtonVariant::Secondary
                         on_click={move || state.value().toggle_keyboard()}
                     />
                     <Separator />
@@ -516,7 +519,7 @@ fn SimulationPanel(
                             label="Device pixel ratio"
                             options={view! {
                                 <ForEach value={labels(&PIXEL_RATIOS)}>|label: &'static str|
-                                    <ChoiceOption value={labelled(&PIXEL_RATIOS, label)} label />
+                                    <ChoiceItem value={labelled(&PIXEL_RATIOS, label)} label />
                                 </ForEach>
                             }}
                             selected={Binding::new(ratio, move |chosen: Option<Option<f32>>| {
@@ -538,9 +541,9 @@ fn SimulationPanel(
                             @test_id={"inspector.simulation.theme"}
                             label="Theme"
                             options={view! {
-                                <ChoiceOption value=None label=NO_OVERRIDE />
+                                <ChoiceItem value=None label=NO_OVERRIDE />
                                 <ForEach value={ThemeKind::ALL.to_vec()}>|kind: ThemeKind|
-                                    <ChoiceOption value={Some(kind)} label={kind.name()} />
+                                    <ChoiceItem value={Some(kind)} label={kind.name()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(theme, move |chosen: Option<Option<ThemeKind>>| {
@@ -557,9 +560,9 @@ fn SimulationPanel(
                             @test_id={"inspector.simulation.motion"}
                             label="Motion"
                             options={view! {
-                                <ChoiceOption value=None label=NO_OVERRIDE />
+                                <ChoiceItem value=None label=NO_OVERRIDE />
                                 <ForEach value={Motion::ALL.to_vec()}>|choice: Motion|
-                                    <ChoiceOption value={Some(choice)} label={choice.name()} />
+                                    <ChoiceItem value={Some(choice)} label={choice.name()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(motion, move |chosen: Option<Option<Motion>>| {
@@ -696,7 +699,7 @@ fn FilterSection(state: Stored<State>) -> NodeId {
                 label="Colour vision"
                 options={view! {
                     <ForEach value={vision_labels}>|label: &'static str|
-                        <ChoiceOption value={labelled(&ColorVision::ALL, label)} label />
+                        <ChoiceItem value={labelled(&ColorVision::ALL, label)} label />
                     </ForEach>
                 }}
                 selected={Binding::new(vision, move |chosen: Option<ColorVision>| {
@@ -727,11 +730,6 @@ fn ScreenReaderSection(state: Stored<State>) -> NodeId {
     view! {
         <List spacing=TIMING_SPACING>
             <Text style=TextStyle::HEADING>"Screen reader"</Text>
-            <Checkbox
-                @test_id={"inspector.accessibility.enabled"}
-                label="Expose the accessibility tree"
-                checked={Binding::new(state.value().accessibility.get(), move |enabled| state.value().enable_accessibility(enabled))}
-            />
             <Checkbox
                 @test_id={"inspector.screen_reader.enabled"}
                 label="Simulate a screen reader"
@@ -771,7 +769,6 @@ fn CommandRow(row: usize, state: Stored<State>) -> NodeId {
                 <Button
                     @test_id={format!("inspector.screen_reader.{left_id}")}
                     label={left_label.to_owned()}
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.value().command(left)}
                 />
             </ListItem>
@@ -779,7 +776,6 @@ fn CommandRow(row: usize, state: Stored<State>) -> NodeId {
                 <Button
                     @test_id={format!("inspector.screen_reader.{right_id}")}
                     label={right_label.to_owned()}
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.value().command(right)}
                 />
             </ListItem>
@@ -1030,15 +1026,16 @@ fn ancestors(selection: ReadSignal<Vec<Key>>, key: Key) -> Vec<Key> {
     })
 }
 
-fn item(entries: &Entries, key: Key) -> TreeItem {
+fn item(entries: &Entries, key: Key) -> CollectionItem {
     entries.with(|entries| {
         entries
             .get(&key)
-            .map(|entry| TreeItem {
+            .map(|entry| CollectionItem {
                 label: entry_label(entry),
                 depth: entry.depth,
                 expandable: entry.expandable,
                 expanded: entry.expanded,
+                ..CollectionItem::default()
             })
             .unwrap_or_default()
     })

@@ -5,14 +5,17 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, SIDEBAR_WIDTH, SplitSize, TabId};
+use beui_dock_state::{
+    DockAlign, DockBarPlacement, DockEdge, DockWindowOpening, SIDEBAR_WIDTH, SplitSize, TabId,
+};
 use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Image, Rect, Vec2};
+use beui_view::types::{Direction, Image, Vec2};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogParts {
     pub(crate) title: Memo<String>,
+    pub(crate) notice: Memo<Option<String>>,
     pub(crate) icon: Memo<Option<Glyph>>,
     pub(crate) size: Memo<Vec2>,
     pub(crate) modal: Memo<bool>,
@@ -24,6 +27,7 @@ pub(crate) struct DialogParts {
 impl DialogParts {
     pub(crate) fn alive(&self) -> bool {
         self.title.is_alive()
+            && self.notice.is_alive()
             && self.icon.is_alive()
             && self.size.is_alive()
             && self.modal.is_alive()
@@ -215,7 +219,7 @@ pub(crate) enum NodeKind {
     },
     Window {
         key: String,
-        rect: Rect,
+        opens: DockWindowOpening,
         hidden: bool,
         children: Run<DockNode>,
     },
@@ -228,6 +232,8 @@ pub(crate) enum NodeKind {
         id: DockId,
         parent: Option<DockId>,
         placement: DockBarPlacement,
+        display: Option<String>,
+        like: Option<DockId>,
         content: BuildFn<NodeId>,
     },
 }
@@ -245,9 +251,12 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         back_closes: bool,
+        may_fullscreen: Memo<bool>,
+        may_hide: bool,
         see_through: bool,
         bare: bool,
         group: Memo<Option<String>>,
+        notice: Memo<Option<String>>,
         content: BuildFn<NodeId>,
     },
     Group {
@@ -326,20 +335,20 @@ pub fn DockPane(
     }
 }
 
-/// A floating window holding `children`. `hidden` opens it hidden and unfocused the first time
-/// it is added, as `DockState::hide_window` leaves a window: placed nowhere until one of its tabs
-/// is shown; a window already there keeps whether it shows.
+/// A floating window holding `children`, which `opens` there the first time it is added. `hidden`
+/// opens it hidden and unfocused then, as `DockState::hide_window` leaves a window: placed nowhere
+/// until one of its tabs is shown; a window already there keeps whether it shows.
 #[component]
 pub fn DockWindow(
     id: String,
-    rect: Rect,
+    opens: DockWindowOpening,
     #[prop(default = false)] hidden: bool,
     children: Children<DockNode>,
 ) -> DockNode {
     DockNode {
         kind: NodeKind::Window {
             key: id,
-            rect,
+            opens,
             hidden,
             children: children.into_run(),
         },
@@ -350,12 +359,13 @@ pub fn DockWindow(
 /// not part of the `DockState`, is never dragged and never saved; a key declared both as a dialog
 /// and as a tab is only a dialog. `modal` blocks only the parent's panel: a press there flashes the
 /// innermost modal dialog, unless `dismiss_on_outside_press` closes it, and the parent's tab label
-/// shows a waiting dot.
+/// shows a waiting dot. While there is a `notice`, its header shows that in place of the title.
 #[component]
 pub fn DockDialog<K>(
     id: K,
     parent: Prop<K>,
     title: Prop<String>,
+    #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(default = None)] icon: Prop<Option<Glyph>>,
     size: Prop<Vec2>,
     #[prop(default = false)] modal: Prop<bool>,
@@ -372,6 +382,7 @@ where
             parent: create_memo(move || DockId::of(&parent.get())),
             parts: DialogParts {
                 title: create_memo(move || title.get()),
+                notice: create_memo(move || notice.get()),
                 icon: create_memo(move || icon.get()),
                 size: create_memo(move || size.get()),
                 modal: create_memo(move || modal.get()),
@@ -387,12 +398,18 @@ where
 /// is shown, wherever the tab goes; without one it belongs to the dock and wraps it. `placement` is
 /// only where it starts: the user's placement is saved with the layout. A hidden bar keeps its body
 /// built, and the dock offers no way to show it again, so an owner that lets it be hidden offers that.
+///
+/// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
+/// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
+/// it is the counterpart of there, which it starts out placed as.
 #[component]
 pub fn DockBar<K>(
     id: K,
     parent: Option<K>,
     #[prop(default = DockBarPlacement::Over(DockEdge::Top, DockAlign::Center))]
     placement: DockBarPlacement,
+    display: Option<String>,
+    like: Option<K>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -403,6 +420,8 @@ where
             id: DockId::of(&id),
             parent: parent.as_ref().map(DockId::of),
             placement,
+            display,
+            like: like.as_ref().map(DockId::of),
             content,
         },
     }
@@ -423,7 +442,12 @@ where
 /// the program). `see_through` shows what is drawn under the dock, so nothing fills behind it and it
 /// never floats into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
-/// reader) when it is not zero: what is unread in a tab's block. `picture` is not carried across apps.
+/// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place
+/// of the title while there is one, such as how to come back from what the tab does with the
+/// pointer. `may_fullscreen` adds Full screen / Leave full screen to the tab's menu; the dock binds
+/// no key to leave it, so content that enters it some other way offers its own way out. `may_hide`
+/// lets the person and the content hide its floating window: only for a shell that lists hidden
+/// windows (the desktop's window bar), as nothing else in the dock but the switcher shows one again.
 #[component]
 pub fn DockTab(
     id: Option<DockId>,
@@ -433,9 +457,12 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
+    #[prop(default = false)] may_fullscreen: Prop<bool>,
+    #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = None)] group: Prop<Option<String>>,
+    #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockEntry {
     DockEntry {
@@ -447,9 +474,12 @@ pub fn DockTab(
             unread: create_memo(move || unread.get()),
             on_close,
             back_closes,
+            may_fullscreen: create_memo(move || may_fullscreen.get()),
+            may_hide,
             see_through,
             bare,
             group: create_memo(move || group.get()),
+            notice: create_memo(move || notice.get()),
             content,
         },
     }

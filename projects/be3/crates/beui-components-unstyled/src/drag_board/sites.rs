@@ -57,6 +57,18 @@ pub(crate) struct Placing {
     aimed: Option<(CandidateId, String)>,
     /// The pointer that lifted it: only it moves and releases the carry.
     pub(crate) pointer: PointerId,
+    /// Where it was lifted.
+    lifted: DragPoint,
+}
+
+/// How a carry ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum End {
+    /// Let go of, where the place chosen takes it.
+    Dropped,
+    /// Taken by something outside the document, which it left.
+    Taken,
+    PutDown,
 }
 
 fn closest_of(specs: &[(u64, DragSpec<Placed>)]) -> DragSpec<Placed> {
@@ -172,21 +184,65 @@ impl Board {
             velocity: Velocity::new(now(), point.pos),
             last: None,
             aimed: None,
+            lifted: point,
         });
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);
         self.place(point, false);
-        let over = self.over_chosen(point.pointer);
-        let places = self.rests_of(point.pointer).len();
-        self.say(
-            id,
-            match over {
+        // The places are the keyboard's, which steps between them; a pointer's lift reads none, as
+        // a site may have several for every row it shows.
+        let said = match point.pointer {
+            PointerId::Keyboard => match self.over_chosen(point.pointer) {
                 Some(over) => format!("Lifted, {over}"),
-                None if places == 1 => "Lifted, 1 place to drop it".to_owned(),
-                None => format!("Lifted, {places} places to drop it"),
+                None => match self.rests_of(point.pointer).len() {
+                    1 => "Lifted, 1 place to drop it".to_owned(),
+                    places => format!("Lifted, {places} places to drop it"),
+                },
             },
-        );
+            _ => "Lifted".to_owned(),
+        };
+        self.say(id, said);
         Some(id)
+    }
+
+    /// Whether what `on_leave` set takes the carry `at`'s pointer holds from there on: then it
+    /// is `PointerId::Relayed`'s. The keyboard's stays: a clip goes between programs by cutting
+    /// and pasting there.
+    pub(crate) fn leaves(&self, at: DragPoint) -> bool {
+        if matches!(
+            at.pointer,
+            PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving
+        ) || !self.lifts(PointerId::Relayed)
+        {
+            return false;
+        }
+        let leave = self.leave.borrow().clone();
+        let held = self.placing.borrow().iter().find_map(|placing| {
+            (placing.pointer == at.pointer).then(|| {
+                let clip = placing.carry.clip.clone()?;
+                let item = placing.carry.item.unwrap_or(placing.lifted.item);
+                Some(super::Leaving {
+                    id: placing.id,
+                    clip,
+                    lifted: placing.lifted,
+                    home: item.translate(placing.lifted.pos.to_vec2()),
+                    at,
+                })
+            })?
+        });
+        let (Some(leave), Some(leaving)) = (leave, held) else {
+            return false;
+        };
+        let id = leaving.id;
+        if !leave(leaving) {
+            return false;
+        }
+        for placing in &mut *self.placing.borrow_mut() {
+            if placing.id == id {
+                placing.pointer = PointerId::Relayed;
+            }
+        }
+        true
     }
 
     /// Whether `pointer` may lift a carry: it holds none.
@@ -626,7 +682,7 @@ impl Board {
                     point,
                     velocity: match placing.pointer {
                         PointerId::Keyboard => beui_view::types::Vec2::ZERO,
-                        _ => placing.velocity.get(),
+                        _ => placing.velocity.at(now()),
                     },
                     released,
                     placed: &placed,
@@ -634,7 +690,10 @@ impl Board {
                 &placing.frame,
             );
             let made = evaluated.made;
-            placing.frame = evaluated.frame;
+            placing.frame = DragFrame {
+                drawn_elsewhere: point.window == WindowId::NOWHERE,
+                ..evaluated.frame
+            };
             placing.chosen = evaluated.drop;
             let now = placing
                 .chosen
@@ -694,14 +753,27 @@ impl Board {
             .map(|placing| placing.pointer)
             .collect();
         for &pointer in &pointers {
-            self.put_down(pointer, false);
+            self.end(pointer, End::PutDown);
         }
         !pointers.is_empty()
     }
 
+    /// Ends `carry`, which left the document (`on_leave`): something outside it took it.
+    pub fn taken(&self, carry: CarryId) {
+        let held = self
+            .placing
+            .borrow()
+            .iter()
+            .find_map(|placing| (placing.id == carry).then_some(placing.pointer));
+        if let Some(pointer) = held {
+            self.end(pointer, End::Taken);
+        }
+    }
+
     /// Ends `pointer`'s carry: on a release with a place chosen, its site commits the drop;
     /// either way the site it was over hears it is over nothing.
-    pub(crate) fn put_down(&self, pointer: PointerId, commit: bool) -> bool {
+    pub(crate) fn end(&self, pointer: PointerId, end: End) -> bool {
+        let commit = end == End::Dropped;
         let Some(last) = self
             .placing
             .borrow()
@@ -728,10 +800,10 @@ impl Board {
         }) else {
             return false;
         };
-        let committing = commit && placing.chosen.is_some();
+        let dropped = commit && placing.chosen.is_some() || end == End::Taken;
         self.say(
             placing.id,
-            match committing {
+            match dropped {
                 true => "Dropped".to_owned(),
                 false => "Put down where it was".to_owned(),
             },
@@ -774,6 +846,9 @@ impl Board {
         }
         if let Some((outside, last)) = outside {
             outside(last);
+        }
+        if dropped && let Some(heard) = &placing.carry.dropped {
+            heard();
         }
         true
     }

@@ -15,10 +15,6 @@ pub struct DrawAt {
     pub pixels_per_point: f32,
     pub format: wgpu::TextureFormat,
     pub renderer: u64,
-    /// Whether the renderer composites this frame (`compose`): a drawing that shows a surface
-    /// then lists it as a layer (`Draw::layers`), and leaves one that lies over the UI (an
-    /// anchored view) for the renderer to composite rather than painting it.
-    pub composited: bool,
 }
 
 impl DrawAt {
@@ -42,13 +38,6 @@ pub trait Draw: 'static {
     }
 
     fn paint(&self, pass: &mut wgpu::RenderPass<'_>, at: DrawAt);
-
-    /// The surfaces this drawing shows as layers of its window when its renderer composites
-    /// (`DrawAt::composited`), bottom first, as of its last `prepare`. A composited renderer
-    /// asks after each `prepare`, and keeps the answer while the drawing stays where it was.
-    fn layers(&self) -> Vec<compose::Placed> {
-        Vec::new()
-    }
 }
 
 pub fn drawing(draw: impl Draw) -> Drawing {

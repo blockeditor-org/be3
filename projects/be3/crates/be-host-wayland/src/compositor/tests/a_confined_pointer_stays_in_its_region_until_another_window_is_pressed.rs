@@ -49,7 +49,7 @@ fn a_confined_pointer_stays_in_its_region_until_another_window_is_pressed() {
         "nor leave its window"
     );
 
-    harness.click("test.input");
+    harness.click_ui();
     assert_eq!(
         harness.client.received.protocols.pointer,
         [PointerSeen::Confined, PointerSeen::Unconfined],

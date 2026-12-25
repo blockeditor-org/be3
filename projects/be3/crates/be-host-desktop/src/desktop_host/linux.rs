@@ -1,22 +1,21 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 use super::{DesktopHost, DesktopSettings};
 use crate::known_window::KnownWindow;
 use crate::programs::ProgramSource;
-use crate::window_body::WindowStatus;
+use crate::window_status::WindowStatus;
 use be_host_programs::{DesktopEntry, Entries, Environment, IconThemes, NamedIcons, load_icon};
-use be_host_wayland::{Compositor, Launch, Server, WindowId, WindowView, Windows};
+use be_host_wayland::{Compositor, Launch, Server, WindowId, Windows};
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{
-    HostImage, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture, WindowKind, WindowOrigin,
+    HostImage, HostProgram, HostWindow, HostWindowId, Picture, WindowKind, WindowOrigin,
 };
+use beui::Rect;
 use beui::native::Context;
 use beui::native::Document;
 use beui::reactive::*;
-use beui::styled::*;
-use beui::{NodeId, Rect};
 
 struct Running {
     compositor: Compositor,
@@ -25,9 +24,9 @@ struct Running {
     flips: Option<beui_platform_drm::Flips>,
     displays: Option<be_lib_window_system::display::Displays>,
     screenshots: Option<beui_platform_drm::Screenshots>,
-    blanked: bool,
-    lock_due: bool,
-    lock_noticed: bool,
+    /// The displays are off, and since when nobody had used the session as they were turned off:
+    /// they turn on once it was used since.
+    off: Option<Option<Instant>>,
 }
 
 #[derive(Clone, Default)]
@@ -46,11 +45,8 @@ thread_local! {
     /// (`LinuxPrograms::adopted`): what a window not launched from one is named and drawn by.
     static ENTRIES: Cell<Option<Signal<Arc<Entries>>>> = const { Cell::new(None) };
     static ICONS: RefCell<NamedIcons> = RefCell::new(NamedIcons::default());
-    /// The windows a host that composites them itself showed last (`place_windows`).
+    /// The windows shown last (`place_windows`).
     static PLACED: RefCell<Vec<HostWindowId>> = const { RefCell::new(Vec::new()) };
-    /// What each of those windows was delivered so far (`deliver`): where its pointer is, its
-    /// modifiers and whether it has the keyboard.
-    static CATCHES: RefCell<HashMap<HostWindowId, beui::Catch>> = RefCell::new(HashMap::new());
 }
 
 fn tag(program: Option<&DesktopEntry>, launch: Option<u64>) -> Option<u64> {
@@ -97,7 +93,6 @@ impl super::PictureSource for Drawn {
     }
 }
 
-#[component]
 impl DesktopHost for Linux {
     type Source = LinuxPrograms;
 
@@ -132,7 +127,14 @@ impl DesktopHost for Linux {
             gpu.format,
             setup.waker.clone(),
         );
-        let cursor = setup.get::<beui_platform_drm::SoftwareCursor>().cloned();
+        // A layer that shows the program's windows itself (Space) draws their cursor too.
+        let layered = setup
+            .get::<beui_host::native::Context>()
+            .is_some_and(|context| context.windows().opens_windows());
+        let cursor = setup
+            .get::<beui_platform_drm::SoftwareCursor>()
+            .filter(|_| !layered)
+            .cloned();
         let display = setup.get::<beui_platform_drm::DisplayControl>().cloned();
         let flips = setup.get::<beui_platform_drm::Flips>().cloned();
         if flips.is_some() {
@@ -153,9 +155,7 @@ impl DesktopHost for Linux {
                 flips,
                 displays,
                 screenshots,
-                blanked: false,
-                lock_due: false,
-                lock_noticed: false,
+                off: None,
             });
         });
     }
@@ -175,6 +175,10 @@ impl DesktopHost for Linux {
 
     fn running() -> bool {
         with(|_| ()).is_some()
+    }
+
+    fn used() {
+        with(|running| running.compositor.used());
     }
 
     fn before(context: &Context, rect: Rect, _document: &mut Document) {
@@ -200,7 +204,7 @@ impl DesktopHost for Linux {
                 .as_ref()
                 .is_some_and(beui_platform_drm::DisplayControl::take_woken)
             {
-                running.compositor.woke();
+                running.compositor.used();
             }
             if let Some(flips) = &running.flips {
                 for flip in flips.take() {
@@ -225,24 +229,18 @@ impl DesktopHost for Linux {
         });
     }
 
-    fn after(context: &Context, document: &mut Document) {
+    fn after(context: &Context) {
         with(|running| {
-            running.compositor.after(context, document);
+            running.compositor.after(context);
             crate::remap::focus(running.compositor.keyboard_window());
             if let Some(flips) = &running.flips {
                 flips.watch(running.compositor.awaits_flip());
             }
-            let due = running.compositor.lock_due();
-            if due && !running.lock_due {
-                running.lock_noticed = true;
-            }
-            running.lock_due = due;
-            let blanked = running.compositor.idle();
-            if let Some(display) = &running.display
-                && blanked != running.blanked
-            {
-                running.blanked = blanked;
-                display.set_blanked(blanked);
+            if (running.off).is_some_and(|since| since != running.compositor.idle_since()) {
+                running.off = None;
+                if let Some(display) = &running.display {
+                    display.set_blanked(false);
+                }
             }
             if let Some(cursor) = &running.cursor {
                 cursor.set(running.compositor.cursor_image().map(|image| {
@@ -262,12 +260,27 @@ impl DesktopHost for Linux {
         with(|running| apply(&mut running.compositor, settings));
     }
 
-    fn take_lock_due() -> bool {
-        with(|running| std::mem::take(&mut running.lock_noticed)).unwrap_or(false)
+    fn idle_since() -> Option<Instant> {
+        with(|running| running.compositor.idle_since()).flatten()
     }
 
-    fn idle() -> bool {
-        with(|running| running.blanked).unwrap_or(false)
+    fn turn_displays_off() {
+        with(|running| {
+            running.off = Some(running.compositor.idle_since());
+            if let Some(display) = &running.display {
+                display.set_blanked(true);
+            }
+        });
+    }
+
+    fn displays_off() -> bool {
+        with(|running| running.off.is_some()).unwrap_or(false)
+    }
+
+    fn refocused() {
+        if let Some(windows) = windows() {
+            windows.refocused();
+        }
     }
 
     fn set_locked(locked: bool) {
@@ -330,9 +343,6 @@ impl DesktopHost for Linux {
             return;
         };
         let before = PLACED.replace(placed.iter().map(|(window, ..)| *window).collect());
-        CATCHES.with_borrow_mut(|catches| {
-            catches.retain(|window, _| placed.iter().any(|(placed, ..)| placed == window));
-        });
         for gone in before
             .into_iter()
             .filter(|window| !placed.iter().any(|(placed, ..)| placed == window))
@@ -358,17 +368,13 @@ impl DesktopHost for Linux {
         let Some(windows) = windows() else {
             return;
         };
-        let id = WindowId(window.0);
-        let size = windows
-            .rect(id)
-            .map_or(beui::Vec2::ZERO, |rect| rect.size());
-        let caught = CATCHES.with_borrow_mut(|catches| {
-            catches
-                .entry(window)
-                .or_default()
-                .caught(input, beui::WindowId::MAIN, size)
-        });
-        windows.deliver(id, caught, over.map(|over| WindowId(over.0)));
+        windows.deliver(WindowId(window.0), input, over.map(|over| WindowId(over.0)));
+    }
+
+    fn drag_files(window: HostWindowId, drags: Vec<be_lib_window_system::event::FileDrag>) {
+        if let Some(windows) = windows() {
+            windows.drag_files(WindowId(window.0), drags);
+        }
     }
 
     fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
@@ -420,6 +426,13 @@ impl DesktopHost for Linux {
         }
     }
 
+    fn end_program(window: HostWindowId) {
+        if let Some(windows) = windows() {
+            windows.end_program(WindowId(window.0));
+            be_host_base::host::wake();
+        }
+    }
+
     fn fullscreen(window: HostWindowId, fullscreen: bool) {
         if let Some(windows) = windows() {
             windows.request_fullscreen(WindowId(window.0), fullscreen);
@@ -442,50 +455,29 @@ impl DesktopHost for Linux {
         be_host_base::host::wake();
         true
     }
+}
 
-    #[component]
-    fn WindowActions() -> NodeId {
-        if let Some(windows) = windows() {
-            be_host_wayland::register_restore_shortcuts(windows);
-        }
-        view! {
-            <Frame />
-        }
-    }
-
-    #[component]
-    fn WindowSurface(window: HostWindowId, focus: Trigger) -> NodeId {
-        let occluders = crate::occlusion::occlusion();
-        let occluders = create_memo(move || {
-            occluders
-                .as_ref()
-                .map(|occluders| occluders.get())
-                .unwrap_or_default()
-        });
-        let carrier = crate::carrier::carrier().map(|carrier| {
-            let begin = carrier.begin;
-            be_host_wayland::Carrier {
-                begin: std::rc::Rc::new(move |grab| {
-                    begin(match grab {
-                        be_host_wayland::Grab::Move => crate::carrier::Carry::Move,
-                        be_host_wayland::Grab::Resize(edge) => crate::carrier::Carry::Resize(edge),
-                    })
-                }),
-                steer: carrier.steer,
-            }
-        });
-        match windows() {
-            Some(windows) => view! {
-                <WindowView windows id={WindowId(window.0)} occluders carrier focus={Some(focus)} />
+/// What the program of the window `info` asks of the window that shows it.
+fn asks(windows: Windows, info: &be_host_wayland::WindowInfo) -> be_sdk_api::WindowRequests {
+    let field = beui::Rect::from_min_size(beui::Pos2::ZERO, info.size);
+    be_sdk_api::WindowRequests {
+        pointer_locked: info.pointer == Some(be_host_wayland::HeldPointer::Locked),
+        pointer_confined: info.pointer == Some(be_host_wayland::HeldPointer::Confined),
+        every_key: info.inhibits_shortcuts,
+        ime: windows.typing(info.id).map(|asks| beui::ImeArea {
+            rect: field,
+            cursor: field,
+            text: None,
+            keyboard: beui::Keyboard::Shown {
+                asks: u32::try_from(asks).unwrap_or(u32::MAX),
             },
-            None => view! {
-                <Frame />
-            },
-        }
+        }),
+        ..be_sdk_api::WindowRequests::default()
     }
 }
 
 fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWindow {
+    let asks = asks(windows, &info);
     let launched = launched(info.launch);
     let known = match launched.program.is_some() {
         true => Known::default(),
@@ -519,14 +511,20 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
         raised: windows.raised(info.id),
         rung: windows.rung(info.id),
         minimized: windows.minimized(info.id),
-        menu: windows.menu(info.id).map(|(asked, at)| MenuAsk {
-            asked,
-            at: beui::Pos2::ZERO + at,
+        menu: windows.menu(info.id),
+        grab: windows.grab(info.id).map(|(asked, grab)| {
+            let edge = match grab {
+                be_host_wayland::Grab::Move => None,
+                be_host_wayland::Grab::Resize(edge) => Some(edge),
+            };
+            (asked, edge)
         }),
+        asks,
         origin: WindowOrigin {
             command: relaunch_command(&launched.program, info.command),
             program: launched.program,
             launch: launched.launch,
+            foreign: info.foreign,
         },
         note: None,
     }
@@ -538,8 +536,6 @@ fn windows() -> Option<Windows> {
 
 fn apply(compositor: &mut Compositor, settings: &DesktopSettings) {
     compositor.set_owned(settings.owned);
-    compositor.set_blank_after(settings.blank_after);
-    compositor.set_lock_after(settings.lock_after);
     compositor.set_primary_selection(settings.primary_selection);
 }
 
@@ -547,14 +543,19 @@ fn with<R>(act: impl FnOnce(&mut Running) -> R) -> Option<R> {
     RUNNING.with(|running| running.borrow_mut().as_mut().map(act))
 }
 
-pub fn set_keyboard(keyboard: &be_host_wayland::KeyboardConfig) -> bool {
+pub fn set_keyboard(keyboard: &be_lib_ui_types::KeyboardConfig) -> bool {
     with(|running| running.compositor.set_keyboard(keyboard)).unwrap_or(true)
 }
 
 /// The whole desktop as the displays show it, for the screenshot portal; `None`
 /// while be-host runs in a window rather than on the displays.
 pub fn screenshot() -> Option<beui::Image> {
-    with(|running| running.screenshots.as_ref()?.take()).flatten()
+    let pixels = with(|running| running.screenshots.as_ref()?.take()).flatten()?;
+    Some(beui::Image::from_rgba(
+        pixels.width,
+        pixels.height,
+        pixels.rgba,
+    ))
 }
 
 pub fn set_layout(index: u32) {
@@ -694,5 +695,5 @@ fn status_of(
         .and_then(|parent| list.iter().find(|info| info.id == parent))
         .map(|parent| known_window(windows, parent.clone()));
     let record = known_window(windows, info.clone());
-    WindowStatus::of(&record, parent.as_ref(), info.drawn)
+    WindowStatus::of(&record, parent.as_ref())
 }

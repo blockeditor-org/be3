@@ -246,6 +246,10 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # file still has its :test-<file>, which runs it alone, and which ./scripts/test
 # NAME runs; :test, which ./scripts/verify and buck2 test run, is then its
 # groups, and every file must be in one.
+#
+# thorough names files under src/tests/, by stem, whose test costs too much for
+# every verify: :test leaves each out, and it is a thorough test of its own
+# (THOROUGH in projects/monorepo/buck/dev/test.bzl), :test-<file>.
 def cargo_test(
     name = "test",
     extra_deps = [],
@@ -258,6 +262,7 @@ def cargo_test(
     resources = [],
     foreign_resources = {},
     labels = [],
+    thorough = [],
     **kwargs,
 ):
     crate = _crate()
@@ -325,20 +330,37 @@ def cargo_test(
                     fail("group {} names {}, which is not a file under src/tests/".format(group, part))
             # A thorough group is a test of its own, which verify leaves out (THOROUGH). It
             # makes nothing, so no accepted snapshot is kept for it alone.
-            thorough = entry.get("thorough", False)
+            apart = entry.get("thorough", False)
             be_test(
                 name = "{}-{}".format(name, group),
                 args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
                 env = run_env | entry["env"],
-                part_of = None if thorough else ":" + name,
+                part_of = None if apart else ":" + name,
                 **(
                     _own_sources(test, [files[part] for part in entry["parts"]])
-                    | ({"labels": test["labels"] + [THOROUGH], "snapshot_sources": [], "snapshots": []} if thorough else {})
+                    | ({"labels": test["labels"] + [THOROUGH], "snapshot_sources": [], "snapshots": []} if apart else {})
                 ),
             )
-            if not thorough:
+            if not apart:
                 together[group] = ":{}-{}".format(name, group)
-    rust_test_names(name = name + "-names", srcs = native.glob(["src/**/*.rs"], exclude = ["src/bin/**"]))
+    skipped = []
+    for file in thorough:
+        libtest = "tests::{0}::{0}".format(file)
+        skipped.extend(["--skip", libtest])
+        rust_test_names(name = "{}-{}-names".format(name, file), srcs = ["src/tests/{}.rs".format(file)])
+        be_test(
+            name = "{}-{}".format(name, file),
+            args = ["--exact", libtest],
+            env = run_env,
+            names = ":{}-{}-names".format(name, file),
+            **(test | {"labels": labels + [THOROUGH]}),
+        )
+    rust_test_names(
+        name = name + "-names",
+        srcs = native.glob(["src/**/*.rs"], exclude = ["src/bin/**"] + ["src/tests/{}.rs".format(file) for file in thorough]),
+    )
+    if skipped:
+        test.update(args = skipped)
     be_test(name = name, env = run_env, groups = together, names = ":" + name + "-names", parts = parts, **test)
 
 # The names of a Rust test's tests, one a line, from its sources (be-tool-buck's test-names):
@@ -385,6 +407,7 @@ def cargo_binary(bin = None, name = None, extra_deps = [], env = {}, **kwargs):
         edition = crate["edition"],
         env = _env(crate, crate_name, env),
         mapped_srcs = cargo_manifest_sources(),
+        named_deps = _per_platform_named(crate, lambda entry: entry.get("named_deps", {})),
         rustc_flags = _rustc_flags(crate, kwargs),
         srcs = _target_sources(crate, binary["crate_root"]),
         **(kwargs | RUST_LOCAL),
@@ -437,6 +460,7 @@ def cargo_entry_library(name, plan, root = "src/main.rs", extra_deps = [], **kwa
         edition = crate["edition"],
         env = _env(crate, crate_name, {}),
         mapped_srcs = cargo_manifest_sources(),
+        named_deps = _per_platform_named(crate, lambda entry: entry.get("named_deps", {})),
         rustc_flags = _rustc_flags(crate, kwargs),
         srcs = _target_sources(crate, root),
         **(kwargs | RUST_LOCAL),

@@ -38,14 +38,14 @@ pub use loading::{Boundary, ErrorBoundary, Pending, Ready, hold};
 pub use memo::{Compute, Fresh, FromPrevious, Memo, create_memo};
 pub use reader::Reader;
 pub use runtime::{
-    ZoneGuard, check_tracked_read, component_body, enter_zone, flush, forget_zone, tracking,
-    untrack, wake_with, wake_zone_with, zone_pending,
+    ZoneGuard, check_tracked_read, component_body, computations_run, enter_zone, flush,
+    forget_zone, tracking, untrack, wake_with, wake_zone_with, zone_pending,
 };
 pub use scope::{
     Release, RootScope, Scope, ScopeContext, SharedScope, child_scope, current_scope, on_cleanup,
     on_release, owner_scope, provide_context, use_context,
 };
-pub use selector::{Selector, create_selector};
+pub use selector::{Selection, Selector, create_selector, create_set_selector};
 pub use signal::{Get, OwnedSignal, ReadSignal, Set, Signal, create_signal};
 pub use source::{OwnedSource, Source, create_source};
 pub use stored::{OwnedStored, Stored, StoredCell, store};

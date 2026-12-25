@@ -6,7 +6,7 @@ use be_lib_net::http::{
 };
 
 use super::Frame;
-use crate::transport::{framed, frames};
+use crate::transport::{framed, frames, refused};
 
 const SESSION_HEADER: &str = "be3-session";
 /// Set on an answer when the server has more to send, or frames still to carry out; the client
@@ -25,7 +25,7 @@ pub(super) async fn connect(
 > {
     let mut client = Client {
         target: Target::parse(url)?,
-        authorization: crate::authorization(url),
+        gateway: crate::gateway_header(url),
         stream: None,
         session: None,
         moved: Moved::new(),
@@ -75,7 +75,7 @@ pub(super) async fn connect(
 pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     let mut client = Client {
         target: Target::parse(url)?,
-        authorization: crate::authorization(url),
+        gateway: crate::gateway_header(url),
         stream: None,
         session: None,
         moved: Moved::new(),
@@ -87,7 +87,7 @@ pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, St
 
 struct Client {
     target: Target,
-    authorization: Option<String>,
+    gateway: Option<(String, String)>,
     stream: Option<Box<dyn Io>>,
     session: Option<String>,
     moved: Moved,
@@ -124,11 +124,14 @@ impl Client {
             self.stream = None;
         }
         if response.status != 200 {
-            return Err(format!(
-                "the server answered {}: {}",
-                response.status,
-                String::from_utf8_lossy(&response.body)
-            ));
+            return Err(match self.session {
+                None => refused(response.status, &response.body, self.gateway.is_some()),
+                Some(_) => format!(
+                    "the server answered {}: {}",
+                    response.status,
+                    String::from_utf8_lossy(&response.body)
+                ),
+            });
         }
         if let Some(session) = response.session {
             self.session = Some(session);
@@ -151,8 +154,8 @@ impl Client {
             self.target.host_header(),
             body.len()
         );
-        if let Some(authorization) = &self.authorization {
-            head.push_str(&format!("Be3-Gateway-Authorization: {authorization}\r\n"));
+        if let Some((name, token)) = &self.gateway {
+            head.push_str(&format!("{name}: {token}\r\n"));
         }
         if let Some(session) = &self.session {
             head.push_str(&format!("{SESSION_HEADER}: {session}\r\n"));
@@ -195,11 +198,9 @@ pub(crate) async fn request(
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    dial: Option<&be_lib_net::Dial>,
 ) -> Result<Vec<u8>, be_lib_net::http::Error> {
-    let mut sent: Vec<_> = crate::authorization(url)
-        .map(|header| ("Be3-Gateway-Authorization".to_owned(), header))
-        .into_iter()
-        .collect();
+    let mut sent: Vec<_> = crate::gateway_header(url).into_iter().collect();
     sent.extend_from_slice(headers);
-    be_lib_net::http::request(method, url, &sent, body, limit).await
+    be_lib_net::http::request(method, url, &sent, body, limit, dial).await
 }

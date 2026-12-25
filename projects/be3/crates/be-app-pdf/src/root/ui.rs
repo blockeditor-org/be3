@@ -1,5 +1,6 @@
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
@@ -184,7 +185,7 @@ fn PdfToolbar(controls: Controls) -> NodeId {
         fit,
     } = controls;
     view! {
-        <DockBarSurface spacing=Space::Md @test_id={"pdf.toolbar"}>
+        <DockBarSurface label="Pages" spacing=Space::Md @test_id={"pdf.toolbar"}>||
             <Frame @test_id={"pdf.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>
@@ -205,12 +206,7 @@ fn PdfToolbar(controls: Controls) -> NodeId {
                 @test_id={"pdf.next"}
                 on_click={move || forward.call(())}
             />
-            <Button
-                label="Fit view"
-                variant=ButtonVariant::Secondary
-                @test_id={"pdf.fit"}
-                on_click={move || fit.call(())}
-            />
+            <Button label="Fit view" @test_id={"pdf.fit"} on_click={move || fit.call(())} />
         </DockBarSurface>
     }
 }

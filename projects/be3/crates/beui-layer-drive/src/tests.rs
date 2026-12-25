@@ -1,0 +1,4 @@
+use super::*;
+
+mod a_command_given_up_says_how_many_frames_the_program_drew_meanwhile;
+mod a_recording_takes_only_the_pictures_of_frames_drawn_anew_after_its_first;

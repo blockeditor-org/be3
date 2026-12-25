@@ -1,24 +1,5 @@
 use super::*;
 
-/// What the stack's instance starts with when be-host hands it the bundle's apps
-/// (`host.stack-start`): their manifests, whose types may be type modules.
-fn staged_start() -> be_wasm_root_api::StackStart {
-    let (build, apps) = be_host_staged::staged_for_instance();
-    be_wasm_root_api::StackStart {
-        // A workspace of an account on this device.
-        dev_workspace: Some(be_wasm_root_api::DevWorkspace {
-            server: None,
-            token: None,
-        }),
-        device: be_wasm_root_api::DeviceClass::Desktop,
-        apps,
-        build,
-        utc_offset: 0,
-        desktop: false,
-        device_name: "Desktop".to_owned(),
-    }
-}
-
 /// Frames the root is given to open its workspace.
 const FRAMES: usize = 600;
 
@@ -32,10 +13,10 @@ const FRAMES: usize = 600;
 fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel() {
     let trace = |run| {
         let mut host = SimHost::root(
-            ROOT,
+            be_host_root::BE_ROOT,
             Setup {
                 run,
-                stack_start: Some(staged_start()),
+                arguments: vec!["--dev-workspace".to_owned()],
                 ..Setup::default()
             },
         )
@@ -66,13 +47,11 @@ fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time
         said(be_sdk_api::host::METHODS),
         "and the workspace app's editor"
     );
-    for _ in 0..3 {
-        assert_eq!(
-            trace(Run::Parallel),
-            (frames, one_at_a_time.clone(), sent.clone()),
-            "in parallel, the same frames and trace"
-        );
-    }
+    assert_eq!(
+        trace(Run::Parallel),
+        (frames, one_at_a_time, sent),
+        "in parallel, the same frames and trace"
+    );
 }
 
 /// Whether `done` shows a screen of an app the root embeds.

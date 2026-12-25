@@ -96,7 +96,7 @@ fn OutputPicker(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
                             })
                         });
                         view! {
-                            <ChoiceOption value label />
+                            <ChoiceItem value label />
                         }
                     }</ForEach>
                 }}

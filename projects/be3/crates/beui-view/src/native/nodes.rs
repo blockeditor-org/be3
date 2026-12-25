@@ -71,6 +71,10 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     with_document(|document| document.focusables_within(node))
 }
 
+pub(crate) fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
+    with_document(|document| document.tab_stops_within(node))
+}
+
 pub(crate) fn raise_overlay(node: NodeId) {
     with_document(|document| document.raise_overlay(node));
 }
@@ -117,10 +121,10 @@ pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
     })
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {
-            document.drive_offset(offset, value);
+            document.drive_offset(offset, value, holds);
         }
     });
 }
@@ -183,7 +187,7 @@ pub(crate) fn window_of(node: NodeId) -> WindowId {
 }
 
 pub(crate) fn focused_node() -> Option<NodeId> {
-    with_document(|document| document.focused_node())
+    with_document(|document| document.input().focused())
 }
 
 pub(crate) fn kept_focus_within(root: NodeId) -> Option<NodeId> {
@@ -209,7 +213,6 @@ pub(crate) fn stacked_at(nodes: &[NodeId], window: WindowId, pos: Pos2) -> Vec<N
         placed.sort_by_key(|(layer, _)| std::cmp::Reverse(*layer));
         let foreign = (1..layers.len()).rev().find(|index| {
             layers[*index].window == window
-                && layers[*index].kind != beui_core::layer::LayerKind::Inert
                 && !placed.iter().any(|(layer, _)| layer == index)
                 && document
                     .layer_covers(&layers[*index])
@@ -242,9 +245,9 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 pub(crate) fn use_preferences() -> Memo<Preferences> {
     let (theme, motion, canvas_touch) = with_document(|document| {
         (
-            document.preference_state().watch_theme(),
-            document.preference_state().watch_motion(),
-            document.preference_state().watch_canvas_touch(),
+            document.preferences().watch_theme(),
+            document.preferences().watch_motion(),
+            document.preferences().watch_canvas_touch(),
         )
     });
     create_memo(move || Preferences {
@@ -255,7 +258,7 @@ pub(crate) fn use_preferences() -> Memo<Preferences> {
 }
 
 pub(crate) fn use_preference_layers() -> ReadSignal<PreferenceLayers> {
-    with_document(|document| document.preference_state().watch_layers())
+    with_document(|document| document.preferences().watch_layers())
 }
 
 pub(crate) fn use_preference_layer(source: PreferenceSource) -> Binding<PreferenceLayer> {
@@ -263,7 +266,11 @@ pub(crate) fn use_preference_layer(source: PreferenceSource) -> Binding<Preferen
     Binding::new(
         create_memo(move || layers.get().layer(source)),
         Callback::new(move |layer: PreferenceLayer| {
-            with_document(|document| document.set_preference_layer(source, layer));
+            with_document(|document| {
+                if let Some(context) = document.context() {
+                    context.preferences().set_layer(source, layer);
+                }
+            });
         }),
     )
 }

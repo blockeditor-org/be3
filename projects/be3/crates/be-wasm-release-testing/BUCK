@@ -1,0 +1,42 @@
+load("@root//projects/be3/buck/program:defs.bzl", "program")
+load("@root//projects/be3/buck/program:drive.bzl", "page_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "WEB_SHIMS", "wasi_program_module", "web_library")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+web_library(
+    role = "program",
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+wasi_program_module(
+    name = "web-module",
+    library = ":be-wasm-release-testing",
+    module = "release_testing",
+)
+
+# Only the module is a release build's, whatever the command asked for: the rest of the
+# bundle is as every other page test has it.
+released(
+    name = "release-module",
+    actual = ":web-module",
+)
+
+program(
+    name = "web",
+    bindgen = [":release-module"],
+    files = WEB_SHIMS,
+    manifests = [],
+    modules = [],
+    wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
+)
+
+page_test(
+    name = "web-test",
+    files = {
+        "bundle": ":web",
+        "index.html": "web/index.html",
+    },
+)

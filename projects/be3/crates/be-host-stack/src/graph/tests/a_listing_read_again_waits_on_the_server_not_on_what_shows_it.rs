@@ -32,7 +32,7 @@ fn a_listing_read_again_waits_on_the_server_not_on_what_shows_it() {
         "under way: its request, awaited on the connection, is what keeps the host busy"
     );
     assert!(!graph.refreshing(), "never answered, so not read again");
-    graph.listed(listing, Vec::new(), 1);
+    graph.listed([(listing, Vec::new(), 1)]);
     assert!(!graph.loading());
     assert!(!graph.refreshing());
     assert_eq!(reasons(&graph), (Vec::new(), Vec::new()));
@@ -61,7 +61,7 @@ fn a_listing_read_again_waits_on_the_server_not_on_what_shows_it() {
     assert!(graph.refreshing(), "read again after it failed");
 
     assert_eq!(graph.take_wanted(), vec![listing]);
-    graph.listed(listing, Vec::new(), 2);
+    graph.listed([(listing, Vec::new(), 2)]);
     assert!(!graph.refreshing());
     assert_eq!(reasons(&graph), (Vec::new(), Vec::new()));
 }

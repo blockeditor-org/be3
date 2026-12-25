@@ -22,7 +22,8 @@ use crate::reactive::untrack;
 use crate::types::Direction;
 use crate::types::rows::RowMetrics;
 use beui_core_html::css;
-use beui_core_html::document::{create, set_style};
+use beui_core_html::document::{create, set_insets, set_style};
+use beui_core_html::insets::Role;
 use beui_core_html::rows::{Watch, follow_row, main_length, spacer, start_within, visible_span};
 use beui_reactive::numbered;
 
@@ -103,6 +104,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
     fn set_direction(&self, direction: Direction) {
         self.direction.set(direction);
         beui_core_html::document::set_direction(self.list, direction);
+        set_insets(self.list, Role::Rows(direction));
         set_style(
             self.list,
             "flex-direction",

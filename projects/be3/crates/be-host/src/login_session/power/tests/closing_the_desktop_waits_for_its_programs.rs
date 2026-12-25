@@ -23,7 +23,7 @@ fn closing_the_desktop_waits_for_its_programs() {
         power.close(&mut control),
         "the close it asks for goes through"
     );
-    power.stay();
+    power.answer(EndingAnswer::Cancel);
     control.windows = 1;
     assert!(
         !power.close(&mut control),

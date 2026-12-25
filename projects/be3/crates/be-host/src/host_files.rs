@@ -1,4 +1,4 @@
-//! The host's own state (`host.sqlite3`), before and beside any block stack.
+//! The host's own state (`host.sqlite3`).
 //!
 //! The host reads it from the copy it holds (`HostStateStore`), and each change goes to the copy
 //! at once and to where it is kept. A native host keeps it itself, in this process. On the web
@@ -19,7 +19,8 @@ mod web {
 
     /// A change the host's worker could not keep: what it was, in words for the person
     /// (`Write::what`), and why.
-    #[derive(serde::Deserialize, serde::Serialize)]
+    #[derive(be_wasm_schema::Schema)]
+    #[schema(unfrozen)]
     pub(crate) struct Unkept {
         pub(crate) what: String,
         pub(crate) error: String,
@@ -39,12 +40,12 @@ mod web {
         let (answer, answered) = oneshot::channel::<Vec<u8>>();
         let answer = Rc::new(RefCell::new(Some(answer)));
         let start = Start {
-            data_dir,
+            data_dir: data_dir.to_string_lossy().into_owned(),
             report: report.across(),
         };
         let mut port = crate::host_worker::start(
             ENTRY,
-            postcard::to_stdvec(&start).expect("what the host's worker starts from encodes"),
+            be_wasm_schema::encode(&start).expect("what the host's worker starts from encodes"),
         );
         port.listen(
             {
@@ -76,10 +77,11 @@ mod web {
         let answered = answered
             .await
             .map_err(|_| "the host's worker stopped before it read the host's state".to_owned())?;
-        let held = postcard::from_bytes::<Opened>(&answered)
+        let held = be_wasm_schema::decode::<Opened>(&answered)
             .expect("what the host's worker answers decodes")?;
         Ok(HostStateStore::kept_elsewhere(held, move |write| {
-            let _ = writes.send(postcard::to_stdvec(&write).expect("a host state write encodes"));
+            let _ =
+                writes.send(be_wasm_schema::encode(&write).expect("a host state write encodes"));
         }))
     }
 
@@ -87,9 +89,10 @@ mod web {
     pub(crate) const ENTRY: &str = "host-files";
 
     /// What the host's worker starts keeping the host's state from, as its bytes.
-    #[derive(serde::Deserialize, serde::Serialize)]
+    #[derive(be_wasm_schema::Schema)]
+    #[schema(unfrozen)]
     struct Start {
-        data_dir: PathBuf,
+        data_dir: String,
         report: be_host_base::host::Across<Unkept>,
     }
 
@@ -113,7 +116,7 @@ mod web {
 
     /// A change the page encoded from a `Write`: bytes that do not decode are a bug.
     fn decode(write: &[u8]) -> Write {
-        postcard::from_bytes(write).expect("a host state write decodes")
+        be_wasm_schema::decode(write).expect("a host state write decodes")
     }
 
     /// In the host's worker, started as `ENTRY` from the bytes `open` sent: opens the state,
@@ -121,7 +124,8 @@ mod web {
     pub(crate) async fn keep(mut port: crate::host_worker::Port, bytes: Vec<u8>) {
         // The page encoded them from a `Start`: bytes that do not decode are a bug.
         let Start { data_dir, report } =
-            postcard::from_bytes(&bytes).expect("what the host's worker starts from decodes");
+            be_wasm_schema::decode(&bytes).expect("what the host's worker starts from decodes");
+        let data_dir = PathBuf::from(data_dir);
         let (sender, taken) = mpsc::unbounded_channel();
         // Dropped as the page's port goes, which ends the keeping.
         let sender = Rc::new(RefCell::new(Some(sender)));
@@ -144,7 +148,7 @@ mod web {
             Ok::<_, String>((keeper, held))
         })();
         let encoded =
-            |opened: Opened| postcard::to_stdvec(&opened).expect("the host's state encodes");
+            |opened: Opened| be_wasm_schema::encode(&opened).expect("the host's state encodes");
         let kept = match opened {
             Ok((keeper, held)) => {
                 port.post(&encoded(Ok(held)));

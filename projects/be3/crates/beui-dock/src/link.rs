@@ -23,8 +23,15 @@ pub struct DockDeclaration {
 }
 
 impl DockDeclaration {
+    /// Every tab the dock describes: its own, then those that host joined docks.
+    pub fn described(&self) -> impl Iterator<Item = &DockDeclaredTab> {
+        self.tabs
+            .iter()
+            .chain(self.hosts.iter().map(|host| &host.tab))
+    }
+
     pub fn tab(&self, tab: TabId) -> Option<&DockDeclaredTab> {
-        self.tabs.iter().find(|declared| declared.tab == tab)
+        self.described().find(|declared| declared.tab == tab)
     }
 
     pub fn dialog(&self, tab: TabId) -> Option<&DockDeclaredDialog> {
@@ -50,7 +57,8 @@ impl DockDeclaration {
 /// `owner` is `None` for a dock bar: the root gives it to the hosting tab. `kind` is what the root
 /// places bars by: the declaring dock's `key()` in-process, `{block type}/{key}` across apps, so the
 /// same bar of every instance of an editor shares one placement. `placement` and `pane`
-/// (`DockState::place_bar_on`) are where it starts.
+/// (`DockState::place_bar_on`) are where it starts, and `display` a dock bar's home
+/// (`DockState::bar_display`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaredBar {
     pub tab: TabId,
@@ -59,6 +67,7 @@ pub struct DockDeclaredBar {
     pub owner: Option<TabId>,
     pub placement: DockBarPlacement,
     pub pane: Option<TabId>,
+    pub display: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,7 +81,14 @@ pub struct DockDeclaredTab {
     pub back_closes: bool,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
+    /// Whose windows a key goes through together (`DockTab`'s `group`).
     pub group: Option<String>,
+    /// Shown in place of the title while there is one.
+    pub notice: Option<String>,
+    /// The tab's menu offers full screen.
+    pub may_fullscreen: bool,
+    /// The menu offers to hide the tab's floating window, as something lists it then.
+    pub may_hide: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +97,7 @@ pub struct DockDeclaredDialog {
     pub key: String,
     pub parent: TabId,
     pub title: String,
+    pub notice: Option<String>,
     pub icon: Option<Glyph>,
     pub size: Vec2,
     pub modal: bool,
@@ -111,16 +128,105 @@ pub struct DockHosted {
     pub fullscreen: Option<TabId>,
     pub mode: DockMode,
     pub covers: Vec<(TabId, Rect)>,
+    /// The displays it is on, the first first: for the dock hosted itself, not one joined to a tab
+    /// of it.
+    pub areas: Vec<DockHostedArea>,
+    /// Where the floating window of each tab in one is, for the dock hosted itself as `areas` are:
+    /// a joined one hears nothing of the moves of the window it is in.
+    pub windows: Vec<(TabId, DockWindowPlace)>,
+    /// The display the pointer is on, over whatever is shown there, for the dock hosted itself.
+    pub pointed: Option<u32>,
+    /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
+    /// and how many calls there were.
+    pub called: Option<(TabId, u64)>,
+}
+
+/// A display a dock is on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockHostedArea {
+    /// The display's number, by which a window's place names it.
+    pub display: u32,
+    /// What the host knows the display by, whatever its number is by then: empty where it has none.
+    pub name: String,
+    /// What the dock's own docked bars leave of it, from its corner.
+    pub rect: Rect,
+}
+
+impl DockHosted {
+    /// The display the dock's own bar `bar` is on; `None` while it is on none there.
+    pub fn bar_display(&self, bar: TabId) -> Option<u32> {
+        let names: Vec<String> = self.areas.iter().map(|area| area.name.clone()).collect();
+        let at = self.state.bar_display(bar, &names)?;
+        Some(self.areas.get(at)?.display)
+    }
+}
+
+/// Where a floating window of a dock is, or is to go. Displays count from 0 in the order the host
+/// lists them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DockWindowPlace {
+    Hidden,
+    /// Filling a part of what the bars leave of the display.
+    Snapped {
+        snap: DockSnap,
+        display: u32,
+    },
+    /// At `rect`, from the display's corner.
+    At {
+        rect: Rect,
+        display: u32,
+    },
+}
+
+impl DockWindowPlace {
+    /// The display a window there shows on.
+    pub fn display(self) -> Option<u32> {
+        match self {
+            Self::Hidden => None,
+            Self::Snapped { display, .. } | Self::At { display, .. } => Some(display),
+        }
+    }
+
+    /// The same place on the display `on`.
+    pub fn on_display(self, on: u32) -> Self {
+        match self {
+            Self::Hidden => Self::Hidden,
+            Self::Snapped { snap, .. } => Self::Snapped { snap, display: on },
+            Self::At { rect, .. } => Self::At { rect, display: on },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DockSnap {
+    Left,
+    Right,
+    Fill,
+}
+
+impl DockSnap {
+    /// The part of `area` it fills.
+    pub fn rect(self, area: Rect) -> Rect {
+        let middle = (area.min.x + area.width() / 2.0).round();
+        match self {
+            Self::Left => Rect::from_min_max(area.min, Pos2::new(middle, area.max.y)),
+            Self::Right => Rect::from_min_max(Pos2::new(middle, area.min.y), area.max),
+            Self::Fill => area,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DockRequest {
     Show(TabId),
     Restore(DockState),
-    Fullscreen(Option<(TabId, Option<Rect>)>),
+    Fullscreen(Option<TabId>),
     PlaceBar(TabId, Option<DockBarPlacement>),
     MoveBar(TabId, DockBarMove),
     HideBar(TabId, bool),
+    /// Puts the floating window holding the tab at a place, showing it unless the place is
+    /// `Hidden`.
+    PlaceWindow(TabId, DockWindowPlace),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,18 +331,19 @@ pub struct DockKept {
     pub restore: Callback<DockState>,
 }
 
-/// Saves the layout of the dock a `DockHost` hosts below it, as it would a joined one: the first
-/// locally hosted `Docking` claims it (a dock nested in that one joins it and claims none).
-/// be-sdk-beui provides one in every editor's frame; an owner that saves its dock itself provides
-/// `DockKeeper::none()` above it.
+/// Saves the layout of the first `Docking` below it that joins no other dock, which claims it. It
+/// is handed what that dock's `DockHost` holds, or `None` where the platform hosts the dock
+/// elsewhere (`DockHostSlot::new`), whose layout the platform knows. be-sdk-beui provides one in
+/// every editor's frame; an owner that saves its dock itself provides `DockKeeper::none()` above
+/// it.
 #[derive(Clone)]
 pub struct DockKeeper {
-    keep: Option<Rc<dyn Fn(DockKept)>>,
+    keep: Option<Rc<dyn Fn(Option<DockKept>)>>,
     claimed: Rc<Cell<bool>>,
 }
 
 impl DockKeeper {
-    pub fn new(keep: impl Fn(DockKept) + 'static) -> Self {
+    pub fn new(keep: impl Fn(Option<DockKept>) + 'static) -> Self {
         Self {
             keep: Some(Rc::new(keep)),
             claimed: Rc::default(),
@@ -250,7 +357,7 @@ impl DockKeeper {
         }
     }
 
-    pub(crate) fn claim(&self) -> Option<Rc<dyn Fn(DockKept)>> {
+    pub(crate) fn claim(&self) -> Option<Rc<dyn Fn(Option<DockKept>)>> {
         if self.claimed.replace(true) {
             return None;
         }
@@ -425,7 +532,11 @@ impl Registry {
             from,
             &DockMapping {
                 tab: &|inner| foreign.outer(host, inner),
-                key: &|key| Some(format!("{prefix}{key}")),
+                // A group in place of a tab of the joined dock is keyed by that tab's id here.
+                key: &|key| match joined_host(key) {
+                    Some(inner) => foreign.outer(host, inner).map(joined_key),
+                    None => Some(format!("{prefix}{key}")),
+                },
                 group: &|_| None,
                 pane: Some(&|pane| {
                     let mut via = vec![host];
@@ -474,8 +585,17 @@ impl Registry {
                 group,
                 &DockMapping {
                     tab: &inner,
-                    key: &|key| key.strip_prefix(prefix.as_str()).map(str::to_owned),
-                    group: &|key| joined_host(key).and_then(inner),
+                    key: &|key| match joined_host(key) {
+                        Some(outer) => inner(outer).map(joined_key),
+                        None => key.strip_prefix(prefix.as_str()).map(str::to_owned),
+                    },
+                    // A dock joined here shows its placer the tab it is in; one the placer
+                    // declared spliced in is a group of the placer's own.
+                    group: &|key| {
+                        joined_host(key)
+                            .filter(|outer| self.joins.borrow().contains_key(outer))
+                            .and_then(inner)
+                    },
                     pane: Some(&|pane| {
                         let path = self.path_of(pane);
                         let (first, via) = path.via.split_first()?;
@@ -501,6 +621,12 @@ impl Registry {
                     .iter()
                     .filter_map(|(tab, rect)| Some((inner(*tab)?, *rect)))
                     .collect(),
+                areas: Vec::new(),
+                windows: Vec::new(),
+                pointed: None,
+                called: above
+                    .called
+                    .and_then(|(tab, count)| Some((inner(tab)?, count))),
             })
         })
     }
@@ -619,9 +745,7 @@ impl JoinedLink {
     fn forwarded(&self, request: DockRequest) -> Option<DockRequest> {
         Some(match request {
             DockRequest::Show(tab) => DockRequest::Show(self.outer(tab)?),
-            DockRequest::Fullscreen(Some((tab, area))) => {
-                DockRequest::Fullscreen(Some((self.outer(tab)?, area)))
-            }
+            DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {
                     let fullscreen = above.as_ref()?.fullscreen?;
@@ -637,6 +761,9 @@ impl JoinedLink {
             }
             DockRequest::MoveBar(bar, moved) => DockRequest::MoveBar(self.outer(bar)?, moved),
             DockRequest::HideBar(bar, hidden) => DockRequest::HideBar(self.outer(bar)?, hidden),
+            DockRequest::PlaceWindow(tab, place) => {
+                DockRequest::PlaceWindow(self.outer(tab)?, place)
+            }
             DockRequest::Restore(from) => {
                 let registry = &self.registry;
                 let mut state = registry.state.get_untracked();

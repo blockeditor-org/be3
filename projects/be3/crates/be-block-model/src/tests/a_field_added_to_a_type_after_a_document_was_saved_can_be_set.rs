@@ -1,11 +1,13 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Note {
+#[schema(unfrozen)]
+struct NoteAsSaved {
     text: String,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct PinnableNote {
     text: String,
     pinned: bool,
@@ -13,7 +15,7 @@ struct PinnableNote {
 
 #[test]
 fn a_field_added_to_a_type_after_a_document_was_saved_can_be_set() {
-    let saved = Document::new(&Note {
+    let saved = Document::new(&NoteAsSaved {
         text: "hello".to_owned(),
     })
     .to_bytes();

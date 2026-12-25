@@ -1,6 +1,6 @@
 use be_sdk_api::{
-    AnchorSpace, HostTransform, InputBatch, ScreenId, ScreenRequest, TimedInput, ViewRef,
-    ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
+    AnchorSpace, EditorInstanceId, HostTransform, InputBatch, ScreenId, ScreenRequest, TimedInput,
+    ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
 };
 use be_sdk_beui::{AppEditor, BeuiRoot, View, ViewId};
 use be_sdk_window_stack::{Gesture, Host, Stacked};
@@ -8,7 +8,7 @@ use beui::{Input, Key, KeyChord, NodeId, PointerButton, Pos2, Rect, Vec2, vec2};
 use beui_host::native::drive::gestures::Frames;
 use beui_host::native::testing::Gui;
 
-use super::{BeuiTest, INSTANCE, SCREEN};
+use super::{BeuiTest, SCREEN};
 
 const FIRST_DISPLAY_SCREEN: u64 = 100;
 const FIRST_WINDOW_SCREEN: u64 = 1000;
@@ -18,7 +18,6 @@ struct Display {
     rect: Rect,
     scale: f32,
     screen: ScreenId,
-    work: Option<Rect>,
 }
 
 #[derive(Clone, Debug)]
@@ -75,7 +74,6 @@ impl Desk {
                         0 => SCREEN,
                         index => ScreenId(FIRST_DISPLAY_SCREEN + index as u64),
                     },
-                    work: None,
                 })
                 .collect(),
             next_screen: FIRST_WINDOW_SCREEN,
@@ -83,8 +81,7 @@ impl Desk {
         }
     }
 
-    fn reported(&mut self, reports: &[be_sdk_api::FrameReport]) -> bool {
-        let mut changed = false;
+    fn reported(&mut self, reports: &[be_sdk_api::FrameReport]) {
         for display in &mut self.displays {
             let Some(report) = reports
                 .iter()
@@ -126,14 +123,10 @@ impl Desk {
                 Some(held) => *held = raised,
                 None => self.raised.push(raised),
             }
-            let work = report.work_area.map(|insets| insets.inside(display.rect));
-            changed |= display.work != work;
-            display.work = work;
         }
-        changed
     }
 
-    fn keep(&mut self) -> bool {
+    fn keep(&mut self) {
         let moving = self
             .gesture
             .and_then(|(window, _)| self.windows.iter().position(|held| held.window == window));
@@ -141,10 +134,9 @@ impl Desk {
         be_sdk_window_stack::keep_in_work_areas(&mut self.windows, moving, |_| {
             displays
                 .iter()
-                .map(|display| Some((display.rect, display.work?)))
-                .collect::<Option<Vec<_>>>()
-                .unwrap_or_default()
-        })
+                .map(|display| (display.rect, display.rect))
+                .collect()
+        });
     }
 
     fn origin(&self, screen: ScreenId) -> Pos2 {
@@ -209,7 +201,11 @@ impl Desk {
             })
     }
 
-    fn requests(&self, frame: Option<be_sdk_api::FrameSpec>) -> Vec<ScreenRequest> {
+    fn requests(
+        &self,
+        instance: EditorInstanceId,
+        frame: Option<be_sdk_api::FrameSpec>,
+    ) -> Vec<ScreenRequest> {
         let metrics = |size: Vec2, scale: f32| ViewportMetrics {
             logical: be_sdk_api::Vec2 {
                 x: size.x,
@@ -234,7 +230,7 @@ impl Desk {
             })
             .map(|(index, display, shown)| ScreenRequest {
                 screen: display.screen,
-                instance: INSTANCE,
+                instance,
                 view: shown.id,
                 placement: shown.placement,
                 metrics: metrics(display.rect.size(), display.scale),
@@ -254,13 +250,13 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
             });
         let windows = self.windows.iter().map(|window| {
             let display = owner(&self.displays, window.rect);
             ScreenRequest {
                 screen: window.screen,
-                instance: INSTANCE,
+                instance,
                 view: window.window,
                 placement: View::window(window.window).placement,
                 metrics: metrics(window.rect.size(), display.scale),
@@ -277,7 +273,7 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
             }
         });
         displays.chain(windows).collect()
@@ -432,7 +428,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub(super) fn desk_requests(&self) -> Option<Vec<ScreenRequest>> {
-        Some(self.desk.as_ref()?.requests(self.frame))
+        Some(self.desk.as_ref()?.requests(self.instance, self.frame))
     }
 
     pub(super) fn desk_escaped(&mut self) {
@@ -468,17 +464,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let Some(desk) = self.desk.as_mut() else {
             return;
         };
-        let reported = desk.reported(reports);
-        let asked = !requests.is_empty();
-        if !asked && !reported {
+        desk.reported(reports);
+        if requests.is_empty() {
             return;
         }
         for request in requests {
             desk.ask(request);
         }
-        if desk.keep() || asked {
-            self.place();
-        }
+        desk.keep();
+        self.place();
     }
 
     pub(super) fn desk_intercepts(&mut self, windows: &[be_sdk_api::ScreenWindow]) {
@@ -726,7 +720,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .output
             .as_ref()
             .expect("the editor has not drawn a frame yet");
-        let behind = beui::styled::Theme::of(self.document().preferences().theme).background;
+        let behind =
+            beui::styled::Theme::of(self.document().preferences().current().theme).background;
         let painting_of = |screen: ScreenId, size: Vec2| {
             let window = self
                 .drawn_screens

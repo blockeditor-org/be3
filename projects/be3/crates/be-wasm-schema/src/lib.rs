@@ -1,7 +1,9 @@
 //! One encoding for everything be3 saves or sends, defined once, by the Rust type.
 //!
-//! The protocols converted to `#[interface]` and some saved data use it already; no type is
-//! frozen yet, and projects/be3/plans/unified_serialization.md says what moves onto it next.
+//! What it leaves out: signed records, which keep encodings of their own
+//! (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md), and JSON, which people and
+//! others' services read. No type is frozen yet; projects/be3/plans/unified_serialization.md says
+//! what comes before the first is.
 //!
 //! `#[derive(Schema)]` on a struct or enum implements `Encode` and `Decode`. Every type says
 //! whether it is `#[schema(frozen)]` (no breaking changes: older builds must keep reading what
@@ -29,9 +31,9 @@
 //! is fields, each a key and a value. The key is a varint of
 //! `id << 6 | no_copy << 5 | critical << 4 | wire`, and the wire type (`Wire`) says how to read or
 //! skip the value: nothing, 1, 2, 4, 8 or 16 bytes little-endian, a block reference, or a 4-byte
-//! little-endian length and that many bytes of bytes, a message, a list or packed numbers. Six of
-//! the sixteen wire types are spare. Lengths are fixed-width so the encoder writes every byte
-//! where it ends up. So:
+//! little-endian length and that many bytes of bytes, a message, a list, packed numbers or the
+//! hashes of the parts a value was stored in. Four of the sixteen wire types are spare. Lengths
+//! are fixed-width so the encoder writes every byte where it ends up. So:
 //!
 //! - **Numbers are fixed-width.** A `u64` is 8 bytes, a `u16` 2, signed ones two's complement;
 //!   a number decodes from any narrower width of its signedness, so widening a field reads old
@@ -82,7 +84,7 @@ use std::fmt;
 pub use be_wasm_schema_derive::Schema;
 pub use describe::{Definition, Describer, Descriptor, Member, Shape, compatible};
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
-pub use walk::{dump, dump_as, references};
+pub use walk::{dump, dump_as, levels, map_references, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
 pub use writer::Writer;
 
@@ -96,6 +98,43 @@ pub fn scrub(bytes: &mut [u8]) {
     // from being removed before the buffer is freed.
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
     std::hint::black_box(bytes);
+}
+
+/// Encoded bytes zeroed when they are dropped, wherever that is: what an answer carries, or the
+/// key of a map, written apart to be sorted. Read them through `Deref`; they are neither cloned nor shown.
+#[derive(Default, Eq, PartialEq)]
+pub struct ZeroedBytes(Vec<u8>);
+
+impl From<Vec<u8>> for ZeroedBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+impl std::ops::Deref for ZeroedBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for ZeroedBytes {
+    fn drop(&mut self) {
+        scrub(&mut self.0);
+        // And the spare capacity, which a buffer handed in may hold stale bytes in.
+        let spare = self.0.spare_capacity_mut();
+        // unsafe(memory)
+        unsafe { std::ptr::write_bytes(spare.as_mut_ptr(), 0, spare.len()) };
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        std::hint::black_box(&mut self.0);
+    }
+}
+
+impl std::fmt::Debug for ZeroedBytes {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} bytes", self.0.len())
+    }
 }
 
 /// Makes room in `buffer` for `more` bytes as `Vec::reserve` does, but by moving them into a

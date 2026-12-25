@@ -12,8 +12,12 @@ impl crate::contract::ActionsHost for super::Html {
         beui_core_html::focus::focus_ancestry()
     }
 
-    fn key_window() -> Option<WindowId> {
-        None
+    fn in_key_view(_: WindowId) -> bool {
+        true
+    }
+
+    fn in_one_view(_: WindowId, _: WindowId) -> bool {
+        true
     }
 
     fn window_hosts() -> Vec<(WindowId, WindowId)> {

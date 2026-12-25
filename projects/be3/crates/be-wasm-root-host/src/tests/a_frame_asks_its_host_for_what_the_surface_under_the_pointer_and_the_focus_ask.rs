@@ -17,13 +17,14 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

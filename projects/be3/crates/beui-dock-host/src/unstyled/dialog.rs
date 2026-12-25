@@ -1,4 +1,7 @@
+use beui_components_unstyled::Beak;
 use beui_view::types::icons::Glyph;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use beui_components_unstyled::Modality;
@@ -12,7 +15,7 @@ use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::window::{WindowHandle, opens_windows};
 
-use super::{DockState, State, TabId};
+use super::{DockState, State, TabId, handed_claims};
 use beui_dock::DockMode;
 use beui_view::types::Extent;
 
@@ -36,6 +39,8 @@ pub struct DockDialogHandle {
     pub icon: Memo<Option<Glyph>>,
     pub size: Memo<Vec2>,
     pub modal: Memo<bool>,
+    /// Whether what it opens over is itself a dialog, a card, rather than a panel.
+    pub over_dialog: Memo<bool>,
     pub focused: Memo<bool>,
     pub attention: ReadSignal<bool>,
     pub detached: Memo<bool>,
@@ -43,7 +48,7 @@ pub struct DockDialogHandle {
     pub close: Callback<()>,
     pub grab: Callback<Pos2>,
     pub drag: Callback<Pos2>,
-    pub card: NodeRef,
+    pub card: Beak,
     pub header: NodeRef,
     pub body: NodeId,
 }
@@ -265,7 +270,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     dock.dialog_frames.value().borrow_mut().insert(tab, frame);
     let inside = NodeRef::new();
     dock.dialog_bodies.value().borrow_mut().insert(tab, inside);
-    let card = NodeRef::new();
+    let card = Beak::new();
     let header = NodeRef::new();
     let handles = dock.handles;
     on_cleanup(move || {
@@ -305,10 +310,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
         dock.tab_control(parent).anchor().filter(Rect::is_positive)
     });
     let blocking = create_memo(move || shown.get() && modal.get());
-    let scrim_radius = create_memo(move || match dock.is_dialog(parent) {
-        true => dock.dialog_radius,
-        false => 0.0,
-    });
+    let over_dialog = create_memo(move || dock.is_dialog(parent));
     let focus = dock.dialog_focus;
     let focused = create_memo(move || focus.get() == Some(tab));
     let attention = create_signal(false);
@@ -436,6 +438,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             icon,
             size,
             modal,
+            over_dialog,
             focused,
             attention: attention.read_only(),
             detached,
@@ -492,10 +495,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             anchor={anchor}
             at={at}
             blocks={blocking}
-            scrim={dock.dialog_scrim}
-            scrim_radius={scrim_radius}
             pointer={card}
-            beak={dock.dialog_beak}
             shown_in={shown_in}
             open={windowed}
             on_dismiss={move |reason: Dismiss| match reason {
@@ -505,12 +505,30 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             }}
         >|window: WindowHandle| {
             hosted_window.set(Some(window));
-            let press = beui_components_unstyled::Press::new().on_press(move |_: PointerPress| dock.focus_dialog(tab));
+            // Its content may hand on the press it holds, to move it by: a dialog is as big as its
+            // content, so one handed to resize it does nothing.
+            let handed = Rc::new(Cell::new(false));
+            let moving = Rc::clone(&handed);
+            let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+                handed.set(dock.take_handed(|handed| handed == tab) == Some(None));
+                match handed.get() {
+                    true => grab.call(press.pos),
+                    false => dock.focus_dialog(tab),
+                }
+            });
+            let gesture = beui_components_unstyled::Drag::new()
+                .on_drag(move |press: PointerPress| {
+                    if moving.get() {
+                        drag.call(press.pos);
+                    }
+                })
+                .press(press);
             view! {
                 <Interactive
                     @node_ref=&frame
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
+                    presses={gesture.presses()}
+                    on_pointer={gesture.on_pointer()}
+                    claims={handed_claims(dock, move |handed| handed == tab)}
                 >
                     {face()}
                 </Interactive>

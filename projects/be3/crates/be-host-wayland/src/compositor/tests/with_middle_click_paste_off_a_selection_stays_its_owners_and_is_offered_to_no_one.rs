@@ -9,7 +9,7 @@ fn with_middle_click_paste_off_a_selection_stays_its_owners_and_is_offered_to_no
     let device = harness.client.primary_device();
     let control = harness.client.data_control();
     let (_window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     let serial = harness
         .client
         .received

@@ -2,7 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn a_manifest_says_which_of_its_types_have_a_plain_file() {
-    manifests();
     let _modules =
         be_block_type_host::started(be_type_bundle::sources(), be_block_client::Clock::real())
             .await;

@@ -22,12 +22,16 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -40,12 +44,16 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -58,12 +66,16 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -76,12 +88,16 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -94,12 +110,16 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -112,12 +132,16 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -130,12 +154,16 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {
                 "package-tools": [
+                    "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                    "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
                 ],
             },
             "deps": [
+                "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
+                "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",

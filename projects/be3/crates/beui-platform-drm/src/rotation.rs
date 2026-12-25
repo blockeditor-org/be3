@@ -1,4 +1,4 @@
-use beui::{Pos2, Vec2, pos2, vec2};
+use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
 
 pub use be_lib_ui_types::Rotation;
 

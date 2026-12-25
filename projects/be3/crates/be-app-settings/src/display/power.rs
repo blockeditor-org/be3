@@ -21,20 +21,20 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
     let set_screen_off = settings.setter(&screen_off);
     let set_lock_after = settings.setter(&lock_after);
     view! {
-        <SettingsSection title="Power and lock">
+        <Section grouped=true title="Power and lock">
             <LayeredSettingsRow
                 setting={screen_off_row}
                 label="Turn off screens after"
                 description="How long the session can go without input before every screen goes dark."
                 locked={read_only}
                 id={"display.screen-off".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={SCREEN_OFF.to_vec()}>|offered: ScreenOff|
-                                <ChoiceOption value=offered label={screen_off_label(offered)} />
+                                <ChoiceItem value=offered label={screen_off_label(offered)} />
                             </ForEach>
                         }}
                         selected={Binding::new(selected, move |chosen: Option<ScreenOff>| {
@@ -51,16 +51,15 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
             <LayeredSettingsRow
                 setting={lock_row}
                 label="Lock the screen after"
-                separated=true
                 locked={read_only}
                 id={"display.lock-after".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={LOCK_AFTER.to_vec()}>|offered: LockAfter|
-                                <ChoiceOption value=offered label={lock_after_label(offered)} />
+                                <ChoiceItem value=offered label={lock_after_label(offered)} />
                             </ForEach>
                         }}
                         selected={Binding::new(locks, move |chosen: Option<LockAfter>| {
@@ -74,6 +73,6 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                     />
                 </ListItem>
             </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }

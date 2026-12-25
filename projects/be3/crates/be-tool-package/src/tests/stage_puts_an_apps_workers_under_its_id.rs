@@ -12,12 +12,21 @@ fn stage_puts_an_apps_workers_under_its_id() {
         r#"{"id": "be3.map", "entry_point": "map.wasm", "workers": ["tiles.wasm"]}"#,
     )
     .unwrap();
-    let app = format!("{}=map.wasm", manifest.display());
-    let staged = layout(&[app.clone(), "--worker=out/tiles.wasm".to_owned()]).unwrap();
+    let module = |name: &str| {
+        let path = directory.join(name);
+        std::fs::write(&path, b"\0asm\x01\0\0\0").unwrap();
+        path.display().to_string()
+    };
+    let app = format!("{}={}", manifest.display(), module("map.wasm"));
+    let staged = layout(&[app.clone(), format!("--worker={}", module("tiles.wasm"))]).unwrap();
     let paths: Vec<&str> = staged.keys().map(String::as_str).collect();
     assert_eq!(
         paths,
-        ["be3.map.app.json", "map.wasm", "workers/be3.map/tiles.wasm"]
+        [
+            "library-imports.txt",
+            "map.wasm",
+            "workers/be3.map/tiles.wasm"
+        ]
     );
 
     let error = layout(std::slice::from_ref(&app)).unwrap_err();

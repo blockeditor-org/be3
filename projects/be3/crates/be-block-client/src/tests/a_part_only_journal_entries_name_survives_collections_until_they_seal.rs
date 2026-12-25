@@ -1,6 +1,7 @@
 use be_block_content::Part;
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use be_type_text::TextContent;
 
 use super::*;
@@ -32,6 +33,7 @@ async fn a_part_only_journal_entries_name_survives_collections_until_they_seal()
     // The edit naming the part, numbered past the journal's base before the host stops.
     let journal = Journal {
         tag: Hash::of(b"the text's module"),
+        run: laptop.first_run(),
         base: JournalBase {
             commit: head,
             sequence: 0,

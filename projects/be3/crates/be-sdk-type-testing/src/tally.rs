@@ -4,34 +4,36 @@
 
 use be_block_commit::MergeResult;
 use be_block_content::{BlockContent, ContentError, LiveEdit, Merge};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Schema)]
+#[schema(unfrozen)]
 pub struct Tally {
     pub count: i64,
     /// How many bytes its session state holds: only the session keeps them, so a restart,
     /// which loads the content from a commit, drops them.
-    #[serde(skip)]
+    #[schema(with = u64)]
     pub state: usize,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TallyOp {
     Add(i64),
     /// Grows the session state by this many bytes.
-    Grow(usize),
+    Grow(#[schema(with = u64)] usize),
 }
 
 impl BlockContent for Tally {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x9e0b_e000_0000_4000_8000_7e57_0000_0021);
 
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
+        be_wasm_schema::encode(self).unwrap_or_default()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("tally"))
+        be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("tally"))
     }
 }
 

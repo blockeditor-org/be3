@@ -3,13 +3,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::anchored::SheetWhen;
-use crate::anchored::{Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Dropdown};
+use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::Placement;
 use beui_view::types::{Key, KeyPhase, PointerPress};
-use beui_view::types::{Placement, Pos2, Rect};
 
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(450);
 
@@ -18,7 +17,7 @@ pub const TOOLTIP_COOL_DOWN: Duration = Duration::from_millis(300);
 
 pub struct TooltipHandle {
     pub label: Prop<String>,
-    pub shown: Memo<bool>,
+    pub open: Memo<bool>,
 }
 
 /// The warm-up every tooltip in a document shares: while one is shown, or for
@@ -72,11 +71,9 @@ pub fn Tooltip(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = TOOLTIP_DELAY)] delay: Duration,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     children: Child,
-    content: RenderFn<TooltipHandle, NodeId>,
+    face: RenderFn<TooltipHandle, NodeId>,
 ) -> NodeId {
     let anchor = NodeRef::new();
     let wanted = create_memo({
@@ -186,11 +183,6 @@ pub fn Tooltip(
         dwell.stop();
         open.set(false);
     };
-    let style = AnchoredStyle {
-        dropdown: RenderFn::new(|dropdown: Dropdown| dropdown.content),
-        sheet: RenderFn::new(|handle: AnchoredSheetHandle| handle.content.call()),
-    };
-
     let press = crate::Press::new().on_press(press);
     view! {
         <Interactive
@@ -201,17 +193,14 @@ pub fn Tooltip(
             <List @node_ref=&anchor spacing=0.0>
                 {children}
                 <Anchored
-                    style
                     anchor=anchor
-                    at
                     placement
-                    bounds
                     sheet=SheetWhen::Never
                     policy=LayerPolicy::Inert
                     contains_focus=false
                     open={shown}
-                >|handle: AnchoredHandle| {
-                    content.call(TooltipHandle { label: label.clone(), shown: handle.shown })
+                >|popup: PopupHandle| {
+                    face.call(TooltipHandle { label: label.clone(), open: popup.open })
                 }</Anchored>
             </List>
         </Interactive>

@@ -1,5 +1,5 @@
-//! be-host's root guest (natively be-root, or `--root=APP`;
-//! projects/be3/plans/host_as_platform_adapter.md, The root guest): the staged app `APP`'s entry point runs as the
+//! be-host's root guest (be-root:
+//! projects/be3/plans/host_as_platform_adapter.md, The root guest): it runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
 //! bundles (`be3:root`'s `host.fonts`). Each host frame hands it the
@@ -43,14 +43,12 @@
 //! (`host.statistics`) as they change.
 //!
 //! It keeps the platform alone (`host_platform::Platform`): natively its data directory and the
-//! lock that keeps a second be-host off it, stepped every frame before the root's; the root
-//! reaches the block stack, its accounts and sessions through the stack's instance it spawns,
-//! natively and on the page. Of the platform it keeps (`platform`): the input devices and
-//! displays,
-//! the login session (`BEUI_PLATFORM=drm`), and under it or `--desktop` the screen lock with its
-//! password check and power actions, which the root shows (`host.lock`); the displays' keep
-//! changes (`host.displays`); and under `--desktop` the desktop's OS services (notifications,
-//! the tray, screenshots, media keys).
+//! lock that keeps a second be-host off it, stepped every frame before the root's; everything else
+//! is the root's and its instances', natively and on the page. Of the platform it keeps
+//! (`platform`): the input devices and displays, the login session (`BEUI_PLATFORM=drm`), and
+//! under it or `--desktop` the screen lock with its password check and power actions, which the
+//! root shows (`host.lock`); the displays' keep changes (`host.displays`); and under `--desktop`
+//! the desktop's OS services (notifications, the tray, screenshots, media keys).
 //!
 //! The root is the app: one that fails to start or stops closes the window, and be-host exits
 //! saying why, as it would on a panic.
@@ -69,13 +67,14 @@ mod file_dialogs;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod painting;
+mod pictures;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
-pub(crate) mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod space;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
-mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod window;
 
@@ -86,16 +85,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_host_base::host_state::Kept;
 use be_host_desktop::desktop_host::{DesktopHost, Host};
-use be_lib_layers::LayerList;
+use be_lib_layers::{Affine, LayerList};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
+use be_lib_window_system::window::SystemBars;
 use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::FrameRequest;
 use be_wasm_root_host::Root;
-use beui::{CursorIcon, Input, WindowId};
+use beui::color::{Color, Color32};
+use beui::reactive::*;
+use beui::{CursorIcon, Input, ThemeKind, WindowId, primitives};
 #[cfg(target_arch = "wasm32")]
 use page::Surfaces;
 use platform::*;
@@ -114,7 +117,7 @@ pub fn nanos(time: Duration) -> u64 {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn headless(
     shell: RootShell,
-    size: beui::Vec2,
+    window: be_lib_window_system::window::WindowSize,
     screen: Option<beui::Vec2>,
     clock: Option<Instant>,
     renderer: Option<beui_renderer_wgpu::offscreen::OffscreenSurface>,
@@ -122,33 +125,35 @@ pub(crate) fn headless(
     use beui_host::native::testing::Stepped;
     let context = beui::native::Context::new(beui_host::native::SkrifaFonts::default());
     if let Some(origin) = clock {
-        context.set_clock(origin);
+        context.clock().set(origin);
     }
-    let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
     match renderer {
         Some(renderer) => Stepped::drawn_by(Box::new(renderer), context, shell, window, screen),
         None => Stepped::new(context, shell, window, screen),
     }
 }
 
-/// Runs the root `app` without a UI on `core` (`host.background`: Android's push receiver):
-/// it starts the block stack's instance, hands it `asks`, and answers how it answered them,
-/// once it answered every one, it stopped, or `PRESSED_PATIENCE` passed, stopping the root.
-/// Between frames it waits for an instance to end a step (the process's bell).
+/// Runs be-root without a UI on `core` (`host.background`: Android's push receiver): it hands the
+/// root `asks`, and answers how it answered them, once it answered every one, it stopped, or
+/// `PRESSED_PATIENCE` passed, stopping the root. Between frames it waits for an instance to end a
+/// step (the process's bell).
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
-    app: String,
     core: Platform,
     asks: Vec<be_wasm_root_api::PushAskKind>,
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
+    let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.background = true;
     for ask in asks {
         shell.ask_push(ask);
     }
-    let mut stepped = headless(shell, beui::vec2(1.0, 1.0), None, None, None);
+    let window = be_lib_window_system::window::WindowSize {
+        size: beui::vec2(1.0, 1.0),
+        scale: 1.0,
+    };
+    let mut stepped = headless(shell, window, None, None, None);
     let until = Instant::now() + BACKGROUND_PATIENCE;
     let mut answers = Vec::new();
     loop {
@@ -168,12 +173,23 @@ pub(crate) fn run_background(
     answers
 }
 
+/// Android's splash screen, kept over the window, which is black until its first frame.
+#[cfg(target_os = "android")]
+enum Splash {
+    /// The root showed nothing yet.
+    Up,
+    /// The window's frame that first shows something of the root is being presented: the one after
+    /// it lets the splash go.
+    Going,
+    Gone,
+}
+
 /// How long a root run without a UI waits for an instance's step before its next frame.
 #[cfg(target_os = "android")]
 const FRAME: Duration = Duration::from_millis(16);
 
-/// How long a root run without a UI may take to answer what it was handed: the stack's own
-/// patience with a pressed notification's block (`be3:stack`'s `PRESSED_PATIENCE`).
+/// How long a root run without a UI may take to answer what it was handed: as long as be-root
+/// gives a pressed notification to open (`be3:stack`'s `PRESSED_PATIENCE`).
 #[cfg(target_os = "android")]
 const BACKGROUND_PATIENCE: Duration = Duration::from_secs(30);
 
@@ -185,7 +201,13 @@ pub(crate) const SHOWN: &str = "root";
 /// The most times one host frame steps the root (`RootShell::frame`): its frame, then again while
 /// serving it left the root answers to take in, so an app that answers every answer with another
 /// call cannot hold the frame.
-const ROOT_PASSES: usize = 3;
+///
+/// As many as the longest chain of answers one input starts, a block made from the add menu's
+/// picker: the picker takes the press; the session starts the block's app; the app connects to its
+/// host and hears what it opens; it makes its block; the session hears of the block and opens its
+/// tab; its store keeps the tab, and those that watch the block hear its name; the files list it;
+/// and the stores take what the files and the session wrote for that.
+const ROOT_PASSES: usize = 8;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
@@ -206,10 +228,12 @@ pub(crate) fn another_root_pass(
 /// host; `crate::testing`): the root's instances step in `pacer`'s rounds, which each host frame
 /// runs until none is left before each pass of the root, in place of waiting on their threads
 /// (`Root::finish_app_steps`); whether the root is passed again depends on what serving sent it
-/// alone, never on wall time; the time zone is UTC; and the network it grants is `net`, streams
-/// in memory to a test's server, which `advance` moves to each frame's time.
+/// alone, never on wall time; the time zone is UTC; the clock it reads is `clock`, held and its
+/// wall clock pinned before it starts, then as each frame says; and the network it grants is `net`,
+/// streams in memory to a test's server, which `advance` moves to each frame's time.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct Sim {
+    pub(crate) clock: be_wasm_host::Clock,
     pub(crate) net: be_lib_net::Native,
     pub(crate) pacer: std::sync::Arc<dyn be_wasm_guest_host::thread::Pacer>,
     pub(crate) advance: Box<dyn FnMut(Duration)>,
@@ -236,29 +260,28 @@ impl Sim {
     }
 }
 
-/// The root a host runs when it names no other: be-root, by its manifest's id
-/// (projects/be3/crates/be-root/manifest.json).
-pub(crate) const BE_ROOT: &str = "be3.root";
-
-/// The directory under be-host's data directory that holds the directories the root grants the
-/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
-/// the web it is a directory of the origin private file system beside be-host's own files.
-const GRANTED_FILES: &str = "granted";
-
-/// Runs `app`'s entry point as the root in a window opened with `options`, until the window
-/// closes or the root stops, which is an error. The stack's instance the root spawns opens
-/// `dev_workspace`, and `opened_link`, the link the host was opened at.
+/// Runs be-root in a window opened with `options`, until the window
+/// closes or the root stops, which is an error. The root is started with `arguments`, and with
+/// `opened_link`, the link the host was opened at.
 pub(crate) async fn run(
-    app: String,
     core: Platform,
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    arguments: be_host_root::Arguments,
     opened_link: Option<String>,
     options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
-    shell.dev_workspace = dev_workspace;
+    let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
+    shell.arguments = arguments;
     shell.opened_links.extend(opened_link);
+    #[cfg(not(target_arch = "wasm32"))]
+    let options = beui_host_window::RunOptions {
+        shows_space: true,
+        ..options
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if beui_host_window::asked_for_space() {
+        shell.show_in(be_host_root::BE_SPACE);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     shell.start_before_window();
     beui_host_window::run_program(options, shell).await?;
@@ -271,6 +294,8 @@ pub(crate) async fn run(
 /// be-host's root path: the program its window runs (`run`), and a test steps in process
 /// (`crate::testing`).
 pub struct RootShell {
+    /// The root's module, by its path among the files shipped with the host: be-root, or the one
+    /// a test names (`crate::testing`).
     app: String,
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]
@@ -278,11 +303,10 @@ pub struct RootShell {
     /// Whether it runs the root without a UI (`host.background`): Android's push receiver.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) background: bool,
-    /// What the host's platform asks of the block stack for its pushes, through the root.
+    /// What the host's platform asks of the root for this device's pushes.
     push: PushRelay,
-    /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
-    /// own block stack, which it steps each frame and the root shows.
-    core: Platform,
+    /// The platform, which is all the host keeps.
+    pub(crate) core: Platform,
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
@@ -290,7 +314,7 @@ pub struct RootShell {
     /// (`frame-request.reports`): on the page, each it asked open, which the page's one window
     /// closes again at once.
     window_reports: Vec<WindowReport>,
-    /// The layers of the root's last frame in the host's one window, kept while drive automates
+    /// The layers of the root's last frame in the host's own window, kept while drive automates
     /// the window, whose `hit` names the topmost layer under a point and its placers.
     layers: be_lib_layers::WindowLayers,
     /// The windows' input since the root was last handed it, each in its window's points, with
@@ -298,16 +322,25 @@ pub struct RootShell {
     /// outside it, in order.
     input: Vec<Taken>,
     root: Option<Root>,
-    /// The device the root and its apps draw on, which the window's setup connects once it has
-    /// it (`window::connect`); none for a window with no renderer.
+    /// The background of the host's own window it keeps for its next start (`Kept::Background`).
+    background_kept: Option<[u8; 4]>,
+    /// The root the window shows over it, which shows its windows in space, if any.
     #[cfg(not(target_arch = "wasm32"))]
-    display: Option<be_wasm_host::Display>,
+    over: Option<space::Over>,
+    /// The device the root and its apps draw on, which the window's setup connects once it has
+    /// it (`window::connect`).
+    #[cfg(not(target_arch = "wasm32"))]
+    display: be_wasm_host::Display,
     /// Where the frame clock's time the root is asked for starts.
     time_origin: Option<Instant>,
     /// Where the real time the frame deadlines are kept in starts.
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
+    /// Once the system stops it, when on the frame clock it closes whatever is still unsaved
+    /// (`stopped_by_the_system`).
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    closes_by: Option<Duration>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -333,8 +366,8 @@ pub struct RootShell {
     painting: bool,
     /// Where drive asked what a press reaches (`hit`), until the root is asked it.
     hit_at: Option<beui::Pos2>,
-    /// Whether the root was asked a hit it has not answered yet: be-host is busy until it has.
-    hitting: bool,
+    /// The hit the root was asked and has not answered yet: be-host is busy until it has.
+    hitting: Option<beui::Pos2>,
     /// What a press reaches, as drive's `hit` says it, once the root answered.
     hit: Option<String>,
     /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
@@ -348,9 +381,6 @@ pub struct RootShell {
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
-    /// The reads of staged data the root asked for its stack's instance's editors, once read,
-    /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
-    data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
     /// The files dropped on the window or picked for an editor, by the id the root names each
     /// by, until it lets it go (`host.let-go-dropped`): where it is, or what it holds where the
     /// platform handed that over (a browser, a picker).
@@ -363,10 +393,14 @@ pub struct RootShell {
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
-    /// Whether the root's frames showed something yet, which lets Android's splash screen go
-    /// (`MainActivity.rootShown`).
+    /// Where Android's splash screen is, which goes once the root's first frame that shows
+    /// something is on the screen (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
-    splash_gone: bool,
+    splash: Splash,
+    /// Whether the root showed more than that it loads since the app last came to the front,
+    /// which the log says once (`android_activity::shows`).
+    #[cfg(target_os = "android")]
+    shows: bool,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -390,30 +424,28 @@ pub struct RootShell {
     /// The document's windows showing the root's windows of their own whose input it wants
     /// every sample of.
     every_sample_in: Vec<WindowId>,
-    /// Whether the root was last asked for its tree (`frame-request.describe`).
-    describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
     platform: platform::Shown,
-    /// Whether the person did anything (a key, the pointer, a touch) since the last frame, which
-    /// the root took before beui's document could hear it: the desktop host counts the time to
-    /// lock the screen and turn the displays off from the document's input.
+    /// Whether the person did anything (a key, the pointer, a touch) since the last frame:
+    /// the desktop host counts the time to lock the screen and turn the displays off from it.
     active: bool,
-    /// Whether the last frame was hurried (`Drive::hurried`): the block stack seals what its blocks
-    /// owe at once, and `busy` waits for that.
+    /// Whether the last frame was hurried (`Drive::hurried`): what the root runs saves at once,
+    /// and `busy` waits for that.
     hurried: bool,
-    /// Whether a driver holds the device's storage (`drive store hold`), as the root and the
-    /// stack's instance were last told (`Lifecycle::SavesHeld`).
+    /// Whether a driver holds the device's storage (`drive store hold`), as the root was last told
+    /// (`Lifecycle::SavesHeld`).
     saves_held: bool,
     /// Whether a driver holds what the program reads of the clipboard (`drive pastes hold`):
     /// the root's paste waits on the platform, outside the program.
     pastes_held: bool,
-    /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
-    /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
-    /// reaches no instance yet. None until it first answers.
-    in_step: Option<be_wasm_root_api::StackInStep>,
-    /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
-    /// page's `?dev-workspace`).
-    pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// How the root said last what it runs stands (`status.in-step`), which drive's `busy`,
+    /// `synced` and `offline` wait on. None until it first answers.
+    in_step: Option<be_wasm_host_types::InStep>,
+    /// Whether the page heard that the host settled (`page::settled`).
+    #[cfg(target_arch = "wasm32")]
+    settled: bool,
+    /// What the host was started with that it does not know itself (`host.arguments`).
+    pub(crate) arguments: be_host_root::Arguments,
     /// The links the host was opened at, until the root that runs first takes them
     /// (`host.opened-links`).
     opened_links: Vec<String>,
@@ -428,9 +460,8 @@ fn take_tree(
 ) -> Result<(), String> {
     if let Some(described) =
         tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accessibility::Description>)
-        && let Some(tree) = described.tree
     {
-        let tree = be_sdk_api::accesskit::TreeUpdate::from(tree);
+        let tree = be_sdk_api::accesskit::TreeUpdate::from(described.tree);
         graft.update(tree, &described.kept).map_err(|invalid| {
             format!("it described its window in an accessibility tree that is not one: {invalid}")
         })?;
@@ -438,21 +469,30 @@ fn take_tree(
     Ok(())
 }
 
+/// How the points of a window shown at `area` map to the window's showing it.
+fn whole(area: beui::Rect) -> Affine {
+    Affine {
+        x: area.min.x,
+        y: area.min.y,
+        ..Affine::IDENTITY
+    }
+}
+
 /// Grafts the root's tree, as its frames described it (`take_tree`), under the window's, where
-/// the root is drawn (`area`), as be-host grafts an app's screen: once a host frame, however
-/// many times it drew the root, as a document is one fragment of the window's tree and one
+/// the root is drawn (`area`, its points mapped there by `transform`), as be-host grafts an
+/// app's screen: once a host frame, however many times it drew the root, as a document is one fragment of the window's tree and one
 /// published twice would list its root twice, a duplicate child accesskit rejects. Actions
 /// taken on its nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the
 /// root to do (`input.act`).
 ///
 /// Published every frame once the root described itself, whether or not it sent a change: a
-/// frame whose tree no one took (nothing listened, `Runner::accessibility_requested`) still counts as known, so the
-/// next listener's reset (`accessibility_known`) is answered with the whole graft, which holds
-/// what that frame changed.
+/// frame whose tree no one took (no program read it) still counts as known, and a program that starts
+/// to read is answered with the whole graft (`Runner::accessibility_requested`, `known`).
 fn publish_tree(
     graft: &mut be_sdk_app_host::accessibility::Graft,
     context: &beui::native::Context,
     area: beui::Rect,
+    transform: Affine,
 ) -> Vec<be_sdk_api::accessibility::ActionRequest> {
     let document = graft.document();
     // Actions on the root's nodes (a screen reader's, drive's `a11y`) go to the root, in its own
@@ -471,10 +511,17 @@ fn publish_tree(
         be_sdk_app_host::accessibility::Placing {
             title: None,
             area,
-            transform: be_sdk_api::accesskit::Affine::translate((
-                area.min.x.into(),
-                area.min.y.into(),
-            )),
+            transform: be_sdk_api::accesskit::Affine::new(
+                [
+                    transform.xx,
+                    transform.xy,
+                    transform.yx,
+                    transform.yy,
+                    transform.x,
+                    transform.y,
+                ]
+                .map(f64::from),
+            ),
         },
         true,
         !context.accessibility().known(document),
@@ -502,14 +549,15 @@ fn take_acts(
 }
 
 /// What a root's frame asks of its window (`frame-done`'s `cursor`, `pointer-locked`,
-/// `every-sample` and `fullscreen`).
+/// `every-sample`, `handles-back` and `fullscreen`).
 #[derive(Clone, Copy, Default)]
 struct Requests {
     cursor: CursorIcon,
     /// The program window the pointer is over, whose own cursor shows in place of `cursor`.
-    cursor_window: Option<HostWindowId>,
+    cursor_window: Option<u64>,
     pointer_locked: bool,
     every_sample: bool,
+    handles_back: bool,
     fullscreen: bool,
 }
 
@@ -539,10 +587,131 @@ fn reached_by_press(
         .collect()
 }
 
+/// The root of a document's window, over the colour the root asks for it (`background`): until the
+/// root asked for one on this device, white or black, as the platform's theme is light or dark.
+#[component]
+fn WindowRoot(
+    title: Option<Prop<String>>,
+    background: Signal<Option<[u8; 4]>>,
+    children: NodeId,
+) -> primitives::Root {
+    let preferences = use_preferences();
+    let color = create_memo(move || match background.get() {
+        Some([red, green, blue, alpha]) => Color32::from_rgba_unmultiplied(red, green, blue, alpha),
+        None => match preferences.get().theme {
+            ThemeKind::Light | ThemeKind::EPaper => Color32::WHITE,
+            ThemeKind::Dark | ThemeKind::OledDark => Color32::BLACK,
+        },
+    });
+    let clear_color = create_memo(move || Color::literal(color.get()));
+    let system_bars = create_memo(move || SystemBars::over(color.get().into()));
+    match title {
+        Some(title) => view! {
+            <primitives::Root clear_color title system_bars>{children}</primitives::Root>
+        },
+        None => view! {
+            <primitives::Root clear_color system_bars>{children}</primitives::Root>
+        },
+    }
+}
+
+/// Shows the background `asked` of a window, if it asks one, as `shown`.
+fn set_background(
+    shown: Signal<Option<[u8; 4]>>,
+    asked: &be_wasm_root_api::AskedOfWindow,
+    document: &mut beui::native::Document,
+) {
+    if asked.background.is_some() && shown.get_untracked() != asked.background {
+        beui::native::enter(document, || shown.set(asked.background));
+    }
+}
+
+/// What `runs` hands on at once.
+enum Run {
+    /// Input, as `Root::input` takes it.
+    Input {
+        scale: f32,
+        events: Vec<u8>,
+    },
+    Files(be_wasm_root_api::input::FileDrag),
+    Act(be_sdk_api::accessibility::ActionRequest),
+}
+
+/// The windows' `input` in order, each run of one window's input as one, each input with the
+/// frame clock's time it was sampled at, counted from `origin` as the frames' are. A sample's
+/// time is the platform's real instant, so while drive's clock is stopped it can be later than
+/// the frame's. The main window is the one the layer list names as none.
+fn runs(input: Vec<Taken>, origin: Instant) -> impl Iterator<Item = (Option<u64>, Run)> {
+    let mut input = input.into_iter().peekable();
+    std::iter::from_fn(move || {
+        let raw = |window: WindowId| (!window.is_main()).then(|| window.raw());
+        let timed = |input, time: Option<Instant>| Timed {
+            input,
+            time: time.map(|at| nanos(at.saturating_duration_since(origin))),
+        };
+        Some(match input.next()? {
+            Taken::Files(window, drag) => (raw(window), Run::Files(drag)),
+            Taken::Act(window, request) => (raw(window), Run::Act(request)),
+            Taken::Input(window, first, scale, time) => {
+                let mut events = vec![timed(first, time)];
+                while let Some(Taken::Input(_, next, _, time)) = input.next_if(|next| {
+                    matches!(next, Taken::Input(to, _, at, _) if *to == window && *at == scale)
+                }) {
+                    events.push(timed(next, time));
+                }
+                let events = be_lib_ui_types::input::encode(&events);
+                (raw(window), Run::Input { scale, events })
+            }
+        })
+    })
+}
+
+/// Hands `root` its windows' `input` (`runs`).
+fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), String> {
+    for (window, run) in runs(input, origin) {
+        match run {
+            Run::Input { scale, events } => root.input(window, scale, events)?,
+            Run::Files(drag) => root.drag_files(window, drag)?,
+            Run::Act(request) => root.act(window, be_sdk_api::ops::encode(&request))?,
+        }
+    }
+    Ok(())
+}
+
+/// Asks `root` how what it runs stands, which drive waits on, once that is not as it `said`: again
+/// before each pass, so what the instances did since the last one is heard in the frame they did
+/// it in, not in one more that shows nothing.
+fn ask_in_step(root: &mut Root, said: Option<&be_wasm_host_types::InStep>) -> Result<(), String> {
+    root.ask_in_step(said.map_or(0, |said| said.generation))
+}
+
+/// Moves `root`'s clocks as its host's: the frame clock, which the instances it granted timers
+/// sleep on, to where it is `held`, so their sleeps fire only as it moves; and their wall clock,
+/// which commits are stamped with, to the host's while a test pins it.
+fn set_clocks(root: &mut Root, held: Option<Instant>) {
+    root.hold_clock(held);
+    #[cfg(not(target_arch = "wasm32"))]
+    root.pin_wall_clock(pinned_wall_clock());
+}
+
+/// The wall clock, while a test pins it.
+#[cfg(not(target_arch = "wasm32"))]
+fn pinned_wall_clock() -> Option<Duration> {
+    beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock)
+}
+
+/// The cursor the program window `window` asks for, which a layer list names by it.
+fn program_cursor(window: u64) -> (CursorIcon, Option<beui::CursorImage>) {
+    Host::cursor(HostWindowId(window))
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
-        let (document, surfaces) = Surfaces::document(core.desktop);
+        let background = core.host_state.kept(Kept::Background);
+        let background = background.and_then(|kept| kept.try_into().ok());
+        let (document, surfaces) = Surfaces::document(core.desktop, background);
         Self {
+            background_kept: background,
             app,
             #[cfg(not(target_arch = "wasm32"))]
             sim: None,
@@ -557,10 +726,14 @@ impl RootShell {
             input: Vec::new(),
             root: None,
             #[cfg(not(target_arch = "wasm32"))]
-            display: None,
+            over: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            display: Default::default(),
             time_origin: None,
             origin: None,
             next: None,
+            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+            closes_by: None,
             owes: Vec::new(),
             clock_held: None,
             held: None,
@@ -572,17 +745,18 @@ impl RootShell {
             pastes: Vec::new(),
             painting: false,
             hit_at: None,
-            hitting: false,
+            hitting: None,
             hit: None,
             roots_started: 0,
             file_dialogs: Default::default(),
-            data_read: Default::default(),
             dropped: std::collections::HashMap::new(),
             last_dropped: 0,
             dropped_read: Default::default(),
             push_set: Default::default(),
             #[cfg(target_os = "android")]
-            splash_gone: false,
+            splash: Splash::Up,
+            #[cfg(target_os = "android")]
+            shows: false,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -594,14 +768,15 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             window_trees: std::collections::BTreeMap::new(),
             every_sample_in: Vec::new(),
-            describing: false,
             platform: platform::Shown::default(),
             active: false,
             hurried: false,
             saves_held: false,
             pastes_held: false,
             in_step: None,
-            dev_workspace: None,
+            #[cfg(target_arch = "wasm32")]
+            settled: false,
+            arguments: Default::default(),
             opened_links: Vec::new(),
         }
     }
@@ -625,7 +800,7 @@ impl RootShell {
                     let picked = picked.and_then(|picked| {
                         picked
                             .map(|file| match dropped_size(&file) {
-                                Some(size) => Ok(keep_file(
+                                size @ Some(_) => Ok(keep_file(
                                     &mut self.dropped,
                                     &mut self.last_dropped,
                                     file,
@@ -645,36 +820,6 @@ impl RootShell {
             |filter, deliver| be_host_base::host::pick_file(filter, deliver),
             |file, deliver| be_host_base::host::save_file(file, deliver),
         );
-    }
-
-    /// Reads each app's staged data the root asked for (`host.read-data`), as be-host's own
-    /// editors' are read (`discovery::read_data`), and answers the root that asked those read.
-    fn relay_data_reads(&mut self) {
-        let Some(root) = self.root.as_mut() else {
-            return;
-        };
-        let started = self.roots_started;
-        let read = std::mem::take(
-            &mut *self
-                .data_read
-                .lock()
-                .unwrap_or_else(|held| held.into_inner()),
-        );
-        for (asked_of, id, read) in read {
-            if asked_of == started {
-                root.answer_data_read(id, read);
-            }
-        }
-        for ask in root.take_data_reads() {
-            let data_read = std::sync::Arc::clone(&self.data_read);
-            be_host_staged::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
-                data_read
-                    .lock()
-                    .unwrap_or_else(|held| held.into_inner())
-                    .push((started, ask.id, read));
-                be_host_base::host::wake();
-            });
-        }
     }
 
     /// Reads the ranges of dropped files the root asked for (`host.read-dropped`) off the frame's
@@ -743,8 +888,7 @@ impl RootShell {
         }
     }
 
-    /// Tells the root what happened to the app, which it tells the stack's instance it reaches
-    /// (`host.lifecycle`): none while no root runs.
+    /// Tells the root what happened to the app (`host.lifecycle`): none while no root runs.
     fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) {
         if let Some(root) = self.root.as_mut() {
             let _ = root.tell_lifecycle(change);
@@ -752,29 +896,41 @@ impl RootShell {
     }
 
     /// Starts the root before its window opens, as be-host started a restored workspace's apps
-    /// (projects/be3/decisions/host_startup_overlaps_app_loading.md), and steps it once: it spawns the block
-    /// stack's instance and the apps in use, which load and link on their own threads while
-    /// the window and its device are set up, and draw once the window's setup connects them.
+    /// (projects/be3/decisions/host_startup_overlaps_app_loading.md), and steps it once: it spawns
+    /// its instances, which load and link on their own threads while the window and its device are
+    /// set up, and draw once the window's setup connects them.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_before_window(&mut self) {
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the root to load");
         self.start_root();
-        if let Some(root) = &mut self.root
-            && let Err(why) = root.prepare()
-        {
+        let prepared = self.root.as_mut().map(Root::prepare);
+        if let Some(Err(why)) = prepared {
             self.stopped(&format!("it did not start: {why}"));
         }
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the window's surface and its GPU");
     }
 
-    /// Starts the root, the `roots_started`th the host started, on a display its window's setup
+    /// Has the root `app` show the root's windows, in the host's one window (`space`): before the
+    /// root starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn show_in(&mut self, app: &str) {
+        self.over = Some(space::Over::new(app.to_owned()));
+    }
+
+    /// Starts the root on a display its window's setup
     /// connects (`connect_root`).
     #[cfg(not(target_arch = "wasm32"))]
     fn start_root(&mut self) {
+        let device = self.device();
         match window::start(
             &self.app,
-            self.roots_started + 1,
-            self.core.data_dir.join(GRANTED_FILES),
-            self.stack_start(),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
+            device.clone(),
+            self.arguments.clone(),
             self.warm_apps(),
+            self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             self.sim.as_ref(),
             self.background,
         ) {
@@ -786,6 +942,15 @@ impl RootShell {
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
+        if let Some(over) = &mut self.over
+            && let Err(why) = over.start(device, self.sim.as_ref())
+        {
+            let why = format!(
+                "{}, which shows its windows, did not start: {why}",
+                over.app
+            );
+            self.stopped(&why);
+        }
     }
 
     /// Connects the root it started to the window `setup` sets up: the device it and its apps
@@ -793,10 +958,14 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     fn connect_root(&mut self, setup: &be_lib_window_system::app::Setup) {
         let simulated = self.sim.is_some();
-        // The root's offscreen windows are drawn on the window's device too.
-        self.surfaces.use_gpu(setup);
+        // The root's offscreen windows are drawn on the window's device too, and its windows open
+        // on the platform's displays.
+        self.surfaces.connect(setup);
         if let Some(root) = &mut self.root {
-            window::connect(root, self.display.as_ref(), setup, simulated);
+            window::connect(root, &self.display, setup, simulated);
+        }
+        if let Some(over) = &mut self.over {
+            over.connect(setup, simulated);
         }
     }
 
@@ -811,109 +980,62 @@ impl RootShell {
             self.surfaces.clear(self.root.as_ref());
         }
         self.root = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            over.space = None;
+        }
         self.let_go_of_root();
     }
 
     /// Lets go of what the host kept for the root it ran (`root`, which is gone): what it asked
     /// of the window and the shell it named.
     fn let_go_of_root(&mut self) {
-        // What the host wrote of its settings for the root it applies itself.
-        self.core.drain_display_writes(None);
         self.push.stopped();
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
     }
 
-    /// Hands the root its windows' input since it was last handed it, in order, a call for each
-    /// run of one window's, each input with the frame clock's time it was sampled at, counted
-    /// from `origin` as the frames' are. A sample's time is the platform's real instant, so
-    /// while drive's clock is stopped it can be later than the frame's. The main window is the one the layer list names as none;
-    /// the host opens no other for the root yet.
+    /// Hands the root its windows' input since it was last handed it (`hand`). As the session is
+    /// locked it waits for the root's lock screen.
     fn deliver_input(&mut self, origin: Instant) {
+        if self.platform.holds_back(&self.core) {
+            return;
+        }
         let input = std::mem::take(&mut self.input);
         let Some(root) = &mut self.root else {
             return;
         };
-        for run in input.chunk_by(|left, right| match (left, right) {
-            (Taken::Input(left, _, left_scale, _), Taken::Input(right, _, right_scale, _)) => {
-                left == right && left_scale == right_scale
-            }
-            _ => false,
-        }) {
-            let handed = match &run[0] {
-                // Files dragged over the window: the platform names no window, and the host
-                // opens the root one.
-                Taken::Files(drag) => root.drag_files(None, drag.clone()),
-                Taken::Act(window, request) => root.act(
-                    (!window.is_main()).then(|| window.raw()),
-                    be_sdk_api::ops::encode(request),
-                ),
-                Taken::Input(window, _, scale, _) => {
-                    let window = (!window.is_main()).then(|| window.raw());
-                    let events: Vec<Timed> = run
-                        .iter()
-                        .filter_map(|taken| match taken {
-                            Taken::Input(_, input, _, time) => Some(Timed {
-                                input: input.clone(),
-                                time: time.map(|at| nanos(at.saturating_duration_since(origin))),
-                            }),
-                            Taken::Files(_) | Taken::Act(..) => None,
-                        })
-                        .collect();
-                    root.input(window, *scale, be_lib_ui_types::input::encode(&events))
-                }
-            };
-            if let Err(why) = handed {
-                return self.stopped(&why);
-            }
-            #[cfg(target_arch = "wasm32")]
-            self.surfaces.handed(root);
+        if let Err(why) = hand(root, input, origin) {
+            return self.stopped(&why);
         }
+        #[cfg(target_arch = "wasm32")]
+        self.surfaces.handed(root);
     }
 
-    /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
-    /// apps staged beside the executable, the build, the time zone and the dev workspace.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn stack_start(&self) -> Option<be_wasm_root_api::StackStart> {
-        let (build, apps) = be_host_staged::staged_for_instance();
-        Some(be_wasm_root_api::StackStart {
-            dev_workspace: self.dev_workspace.clone(),
-            device: crate::device_class(),
+    /// The device the host runs on, as the root is told of it (`host.device`).
+    fn device(&self) -> be_wasm_root_api::Device {
+        let class = crate::device_class();
+        be_wasm_root_api::Device {
+            class,
+            name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            device_name: be_host_staged::device_class::device_name(crate::device_class())
-                .to_owned(),
-            apps,
-            build,
-            utc_offset: self.utc_offset(),
-        })
+            #[cfg(target_arch = "wasm32")]
+            origin: web_sys::window().and_then(|window| window.location().origin().ok()),
+            #[cfg(not(target_arch = "wasm32"))]
+            origin: None,
+        }
     }
 
     /// The apps the root starts ahead of their first use (`host.warm-apps`): those it said were
     /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
-    /// likely opens again, that are still staged.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn warm_apps(&self) -> Vec<be_wasm_root_api::WarmApp> {
-        let Ok(apps) = self.core.host_state.warm_apps() else {
-            return Vec::new();
-        };
-        let manifests = be_host_staged::discovery::manifests();
-        apps.iter()
-            .filter_map(|app| {
-                manifests
-                    .iter()
-                    .find(|manifest| manifest.identity.id == *app)
-            })
-            .map(|manifest| be_wasm_root_api::WarmApp {
-                app: manifest.identity.id.clone(),
-                module: manifest.entry_point.clone(),
-                extensions: manifest.extensions.clone(),
-            })
-            .collect()
+    /// likely opens again.
+    fn warm_apps(&self) -> Vec<String> {
+        self.core.host_state.warm_apps().unwrap_or_default()
     }
 
-    /// The time zone's offset from UTC in seconds, which the root and the stack's instance are
-    /// told: the system's, or UTC's under `sim`.
+    /// The time zone's offset from UTC in seconds, which the root is told: the system's, or UTC's
+    /// under `sim`.
     fn utc_offset(&self) -> i32 {
         #[cfg(not(target_arch = "wasm32"))]
         if self.sim.is_some() {
@@ -922,9 +1044,9 @@ impl RootShell {
         be_host_base::platform::utc_offset()
     }
 
-    /// Asks the block stack the root reaches for this device's pushes, as its platform asks
-    /// (`host.push-asks`): answered by the id this answers with (`take_push_answers`), once the
-    /// root runs and its instance answered.
+    /// Asks the root `ask` of this device's pushes, as the platform asks (`host.push-asks`):
+    /// answered by the id this answers with (`take_push_answers`), once the root runs and
+    /// answered.
     pub fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
         let id = self.push.ask(ask);
         if let Some(waker) = &self.waker {
@@ -951,6 +1073,15 @@ impl RootShell {
         self.sim = Some(sim);
     }
 
+    /// The input of the host's window, which the root shown in it takes.
+    fn window_input(&mut self) -> &mut Vec<Taken> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            return &mut over.input;
+        }
+        &mut self.input
+    }
+
     /// Asks the root for a frame for `time` and shows its layer list.
     fn frame(&mut self, context: &beui::native::Context, time: Duration, area: beui::Rect) {
         // On the page the root loads asynchronously, and is asked for frames once it has.
@@ -967,10 +1098,12 @@ impl RootShell {
                 None => {}
             }
         }
-        let utc_offset = self.utc_offset();
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+        if self.core.stopping && self.stopped_by_the_system(context, time) {
+            context.windows().close();
+            return;
+        }
         let Some(root) = &mut self.root else {
-            // No root to send the host's writes to its settings through: the host applies them.
-            self.core.drain_display_writes(None);
             return;
         };
         // Whether the window has a share sheet, which the root asks before its first frame.
@@ -978,42 +1111,16 @@ impl RootShell {
         for link in self.opened_links.drain(..) {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }
-        // The frame clock, which the instances the root granted timers sleep on: held where it
-        // stands while drive's clock is stopped, so their sleeps fire only as it moves.
-        // Under `sim` always: its frame clock is a test's, which a running clock moves on by a
-        // frame each frame, never the system's.
+        // Held where it stands while drive's clock is stopped. Under `sim` always: its frame clock
+        // is a test's, which a running clock moves on by a frame each frame, never the system's.
         #[cfg(not(target_arch = "wasm32"))]
         let simulated = self.sim.is_some();
         #[cfg(target_arch = "wasm32")]
         let simulated = false;
-        self.clock_held = (context.clock_stopped() || simulated).then(|| context.now());
+        self.clock_held = (context.clock().stopped() || simulated).then(|| context.clock().now());
         self.held = context.drive().held();
-        root.hold_clock(self.clock_held);
-        // Their wall clock, which commits are stamped with, is the host's while a test pins it.
-        #[cfg(not(target_arch = "wasm32"))]
-        root.pin_wall_clock(
-            beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
-        );
-        // The host's writes to the settings it applies itself go to the stack's instance through
-        // the root (`settings-writes`) while the root reaches one; they are applied and kept on
-        // the device either way.
-        let reaches_instance = self
-            .in_step
-            .as_ref()
-            .is_some_and(|in_step| in_step.instance.is_some());
-        match reaches_instance {
-            true => self.core.drain_display_writes(Some(&mut |writes| {
-                root.write_settings(be_wasm_stack_api::SettingsKind::Display, writes)
-            })),
-            false => self.core.drain_display_writes(None),
-        }
-        // What drive waits on of the block stack: the host watches which stack the root reaches
-        // and its instance's state, asking again once the root answers a change (`served`).
-        let seen = self
-            .in_step
-            .as_ref()
-            .map_or(0, |in_step| in_step.generation);
-        if let Err(why) = root.ask_in_step(seen) {
+        set_clocks(root, self.clock_held);
+        if let Err(why) = ask_in_step(root, self.in_step.as_ref()) {
             return self.stopped(&why);
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
@@ -1024,93 +1131,55 @@ impl RootShell {
             context.pacing().last_prepared().map(since),
         );
         self.pass += 1;
-        if self.painting
-            && let Err(why) = root.ask_paintings()
-        {
+        if let Err(why) = self.ask_shown() {
             return self.stopped(&why);
         }
-        if let Some(at) = self.hit_at.take() {
-            if let Err(why) = root.ask_hit(None, at.x, at.y) {
-                return self.stopped(&why);
-            }
-            self.hitting = true;
-        }
+        let Some(root) = &mut self.root else {
+            return;
+        };
         let deadline = origin
             + self
                 .clock
-                .deadline(self.pass, context.clock_stopped(), since(Instant::now()));
+                .deadline(self.pass, context.clock().stopped(), since(Instant::now()));
         show_notices(root, &mut self.notices);
         show_statistics(root, &mut self.memory);
         show_memory_pressure(root);
         for (id, item) in self.pasted.take() {
             root.answer_paste(id, item.as_ref().map(be_sdk_api::ops::encode));
         }
-        // A driver or a screen reader asks for the tree. A frame follows the one that starts it, which
-        // the root answers with its whole tree once its surfaces and apps described theirs.
-        let describing = context.accessibility().active()
-            && (context.drive().automated() || context.accessibility().requested());
-        if describing && !self.describing {
-            context.request_repaint();
-        }
-        self.describing = describing;
-        // The host's own window, and natively each the root opened.
-        #[cfg(not(target_arch = "wasm32"))]
-        let windows = {
-            self.window_reports
-                .extend(self.surfaces.take_reports(&mut self.document));
-            self.surfaces
-                .windows((area.width(), area.height()), context.pixels_per_point())
-        };
-        #[cfg(target_arch = "wasm32")]
-        let windows = vec![be_wasm_root_api::ShownWindow {
-            window: None,
-            size: be_wasm_root_api::WindowSize {
-                width: area.width(),
-                height: area.height(),
-                pixels_per_point: context.pixels_per_point(),
-            },
-        }];
-        let request = FrameRequest {
-            time: nanos(time),
-            wall_clock: nanos(beui::reactive::wall_clock()),
-            utc_offset,
-            preferences: be_sdk_api::ops::encode(&context.preferences()),
-            windows,
-            reports: WindowReport::encode_all(&std::mem::take(&mut self.window_reports)),
-            describe: describing,
-            // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
-            // `drive present late`).
-            held: context.drive().held(),
-            presents_late: context.drive().presents_late(),
-            clock_stopped: context.clock_stopped(),
-            // The popups of the program windows it placed, which it shows over every window.
-            #[cfg(not(target_arch = "wasm32"))]
-            host_popups: self.surfaces.host_popups(),
-            // Program windows run only natively.
-            #[cfg(target_arch = "wasm32")]
-            host_popups: Vec::new(),
-        };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(sim) = &mut self.sim {
             (sim.advance)(time);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let mut request = request;
+        if self.over.is_some() && !context.clock().stopped() {
+            let started = since(Instant::now());
+            if let Some(window) = self.step_compositor(context, time, area, deadline) {
+                if !self.edits(context, &window) {
+                    return;
+                }
+                self.show_window(context, window);
+            }
+            self.publish_trees(context, area);
+            if self.sim.is_none() {
+                self.clock.settled(started, since(Instant::now()), false);
+            }
+        } else {
+            let mut request = self.request(context, time, area);
             let started = since(Instant::now());
             let mut passes = 0;
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
+            let mut made_room = false;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
                     return;
                 };
                 // With the clock stopped, what the root's apps still do with what they were sent
-                // (their answer to a key, or to what the last pass served them: the calls that
-                // rename the block) is in before each pass, so which pass takes it in does not
-                // depend on how fast their threads run.
+                // (their answer to a key, or to what the last pass served them) is in before each
+                // pass, so which pass takes it in does not depend on how fast their threads run.
                 // Natively only: the page never waits. Under `sim` the rounds run until none is
                 // left, whatever the clock.
                 if let Some(sim) = &self.sim {
@@ -1133,6 +1202,9 @@ impl RootShell {
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
+                if !self.edits(context, &window) {
+                    return;
+                }
                 passes += 1;
                 let took = pass_started.elapsed();
                 self.passes.add(took);
@@ -1147,14 +1219,13 @@ impl RootShell {
                 // input method area are shown. Each pass draws the root's own surface: a pass
                 // cannot know it is the last until it has run, and its surface is drawn only where
                 // that pass changed it (be-sdk-beui-root's `OwnRenderer`), so one left undrawn
-                // would show an earlier pass's pixels under the last pass's layer list.
-                // Not while drive has apps present late (`drive present late`): a pass is a frame
-                // of the root's, which takes in what its apps presented, so a re-pass would show
-                // in this host frame the present that frame is to hold for the next.
-                // With the clock stopped, what the root's instances do with what the pass sent them
-                // counts too: the block stack's instance serves the root's apps as the host does,
-                // so its answer to an app's call is stepped through the root in this frame, as
-                // the host's own is.
+                // would show an earlier pass's pixels under the last pass's layer list. Not while
+                // drive has apps present late (`drive present late`): a pass is a frame of the
+                // root's, which takes in what its apps presented, so a re-pass would show in this
+                // host frame the present that frame is to hold for the next. With the clock
+                // stopped, what the root's instances do with what the pass sent them counts too:
+                // one may serve the others as the host does (`between-passes`), so its answer to
+                // an app's call is stepped through the root in this frame, as the host's own is.
                 let served = !request.presents_late
                     && self.root.as_mut().is_some_and(|root| {
                         root.host_sent() > left
@@ -1169,29 +1240,36 @@ impl RootShell {
                                 root.instances_owe()
                             })
                     });
-                // Under `sim`, how long a pass took on the wall clock decides nothing.
-                let again = match self.sim {
-                    Some(_) => served && passes < ROOT_PASSES,
-                    None => {
-                        another_root_pass(served, passes, (Instant::now(), longest_work), deadline)
-                    }
-                };
-                if !again {
+                let again = self.passes_again(served, passes, longest_work, deadline);
+                // What the root edits now opened the on-screen keyboard or closed it: this frame
+                // shows its windows in the room that leaves, so it is drawn again in it, apps
+                // and all, as if the frame had begun with it. Once: a field that lets go of the
+                // keyboard for the room it leaves is followed by the next frame.
+                let windows = self.shown_windows(context, area);
+                let changed = windows != request.windows;
+                let moved = changed && !made_room;
+                if moved {
+                    made_room = true;
+                    passes = 0;
+                    request.windows = windows;
+                } else if changed {
+                    context.request_repaint();
+                }
+                if !again && !moved {
                     break window;
                 }
-                until = Instant::now();
+                if let Some(root) = &mut self.root
+                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                {
+                    return self.stopped(&why);
+                }
+                until = match moved {
+                    true => deadline,
+                    false => Instant::now(),
+                };
             };
             self.show_window(context, window);
-            let acts = publish_tree(&mut self.tree, context, area);
-            take_acts(&mut self.input, WindowId::MAIN, context, acts);
-            // Each of its own windows' trees, where the window shows.
-            for (window, tree) in &mut self.window_trees {
-                let Some(shown) = self.surfaces.shown(*window) else {
-                    continue;
-                };
-                let acts = publish_tree(tree, context, shown);
-                take_acts(&mut self.input, *window, context, acts);
-            }
+            self.publish_trees(context, area);
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -1213,6 +1291,7 @@ impl RootShell {
         // does.
         #[cfg(target_arch = "wasm32")]
         {
+            let request = self.request(context, time, area);
             let mut passes = 0;
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
@@ -1250,15 +1329,23 @@ impl RootShell {
                 if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break false;
                 }
+                if let Some(root) = &mut self.root
+                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                {
+                    return self.stopped(&why);
+                }
                 until = Instant::now();
             };
             if let Some(window) = shown {
+                if !self.edits(context, &window) {
+                    return;
+                }
                 self.show_window(context, window);
             }
             // While a frame is still being drawn, the window's tree holds the root's as its last
             // frame described it: beui drops a document no frame publishes, and the next answer
             // would resend the whole tree.
-            let acts = publish_tree(&mut self.tree, context, area);
+            let acts = publish_tree(&mut self.tree, context, area, whole(area));
             if drawing {
                 // Handed over with the frame after the one still being drawn, whose answer wakes
                 // the host: no frame is asked for meanwhile.
@@ -1271,6 +1358,179 @@ impl RootShell {
             } else {
                 take_acts(&mut self.input, WindowId::MAIN, context, acts);
             }
+            if !self.settled && self.root.is_some() {
+                let (rest, behind) = self.busy_parts();
+                self.settled = rest.is_empty() && behind.is_empty();
+                if self.settled {
+                    page::settled();
+                }
+            }
+        }
+    }
+
+    /// Asks the root the window shows what it painted and what a press reaches, as drive does.
+    fn ask_shown(&mut self) -> Result<(), String> {
+        let hit = self.hit_at.take();
+        self.hitting = hit.or(self.hitting);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(space) = self.over.as_ref().and_then(|over| over.space.as_ref()) {
+            if self.painting {
+                space.ask_paintings();
+            }
+            if let Some(at) = hit {
+                space.ask_hit(at.x, at.y);
+            }
+            return Ok(());
+        }
+        let Some(root) = &mut self.root else {
+            return Ok(());
+        };
+        if self.painting {
+            root.ask_paintings()?;
+        }
+        hit.map_or(Ok(()), |at| root.ask_hit(None, at.x, at.y))
+    }
+
+    /// The host's own window, as a frame is drawn in it.
+    fn host_window(
+        &self,
+        context: &beui::native::Context,
+        area: beui::Rect,
+    ) -> Vec<be_wasm_root_api::ShownWindow> {
+        vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: be_wasm_root_api::WindowSize {
+                width: area.width(),
+                height: area.height(),
+                pixels_per_point: context.pixels_per_point(),
+            },
+            safe_area: safe_area(context.windows().safe_area()),
+        }]
+    }
+
+    /// Whether this frame steps the root again after `passes` passes (`another_root_pass`). Under
+    /// `sim`, how long a pass took on the wall clock decides nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn passes_again(
+        &self,
+        served: bool,
+        passes: usize,
+        longest_work: Duration,
+        deadline: Instant,
+    ) -> bool {
+        match self.sim {
+            Some(_) => served && passes < ROOT_PASSES,
+            None => another_root_pass(served, passes, (Instant::now(), longest_work), deadline),
+        }
+    }
+
+    /// The windows the root's frame is drawn in while it is shown in the host's, the host's own
+    /// first, each with the room the on-screen keyboard leaves of it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn shown_windows(
+        &self,
+        context: &beui::native::Context,
+        area: beui::Rect,
+    ) -> Vec<be_wasm_root_api::ShownWindow> {
+        let main = self.host_window(context, area).remove(0);
+        let mut windows = self.surfaces.windows(main);
+        for shown in &mut windows {
+            let whole = beui::Rect::from_min_size(
+                beui::Pos2::ZERO,
+                beui::vec2(shown.size.width, shown.size.height),
+            );
+            // The keyboard is in the document's windows, whose ids are not the root's.
+            let Some(window) = self.surfaces.alone_in(shown.window) else {
+                continue;
+            };
+            // It shows in what the platform keeps clear of the host's window.
+            let clear = match shown.window {
+                None => context.windows().safe_area().inside(whole),
+                Some(_) => whole,
+            };
+            let room = context
+                .software_keyboard()
+                .room(&self.document, window, clear);
+            if room != clear {
+                shown.size.height = room.bottom();
+                shown.safe_area.bottom = 0.0;
+            }
+        }
+        windows
+    }
+
+    /// A frame at `time` in `windows`, the host's own first.
+    fn request_in(
+        &self,
+        context: &beui::native::Context,
+        time: Duration,
+        windows: Vec<be_wasm_root_api::ShownWindow>,
+    ) -> FrameRequest {
+        FrameRequest {
+            time: nanos(time),
+            wall_clock: nanos(beui::reactive::wall_clock()),
+            utc_offset: self.utc_offset(),
+            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
+            windows,
+            reports: Vec::new(),
+            // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
+            // `drive present late`).
+            held: context.drive().held(),
+            presents_late: context.drive().presents_late(),
+            clock_stopped: context.clock().stopped(),
+            // Program windows and displays are only natively.
+            host_popups: Vec::new(),
+            displays: Vec::new(),
+        }
+    }
+
+    /// The root's next frame, at `time`.
+    fn request(
+        &mut self,
+        context: &beui::native::Context,
+        time: Duration,
+        area: beui::Rect,
+    ) -> FrameRequest {
+        let mut request = self.request_in(context, time, self.host_window(context, area));
+        // Natively in each window it opened too, with the popups of the program windows it placed,
+        // which it shows over every window.
+        #[cfg(not(target_arch = "wasm32"))]
+        match self.over {
+            Some(_) => self.windows_in_space(&mut request),
+            None => {
+                self.window_reports
+                    .extend(self.surfaces.take_reports(&mut self.document));
+                request.windows = self.shown_windows(context, area);
+                request.host_popups = self.surfaces.host_popups();
+                request.displays = self.surfaces.displays();
+            }
+        }
+        request.reports = WindowReport::encode_all(&std::mem::take(&mut self.window_reports));
+        request
+    }
+
+    /// Grafts the root's trees where each of its windows shows, and takes the actions on them.
+    /// While its frame is held back there are none: a tree says what the session shows.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn publish_trees(&mut self, context: &beui::native::Context, area: beui::Rect) {
+        if self.platform.holds_back(&self.core) {
+            return;
+        }
+        let own = std::iter::once((&WindowId::MAIN, &mut self.tree));
+        for (window, tree) in own.chain(&mut self.window_trees) {
+            let shown = match &self.over {
+                Some(over) => over.shown(*window),
+                None if window.is_main() => Some((area, whole(area))),
+                None => self
+                    .surfaces
+                    .shown(*window)
+                    .map(|shown| (shown, whole(shown))),
+            };
+            let Some((shown, transform)) = shown else {
+                continue;
+            };
+            let acts = publish_tree(tree, context, shown, transform);
+            take_acts(&mut self.input, *window, context, acts);
         }
     }
 
@@ -1292,7 +1552,10 @@ impl RootShell {
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
-        self.surfaces.request(requests, &mut self.document);
+        match &mut self.over {
+            Some(over) => over.asked(requests),
+            None => self.surfaces.request(requests, &mut self.document),
+        }
         // The page shows one window: each the root asks open is closed again at once.
         #[cfg(target_arch = "wasm32")]
         self.window_reports.extend(
@@ -1301,10 +1564,9 @@ impl RootShell {
                 .filter(|request| matches!(request, WindowRequest::Open { .. }))
                 .map(|request| WindowReport::Closed(request.window())),
         );
-        // What the root's router delivered to the program windows it placed, which each hears
-        // as its view would have caught it.
+        // What the root's router delivered to the program windows it placed.
         if self.core.desktop {
-            let clock = self.time_origin.unwrap_or_else(|| context.now());
+            let clock = self.time_origin.unwrap_or_else(|| context.clock().now());
             for delivered in &done.host_input {
                 let events = match be_lib_ui_types::input::decode(&delivered.events) {
                     Ok(events) => events,
@@ -1316,9 +1578,10 @@ impl RootShell {
                 let input = events
                     .into_iter()
                     .map(|timed| {
-                        let at = timed
-                            .time
-                            .map_or_else(|| context.now(), |at| clock + Duration::from_nanos(at));
+                        let at = timed.time.map_or_else(
+                            || context.clock().now(),
+                            |at| clock + Duration::from_nanos(at),
+                        );
                         (timed.input, at)
                     })
                     .collect();
@@ -1327,14 +1590,21 @@ impl RootShell {
                     input,
                     delivered.over.map(HostWindowId),
                 );
+                if let Some(drag) = &delivered.files {
+                    let drags = given(&mut self.dropped, drag);
+                    Host::drag_files(HostWindowId(delivered.surface), drags);
+                }
             }
         }
-        // What the frame asks of each window. Its windows show in the host's one window while
-        // the platform opens none of their own, which shows the cursor and pointer lock of the
+        // What the frame asks of each window. The platform shows the cursor and pointer lock of the
         // window the pointer is over, and the input method and pastes of the window last pressed
         // in; every window's tree is grafted where it shows.
         #[cfg(not(target_arch = "wasm32"))]
-        let (pointer, focus) = (self.surfaces.hovered(), self.surfaces.focused());
+        let (pointer, focus) = match &self.over {
+            // Each window's cursor is its picture's.
+            Some(over) => (WindowId::MAIN, over.focused()),
+            None => (self.surfaces.hovered(), self.surfaces.focused()),
+        };
         #[cfg(target_arch = "wasm32")]
         let (pointer, focus) = (WindowId::MAIN, WindowId::MAIN);
         let asked_of = |window: WindowId| {
@@ -1346,6 +1616,17 @@ impl RootShell {
                 .unwrap_or_else(|| be_wasm_root_api::AskedOfWindow::nothing(id))
         };
         let main = asked_of(WindowId::MAIN);
+        self.surfaces
+            .set_backgrounds(&done.windows, &mut self.document);
+        if let Some(background) = main.background
+            && self.background_kept.replace(background) != Some(background)
+            && let Err(why) = self
+                .core
+                .host_state
+                .keep(Kept::Background, background.to_vec())
+        {
+            eprintln!("be-host: the window's background was not kept on this device: {why}");
+        }
         let pointed = asked_of(pointer);
         let focused = asked_of(focus);
         if let Err(why) = take_tree(&mut self.tree, main.accessibility.as_deref()) {
@@ -1354,7 +1635,10 @@ impl RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let open = self.surfaces.open_windows();
+            let open = match &self.over {
+                Some(over) => over.open_windows(),
+                None => self.surfaces.open_windows(),
+            };
             self.window_trees.retain(|window, _| open.contains(window));
             for window in open {
                 let tree = self.window_trees.entry(window).or_insert_with(|| {
@@ -1379,31 +1663,35 @@ impl RootShell {
         // Input in a window shown in the host's comes through the host's window.
         let every_sample = done.windows.iter().any(|asked| asked.every_sample);
         #[cfg(not(target_arch = "wasm32"))]
-        let ime_origin = self
-            .surfaces
-            .overlay(focus)
-            .filter(|_| !focus.is_main())
-            .map_or(beui::Vec2::ZERO, |rect| rect.min.to_vec2());
+        let ime_in = match &self.over {
+            Some(over) => over
+                .shown(focus)
+                .map_or(Affine::IDENTITY, |(_, transform)| transform),
+            None => self
+                .surfaces
+                .overlay(focus)
+                .filter(|_| !focus.is_main())
+                .map_or(Affine::IDENTITY, whole),
+        };
         #[cfg(target_arch = "wasm32")]
-        let ime_origin = beui::Vec2::ZERO;
+        let ime_in = Affine::IDENTITY;
         let root = self.root.as_mut()?;
         clipboard(context, root, &self.pasted);
         // What the root asked of the host itself in this frame, done at once, before it is shown
         // the host as it now stands: a restart's failure gone, the theme a cycle chose.
-        serve_host(&mut self.core, root, context);
-        // What the root asked of the block stack the stack's instance serves it all, and the
-        // host shows only its own part of the view.
+        if let Some(why) = serve_host(&mut self.core, root, context) {
+            self.stopped(&why);
+            return None;
+        }
         root.show_core(host_view(&self.core));
-        // While the session is locked, only a frame that drew the lock screen shows: until one
-        // comes, after a lock request or a resume, the window shows nothing new.
-        let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
-        thumbnails::serve_thumbnails(root);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.platform.serve_idle(root, context.clock().now());
+        pictures::serve_pictures(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
-            // Dismissed in be-host, and an account's notice on the server too.
             for id in dismissed {
                 self.core.dismiss_notice(id);
             }
@@ -1416,7 +1704,7 @@ impl RootShell {
             self.surfaces.painted(&self.app, painted);
         }
         if let Some(reached) = root.take_hit() {
-            self.hitting = false;
+            self.hitting = None;
             self.hit = Some(reached_by_press(
                 &self.layers,
                 reached.map(be_lib_layers::LayerId),
@@ -1426,7 +1714,7 @@ impl RootShell {
             Some(Ok(answer)) => self.in_step = Some(answer),
             Some(Err(why)) => {
                 self.stopped(&format!(
-                    "what it said of the block stack cannot be read: {why}"
+                    "what it said of what it runs cannot be read: {why}"
                 ));
                 return None;
             }
@@ -1437,66 +1725,133 @@ impl RootShell {
         {
             eprintln!("be-host: the apps in use were not saved: {why:?}");
         }
+        if let Some(asked) = root.take_window_scale() {
+            // A platform that sets up its displays scales those, its programs' windows with them;
+            // several displays it does not set up (headless) keep their own scales.
+            if !crate::display::zoom(asked.scale) && self.surfaces.displays().len() < 2 {
+                context.set_zoom_factor(asked.scale);
+            }
+            context.software_keyboard().set_share(asked.keyboard_share);
+        }
+        if let Some(kept) = root.take_kept()
+            && let Err(why) = self.core.host_state.keep(Kept::Root, kept)
+        {
+            eprintln!("be-host: what the root keeps was not saved: {why}");
+        }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
-        self.requests = Requests {
-            cursor: CursorIcon::from_name(&pointed.cursor).unwrap_or_default(),
-            cursor_window: pointed.cursor_window.map(HostWindowId),
-            pointer_locked: pointed.pointer_locked,
-            every_sample,
-            fullscreen: main.fullscreen,
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown_over = self.over.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let shown_over = false;
+        self.requests = match shown_over {
+            // The rest is what the root over it asks (`frame_over`).
+            true => Requests {
+                fullscreen: main.fullscreen,
+                ..self.requests
+            },
+            false => Requests {
+                cursor: CursorIcon::from_name(&pointed.cursor).unwrap_or_default(),
+                cursor_window: pointed.cursor_window,
+                pointer_locked: pointed.pointer_locked,
+                every_sample,
+                handles_back: main.handles_back,
+                fullscreen: main.fullscreen,
+            },
         };
         self.pastes = focused.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
-            held,
             ime: match focused.ime {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
             },
-            ime_origin,
+            ime_in,
             layers: done.layers.unwrap_or_default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            asked: done.windows,
+            #[cfg(target_os = "android")]
+            loading: done.loading,
         })
     }
 
-    /// Shows what the root's frame asks of the window: the platform's input method where its
-    /// focused surface edits, and its layer list.
+    /// Has the platform's input method, or the on-screen keyboard, follow what the root's focused
+    /// surface edits, and answers whether the root still runs.
+    fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
+        if self.platform.holds_back(&self.core) {
+            return true;
+        }
+        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
+            Ok(ime) => ime.map(|area| beui::ImeArea {
+                rect: window.ime_in.bounds(area.rect),
+                cursor: window.ime_in.bounds(area.cursor),
+                ..area
+            }),
+            Err(why) => {
+                self.stopped(&why);
+                return false;
+            }
+        };
+        context.text_input().set_ime_area(ime);
+        context.software_keyboard().follow();
+        true
+    }
+
+    /// Shows the layer list of the root's frame.
     fn show_window(&mut self, context: &beui::native::Context, window: RootWindow) {
+        if self.platform.holds_back(&self.core) {
+            return;
+        }
         let Some(root) = &mut self.root else {
             return;
         };
-        if window.held {
-            return;
-        }
-        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
-            Ok(ime) => ime.map(|area| area.translated(window.ime_origin)),
-            Err(why) => return self.stopped(&why),
-        };
-        context.set_ime_area(ime);
         let list = match LayerList::decode(&window.layers) {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.over.is_some() {
+            return self.show_pictures(list, window.asked);
+        }
         // The host has one window, which the list names as none.
         if context.drive().automated()
             && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
         {
             self.layers.clone_from(main);
         }
-        // Android keeps its splash screen up until the root's first frame shows something.
         #[cfg(target_os = "android")]
-        if !self.splash_gone && list.windows.iter().any(|window| !window.layers.is_empty()) {
-            self.splash_gone = true;
-            crate::android_activity::root_shown();
-        }
+        let shows = list.windows.iter().any(|window| !window.layers.is_empty());
         #[cfg(not(target_arch = "wasm32"))]
         self.surfaces.show(
             self.core.desktop,
-            root,
+            window::textures(root, &list),
             list,
-            context.pixels_per_point(),
             &mut self.document,
         );
+        // Android keeps its splash screen up until the root's first frame shows something.
+        #[cfg(target_os = "android")]
+        if let Splash::Up = self.splash {
+            if shows {
+                self.splash = Splash::Going;
+                context.request_repaint();
+            } else {
+                let (busy, behind) = self.busy_parts();
+                let why = [busy, behind].concat().join("; ");
+                crate::android_activity::waits_for(&format!("the root to show something: {why}"));
+            }
+        }
+        #[cfg(target_os = "android")]
+        if shows && !self.shows {
+            match window.loading {
+                true => {
+                    crate::android_activity::waits_for("the root to show more than that it loads")
+                }
+                false => {
+                    self.shows = true;
+                    crate::android_activity::shows();
+                }
+            }
+        }
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
@@ -1504,95 +1859,82 @@ impl RootShell {
     }
 }
 
+fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
+    let beui::Sides {
+        left,
+        top,
+        right,
+        bottom,
+    } = sides;
+    be_wasm_root_api::SafeArea {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
 struct RootWindow {
-    /// Whether the frame is held back, as it does not show the lock screen of a locked session.
-    held: bool,
-    /// The input method's area, in the window holding the keyboard, and where that window's top
-    /// left is in the host's.
+    /// The input method's area, in the window holding the keyboard, and how that window's points
+    /// map to the host's.
     ime: Option<Vec<u8>>,
-    ime_origin: beui::Vec2,
+    ime_in: Affine,
     layers: Vec<u8>,
+    #[cfg(not(target_arch = "wasm32"))]
+    asked: Vec<be_wasm_root_api::AskedOfWindow>,
+    #[cfg(target_os = "android")]
+    loading: bool,
 }
 
-/// What drive reads of the block stack the root reaches, the stack's instance it spawned: what
-/// the root said of it last (`stack-state.in-step`), and nothing until it first says.
 impl RootShell {
-    /// What the stack's instance the root reaches says, while it reaches one.
-    fn reached_instance(&self) -> Option<&be_wasm_host_types::InStep> {
-        self.in_step.as_ref()?.instance.as_ref()
-    }
-    /// Why the stack keeps a driver waiting, in two parts: the session's own, and the
-    /// instance's, which may all wait behind its server (`stack_on_server`).
-    fn stack_busy(&self) -> (Vec<String>, Vec<String>) {
-        let instance = self
-            .reached_instance()
-            .map(|instance| instance.busy.clone())
-            .unwrap_or_default();
-        let mut busy = Vec::new();
-        if self.core.session_ending() {
-            busy.push("the session waits for its programs' windows to close".to_owned());
-        }
-        (busy, instance)
-    }
-
-    /// Whether all the stack's instance is busy with waits behind its server
-    /// (`InStep::on_server`).
-    fn stack_on_server(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.on_server)
-    }
-
-    fn stack_out_of_step(&self) -> Vec<String> {
-        match self.reached_instance() {
-            Some(instance) => instance.unsynced.clone(),
-            None => vec!["the root reaches no block stack yet".to_owned()],
-        }
-    }
-
-    /// The editors the stack's instance opened.
-    fn stack_running(&self) -> Vec<String> {
-        self.reached_instance()
-            .map(|instance| instance.running.clone())
-            .unwrap_or_default()
-    }
-
-    fn stack_connected(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.connected)
-    }
-
-    /// The soonest sleep of the block stack's instance, its own next due work, which a stopped
-    /// clock reaches only as it is moved there: `synced` moves it only that far, not to an
-    /// editor's timer. On the web each guest's worker keeps its own timers.
-    fn stack_due(&self) -> Option<Instant> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return self.root.as_ref().and_then(Root::stack_due);
-        #[cfg(target_arch = "wasm32")]
-        None
-    }
-
-    /// Whether the stack's instance the root reaches has changes not saved yet, as it last said
+    /// Whether what the root runs has changes not saved yet, as it last said
     /// (`InStep::unsaved`): what a close asks the root about, and what the page answers a tab's
     /// close with, which cannot wait on the root.
     fn unsaved_here(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.unsaved)
+        self.in_step.as_ref().is_some_and(|said| said.unsaved)
+    }
+
+    /// Whether what a person just did may not have reached what the root runs yet, so nothing says
+    /// it is unsaved: input the root's next frame takes, or what the root or its apps have left to
+    /// do or wait for, a paste's read among it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn in_flight(&mut self) -> bool {
+        !self.window_input().is_empty() || !beui::native::Program::busy(self).is_empty()
     }
 }
 
 impl RootShell {
-    /// What `busy` names, in two parts: the rest, and what the stack's instance and the ops
-    /// awaited between the root's guests name, which may all wait behind the server.
-    fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
-        // The block stack's reasons are those of the stack the root reaches (`stack_busy`).
-        let (mut busy, mut behind) = match self.core.error.is_some() {
-            true => (Vec::new(), Vec::new()),
-            false => self.stack_busy(),
+    /// Whether the window closes at `time`, as the system stops be-host: the root, told so once,
+    /// closes it once everything is saved (`host-command.close`), and has `stopping::WAIT` to.
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
+        let Some(root) = &mut self.root else {
+            return true;
         };
+        let by = *self.closes_by.get_or_insert_with(|| {
+            root.stopping();
+            time + crate::stopping::WAIT
+        });
+        context.request_repaint_after(by.saturating_sub(time));
+        time >= by
+    }
+
+    /// What `busy` names, in two parts: the rest, and what the root said and the ops awaited
+    /// between its guests name, which may all wait behind a server (`InStep::on_server`).
+    fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
+        let (mut busy, mut behind) = (Vec::new(), Vec::new());
+        if self.core.error.is_none() {
+            if self.core.session_ending() {
+                busy.push("the session waits for its programs' windows to close".to_owned());
+            }
+            if let Some(said) = &self.in_step {
+                behind.clone_from(&said.busy);
+            }
+        }
         if self.root.is_some() && self.in_step.is_none() {
-            busy.push("the root has yet to say which block stack it reaches".to_owned());
+            busy.push("the root has yet to say how what it runs stands".to_owned());
         }
         busy.extend(Host::busy());
         if let Some(root) = &self.root {
@@ -1630,6 +1972,16 @@ impl RootShell {
         {
             busy.push("the root has yet to take an action on its tree".to_owned());
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.over.is_some() && self.root.as_ref().is_some_and(Root::drawing) {
+            busy.push(format!("the root {} draws a frame", self.app));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &self.over
+            && over.space.as_ref().is_some_and(be_host_space::Space::busy)
+        {
+            busy.push(format!("the root {} has a frame to draw", over.app));
+        }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
         }
@@ -1639,7 +1991,7 @@ impl RootShell {
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));
         }
-        if (self.hitting || self.hit_at.is_some()) && self.root.is_some() {
+        if self.hitting.or(self.hit_at).is_some() && self.root.is_some() {
             busy.push(format!("the root {} owes what a press reaches", self.app));
         }
         (busy, behind)
@@ -1653,11 +2005,6 @@ impl beui::native::Program for RootShell {
         let waker = setup.waker.clone();
         be_host_base::host::install_waker(move || waker.wake());
         be_host_base::host::install_clock(beui::reactive::now);
-        // The window is composited from its layers (be-lib-layers): the root's UI is painted into
-        // its surfaces, with each anchored view a layer between them. The web places its canvases
-        // from the frame's layers instead (`canvases`).
-        #[cfg(not(target_arch = "wasm32"))]
-        beui::native::compose::composite_windows();
         if self.core.desktop {
             Host::start(setup);
         }
@@ -1670,25 +2017,27 @@ impl beui::native::Program for RootShell {
             }
             self.connect_root(setup);
         }
+        #[cfg(target_os = "android")]
+        crate::android_activity::waits_for("the root's first frame");
         #[cfg(target_arch = "wasm32")]
-        if let Err(why) = self.surfaces.load(
-            &self.app,
-            self.core.data_dir.join(GRANTED_FILES),
-            self.dev_workspace.clone(),
+        self.surfaces.load(
+            self.app.clone(),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
+            self.device(),
+            self.arguments.clone(),
+            self.warm_apps(),
+            self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             setup.waker.clone(),
-        ) {
-            self.stopped(&format!("it did not start: {why}"));
-        }
+        );
     }
 
     fn renderer_replaced(&mut self, setup: &be_lib_window_system::app::Setup) {
         if self.core.desktop {
             Host::replace_gpu(setup);
         }
-        // What the root and its instances drew, and the objects they drew with, are on the
-        // device that is gone: the root is let go of, which stops its instances, and started
-        // again on the new device. The block stack's instance it spawns opens what it keeps on
-        // disk again, and the session it showed with it.
+        // What the root and its instances drew, and the objects they drew with, are on the device
+        // that is gone: the root is let go of, which stops its instances, and started again on the
+        // new device.
         #[cfg(not(target_arch = "wasm32"))]
         if self.root.take().is_some() {
             eprintln!(
@@ -1703,26 +2052,30 @@ impl beui::native::Program for RootShell {
 
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         // The frame clock's time, which stands still while drive's clock is stopped.
-        let now = context.now();
+        let now = context.clock().now();
         let origin = *self.time_origin.get_or_insert(now);
         let time = now.saturating_duration_since(origin);
         // The host's frame begins: its clock, which the screen lock and the displays' question
         // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
-        // What Android's push receiver asks of the stack, through this root while it runs.
+        // What Android's push receiver asks of the root while it runs.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
-        // What the page's push notifications ask of the stack, through this root.
+        #[cfg(target_os = "android")]
+        if let Splash::Going = self.splash {
+            self.splash = Splash::Gone;
+            crate::android_activity::root_shown();
+        }
+        // What the page's push notifications ask of the root.
         #[cfg(target_arch = "wasm32")]
         push::serve(self);
-        if std::mem::take(&mut self.active) {
-            self.document.note_input();
+        if std::mem::take(&mut self.active) && self.core.desktop {
+            Host::used();
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
-            // The root, and through it the stack's instance, is told once as a hurried stretch
-            // begins, since telling it each frame would leave it something to hear every frame,
-            // so it never settles.
+            // The root is told once as a hurried stretch begins, since telling it each frame would
+            // leave it something to hear every frame, so it never settles.
             if !was_hurried {
                 self.tell_lifecycle(be_wasm_host_types::Lifecycle::Hurried);
             }
@@ -1742,13 +2095,11 @@ impl beui::native::Program for RootShell {
         // What the root's editors called and watch on the published interfaces, before the
         // platform's parts take it in the core's frame.
         self.relay_file_dialogs();
-        self.relay_data_reads();
         self.relay_dropped_reads();
         self.relay_push_device();
         self.core.frame();
-        // What the platform told of the device, to the stack the root reaches.
-        // Only to a root that runs, which hears the device as it is now once it starts
-        // (`tell_again`): told to none, it would never hear it.
+        // What the platform told of the device. Only to a root that runs, which hears the device
+        // as it is now once it starts (`tell_again`): told to none, it would never hear it.
         let told = match self.root.is_some() {
             true => self.core.take_told(),
             false => Vec::new(),
@@ -1756,14 +2107,8 @@ impl beui::native::Program for RootShell {
         for change in told {
             self.tell_lifecycle(change);
         }
-        // The display settings' preferences (the theme among them) over the system's: the root
-        // is told them as resolved.
-        self.core.sync_ui_settings();
-        if let Some(preferences) = self.core.preferences.take() {
-            context.set_preference_layer(beui::PreferenceSource::Program, preferences);
-        }
         // Programs own their windows' input while the session's editor shows: while an instance
-        // the root granted holds the shell (`extension-grant.shell`), which it does only while
+        // the root granted holds the shell (`ExtensionGrant::shell`), which it does only while
         // that editor is open, and no longer once the instance stops.
         let owned = self.core.desktop && be_host_grants::platform_grant::shell_held();
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
@@ -1771,17 +2116,18 @@ impl beui::native::Program for RootShell {
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.frame_over(context, time, rect);
         // What the root asked of its host in its frame starts with this host frame: the file
         // dialogs open as its end opens them (`be_host_base::host::finish`), and the reads start
         // off its thread, each waking the host once read. Left for the next, nothing would say
         // that one is owed: a settle would answer before the dialog opened, and a dropped file's
         // reads would wait a chunk at a time for whatever frame came next.
         self.relay_file_dialogs();
-        self.relay_data_reads();
         self.relay_dropped_reads();
         self.document.show(context, rect);
         if self.core.desktop {
-            Host::after(context, &mut self.document);
+            Host::after(context);
         }
         // After the document, whose own requests (it hears no input, so the default cursor) the
         // root's replace.
@@ -1790,33 +2136,42 @@ impl beui::native::Program for RootShell {
             cursor_window,
             pointer_locked,
             every_sample,
+            handles_back,
             fullscreen,
         } = self.requests;
-        // Over a program window, the cursor its program asks for, as its view showed it.
+        // Over a program window, the cursor its program asks for.
         let (cursor, image) = match cursor_window.filter(|_| self.core.desktop) {
-            Some(window) => Host::cursor(window),
+            Some(window) => program_cursor(window),
             None => (cursor, None),
         };
-        context.set_cursor_icon(cursor);
-        context.set_cursor_image(image);
-        context.set_pointer_locked(pointer_locked);
+        context.cursor().set_icon(cursor);
+        context.cursor().set_image(image);
+        context.cursor().set_locked(pointer_locked);
+        #[cfg(not(target_arch = "wasm32"))]
+        context.windows().direct(
+            self.surfaces.showing(self.surfaces.hovered()),
+            self.surfaces.showing(self.surfaces.focused()),
+        );
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {
             self.fullscreen = fullscreen;
-            context.set_fullscreen(fullscreen);
+            context.windows().set_fullscreen(fullscreen);
         }
         if every_sample {
-            context.want_every_sample(WindowId::MAIN);
+            context.windows().want_every_sample(WindowId::MAIN);
+        }
+        if handles_back {
+            context.requests().handle_back();
         }
         for window in &self.every_sample_in {
-            context.want_every_sample(*window);
+            context.windows().want_every_sample(*window);
         }
         // What a page's browser reads its paste event as, which reaches the root as input that it
         // routes to the focus when it arrives. A native window delivers no paste of its own: the
         // root reads its pastes itself (`host.paste`).
-        context.accept_pastes(&self.pastes);
-        // The core closes the window once the session it was asked to end has ended (its
-        // programs' windows closed first, `close_requested`). Its frames come as the root's do,
+        context.requests().accept_pastes(&self.pastes);
+        // The core asks to close the window once the programs' windows of the session it was asked
+        // to end have closed. Its frames come as the root's do,
         // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
         // root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
@@ -1824,13 +2179,17 @@ impl beui::native::Program for RootShell {
         crate::frame::open_file_dialogs(context, output.file_picks);
         // The window brought forward, as a program window asking for the focus brings it.
         if output.raise {
-            context.raise_window();
+            context.windows().raise();
         }
-        if self.stopped.borrow().is_some() || output.close {
-            context.close_window();
+        if self.stopped.borrow().is_some() || output.close && self.close_requested() {
+            context.windows().close();
             return;
         }
-        match self.next {
+        #[cfg(not(target_arch = "wasm32"))]
+        let next = [self.next, self.over.as_ref().and_then(space::Over::next)];
+        #[cfg(target_arch = "wasm32")]
+        let next = [self.next];
+        match next.into_iter().flatten().min() {
             Some(at) if at <= time => context.request_repaint(),
             Some(at) => context.request_repaint_after(at - time),
             None => {}
@@ -1850,7 +2209,8 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root takes all of its windows' input, which it routes to its surfaces itself; beui's
-    /// document, which only shows what the root drew, hears none of it.
+    /// document, which only shows what the root drew, hears none of it. What lands on beui's
+    /// on-screen keyboard, over the root's window, is not offered here.
     fn input(
         &mut self,
         window: WindowId,
@@ -1859,44 +2219,53 @@ impl beui::native::Program for RootShell {
         time: Option<Instant>,
     ) -> bool {
         self.active |= activity(input);
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.core.desktop && matches!(input, Input::Focus(true)) {
+            Host::refocused();
+        }
         // Natively the root's own windows show in the document too: what lands in one is that
         // window's, in its pixels.
         #[cfg(not(target_arch = "wasm32"))]
         let (window, input) = self.surfaces.retarget(window, input.clone(), scale);
         #[cfg(target_arch = "wasm32")]
         let input = input.clone();
-        self.input.push(Taken::Input(window, input, scale, time));
+        self.window_input()
+            .push(Taken::Input(window, input, scale, time));
         true
     }
 
-    /// The root takes files dragged over the window from outside it too, which it carries to
+    /// The root takes files dragged over a window from outside it too, which it carries to
     /// the view under the pointer: dropped, each by an id the root reads it by off the frame's
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
-    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
+    fn file_drag(
+        &mut self,
+        window: WindowId,
+        drag: &be_lib_window_system::event::FileDrag,
+    ) -> bool {
         use be_wasm_root_api::input::FileDrag;
+        #[cfg(not(target_arch = "wasm32"))]
+        let window = self.surfaces.dragged_over(window);
         let drag = match drag {
             be_lib_window_system::event::FileDrag::Hovered => FileDrag::Hovered,
             be_lib_window_system::event::FileDrag::Cancelled => FileDrag::Cancelled,
-            // One that cannot be read (a folder, or one it may not read) is left out, but the
-            // drop is handed on all the same, so the root ends the drag.
             be_lib_window_system::event::FileDrag::Dropped(file) => {
-                let dropped = dropped_size(file).map(|size| {
-                    keep_file(
-                        &mut self.dropped,
-                        &mut self.last_dropped,
-                        file.clone(),
-                        size,
-                    )
-                });
-                if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
-                    held.extend(dropped);
+                let dropped = keep_file(
+                    &mut self.dropped,
+                    &mut self.last_dropped,
+                    file.clone(),
+                    dropped_size(file),
+                );
+                if let Some(Taken::Files(_, FileDrag::Dropped(held))) =
+                    self.window_input().last_mut()
+                {
+                    held.push(dropped);
                     return true;
                 }
-                FileDrag::Dropped(dropped.into_iter().collect())
+                FileDrag::Dropped(vec![dropped])
             }
         };
-        self.input.push(Taken::Files(drag));
+        self.window_input().push(Taken::Files(window, drag));
         true
     }
 
@@ -1909,26 +2278,34 @@ impl beui::native::Program for RootShell {
         busy
     }
 
-    /// While the root reaches the stack's instance and all it is busy with waits behind its
-    /// server (`InStep::on_server`): every other reason is an op awaited between the root, its
-    /// apps and the instance, which once none of them has a step to run (`apps_unsettled`, among
-    /// the rest) waits on the instance in turn. Or while a driver holds the clipboard's reads
+    /// While all the root said it is busy with waits behind a server (`InStep::on_server`):
+    /// every other reason is an op awaited between the root and its guests, which once none of
+    /// them has a step to run (`apps_unsettled`, among the rest) waits on the server in turn. Or while a driver holds the clipboard's reads
     /// (`drive pastes hold`), which the root's paste awaits.
     fn waits_on_outside(&self) -> bool {
         let (rest, behind) = self.busy_parts();
-        rest.is_empty() && !behind.is_empty() && (self.stack_on_server() || self.pastes_held)
+        let on_server = self.in_step.as_ref().is_some_and(|said| said.on_server);
+        rest.is_empty() && !behind.is_empty() && (on_server || self.pastes_held)
     }
 
-    /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
+    /// Whether what the root runs is in step with its server, as it said last.
     fn out_of_step(&self) -> Option<Vec<String>> {
         Some(match &self.core.error {
             Some(error) => vec![format!("the host shows an error: {error:?}")],
-            None => self.stack_out_of_step(),
+            None => match &self.in_step {
+                Some(said) => said.unsynced.clone(),
+                None => vec!["the root has yet to say how what it runs stands".to_owned()],
+            },
         })
     }
 
     fn running(&self) -> Option<Vec<String>> {
-        Some(self.stack_running())
+        Some(
+            self.in_step
+                .as_ref()
+                .map(|said| said.running.clone())
+                .unwrap_or_default(),
+        )
     }
 
     fn opened(&self) -> Option<Vec<String>> {
@@ -1960,47 +2337,57 @@ impl beui::native::Program for RootShell {
     }
 
     fn connected(&self) -> Option<bool> {
-        Some(self.stack_connected())
+        Some(self.in_step.as_ref().is_some_and(|said| said.connected))
     }
 
-    /// The soonest sleep of the instances the root granted timers (`stack_due`).
+    /// The soonest sleep of the instances the root spawned to serve it between its passes, their
+    /// own next due work, which a stopped clock reaches only as it is moved there: `synced` moves
+    /// it only that far, not to an editor's timer. On the web each guest's worker keeps its own
+    /// timers.
     fn in_step_due(&self) -> Option<Instant> {
-        self.stack_due()
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.root.as_ref().and_then(Root::guests_due);
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
-    /// The root asks the person about the changes not saved yet to the stack it reaches, and closes
-    /// the host once they answer (`host.close-asked`, `host-command.close`); with no root running,
-    /// the platform decides (`Platform::close_requested`). The login session's power is asked next
-    /// on every close, whose log out closes the session's programs (`closing::close_answer`). It closes at once when the
-    /// stack's instance last said nothing is unsaved (`unsaved_here`), which is how the web, whose
-    /// tab close must answer at once, answers.
+    /// While what the root runs has changes not saved yet (`unsaved_here`), or something a person
+    /// did may still be on its way to make some (`in_flight`), the root asks the
+    /// person about them, and closes the host once they answer (`host.close-asked`,
+    /// `host-command.close`). Else the platform decides (`Platform::close_requested`), as with no
+    /// root running. The page, whose tab's close must answer at once, answers by what is unsaved
+    /// alone.
     fn close_requested(&mut self) -> bool {
-        if self.root.is_none() {
-            return self.core.close_requested();
-        }
-        let discard_answered = std::mem::take(&mut self.core.discard_answered);
-        let unsaved = self.unsaved_here();
-        match crate::closing::close_answer(
-            || self.core.power_allows_close(),
-            discard_answered,
-            || unsaved,
-        ) {
-            crate::closing::CloseAnswer::Wait => false,
-            crate::closing::CloseAnswer::Close => true,
-            crate::closing::CloseAnswer::Ask => {
+        #[cfg(not(target_arch = "wasm32"))]
+        let asks = self.unsaved_here() || self.in_flight();
+        #[cfg(target_arch = "wasm32")]
+        let asks = self.unsaved_here();
+        let asks = asks && !self.core.leaving();
+        match &mut self.root {
+            Some(root) if asks => {
                 eprintln!("be-host: closing asks the root, which counts what is unsaved");
-                if let Some(root) = self.root.as_mut() {
-                    root.ask_close();
-                }
-                self.core.stay_open();
+                root.ask_close();
+                be_host_base::host::request_repaint();
                 false
             }
+            _ => self.core.close_requested(),
         }
     }
 
-    /// The root hears it, which tells the stack's instance it reaches.
+    /// The root hears it.
     fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         use be_wasm_host_types::Lifecycle;
+        #[cfg(not(target_arch = "wasm32"))]
+        match change {
+            be_lib_window_system::app::Lifecycle::Background => be_wasm_host::rest_cache(true),
+            be_lib_window_system::app::Lifecycle::Foreground
+            | be_lib_window_system::app::Lifecycle::Focused => be_wasm_host::rest_cache(false),
+            be_lib_window_system::app::Lifecycle::NetworkChanged => {}
+        }
+        #[cfg(target_os = "android")]
+        if let be_lib_window_system::app::Lifecycle::Foreground = change {
+            self.shows = false;
+        }
         self.tell_lifecycle(match change {
             be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,
             be_lib_window_system::app::Lifecycle::Foreground
@@ -2086,6 +2473,10 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            over.space = None;
+        }
         if self.core.desktop {
             Host::exiting();
         }
@@ -2099,8 +2490,8 @@ impl beui::native::Program for RootShell {
     }
 }
 
-/// Whether `input` is the person doing something, as beui's document counts its input frames
-/// (`Document::note_input`).
+/// Whether `input` is the person using the session. A pointer that rested is left out on purpose:
+/// it says a view appeared under a pointer that did not move.
 fn activity(input: &Input) -> bool {
     matches!(
         input,
@@ -2118,12 +2509,12 @@ fn activity(input: &Input) -> bool {
     )
 }
 
-/// What `RootShell` hands the root in order: an input in a window, files dragged over the
-/// window from outside it, or an assistive technology's action on a node of its tree.
+/// What `RootShell` hands the root in order: an input in a window, files dragged over one from
+/// outside it, or an assistive technology's action on a node of its tree.
 enum Taken {
     /// An input in a window's physical pixels, at the scale after it to the root's point.
     Input(WindowId, Input, f32, Option<Instant>),
-    Files(be_wasm_root_api::input::FileDrag),
+    Files(WindowId, be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree for a window, in the root's
     /// ids.
     Act(WindowId, be_sdk_api::accessibility::ActionRequest),
@@ -2136,7 +2527,7 @@ fn keep_file(
     files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
     last: &mut u64,
     file: beui::DroppedFile,
-    size: u64,
+    size: Option<u64>,
 ) -> be_wasm_root_api::input::DroppedFile {
     *last += 1;
     let name = Some(file.name.clone())
@@ -2147,6 +2538,32 @@ fn keep_file(
         id: *last,
         name,
         size,
+    }
+}
+
+/// What the files the root gave a program by id (`host-input.files`) do over it, as the platform
+/// said: one is let go of here, the program's own from now on. A drop of none a program can open
+/// is called off.
+fn given(
+    files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
+    drag: &be_wasm_root_api::input::FileDrag,
+) -> Vec<be_lib_window_system::event::FileDrag> {
+    use be_lib_window_system::event::FileDrag as Said;
+    use be_wasm_root_api::input::FileDrag;
+    match drag {
+        FileDrag::Hovered => vec![Said::Hovered],
+        FileDrag::Cancelled => vec![Said::Cancelled],
+        FileDrag::Dropped(dropped) => {
+            let mut said: Vec<Said> = (dropped.iter())
+                .filter_map(|file| files.remove(&file.id))
+                .filter(|file| file.path.is_some())
+                .map(Said::Dropped)
+                .collect();
+            if said.is_empty() {
+                said.push(Said::Cancelled);
+            }
+            said
+        }
     }
 }
 

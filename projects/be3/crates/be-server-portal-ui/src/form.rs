@@ -12,15 +12,13 @@ pub fn PortalForm(
     csrf: String,
     code: Option<String>,
     #[prop(default = Vec::new())] hidden: Vec<(&'static str, String)>,
-    children: Children<ListItem>,
+    #[prop(children)] content: Build<Children<ListItem>>,
 ) -> NodeId {
     let mut fields = vec![("csrf", csrf)];
     fields.extend(code.map(|code| ("code", code)));
     fields.extend(hidden);
     view! {
-        <Form action hidden={fields}>
-            <List spacing=Space::Lg>{children}</List>
-        </Form>
+        <Form action hidden={fields}>{content.call()}</Form>
     }
 }
 
@@ -39,33 +37,23 @@ pub fn Field(
         true => problem.clone(),
         false => String::new(),
     });
-    let has_hint = !hint.is_empty();
     let hint = fixed(hint);
     let label = fixed(label);
     view! {
-        <List spacing=Space::Xs>
-            <Text size=TextSize::Sm weight=Weight::Bold>{label}</Text>
-            <ListItem grow=1.0>
-                <TextInput value label={label} kind name autocomplete />
-            </ListItem>
-            <Show value={move || !shown.with(String::is_empty)}>
-                <Text size=TextSize::Sm color=TextColor::Danger>{shown}</Text>
-            </Show>
-            {has_hint.then(|| view! {
-                <Text style=TextStyle::CAPTION>{hint}</Text>
-            })}
-        </List>
+        <beui::styled::Field label={label} description={hint} error={shown}>
+            <TextInput value label={label} kind name autocomplete />
+        </beui::styled::Field>
     }
 }
 
 #[component]
 pub fn Submit(
     label: String,
-    #[prop(default = ButtonVariant::Primary)] variant: ButtonVariant,
+    #[prop(default = ButtonRole::Primary)] role: ButtonRole,
     #[prop(default = true)] wide: bool,
 ) -> NodeId {
     view! {
-        <Button label variant wide submit=true />
+        <Button label role wide submit=true />
     }
 }
 

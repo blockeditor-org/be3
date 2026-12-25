@@ -28,6 +28,7 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
+            Delivery::New(INSTANCE),
             opening(),
         ],
     );
@@ -35,20 +36,17 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
         .enter(|| {
             runtime.step(
                 vec![Delivery::Screens(requests), Delivery::Configure(1)],
-                false,
                 &wire,
             )
         })
         .expect("the screens are taken in");
 
     let mut host = Wire::default();
-    for _ in 0..2 {
-        host.app_call(AppCall::Draw {
-            now_micros: 1,
-            wall_micros: 1,
-            seen: true,
-        });
-    }
+    let draw = || AppCall::Draw {
+        now_micros: 1,
+        wall_micros: 1,
+    };
+    host.send([draw(), draw()]);
     let mut sent = Vec::new();
     executor
         .step(host.take_outbound(), &mut sent)
@@ -56,11 +54,11 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
     let asked = wire.take_inbox();
     assert_eq!(asked.len(), 2, "both draws reach the app in one step");
     executor
-        .enter(|| runtime.step(asked, false, &wire))
+        .enter(|| runtime.step(asked, &wire))
         .expect("the frame is laid out");
     // The frame laid out woke the app, whose next step paints it.
     executor
-        .enter(|| runtime.step(Vec::new(), true, &wire))
+        .enter(|| runtime.step(Vec::new(), &wire))
         .expect("the frame is painted");
     executor
         .step(Vec::new(), &mut sent)

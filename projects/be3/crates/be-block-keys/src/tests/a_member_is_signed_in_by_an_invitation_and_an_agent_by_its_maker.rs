@@ -276,11 +276,12 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
         unreachable!()
     };
     member.identity = Some(person.identity());
-    let claimed = Entry::invitation_signed(
+    let claimed = Entry::signed_with(
         &code.invitation_signing(organization),
-        organization,
-        opened.hash(),
         person_id,
+        organization,
+        Some(opened.hash()),
+        false,
         Record::Member(member),
     );
     assert!(

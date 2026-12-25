@@ -1,258 +1,18 @@
-use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// What an app's manifest declares of its editors and block types, which the
-/// app protocol (`be3:app`) carries too. The Rust in
-/// `be-sdk-manifest` is generated from this.
-pub mod types {
-    pub use be_wasm_ops::ids::BlockTypeId;
-    use be_wasm_schema::Schema;
-
-    /// How an editor takes input where it is shown.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum InteractionMode {
-        #[default]
-        Live,
-        Preview,
-        Playback,
-    }
-
-    /// Which gestures over a pan-and-zoom editor's content move the host's camera.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum PanMode {
-        /// The wheel, a pinch or two-finger drag, and a middle- or space-drag.
-        #[default]
-        TwoFinger,
-        /// No gesture: only the editor's own controls move the view.
-        None,
-        /// Also a plain drag or one finger. The press goes to the editor, which calls
-        /// `pan_drag` when it pressed on nothing of its own.
-        OneFinger,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[serde(default)]
-    #[schema(unfrozen)]
-    pub struct EditorCapabilities {
-        pub rotation: bool,
-        pub preserve_aspect_ratio: bool,
-        /// The content has a view of its own, a camera the host owns.
-        pub pan_and_zoom: bool,
-        /// How far past its fitted size the host lets the view zoom; 32 when none.
-        pub max_zoom: Option<u32>,
-        pub pan: PanMode,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum ResizeMode {
-        #[default]
-        Both,
-        None,
-        Horizontal,
-        Vertical,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[serde(default)]
-    #[schema(unfrozen)]
-    pub struct ChildOperations {
-        pub add: bool,
-        pub delete: bool,
-        pub replace: bool,
-        /// Moves a child among its siblings, in an order the type keeps.
-        pub reorder: bool,
-    }
-
-    /// What pressing a block in a container does.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum Press {
-        #[default]
-        Open,
-        Zoom,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct BlockTypeDescriptor {
-        pub block_type: BlockTypeId,
-        pub display_name: String,
-        pub color: Option<[u8; 3]>,
-        pub icon_codepoint: String,
-        pub children: ChildOperations,
-        pub press: Press,
-        pub plain_file: bool,
-    }
-
-    /// Where a picker lists a template: among every block, among the ones
-    /// offered first, or as a template to start from.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum TemplateCategory {
-        #[default]
-        Regular,
-        Important,
-        Template,
-    }
-
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum Edits {
-        Type(BlockTypeId),
-        Any,
-        Nothing,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct AppIdentity {
-        pub id: String,
-        pub name: String,
-        pub version: String,
-    }
-
-    /// The views of an instance its placer places: its main view, where it
-    /// is edited, its preview and its artifact settings. A manifest lists the
-    /// ones its editor draws (`views`), the main view always.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum ParentView {
-        Main,
-        Preview,
-        ArtifactSettings,
-    }
-}
+use be_sdk_descriptors::{
+    AppIdentity, BlockTypeDescriptor, EXTENSIONS, EditorCapabilities, Edits, InteractionMode,
+    MAX_STRING_BYTES, ParentView, ResizeMode, TemplateCategory,
+};
+use serde::{Deserialize, Serialize};
 
 mod document;
+pub mod staged;
 
 pub use document::{
     EditorDocument, ExporterDocument, InOrder, ManifestDocument, TemplateDocument,
     manifest_from_json,
 };
-pub use types::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    PanMode, ParentView, Press, ResizeMode, TemplateCategory,
-};
-
-pub const MAX_STRING_BYTES: usize = 16 * 1024;
 
 /// The editor a workspace session's block opens in.
 pub const WORKSPACE_EDITOR: uuid::Uuid =
@@ -265,7 +25,7 @@ pub const DESKTOP_EDITOR: uuid::Uuid =
 /// grants the shell (be-sdk-root's `session_kind`).
 pub const SESSION_EDITORS: [uuid::Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppManifest {
     pub identity: AppIdentity,
     pub editors: Vec<EditorManifest>,
@@ -281,23 +41,13 @@ pub struct AppManifest {
     /// The app's worker modules, by file name, which it may start through the sandbox API
     /// (projects/be3/guides/adding_an_app.md, Workers).
     pub workers: Vec<String>,
-    /// Whether the app is a root guest (projects/be3/plans/host_as_platform_adapter.md, The root guest),
-    /// which be-host runs (be-root, or another `--root=APP` names): a module with no editors, block
-    /// types or host components of its own, staged as an app is so it spawns the apps it embeds.
-    pub root: bool,
-    /// Whether the app is the block stack's instance (projects/be3/plans/host_as_platform_adapter.md, The
-    /// block stack), which a root is to spawn with a directory, timers, the network and the sandbox
-    /// granted (be-sdk-root's `stack::Stack`; nothing checks the flag before granting, as all
-    /// plugins are trusted for now): a module with no editors, block types or host components
-    /// of its own, as a root has none.
-    pub stack: bool,
 }
 
 /// A host component: a component of the app's wasm with no frame, which the host opens on a
 /// block of the type it `edits`, attached to the replica as an editor with Edit is, with no
 /// view and no input. It is how a hosted block's host runs (projects/be3/guides/blocks/hosted.md), in
 /// be-host or headless in `be` (projects/be3/guides/apps/runtime.md, "Headless").
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostManifest {
     pub id: [u8; 16],
     pub name: String,
@@ -331,20 +81,10 @@ pub enum OfferedAccess {
     Manage,
 }
 
-pub const EXTENSIONS: &[&str] = &["be3:desktop"];
-
 /// The `network` entry that reaches every host, over https only like any other.
 pub const ANY_HOST: &str = "*";
 
-pub fn extension_of(interface: &str) -> Option<&'static str> {
-    let package = interface.split_once('/')?.0;
-    EXTENSIONS
-        .iter()
-        .copied()
-        .find(|extension| *extension == package)
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockTypeManifest {
     pub name: String,
     pub descriptor: BlockTypeDescriptor,
@@ -360,7 +100,7 @@ impl BlockTypeManifest {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorManifest {
     pub id: [u8; 16],
     pub name: String,
@@ -382,7 +122,7 @@ pub struct EditorManifest {
 /// An exporter an editor declares: its code makes a block of some type from the editor's
 /// block and settings (`be_sdk_beui::Exporter`), and this says what it is called before the
 /// app runs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExporterManifest {
     /// The name its code registers it under, and its action's (`editor.export.<name>`).
     pub name: String,
@@ -405,7 +145,7 @@ impl ShellRequest {
     pub const ROUTED: [Self; 4] = [Self::ShowBlock, Self::Dialog, Self::Panel, Self::Window];
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateManifest {
     pub id: String,
     pub name: String,
@@ -432,17 +172,6 @@ impl AppManifest {
     }
 }
 
-impl Edits {
-    pub const ANY_NAME: &str = "any";
-
-    pub fn block_type(self) -> Option<[u8; 16]> {
-        match self {
-            Self::Type(block_type) => Some(block_type),
-            Self::Any | Self::Nothing => None,
-        }
-    }
-}
-
 impl EditorManifest {
     pub fn template(&self, id: &str) -> Option<&TemplateManifest> {
         self.templates.iter().find(|template| template.id == id)
@@ -457,34 +186,18 @@ impl EditorManifest {
     }
 }
 
-impl ResizeMode {
-    pub fn horizontal(self) -> bool {
-        matches!(self, Self::Horizontal | Self::Both)
-    }
-
-    pub fn vertical(self) -> bool {
-        matches!(self, Self::Vertical | Self::Both)
-    }
-}
-
-impl ParentView {
-    pub const ALL: [Self; 3] = [Self::Main, Self::Preview, Self::ArtifactSettings];
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ManifestError {
     Malformed(String),
     Empty(&'static str),
     TooLong(&'static str),
+    NothingDeclared,
     InvalidIdentity,
     InvalidBlockType,
     InvalidEditorId,
     InvalidViews,
     InvalidNetworkHost,
     UnknownExtension,
-    NoEditors,
-    RootWithComponents,
-    RootAndStack,
     DuplicateEditor,
     DuplicateBlockType,
     SeveralTypeModules,
@@ -505,6 +218,9 @@ impl fmt::Display for ManifestError {
             Self::Malformed(error) => write!(formatter, "the manifest could not be read: {error}"),
             Self::Empty(field) => write!(formatter, "{field} is empty"),
             Self::TooLong(field) => write!(formatter, "{field} is too long"),
+            Self::NothingDeclared => {
+                formatter.write_str("the app declares no editors and no block types")
+            }
             Self::InvalidIdentity => formatter.write_str("the app id is not a plain identifier"),
             Self::InvalidBlockType => formatter.write_str("the block type is not a uuid"),
             Self::InvalidEditorId => formatter.write_str("the editor id is not a uuid"),
@@ -517,13 +233,6 @@ impl fmt::Display for ManifestError {
             Self::UnknownExtension => {
                 formatter.write_str("an extension is not one the host knows, or is named twice")
             }
-            Self::NoEditors => {
-                formatter.write_str("the app declares no editors and no block types")
-            }
-            Self::RootWithComponents => formatter.write_str(
-                "a root or the block stack declares no editors, block types or host components",
-            ),
-            Self::RootAndStack => formatter.write_str("an app is a root or the block stack, not both"),
             Self::InvalidWorker => formatter.write_str(
                 "a worker is not a plain .wasm file name, is named twice, or is the entry point",
             ),
@@ -577,15 +286,8 @@ impl AppManifest {
         {
             return Err(ManifestError::InvalidIdentity);
         }
-        if self.root && self.stack {
-            return Err(ManifestError::RootAndStack);
-        }
-        if self.root || self.stack {
-            if !self.editors.is_empty() || !self.block_types.is_empty() || !self.hosts.is_empty() {
-                return Err(ManifestError::RootWithComponents);
-            }
-        } else if self.editors.is_empty() && self.block_types.is_empty() {
-            return Err(ManifestError::NoEditors);
+        if self.editors.is_empty() && self.block_types.is_empty() {
+            return Err(ManifestError::NothingDeclared);
         }
         for (index, block_type) in self.block_types.iter().enumerate() {
             if self.block_types[..index].iter().any(|other| {

@@ -4,16 +4,101 @@
 
 use super::*;
 
-use std::cell::Ref;
-
 use crate::accessibility::Fragment;
-use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
-use beui_types::{ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, SavedFile};
+use beui_types::{
+    ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, PreferenceLayer,
+    PreferenceSource, Preferences, SavedFile, Sides,
+};
+
+/// The clock a context's frames are timed by (`Context::clock`): the system's while it runs, or
+/// one a host or test stops and moves on itself.
+pub struct Clock<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Clock<'_> {
+    /// The time of the frame it is in, or of the last one.
+    pub fn now(&self) -> Instant {
+        self.context.inner.now.get()
+    }
+
+    /// Stops the clock where it is.
+    pub fn stop(&self) {
+        self.context.inner.clock.set(Some(self.now()));
+    }
+
+    /// Lets the clock run again.
+    pub fn run(&self) {
+        self.context.inner.clock.set(None);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.context.inner.clock.get().is_some()
+    }
+
+    /// Stops the clock at `now`.
+    pub fn set(&self, now: Instant) {
+        self.context.inner.clock.set(Some(now));
+        self.context.inner.now.set(now);
+        crate::timer::set_frame_clock(now);
+    }
+
+    /// Stops the clock `by` later than it is.
+    pub fn advance(&self, by: Duration) {
+        let from = self.context.inner.clock.get();
+        self.set(from.unwrap_or_else(|| self.now()) + by);
+    }
+
+    /// Has a running clock move on `step` each frame rather than read the system's: a program a
+    /// test steps in process, whose frames run as fast as they can, sees time pass with its
+    /// frames, the same every run. `advance` cannot stand in for it: it stops the clock, which
+    /// such a program is to see running.
+    pub fn run_in_steps(&self, step: Duration) {
+        self.context.inner.running_step.set(Some(step));
+    }
+
+    /// The time a frame run now is at.
+    pub fn frame_time(&self) -> Instant {
+        let inner = &self.context.inner;
+        match (inner.clock.get(), inner.running_step.get()) {
+            (Some(stopped), _) => stopped,
+            (None, Some(step)) => self.now() + step,
+            (None, None) => Instant::now(),
+        }
+    }
+}
+
+/// The preferences a context gives the documents it shows (`Context::preferences`).
+pub struct ContextPreferences<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl ContextPreferences<'_> {
+    /// What its layers come to.
+    pub fn current(&self) -> Preferences {
+        self.layers().resolve()
+    }
+
+    pub fn layers(&self) -> PreferenceLayers {
+        self.context.inner.preferences.get()
+    }
+
+    /// Sets the layer `source` chooses, asking for a frame when it changes.
+    pub fn set_layer(&self, source: PreferenceSource, layer: PreferenceLayer) {
+        let mut layers = self.layers();
+        if layers.layer(source) == layer {
+            return;
+        }
+        *layers.layer_mut(source) = layer;
+        self.context.inner.preferences.set(layers);
+        self.context.request_repaint();
+    }
+}
 
 /// What the program asks of the platform's clipboard, share sheet and file dialogs, and what the
 /// platform answers (`Context::requests`).
@@ -41,6 +126,23 @@ impl<'a> Requests<'a> {
     /// Says whether the platform has a share sheet, as its runner finds.
     pub fn set_share_sheet(&self, sheet: bool) {
         self.context.inner.services.set_share_sheet(sheet)
+    }
+
+    /// Says something in the window goes back on the system's back.
+    pub fn handle_back(&self) {
+        self.context
+            .inner
+            .windows
+            .window
+            .borrow_mut()
+            .requests
+            .handles_back = true;
+    }
+
+    /// Says which `formats` a paste may bring where the keyboard types.
+    pub fn accept_pastes(&self, formats: &[String]) {
+        let mut window = self.context.inner.windows.window.borrow_mut();
+        window.requests.pastes = formats.to_vec();
     }
 
     /// Asks the platform to paste, unless a paste is asked already.
@@ -113,21 +215,6 @@ pub struct Accessibility<'a> {
 }
 
 impl<'a> Accessibility<'a> {
-    /// Asks for the accessibility tree from the next frame on, or stops asking; a frame is asked
-    /// for when it changes.
-    pub fn set_requested(&self, requested: bool) {
-        if self
-            .context
-            .inner
-            .accessibility
-            .requested
-            .replace(requested)
-            != requested
-        {
-            self.context.request_repaint();
-        }
-    }
-
     /// Queues an action assistive technology asked of a node and asks for a frame to run it.
     pub fn action(&self, request: ActionRequest) {
         self.context
@@ -139,14 +226,25 @@ impl<'a> Accessibility<'a> {
         self.context.request_repaint();
     }
 
-    /// Turns building the accessibility tree on or off; off forgets what was published.
-    pub fn set_active(&self, active: bool) {
-        self.context.inner.accessibility.set_active(active)
-    }
-
     /// Forgets which documents' trees were published, so each publishes its whole tree again.
     pub fn reset(&self) {
         self.context.inner.accessibility.reset()
+    }
+
+    /// Has the next frame tell the whole of `window`, and of the others only what changed: whoever
+    /// holds that one's tree holds none of it yet.
+    pub fn describe_whole(&self, window: WindowId) {
+        self.context
+            .inner
+            .accessibility
+            .asked
+            .borrow_mut()
+            .push(window);
+    }
+
+    /// The windows to tell the whole of this frame (`describe_whole`).
+    pub(crate) fn asked(&self) -> Vec<WindowId> {
+        self.context.inner.accessibility.asked.borrow().clone()
     }
 
     /// Whether `document`'s whole tree was published since the last reset.
@@ -154,31 +252,18 @@ impl<'a> Accessibility<'a> {
         self.context.inner.accessibility.known(document)
     }
 
-    /// Whether the accessibility tree is built.
-    pub fn active(&self) -> bool {
-        self.context.inner.accessibility.active()
+    /// Describes the main window's documents, drawn on several surfaces, in a tree for each:
+    /// `parts` is what each surface shows of the window, in its points, by a number the surface
+    /// keeps while it stands, and the escaped tree of that number
+    /// (`FrameOutput::escaped_accessibility_tree`) its tree. In the window's one tree
+    /// again with none. Each overlay is whole in the part it shows most in, and so is each node
+    /// that shows in one alone.
+    pub fn set_parts(&self, parts: Rc<[(u64, Rect)]>) {
+        self.context.inner.accessibility.set_parts(parts)
     }
 
-    /// Whether assistive technology asks for the tree, as set with
-    /// `Context::accessibility().set_requested`.
-    pub fn requested(&self) -> bool {
-        self.context.inner.accessibility.requested()
-    }
-
-    /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
-    pub fn keep(&self, keep: bool) {
-        self.context.inner.accessibility.keep(keep)
-    }
-
-    /// Sets the viewport the kept dump places nodes in.
-    pub fn set_viewport(&self, viewport: Vec2) {
-        self.context.inner.accessibility.set_viewport(viewport)
-    }
-
-    /// The accessibility dump kept from the last frame, while `keep` holds. Don't hold the
-    /// `Ref` across a frame or a call to `keep`, which write it.
-    pub fn kept(&self) -> Option<Ref<'a, AccessibilityDump>> {
-        self.context.inner.accessibility.kept()
+    pub(crate) fn parts(&self) -> Rc<[(u64, Rect)]> {
+        Rc::clone(&self.context.inner.accessibility.parts.borrow())
     }
 
     /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
@@ -234,6 +319,20 @@ impl<'a> Simulation<'a> {
     /// Asks this frame to paint the input simulation's bars in `viewport`.
     pub fn show_mouse(&self, viewport: Rect) {
         self.context.inner.simulation.show_mouse(viewport)
+    }
+
+    /// Measures the input simulation for a document shown in `viewport`: the height its bars
+    /// take at the bottom.
+    pub fn measure_mouse(&self, viewport: Rect) -> f32 {
+        let scale = self.context.native_pixels_per_point() / self.context.pixels_per_point();
+        let state = &self.context.inner.simulation;
+        state.simulation_area.set((viewport, scale));
+        let mut simulation = state.input_simulation.borrow_mut();
+        let Some(simulation) = simulation.as_mut() else {
+            return 0.0;
+        };
+        simulation.measure(viewport, scale);
+        simulation.reserved()
     }
 
     /// The density the simulated screen asks for, if it sets one.
@@ -320,7 +419,8 @@ impl<'a> Pacing<'a> {
 }
 
 /// A context's windows (`Context::windows`): how its host and platform configure them, the
-/// layer spaces of the host's layers, and what each window reports.
+/// layer spaces of the host's layers, what each window reports, and what is asked of them
+/// (fullscreen, close, raise, requests of one window).
 pub struct Windows<'a> {
     pub(super) context: &'a Context,
 }
@@ -351,6 +451,77 @@ impl<'a> Windows<'a> {
         self.context.request_repaint();
     }
 
+    /// Asks the platform for the main window to fill its screen, or no longer to.
+    pub fn set_fullscreen(&self, fullscreen: bool) {
+        self.context.inner.windows.fullscreen.set(Some(fullscreen));
+    }
+
+    /// Whether the main window fills its screen, as the platform last said.
+    pub fn fullscreen(&self) -> bool {
+        self.context.inner.windows.fullscreen_shown.get()
+    }
+
+    /// Says whether the main window fills its screen, asking for a frame when it changes.
+    pub fn fullscreen_changed(&self, fullscreen: bool) {
+        let shown = &self.context.inner.windows.fullscreen_shown;
+        if shown.replace(fullscreen) != fullscreen {
+            self.context.request_repaint();
+        }
+    }
+
+    /// Asks the platform to close the main window.
+    pub fn close(&self) {
+        self.context.inner.windows.close_requested.set(true);
+    }
+
+    /// Asks the platform to raise the main window.
+    pub fn raise(&self) {
+        self.context.inner.windows.raise_requested.set(true);
+    }
+
+    /// Asks something of one of the program's own windows.
+    pub fn request(&self, request: WindowRequest) {
+        let mut requests = self.context.inner.windows.window_requests.borrow_mut();
+        requests.push(request);
+    }
+
+    /// Asks for every sample of the pointer over `window` this frame, not only the last.
+    pub fn want_every_sample(&self, window: WindowId) {
+        let mut windows = self.context.inner.windows.every_sample.borrow_mut();
+        if !windows.contains(&window) {
+            windows.push(window);
+        }
+    }
+
+    /// Shows `painting` in the program's window `id` this frame.
+    pub(crate) fn show(
+        &self,
+        id: WindowId,
+        size: Vec2,
+        painting: &[(Rc<Display>, Vec2)],
+        damage: Region,
+        moved: Option<Moved>,
+        title: Option<String>,
+        notice: Option<String>,
+        appearance: Option<&Appearance>,
+    ) {
+        let layers = painting
+            .iter()
+            .map(|(display, at)| Layer::Display(*at, Rc::clone(display)))
+            .collect();
+        let mut shown = self.context.inner.windows.shown_windows.borrow_mut();
+        shown.push(ShownWindow {
+            id,
+            size,
+            layers,
+            damage,
+            moved,
+            title,
+            notice,
+            appearance: appearance.cloned(),
+        });
+    }
+
     /// Whether a host opens every window the program asks for (a space).
     pub fn opens_windows(&self) -> bool {
         self.context.inner.windows.opens_windows()
@@ -376,9 +547,10 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_shows_main(shows)
     }
 
-    /// Whether the software keyboard shows in a window of its own.
-    pub fn keyboard_in_a_window(&self) -> bool {
-        self.context.inner.windows.keyboard_in_a_window.get()
+    /// Whether the software keyboard shows in a window of its own, where the person puts it.
+    pub(crate) fn keyboard_stays(&self) -> bool {
+        let windows = &self.context.inner.windows;
+        windows.opens_windows() && windows.keyboard_in_a_window.get()
     }
 
     /// Says whether the software keyboard shows in a window of its own.
@@ -407,6 +579,16 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.keyboard_window()
     }
 
+    /// Says which window the pointer is in and which the keyboard types into, for this frame: a
+    /// program that takes its windows' input (`Program::input`) knows, where its document, which
+    /// hears none, does not. The first shows the cursor and the pointer lock asked for, the second
+    /// the input method.
+    pub fn direct(&self, pointer: WindowId, keyboard: WindowId) {
+        let windows = &self.context.inner.windows;
+        windows.pointer_window.set(Some(pointer));
+        windows.keyboard_window.set(keyboard);
+    }
+
     /// Notes what the platform reports of a window, and queues the report when it changed
     /// what is known.
     pub fn report(&self, report: WindowReport) {
@@ -418,9 +600,62 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.size(window)
     }
 
+    /// How far in from each side of the program's own window the platform keeps it clear, in
+    /// points: the system's bars, a notch, the soft keyboard.
+    pub fn safe_area(&self) -> Sides {
+        self.context.inner.windows.safe_area.get()
+    }
+
+    /// Sets `safe_area`, as the platform reports it.
+    pub fn set_safe_area(&self, area: Sides) {
+        self.context.inner.windows.safe_area.set(area)
+    }
+
+    /// Shows the program in its own window `rect`: what the safe area leaves of it, which
+    /// `insets_beside` measures from.
+    pub(crate) fn show_in(&self, rect: Rect) -> Rect {
+        let clear = self.safe_area().inside(rect);
+        self.context.inner.windows.cleared.set((rect, clear));
+        clear
+    }
+
+    /// What the window keeps clear beside `rect`: on each side of it that lies at the edge of
+    /// what `show_in` left.
+    pub(crate) fn insets_beside(&self, rect: Rect) -> Sides {
+        let (window, clear) = self.context.inner.windows.cleared.get();
+        let beside = |at: f32, clear: f32, window: f32| match at == clear {
+            true => (window - clear).abs(),
+            false => 0.0,
+        };
+        Sides::new(
+            beside(rect.left(), clear.left(), window.left()),
+            beside(rect.top(), clear.top(), window.top()),
+            beside(rect.right(), clear.right(), window.right()),
+            beside(rect.bottom(), clear.bottom(), window.bottom()),
+        )
+    }
+
     /// Where the host last placed `window`.
     pub fn placement(&self, window: WindowId) -> Option<HostPlacement> {
         self.context.inner.windows.placement(window)
+    }
+
+    /// Says `window` opens at `size` and `pixels_per_point`, before its platform reports them: it
+    /// is laid out so from its first frame, and a report that repeats them changes nothing.
+    pub fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
+        self.context
+            .inner
+            .windows
+            .expect(window, size, pixels_per_point);
+    }
+
+    pub(crate) fn forget(&self, window: WindowId) {
+        self.context.inner.windows.forget(window);
+    }
+
+    /// The pixels per point `window` is laid out at, where they are known to be its own.
+    pub fn pixels_per_point(&self, window: WindowId) -> Option<f32> {
+        self.context.inner.windows.known_scale(window)
     }
 
     /// Where `window` lies on the screen, as it last reported.
@@ -431,6 +666,86 @@ impl<'a> Windows<'a> {
     /// The window an escaped layer is shown in, and how its points map to that window's host.
     pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
         self.context.inner.windows.layer_target(id)
+    }
+}
+
+/// The cursor of the window the pointer is in (`Context::cursor`), and whether the pointer is
+/// locked to it.
+pub struct Cursor<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Cursor<'_> {
+    /// Shows `icon` as the cursor.
+    pub fn set_icon(&self, icon: CursorIcon) {
+        self.context
+            .inner
+            .windows
+            .window
+            .borrow_mut()
+            .requests
+            .cursor = icon;
+    }
+
+    pub(crate) fn icon(&self) -> CursorIcon {
+        self.context.inner.windows.window.borrow().requests.cursor
+    }
+
+    /// Shows `image` as the cursor in place of its icon, as a program's own cursor shows over
+    /// its window; `None` shows the icon.
+    pub fn set_image(&self, image: Option<beui_types::CursorImage>) {
+        self.context.inner.windows.window.borrow_mut().cursor_image =
+            image.as_ref().map(Into::into);
+    }
+
+    /// Locks the pointer where it is, its motion alone reported, or lets it go; asks for a frame
+    /// when that changes.
+    pub fn set_locked(&self, locked: bool) {
+        if self.locked() != locked {
+            let mut window = self.context.inner.windows.window.borrow_mut();
+            window.requests.pointer_locked = locked;
+            self.context.request_repaint();
+        }
+    }
+
+    pub(crate) fn locked(&self) -> bool {
+        self.context
+            .inner
+            .windows
+            .window
+            .borrow()
+            .requests
+            .pointer_locked
+    }
+}
+
+/// The typing the window with the keyboard takes (`Context::text_input`).
+pub struct TextInput<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl TextInput<'_> {
+    /// Says where text is composed, for an input method to show beside it; none while nothing
+    /// takes text.
+    pub fn set_ime_area(&self, area: Option<ImeArea>) {
+        self.context.inner.windows.window.borrow_mut().requests.ime = area;
+    }
+
+    pub(crate) fn ime_area(&self) -> Option<ImeArea> {
+        self.context
+            .inner
+            .windows
+            .window
+            .borrow()
+            .requests
+            .ime
+            .clone()
+    }
+
+    /// Asks this frame for the keyboard's input though nothing takes text.
+    pub fn want_keyboard(&self) {
+        let mut window = self.context.inner.windows.window.borrow_mut();
+        window.requests.wants_keyboard = true;
     }
 }
 

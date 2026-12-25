@@ -1,10 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_lib_geometry::Vec2;
 use be_sdk_api::{
-    BlockPick, ChildId, ChildPreview, CreationProgress, DialogStatus, EditorCapabilities,
-    InteractionMode, MenuAsk, MenuEntry, Picture, ResizeMode,
+    BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorCapabilities,
+    EditorState, InteractionMode, Picture, ResizeMode, ViewState,
 };
 
 use crate::EditorHost;
@@ -14,27 +13,31 @@ pub struct ChildState {
     pub placed: bool,
     pub available: bool,
     pub active: bool,
-    pub intrinsic_size: Option<Vec2>,
+    /// What its editor says of itself.
+    pub said: EditorState,
+    /// Whether it is a picker showing a card the size it wants, which its placer frames.
+    pub card: bool,
     pub interaction: Option<InteractionMode>,
     pub capabilities: EditorCapabilities,
     pub resize: ResizeMode,
     pub error: Option<String>,
+    /// Whether `EditorHost::reopen_child` opens it again, after `error`.
+    pub reopens: bool,
     pub child: Option<ChildId>,
-    pub menu: Vec<MenuEntry>,
+    /// The view whose chrome is drawn in its placer's frame: its menu, and the actions it names.
+    pub frame: ViewState,
     pub creation: Option<CreationProgress>,
     pub preview: ChildPreview,
-    pub dialog: DialogStatus,
+    /// How a child shown as a dialog asked to be closed, once it did.
+    pub answer: Option<DialogAnswer>,
     pub picked: Option<BlockPick>,
-    pub card: bool,
     pub title: Option<String>,
     pub icon: Option<Picture>,
     pub group: Option<String>,
     pub raised: u64,
     pub rung: u64,
-    pub minimized: u64,
-    pub fullscreen: bool,
+    pub unresponsive: bool,
     pub notice: Option<String>,
-    pub menu_asked: Option<MenuAsk>,
 }
 
 impl ChildState {
@@ -50,27 +53,26 @@ impl ChildState {
             placed: true,
             available: status.available,
             active: status.active,
-            intrinsic_size: status.intrinsic,
+            card: status.card,
+            said: status.state,
             interaction: Some(status.interaction),
             capabilities: status.capabilities,
             resize: status.resize,
             error: status.error,
+            reopens: status.reopens,
             child,
-            menu: MenuEntry::nest(status.menu).unwrap_or_default(),
+            frame: status.frame,
             creation: status.creation,
             preview: status.preview,
-            dialog: status.dialog,
+            answer: status.answer,
             picked: status.picked,
-            card: status.card,
             title: status.title,
             icon: status.icon,
             group: status.group,
             raised: status.raised,
             rung: status.rung,
-            minimized: status.minimized,
-            fullscreen: status.fullscreen,
+            unresponsive: status.unresponsive,
             notice: status.notice,
-            menu_asked: status.menu_asked,
         }
     }
 }

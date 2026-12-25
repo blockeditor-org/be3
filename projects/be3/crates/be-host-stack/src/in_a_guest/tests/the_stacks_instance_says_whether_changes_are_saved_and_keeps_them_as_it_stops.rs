@@ -20,12 +20,10 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 3600,
     };
 
     let mut served = Served::new(directory.clone());
@@ -62,7 +60,8 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
 
     assert_eq!(served.report(&format!("count {block} 3 5")), "counted 5");
     let stopped = stack::stop(&mut served.connection);
-    served.answer(stopped);
+    let left: be_wasm_stack_api::StackStopped = served.answer(stopped);
+    assert_eq!(left, Default::default(), "nothing is lost");
     drop(served);
 
     // Stopped in the step that made an edit, which waits for the counter's type module to start
@@ -71,7 +70,8 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     start_and_open(&mut again, config.clone());
     let stopped = stack::stop(&mut again.connection);
     again.command(&format!("count {block} 4 9"));
-    again.answer(stopped);
+    let left: be_wasm_stack_api::StackStopped = again.answer(stopped);
+    assert_eq!(left, Default::default(), "nothing is lost");
     drop(again);
 
     let mut last = Served::new(directory.clone());

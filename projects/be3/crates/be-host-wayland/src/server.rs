@@ -82,19 +82,17 @@ impl Server {
     }
 
     pub fn connect(&mut self, stream: UnixStream) -> std::io::Result<Client> {
-        self.display
-            .handle()
-            .insert_client(stream, Arc::new(ClientState::default()))
+        let client = Arc::new(ClientState::connected(&stream));
+        self.display.handle().insert_client(stream, client)
     }
 
     pub fn dispatch(&mut self) {
+        let mut streams = Vec::new();
         if let Some(socket) = &self.socket {
-            while let Ok(Some(stream)) = socket.accept() {
-                let _ = self
-                    .display
-                    .handle()
-                    .insert_client(stream, Arc::new(ClientState::default()));
-            }
+            streams.extend(std::iter::from_fn(|| socket.accept().ok().flatten()));
+        }
+        for stream in streams {
+            let _ = self.connect(stream);
         }
         self.state.release_blockers();
         let _ = self

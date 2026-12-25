@@ -1,29 +1,32 @@
 //! The editors the block stack's instance opens in apps the root spawned (`be3:stack`'s editor
-//! calls): one `Forwarded` for each of the root's
-//! instances, which serves what each app's editors ask through the root as be-host serves the
-//! root's (be-host's `root/own_stack/serving.rs`), with what the instance reaches of a host
-//! (`InstanceHost`).
+//! calls): one `ServedApp` for each of the root's instances, which serves what each app's editors
+//! ask with what the instance reaches of a host (`InstanceHost`), each editor over the grant the
+//! root gave its app (`be3:sandbox`'s `served`).
 
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
+use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
 use be_sdk_manifest::AppManifest;
-use be_wasm_host_types::ViewSize;
-use be_wasm_stack_api::{EditorApp, OpenedEditor, RelayedFrames, Shown, ShownBlock, ShownChild};
+use be_wasm_ops::ids::BlockId;
+use be_wasm_sandbox_api::served::guest::Served;
+use be_wasm_stack_api::{
+    BrokenApp, EditorApp, OpenedEditor, PlacedAfter, Shown, ShownBlock, ShownChild,
+};
 use uuid::Uuid;
 
 use crate::child_status::{OpenedEditor as Opened, Placed, PlacingView};
 use crate::dialogs::Dialog;
-use crate::forwarded::Forwarded;
 use crate::instance_host::{InstanceHost, Raised, RaisedTargets};
-use crate::serving::{AppCatalog, EditorBlock, InstanceRole};
+use crate::served_app::ServedApp;
+use crate::serving::{EditorBlock, InstanceRole};
 
 /// The editors the stack's instance serves (be-host-stack's `instance::Editors`).
 #[derive(Default)]
 pub struct StackEditors {
-    /// The `Forwarded` of each of the root's instances it opened an editor in.
-    served: HashMap<u64, Forwarded<InstanceHost>>,
+    /// The `ServedApp` of each of the root's instances it opened an editor in.
+    served: HashMap<u64, ServedApp<InstanceHost>>,
     /// Each editor it opened, by the root's instance and the editor: its app and editor, what it
     /// accepts of what editors ask the shell and what its placer's status of it says, and the
     /// block it shows, which the stack keeps listed while it shows; none for a dialog.
@@ -32,8 +35,13 @@ pub struct StackEditors {
     asked: Vec<Uuid>,
     /// The last editor it opened, whose instance ids it counts up from.
     last_editor: u64,
-    /// What the editors answered the frames the root forwarded, for the next step to hand on.
-    relayed: Vec<RelayedFrames>,
+    /// The grant each editor is served over, headless ones too, by the root's instance and the
+    /// editor.
+    links: HashMap<(u64, u64), Rc<Served>>,
+    /// What came over each of `links` since the last step, or that it ended.
+    arrived: Arrived,
+    /// The apps that broke the app protocol, and why, until the last grant of each ends.
+    broken: BTreeMap<u64, String>,
     /// The children each view of an editor places and the editor placing each, as the root
     /// last showed them (`show_children`).
     placed: Placed,
@@ -43,7 +51,7 @@ pub struct StackEditors {
     /// What the `InstanceHost` of each app it serves shares: the person's focus, and what each
     /// dialog it opened runs.
     shared: crate::instance_host::Shared,
-    /// Whether a dialog told its placer something since the last step, which every view's
+    /// Whether an editor said something its placer hears since the last step, which every view's
     /// statuses are worded again for.
     told: bool,
     /// The revision error (`be_host_stack::revisions::error`) of each block a child the root
@@ -61,7 +69,7 @@ pub struct StackEditors {
     created: HashMap<(u64, u64), Result<Uuid, String>>,
     /// How many times the session's editor closed itself (`EditorAsks::session_closes`).
     session_closes: u64,
-    /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
+    /// The editors the shell or a placer closed, until each closed.
     closing: Vec<(u64, u64)>,
     /// Places blocks were opened at (a search hit's), until the editor showing them is open.
     reveals: crate::reveals::Reveals,
@@ -98,7 +106,7 @@ pub struct StackEditors {
     watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
     /// What its editors watch and call of the published interfaces the stack publishes itself
     /// (an account's storage), which the stack reads as be-host reads its own editors'.
-    served_watching: crate::forwarded::ServedWatching,
+    served_watching: crate::served_app::ServedWatching,
     /// How many of its `services` calls of its root wait for their answer.
     asking: Rc<std::cell::Cell<usize>>,
     /// The transfers of blocks between containers its editors asked for, under way.
@@ -106,6 +114,10 @@ pub struct StackEditors {
     /// The types its editors' transfers named their blocks by, before the stack lists them.
     transfer_types: HashMap<Uuid, Uuid>,
 }
+
+/// What came over each grant, by the root's instance and the editor, in order: frames, or none
+/// once it ended.
+type Arrived = Rc<RefCell<Vec<((u64, u64), Option<Vec<Vec<u8>>>)>>>;
 
 /// What an editor the stack's instance opens shows: a block, a dialog an editor placed, or a
 /// creation from a template.
@@ -115,6 +127,9 @@ enum Opening {
     Creation(crate::creations::CreationTarget),
 }
 
+/// The app and editor that show something, and what the editor opens on.
+type Chosen = (Arc<AppManifest>, Uuid, Opening);
+
 impl StackEditors {
     /// The app and editor that show `shown`, and what it opens on (a block, or a dialog an
     /// editor placed), or why none does; none while the stack may yet list its block.
@@ -122,7 +137,7 @@ impl StackEditors {
         &mut self,
         shown: &Shown,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Option<Result<(Arc<AppManifest>, Uuid, Opening), String>> {
+    ) -> Option<Result<Chosen, String>> {
         if let Shown::Block(shown) = shown {
             let block = Uuid::from_bytes(shown.block);
             self.asked.push(block);
@@ -139,7 +154,7 @@ impl StackEditors {
         &mut self,
         shown: &Shown,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Result<(Arc<AppManifest>, Uuid, Opening), String> {
+    ) -> Result<Chosen, String> {
         self.read_templates();
         opening(&self.templates, shown, shell)
     }
@@ -149,11 +164,11 @@ impl StackEditors {
     /// view's statuses worded again, as a dialog's telling does.
     fn step_creations(&mut self) {
         for (key, creation) in &mut self.creations {
-            let Some(forwarded) = self.served.get_mut(&key.0) else {
+            let Some(app) = self.served.get_mut(&key.0) else {
                 continue;
             };
             let created = self.created.remove(key);
-            self.told |= creation.step(forwarded, EditorInstanceId(key.1), created);
+            self.told |= creation.step(app, EditorInstanceId(key.1), created);
         }
     }
 
@@ -172,7 +187,7 @@ fn opening(
     templates: &crate::creations::Templates,
     shown: &Shown,
     shell: Option<be_host_stack::instance::Shell>,
-) -> Result<(Arc<AppManifest>, Uuid, Opening), String> {
+) -> Result<Chosen, String> {
     let dialog = match shown {
         Shown::Block(shown) => {
             return editor_of(shown, shell)
@@ -215,36 +230,6 @@ impl StackEditors {
         None
     }
 
-    /// Has the editor that copied since render each representation it offered without a body,
-    /// so the root is handed the copy whole (`Services::copying`).
-    fn render_copy(&mut self) {
-        let Some((editor, offer)) = self.services.take_offer() else {
-            return;
-        };
-        let Some(forwarded) = self
-            .instance_of(editor)
-            .and_then(|instance| self.served.get_mut(&instance))
-        else {
-            return;
-        };
-        let renders: Vec<(u64, usize)> = offer
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| item.body.is_none())
-            .filter_map(|(place, item)| {
-                let request = forwarded.render_clip(editor, offer.serial, item.format.clone())?;
-                Some((request, place))
-            })
-            .collect();
-        self.services.copying(editor, offer.items, renders);
-    }
-
-    /// Lets go of what it kept of the editors `gone` names, which closed.
-    fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
-        self.placed.forget(gone);
-    }
-
     /// Has the editor that handles show requests from `from` (the root's instance and the
     /// editor, or none for the session's) show `request`: the nearest of it and the editors
     /// placing it whose manifest accepts them, else the session's editor, the one showing
@@ -271,8 +256,8 @@ impl StackEditors {
             request.at.clone(),
             be_host_base::host::now(),
         );
-        if let Some(forwarded) = self.served.get_mut(&instance) {
-            forwarded.show_block(EditorInstanceId(editor), request);
+        if let Some(app) = self.served.get_mut(&instance) {
+            app.show_block(EditorInstanceId(editor), request);
         }
     }
 
@@ -311,17 +296,17 @@ impl StackEditors {
         let mut worded = Vec::new();
         self.placed.word(
             views,
-            |(instance, editor, _), child| {
+            |view @ (instance, editor, _), child| {
                 let by_shell = served
                     .get(&instance)
-                    .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
+                    .is_some_and(|app| app.is_shell(EditorInstanceId(editor)));
                 let shown = child.shown_in.as_ref().and_then(|shown| {
                     let opened = opened.get(&(shown.instance, shown.editor))?;
-                    let forwarded = served.get(&shown.instance)?;
+                    let app = served.get(&shown.instance)?;
                     Some((
                         opened.manifest()?,
                         opened.block,
-                        forwarded,
+                        app,
                         EditorInstanceId(shown.editor),
                     ))
                 });
@@ -342,6 +327,7 @@ impl StackEditors {
                     },
                 );
                 crate::child_status::child_status(
+                    view,
                     child,
                     crate::child_status::ChildFacts {
                         shown,
@@ -357,12 +343,8 @@ impl StackEditors {
             |view, statuses| worded.push((view, statuses)),
         );
         for ((instance, editor, view), statuses) in worded {
-            if let Some(forwarded) = self.served.get_mut(&instance) {
-                forwarded.show_children(
-                    EditorInstanceId(editor),
-                    be_sdk_api::ViewId(view),
-                    statuses,
-                );
+            if let Some(app) = self.served.get_mut(&instance) {
+                app.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
             }
         }
     }
@@ -377,6 +359,35 @@ impl StackEditors {
                     && !self.placed.placers.contains_key(key)
             })
             .map(|(key, _)| *key)
+    }
+
+    /// Works out again, from what its editors say of themselves and how they are placed, where
+    /// the focus is: where the shell says, on into the child it places showing that block that
+    /// says a block of its own, the innermost such.
+    fn follow_focus(&mut self) {
+        let (served, placed) = (&self.served, &self.placed);
+        let said =
+            |(instance, editor): (u64, u64)| served.get(&instance)?.said(EditorInstanceId(editor));
+        let shell = self.opened.keys().copied().find(|(instance, editor)| {
+            served
+                .get(instance)
+                .is_some_and(|app| app.is_shell(EditorInstanceId(*editor)))
+        });
+        let mut placer = shell;
+        let mut focus = shell.and_then(|shell| said(shell)?.focus.clone());
+        while let (Some(within), Some(block)) =
+            (placer, focus.as_ref().and_then(|focus| focus.block_id))
+        {
+            let inner = placed.within(within).into_iter().find_map(|child| {
+                let shows = self.opened.get(&child)?.block?;
+                let says = said(child)?.focus.as_ref()?;
+                (shows.into_bytes() == block && says.block_id.is_some())
+                    .then(|| (child, says.clone()))
+            });
+            placer = inner.as_ref().map(|(child, _)| *child);
+            focus = inner.map(|(_, says)| says).or(focus);
+        }
+        *self.shared.focus.borrow_mut() = focus;
     }
 
     /// Starts and stops the host components of the blocks this device hosts now, which the
@@ -450,12 +461,12 @@ impl StackEditors {
         // Every watching editor is told the states, as be-host tells its own.
         let states = self.artifacts.states().to_vec();
         for (instance, editor) in self.opened.keys() {
-            let Some(forwarded) = self.served.get_mut(instance) else {
+            let Some(app) = self.served.get_mut(instance) else {
                 continue;
             };
-            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(*editor));
+            let watcher = (app.app_id().to_owned(), EditorInstanceId(*editor));
             if self.artifacts.watches(&watcher) {
-                forwarded.set_artifact_states(EditorInstanceId(*editor), states.clone());
+                app.set_artifact_states(EditorInstanceId(*editor), states.clone());
             }
         }
     }
@@ -608,10 +619,10 @@ impl StackEditors {
                 .collect();
             let mut delivery = crate::reveals::Delivery::NoEditor;
             for (instance, editor) in showing {
-                let Some(forwarded) = self.served.get_mut(&instance) else {
+                let Some(app) = self.served.get_mut(&instance) else {
                     continue;
                 };
-                if forwarded.reveal(EditorInstanceId(editor), at.clone()) {
+                if app.reveal(EditorInstanceId(editor), at.clone()) {
                     return crate::reveals::Delivery::Told;
                 }
                 delivery = crate::reveals::Delivery::Opening;
@@ -635,8 +646,13 @@ impl be_host_stack::instance::Editors for StackEditors {
             .busy()
             .into_iter()
             .chain([(remaking, "an artifact is being made again")])
-            .filter_map(|(busy, reason)| busy.then(|| reason.to_owned()))
+            .filter(|(busy, _)| *busy)
+            .map(|(_, reason)| reason.to_owned())
             .collect()
+    }
+
+    fn transfers(&self) -> usize {
+        self.transfers.len()
     }
 
     fn start(&mut self, desktop: bool) {
@@ -654,8 +670,17 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn editor_of(
         &mut self,
         shown: &Shown,
+        after: Option<PlacedAfter>,
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<EditorApp, String>> {
+        // The call that makes the block comes from its placer's app, and this from the root: which
+        // is here first says nothing of which was made first.
+        if let Some(after) = after
+            && let Some(app) = self.served.get(&after.instance)
+            && !app.took(EditorInstanceId(after.editor), after.op)
+        {
+            return None;
+        }
         let chosen = self.chosen(shown, shell)?;
         // The desktop shell's windows float on the desktop.
         let desktop = self.desktop;
@@ -672,9 +697,13 @@ impl be_host_stack::instance::Editors for StackEditors {
         &mut self,
         instance: u64,
         shown: &Shown,
-        client: Uuid,
+        grant: &str,
+        device: Device,
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<OpenedEditor, String>> {
+        if let Err(why) = self.keeps_protocol(instance) {
+            return Some(Err(why));
+        }
         let (app, editor, opening) = match self.chosen(shown, shell)? {
             Ok(chosen) => chosen,
             Err(why) => return Some(Err(why)),
@@ -693,9 +722,8 @@ impl be_host_stack::instance::Editors for StackEditors {
                 block,
             },
         );
-        let catalog = Arc::new(AppCatalog::of(&be_host_stack::apps::manifests()));
-        let forwarded = self.served.entry(instance).or_insert_with(|| {
-            Forwarded::with_host(
+        let serving = self.served.entry(instance).or_insert_with(|| {
+            ServedApp::with_host(
                 &app,
                 InstanceHost::new(
                     instance,
@@ -709,22 +737,19 @@ impl be_host_stack::instance::Editors for StackEditors {
         // The session's own editor is the shell (`set_shell`): the dialogs editors ask for show
         // in it.
         if block.is_some() && shell.map(|shell| shell.session) == block {
-            forwarded.set_shell(opened);
+            serving.set_shell(opened);
         }
-        let frames = match opening {
-            Opening::Block(block) => forwarded.open(
-                opened,
-                InstanceRole::Editor(editor, block),
-                client,
-                &catalog,
-            ),
+        match opening {
+            Opening::Block(block) => {
+                serving.open(opened, InstanceRole::Editor(editor, block), device)
+            }
             Opening::Creation(target) => {
                 let role = InstanceRole::Creation(target.editor, Arc::clone(&target.template));
                 self.creations.insert(
                     (instance, opened.0),
                     crate::creations::Creation::new(target),
                 );
-                forwarded.open(opened, role, client, &catalog)
+                serving.open(opened, role, device);
             }
             Opening::Dialog(dialog) => {
                 let role = dialog.role(editor);
@@ -735,148 +760,78 @@ impl be_host_stack::instance::Editors for StackEditors {
                     _ => None,
                 };
                 // What it runs, which its host answers as it opens (a picker's picks, an
-                // Export dialog's request) and a commit applies (an artifact's settings).
+                // Export dialog's request) or is asked to store (an artifact's settings).
                 self.shared.dialogs.borrow_mut().insert(opened, dialog);
                 match artifact {
                     Some((exporter, data)) => {
-                        forwarded.open_artifact(opened, role, &exporter, &data, client, &catalog)
+                        serving.open_artifact(opened, role, &exporter, &data, device);
                     }
-                    None => forwarded.open(opened, role, client, &catalog),
+                    None => serving.open(opened, role, device),
                 }
             }
-        };
+        }
+        self.serve((instance, opened.0), grant);
         Some(Ok(OpenedEditor {
             editor: opened.0,
-            frames,
             name: app.identity.name.clone(),
         }))
     }
 
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
+        let Some(app) = self.served.get_mut(&instance) else {
             return;
         };
         // A root that encodes what no editor can read has nothing to relay.
         let Some(messages) = be_sdk_api::ops::decode::<Vec<ShellMessage>>(&messages) else {
             return;
         };
-        let dialog = self
-            .opened
-            .get(&(instance, editor))
-            .is_some_and(|opened| opened.block.is_none());
         let key = (instance, editor);
         let editor = EditorInstanceId(editor);
-        let Some(commit) =
-            crate::child_status::relay_shell_tell(forwarded, editor, messages, dialog)
-        else {
-            return;
-        };
-        // What a dialog told its placer, which every view's statuses say from the next step.
+        // The last commit replaces those before.
+        let commit = messages.iter().rev().find_map(|message| match message {
+            ShellMessage::CommitChild(commit) => Some(commit.clone()),
+            _ => None,
+        });
+        // An artifact's settings its dialog accepts, which it is stored with from now on.
+        let applied = messages.iter().find_map(|message| match message {
+            ShellMessage::ApplySettings(settings) => Some(settings.clone()),
+            _ => None,
+        });
+        // One already closed accepts nothing more.
+        let applied = applied.filter(|_| app.answer(editor).is_none());
+        app.shell_told(editor, messages);
         self.told = true;
         // The commit of a creation its placer sent, which makes its block.
         if let Some(creation) = self.creations.get_mut(&key)
-            && let Some(commit) = &commit
+            && let Some(commit) = commit
         {
-            creation.commit = Some(commit.clone());
+            creation.commit = Some(commit);
         }
-        // Accepted artifact settings its placer committed, which the stack applies.
         let artifact = match self.shared.dialogs.borrow().get(&editor) {
             Some(Dialog::ArtifactSettings(block, ..)) => Some(block.id),
             _ => None,
         };
-        if commit.is_some()
-            && let Some(artifact) = artifact
-            && let Some(draft) = forwarded.artifact_draft(editor)
-        {
+        if let (Some(artifact), Some(settings)) = (artifact, applied) {
             self.artifacts
-                .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, draft);
+                .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, settings);
         }
     }
 
-    fn close_editor(&mut self, instance: u64, editor: u64) {
-        if let Some(forwarded) = self.served.get_mut(&instance) {
-            // What it watched of artifacts goes with it.
-            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(editor));
-            self.artifacts.closed(watcher);
-            forwarded.close(EditorInstanceId(editor));
-        }
-        self.services.closed(EditorInstanceId(editor));
-        self.closing.retain(|key| *key != (instance, editor));
-        self.shared
-            .dialogs
-            .borrow_mut()
-            .remove(&EditorInstanceId(editor));
-        self.creations.remove(&(instance, editor));
-        self.created.remove(&(instance, editor));
-        if let Some(block) = self
-            .opened
-            .remove(&(instance, editor))
-            .and_then(|opened| opened.block)
-        {
-            self.reveals.closed(block);
-            // What its editor simulated it at goes with the last that shows it, as be-host's
-            // own goes with the editor of the block.
-            if !self.opened.values().any(|shown| shown.block == Some(block)) {
-                be_host_stack::simulate_access(block, None);
-            }
-        }
-        self.forget(|key| *key == (instance, editor));
-    }
-
-    fn let_go(&mut self, instance: u64) {
-        // What it was asked to close goes with it.
-        self.closing.retain(|(of, _)| *of != instance);
-        if let Some(forwarded) = self.served.get(&instance) {
-            let app = forwarded.app_id().to_owned();
-            let editors: Vec<u64> = self
-                .opened
-                .keys()
-                .filter(|(of, _)| *of == instance)
-                .map(|(_, editor)| *editor)
-                .collect();
-            for editor in editors {
-                self.artifacts
-                    .closed((app.clone(), EditorInstanceId(editor)));
-                self.services.closed(EditorInstanceId(editor));
-            }
-        }
-        if let Some(mut forwarded) = self.served.remove(&instance) {
-            forwarded.close_all();
-        }
-        {
-            let mut dialogs = self.shared.dialogs.borrow_mut();
-            for (_, editor) in self.opened.keys().filter(|(of, _)| *of == instance) {
-                dialogs.remove(&EditorInstanceId(*editor));
-            }
-        }
-        self.opened.retain(|(of, _), _| *of != instance);
-        self.creations.retain(|(of, _), _| *of != instance);
-        self.created.retain(|(of, _), _| *of != instance);
-        self.forget(|(of, _)| *of == instance);
-        // Their host components ended with the app: the hosts start them again no more until
-        // their blocks stop being this device's to host.
-        self.headless.let_go(instance);
-    }
-
-    fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
+    fn report_editor(&mut self, instance: u64, editor: u64, state: Vec<u8>) {
+        let Some(app) = self.served.get_mut(&instance) else {
             return;
         };
-        match forwarded.receive(frames) {
-            Ok(frames) => self.relayed.push(RelayedFrames {
-                instance,
-                frames,
-                broke: None,
-            }),
-            // It broke the app protocol: its editors are served no more, and the root stops it.
-            Err(why) => {
-                self.let_go(instance);
-                self.relayed.push(RelayedFrames {
-                    instance,
-                    frames: Vec::new(),
-                    broke: Some(why),
-                });
-            }
+        // A root that encodes what no editor can read has nothing to relay.
+        let Some(state) = be_sdk_api::ops::decode::<be_sdk_api::EditorState>(&state) else {
+            return;
+        };
+        let id = EditorInstanceId(editor);
+        let focused = |app: &ServedApp<InstanceHost>| app.said(id).map(|said| said.focus.clone());
+        let before = focused(app);
+        app.report(id, state);
+        self.told = true;
+        if focused(app) != before {
+            self.follow_focus();
         }
     }
 
@@ -889,6 +844,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) {
         let shown = self.placed.show((instance, editor, view), children);
+        self.follow_focus();
         self.word_children(vec![shown], shell);
     }
 
@@ -926,30 +882,46 @@ impl be_host_stack::instance::Editors for StackEditors {
         &mut self,
         instance: u64,
         key: u64,
-        client: Uuid,
+        grant: &str,
+        device: Device,
     ) -> Result<OpenedEditor, String> {
-        let catalog = Arc::new(AppCatalog::of(&be_host_stack::apps::manifests()));
+        self.keeps_protocol(instance)?;
         let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
         let (services, shared) = (self.services.clone(), self.shared.clone());
-        self.headless
-            .open(&mut self.served, instance, key, client, &catalog, |app| {
-                Forwarded::with_host(
+        let opened = self
+            .headless
+            .open(&mut self.served, instance, key, device, |app| {
+                ServedApp::with_host(
                     app,
                     InstanceHost::new(instance, raised, hosting, services, shared),
                 )
-            })
+            })?;
+        self.serve((instance, key), grant);
+        Ok(opened)
     }
 
     fn headless_failed(&mut self, key: u64, why: String) {
         eprintln!("be-host-stack: the host component {key} failed: {why}");
-        self.headless.failed(key);
+        self.headless.failed(key, why);
+    }
+
+    fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
+        self.placed.previewed()
     }
 
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {
         be_wasm_stack_api::EditorAsks {
             generation: 0,
             session_closes: self.session_closes,
-            phone_layout: self.served.values().any(Forwarded::phone_layout),
+            broken: self
+                .broken
+                .iter()
+                .map(|(instance, why)| BrokenApp {
+                    instance: *instance,
+                    why: why.clone(),
+                })
+                .collect(),
+            phone_layout: self.served.values().any(ServedApp::phone_layout),
             editors: self
                 .closing
                 .iter()
@@ -978,7 +950,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 be_wasm_stack_api::HostedBlock {
                     block: kept.block.into_bytes(),
                     name,
-                    now: kept.now,
+                    stands: kept.stands,
                 }
             })
             .collect();
@@ -990,46 +962,36 @@ impl be_host_stack::instance::Editors for StackEditors {
         kept
     }
 
+    fn host(&mut self, block: Uuid, block_type: Uuid) {
+        self.hosts.host(crate::serving::EditorBlock {
+            id: block,
+            block_type,
+            view_block: None,
+        });
+    }
+
     fn stop_hosting(&mut self, block: Uuid) {
         self.hosts.keep(block, false);
     }
 
-    fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
-            return;
-        };
-        // A root that encodes what no editor can read has nothing to tell it.
-        if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::app::EditorEvent>(&event) {
-            forwarded.tell(EditorInstanceId(editor), event);
+    fn known_as(&self, mut blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId> {
+        for ((instance, editor), inward) in [(from, true), (to, false)] {
+            if let Some(app) = self.served.get(&instance) {
+                for block in &mut blocks {
+                    app.translate(EditorInstanceId(editor), block, inward);
+                }
+            }
         }
+        blocks
     }
 
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
+        let Some(app) = self.served.get_mut(&instance) else {
             return;
         };
         // A root that encodes what no editor can read asks for nothing.
         if let Some(panel) = be_sdk_api::ops::decode::<be_sdk_api::HostPanel>(&panel) {
-            forwarded.show_panel(EditorInstanceId(editor), panel);
-        }
-    }
-
-    fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize) {
-        if let Some(forwarded) = self.served.get_mut(&instance) {
-            forwarded.resized(
-                EditorInstanceId(editor),
-                be_lib_geometry::vec2(size.width, size.height),
-            );
-        }
-    }
-
-    fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
-            return;
-        };
-        // A root that encodes what no editor can read has nothing to hand it.
-        if let Some(updates) = be_sdk_api::ops::decode::<Vec<be_sdk_api::DockUpdate>>(&updates) {
-            forwarded.dock(EditorInstanceId(editor), updates);
+            app.show_panel(EditorInstanceId(editor), panel);
         }
     }
 
@@ -1039,7 +1001,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             return None;
         }
         let manifests = apps.manifests();
-        let types = crate::serving::AppCatalog::of(&manifests);
+        let types = crate::serving::AppCatalog::of(manifests);
         let catalog = be_wasm_stack_api::BlockCatalog {
             generation: 0,
             catalog: be_sdk_api::ops::encode(&types.catalog),
@@ -1097,7 +1059,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         &mut self,
         showing: Option<Uuid>,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Vec<RelayedFrames> {
+    ) -> bool {
+        let took = self.take_arrived();
         self.act_on_raised(showing);
         self.step_creations();
         // What a dialog told its placer since, which every view's statuses say.
@@ -1112,7 +1075,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.transfer(showing, |transfers, host| transfers.step(host));
         self.served_watching.gather(self.served.iter_mut());
         self.ask_platform();
-        self.render_copy();
         self.step_hosts();
         self.step_artifacts();
         self.reveal_opened();
@@ -1122,10 +1084,12 @@ impl be_host_stack::instance::Editors for StackEditors {
             .filter_map(|text| crate::quick_open::search_ask(text))
             .collect();
         be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
-        // The stack lists what was asked after and every block an editor it opened shows.
+        // The stack lists what was asked after, every block an editor it opened shows, and those
+        // kept hosting, whose access says whether they may be.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
             .chain(self.opened.values().filter_map(|opened| opened.block))
+            .chain(self.hosts.kept().into_iter().map(|kept| kept.block))
             .collect();
         wanted.sort_unstable();
         wanted.dedup();
@@ -1136,28 +1100,123 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .map(be_host_stack::Query::Block)
                 .collect(),
         );
-        let mut relayed = std::mem::take(&mut self.relayed);
-        let mut instances: Vec<u64> = self.served.keys().copied().collect();
-        instances.sort_unstable();
-        for instance in instances {
-            if let Some(forwarded) = self.served.get_mut(&instance) {
-                relayed.push(RelayedFrames {
-                    instance,
-                    frames: forwarded.step(),
-                    broke: None,
-                });
+        let sent = self.send();
+        took || sent
+    }
+}
+
+impl StackEditors {
+    /// Serves the editor `key` over the grant `grant` its app holds.
+    fn serve(&mut self, key: (u64, u64), grant: &str) {
+        let served = Rc::new(Served::new(grant.to_owned()));
+        let (held, arrived) = (Rc::downgrade(&served), Rc::clone(&self.arrived));
+        be_wasm_ops::guest::spawn(async move {
+            while let Some(next) = held.upgrade().map(|served| served.next()) {
+                let frames = next.await.ok().and_then(Result::ok);
+                let ended = frames.is_none();
+                arrived.borrow_mut().push((key, frames));
+                if ended {
+                    return;
+                }
+            }
+        });
+        self.links.insert(key, served);
+    }
+
+    /// Why the app the root runs as `instance` is to stop, if it broke the app protocol.
+    fn keeps_protocol(&self, instance: u64) -> Result<(), String> {
+        match self.broken.get(&instance) {
+            Some(why) => Err(format!("the app broke the app protocol: {why}")),
+            None => Ok(()),
+        }
+    }
+
+    /// Takes what came over the grants since. Whether anything did.
+    fn take_arrived(&mut self) -> bool {
+        let arrived = std::mem::take(&mut *self.arrived.borrow_mut());
+        let took = !arrived.is_empty();
+        for (key, frames) in arrived {
+            let Some(frames) = frames else {
+                self.links.remove(&key);
+                self.closed(key);
+                continue;
+            };
+            let received = self
+                .served
+                .get_mut(&key.0)
+                .map_or(Ok(()), |app| app.receive(EditorInstanceId(key.1), frames));
+            // Its editors are served no more, and the root stops it (`EditorAsks::broken`).
+            if let Err(why) = received {
+                let of_it: Vec<(u64, u64)> = self.links.keys().copied().collect();
+                for key in of_it.into_iter().filter(|of| of.0 == key.0) {
+                    self.closed(key);
+                }
+                self.broken.insert(key.0, why);
             }
         }
-        relayed.retain(|app| !app.frames.is_empty() || app.broke.is_some());
-        relayed
+        took
+    }
+
+    /// Sends each editor what its app is to hear, and lets go of the grants of those served no
+    /// more. Whether it sent anything.
+    fn send(&mut self) -> bool {
+        let mut sent = false;
+        for (instance, app) in &mut self.served {
+            for (editor, frames) in app.step() {
+                if let Some(link) = self.links.get(&(*instance, editor.0)) {
+                    link.send(frames).detach();
+                    sent = true;
+                }
+            }
+        }
+        self.served.retain(|_, app| !app.is_idle());
+        let (served, broken) = (&self.served, &self.broken);
+        self.links.retain(|(instance, editor), _| {
+            broken.contains_key(instance)
+                || served
+                    .get(instance)
+                    .is_some_and(|app| app.serves(EditorInstanceId(*editor)))
+        });
+        let links = &self.links;
+        self.broken
+            .retain(|instance, _| links.keys().any(|(of, _)| of == instance));
+        sent
+    }
+
+    /// Lets go of the editor `key`, which the root closed or whose app is gone.
+    fn closed(&mut self, key: (u64, u64)) {
+        let (instance, id) = key;
+        let editor = EditorInstanceId(id);
+        if let Some(app) = self.served.get_mut(&instance) {
+            // What it watched of artifacts goes with it.
+            let watcher = (app.app_id().to_owned(), editor);
+            self.artifacts.closed(watcher);
+            app.close(editor);
+        }
+        self.services.closed(editor);
+        self.closing.retain(|closing| *closing != key);
+        self.shared.dialogs.borrow_mut().remove(&editor);
+        self.creations.remove(&key);
+        self.created.remove(&key);
+        self.headless.closed(id);
+        if let Some(block) = self.opened.remove(&key).and_then(|opened| opened.block) {
+            self.reveals.closed(block);
+            // What its editor simulated it at goes with the last that shows it, as be-host's
+            // own goes with the editor of the block.
+            if !self.opened.values().any(|shown| shown.block == Some(block)) {
+                be_host_stack::simulate_access(block, None);
+            }
+        }
+        self.placed.forget(|placed| *placed == key);
+        self.follow_focus();
     }
 }
 
 impl Drop for StackEditors {
     fn drop(&mut self) {
-        // Each `Forwarded` leaves closed, as be-host's do.
-        for forwarded in self.served.values_mut() {
-            forwarded.close_all();
+        // Each `ServedApp` leaves closed.
+        for app in self.served.values_mut() {
+            app.close_all();
         }
     }
 }
@@ -1224,14 +1283,14 @@ impl RaisedTargets for Acting<'_> {
         block: Uuid,
         dialog: be_sdk_api::ShellDialog,
     ) -> bool {
-        crate::instance_host::first_that(&mut self.editors.served, from, |forwarded| {
-            forwarded.show_dialog(block, dialog.clone())
+        crate::instance_host::first_that(&mut self.editors.served, from, |app| {
+            app.show_dialog(block, dialog.clone())
         })
     }
 
     fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool {
-        crate::instance_host::first_that(&mut self.editors.served, from, |forwarded| {
-            forwarded.show_history(block, commit)
+        crate::instance_host::first_that(&mut self.editors.served, from, |app| {
+            app.show_history(block, commit)
         })
     }
 
@@ -1256,8 +1315,8 @@ impl RaisedTargets for Acting<'_> {
     }
 
     fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>) {
-        if let Some(forwarded) = self.editors.served.get(&from.0) {
-            let watcher = (forwarded.app_id().to_owned(), EditorInstanceId(from.1));
+        if let Some(app) = self.editors.served.get(&from.0) {
+            let watcher = (app.app_id().to_owned(), EditorInstanceId(from.1));
             self.editors.watches.push((watcher, blocks));
         }
     }
@@ -1271,17 +1330,6 @@ impl RaisedTargets for Acting<'_> {
         {
             session.heard(outcome);
         }
-    }
-
-    fn rendered(
-        &mut self,
-        from: (u64, u64),
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    ) {
-        self.editors
-            .services
-            .rendered(EditorInstanceId(from.1), request, body);
     }
 
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {
@@ -1329,7 +1377,7 @@ impl RaisedTargets for Acting<'_> {
             editors
                 .opened
                 .iter()
-                .filter(|(key, _)| !editors.closing.contains(key))
+                .filter(|(key, _)| !editors.closing.contains(key) && !editors.placed.previews(key))
                 .map(|(key, shown)| (*key, shown.block)),
             |key| editors.placed.placers.get(key).copied(),
         );
@@ -1358,8 +1406,8 @@ impl RaisedTargets for Acting<'_> {
         let Some((instance, handler)) = handler.filter(|handler| *handler != editor) else {
             return false;
         };
-        editors.served.get_mut(&instance).is_some_and(|forwarded| {
-            forwarded.show_dialog_in(
+        editors.served.get_mut(&instance).is_some_and(|app| {
+            app.show_dialog_in(
                 EditorInstanceId(handler),
                 block,
                 be_sdk_api::ShellDialog::Close,
@@ -1404,3 +1452,6 @@ impl crate::transfers::TransferHost for Acting<'_> {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

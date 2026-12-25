@@ -1,13 +1,12 @@
 use super::*;
 use be_lib_window_system::app::Frame;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
+use beui_runner::{Incoming, Layer, LayerFrame, Runner, Shown};
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -44,7 +43,9 @@ struct Clocked(Log);
 
 impl Program for Clocked {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        self.0.borrow_mut().push(Seen::Program(context.now()));
+        self.0
+            .borrow_mut()
+            .push(Seen::Program(context.clock().now()));
     }
 }
 
@@ -52,12 +53,8 @@ impl Program for Clocked {
 fn a_layer_sees_the_time_of_the_frame_it_is_in() {
     let _root = crate::reactive::RootScope::new();
     let log = Log::default();
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Clocked(log.clone())),
-        layers: vec![Box::new(Recording(log.clone()))],
-    });
+    let mut runner = Runner::new(context(), Box::new(Clocked(log.clone())))
+        .layers(vec![Box::new(Recording(log.clone()))]);
     let loaded = Loaded {
         renderer: Box::new(crate::native::testing::Screen(vec2(200.0, 100.0))),
         fonts: None,

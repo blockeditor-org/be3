@@ -22,7 +22,7 @@ fn a_windows_tab_menu_shows_whole_past_its_window() {
     fixture.settle();
     let row = fixture
         .test
-        .desk_rects_of("dock.tab.pop-out")
+        .desk_rects_of("dock.tab.hide")
         .first()
         .copied()
         .expect("the tab's menu opens");

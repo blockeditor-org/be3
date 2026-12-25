@@ -9,6 +9,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
 mod compact;
+mod following;
 mod hidden;
 mod history;
 mod joined;
@@ -17,7 +18,7 @@ mod spec;
 mod switch;
 
 use bars::Bar;
-pub use bars::{DockAlign, DockBarPane, DockBarPlacement, DockEdge};
+pub use bars::{DockAlign, DockBand, DockBarPane, DockBarPlacement, DockEdge};
 pub use compact::{COMPACT_SHARE, COMPACT_SIDE, DockCompact, compact_length};
 pub use history::DockVisit;
 pub use joined::{
@@ -25,7 +26,7 @@ pub use joined::{
 };
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane, DockSpecPlace,
-    DockSpecWindow,
+    DockSpecWindow, DockWindowOpening,
 };
 pub use switch::DockSwitch;
 
@@ -595,13 +596,6 @@ impl fmt::Debug for Lookup {
     }
 }
 
-/// `area` is a rect in document coordinates, or `None` for the screen the tab opens on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DockFullscreen {
-    pub tab: TabId,
-    pub area: Option<Rect>,
-}
-
 /// Everything about a dock's layout as plain data, with no reactivity: surfaces (the main one, then
 /// floating windows bottom to top, the focused one topmost), their trees, groups, homes and locks,
 /// history, bars and compact sizes. The tree tidies itself after every change: a group left with
@@ -620,14 +614,14 @@ pub struct DockState {
     seeded: bool,
     bars: Vec<Bar>,
     outside: Vec<DockOutside>,
-    fullscreen: Option<DockFullscreen>,
+    fullscreen: Option<TabId>,
     switch: Option<DockSwitch>,
     lookup: Lookup,
     shows: u64,
     see_through: Vec<TabId>,
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
-    auto_hidden: Vec<DockEdge>,
+    auto_hidden: Vec<DockBand>,
 }
 
 impl Default for DockState {
@@ -887,22 +881,30 @@ impl DockState {
         self.active_entry(leaf).and_then(Entry::tab)
     }
 
-    pub fn menu_tab(&self, leaf: LeafId) -> Option<TabId> {
-        let mut entry = self.active_entry(leaf)?;
+    /// The tabs whose menus `leaf`'s bar shows, one after another: its active tab, or the tab of the
+    /// bare pane a joined group there is, with the tab that hosts each group on the way after it.
+    pub fn menu_tabs(&self, leaf: LeafId) -> Vec<TabId> {
+        let mut tabs = Vec::new();
+        let mut entry = self.active_entry(leaf);
         for _ in 0..16 {
-            let group = match entry {
-                Entry::Tab(tab) => return Some(tab),
-                Entry::Group(group) => group,
+            entry = match entry {
+                Some(Entry::Group(group)) => {
+                    let key = self.group(group).and_then(|group| group.key.as_deref());
+                    tabs.extend(key.and_then(joined_host));
+                    match self.tree_leaves(Tree::Group(group))[..] {
+                        [inner] if self.is_bare(inner) => self.active_entry(inner),
+                        _ => None,
+                    }
+                }
+                Some(Entry::Tab(tab)) => {
+                    tabs.push(tab);
+                    None
+                }
+                None => break,
             };
-            let [inner] = self.tree_leaves(Tree::Group(group))[..] else {
-                return None;
-            };
-            if !self.is_bare(inner) {
-                return None;
-            }
-            entry = self.active_entry(inner)?;
         }
-        None
+        tabs.reverse();
+        tabs
     }
 
     pub fn set_active_index(&mut self, leaf: LeafId, index: usize) {
@@ -998,15 +1000,15 @@ impl DockState {
         })
     }
 
-    pub fn fullscreen(&self) -> Option<DockFullscreen> {
-        self.fullscreen
-            .filter(|fullscreen| self.contains(fullscreen.tab))
+    /// The tab that covers its display, bars and all.
+    pub fn fullscreen(&self) -> Option<TabId> {
+        self.fullscreen.filter(|tab| self.contains(*tab))
     }
 
-    pub fn set_fullscreen(&mut self, fullscreen: Option<DockFullscreen>) {
-        let fullscreen = fullscreen.filter(|fullscreen| self.contains(fullscreen.tab));
-        if let Some(fullscreen) = fullscreen {
-            self.show(fullscreen.tab);
+    pub fn set_fullscreen(&mut self, tab: Option<TabId>) {
+        let fullscreen = tab.filter(|tab| self.contains(*tab));
+        if let Some(tab) = fullscreen {
+            self.show(tab);
         }
         self.fullscreen = fullscreen;
     }
@@ -1016,7 +1018,7 @@ impl DockState {
     }
 
     pub fn is_shown(&self, tab: TabId, mode: crate::DockMode) -> bool {
-        if self.fullscreen().is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen() == Some(tab) {
             return true;
         }
         match mode {
@@ -1356,7 +1358,7 @@ impl DockState {
         }
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
         self.normalize();

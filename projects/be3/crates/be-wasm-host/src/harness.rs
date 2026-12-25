@@ -1,15 +1,17 @@
-//! Running a crate's tests compiled to wasm (be-sdk-test-runner): once together, and when that
-//! fails, each again on its own, since a panic ends a wasm run.
+//! Running a crate's tests compiled to wasm (be-sdk-test-runner): together, and since a panic ends
+//! a wasm run, those after a test that panicked in a run of their own.
 
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
-use crate::wasi::{EXITED, Output, Wasi};
+use crate::wasi::{EXITED, LinesWithout, Output, Wasi};
 use crate::{Host, Running, Setup, Stored, wake::Wake};
 
 const START: &str = "_start";
+/// What the test harness's summary of a run starts with.
+pub(crate) const SUMMARY: &str = "test result: ";
 const MAIN: &str = "__main_void";
 const CARRIED: [&str; 2] = ["--ignored", "--include-ignored"];
 const PANICKED: &str = " panicked at ";
@@ -41,63 +43,70 @@ impl Host {
             module: Stored::file(wasm.to_path_buf())?.into_bytes()?,
             libraries: libraries.to_vec(),
         };
-        let stderr = Output::Tee {
-            kept: kept(),
-            held: false,
-        };
-        match self.run_instance(&tests, arguments, directories, Output::Inherited, stderr) {
-            Ok(0) => return Ok(0),
-            Ok(_) => {}
-            Err(failure) => eprintln!("{failure}"),
-        }
-        let names = self.list_tests(&tests, arguments, directories)?;
-        eprintln!(
-            "a panic ends a wasm test run, so the {} tests run again one at a time",
-            names.len()
-        );
-        let carried: Vec<&String> = arguments
-            .iter()
-            .skip(1)
-            .filter(|argument| CARRIED.contains(&argument.as_str()))
-            .collect();
-        let mut failed = Vec::new();
-        for name in names {
-            let mut single = vec![arguments[0].clone(), name.clone(), "--exact".to_owned()];
-            single.extend(carried.iter().map(|argument| (*argument).clone()));
-            single.extend(["--test-threads=1".to_owned(), "--nocapture".to_owned()]);
-            let stdout = Output::Kept(kept());
-            let stderr = Output::Tee {
-                kept: kept(),
-                held: true,
+        let mut arguments = arguments.to_vec();
+        // The tests still to run, once a panic made them worth listing.
+        let mut left: Option<Vec<String>> = None;
+        let mut panicked = Vec::new();
+        loop {
+            // A run after a panic knows of its own tests alone: the summary of all is below.
+            let stdout = match panicked.is_empty() {
+                true => Output::Tee(kept()),
+                false => {
+                    Output::TeeWithout(kept(), Arc::new(Mutex::new(LinesWithout::new(SUMMARY))))
+                }
             };
-            let failure = match self.run_instance(
+            let stderr = Output::Tee(kept());
+            let ran = self.run_instance(
                 &tests,
-                &single,
+                &arguments,
                 directories,
                 stdout.clone(),
                 stderr.clone(),
-            ) {
-                Ok(0) => continue,
-                Ok(code) => format!("exit {code}"),
+            );
+            stdout.finish(true);
+            let failure = match ran {
+                // The harness ran to its end, and said which tests failed.
+                Ok(code) if panicked.is_empty() => return Ok(i32::from(code != 0)),
+                Ok(_) => break,
                 Err(failure) => failure,
             };
-            print!("{}", stdout.contents());
-            eprint!("{}", stderr.contents());
             eprintln!("{failure}");
-            failed.push((name, why(&stderr, &failure)));
+            let names = match left.take() {
+                Some(names) => names,
+                None => self.list_tests(&tests, &arguments, directories)?,
+            };
+            let Some(at) = last_started(&names, &stdout.contents()) else {
+                return Err("the run ended with no test running".to_owned());
+            };
+            panicked.push((names[at].clone(), why(&stderr, &failure)));
+            let after = names[at + 1..].to_vec();
+            if after.is_empty() {
+                break;
+            }
+            eprintln!(
+                "a panic ends a wasm test run, so the {} tests after it run in another",
+                after.len()
+            );
+            let carried = arguments
+                .iter()
+                .skip(1)
+                .filter(|argument| CARRIED.contains(&argument.as_str()));
+            arguments = std::iter::once(&arguments[0])
+                .chain(&after)
+                .chain(carried)
+                .cloned()
+                .chain(["--exact", "--test-threads=1", "--nocapture"].map(str::to_owned))
+                .collect();
+            left = Some(after);
         }
-        match failed.is_empty() {
-            true => eprintln!("every test passed on its own, but not in one run together"),
-            false => {
-                eprintln!("{} tests failed:", failed.len());
-                for (name, why) in &failed {
-                    eprintln!("    {name}");
-                    for line in why.lines() {
-                        eprintln!("        {line}");
-                    }
-                }
+        eprintln!("{} tests panicked:", panicked.len());
+        for (name, why) in &panicked {
+            eprintln!("    {name}");
+            for line in why.lines() {
+                eprintln!("        {line}");
             }
         }
+        println!("{SUMMARY}FAILED. {} panicked", panicked.len());
         Ok(1)
     }
 
@@ -116,10 +125,7 @@ impl Host {
             .collect();
         listing.extend(["--list", "--format", "terse"].map(str::to_owned));
         let output = Output::Kept(kept());
-        let stderr = Output::Tee {
-            kept: kept(),
-            held: false,
-        };
+        let stderr = Output::Tee(kept());
         let code = self.run_instance(tests, &listing, directories, output.clone(), stderr)?;
         if code != 0 {
             return Err(format!("the tests could not be listed: exit {code}"));
@@ -141,7 +147,8 @@ impl Host {
         stderr: Output,
     ) -> Result<i32, String> {
         let wasi = Wasi::run(arguments, stdout, stderr, directories)?;
-        let identities = crate::dylink::libraries(&crate::engine::Shape::read(&tests.module)?)?;
+        let shape = crate::engine::Shape::read(&tests.module)?;
+        let identities = crate::dylink::planned(&shape).map_or(&[][..], |plan| &plan.libraries);
         if identities.len() != tests.libraries.len() {
             return Err(format!(
                 "the tests are linked against {} libraries, and {} were given",
@@ -167,7 +174,11 @@ impl Host {
         let mut running = Running::new(
             self,
             crate::Code::Bytes(tests.module.clone()),
-            &library,
+            // Tests alone in their process share no library's compile, so keep what they import.
+            &crate::Beside {
+                library: &library,
+                imported: &Vec::new,
+            },
             &wake,
             setup,
         )
@@ -254,23 +265,21 @@ fn aborted_with_backtrace(thrown: &str) -> String {
     message
 }
 
+/// Which of `names`, in the order they run, the run that wrote `stdout` started last: the test it
+/// was in when it ended.
+pub(crate) fn last_started(names: &[String], stdout: &str) -> Option<usize> {
+    names.iter().rposition(|name| {
+        let started = format!("test {name} ... ");
+        stdout.lines().any(|line| line.starts_with(&started))
+    })
+}
+
+/// The panic a run's `stderr` ends with, then its `failure`.
 fn why(stderr: &Output, failure: &str) -> String {
     let written = stderr.contents();
     let panic = written
         .lines()
-        .position(|line| line.contains(PANICKED))
-        .map(|start| {
-            written
-                .lines()
-                .skip(start)
-                .filter(|line| !line.starts_with(BACKTRACE_NOTE))
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
-    match panic {
-        Some(panic) => format!("{panic}\n{failure}"),
-        None => format!("{}\n{failure}", written.trim_end())
-            .trim_start()
-            .to_owned(),
-    }
+        .skip_while(|line| !line.contains(PANICKED))
+        .filter(|line| !line.starts_with(BACKTRACE_NOTE));
+    panic.chain(failure.lines()).collect::<Vec<_>>().join("\n")
 }

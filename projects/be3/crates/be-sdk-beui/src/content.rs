@@ -226,9 +226,9 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         self.inner().live.take_appended()
     }
 
-    /// Asks for at most `limit` entries of the block's signed log from `from`, which join
-    /// `with_log` as they come back.
-    pub fn read_log(&self, from: u64, limit: u32) {
+    /// Asks for at most `limit` entries of the block's signed log from `from`, or for its newest
+    /// `limit` for none, which join `with_log` as they come back.
+    pub fn read_log(&self, from: Option<u64>, limit: u32) {
         self.inner().live.read_log(from, limit);
     }
 
@@ -243,11 +243,36 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         projection.live.with_log(read)
     }
 
-    /// The log's length as this editor last heard it, subscribing the running computation.
-    pub fn log_size(&self) -> u64 {
+    /// The log's length as this editor last heard it, none until it heard of its log at all,
+    /// subscribing the running computation.
+    pub fn log_size(&self) -> Option<u64> {
         let projection = self.inner();
         projection.announced.track();
         projection.live.log_size()
+    }
+
+    /// The places of the log missing between the entries `with_log` reads
+    /// (`LiveContent::log_gaps`), subscribing the running computation.
+    pub fn log_gaps(&self) -> Vec<std::ops::Range<u64>> {
+        let projection = self.inner();
+        projection.announced.track();
+        projection.live.log_gaps()
+    }
+
+    /// Whether the newest of the log cannot be read now (`LiveContent::log_unread`), subscribing the running
+    /// computation.
+    pub fn log_unread(&self) -> bool {
+        let projection = self.inner();
+        projection.announced.track();
+        projection.live.log_unread()
+    }
+
+    /// Whether a page asked for from one of `places` of the log could not be read
+    /// (`LiveContent::log_page_unread`), subscribing the running computation.
+    pub fn log_page_unread(&self, places: &std::ops::Range<u64>) -> bool {
+        let projection = self.inner();
+        projection.announced.track();
+        projection.live.log_page_unread(places)
     }
 
     /// Reads the entries this device appended that the server has not taken yet

@@ -195,24 +195,19 @@ fn describe(shape: &beui::native::Shape) -> String {
 /// Whether `shape` and `other`, which `same_look` tells apart, look the same all the same.
 /// Images and drawings are told apart by identity: an image's id is unique in the process and a
 /// drawing is the one it shares, so the second run's are new ones. Two images look the same with
-/// the same pixels; two drawings, drawn by the same seed, at the same place and revision.
+/// the same pixels; two drawings, drawn by the same seed, at the same place.
 fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) -> bool {
     use beui::native::Shape;
     if let (
-        Shape::Drawing {
-            rect,
-            drawing,
-            clip,
-        },
+        Shape::Drawing { rect, clip, .. },
         Shape::Drawing {
             rect: other_rect,
-            drawing: other_drawing,
             clip: other_clip,
+            ..
         },
     ) = (shape, other)
     {
-        return (rect, clip, drawing.identity().1)
-            == (other_rect, other_clip, other_drawing.identity().1);
+        return (rect, clip) == (other_rect, other_clip);
     }
     let image = |shape: &Shape| match shape {
         Shape::Image {
@@ -307,9 +302,9 @@ fn window_id(shape: &beui::native::Shape) -> Option<&str> {
     }
 }
 
-fn trace(output: &beui::native::FrameOutput) -> Traced {
+fn trace(test: &DocumentTest, output: &beui::native::FrameOutput) -> Traced {
     let main = output.main();
-    let mut test_ids: Vec<(String, beui::Rect, bool)> = output
+    let mut test_ids: Vec<(String, beui::Rect, bool)> = test
         .test_ids()
         .iter()
         .flat_map(|(name, shown)| {
@@ -345,7 +340,7 @@ fn run(seed: u64, run: u32, steps: usize) -> Vec<Traced> {
     let mut frame = |test: &mut DocumentTest, inputs: Vec<Raw>, targets: &mut Vec<beui::Rect>| {
         AT.set((seed, run, traced.len()));
         let output = test.frame(inputs);
-        let shown = trace(&output);
+        let shown = trace(test, &output);
         *targets = shown
             .test_ids
             .iter()

@@ -1,4 +1,5 @@
 use super::*;
+use beui_dock::DockSnap;
 
 #[test]
 fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_its_place() {
@@ -11,9 +12,9 @@ fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_i
     layout.restore(state);
     let left = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
     let right = Rect::from_min_size(Pos2::new(1000.0, 0.0), Vec2::new(500.0, 400.0));
-    layout.set_areas(vec![DockArea::whole(left), DockArea::whole(right)]);
+    layout.set_displays(displays([left, right]));
     assert_eq!(
-        layout.area_of_window(tab(2)),
+        layout.display_of_window(tab(2)),
         Some(0),
         "a window across two areas belongs to the one it overlaps most"
     );
@@ -27,12 +28,12 @@ fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_i
         )),
         "moved to the next area, it keeps its place in proportion, kept inside the area"
     );
-    assert_eq!(layout.area_of_window(tab(2)), Some(1));
+    assert_eq!(layout.display_of_window(tab(2)), Some(1));
 
     layout.snap_in_area(tab(2), DockSnap::Left);
     layout.step_area(tab(2), false);
     assert_eq!(
-        layout.area_of_window(tab(2)),
+        layout.display_of_window(tab(2)),
         Some(0),
         "stepping past the last area comes round to the first"
     );
@@ -43,15 +44,15 @@ fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_i
     );
     assert!(layout.unsnap_window(tab(2)));
     assert_eq!(
-        layout.area_of_window(tab(2)),
+        layout.display_of_window(tab(2)),
         Some(0),
         "and restored, it goes back to its place in that area"
     );
 
-    layout.set_areas(Vec::new());
+    layout.set_displays(Vec::new());
     assert_eq!(
-        layout.areas(),
-        vec![layout.area()],
-        "a dock given no areas has its own"
+        layout.display_of_window(tab(2)),
+        Some(0),
+        "a dock given no displays is on one display"
     );
 }

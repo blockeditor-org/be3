@@ -157,7 +157,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     };
     match sheet {
         true => view! {
-            <ModalSheet open=true fit=true on_close={move || dismiss.call(())}>
+            <ModalSheet open=true detent=Detent::Fit on_close={move || dismiss.call(())}>
                 <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
             </ModalSheet>
         },
@@ -305,10 +305,10 @@ fn RenameBody(
                 />
             </List>
             <ListItem grow=1.0>
-                <Scroll bleed={Bleed::DIALOG.top(false)}>
+                <Scroll>
                     <List spacing=TILE_SPACING>
                         <Show value={empty}>
-                            <Text style=TextStyle::CAPTION>"No icons match."</Text>
+                            <EmptyState title="No icons match." />
                         </Show>
                         <VirtualList value={rows} item_size={row_size}>|row: ReadSignal<Vec<Tile>>|
                             <List direction=Direction::Horizontal spacing=TILE_SPACING>

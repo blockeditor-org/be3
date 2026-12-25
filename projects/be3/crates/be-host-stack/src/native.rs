@@ -1,7 +1,6 @@
 use std::{
     sync::{Arc, Condvar, PoisonError},
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
 use std::sync::Mutex;
@@ -9,8 +8,6 @@ use std::sync::Mutex;
 use be_block_store::FileStore;
 
 use super::worker::{Inbox, Shared, Start, serve};
-
-const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct Running(Option<JoinHandle<()>>);
 
@@ -26,6 +23,11 @@ pub(super) fn wait_for_stopped() {
     }
 }
 
+/// Answers once every stack stopped ended (`guest::stopped`), which a thread may block for.
+pub(super) async fn stopped() {
+    wait_for_stopped();
+}
+
 impl Running {
     pub(super) fn stop(&mut self) {
         if let Some(worker) = self.0.take() {
@@ -39,6 +41,10 @@ impl Running {
     }
 }
 
+/// The worker thread's stack: 8 MiB, as a main thread's. `serve`'s future is a few hundred
+/// kilobytes in a debug build, and each frame it is handed through holds a copy.
+const WORKER_STACK: usize = 8 << 20;
+
 pub(super) fn spawn(
     start: Start,
     inbox: Inbox,
@@ -50,6 +56,7 @@ pub(super) fn spawn(
     let shell = be_host_base::shell::current();
     let worker = thread::Builder::new()
         .name("be-host-be".into())
+        .stack_size(WORKER_STACK)
         .spawn(move || {
             be_host_base::shell::enter(shell);
             for worker in previous {
@@ -97,5 +104,21 @@ pub(super) async fn next_step() {
 }
 
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
-    crate::wait_for_answer(&sealed, FLUSH_TIMEOUT)
+    crate::wait_for_answer(&sealed, crate::FLUSH_TIMEOUT)
+}
+
+/// A request the page side waits on: its future may run on any thread.
+pub trait Request<T>: Future<Output = T> + Send + 'static {}
+
+impl<T, F: Future<Output = T> + Send + 'static> Request<T> for F {}
+
+/// Runs `request` on a thread of its own.
+pub fn spawn_request(request: impl Request<()>) {
+    thread::Builder::new()
+        .name("be-host-request".into())
+        .spawn(move || match tokio::runtime::Runtime::new() {
+            Ok(runtime) => runtime.block_on(request),
+            Err(error) => panic!("failed to start a request runtime: {error}"),
+        })
+        .unwrap_or_else(|error| panic!("failed to start request: {error}"));
 }

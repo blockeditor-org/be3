@@ -477,6 +477,20 @@ impl ViewData {
         }
     }
 
+    /// Whether `row` put in `group` after `after` is not there already.
+    pub fn moves(&self, row: ObjectId, group: GroupKey, after: Option<ObjectId>) -> bool {
+        self.groups.with_untracked(|groups| {
+            let Some(group) = groups.iter().find(|held| held.key == group) else {
+                return false;
+            };
+            let at = group.rows.iter().position(|shown| *shown == row);
+            at.is_none_or(|at| {
+                let before = at.checked_sub(1).map(|before| group.rows[before]);
+                after != Some(row) && after != before
+            })
+        })
+    }
+
     pub fn slot_in(&self, row: ObjectId, group: GroupKey) -> Option<usize> {
         let field = self.group_by.get_untracked()?;
         let (value, others) = self.groups.with_untracked(|groups| {

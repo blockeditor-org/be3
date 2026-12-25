@@ -104,7 +104,7 @@ const SCHEMA: &str = "
     -- An account's mailbox (`store/mailbox.rs`): each message kept until a device of the
     -- account deletes it. `sender_id` is '' for the server's own notices; `letter` is the
     -- encoded `be_block_protocol::Letter`, and `kind` its case (`notice`, `accepted`,
-    -- `KeyChange`), which the hold and the bounds read; `created` is in milliseconds.
+    -- `key-change`), which the hold and the bounds read; `created` is in milliseconds.
     CREATE TABLE mailbox (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -429,6 +429,7 @@ const SCHEMA: &str = "
         organization_id TEXT NOT NULL,
         key_id          TEXT NOT NULL,
         sealed          BLOB NOT NULL,
+        unopened        INTEGER NOT NULL,
         PRIMARY KEY (account_id, organization_id, key_id)
     );
 
@@ -473,6 +474,8 @@ const SCHEMA: &str = "
         key_id          TEXT NOT NULL,
         wrapped_by      TEXT NOT NULL,
         sender          TEXT NOT NULL,
+        sealed_by       BLOB,
+        sealed_to       BLOB,
         sealed          BLOB NOT NULL,
         PRIMARY KEY (organization_id, key_id, wrapped_by)
     );
@@ -582,7 +585,11 @@ const SCHEMA: &str = "
         sequence        INTEGER NOT NULL,
         barrier         INTEGER NOT NULL,
         lost            INTEGER NOT NULL DEFAULT 0,
-        run             INTEGER NOT NULL DEFAULT 0,
+        -- The run of the order the base is in (`Run`), and the order's last number as that run's
+        -- first base was written.
+        run_order       INTEGER NOT NULL,
+        run             INTEGER NOT NULL,
+        run_starts      INTEGER NOT NULL,
         PRIMARY KEY (organization_id, block_id)
     );
 

@@ -65,7 +65,6 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
     let seconds_color = TextColor::Muted;
     let start_color = TextColor::Muted;
     let parent_color = TextColor::Muted;
-    let bare_color = TextColor::Muted;
 
     view! {
         <List spacing=Space::Md>
@@ -91,17 +90,19 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
                 <Text>"Attached to"</Text>
                 <Text style=TextStyle::CAPTION color={parent_color}>{parent_name}</Text>
                 <Show value={hanging}>
-                    <Button
-                        icon_only=true
-                        glyph=ICON_UNLINK
-                        label="Move this clip onto the base track"
-                        @test_id={"video.detach"}
-                        on_click={move || {
-                            let mut clip = clip.get_untracked();
-                            clip.attachment = None;
-                            state.update_clip(clip);
-                        }}
-                    />
+                    <Toolbar>||
+                        <Button
+                            icon_only=true
+                            glyph=ICON_UNLINK
+                            label="Move this clip onto the base track"
+                            @test_id={"video.detach"}
+                            on_click={move || {
+                                let mut clip = clip.get_untracked();
+                                clip.attachment = None;
+                                state.update_clip(clip);
+                            }}
+                        />
+                    </Toolbar>
                 </Show>
             </List>
             <Show value={hanging}>
@@ -124,7 +125,7 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
                 value={move || clip.with(|clip| clip.effects.clone())}
                 key={|effect: &VideoEffect| effect.id}
                 fallback={move || view! {
-                    <Text style=TextStyle::CAPTION color={bare_color}>"No effects yet."</Text>
+                    <EmptyState title="No effects yet." />
                 }}
             >|effect: ReadSignal<VideoEffect>|
                 <EffectRow effect />

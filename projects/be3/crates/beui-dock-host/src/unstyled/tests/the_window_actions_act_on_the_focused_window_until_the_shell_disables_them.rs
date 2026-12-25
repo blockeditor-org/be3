@@ -21,7 +21,8 @@ fn acts_on_the_focused_window() {
     layout.restore(state);
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
     let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 760.0));
-    layout.set_areas(vec![DockArea { screen, work: area }]);
+    layout.set_displays(displays([screen]));
+    layout.area.set(area);
     let locked = create_signal(false);
     let actions = layout.window_actions(create_memo(move || locked.get()));
     let maximize = actions.maximize.detached();
@@ -45,8 +46,12 @@ fn acts_on_the_focused_window() {
     );
     assert!(restore.run());
     assert_eq!(layout.window_rect(tab(4)), Some(rect));
-    assert!(hide.run());
-    assert!(layout.is_hidden(tab(4)));
+    assert!(
+        !hide.is_enabled(),
+        "no tab here says that anything lists its window while it is hidden"
+    );
+    layout.hide_window(tab(4));
+    assert!(is_hidden(&layout, tab(4)));
     assert_eq!(layout.focused(), Some(tab(3)));
 
     assert!(fullscreen.run());
@@ -54,13 +59,6 @@ fn acts_on_the_focused_window() {
         layout.fullscreen(),
         Some(tab(3)),
         "full screen shows the focused window's tab full screen"
-    );
-    assert_eq!(
-        layout
-            .state()
-            .with_untracked(|state| state.fullscreen().and_then(|shown| shown.area)),
-        Some(screen),
-        "over its whole display, the bars kept clear of windows included"
     );
     assert!(fullscreen.run());
     assert_eq!(layout.fullscreen(), None, "and again takes it out");

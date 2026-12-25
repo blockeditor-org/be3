@@ -29,7 +29,6 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
     let epaper = DeviceClass::EpaperTablet.display_settings();
     assert_eq!(epaper.theme, Some(ThemeKind::EPaper));
     assert_eq!(epaper.motion, Some(Motion::Instant));
-    assert_eq!(epaper.canvas_pen, Some(true));
     assert_eq!(
         epaper.scale_percent, None,
         "the panel's own default scale suits it, as it is held in the hand"
@@ -57,12 +56,7 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
         .collect();
     assert_eq!(
         differing,
-        [
-            "Motion",
-            "Drawing with a pen",
-            "The rotate button",
-            "The keyboard button"
-        ]
+        ["Motion", "The rotate button", "The keyboard button"]
     );
 
     let changed = DisplaySettings {

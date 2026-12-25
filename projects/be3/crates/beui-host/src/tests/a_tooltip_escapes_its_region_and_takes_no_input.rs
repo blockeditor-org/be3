@@ -17,7 +17,7 @@ fn a_tooltip_escapes_its_region_and_takes_no_input() {
                 <Tooltip
                     label="A label too long to fit under a button this low"
                     delay={Duration::ZERO}
-                    content={move |handle: TooltipHandle| {
+                    face={move |handle: TooltipHandle| {
                         view! {
                             <Frame width=240.0 height=40.0>
                                 <Text @test_id="tip">{handle.label}</Text>

@@ -11,7 +11,7 @@ use crate::context::Context;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
 use beui_types::Vec2;
-use beui_types::{BackGesture, ImeEvent, Key, KeyPress, Modifiers};
+use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers};
 use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
 
 use crate::current::{run_in, with_document};
@@ -34,9 +34,6 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let pointer_events = ctx.input(|input| input.pointer_events.clone());
     let frame = pointer::Frame::new(ctx, rects);
     let taps = run_in(document, |doc| {
-        if events.iter().any(is_activity) {
-            doc.note_input();
-        }
         pointer::begin(doc, &frame);
         taps(doc, &events)
     });
@@ -76,7 +73,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         }
         doc.validate_focus();
         forward::route(doc, ctx, rects, &events, &keep);
-        if ctx.pointer_locked() && !forward::takes_keys(doc) {
+        if ctx.cursor().locked() && !forward::takes_keys(doc) {
             let motion = ctx.input(|input| input.pointer.motion);
             if motion != Vec2::ZERO {
                 doc.motion_focused(motion);
@@ -113,11 +110,11 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             doc.pointers.space = false;
             doc.keys.held.clear();
             doc.cancel_focus_activation();
-            if ctx.pointer_locked() {
+            if ctx.cursor().locked() {
                 doc.update_focus(None);
             }
         }
-        Event::PointerUnlocked if ctx.pointer_locked() => doc.update_focus(None),
+        Event::PointerUnlocked if ctx.cursor().locked() => doc.update_focus(None),
         Event::Back(gesture) => doc.back(*gesture),
         Event::InterceptedKey(press) => {
             from_program(doc, KeyInput::Press(*press));
@@ -135,15 +132,19 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
                 doc.input.acted = Acted::Keys;
                 if !press.key.is_media() {
                     doc.set_touched(false);
+                    doc.input.keys_at_hand = true;
                     doc.input.keyboard_held = false;
                 }
             }
-            let asked = doc.paste_requested();
+            let asked = doc.requests().paste_requested();
             let fate = key_press(doc, *press);
-            let asks =
-                matches!(fate, Fate::Program | Fate::Unheard) || doc.paste_requested() && !asked;
+            let asks = matches!(fate, Fate::Program | Fate::Unheard)
+                || doc.requests().paste_requested() && !asked;
             if asks && pastes(*press) {
                 ctx.requests().paste_shortcut(press.modifiers.shift);
+            }
+            if fate == Fate::Unheard && press.pressed && !press.key.is_modifier() {
+                ctx.unheard_key(KeyChord::new(press.key, press.modifiers));
             }
             return Err(fate);
         }
@@ -184,7 +185,7 @@ fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool) -> bool
         doc.reveal_focus();
     }
     if tap && fate != Fate::Taken {
-        let route = route(doc, press.key);
+        let route = route(doc);
         if !route.inhibited {
             let event = event_for(KeyInput::Tap(press.key), &route);
             let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
@@ -202,11 +203,10 @@ impl Fate {
 struct Route {
     target: KeyTarget,
     nodes: Vec<NodeId>,
-    window: bool,
     inhibited: bool,
 }
 
-fn route(doc: &Document, key: Key) -> Route {
+fn route(doc: &Document) -> Route {
     let layers = doc.layers();
     let focused = doc.input.focused.filter(|focused| doc.contains(*focused));
     let program = forward::takes_keys(doc);
@@ -236,7 +236,6 @@ fn route(doc: &Document, key: Key) -> Route {
             program,
         },
         nodes,
-        window: !layers.locked() || key.is_media(),
         inhibited,
     }
 }
@@ -266,11 +265,11 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
         handler: Handler::Own(Rc::new(handler)),
         reveal: true,
     };
-    let listening = |stop: Stop| match route.window && !(stop == Stop::Window && route.inhibited) {
-        true => doc.keys.at(stop, phase, doc.key_window(), &|window| {
-            doc.host_window_of(window)
-        }),
-        false => Vec::new(),
+    let listening = |stop: Stop| match stop == Stop::Window && route.inhibited {
+        true => Vec::new(),
+        false => doc
+            .keys
+            .at(stop, phase, &|window| doc.window_in_key_view(window)),
     };
     let mut placed = Vec::new();
     match phase {
@@ -279,7 +278,7 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
             placed.push(own(builtin::grab));
             placed.extend(listening(Stop::Host));
             placed.extend(listening(Stop::Window));
-            if route.window && !route.inhibited {
+            if !route.inhibited {
                 placed.push(own(builtin::cycle));
             }
         }
@@ -384,7 +383,7 @@ fn key_press(doc: &mut Document, press: KeyPress) -> Fate {
     if let Some(fate) = held_key(doc, press) {
         return fate;
     }
-    let route = route(doc, press.key);
+    let route = route(doc);
     let event = event_for(KeyInput::Press(press), &route);
     if let Some(placed) = answer(outer(doc, &route, KeyPhase::Capture), event) {
         hold(doc, press, placed.handler, true);
@@ -440,7 +439,7 @@ fn held_key(doc: &mut Document, press: KeyPress) -> Option<Fate> {
     if press.pressed && !doc.keys.held[at].2 {
         return None;
     }
-    let route = route(doc, press.key);
+    let route = route(doc);
     let handler = match press.pressed {
         true => doc.keys.held[at].1.clone(),
         false => doc.keys.held.remove(at).1,
@@ -510,6 +509,8 @@ fn control_above(doc: &Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
+/// With nothing focused, the nodes that hear keys: those in the layer that has the keyboard, in or
+/// around the window that does, so a chord never acts in another view of the document.
 fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     let layers = doc.layers();
     let keyboard = route
@@ -519,6 +520,7 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     move |node| {
         doc.contains(node)
             && doc.live(node)
+            && (doc.in_key_view(node) || doc.around_key_window(node))
             && keyboard.is_some_and(|keyboard| {
                 doc.layer_of(&layers, node)
                     .is_some_and(|layer| layers.within(layer, keyboard))
@@ -527,7 +529,6 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
 }
 
 fn from_program(doc: &mut Document, input: KeyInput) {
-    let media = matches!(input, KeyInput::Press(press) if press.key.is_media());
     let route = Route {
         target: KeyTarget {
             node: None,
@@ -535,31 +536,10 @@ fn from_program(doc: &mut Document, input: KeyInput) {
             program: true,
         },
         nodes: Vec::new(),
-        window: !doc.layers().locked() || media,
         inhibited: false,
     };
     let event = event_for(input, &route);
     let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
-}
-
-/// What counts as the person using the program, for the idle timer and the lock screen. A
-/// `PointerRested` is left out on purpose: the host sends it for a pointer that did not move,
-/// to a view that appeared under it, so it is not the person doing anything.
-fn is_activity(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Key { .. }
-            | Event::PointerButton { .. }
-            | Event::PointerMotion(_)
-            | Event::PointerMoved(_)
-            | Event::Scroll { .. }
-            | Event::Text(_)
-            | Event::Paste(_)
-            | Event::Touch { .. }
-            | Event::Pen { .. }
-            | Event::Zoom(_)
-            | Event::Touchpad(_)
-    )
 }
 
 fn cycle_step(modifiers: Modifiers) -> isize {

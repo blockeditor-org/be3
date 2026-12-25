@@ -139,7 +139,8 @@ impl<S: ObjectStore> Peer<S> {
             &identity.public,
             &prologue,
             self.account.as_bytes(),
-        );
+        )
+        .map_err(|_| ClientError::Forged(block))?;
         let mut first = checked.head.to_vec();
         first.extend(message);
         Ok((
@@ -198,7 +199,9 @@ impl<S: ObjectStore> Peer<S> {
             }
         };
         let public = responder.joiner;
-        let (channel, answer) = responder.accept(&[]);
+        let (channel, answer) = responder
+            .accept(&[])
+            .map_err(|_| refused("the handshake does not open"))?;
         Ok((
             Admitting {
                 block,

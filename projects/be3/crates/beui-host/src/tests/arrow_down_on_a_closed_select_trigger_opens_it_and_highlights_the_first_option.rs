@@ -5,9 +5,9 @@ use crate::styled::*;
 fn arrow_down_on_a_closed_select_trigger_opens_it_and_highlights_the_first_option() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Cherry" label="Cherry" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Cherry" label="Cherry" />
         };
         [view! {
             <Select options selected=None />

@@ -1,9 +1,7 @@
 # Layout as one shared tree
 
-Depends on: projects/be3/plans/a_smaller_app_protocol.md, steps 2 (state the editor publishes), 4 (actions)
-and 5 (grants); projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6 (the switch on the
-web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so the dock is changed in the root and
-be-sdk-app-host alone.
+Depends on: projects/be3/plans/host_as_platform_adapter.md, step 43 (the surface as a grant), which
+reworks the same parts of be-sdk-root and be-sdk-app-host.
 
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that
 serves every way they are used: a desktop whose windows are tabs (several windows in one
@@ -18,11 +16,17 @@ projects/be3/plans/a_smaller_app_protocol.md's steps or projects/be3/plans/unifi
 
 ## Today
 
+The root runs the outermost dock (projects/be3/guides/desktop/window_manager.md): it holds the state
+and draws the tabs, bars and floating windows of whatever the session's editor declares, one dock
+over every display, and holds the window keys, the switcher, snapping, each display's work area and the
+bands that hide. The shells declare theirs through the seam any joined dock crosses.
+be-sdk-app-host's `Docks` splices what apps declare and routes what they are told.
+
 The app protocol carries about 60 `Dock*` types. Each docked instance declares a whole tree
 (`DockDeclaration`: splits, panes, groups, windows and bars), naming tabs by `DockTabPath`s through
-its children; the host splices each declaration into its placer's in place of the tab the child is
-in, up to the outermost instance, which holds the only state, draws every tab bar, and reports
-what it hosts (`DockHosted`), which the app saves and sends back (`DockRequest::Restore`).
+its children; the root (`Docks`) splices each declaration into its placer's in place of the tab
+the child is in, up to the root's dock, which holds the only state, draws
+every tab bar, and reports what it hosts (`DockHosted`), which the app saves and sends back (`DockRequest::Restore`).
 Bars are a concept of their own (`DockBar`, `DockBarPlacement`, `DockBarPlace`, `DockBarMove`,
 `DockBarHide`, `SavedBarPlace`): a bar follows a tab, stays with a pane rather than a tab, shares
 one placement across instances by key (`{block type}/{key}`), and is saved apart from the tree.
@@ -38,7 +42,7 @@ need it. What goes is the rest.
 - **A view** is a leaf: something an app draws, placed by whoever holds the node it is in
   (projects/be3/decisions/views_with_exactly_one_placer.md).
 - **A tab** stands for a document: its title, icon, unread count, whether it closes, its actions
-  (the tab's "…" menu, projects/be3/plans/a_smaller_app_protocol.md step 4) and its restore id (below). Its
+  (the tab's "…" menu, a `view-state`) and its restore id (below). Its
   body is any subtree: `Tab[View]` is a plain tab, `Tab[HSplit[DockBar, View]]` a canvas with a
   docked tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
   the app that owns the tab, and may hold other apps' tabs, as the body owner's rules allow.
@@ -46,7 +50,7 @@ need it. What goes is the rest.
   A stack of one tab with its strip hidden is an ordinary window's content.
 - **A split** lays its children side by side or one above another, each sized proportionally,
   fixed, or to its content.
-- **Floating children.** Any node may have floating children, each a subtree, positioned against
+- **Floating children.** A node may have floating children, each a subtree, positioned against
   the node either on one of its edges (a bar over the canvas: `View[DockBar]`) or freely (a window
   popped out of it). A floating child is shown only while its node is, so a bar popped out of a
   canvas tab hides when another tab is chosen, and it stays attached when the user moves its node
@@ -58,18 +62,18 @@ to the tab it belongs to.
 
 ## The window manager and owners
 
-The window manager is the root guest (be-root, on be-sdk-root), which places desktop windows and
-every app's views (be-sdk-window-stack), on
-beui's dock (`beui-dock`, `beui-dock-state`) driven by the trees apps publish. No app runs a dock
-of its own for this.
+The window manager is the root guest (be-root, with be-root-desk), on
+beui's dock (`beui-dock`, `beui-dock-state`), to be driven by the trees apps publish.
 
 Every node has one owner, whoever's tree it is in: the desktop shell (workspace-ui, or the
 desktop app) for the top-level tree, an app for the body of each of its tabs.
 
 - **The window manager carries out gestures at once**, since a drag must not wait on an app,
-  within rules the owner declared beforehand, per stack and floating child: which tabs it accepts
-  (its own, any, none), whether a tab may leave, close or be popped out. It then reports the
-  resulting tree to its owner.
+  within the two rules the owner declares today: a stack that is `locked` keeps its tabs and takes
+  no others, and a tab is `closable` or not. It then reports the resulting tree to its owner.
+- **A tree carries a revision**, which grows with every change the window manager makes. An owner
+  publishes against the revision it last heard; one published against an older revision is dropped,
+  and its owner told the current tree. This replaces `epoch`, `seen` and `restored`.
 - **The owner saves the tree** it was told, in its own settings or its document's view state, and
   may publish a new one at any time (to restore a saved layout, or switch between layouts).
 - **A tab moving between trees changes owner**: the tree it left is told it went, the tree it
@@ -80,7 +84,7 @@ desktop app) for the top-level tree, an app for the body of each of its tabs.
   not own; it hears only that a tab was closed or brought forward, and may ask for either.
 
 The window manager tells each view which of its edges something floats over, and how far, in what
-it tells the editor (projects/be3/plans/a_smaller_app_protocol.md step 2), so a canvas keeps what matters
+it tells the editor (`editor-context`), so a canvas keeps what matters
 clear of a bar over it. This replaces `DockHosted.covers`.
 
 ## Restore ids
@@ -115,13 +119,12 @@ them.
 
 Context menus, popovers, tooltips and sheets are not in the tree: they are transient, anchored,
 and never arranged by the user. They stay anchored views
-(projects/be3/decisions/anchored_views_for_everything_that_escapes_a_frame.md), behind the grant to show
-anything outside the app's rectangle (projects/be3/plans/a_smaller_app_protocol.md step 5), which every app
-holds while plugins are trusted.
+(projects/be3/decisions/anchored_views_for_everything_that_escapes_a_frame.md).
 
 ## Confined apps, later
 
-An app without that grant would be spawned under a layout service of its own, the same dock
+An app without the grant to show anything outside its rectangle
+(projects/be3/plans/a_smaller_app_protocol.md step 5) would be spawned under a layout service of its own, the same dock
 serving only its rectangle: projects/be3/plans/deferred/confined_app_layout.md. Nothing here builds it; what
 keeps it possible is that the tree, windows, anchored views and fullscreen are all asked of
 whoever serves the layout interface, never of the host directly, and that a view's
@@ -129,28 +132,28 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-1. **The tree for the desktop.** The protocol's layout types become tabs, stacks, splits, views
-   and floating children with owners' rules (The tree, The window manager and owners); the root
-   carries out gestures and reports the tree to the shell, which saves it; program windows and
-   block editors are tabs of the shell's tree, grouped and split by the mouse. Apps that publish
-   no tree get their tabs placed in their placer's. Done when the desktop and workspace-ui run
-   on it with their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root,
-   be-root, beui-dock*, be-sdk-beui and the shells.
-2. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
+2. **The tree and bars.** The root runs the dock already (Today); what is left is its types. The
+   protocol's layout types become tabs, stacks, splits, views and the
+   root's floating windows, with revisions (The tree, The window manager and owners); bars become
+   stacks in the same step (Bars), with the floating children on a node's edge they need, so there
+   are never two trees. The root reports the tree to the shell, which saves it; the canvas's tool
+   bars move onto stacks, their places saved as settings. Apps that publish no tree get their tabs
+   placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
+   their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
+   beui-dock*, be-sdk-beui and the shells.
+3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
    take another app's tab in, with no docking code of its own, and a Photoshop-like test app
-   publishes panels and restores them. Depends on: step 1.
-3. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
-   an empty placeholder for an id the window manager forgot. Depends on: step 1.
-4. **Bars as stacks** (Bars), with the canvas's tool bars moved onto them and their places
-   saved as settings. Depends on: step 2.
-5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the
-   splicing of a child's declaration into its placer's, every bar type, bars saved apart from the
-   tree and placed by key across instances, pane presentation flags beyond the tab strip or bar,
-   window nodes, `DockHosted.covers`, the restore count, and `ChildContent::DockTab`,
-   `ChildPlacement.docks`, `ScreenRequest.docked` and `ViewPlacement::Dock` as far as they are
-   only the splicing's; beui's `KeepAlive` `awake` keys, which exist only for a joined dock's
-   holder. projects/be3/guides/beui/docking.md, projects/be3/guides/apps/children.md and projects/be3/guides/desktop.md describe the
-   new layout, and a decision record replaces this plan.
-   Depends on: steps 2 to 4.
+   publishes panels and restores them. Depends on: step 2.
+4. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
+   an empty placeholder for an id the window manager forgot. Depends on: step 2.
+5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the splicing
+   of a child's declaration into its placer's, every bar type, bars saved apart from the tree and
+   placed by key across instances, pane presentation flags beyond the tab strip or bar, window
+   nodes, `DockHosted.covers`, `DockWindowPlace` (an owner then publishes a tree), and
+   `ChildContent::DockTab`, `ChildPlacement.docks`, `ScreenRequest.docked` and `ViewPlacement::Dock`
+   as far as they are only the splicing's; beui's `KeepAlive` `awake` keys, which exist only for a
+   joined dock's holder. projects/be3/guides/beui/docking.md, projects/be3/guides/apps/children.md
+   and projects/be3/guides/desktop.md describe the new layout, and a decision record replaces this
+   plan. Depends on: steps 2 to 4.

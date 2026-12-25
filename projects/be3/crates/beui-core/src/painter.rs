@@ -156,6 +156,8 @@ pub struct PainterState {
     pub origin: Vec2,
     pub scale: f32,
     pub raster: f32,
+    /// What the window it draws in is laid out at.
+    pub pixels_per_point: f32,
     pub space: Option<SpaceId>,
     pub scroll: Option<SpaceId>,
     pub rotation: Rotation,
@@ -163,7 +165,10 @@ pub struct PainterState {
 
 impl PainterState {
     pub fn settles(self, other: Self) -> bool {
-        self.clip == other.clip && self.space == other.space && self.rotation == other.rotation
+        self.clip == other.clip
+            && self.space == other.space
+            && self.rotation == other.rotation
+            && self.pixels_per_point == other.pixels_per_point
     }
 
     pub fn sees(self, other: Self) -> bool {
@@ -267,6 +272,27 @@ pub struct Painter {
     scope: Option<Rc<Scope>>,
 }
 
+/// What lays out and paints a window, whose own pixels per point apply while it is held
+/// (`Context::window_painter`).
+pub(crate) struct WindowPainter {
+    pub(crate) painter: Painter,
+    pub(crate) outer: Option<f32>,
+}
+
+impl std::ops::Deref for WindowPainter {
+    type Target = Painter;
+
+    fn deref(&self) -> &Painter {
+        &self.painter
+    }
+}
+
+impl Drop for WindowPainter {
+    fn drop(&mut self) {
+        self.painter.context.leave_window(self.outer);
+    }
+}
+
 impl Painter {
     pub fn resolve_color(&self, color: beui_types::Color) -> Color32 {
         if let Some(color) = color.as_literal() {
@@ -279,6 +305,7 @@ impl Painter {
     }
 
     pub fn new(context: Context, clip: Rect) -> Self {
+        let pixels_per_point = context.pixels_per_point();
         Self {
             context,
             state: PainterState {
@@ -287,6 +314,7 @@ impl Painter {
                 origin: Vec2::ZERO,
                 scale: 1.0,
                 raster: 1.0,
+                pixels_per_point,
                 space: None,
                 scroll: None,
                 rotation: Rotation::NONE,
@@ -416,7 +444,7 @@ impl Painter {
     }
 
     pub fn pixel_grid(&self) -> PixelGrid {
-        PixelGrid::new(self.context.pixels_per_point())
+        PixelGrid::new(self.state.pixels_per_point)
     }
 
     pub fn with_clip_rect(&self, clip: Rect) -> Self {

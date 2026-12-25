@@ -41,20 +41,18 @@ host (native, per platform)
 ```
 
 The compositor is a fixed root. workspace-ui stays the shell, as an editor the compositor runs,
-rather than becoming the root itself. A root is a staged app flagged `"root": true`
-(projects/be3/decisions/a_root_is_a_staged_app_flagged_root.md), linked against beui as an app is
+rather than becoming the root itself. A root is a module shipped with the host
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md), linked against beui as an app is
 (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); be-root (`projects/be3/crates/be-root`) is the real one, on
 be-sdk-root and be-sdk-beui-root. projects/be3/guides/apps/runtime.md says how the host runs it.
 
 Where it stands:
 
-- be-host always runs a root: be-root, unless `--root=APP` names another (natively).
+- be-host always runs a root: be-root.
 - The root reaches the block stack through the stack's instance
   (`projects/be3/crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
   `src/root/page.rs`), and be-host keeps the platform alone (`src/host_platform.rs`).
-- be-host still knows about blocks in places: `be3:root`'s calls and types, the settings it
-  applies, app discovery, grants, and the crates it links. Step 32 lists them.
 
 ## What the host keeps, and what moved into the root
 
@@ -90,7 +88,7 @@ What be-host keeps:
   opening URLs, push and notifications, sound output as PCM, password checks (PAM),
   read-only statistics, and the platform's published interfaces.
 - Through `be3:root` to the root alone: the screen lock and its power actions, applying display
-  and input settings the root hands it as plain values (step 32), the clipboard, notices, file
+  and input settings the root hands it as plain values, the clipboard, notices, file
   dialogs, the fonts, the lifecycle.
 - The AccessKit platform adapters, fed the one tree the root publishes (`frame-done.accessibility`),
   with actions handed back to it (`input.act`).
@@ -104,7 +102,8 @@ What be-host keeps:
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
 screen shows before then, it keeps that instead: on Android the splash screen, held by
-`MainActivity` until the root's first frame shows something (`rootShown`); in the login session
+`MainActivity` until the root's first frame shows something (`rootShown`), or for ten seconds
+(`SPLASH_LIMIT_MS`); in the login session
 what the display showed; on the web DOM text while the root loads. A root that fails before its
 first frame closes the window, and be-host exits saying why.
 
@@ -126,8 +125,8 @@ answer.
 
 Its rules: it is be-host's own module, staged with it, never one from user bytes; it never
 blocks its main thread (no waiting on atomics or on locks another thread may hold); its own calls
-have no deadline, only waiting for children does; while Space is on, Space is the root and drives
-the compositor in the same host frame (step 30); on the web it runs on the page's main thread,
+have no deadline, only waiting for children does; while Space is on, the window shows Space, a second root, over
+the compositor's pictures (projects/be3/guides/beui/space.md); on the web it runs on the page's main thread,
 called from `requestAnimationFrame` or the XR session's frame callback, since WebXR runs only there
 and a page cannot call into a worker synchronously.
 
@@ -147,9 +146,11 @@ root's `instance` handle), surfaces the host owns such as program windows (`Host
   or where its surface presented changes, for e-paper's `FB_DAMAGE_CLIPS`.
 - **OS windows:** the root opens, sizes and closes them (one per display, dock tabs floated out,
   popups that escape their window) with `WindowRequests`, and the host answers with
-  `WindowReports`. Today the root has the host's one window (step 23).
-- **Offscreen windows:** the root may also open a window the host composites into a texture or a
-  headset swapchain image instead of onto a screen. Only Space uses them (step 23).
+  `WindowReports` (projects/be3/guides/apps/runtime.md). Several under winit are set aside
+  (projects/be3/plans/deferred/desktop_multiple_windows.md).
+- **Another root's windows as pictures:** the host may composite a root's windows into textures
+  for a second root to show instead of onto a screen
+  (projects/be3/plans/space_in_a_guest.md). Only Space uses them.
 - OS compositor planes may later take over the native pass.
 
 ## Input
@@ -181,18 +182,16 @@ draws, though a press already held still reaches its holder.
 ## The sandbox API
 
 `be3:sandbox` (`projects/be3/crates/be-wasm-sandbox-api`; projects/be3/guides/apps/runtime.md, Backends) compiles modules
-and spawns instances of staged apps or of modules from bytes, each with a channel that speaks the
+and spawns instances of the modules a guest holds
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md), each with a channel that speaks the
 app protocol; on the web each instance is a Web Worker and nothing compiles synchronously on the
 page's thread. Guests run on V8 natively and in the browser (projects/be3/decisions/guests_run_on_v8.md), so a
 guest that must be deterministic stays on wasmi (the Games app's tabletop-host).
 
 Grants are interfaces a spawner hands its child
 (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the capabilities (`net`,
-`timers`, `files`), the sandbox for type modules or workers, and the platform's extensions. Only the root's
-sandbox grants; what any other instance spawns is granted nothing (`GRANTS_NOTHING`) until one first needs a
-grant, when the rule that a spawner grants only what it holds reaches them. That is where it
-stands, not where it ends: staged modules go (step 39), and the root's sandbox becomes the one
-every app gets (step 40). On the web instances
+`timers`, `files`), drawing, the sandbox, and the platform's extensions. Every guest gets one
+sandbox and grants what it spawns what it holds or less, the root included. On the web instances
 are granted everything but the platform's extensions, which the web host offers none of yet, so
 an app that names one runs without it, as natively where the host offers nothing of it; the sandbox is served in the
 granted instance's worker as natively on its thread
@@ -201,7 +200,7 @@ granted instance's worker as natively on its thread
 ## The block stack
 
 The block stack is an instance the root spawns (projects/be3/decisions/the_block_stack_instance_serves_its_editors.md):
-`projects/be3/crates/be-host-stack-instance`, a staged guest of be-host's own flagged `"stack": true`, granted
+`projects/be3/crates/be-host-stack-instance`, a guest shipped with be-host, granted
 files (`files("stack")`), timers, the network and the sandbox for its type modules. It runs the
 worker and the reader on one executor, its core (be-host-core: accounts, keys, organizations,
 sessions and profiles, invitations, contacts, agents) and the serving of every editor
@@ -241,183 +240,26 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
-    Android's push receiver asks the stack's instance through it (`android_push::ask`): through
-    the activity's root while it runs, else a root run without a UI for the ask
-    (`root::run_background`). Left:
-    - Background sync has no caller until a platform schedules one.
-
-
-23. **The root opens OS windows and offscreen windows.** The root opens windows beside the host's
-    own (made: projects/be3/guides/apps/runtime.md; `frame-done.window-requests` and
-    `frame-request.windows` and `reports`, in be-lib-ui-types' `WindowRequest` and `WindowReport`).
-    Offscreen windows are made too (`WindowPlacement::Offscreen`, shown through
-    `Surface::Offscreen`). What is left, each landing on its own: with them the root opens a window
-    per display, floats dock tabs out and lets popups escape their window; input to an offscreen
-    window as the layer showing it is hit. With them, a lock layer per window or
-    display, each its size; a floating window kept within the work area of the display it is on,
-    not the view it opened from; an `at-pointer` window opened at the pointer as the window it was
-    last seen in saw it, in desktop points (`Opener::pointer` is noted only for the main window in
-    `Root::input`); intercepted chords per window; and files dragged from outside
-    named by the window they are over (beui's `Incoming::FileDrag`, `Program::file_drag` and
-    be-host's `Taken::Files` name none, so the host hands the root every drag as its main
-    window's). What a frame asks of each window is the root's per window (`frame-done.windows`);
-    while its windows show as overlays in the host's one window, be-host shows the cursor and
-    pointer lock of the window the pointer is over and the input method and pastes of the one
-    last pressed in. The window contract has a `WindowState` per window (`App::windows`); a
-    cursor and an input method per OS window come with several OS windows
-    (projects/be3/plans/deferred/desktop_multiple_windows.md). Done when: a root test
-    shows each of these. The root's window interface is the window contract's
-    (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
-    API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
-    be-root, be-host's `src/root*`.
-    Depends on (the window per display): projects/be3/plans/beui_platforms_stand_alone.md step 5.
-
-26. **The editor as a grant.** Write the design note
-    projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
-    editor's frames, rendering and input as a grant the root hands an app, its grants per editor
-    rather than per instance, and whether claiming an app's direct calls from the frames the root
-    forwards comes back with it. It would restore what grants per instance lost: a revision
-    preview's editor in a granted instance makes published calls be-host's runtimes refuse it, and
-    every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
-    shell flag). Done when: the decision records what was decided, and later steps are added here.
-
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
-    Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.
+    Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md and projects/be3/plans/beui_platforms_stand_alone.md.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
     drives the compositor, which, like every app, knows nothing of VR. The host's part is OpenXR
     (beui-layer-xr without its beui `Layer` wrapper) and compositing a composition layer's panel
-    straight into its swapchain image (other panels are step 23's offscreen windows), with the latest poses latched into the root's GPU work. The detail is
+    straight into its swapchain image (other panels are pictures the host composites), with the latest poses latched into the root's GPU work. The detail is
     projects/be3/plans/space_in_a_guest.md.
 
-31. **Strip the host.** In three parts.
+31. **Strip the host.** In two parts.
 
-   31a. **What beui be-host still links.** Depends on steps 16 and 30,
-   projects/be3/plans/beui_platforms_stand_alone.md and projects/be3/plans/beui_platform_drm_split.md, which leave the
-   platform adapters carrying no beui and Space in a guest. Dropping beui from be-host is not a
-   goal of its own, and no work is done only for it: what beui be-host no longer uses after
-   those plans goes from its dependencies, and what it still uses (its compositing pass, say)
-   stays. A rule in projects/monorepo/buck/rust/layers.bzl (projects/be3/guides/repository.md) keeps
-   `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
-   UI is built in the host again. Touches be-host and the be-host-* crates.
+   31a. **What beui be-host still links.** Dropping beui from be-host is not a goal of its own,
+   and no work is done only for it: what beui be-host no longer uses once Space is a guest and the
+   platform adapters carry no beui (step 30 and projects/be3/plans/beui_platforms_stand_alone.md)
+   goes from its dependencies, and what it still uses (its compositing pass, say) stays. be-host
+   and the be-host-* crates do not depend on beui's components or on the facade that holds them
+   (`COMPONENT_USERS`, projects/be3/buck/layers.bzl), so no UI is built in the host again. Left:
+   be-host links the components still through beui-host and beui-host-window. Once step 30 and
+   projects/be3/plans/beui_platforms_stand_alone.md are done, hold the rule at any depth
+   (`LAYER_DENY_REACHING`).
 
-   31c. **The decisions and guides.** Depends on step 31a. Rewrite
-   projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
-   projects/be3/decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
-   projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's panels).
-   Update projects/be3/guides/apps/runtime.md, projects/be3/guides/desktop.md, projects/be3/guides/running/web.md,
-   projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
-   projects/be3/guides/testing_a_gui.md.
-
-32. **be-host knows no blocks.** Depends on step 10. What is left of the block stack in
-    be-host, which links none and reaches the one its root's instance runs:
-    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
-      is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
-      and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
-      be-wasm-host-types', the push asks' endpoints and payloads included, a shown
-      notification carries only bytes the root chose for a press to hand back, `opens`, a
-      kept thumbnail is offered as PNG, `offer-png`, and `open-page` opens every page one way,
-      the root opening no sign-in page in a login session, `host-view.login-session`):
-      `apply-settings` and `settings-writes` as the stack's settings layers, and the stack's
-      saving and sync in the host's view. The root works these out itself from what the host
-      offers in plain terms: the files shipped with it (step 39), the device's facts, pictures by surface,
-      push payloads as bytes, URLs to open.
-    - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
-      layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
-      `Document` and be-host-settings' writes, over be-block's `DisplaySettings` and
-      be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
-      to apply, in types of a crate that is no block crate; the host keeps on the device only what
-      it needs before the root runs.
-    - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
-      be-block-content and be-block-input, be-host-settings on be-block-content and
-      be-wasm-stack-api, be-wasm-root-host on
-      be-wasm-stack-api (the settings types). projects/be3/buck/layers.bzl's `HOST_PLATFORM`
-      already keeps the rest of be-host's platform crates off `HOST_PLATFORM_DENY`; these four
-      join it once clean.
-
-    Done when: be-host and the crates it links for the platform depend on no block, type,
-    server or stack crate, and `HOST_PLATFORM` names them all. Touches be-host,
-    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-grants,
-    be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
-    be-root.
-
-35. **`be BLOCK host` on the root's path.** be-host-runtime is a second app runtime, native and
-    outside any root, kept only for `be BLOCK host`, which runs an app's host component headless
-    (projects/be3/guides/apps/runtime.md, Headless); only gem-hunt and the counter example have
-    one. Either `be` runs the root without a UI (step 10's `root::run_background`, over
-    be-wasm-root-host and the sandbox, as be-host does), whose block stack's instance opens the
-    host component as be-root opens any editor, or, if hosted blocks are dropped, `be BLOCK host`
-    goes with them. Done when: be-host-runtime is deleted and nothing runs an app but a root.
-    Depends on step 10. Touches be-tool-cli, be-host-runtime, be-wasm-root-host, be-root.
-
-37. **Editor tests on the test host.** be-sdk-test (`BeuiTest`) fakes a host around one editor in
-    process: a block store and session of its own (`src/store.rs`), fetches, sound and
-    the link between devices, each a copy of what the stack's instance and be-sdk-root do, which
-    changes in the app protocol or the type protocol must keep in step. Once step 32 leaves the
-    block stack the instance's alone, measure an editor test on the test host instead: a bare
-    root (`SimHost`) embedding the one app, the stack's instance and its type modules, and
-    be-server in memory, in rounds. If a test costs about what it does now, `BeuiTest` keeps its
-    API and runs there, and the fakes go; if not, write down why in a decision and keep them.
-    Done when: one of the two. Depends on step 32. Touches be-sdk-test, be-sim-host, be-sdk-root.
-
-39. **No staged modules.** The host should know one module, the root it is started with, and the
-    libraries that one links. Today it knows every app: be-host-staged reads their manifests, and
-    `be3:sandbox` spawns by app id and module name (`source.app`, `source.type-module`) through
-    loaders the host plugs in (`Loader`, `Spawnable`, `staged_app`, `worker_file`). Instead a
-    guest spawns only a module it holds, whatever file, download or generator its bytes came from:
-    - **Files.** The host offers the root the files shipped beside it, read by path, and knows
-      nothing of what they are. Finding apps, reading manifests, and what a worker, a type module
-      or an app's data is called become the root's.
-    - **One source.** `compile` takes a module's bytes and the modules of the libraries it links,
-      and `instance` takes the module it answered. Whether an instance is a pure guest (no clock,
-      seeded randomness, as type modules are) is its config's to say, not its source's, and
-      `MODULES_ARE_GRANTED_NOTHING` goes: a module from bytes may be granted what any other is.
-    - **Handing modules down.** A spawner may hand an instance a module it holds. The root hands
-      the block stack the type modules it runs, and an app its own workers.
-    - **What must not get worse:** a module or library is still compiled once per process
-      natively, by its hash; the page's thread neither compiles nor copies large modules, and
-      browsers keep their compile cache, which `compileStreaming` from a URL gives today. Settle
-      how bytes reach an instance's worker, and who trims libraries to what the apps import
-      (`staged_module` reads every manifest for it), and measure start-up and memory before and
-      after (projects/be3/guides/performance.md).
-
-    Done when: `be3:sandbox`, be-wasm-host and be-wasm-sandbox-host have no staged source or
-    loader, be-host and its platform crates link neither be-host-staged nor be-sdk-manifest, and
-    projects/be3/decisions/a_root_is_a_staged_app_flagged_root.md is rewritten or removed. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-wasm-guest-host,
-    be-wasm-root-api, be-wasm-root-host, be-host, be-host-staged, be-host-stack,
-    be-host-stack-instance, be-block-type-host, be-sdk-root, be-root, be-sdk-worker.
-
-40. **One sandbox, the root's included.** Any guest may spawn others with the permissions it holds
-    or fewer, and the root is no exception: it only holds the most
-    (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Today
-    be-wasm-sandbox-host's `Server` has two kinds: the root's (`new`, `with_display`,
-    `set_capabilities`), and that of any instance the root granted the sandbox (`granted`), which
-    compiles modules and spawns the staged ones its grant names, but grants what it spawns
-    nothing.
-    - **One `Server`**, made from what its guest holds. A grant asked for a child is checked
-      against that: the same or narrower (a directory within the spawner's own, an extension
-      without its shell part), or the spawn is refused. The host gives the root its set, and no
-      code asks whether a guest is the root, an app or the stack.
-    - **Everything an instance may do is in that set:** drawing on the host's device, and its
-      memory and number of instances, which a child's come out of, so `WORKERS` and
-      `WORKER_MEMORY_LIMIT` hold for the root too. The sandbox itself is a grant too.
-    - **Taking back** a grant from an instance takes it from every instance below it that holds it
-      through that one.
-    - `be3:root` is no part of the sandbox: it is how the host and its root run a frame. How an app
-      shows what a child it spawned draws is step 26's to settle.
-
-    Done when: `Server::granted` and `GRANTS_NOTHING` are gone, and one set of tests runs against
-    the sandbox of a root, an app and an app's child alike. Depends on
-    step 39. Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-capabilities-host,
-    be-wasm-capabilities-shim, be-wasm-root-host, be-host, be-sdk-root.
-
-38. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
-    blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file
-    and give it the system functions it needs: opening windows, spawning other wasms with the
-    access each is granted, and the like. Read be-host and every crate it links, and the host's
-    interfaces to its guests (`be3:root`, `be3:sandbox`, the capabilities), and ask of each part
-    whether a host that runs any root, one that never heard of be3, would have it. Whatever
-    would not is a finding, whether or not an earlier step named it. Done when: each finding has
-    a step of its own here, and those steps have landed, or the audit finds nothing and the plan
-    is removed.
+   31c. **Space's decisions and guides.** Depends on step 30. Rewrite
+   projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's
+   panels) and update projects/be3/guides/beui/space.md.

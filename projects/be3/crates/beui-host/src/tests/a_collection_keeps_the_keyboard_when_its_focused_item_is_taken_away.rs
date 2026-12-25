@@ -3,9 +3,9 @@ use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
 use crate::styled::{Frame, List};
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
-/// A tree's or a tile grid's focused item taken away hands the keyboard to the item now in its
+/// A collection's focused item taken away hands the keyboard to the item now in its
 /// place, as a list a row is deleted from keeps it.
 #[test]
 fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
@@ -17,28 +17,32 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
         view! {
             <List spacing=Space::Md>
                 <Frame height={Size::Custom(200.0)}>
-                    <Tree
-                        keys={rows}
-                        item={|key: usize| TreeItem { label: format!("row {key}"), depth: 0, expandable: false, expanded: false }}
-                        selected=None
-                        row_test_id={|key: usize| format!("row.{key}")}
-                        on_open={move |key: usize| opened.update(|opened| opened.push(format!("row {key}")))}
-                    >|row: TreeRowFace<usize>|
-                        <Text>{format!("row {}", row.key)}</Text>
-                    </Tree>
+                    <Collection
+                        item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
+                        on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(format!("row {key}")))}
+                    >||
+                        <CollectionTree
+                            keys={rows}
+                            entry_test_id={|key: usize| format!("row.{key}")}
+                        >|row: CollectionEntryHandle<usize>|
+                            <Text>{format!("row {}", row.key)}</Text>
+                        </CollectionTree>
+                    </Collection>
                 </Frame>
                 <Frame width={Size::Custom(400.0)} height={Size::Custom(200.0)}>
-                    <TileGrid
-                        keys={tiles}
-                        item={|key: usize| TileItem { label: format!("tile {key}"), description: String::new() }}
-                        selected=None
-                        tile_test_id={|key: usize| format!("tile.{key}")}
-                        on_open={move |key: usize| opened.update(|opened| opened.push(format!("tile {key}")))}
-                    >|face: TileFace<usize>|
-                        <Frame width={Size::Custom(80.0)} height={Size::Custom(40.0)}>
-                            <Text>{format!("tile {}", face.key)}</Text>
-                        </Frame>
-                    </TileGrid>
+                    <Collection
+                        item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
+                        on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(format!("tile {key}")))}
+                    >||
+                        <CollectionGrid
+                            keys={tiles}
+                            entry_test_id={|key: usize| format!("tile.{key}")}
+                            size=TileSize::Small
+                            leading={|_| Children::default()}
+                        >|tile: CollectionEntryHandle<usize>|
+                            <Text>{format!("tile {}", tile.key)}</Text>
+                        </CollectionGrid>
+                    </Collection>
                 </Frame>
             </List>
         }
@@ -66,7 +70,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
         "the row now in the taken row's place has the keyboard"
     );
 
-    harness.click(center(&harness, "tile.3"));
+    harness.click(center(&harness, "tile.3.row"));
     harness.frame(Vec::new());
     tiles.set(vec![0, 1, 2]);
     harness.frame(Vec::new());

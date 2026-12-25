@@ -1,9 +1,10 @@
 mod bundles;
+pub mod canonical;
 mod looks;
+mod pictures;
 mod queries;
 mod settling;
 mod tables;
-pub mod transport;
 mod webgpu;
 
 #[cfg(test)]
@@ -15,12 +16,13 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use tables::{HashMap, HashSet};
 
+use canonical::webgpu::{self as web, names};
 use settling::Settling;
 use tables::Table;
 
+pub use pictures::{Pixels, copy_texture, picture_of, read_picture};
 pub use settling::Wake;
 
-pub use be_wasm_gpu_abi;
 pub use wgpu;
 
 /// What an app's surface textures are made for: drawn on, shown by the host, read and copied
@@ -31,7 +33,7 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
     .union(wgpu::TextureUsages::COPY_DST);
 
 /// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
-pub use be_wasm_gpu_abi::host::CanvasRect;
+pub use canonical::host::CanvasRect;
 
 /// What a surface showed when it was last presented.
 #[derive(Clone, Debug)]
@@ -50,42 +52,6 @@ pub struct Presentation {
 }
 
 pub type Imports = Arc<Mutex<HashMap<u64, wgpu::Texture>>>;
-
-/// A copy of the `(width, height)` pixels at `texture`'s top left, made on `queue`, which keeps
-/// what they show now whatever is drawn to `texture` next: a picture of a surface handed to
-/// another instance (a preview's), which samples it and may copy it again. A surface's texture
-/// may be larger than what was painted on it (`Presentation::canvas`), which is all the picture
-/// holds.
-pub fn copy_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    (width, height): (u32, u32),
-) -> wgpu::Texture {
-    let size = wgpu::Extent3d {
-        width: width.clamp(1, texture.width()),
-        height: height.clamp(1, texture.height()),
-        depth_or_array_layers: 1,
-    };
-    let copy = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("picture of a surface"),
-        size,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: texture.format(),
-        usage: wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("picture of a surface"),
-    });
-    encoder.copy_texture_to_texture(texture.as_image_copy(), copy.as_image_copy(), size);
-    queue.submit([encoder.finish()]);
-    copy
-}
 
 pub struct Gpu {
     device: wgpu::Device,
@@ -209,19 +175,30 @@ impl Surface {
 /// example-gpu-calls); their time counts in the step's. Ending a pass and finishing a bundle are
 /// timed: that is where wgpu validates and encodes everything recorded.
 pub fn only_records(function: &str) -> bool {
-    [
-        "[method]gpu-render-pass-encoder.",
-        "[method]gpu-compute-pass-encoder.",
-        "[method]gpu-render-bundle-encoder.",
-    ]
-    .iter()
-    .find_map(|pass| function.strip_prefix(pass))
-    .is_some_and(|method| !matches!(method, "end" | "finish"))
+    let recorded = function.strip_prefix("[method]").is_some_and(|method| {
+        [
+            web::GpuRenderPassEncoder::NAME,
+            web::GpuComputePassEncoder::NAME,
+            web::GpuRenderBundleEncoder::NAME,
+        ]
+        .iter()
+        .any(|pass| {
+            let method = method.strip_prefix(pass);
+            method.is_some_and(|method| method.starts_with('.'))
+        })
+    });
+    recorded
+        && !matches!(
+            function,
+            names::GPU_RENDER_PASS_ENCODER_END
+                | names::GPU_COMPUTE_PASS_ENCODER_END
+                | names::GPU_RENDER_BUNDLE_ENCODER_FINISH
+        )
 }
 
 /// Whether a gpu import submits work to the queue, which a host times apart.
 pub fn submits(function: &str) -> bool {
-    function == "[method]gpu-queue.submit"
+    function == names::GPU_QUEUE_SUBMIT
 }
 
 impl Gpu {
@@ -449,12 +426,12 @@ impl Gpu {
     }
 
     pub fn report(&mut self, message: String) {
-        if self.error.is_none() && !self.lost() {
+        if self.error.is_none() && !self.is_lost() {
             self.error = Some(message);
         }
     }
 
-    fn lost(&self) -> bool {
+    fn is_lost(&self) -> bool {
         self.settling.is_lost()
     }
 }

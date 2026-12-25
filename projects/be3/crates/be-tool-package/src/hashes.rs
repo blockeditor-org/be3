@@ -1,13 +1,20 @@
 //! Writes OUT, the SHA-256 of every file under DIR as JSON, an object from each file's path
-//! relative to DIR to its hash in lower-case hex: a program's `app-hashes.json`
-//! (projects/be3/buck/program/defs.bzl's bundle_hashes), which a release publishes beside its apps so
-//! `be` can check each app file it downloads (projects/be3/guides/apps/runtime.md, "Headless").
+//! relative to DIR to its hash in lower-case hex: a web bundle's `hashes.json`
+//! (projects/be3/buck/program/defs.bzl's program), by which be-host's service worker keeps its files
+//! (`web/sw.js`) and `be` checks each app file it downloads (projects/be3/guides/apps/runtime.md,
+//! "Headless"). It leaves out `build-info.json`, which a deploy writes anew.
+//!
+//! A service worker lives on while any page of its site is open, so one of an old build reads the
+//! `hashes.json` of new ones: it must be able to read any change to this format
+//! (projects/be3/guides/running/web.md).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use be_lib_sha256::sha256_read;
+
+const BUILD_INFO: &str = "build-info.json";
 
 pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     let [out, dir] = arguments else {
@@ -43,6 +50,7 @@ fn walk(root: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> Result<(), St
         let metadata = std::fs::metadata(entry.path()).map_err(|error| error.to_string())?;
         match metadata.is_dir() {
             true => walk(root, &inner, files)?,
+            false if inner == Path::new(BUILD_INFO) => {}
             false => files.push(inner),
         }
     }

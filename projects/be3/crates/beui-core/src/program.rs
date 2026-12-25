@@ -1,24 +1,18 @@
 use std::time::{Duration, Instant};
 
 use crate::context::Context;
+use beui_types::Rect;
 use beui_types::TouchPhase;
 use beui_types::{Event, Input, WindowId};
-use beui_types::{Rect, Vec2, pos2};
 
 pub mod accessibility_dump;
 
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup};
-
-pub fn safe_rect(screen: Vec2, area: SafeArea, scale: f32) -> Rect {
-    let min = pos2(area.left / scale, area.top / scale);
-    let max = pos2(
-        screen.x - area.right / scale,
-        screen.y - area.bottom / scale,
-    );
-    Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
-}
+use be_lib_window_system::app::{Lifecycle, Setup};
 
 pub trait Program: std::any::Any {
+    /// Runs a frame in the program's window, `rect`. What the platform keeps clear of it (the
+    /// system's bars, a notch, the soft keyboard) is `Windows::safe_area`, which
+    /// `Document::show` lays out clear of.
     fn update(&mut self, context: &Context, rect: Rect);
 
     fn setup(&mut self, _setup: &Setup) {}
@@ -38,10 +32,12 @@ pub trait Program: std::any::Any {
     /// whether the platform or a layer (drive's) made it: positions and pixel scrolls in the
     /// window's physical pixels, at `scale` physical pixels per point, the document's unit. It is the intake's queue, so a run of moves is merged to
     /// its last within a frame unless the window asks for every sample
-    /// (`Context::want_every_sample`). What it takes no document hears, though the intake still
+    /// (`Windows::want_every_sample`). What it takes no document hears, though the intake still
     /// follows the pointer, its buttons and the modifiers through it. A program that routes its windows'
     /// input itself (be-host's root) takes all of it: IME composition, touches and pens as the
-    /// platform reported them, and every window's.
+    /// platform reported them, and every window's. A pointer on the on-screen keyboard is never
+    /// offered, nor one pressed there until it is let go: the program hears `PointerLeft` (a pen's
+    /// `Gone`) as it goes there (`SoftwareKeyboard::route`).
     ///
     /// A program that takes only part of a stream leaves its document's view of it
     /// inconsistent: under touch emulation, a press the document heard whose release or
@@ -58,11 +54,15 @@ pub trait Program: std::any::Any {
         false
     }
 
-    /// Files dragged over its windows from outside them, as the platform said: a program that
+    /// Files dragged over its window `window` from outside it, as the platform said: a program that
     /// routes its windows' input itself (be-host's root) takes them, and its document hears
     /// none (`Event::FileHovered`, `FileHoverCancelled`, `FileDropped`). Answers whether it took
     /// `drag`.
-    fn file_drag(&mut self, _drag: &be_lib_window_system::event::FileDrag) -> bool {
+    fn file_drag(
+        &mut self,
+        _window: WindowId,
+        _drag: &be_lib_window_system::event::FileDrag,
+    ) -> bool {
         false
     }
 

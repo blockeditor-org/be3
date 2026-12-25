@@ -71,17 +71,17 @@ pub fn TagsView(editor: Editor) -> NodeId {
         name.set(String::new());
     };
     view! {
-        <SettingsPage>
-            <SettingsSection title="Tags" description={description}>
+        <Page>
+            <Section grouped=true title="Tags" description={description}>
                 <ForEach
                     value={ids}
                     fallback={|| view! {
-                        <SettingsRow label="No tags yet." compact=true />
+                        <EmptyState title="No tags yet." />
                     }}
                 >|tag: Uuid|
                     <TagRow editor={editor} tag={tag} />
                 </ForEach>
-                <SettingsRow label="New tag">
+                <SettingsRow label="New tag">||
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <TextInput
                             value={Binding::new(name, move |text: String| name.set(text))}
@@ -99,8 +99,8 @@ pub fn TagsView(editor: Editor) -> NodeId {
                         />
                     </List>
                 </SettingsRow>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 
@@ -135,7 +135,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
     };
     view! {
         <List spacing=Space::None>
-            <SettingsRow label={name} description={count}>
+            <SettingsRow label={name} description={count}>||
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <TagDot color={color} size=TextSize::Base />
                     <Frame width=NAME_WIDTH>
@@ -150,7 +150,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
                             label="Color"
                             options={view! {
                                 <ForEach value={TagColor::ALL.to_vec()}>|color: TagColor|
-                                    <ChoiceOption value=color label={color.label().to_owned()} />
+                                    <ChoiceItem value=color label={color.label().to_owned()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(selected, recolor)}
@@ -190,13 +190,8 @@ fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
         }
     };
     view! {
-        <SettingsRow label={label} compact=true>
-            <Button
-                label="Open"
-                variant=ButtonVariant::Ghost
-                @test_id={format!("tags.block.{block}")}
-                on_click={open}
-            />
+        <SettingsRow label={label} compact=true>||
+            <Button label="Open" @test_id={format!("tags.block.{block}")} on_click={open} />
         </SettingsRow>
     }
 }

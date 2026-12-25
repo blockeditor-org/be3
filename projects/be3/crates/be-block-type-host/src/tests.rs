@@ -17,22 +17,42 @@ use crate::{Host, Replicas, in_process, started};
 
 mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_journaled_edits;
 mod a_block_closed_while_its_rejoin_is_held_lets_go_of_the_join_and_closes;
+mod a_block_known_without_a_head_whose_join_fails_is_not_shown_empty;
+mod a_block_opened_without_access_opens_once_the_account_has_it;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
+mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
+mod a_block_with_nothing_here_whose_join_times_out_is_opened_again;
+mod a_build_of_other_formats_types_on_an_empty_journal_and_every_later_opening_holds_it;
+mod a_build_of_the_same_formats_counts_what_the_servers_journal_holds_once;
+mod a_build_of_the_same_formats_counts_what_was_edited_offline_before_it_once;
+mod a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away;
 mod a_closing_block_is_not_joined_again_and_closes;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
+mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
+mod a_head_written_on_a_seal_with_no_replica_open_is_merged_into_what_this_device_numbered;
+mod a_head_written_with_no_replica_open_is_merged_into_what_this_device_numbered;
 mod a_held_rejoin_takes_its_own_next_entry_and_lets_go_once_sealed;
 mod a_held_rejoin_takes_no_entry_another_order_numbered_next;
 mod a_host_crash_with_a_held_drag_saves_nothing;
+mod a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening;
 mod a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sent;
+mod a_join_refused_while_the_block_seems_viewable_is_made_again;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
+mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
+mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
 mod a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting;
 mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
+mod a_made_up_session_whose_rejoin_failed_takes_only_its_own_order;
+mod a_made_up_session_whose_rejoin_was_let_go_takes_only_its_own_order;
+mod a_merge_of_a_made_up_session_heard_after_it_joined_leaves_the_servers_journal;
 mod a_merge_over_parts_reads_only_the_parts_each_side_changed;
+mod a_merge_the_server_refuses_for_good_is_set_aside_with_what_it_merges;
+mod a_merge_whose_answer_was_lost_in_a_crash_counts_each_edit_once;
 mod a_module_restart_mid_drag_keeps_the_drag;
 mod a_module_that_keeps_stopping_stops_for_good_and_says_so;
 mod a_modules_answer_is_seen_after_the_host_task_spent_its_budget;
@@ -44,6 +64,9 @@ mod a_part_writer_dropped_unfinished_ends_its_task_and_holds_nothing;
 mod a_part_writer_open_when_its_module_restarts_ends_its_task_and_holds_nothing;
 mod a_part_writer_written_too_far_ahead_of_sealing_is_let_go_of;
 mod a_publish_heard_after_its_replica_rejoined_answers_the_earlier_opening;
+mod a_refused_seal_is_asked_for_again_once_its_block_is_defined_anew_and_not_before;
+mod a_rejoin_that_fails_while_connected_is_made_again;
+mod a_rejoin_that_finds_its_block_locked_is_made_again_once_keys_arrive;
 mod a_rejoin_whose_unsealed_edits_no_seal_can_take_waits_without_asking_again;
 mod a_relay_refused_for_a_missing_key_waits_in_order_and_goes_with_its_replica;
 mod a_relayed_message_sealed_with_a_key_another_search_awaits_waits_for_it;
@@ -51,11 +74,20 @@ mod a_reopened_replica_holds_an_editors_operations_less_those_replayed;
 mod a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining;
 mod a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks;
 mod a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed;
+mod a_replica_asking_of_a_seal_beside_its_own_has_nothing_replayed;
 mod a_replica_joining_its_session_trades_log_heads_with_the_participants;
 mod a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once;
 mod a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it;
+mod a_replica_opens_again_when_a_seals_state_does_not_open;
 mod a_replica_reaches_no_part_of_a_block_it_was_not_handed;
+mod a_replica_that_cannot_combine_its_edits_says_so_once_and_leaves_them_to_another;
 mod a_replica_that_ended_uncounts_only_the_operations_it_never_took;
+mod a_replica_whose_offline_seal_is_set_aside_as_it_rejoins_opens_on_the_servers_head;
+mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
+mod a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next;
+mod a_seal_of_what_the_server_numbered_past_here_leaves_this_devices_own_edits;
+mod a_seal_on_a_base_this_device_numbered_counts_its_own_order;
+mod a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice;
 mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
 mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
@@ -63,30 +95,55 @@ mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
+mod an_edit_carried_over_a_restart_offline_is_numbered_here;
+mod an_edit_carried_over_a_restart_on_a_local_account_is_numbered_here;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
 mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
+mod an_edit_made_as_the_rejoin_after_a_reconnect_is_answered_is_numbered_by_the_server;
+mod an_edit_made_before_a_slow_join_is_answered_goes_on_from_this_devices_journal;
+mod an_edit_made_before_a_slow_join_is_lost_goes_on_from_this_devices_journal;
 mod an_edit_made_offline_after_joining_a_session_another_device_numbered_is_taken;
+mod an_edit_made_offline_on_a_head_this_devices_journal_is_not_on_is_taken;
 mod an_edit_made_on_the_content_from_before_a_replica_joins_lands_after;
 mod an_edit_made_while_a_restarted_replica_rejoins_is_given_it_once;
 mod an_edit_made_while_a_restarted_replica_rejoins_reaches_it_once_the_device_goes_offline;
 mod an_edit_made_while_a_restarted_replica_rejoins_waits_on_through_a_second_restart;
+mod an_edit_numbered_as_a_merge_landed_without_it_counts_once;
+mod an_edit_numbered_between_a_seal_and_its_restart_counts_once;
 mod an_edit_numbered_offline_after_a_seal_survives_joining;
 mod an_edit_numbered_offline_before_a_restart_survives_the_first_join_online;
+mod an_edit_numbered_while_a_rejoin_is_answered_stays_in_this_devices_journal;
 mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
+mod an_edit_refused_before_it_was_sent_as_this_account_may_not_edit_is_given_up;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
 mod an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a_crash;
-mod an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once;
+mod an_edit_that_failed_before_it_was_sent_goes_again_while_connected;
+mod an_edit_that_failed_before_it_was_sent_is_numbered_offline;
+mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
+mod an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once;
 mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
 mod an_editor_of_a_replica_that_cannot_open_again_is_told_it_failed_and_the_block_released;
 mod an_editor_reads_no_part_of_another_block_its_replica_was_not_handed;
 mod an_editor_reattached_across_joining_is_sent_a_snapshot_holding_what_was_given_again;
+mod an_entry_a_rejoins_answer_holds_already_is_not_told_again;
+mod an_entry_lost_among_those_parked_joins_afresh;
+mod an_entry_numbered_while_a_rejoin_is_answered_is_there_after_a_restart;
+mod an_entry_of_a_log_no_key_opened_is_followed_on_from_again;
+mod an_entry_parked_as_the_device_goes_offline_is_not_in_its_order;
+mod an_entry_parked_through_a_rejoin_is_in_this_devices_order_after_it;
 mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
+mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
+mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
+mod each_edit_counts_once_where_two_seals_of_one_run_meet;
+mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
+mod each_edit_counts_once_wherever_a_network_or_a_process_stops;
 mod edits_kept_again_after_the_device_let_go_of_them_open_whole_after_a_crash;
+mod edits_typed_offline_beside_a_commit_kept_here_reach_the_server_with_it;
 mod edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges;
-mod edits_typed_offline_while_a_reload_of_the_replicas_own_is_on_its_way_reach_the_server;
 mod edits_typed_offline_whose_seal_before_joining_fails_reach_the_server;
+mod fleet;
 mod news_of_a_block_whose_head_stayed_moves_no_replica;
 mod only_the_types_own_app_writes_in_its_blocks_log;
 mod search_text_of_a_type_that_loads_whole_is_narrowed_to_the_keys_asked_for;
@@ -98,6 +155,7 @@ mod what_a_module_says_during_a_wait_on_it_is_taken_without_another_wake;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_a_restart_of_its_module;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining;
 mod what_a_wait_on_a_module_handles_is_taken_as_a_change;
+mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
 /// requests.
@@ -108,6 +166,8 @@ struct Quiet {
     frames: Vec<(EditorId, Vec<u8>)>,
     /// What was recorded as failing.
     errors: Vec<String>,
+    /// What the person was told, in order.
+    reported: Vec<String>,
     /// The blocks whose replicas were let go, in order.
     released: Vec<Uuid>,
     /// How many times the replicas were counted.
@@ -125,6 +185,12 @@ impl Host for Quiet {
 
     fn wake() {}
 
+    /// A block nobody shared is this device's, which may write a blank over one that will not
+    /// open.
+    fn owned(_: &Arc<Mutex<Self>>, _: Uuid) -> bool {
+        true
+    }
+
     fn record(shared: &Arc<Mutex<Self>>, error: ClientError) {
         eprintln!("{error}");
         shared.lock().unwrap().errors.push(error.to_string());
@@ -134,8 +200,9 @@ impl Host for Quiet {
         Self::record(shared, error);
     }
 
-    fn report(_: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
+    fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
         eprintln!("{message}");
+        shared.lock().unwrap().reported.push(message);
     }
 
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool) {
@@ -221,19 +288,27 @@ fn with_another_device<F: Future<Output = ()>>(
         Replicas<Quiet>,
     ) -> F,
 ) {
-    with_devices(
-        true,
-        false,
-        be_block_client::Clock::real(),
-        |peer, another, _, shared, replicas| {
-            test(
-                peer,
-                another.expect("another device signed in"),
-                shared,
-                replicas,
-            )
-        },
-    );
+    with_another_device_on(be_block_client::Clock::real(), test);
+}
+
+/// As `with_another_device`, this device's modules on `clock`.
+fn with_another_device_on<F: Future<Output = ()>>(
+    clock: be_block_client::Clock,
+    test: impl FnOnce(
+        Arc<Peer<MemoryStore>>,
+        Peer<MemoryStore>,
+        Arc<Mutex<Quiet>>,
+        Replicas<Quiet>,
+    ) -> F,
+) {
+    with_devices(true, false, clock, |peer, another, _, shared, replicas| {
+        test(
+            peer,
+            another.expect("another device signed in"),
+            shared,
+            replicas,
+        )
+    });
 }
 
 fn with_devices<F: Future<Output = ()>>(
@@ -310,7 +385,7 @@ thread_local! {
 
 /// Loses the object `hash` everywhere, from the first device's store and the server's, as one
 /// gone for good would be: the server still names the commits that hold it.
-fn lose_everywhere(hash: be_block_store::Hash) {
+fn lose_everywhere(hash: be_lib_parts::Hash) {
     use be_block_store::ObjectStore;
     let store = DEVICE_STORE.take().expect("a device signed in");
     store.remove(hash).expect("the device lets the object go");
@@ -424,11 +499,7 @@ fn receive_frames<C: be_block_content::LiveEdit + Clone + Default>(
         mine.into_iter().map(|(_, frame)| frame).collect()
     };
     for frame in frames {
-        let message = frame
-            .split_first_chunk::<4>()
-            .filter(|(length, payload)| u32::from_be_bytes(**length) as usize == payload.len())
-            .and_then(|(_, payload)| be_sdk_type_guest::editor::ToEditor::decode(payload))
-            .or_else(|| be_sdk_type_guest::editor::ToEditor::decode(&frame));
+        let message = be_sdk_type_guest::editor::ToEditor::decode(&frame);
         // What the mirror answers goes back to the replica, as an editor sends it.
         if let Some(answer) = message.and_then(|message| mirror.receive(message)) {
             replicas.relay_from_editor(block, editor, answer.encode(), std::time::Instant::now());
@@ -519,7 +590,6 @@ impl be_sdk_type_guest::abi::Guest for Writing {
     fn step(
         &mut self,
         inbound: Vec<Vec<u8>>,
-        _: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<be_sdk_type_guest::abi::Flow, String> {
         use be_sdk_type_api::host::guest::PartWriter;
@@ -611,7 +681,7 @@ async fn put_part<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     bytes: &[u8],
-) -> Result<be_block_store::PartRef, ClientError> {
+) -> Result<be_lib_parts::PartRef, ClientError> {
     let mut writer = peer.part_writer(block).await?;
     writer.write(bytes)?;
     let written = writer.finish()?;
@@ -633,15 +703,20 @@ thread_local! {
 
 /// The modules of the test types and the text and counter types, on `clock`.
 async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
+    test_modules_of(clock, None).await
+}
+
+/// The test's modules, of a build whose formats are those `formats` names: this one does not read
+/// the journals another writes.
+async fn test_modules_of(
+    clock: be_block_client::Clock,
+    formats: Option<&'static str>,
+) -> crate::Modules {
     let counter = match COUNTER_IN_WASM.get() {
-        true => crate::modules::wasm(
-            "be3.counter",
-            Ok(crate::modules::tag_of(COUNTER_TYPES)),
-            |host| host.load_bytes(COUNTER_TYPES),
-        ),
+        true => crate::modules::wasm("be3.counter", |host| host.load_bytes(COUNTER_TYPES)),
         false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
     };
-    started(
+    let mut modules = started(
         vec![
             in_process::<sections::BlockTypes>("test.sections"),
             in_process::<probe::BlockTypes>("test.probe"),
@@ -652,7 +727,11 @@ async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
         ],
         clock,
     )
-    .await
+    .await;
+    if let Some(formats) = formats {
+        modules.take_formats_for(formats);
+    }
+    modules
 }
 
 /// The ten sections, `changed` ones replaced, as a part of the block of their own: the
@@ -677,7 +756,7 @@ fn base() -> Sections {
 async fn section_parts(
     peer: &Peer<MemoryStore>,
     manifest: &Manifest,
-) -> Vec<be_block_store::PartRef> {
+) -> Vec<be_lib_parts::PartRef> {
     let stored = peer
         .load_first_part(manifest)
         .await
@@ -688,21 +767,39 @@ async fn section_parts(
         .collect()
 }
 
+/// Asks for the sections with `journal` replayed on none, as a reader outside the session does.
+fn replaying(
+    connection: &mut be_sdk_type_api::ops::Connection,
+    journal: be_block_protocol::Journal,
+) -> be_sdk_type_api::Ticket<Result<be_sdk_type_api::Written, be_sdk_type_api::Failure>> {
+    let held = journal.base.sequence;
+    be_sdk_type_api::replicas::embed::replay(
+        connection,
+        Sections::CONTENT_TYPE,
+        None,
+        journal,
+        held,
+        Vec::new(),
+        Uuid::nil(),
+    )
+}
+
 /// A journal on `head`, by the build `tag` names, whose base state goes by `part`, with one
 /// entry past it, so a reader outside the session replays it.
 fn journal_by(
     tag: be_sdk_type_api::SessionTag,
     head: Option<be_block_commit::CommitId>,
-    part: be_block_store::PartRef,
+    part: be_lib_parts::PartRef,
 ) -> be_block_protocol::Journal {
     let kept = be_sdk_type_guest::wire::Submitted {
         through: 0,
         entry: be_sdk_type_guest::wire::Entry::Keep {
-            commit: be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"kept")),
+            commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
         },
     };
     be_block_protocol::Journal {
-        tag: be_block_store::Hash::from_bytes(tag.0),
+        tag: be_lib_parts::Hash::from_bytes(tag.0),
+        run: be_block_commit::Run::first(Uuid::nil()),
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: 0,
@@ -848,6 +945,145 @@ fn heard_entries_of(peer: &Peer<MemoryStore>, block: Uuid) -> usize {
         .map_or(0, |journal| journal.entries.len())
 }
 
+/// As `step_until_replicas`, hearing what the connection said before each look: `step` waits for
+/// something more, which may never come once what `done` looks for was said.
+async fn heard_until(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    what: &str,
+    done: impl Fn(&Replicas<Quiet>) -> bool,
+) {
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            hear(peer, shared, replicas);
+            if done(replicas) {
+                return;
+            }
+            step(peer, shared, replicas).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "never {what}");
+}
+
+/// Waits until the server numbered what `block`'s replica submitted: until it is answered. The
+/// device's connection is not heard, so the replica does not hear of it.
+async fn submitted(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    pump_until(
+        peer,
+        shared,
+        replicas,
+        "had its edit numbered",
+        |replicas| {
+            replicas
+                .submissions_of(block)
+                .is_some_and(|(submitting, _, kept)| submitting == 0 && !kept.is_empty())
+        },
+    )
+    .await;
+}
+
+/// The last number of `block`'s order this device's journal holds.
+fn this_devices_order(peer: &Peer<MemoryStore>, block: Uuid) -> Option<u64> {
+    let journal = peer.sealed_journal(block)?;
+    Some(
+        journal
+            .entries
+            .last()
+            .map_or(journal.base.sequence, |entry| entry.sequence),
+    )
+}
+
+/// Steps until this device's journal reaches `sequence` and `block`'s replica holds every edit
+/// it was sent in it.
+async fn journaled_through(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    sequence: u64,
+) {
+    heard_until(
+        peer,
+        shared,
+        replicas,
+        &format!("journaled every edit through {sequence}"),
+        |replicas| {
+            this_devices_order(peer, block) == Some(sequence)
+                && replicas
+                    .status(block)
+                    .is_some_and(|status| status.journaled && status.taken > 0)
+        },
+    )
+    .await;
+}
+
+/// Sends what this device kept, rejoins every session and sends what sealing before that kept, as
+/// the worker's loop does after reconnecting, until `block`'s replica and the server's head both count `expected`.
+async fn rejoined_counting(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    expected: i64,
+) {
+    drain_all(peer, shared, replicas, block).await;
+    replicas.reconnect((peer, shared));
+    let mut last = (0, 0);
+    let reached = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            step(peer, shared, replicas).await;
+            if replicas.joining() {
+                continue;
+            }
+            drain_all(peer, shared, replicas, block).await;
+            let head = peer.remote_head(block).await.expect("the server answers");
+            replicas.heard_head((peer, shared), block, head.expect("the counter has a head"));
+            last = (
+                counted(peer, shared, replicas, block).await,
+                count_on_the_server(peer, block).await,
+            );
+            if last == (expected, expected) {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(
+        reached.is_ok(),
+        "never counted {expected}: the replica and the server's head count {last:?}"
+    );
+}
+
+/// The count of the server's head of the counter `block`.
+async fn count_on_the_server(peer: &Peer<MemoryStore>, block: Uuid) -> i64 {
+    use be_type_example_counter::CounterContent;
+    let head = peer
+        .remote_head(block)
+        .await
+        .expect("the server answers")
+        .expect("the counter has a head");
+    let manifest = peer
+        .load_head(block, head)
+        .await
+        .expect("the head is read")
+        .manifest;
+    let stored = peer
+        .load_manifest(&manifest)
+        .await
+        .expect("the head's content is read");
+    CounterContent::from_stored(&stored)
+        .expect("the counter decodes")
+        .root()
+        .value()
+}
+
 /// The last local edit the submissions `block`'s replica keeps hold.
 fn last_kept(replicas: &Replicas<Quiet>, block: Uuid) -> u64 {
     replicas
@@ -965,6 +1201,141 @@ async fn carry_an_edit_over_a_restart(
     );
 
     (block, added)
+}
+
+/// Opens a new counter online and adds 1 in it as editor 7, whose submission fails as `failing`
+/// as it is written ahead.
+async fn edit_that_failed_before_it_was_sent(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    failing: ClientError,
+) -> Uuid {
+    use be_type_example_counter::CounterContent;
+    let block = peer
+        .create::<CounterContent>(BlockParent::Root)
+        .await
+        .expect("the counter is made");
+    replicas
+        .open((peer, shared), block, CounterContent::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens");
+    replicas.pump((peer, shared)).await;
+    replicas.attach(block, 7, true);
+    let failure = failing.to_string();
+    replicas.failing_keep = Some(failing);
+    add_to_counter(replicas, block, 7, 1);
+    step_until_replicas(peer, shared, replicas, "failed the edit", |_, shared| {
+        shared.lock().unwrap().errors == [failure.as_str()]
+    })
+    .await;
+    block
+}
+
+/// As a write to a full disk fails.
+fn full_disk() -> ClientError {
+    ClientError::Store(be_block_store::StoreError::Io(std::io::Error::other(
+        "a test",
+    )))
+}
+
+/// On a device with no connection, restarts the order of a new `Tally` (a seal of a session state
+/// past `RESTART_LIMIT`) while an edit adding 10 is on its way from its module, which its replica
+/// carries over and submits again; then adds 5, waits until the device holds both in its journal,
+/// and opens the block again. The tally counts 15 before and after.
+async fn carry_an_edit_never_sent_over_a_restart(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    assert!(!peer.is_attached());
+    let block = peer
+        .create::<Tally>(BlockParent::Root)
+        .await
+        .expect("the tally is made");
+    peer.save(block, &Tally::default(), None)
+        .await
+        .expect("the empty tally is saved");
+    replicas.restart_limits.lower(block, RESTART_LIMIT);
+    replicas
+        .open((peer, shared), block, Tally::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens");
+    let editor = 7;
+    let mut mirror = attach_mirror::<Tally>(peer, shared, replicas, block, editor).await;
+    let grow = RESTART_LIMIT as usize + 1;
+    operate(replicas, block, editor, &mut mirror, TallyOp::Grow(grow));
+    // The first its module took asked for the content (`attach_mirror`).
+    let journaled = |replicas: &Replicas<Quiet>, edits: u64| {
+        replicas
+            .status(block)
+            .is_some_and(|status| status.taken > edits && status.journaled)
+    };
+    step_until_replicas(peer, shared, replicas, "journaled the growth", |held, _| {
+        journaled(held, 1)
+    })
+    .await;
+    receive_frames(shared, replicas, block, editor, &mut mirror);
+
+    // The restart is numbered first, and the edit made before its replica hears it.
+    replicas.hold_calls(crate::replicas::HeldCall::Submit, 2);
+    replicas.seal((peer, shared), block, false).await;
+    step_until_replicas(peer, shared, replicas, "made the restart", |held, _| {
+        held.held_calls() == 1
+    })
+    .await;
+    operate(replicas, block, editor, &mut mirror, TallyOp::Add(10));
+    step_until_replicas(peer, shared, replicas, "made the edit", |held, _| {
+        held.held_calls() == 2
+    })
+    .await;
+    replicas.release_calls((peer, shared)).await;
+    step_until_replicas(
+        peer,
+        shared,
+        replicas,
+        "carried the edit over",
+        |held, _| {
+            held.submissions_of(block)
+                .is_some_and(|(_, restarts, kept)| restarts == 1 && kept.len() == 1)
+        },
+    )
+    .await;
+    receive_frames(shared, replicas, block, editor, &mut mirror);
+    operate(replicas, block, editor, &mut mirror, TallyOp::Add(5));
+    step_until_replicas(peer, shared, replicas, "journaled both edits", |held, _| {
+        journaled(held, 3)
+    })
+    .await;
+    assert_eq!(tally_of(peer, shared, replicas, block).await, 15);
+
+    *replicas = Replicas::new(test_modules(be_block_client::Clock::real()).await);
+    replicas
+        .open((peer, shared), block, Tally::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens again");
+    step_until_replicas(peer, shared, replicas, "loaded again", |held, _| {
+        held.status(block)
+            .is_some_and(|status| status.undo.is_some())
+    })
+    .await;
+    assert_eq!(tally_of(peer, shared, replicas, block).await, 15);
+    let errors = std::mem::take(&mut shared.lock().unwrap().errors);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// What `block`'s open replica counts.
+async fn tally_of(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) -> i64 {
+    let bytes = replicas
+        .content((peer, shared), block)
+        .await
+        .expect("the tally is open");
+    Tally::decode(&bytes).expect("the tally decodes").count
 }
 
 /// A text block typed in offline, "socks", whose replica, connected again, holds its rejoin for
@@ -1286,6 +1657,17 @@ async fn counted(
         .value()
 }
 
+/// Asserts that nobody was told of a lost edit of `block`, nor of anything that failed.
+fn assert_nothing_lost(shared: &Arc<Mutex<Quiet>>, replicas: &Replicas<Quiet>, block: Uuid) {
+    let undo = replicas.status(block).and_then(|status| status.undo);
+    assert!(
+        undo.is_some_and(|undo| !undo.lost_edits),
+        "no edit was lost"
+    );
+    let errors = std::mem::take(&mut shared.lock().unwrap().errors);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
 /// A counter its editor 7 added 1 to, which a seal keeps, and then 2, which the order holds past
 /// that seal: the block.
 async fn counter_with_an_edit_past_its_seal(
@@ -1369,4 +1751,332 @@ async fn add_while_a_restarted_replica_rejoins(
         |replicas, _| replicas.rejoin_parked(block),
     )
     .await;
+}
+
+/// The server numbers each of `by`, added to the counter `block` on the account's laptop, which
+/// opens it in its live session for each and then leaves.
+async fn add_on_the_laptop(laptop: &Arc<Peer<MemoryStore>>, block: Uuid, by: &[i64]) {
+    use be_type_example_counter::CounterContent;
+    let shared = Arc::new(Mutex::new(Quiet::default()));
+    for by in by {
+        let mut laptops = Replicas::new(test_modules(be_block_client::Clock::manual()).await);
+        laptops
+            .open((laptop, &shared), block, CounterContent::CONTENT_TYPE, true)
+            .await
+            .expect("the laptop opens the counter");
+        while laptops.joining() {
+            laptops.woken().await;
+            laptops.pump((laptop, &shared)).await;
+        }
+        laptops.attach(block, 9, true);
+        let before = last_kept(&laptops, block);
+        add_to_counter(&mut laptops, block, 9, *by);
+        pump_until(
+            laptop,
+            &shared,
+            &mut laptops,
+            "had its edit numbered",
+            |laptops| {
+                last_kept(laptops, block) > before
+                    && laptops
+                        .submissions_of(block)
+                        .is_some_and(|(submitting, ..)| submitting == 0)
+            },
+        )
+        .await;
+        laptop
+            .connection()
+            .leave_session(block)
+            .await
+            .expect("the laptop leaves");
+    }
+}
+
+/// As the server refuses to let an account that lost a block join its session.
+fn lost_access() -> ClientError {
+    ClientError::Refused(
+        be_block_protocol::ErrorCode::PermissionDenied,
+        "not viewable".into(),
+    )
+}
+
+/// `peer` hears, as from a tree it reads, that this account's access to `summary`'s block is now
+/// `access`: newer than anything the test's server, where it never changed, says of the block.
+async fn learn_access(
+    peer: &Peer<MemoryStore>,
+    summary: &be_block_protocol::BlockSummary,
+    access: be_block_graph::Access,
+) {
+    let known = peer.known_summary(summary.id);
+    let changed = known.map_or(summary.changed, |known| known.changed);
+    peer.learn(&[be_block_protocol::BlockSummary {
+        access,
+        changed: changed + 1_000,
+        ..summary.clone()
+    }])
+    .await
+    .expect("the summary is taken");
+}
+
+/// Waits until the join on its way failed (`Replicas::failing_joins`).
+async fn join_failed(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    assert!(replicas.joining(), "a join is on its way");
+    pump_until(peer, shared, replicas, "failed to join", |replicas| {
+        !replicas.joining()
+    })
+    .await;
+}
+
+/// Waits until a replica whose join failed, on `clock`, joins again: `seconds` after, not before.
+async fn joins_again_after(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    clock: &be_block_client::Clock,
+    seconds: u64,
+) {
+    let last = std::time::Duration::from_secs(1);
+    clock.advance(std::time::Duration::from_secs(seconds) - last);
+    replicas.pump((peer, shared)).await;
+    assert!(!replicas.joining(), "joined again before {seconds} s");
+    clock.advance(last);
+    step_until_replicas(peer, shared, replicas, "joined again", |replicas, _| {
+        replicas.joining()
+    })
+    .await;
+}
+
+/// Rejoins `block`'s session and holds the join's answer (`hold_rejoins`).
+async fn rejoin_and_hold(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    replicas.hold_rejoins(true);
+    replicas.reconnect((peer, shared));
+    heard_until(
+        peer,
+        shared,
+        replicas,
+        "held the rejoin's answer",
+        |replicas| replicas.rejoin_parked(block),
+    )
+    .await;
+}
+
+/// Lets go of the rejoin held (`rejoin_and_hold`), and waits until its answer was taken.
+async fn take_the_rejoin(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    replicas.hold_rejoins(false);
+    pump_until(
+        peer,
+        shared,
+        replicas,
+        "took the rejoin's answer",
+        |replicas| !replicas.joining(),
+    )
+    .await;
+}
+
+/// The process stops with nothing closed and starts again: opens the counter `block` afresh,
+/// with editor 7 attached. The module's calls still out are lost with it.
+async fn opened_after_a_crash(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: Replicas<Quiet>,
+    block: Uuid,
+) -> Replicas<Quiet> {
+    use be_type_example_counter::CounterContent;
+    drop(replicas);
+    let mut replicas = Replicas::new(test_modules(be_block_client::Clock::manual()).await);
+    replicas
+        .open((peer, shared), block, CounterContent::CONTENT_TYPE, true)
+        .await
+        .expect("the counter opens again");
+    replicas.pump((peer, shared)).await;
+    replicas.attach(block, 7, true);
+    replicas
+}
+
+/// As `opened_after_a_crash`, its join answered no sooner than the replica opens without it: the
+/// clock moves on until it does.
+async fn opened_early_after_a_crash(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: Replicas<Quiet>,
+    block: Uuid,
+) -> Replicas<Quiet> {
+    use be_type_example_counter::CounterContent;
+    drop(replicas);
+    let clock = be_block_client::Clock::manual();
+    let mut replicas = Replicas::new(test_modules(clock.clone()).await);
+    let waited = async {
+        loop {
+            clock.advance(crate::EARLY_OPEN);
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::select! {
+        opened = replicas.open((peer, shared), block, CounterContent::CONTENT_TYPE, true) => {
+            opened.expect("the counter opens again");
+        }
+        () = waited => {}
+    }
+    replicas.pump((peer, shared)).await;
+    replicas.attach(block, 7, true);
+    replicas
+}
+
+/// Runs what is out until `block`'s replica is on another head than `before` and this device's
+/// journal starts from it.
+async fn journal_moved_on(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    before: CommitId,
+) {
+    pump_until(peer, shared, replicas, "merged the rename", |replicas| {
+        let head = replicas.status(block).and_then(|status| status.head);
+        let based = peer
+            .sealed_journal(block)
+            .is_some_and(|journal| journal.base.commit == head);
+        based && head != Some(before)
+    })
+    .await;
+}
+
+/// Steps until the counter `block` shows `expected` and the order holds every edit made of it.
+async fn journaled_counting(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    expected: i64,
+) {
+    let mut last = 0;
+    let reached = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            hear(peer, shared, replicas);
+            replicas.pump((peer, shared)).await;
+            last = counted(peer, shared, replicas, block).await;
+            let journaled = replicas
+                .status(block)
+                .is_some_and(|status| status.journaled);
+            if last == expected && journaled {
+                return;
+            }
+            step(peer, shared, replicas).await;
+            // Reading the count is an event of its own: what else runs here gets its turn.
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(
+        reached.is_ok(),
+        "never journaled a count of {expected}: it counts {last}, and this device's order is at \
+         {:?}",
+        this_devices_order(peer, block)
+    );
+}
+
+/// Drains, joins what waited for a drain (`created`) and steps, as the worker's loop does, until
+/// `block`'s replica is in its live session.
+async fn joined_after_a_drain(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    let joined = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            drain_all(peer, shared, replicas, block).await;
+            replicas.created((peer, shared));
+            hear(peer, shared, replicas);
+            replicas.pump((peer, shared)).await;
+            if replicas.joined_blocks().contains(&block) {
+                return;
+            }
+            step(peer, shared, replicas).await;
+        }
+    })
+    .await;
+    assert!(joined.is_ok(), "never joined once its seals were sent");
+}
+
+/// Pumps until the seal of what the server ordered, made as the connection drops, waits in the
+/// outbox.
+async fn sealed_as_it_dropped(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    pump_until(
+        peer,
+        shared,
+        replicas,
+        "sealed what the server ordered",
+        |replicas| {
+            !peer.pending_commits(block).is_empty()
+                && replicas
+                    .publishing_of(block)
+                    .is_some_and(|(publishing, ..)| publishing == 0)
+        },
+    )
+    .await;
+}
+
+/// Numbers an edit of a counter offline and stops as in a crash before sealing it, with what the
+/// server ordered before it `sealed` or not, then writes the counter with no replica open. Opened
+/// again, it takes the next edit, and each counts once here and on the server.
+fn written_with_no_replica_open_after_a_crash(sealed: bool) {
+    with_test_types_on(
+        be_block_client::Clock::manual(),
+        |peer, shared, mut replicas| async move {
+            use be_type_example_counter::{Counter, CounterContent};
+            let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
+            if !sealed {
+                replicas.hold_calls(crate::replicas::HeldCall::Publish, 1);
+            }
+            let (connection, token) = (peer.connection(), peer.token());
+            peer.detach();
+            replicas.disconnected();
+            add_to_counter(&mut replicas, block, 7, 4);
+            journaled_through(&peer, &shared, &mut replicas, block, 3).await;
+            match sealed {
+                true => sealed_as_it_dropped(&peer, &shared, &mut replicas, block).await,
+                false => {
+                    pump_until(
+                        &peer,
+                        &shared,
+                        &mut replicas,
+                        "made the seal the crash loses",
+                        |replicas| replicas.held_calls() == 1,
+                    )
+                    .await;
+                }
+            }
+            drop(replicas);
+            peer.update_content::<CounterContent, _>(block, async |_| Ok(vec![Counter::add(8)]))
+                .await
+                .expect("this device writes a head");
+            let replicas = Replicas::new(test_modules(be_block_client::Clock::manual()).await);
+            let mut replicas = opened_after_a_crash(&peer, &shared, replicas, block).await;
+            add_to_counter(&mut replicas, block, 7, 16);
+            journaled_counting(&peer, &shared, &mut replicas, block, 31).await;
+            peer.attach(connection, token)
+                .await
+                .expect("the device is connected again");
+            rejoined_counting(&peer, &shared, &mut replicas, block, 31).await;
+        },
+    );
 }

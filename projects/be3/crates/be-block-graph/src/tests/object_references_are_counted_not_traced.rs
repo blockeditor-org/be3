@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::Hash;
-
 #[test]
 fn object_references_are_counted_not_traced() {
     let shared = Hash::of(b"shared chunk");

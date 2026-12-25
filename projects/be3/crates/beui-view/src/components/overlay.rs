@@ -7,8 +7,8 @@ use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::reactive::{
-    Get, Memo, Set, Signal, StoredCell, create_binding, create_memo, create_signal, on_cleanup,
-    provide_context, use_context,
+    Get, Memo, ReadSignal, Set, Signal, StoredCell, create_binding, create_memo, create_signal,
+    on_cleanup, provide_context, use_context,
 };
 use crate::types::Color;
 use crate::types::InertBelow;
@@ -16,6 +16,7 @@ use crate::types::LayerLevel;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
+use crate::types::WindowReport;
 use crate::types::WindowSpec;
 
 /// A layer over the document: placed against `anchor`, shown while `open`, making inert beneath
@@ -33,6 +34,10 @@ pub fn Overlay(
     /// Whether it takes input itself; false for what only shows (a tooltip, a drag preview).
     #[prop(default = true)]
     takes_input: Prop<bool>,
+    /// Given a node in its content, the layer takes no input, and that node's area alone still
+    /// shuts presses out, to no effect: the panel of one on its way out.
+    #[prop(default = None)]
+    shuts_out: Prop<Option<NodeRef>>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
     /// Keeps Tab inside it and makes it a key boundary.
     #[prop(default = true)]
@@ -61,6 +66,7 @@ pub fn Overlay(
         bounds,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -68,6 +74,8 @@ pub fn Overlay(
         pointer,
         beak,
         window: Prop::Static(None),
+        on_report: Callback::empty(),
+        dims: Prop::Static(true),
         open,
         on_escape,
         on_press_outside,
@@ -91,6 +99,12 @@ pub fn WindowLayer(
     #[prop(default = 0.0)] beak: Prop<f32>,
     /// The window of its own a host shows it as, `None` while it is an overlay in its window.
     window: Prop<Option<WindowSpec>>,
+    /// Hears what the host reports of that window.
+    on_report: Callback<WindowReport>,
+    /// Whether the scrim of a `Backdrop` in its content shows (`use_overlay_scrim` reads it
+    /// either way).
+    #[prop(default = true)]
+    dims: Prop<bool>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -103,6 +117,7 @@ pub fn WindowLayer(
         bounds: Prop::Static(None),
         inert_below,
         takes_input: Prop::Static(true),
+        shuts_out: Prop::Static(None),
         level,
         contains_focus,
         shown_in,
@@ -110,6 +125,8 @@ pub fn WindowLayer(
         pointer,
         beak,
         window,
+        on_report,
+        dims,
         open,
         on_escape,
         on_press_outside,
@@ -124,6 +141,7 @@ struct Layer {
     bounds: Prop<Option<Rect>>,
     inert_below: Prop<InertBelow>,
     takes_input: Prop<bool>,
+    shuts_out: Prop<Option<NodeRef>>,
     level: Prop<LayerLevel>,
     contains_focus: Prop<bool>,
     shown_in: Prop<Option<WindowId>>,
@@ -131,6 +149,8 @@ struct Layer {
     pointer: Option<NodeRef>,
     beak: Prop<f32>,
     window: Prop<Option<WindowSpec>>,
+    on_report: Callback<WindowReport>,
+    dims: Prop<bool>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -145,6 +165,7 @@ fn layer(layer: Layer) -> NodeId {
         bounds,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -152,6 +173,8 @@ fn layer(layer: Layer) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
+        dims,
         open,
         on_escape,
         on_press_outside,
@@ -168,10 +191,14 @@ fn layer(layer: Layer) -> NodeId {
         anchor,
         placement,
         bounds,
-        scrim: Prop::dynamic(move || backdrop.color.get()),
+        scrim: Prop::dynamic(move || match dims.get() {
+            true => backdrop.color.get(),
+            false => Color::TRANSPARENT,
+        }),
         scrim_radius: Prop::dynamic(move || backdrop.radius.get()),
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -179,6 +206,7 @@ fn layer(layer: Layer) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
@@ -200,6 +228,7 @@ pub(crate) struct OverlayProps {
     pub(crate) scrim_radius: Prop<f32>,
     pub(crate) inert_below: Prop<InertBelow>,
     pub(crate) takes_input: Prop<bool>,
+    pub(crate) shuts_out: Prop<Option<NodeRef>>,
     pub(crate) level: Prop<LayerLevel>,
     pub(crate) contains_focus: Prop<bool>,
     pub(crate) shown_in: Prop<Option<WindowId>>,
@@ -207,6 +236,7 @@ pub(crate) struct OverlayProps {
     pub(crate) pointer: Option<NodeRef>,
     pub(crate) beak: Prop<f32>,
     pub(crate) window: Prop<Option<WindowSpec>>,
+    pub(crate) on_report: Callback<WindowReport>,
     pub(crate) on_escape: Callback<(), bool>,
     pub(crate) on_press_outside: Callback<bool>,
     pub(crate) on_closed_with_parent: Callback<()>,
@@ -221,6 +251,23 @@ struct OverlayBackdrop {
     radius: Signal<f32>,
     /// Whether a `Backdrop` holds it: an overlay has one scrim.
     claimed: StoredCell<bool>,
+}
+
+/// The scrim a `Backdrop` sets on the overlay this is called in the content of, clear while none
+/// is placed: for what shows it somewhere else too.
+#[derive(Clone, Copy)]
+pub struct OverlayScrim {
+    pub color: ReadSignal<Color>,
+    pub radius: ReadSignal<f32>,
+}
+
+pub fn use_overlay_scrim() -> OverlayScrim {
+    let OverlayBackdrop { color, radius, .. } =
+        use_context().expect("an overlay's scrim is read in its content");
+    OverlayScrim {
+        color: color.read_only(),
+        radius: radius.read_only(),
+    }
 }
 
 /// The scrim of the overlay it is placed in, around that overlay's content (a dialog's panel):

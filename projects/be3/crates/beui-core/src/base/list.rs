@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::PixelGrid;
@@ -7,11 +8,12 @@ use beui_types::{Rect, Vec2, pos2};
 use crate::child_list::{ChildHost, ChildItem, NodeChildren};
 use crate::document::Document;
 use crate::layout::share::{Part, share, snapped_run};
-use crate::node::{Element, NodeOf, Rects};
+use crate::node::{Element, NodeOf, Rects, ScrollAnchor};
 use beui_tree::child_list::ChildList;
 use beui_types::NodeId;
 
-use beui_types::{Align, Direction, ItemSize, Justify, Sizing};
+use beui_types::insets::pass_along;
+use beui_types::{Align, Direction, ItemSize, Justify, Sides, Sizing};
 
 #[derive(Clone, Copy)]
 pub struct ListEntry {
@@ -338,7 +340,7 @@ impl ListNode {
             };
             let child_rect = match item.sticky && !self.wrap {
                 true => {
-                    let visible = *visible.get_or_insert_with(|| painter.clip_rect());
+                    let visible = *visible.get_or_insert_with(|| visible_of(doc, painter));
                     self.stuck(child_rect, rect, visible)
                 }
                 false => child_rect,
@@ -389,6 +391,16 @@ impl ListNode {
             },
         };
         (offset, length)
+    }
+}
+
+/// What shows of the list being laid out, clear of what covers the scrolls around it.
+fn visible_of(doc: &Document, painter: &Painter) -> Rect {
+    let list = doc.laying_out().expect("a list is laid out as itself");
+    let shown = painter.clip_rect();
+    match doc.clear_around(list) {
+        Some(clear) => shown.intersect(painter.to_local(clear)),
+        None => shown,
     }
 }
 
@@ -517,6 +529,9 @@ impl Element for ListNode {
     }
 
     fn layout(&mut self, doc: &mut Document, painter: &Painter, rect: Rect, out: &Rects) {
+        if self.items.iter().any(|item| item.size.rows_missing) {
+            doc.note_rows_missing();
+        }
         let (available_main, available_cross) = self.main_and_cross(rect.size());
         if !self.wrap {
             let line = self.line(doc, painter, available_main, available_cross, true);
@@ -557,16 +572,36 @@ impl Element for ListNode {
         crate::child_list::remove_hosted(self, child);
     }
 
-    fn passes_scroll_anchor(&self) -> bool {
-        true
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.items.iter().map(|item| item.child))
     }
 
-    fn sticks(&self, child: NodeId) -> bool {
-        !self.wrap
-            && self
-                .items
-                .iter()
-                .any(|item| item.child == child && item.size.sticky)
+    /// A wrapping list passes none: which child is at an edge changes with its width.
+    fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if self.wrap {
+            return;
+        }
+        let shown = |item: &ListEntry| (item.child, doc.any_shows([item.child]));
+        pass_along(self.direction, offered, self.items.iter().map(shown), offer);
+    }
+
+    fn scroll_anchor_shift(&self) -> Option<Vec2> {
+        Some(Vec2::ZERO)
+    }
+
+    fn for_each_scroll_anchor(
+        &self,
+        visit: &mut dyn FnMut(NodeId, ScrollAnchor) -> ControlFlow<()>,
+    ) {
+        let anchor = |item: &ListEntry| match item.size {
+            Sizing {
+                rows_missing: true, ..
+            } => ScrollAnchor::RowsMissing,
+            Sizing { sticky: true, .. } if !self.wrap => ScrollAnchor::Sticks,
+            _ => ScrollAnchor::Holds,
+        };
+        let mut items = self.items.iter();
+        let _ = items.try_for_each(|item| visit(item.child, anchor(item)));
     }
 
     fn kind(&self) -> &'static str {
@@ -789,7 +824,7 @@ impl Document {
             .remove(child);
     }
 
-    pub fn set_child_size(&mut self, parent: NodeOf<ListNode>, child: NodeId, size: Sizing) {
+    pub(crate) fn set_child_size(&mut self, parent: NodeOf<ListNode>, child: NodeId, size: Sizing) {
         let current = self
             .arena
             .get_as::<ListNode>(parent)

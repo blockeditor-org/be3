@@ -5,10 +5,7 @@ fn a_dock_declaration_round_trips_and_nests() {
     let declaration = declaration();
     let message = LayoutCommit {
         docks: vec![DockMessage::Declare(DockDeclare {
-            view: ViewRef {
-                instance: EditorInstanceId(1),
-                view: ViewId::MAIN,
-            },
+            instance: EditorInstanceId(1),
             declaration: Some(declaration.clone()),
         })],
         ..frame(1)
@@ -32,10 +29,7 @@ fn a_dock_declaration_round_trips_and_nests() {
         .unwrap();
     let foreign = LayoutCommit {
         docks: vec![DockMessage::Declare(DockDeclare {
-            view: ViewRef {
-                instance: EditorInstanceId(1),
-                view: ViewId::MAIN,
-            },
+            instance: EditorInstanceId(1),
             declaration: Some(spliced),
         })],
         ..frame(1)

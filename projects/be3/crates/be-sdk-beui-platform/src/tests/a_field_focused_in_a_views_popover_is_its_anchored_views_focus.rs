@@ -18,12 +18,24 @@ fn spaced() -> ShownView {
     region
 }
 
-fn focus(frame: &Frame, roles: &mut HashMap<AccessNodeId, Role>) -> Option<Role> {
-    let tree = frame.description.as_ref()?.tree.as_ref()?;
-    for (id, node) in &tree.nodes {
-        roles.insert(*id, node.role());
+/// What a host holds of a view's tree: each node's role, and which has the focus.
+#[derive(Default)]
+struct Held {
+    roles: HashMap<AccessNodeId, Role>,
+    focus: Option<AccessNodeId>,
+}
+
+impl Held {
+    /// The role of what has the focus once `frame` said what changed.
+    fn focus(&mut self, frame: &Frame) -> Option<Role> {
+        if let Some(description) = &frame.description {
+            let tree = &description.tree;
+            self.roles
+                .extend(tree.nodes.iter().map(|(id, node)| (*id, node.role())));
+            self.focus = Some(tree.focus);
+        }
+        self.roles.get(&self.focus?).copied()
     }
-    roles.get(&tree.focus).copied()
 }
 
 #[test]
@@ -34,13 +46,13 @@ fn a_field_focused_in_a_views_popover_is_its_anchored_views_focus() {
         &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
-                <styled::Popover label="Join" open={open}>|_handle: styled::PopoverHandle|
+                <styled::Button label="Join" open={open}>|_handle: styled::PopupHandle|
                     <styled::TextInput
                         value={create_signal(String::new())}
                         focused=true
                         label="Password"
                     />
-                </styled::Popover>
+                </styled::Button>
             }
         }),
     );
@@ -52,17 +64,17 @@ fn a_field_focused_in_a_views_popover_is_its_anchored_views_focus() {
         panic!("the open popover is one layer: {:?}", frame.anchored);
     };
     let popover = anchored_shown(&shown, layer);
-    let mut roles = HashMap::default();
+    let (mut popovers, mut mains) = (Held::default(), Held::default());
     for _ in 0..3 {
         let framed = one_anchored(&mut surface, &popover);
         let main = one(&mut surface, &shown);
         assert_eq!(
-            focus(&framed, &mut roles),
+            popovers.focus(&framed),
             Some(Role::TextInput),
             "the field stays the popover's focus in frames where it does not change"
         );
         assert_ne!(
-            focus(&main, &mut HashMap::default()),
+            mains.focus(&main),
             Some(Role::TextInput),
             "the view the popover escapes from does not claim its focus"
         );

@@ -31,17 +31,18 @@ pub use be_wasm_password::Password;
 use be_wasm_host_types::{Notice, ShownNotices};
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, frames, host, host::HostStatistics, host::LockState,
-    host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, stack_state,
+    host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, status,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use be_wasm_sandbox_host::Platform;
 use be_wasm_sandbox_host::Server;
-pub use be_wasm_sandbox_host::{Capabilities, Loader, Staged};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod compositor;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::Root;
+pub use compositor::Asked;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::{Polled, Root};
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
@@ -57,18 +58,6 @@ pub struct FileAsk {
     /// which the dialog is for: none for an instance it runs no app in, which it refuses.
     pub app: Option<String>,
     pub kind: FileAskKind,
-}
-
-/// A read of an app's staged data the root asked of the host for the stack's instance
-/// (`host.read-data`), which the host answers (`Root::answer_data_read`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DataRead {
-    /// What `answer_data_read` names it by.
-    pub id: u64,
-    /// The app the host runs in the root's instance named.
-    pub app: String,
-    /// The file among the app's data files, or none for its listing.
-    pub path: Option<String>,
 }
 
 /// A read of a file dropped on the host's window the root asked of the host
@@ -108,7 +97,19 @@ trait Inline {
     fn take_outbound(&mut self) -> Vec<Vec<u8>>;
     /// Whether the root woke itself since the last call.
     fn take_wake(&mut self) -> bool;
+    /// Answers `reply` with the file shipped with the host at `path`, a path checked already
+    /// (`host.read-file`).
+    fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply)
+    where
+        Self: Sized;
+    /// Answers `reply` with whether what the host keeps on this device stays kept
+    /// (`host.keep-storage`).
+    fn keep_storage(core: &mut Core<Self>, reply: Reply<bool>)
+    where
+        Self: Sized;
 }
+
+type FileReply = Reply<Result<Vec<u8>, String>>;
 
 /// Where a frame got to.
 enum Progress {
@@ -125,7 +126,7 @@ enum Progress {
 
 /// The frame being drawn.
 struct Drawing {
-    ticket: Ticket<FrameDone, be_wasm_ops::wire::Schema>,
+    ticket: Ticket<FrameDone>,
     deadline: Instant,
     /// When the root itself counts as stopped: its patience past the deadline.
     give_up: Instant,
@@ -134,7 +135,7 @@ struct Drawing {
 }
 
 /// The answer to the root's `host.paste`: a clip item in be-wasm-ops' encoding, or none.
-type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Schema>;
+type PasteReply = Reply<Option<Vec<u8>>>;
 
 /// The name the root's bytes are counted under by a test's pacer, which counts each guest
 /// it paces by its name (`be_sim::Rounds::sent`).
@@ -156,8 +157,12 @@ struct Core<G> {
     /// from the frames between them (`awaited`).
     ops: be_wasm_ops::open::OpenOps,
     sandbox: Server,
+    /// The other root whose windows this one shows, if it was given one
+    /// (`Root::showing_compositor`).
+    #[cfg(not(target_arch = "wasm32"))]
+    compositor: Option<compositor::Compositor>,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
-    deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
+    deadlines: Vec<Reply<()>>,
     drawing: Option<Drawing>,
     /// How the frame being drawn ended, once it did.
     drawn: Option<Outcome>,
@@ -170,27 +175,27 @@ struct Core<G> {
     /// What `host.fallbacks` answers: the system's faces for characters, as `Fonts` encoded.
     fallbacks: fn(&[char]) -> Option<Vec<u8>>,
     /// The paintings asked of the root and not answered yet.
-    painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    painting: Option<Ticket<Vec<u8>>>,
     /// The hit asked of the root (`paintings.hit`) and not answered yet.
-    hitting: Option<Ticket<Option<u64>, be_wasm_ops::wire::Schema>>,
+    hitting: Option<Ticket<Option<u64>>>,
     /// What the root answered the hit asked of it, until taken (`take_hit`): the layer a press
     /// reaches, or none.
     hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
-    /// The root's `stack-state.in-step` the host asked and has no answer to yet.
-    in_step: Option<Ticket<be_wasm_root_api::StackInStep, be_wasm_ops::wire::Schema>>,
+    /// The root's `status.in-step` the host asked and has no answer to yet.
+    in_step: Option<Ticket<be_wasm_host_types::InStep>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
-    in_step_answered: Option<Result<be_wasm_root_api::StackInStep, String>>,
+    in_step_answered: Option<Result<be_wasm_host_types::InStep, String>>,
     /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
     /// generation counts each change.
     memory_pressure: MemoryPressure,
     /// The root's `host.memory-pressure` calls waiting for it to change from what it saw.
-    memory_pressure_watchers: Vec<Reply<MemoryPressure, be_wasm_ops::wire::Schema>>,
+    memory_pressure_watchers: Vec<Reply<MemoryPressure>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
-    watching: Vec<Reply<ShownNotices, be_wasm_ops::wire::Schema>>,
+    watching: Vec<Reply<ShownNotices>>,
     /// The notices the root dismissed (`host.dismiss-notice`), until the host takes them.
     dismissed_notices: Vec<u64>,
     /// What the root copied (`host.copy`), each copy's items, until the host takes them.
@@ -212,25 +217,28 @@ struct Core<G> {
     draws: bool,
     /// Whether the host runs the root without a UI (`host.background`).
     background: bool,
-    /// What the block stack's instance starts with, where the host grants it
-    /// (`host.stack-start`).
-    stack_start: Option<be_wasm_root_api::StackStart>,
+    /// The device the host runs on (`host.device`).
+    device: be_wasm_root_api::Device,
+    /// What the host was started with that it does not know itself (`host.arguments`).
+    arguments: Vec<String>,
+    /// The secret it was started with for the root (`host.secret`).
+    secret: Option<Password>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
-    warm_apps: Vec<be_wasm_root_api::WarmApp>,
+    warm_apps: Vec<String>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
     statistics: HostStatistics,
     /// The root's `host.statistics` calls waiting for them to change from those it saw.
-    statistics_watchers: Vec<Reply<HostStatistics, be_wasm_ops::wire::Schema>>,
+    statistics_watchers: Vec<Reply<HostStatistics>>,
     /// The host's memory over time, which `host.memory-history` answers.
     memory_history: be_wasm_root_api::MemoryMinutes,
     /// The root's `host.memory-history` calls waiting for it to change from what they saw.
-    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes, be_wasm_ops::wire::Schema>>,
+    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes>>,
     /// The session's screen lock, which `host.lock` answers: the generation counts each change.
     lock: LockState,
     /// The root's `host.lock` calls waiting for it to change from what they saw.
-    lock_watchers: Vec<Reply<LockState, be_wasm_ops::wire::Schema>>,
+    lock_watchers: Vec<Reply<LockState>>,
     /// Whether the root asked to lock the session (`host.lock-session`) since the host last took
     /// it.
     lock_asked: bool,
@@ -246,97 +254,113 @@ struct Core<G> {
     /// each change.
     windows: be_wasm_root_api::ProgramWindows,
     /// The root's `host.windows` calls waiting for them to change from what they saw.
-    window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows, be_wasm_ops::wire::Schema>>,
+    window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows>>,
     /// The windows the root asked to close (`host.close-window`), until the host takes them.
     window_closes: Vec<u64>,
-    /// How many times the host was asked to close, which `host.close-asked` answers.
-    close_asked: u64,
+    /// How the host was asked to close, which `host.close-asked` answers.
+    close_asked: be_wasm_root_api::host::CloseAsked,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
-    close_watchers: Vec<Reply<u64, be_wasm_ops::wire::Schema>>,
+    close_watchers: Vec<Reply<be_wasm_root_api::host::CloseAsked>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
-    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState, be_wasm_ops::wire::Schema>>,
+    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState>>,
+    /// What happened at the walls and regions the root watches, which `host.screen-input`
+    /// answers: none where the host does not move the pointer itself.
+    screen_input: Option<be_wasm_root_api::ScreenInput>,
+    /// The root's `host.screen-input` calls waiting for it to change from what they saw.
+    screen_input_watchers: Vec<Reply<be_wasm_root_api::ScreenInput>>,
+    /// The walls and regions the root last asked to watch (`host.watch-screen`), until the host
+    /// takes them.
+    watched_screen: Option<be_lib_ui_types::WatchedScreen>,
     /// How the root answered the display question asked (`host.answer-display`), each round
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
     display_answers: Vec<(u64, bool)>,
-    /// What the host and its block stack show the person, which `host.core` answers.
+    /// What the host shows the person of itself, which `host.core` answers.
     core: be_wasm_root_api::HostView,
     /// The root's `host.core` calls waiting for it to change from what they saw.
-    core_watchers: Vec<Reply<be_wasm_root_api::HostView, be_wasm_ops::wire::Schema>>,
+    core_watchers: Vec<Reply<be_wasm_root_api::HostView>>,
     /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
     host_commands: Vec<be_wasm_root_api::HostCommand>,
     /// The pages the root asked to open (`host.open-page`), until the host takes them.
     pages: Vec<String>,
-    /// The settings the root asked the host to apply (`host.apply-settings`), each with its
-    /// kind, until the host takes them.
-    applied_settings: Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )>,
-    /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
-    /// takes them: only the latest counts.
-    applied_remap: Option<Option<be_wasm_host_types::RemapRun>>,
-    /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
-    /// each kind's in order.
-    settings_writes: Vec<be_wasm_root_api::KindWrites>,
-    /// The root's `host.settings-writes` call waiting for writes, while one does.
-    settings_writes_watcher:
-        Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
+    /// How the root last asked the displays to be set up (`host.configure-displays`), and its
+    /// calls the host has yet to answer whether it does.
+    #[cfg(not(target_arch = "wasm32"))]
+    displays_configured: Configuring<be_lib_ui_types::DisplayConfig>,
+    /// How the root last asked the input devices to be read (`host.configure-input`), as
+    /// `displays_configured`.
+    #[cfg(not(target_arch = "wasm32"))]
+    input_configured: Configuring<be_lib_ui_types::InputConfig>,
+    /// The host's changes to the displays' setup the root has not heard yet
+    /// (`host.display-changes`), oldest first.
+    display_changes: Vec<be_wasm_host_types::DisplayChange>,
+    /// The root's `host.display-changes` call waiting for some, while one does.
+    display_changes_watcher: Option<Reply<Vec<be_wasm_host_types::DisplayChange>>>,
+    /// The root's `host.idle` calls waiting for the session to idle.
+    idling: Vec<Idling>,
+    /// How large the root asked the windows and the on-screen keyboard drawn
+    /// (`host.scale-windows`), until the host takes it.
+    window_scale: Option<WindowScale>,
+    /// Whether the root asked for the displays off (`host.displays-off`), until the host takes it.
+    displays_off: bool,
+    /// What the host kept for the root (`host.kept`).
+    kept: Vec<u8>,
+    /// What the root asked the host to keep for it (`host.keep`), until the host takes it.
+    keep: Option<Vec<u8>>,
     /// The file dialogs the root asked for that the host has not taken yet.
     file_asks: Vec<FileAsk>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
     /// its saves, and its picks (`pick_replies`).
-    file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
-    pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer, be_wasm_ops::wire::Schema>>,
+    file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>>>,
+    pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer>>,
     /// The id the next file dialog is asked by.
     next_file: u64,
-    /// The reads of staged data the root asked for that the host has not taken yet.
-    data_reads: Vec<DataRead>,
-    /// The root's `host.read-data` calls the host has yet to answer, by the id it answers them
-    /// by, which counts on from the file dialogs' (`next_file`).
-    data_replies:
-        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
     /// The reads of dropped files the root asked for that the host has not taken yet.
     dropped_reads: Vec<DroppedRead>,
     /// The root's `host.read-dropped` calls the host has yet to answer, by the id it answers
     /// them by, which counts on from the file dialogs' (`next_file`).
-    dropped_replies:
-        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
+    dropped_replies: std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>>>,
     /// The dropped files the root let go of that the host has not taken yet.
     dropped_let_go: Vec<u64>,
     /// The switches of the device's notifications the root asked for that the host has not
     /// taken yet, each by the id it answers it by (which counts on from `next_file`) and on.
     push_device_asks: Vec<(u64, bool)>,
     /// The root's `host.set-push-device` calls the host has yet to answer, by their id.
-    push_device_replies:
-        std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
+    push_device_replies: std::collections::BTreeMap<u64, Reply<Result<(), String>>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
-    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>, be_wasm_ops::wire::Schema>>,
-    /// What the host's platform asked of the block stack for its pushes that the root has not
-    /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>>>,
+    /// What the host's platform asked for its pushes that the root has not taken yet
+    /// (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
     next_push: u64,
     /// The root's `host.push-asks` call waiting for one, while none is queued.
-    push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>, be_wasm_ops::wire::Schema>>,
+    push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>>>,
     /// How the root answered them (`host.answer-push`), until the host takes them.
     push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    /// What the program running the root has it do (`host.task`).
+    task: Option<be_wasm_password::Password>,
+    /// What the root said of its task that the host has not taken (`host.task-said`).
+    task_said: Vec<be_wasm_root_api::TaskSaid>,
+    /// Whether the program has the root end its task (`end_task`), and the root's
+    /// `host.task-ends` waiting for it to.
+    task_ends: bool,
+    task_ends_watcher: Option<Reply<()>>,
     /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
     push_syncs: Vec<be_wasm_root_api::PushSync>,
     /// The links the host was opened at that the root has not heard yet (`host.opened-links`).
     opened_links: Vec<be_wasm_root_api::host::Password>,
     /// The root's `host.opened-links` call waiting for some, while one does.
-    links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>, be_wasm_ops::wire::Schema>>,
-    /// The thumbnails the root asked to offer and the pictures it asked to keep
-    /// (`host.offer-thumbnail`, `host.keep-picture`), until the host takes them, and the root's
-    /// calls, by their id, until it answers them.
+    links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>>>,
+    /// The pictures the root asked to offer and to keep (`host.offer-png`, `host.keep-picture`),
+    /// until the host takes them, and the root's calls, by their id, until it answers them.
     png_offers: Vec<PngOffer>,
-    thumbnail_keeps: Vec<ThumbnailKeep>,
-    thumbnail_replies: Vec<(u64, ThumbnailReply)>,
-    /// The id the next thumbnail, picture to keep or picture to offer is answered by.
+    picture_keeps: Vec<PictureKeep>,
+    picture_replies: Vec<(u64, PictureReply)>,
+    /// The id the next picture to keep or to offer is answered by.
     next_editor: u64,
     /// On the page, the pictures of what its apps presented to the surfaces the page shows,
     /// once the root was stepped with the frames that carry each present, the latest of each
@@ -347,16 +371,13 @@ struct Core<G> {
     /// last stepped: what it has yet to take in.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     unstepped: bool,
-    /// The pictures the root withdrew (`host.withdraw-picture`): by its placer instance and the
-    /// image.
+    /// The pictures the root withdrew (`host.withdraw-picture`), until its host takes them to
+    /// forget what it holds of them: by its placer instance and the image.
     withdrawn_pictures: Vec<(u64, u64)>,
-    /// The pictures the root asked to offer (`host.offer-picture`), until the host takes them,
-    /// each answered by its id (`thumbnail_replies`).
-    picture_offers: Vec<PictureOffer>,
 }
 
-/// A PNG picture the root asked the host to offer (`host.offer-png`), a block's kept thumbnail,
-/// which the host answers by `id` with its size (`Root::answer_png_offer`).
+/// A PNG picture the root asked the host to offer (`host.offer-png`), which the host answers by
+/// `id` with its size (`Root::answer_png_offer`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PngOffer {
     pub id: u64,
@@ -368,20 +389,10 @@ pub struct PngOffer {
     pub png: Vec<u8>,
 }
 
-/// A picture the root asked the host to offer (`host.offer-picture`): a copy of what the surface
-/// `surface` of its `instance` shows, offered to its `placer` instance as `image`.
-pub struct PictureOffer {
-    pub id: u64,
-    pub instance: u64,
-    pub surface: u32,
-    pub placer: u64,
-    pub image: u64,
-}
-
-/// A picture the root asked to read back and offer for it to keep through the stack's instance
-/// (`host.keep-picture`), which the host answers by `id` (`Root::answer_keep`).
+/// A picture the root asked to read back and offer for it to keep (`host.keep-picture`), which the
+/// host answers by `id` (`Root::answer_keep`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ThumbnailKeep {
+pub struct PictureKeep {
     pub id: u64,
     /// The op of the sandbox `instance` resource of the app placing the preview, which the
     /// picture is offered to as `image`.
@@ -396,14 +407,14 @@ pub struct ThumbnailKeep {
     pub image: u64,
 }
 
-/// A root's call about thumbnails, waiting for the host's answer.
-enum ThumbnailReply {
-    Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
+/// A root's call about pictures, waiting for the host's answer.
+enum PictureReply {
+    Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>>),
     /// `offer-picture` or `offer-png`, answered with the picture's size, or none.
-    Offer(Reply<Option<be_wasm_host_types::PictureSize>, be_wasm_ops::wire::Schema>),
+    Offer(Reply<Option<be_wasm_host_types::PictureSize>>),
 }
 
-impl ThumbnailReply {
+impl PictureReply {
     fn op(&self) -> OpId {
         match self {
             Self::Picture(reply) => reply.op(),
@@ -419,6 +430,64 @@ impl ThumbnailReply {
     }
 }
 
+/// A configuration the root asks for, and its calls until the host answers whether the platform
+/// takes it.
+#[cfg(not(target_arch = "wasm32"))]
+struct Configuring<T> {
+    config: Option<T>,
+    replies: Vec<Reply<bool>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> Default for Configuring<T> {
+    fn default() -> Self {
+        Self {
+            config: None,
+            replies: Vec::new(),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> Configuring<T> {
+    /// Only the latest configuration counts: the calls before it are answered with it.
+    fn ask(&mut self, config: T, reply: Reply<bool>) {
+        self.config = Some(config);
+        self.replies.push(reply);
+    }
+
+    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(T) -> bool) {
+        let Some(config) = self.config.take() else {
+            return;
+        };
+        let taken = apply(config);
+        for reply in self.replies.drain(..) {
+            reply.send(connection, &taken);
+        }
+    }
+}
+
+/// How large the root asked the host to draw (`host.scale-windows`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowScale {
+    /// The host's windows, times the size their displays draw them at.
+    pub scale: f32,
+    /// The on-screen keyboard, in parts of the height of the window it opens in.
+    pub keyboard_share: f32,
+}
+
+/// A `host.idle` call waiting for the session to idle.
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(dead_code, reason = "a page cannot tell, so none is answered")
+)]
+struct Idling {
+    after: Duration,
+    /// The last use the root acted on already, in a frame's `time`.
+    past: Option<u64>,
+    reply: Reply<u64>,
+}
+
 impl<G: Inline> Core<G> {
     /// Takes over `guest`, the root, which has started, and what it sent while it started; the
     /// root and its apps draw if `draws`, as they have a display.
@@ -431,6 +500,8 @@ impl<G: Inline> Core<G> {
             connection: Connection::new(Side::Host),
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
             sandbox,
+            #[cfg(not(target_arch = "wasm32"))]
+            compositor: None,
             deadlines: Vec::new(),
             drawing: None,
             drawn: None,
@@ -464,7 +535,9 @@ impl<G: Inline> Core<G> {
             shares: Vec::new(),
             draws,
             background: false,
-            stack_start: None,
+            device: Default::default(),
+            arguments: Vec::new(),
+            secret: None,
             warm_apps: Vec::new(),
             watching_statistics: false,
             statistics: HostStatistics {
@@ -500,13 +573,16 @@ impl<G: Inline> Core<G> {
             },
             window_watchers: Vec::new(),
             window_closes: Vec::new(),
-            close_asked: 0,
+            close_asked: be_wasm_root_api::host::CloseAsked::default(),
             close_watchers: Vec::new(),
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
                 asking: None,
             },
             display_watchers: Vec::new(),
+            screen_input: None,
+            screen_input_watchers: Vec::new(),
+            watched_screen: None,
             display_answers: Vec::new(),
             core: be_wasm_root_api::HostView {
                 generation: 1,
@@ -515,19 +591,24 @@ impl<G: Inline> Core<G> {
             core_watchers: Vec::new(),
             host_commands: Vec::new(),
             pages: Vec::new(),
-            applied_settings: Vec::new(),
-            applied_remap: None,
-            settings_writes: Vec::new(),
-            settings_writes_watcher: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            displays_configured: Configuring::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            input_configured: Configuring::default(),
+            display_changes: Vec::new(),
+            display_changes_watcher: None,
+            idling: Vec::new(),
+            window_scale: None,
+            displays_off: false,
+            kept: Vec::new(),
+            keep: None,
             file_asks: Vec::new(),
             file_replies: std::collections::BTreeMap::new(),
             pick_replies: std::collections::BTreeMap::new(),
             next_file: 0,
-            data_reads: Vec::new(),
             dropped_reads: Vec::new(),
             dropped_replies: std::collections::BTreeMap::new(),
             dropped_let_go: Vec::new(),
-            data_replies: std::collections::BTreeMap::new(),
             push_device_asks: Vec::new(),
             push_device_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
@@ -536,18 +617,21 @@ impl<G: Inline> Core<G> {
             next_push: 0,
             push_asks_watcher: None,
             push_answers: Vec::new(),
+            task: None,
+            task_said: Vec::new(),
+            task_ends: false,
+            task_ends_watcher: None,
             push_syncs: Vec::new(),
             opened_links: Vec::new(),
             links_watcher: None,
             png_offers: Vec::new(),
-            thumbnail_keeps: Vec::new(),
-            thumbnail_replies: Vec::new(),
+            picture_keeps: Vec::new(),
+            picture_replies: Vec::new(),
             next_editor: 1,
             #[cfg(target_arch = "wasm32")]
             pictures: Vec::new(),
             unstepped: false,
             withdrawn_pictures: Vec::new(),
-            picture_offers: Vec::new(),
         };
         core.received()?;
         Ok(core)
@@ -632,7 +716,7 @@ impl<G: Inline> Core<G> {
         self.hit.take()
     }
 
-    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// Asks the root how what it runs stands (`status.in-step`)
     /// once it differs from the generation `seen`, unless it was asked and has not answered yet;
     /// `take_in_step` takes the answer. A root that stopped says why.
     fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
@@ -640,13 +724,13 @@ impl<G: Inline> Core<G> {
             return Err(failure.clone());
         }
         if self.in_step.is_none() {
-            self.in_step = Some(stack_state::embed::in_step(&mut self.connection, seen));
+            self.in_step = Some(status::embed::in_step(&mut self.connection, seen));
         }
         Ok(())
     }
 
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
-    fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
+    fn take_in_step(&mut self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.in_step_answered.take()
     }
 
@@ -805,10 +889,11 @@ impl<G: Inline> Core<G> {
     }
 
     /// Tells the root the host was asked to close (`host.close-asked`), which it answers by
-    /// asking the person about unsaved changes and closing it. Answers whether a root's call
-    /// waited for it.
-    fn ask_close(&mut self) -> bool {
-        self.close_asked += 1;
+    /// asking the person about unsaved changes, unless the system stops the host (`stopping`),
+    /// and closing it. Answers whether a root's call waited for it.
+    fn ask_close(&mut self, stopping: bool) -> bool {
+        self.close_asked.times += 1;
+        self.close_asked.stopping |= stopping;
         let watching = std::mem::take(&mut self.close_watchers);
         let answered = !watching.is_empty();
         for reply in watching {
@@ -860,7 +945,32 @@ impl<G: Inline> Core<G> {
         answered
     }
 
-    /// Shows the root what the block stack shows the person (`host.core`), in place of what it
+    /// Shows the root what happened at the walls and regions it watches (`host.screen-input`),
+    /// in place of what it showed. Answers whether a root's call waited for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_screen_input(&mut self, state: be_lib_ui_types::ScreenInputState) -> bool {
+        let generation = match &self.screen_input {
+            Some(shown) if shown.state == state => return false,
+            Some(shown) => shown.generation + 1,
+            None => 1,
+        };
+        let input = be_wasm_root_api::ScreenInput { generation, state };
+        let watching = std::mem::take(&mut self.screen_input_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &input);
+        }
+        self.screen_input = Some(input);
+        answered
+    }
+
+    /// The walls and regions the root last asked to watch, if it asked since the last call.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_watched_screen(&mut self) -> Option<be_lib_ui_types::WatchedScreen> {
+        self.watched_screen.take()
+    }
+
+    /// Shows the root what the host shows the person of itself (`host.core`), in place of what it
     /// showed: `shown`'s generation is the host's to count, so it is ignored. Answers whether a
     /// root's call waited for it.
     fn show_core(&mut self, shown: be_wasm_root_api::HostView) -> bool {
@@ -894,45 +1004,78 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.pages)
     }
 
-    /// The settings the root asked the host to apply since the last call, oldest first.
-    fn take_applied_settings(
-        &mut self,
-    ) -> Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )> {
-        std::mem::take(&mut self.applied_settings)
+    /// Sets the displays up as the root last asked, if it asked since the last call, telling it
+    /// whether `apply` does.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn configure_displays(&mut self, apply: impl FnOnce(be_lib_ui_types::DisplayConfig) -> bool) {
+        self.displays_configured.answer(&mut self.connection, apply);
     }
 
-    /// The remaps the root last asked the host to run, if it asked since the last call.
-    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
-        self.applied_remap.take()
+    /// Reads the input devices as the root last asked, as `configure_displays` does.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn configure_input(&mut self, apply: impl FnOnce(be_lib_ui_types::InputConfig) -> bool) {
+        self.input_configured.answer(&mut self.connection, apply);
     }
 
-    /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
-    /// heard yet (`host.settings-writes`). Answers whether a root's call waited for them.
-    fn write_settings(
-        &mut self,
-        kind: be_wasm_stack_api::SettingsKind,
-        writes: Vec<be_wasm_stack_api::SettingsWrite>,
-    ) -> bool {
-        if writes.is_empty() {
-            return false;
-        }
-        match self.settings_writes.last_mut() {
-            Some(last) if last.kind == kind => last.writes.extend(writes),
-            Some(_) | None => self
-                .settings_writes
-                .push(be_wasm_root_api::KindWrites { kind, writes }),
-        }
-        let Some(reply) = self.settings_writes_watcher.take() else {
+    /// Hands the root the host's `change` to the displays' setup, after those it has not heard
+    /// yet (`host.display-changes`). Answers whether a root's call waited for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn change_displays(&mut self, change: be_wasm_host_types::DisplayChange) -> bool {
+        self.display_changes.push(change);
+        let Some(reply) = self.display_changes_watcher.take() else {
             return false;
         };
         reply.send(
             &mut self.connection,
-            &std::mem::take(&mut self.settings_writes),
+            &std::mem::take(&mut self.display_changes),
         );
         true
+    }
+
+    /// Answers the root's `host.idle` calls that are due at `now`, the session last used at
+    /// `used`. Answers whether any was, and how long until the next is.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_idle(&mut self, now: Instant, used: Instant) -> (bool, Option<Duration>) {
+        let mut next: Option<Duration> = None;
+        let mut answered = false;
+        let idle = now.saturating_duration_since(used);
+        let used = used.saturating_duration_since(be_wasm_host::Clock::origin());
+        let used = u64::try_from(used.as_nanos()).unwrap_or(u64::MAX);
+        for idling in std::mem::take(&mut self.idling) {
+            if idling.past.is_some_and(|past| used <= past) {
+                self.idling.push(idling);
+                continue;
+            }
+            let left = idling.after.saturating_sub(idle);
+            match Some(left).filter(|left| !left.is_zero()) {
+                Some(left) => {
+                    next = Some(next.map_or(left, |next| next.min(left)));
+                    self.idling.push(idling);
+                }
+                None => {
+                    answered = true;
+                    idling.reply.send(&mut self.connection, &used);
+                }
+            }
+        }
+        (answered, next)
+    }
+
+    /// Whether the root asked for the displays off since the last call.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_displays_off(&mut self) -> bool {
+        std::mem::take(&mut self.displays_off)
+    }
+
+    /// How large the root last asked the windows and the on-screen keyboard drawn, if it asked
+    /// since the last call.
+    fn take_window_scale(&mut self) -> Option<WindowScale> {
+        self.window_scale.take()
+    }
+
+    /// What the root last asked the host to keep for it, if it asked since the last call.
+    fn take_kept(&mut self) -> Option<Vec<u8>> {
+        self.keep.take()
     }
 
     /// Keeps a file dialog the root asked for, for the host to take (`take_file_asks`): the app
@@ -967,20 +1110,6 @@ impl<G: Inline> Core<G> {
             return false;
         };
         reply.send(&mut self.connection, &answer);
-        true
-    }
-
-    /// The reads of staged data the root asked for since the last call, oldest first.
-    fn take_data_reads(&mut self) -> Vec<DataRead> {
-        std::mem::take(&mut self.data_reads)
-    }
-
-    /// Answers the read of staged data `id` with `read`. Whether the root still waited for it.
-    fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) -> bool {
-        let Some(reply) = self.data_replies.remove(&id) else {
-            return false;
-        };
-        reply.send(&mut self.connection, &read);
         true
     }
 
@@ -1069,9 +1198,17 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.png_offers)
     }
 
-    /// The pictures the root asked to keep since the last call.
-    fn take_thumbnail_keeps(&mut self) -> Vec<ThumbnailKeep> {
-        std::mem::take(&mut self.thumbnail_keeps)
+    /// The pictures the root asked to keep that were read back since the last call, each with its
+    /// pixels, or none if they could not be.
+    fn take_picture_keeps(&mut self) -> Vec<(PictureKeep, Option<be_wasm_gpu_host::Pixels>)> {
+        let mut read = Vec::new();
+        for (id, pixels) in self.sandbox.take_read() {
+            // One the root canceled meanwhile is kept no more.
+            if let Some(at) = self.picture_keeps.iter().position(|keep| keep.id == id) {
+                read.push((self.picture_keeps.remove(at), pixels));
+            }
+        }
+        read
     }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
@@ -1081,19 +1218,19 @@ impl<G: Inline> Core<G> {
         id: u64,
         kept: Result<be_wasm_root_api::KeptPicture, String>,
     ) -> bool {
-        let Some(ThumbnailReply::Picture(reply)) = self.take_thumbnail_reply(id) else {
+        let Some(PictureReply::Picture(reply)) = self.take_picture_reply(id) else {
             return false;
         };
         reply.send(&mut self.connection, &kept);
         true
     }
 
-    fn take_thumbnail_reply(&mut self, id: u64) -> Option<ThumbnailReply> {
+    fn take_picture_reply(&mut self, id: u64) -> Option<PictureReply> {
         let at = self
-            .thumbnail_replies
+            .picture_replies
             .iter()
             .position(|(asked, _)| *asked == id)?;
-        Some(self.thumbnail_replies.remove(at).1)
+        Some(self.picture_replies.remove(at).1)
     }
 
     /// The pictures the root withdrew since the last call (`host.withdraw-picture`): by its
@@ -1102,35 +1239,29 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.withdrawn_pictures)
     }
 
-    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
-    /// answered by its id with `answer_picture_offer`.
-    fn take_picture_offers(&mut self) -> Vec<PictureOffer> {
-        std::mem::take(&mut self.picture_offers)
-    }
-
-    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none. Answers
-    /// whether the root waited for it.
+    /// Answers the root's `host.offer-picture` or `host.offer-png` of `id` with the picture's
+    /// size, or none. Answers whether the root waited for it.
     fn answer_picture_offer(
         &mut self,
         id: u64,
         offered: Option<be_wasm_host_types::PictureSize>,
     ) -> bool {
-        let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
+        let Some(PictureReply::Offer(reply)) = self.take_picture_reply(id) else {
             return false;
         };
         reply.send(&mut self.connection, &offered);
         true
     }
 
-    /// The staged app the root's sandbox instance `instance` runs, while it runs: none once it
+    /// The name the root gave its sandbox's instance `instance`, while it runs: none once it
     /// stopped or the root let go of it.
     fn app_of(&self, instance: u64) -> Option<String> {
-        self.sandbox.app_of(instance).map(str::to_owned)
+        self.sandbox.name_of(instance).map(str::to_owned)
     }
 
-    /// The staged apps the root's instances run (`Server::apps`).
+    /// The names of the root's instances (`Server::names`).
     fn apps(&self) -> Vec<String> {
-        self.sandbox.apps()
+        self.sandbox.names()
     }
 
     /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
@@ -1141,7 +1272,7 @@ impl<G: Inline> Core<G> {
     /// The awaited ops open between the root and its host, and between the root and the
     /// instances it spawned, each named by who it is between and its method: work one owes
     /// another (projects/be3/guides/test_host.md, Settled, from the executor).
-    /// `held` names a staged app a driver holds back, whose instances count as settled.
+    /// `held` names instances a driver holds back, which count as settled.
     fn awaited(&self, held: Option<&str>) -> Vec<String> {
         self.ops
             .awaited_names()
@@ -1242,15 +1373,6 @@ impl<G: Inline> Core<G> {
                 return Progress::Drawn(Err("no frame is being drawn".to_owned()));
             };
             let now = Instant::now();
-            // Checked before stepping, so a root that keeps waking itself, or children that keep
-            // sending, cannot hold the frame past it.
-            if now >= drawing.give_up {
-                let failure = format!(
-                    "the root's frame took over {}ms past its deadline",
-                    self.patience.as_millis()
-                );
-                return self.finish(Err(failure));
-            }
             if now >= drawing.deadline {
                 self.pass_deadline();
             }
@@ -1258,10 +1380,10 @@ impl<G: Inline> Core<G> {
             let Some(drawing) = &self.drawing else {
                 continue;
             };
-            let ticket = drawing.ticket;
+            let (ticket, give_up) = (drawing.ticket, drawing.give_up);
             // Past the deadline, the root itself may take until its patience runs out.
             let until = match drawing.passed {
-                true => drawing.give_up,
+                true => give_up,
                 false => drawing.deadline,
             };
             if let Some(outcome) = self.drawn.take() {
@@ -1269,6 +1391,17 @@ impl<G: Inline> Core<G> {
                     .decode(outcome)
                     .map_err(|error| format!("the root did not draw its frame: {error}"));
                 return self.finish(drawn);
+            }
+            // Checked before stepping, so a root that keeps waking itself, or children that keep
+            // sending, cannot hold the frame past it, but after its answer is taken: one that came
+            // in a long step (a slow phone's first) is a frame drawn late, not a root that stopped.
+            if now >= give_up {
+                let failure = format!(
+                    "the root's frame took over {}ms past its deadline, still awaiting {:?}",
+                    self.patience.as_millis(),
+                    self.awaited(None)
+                );
+                return self.finish(Err(failure));
             }
             match self.step() {
                 Ok(true) if yield_at.is_some_and(|at| Instant::now() >= at) => {
@@ -1398,16 +1531,30 @@ impl<G: Inline> Core<G> {
         while let Some(event) = self.connection.next_event() {
             match event {
                 Incoming::Started(started) => {
-                    if be_wasm_sandbox_api::embed::sandbox::Call::accepts(&started) {
-                        if let Some(call) = be_wasm_sandbox_api::embed::sandbox::Call::accept(
+                    if be_wasm_sandbox_api::sandbox::embed::Call::accepts(&started) {
+                        if let Some(call) = be_wasm_sandbox_api::sandbox::embed::Call::accept(
                             &mut self.connection,
                             started,
                         ) {
                             self.unstepped |= self.sandbox.call(call, &mut self.connection);
                         }
-                    } else if let Some(call) =
-                        host::embed::Call::accept(&mut self.connection, started)
+                        continue;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if be_wasm_root_api::compositor::embed::Call::accepts(&started)
+                        && let Some(compositor) = &mut self.compositor
                     {
+                        if let Some(call) = be_wasm_root_api::compositor::embed::Call::accept(
+                            &mut self.connection,
+                            started,
+                        ) {
+                            let before = self.connection.outbound_len();
+                            compositor.call(call, &mut self.connection);
+                            self.unstepped |= self.connection.outbound_len() > before;
+                        }
+                        continue;
+                    }
+                    if let Some(call) = host::embed::Call::accept(&mut self.connection, started) {
                         // A call answered at once (`open-page`, `dismiss-notice`, a watch whose
                         // answer changed) waits for the root to be stepped with its answer: one
                         // the root made in the step that drew its frame would otherwise wait for
@@ -1419,6 +1566,12 @@ impl<G: Inline> Core<G> {
                 }
                 Incoming::Canceled { op } => {
                     if self.sandbox.canceled(op, &mut self.connection) {
+                        continue;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(compositor) = &mut self.compositor
+                        && compositor.canceled(op, &mut self.connection)
+                    {
                         continue;
                     }
                     if let Some(at) = self.deadlines.iter().position(|reply| reply.op() == op) {
@@ -1437,14 +1590,13 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
-                        .thumbnail_replies
+                        .picture_replies
                         .iter()
                         .position(|(_, reply)| reply.op() == op)
                     {
-                        let (id, reply) = self.thumbnail_replies.remove(at);
+                        let (id, reply) = self.picture_replies.remove(at);
                         self.png_offers.retain(|asked| asked.id != id);
-                        self.thumbnail_keeps.retain(|asked| asked.id != id);
-                        self.picture_offers.retain(|asked| asked.id != id);
+                        self.picture_keeps.retain(|asked| asked.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
                         .display_watchers
@@ -1453,6 +1605,23 @@ impl<G: Inline> Core<G> {
                     {
                         self.display_watchers
                             .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
+                        .screen_input_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.screen_input_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
+                        .idling
+                        .iter()
+                        .position(|idling| idling.reply.op() == op)
+                    {
+                        self.idling
+                            .remove(at)
+                            .reply
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
                         .close_watchers
@@ -1534,6 +1703,11 @@ impl<G: Inline> Core<G> {
             }
         }
         self.unstepped |= self.sandbox.poll(&mut self.connection);
+        for (id, offered) in self.sandbox.take_offered() {
+            let size =
+                |[width, height]: [u32; 2]| be_wasm_host_types::PictureSize { width, height };
+            self.unstepped |= self.answer_picture_offer(id, offered.map(size));
+        }
     }
 
     fn drawing_op(&self) -> Option<OpId> {
@@ -1604,6 +1778,16 @@ impl<G: Inline> Core<G> {
                 true => self.display_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.displays),
             },
+            host::embed::Call::ScreenInput { seen, reply } => match &self.screen_input {
+                Some(input) if input.generation != seen => {
+                    reply.send(&mut self.connection, input);
+                }
+                _ => self.screen_input_watchers.push(reply),
+            },
+            host::embed::Call::WatchScreen { watched, reply } => {
+                self.watched_screen = Some(watched);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::Core { seen, reply } => match seen == self.core.generation {
                 true => self.core_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.core),
@@ -1616,23 +1800,54 @@ impl<G: Inline> Core<G> {
                 self.pages.push(url);
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::ApplySettings { kind, held, reply } => {
-                self.applied_settings.push((kind, held));
-                reply.send(&mut self.connection, &());
+            #[cfg(not(target_arch = "wasm32"))]
+            host::embed::Call::ConfigureDisplays { config, reply } => {
+                self.displays_configured.ask(config, reply);
             }
-            host::embed::Call::ApplyRemap { run, reply } => {
-                self.applied_remap = Some(run);
-                reply.send(&mut self.connection, &());
+            #[cfg(not(target_arch = "wasm32"))]
+            host::embed::Call::ConfigureInput { config, reply } => {
+                self.input_configured.ask(config, reply);
+            }
+            // A page sets up neither.
+            #[cfg(target_arch = "wasm32")]
+            host::embed::Call::ConfigureDisplays { reply, .. }
+            | host::embed::Call::ConfigureInput { reply, .. } => {
+                reply.send(&mut self.connection, &false);
             }
             // One call waits at a time: a later one takes the place of the one before, which
             // the root gave up on.
-            host::embed::Call::SettingsWrites { reply } => match self.settings_writes.is_empty() {
-                true => self.settings_writes_watcher = Some(reply),
+            host::embed::Call::DisplayChanges { reply } => match self.display_changes.is_empty() {
+                true => self.display_changes_watcher = Some(reply),
                 false => reply.send(
                     &mut self.connection,
-                    &std::mem::take(&mut self.settings_writes),
+                    &std::mem::take(&mut self.display_changes),
                 ),
             },
+            host::embed::Call::Idle { after, past, reply } => self.idling.push(Idling {
+                after: Duration::from_secs(after),
+                past,
+                reply,
+            }),
+            host::embed::Call::ScaleWindows {
+                scale,
+                keyboard_share,
+                reply,
+            } => {
+                self.window_scale = Some(WindowScale {
+                    scale,
+                    keyboard_share,
+                });
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::DisplaysOff { reply } => {
+                self.displays_off = true;
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::Kept { reply } => reply.send(&mut self.connection, &self.kept),
+            host::embed::Call::Keep { kept, reply } => {
+                self.keep = Some(kept);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::PickFile {
                 instance,
                 filter,
@@ -1649,22 +1864,13 @@ impl<G: Inline> Core<G> {
                 let id = self.ask_file(instance, FileAskKind::Save(file));
                 self.file_replies.insert(id, reply);
             }
-            host::embed::Call::ReadData {
-                instance,
-                path,
-                reply,
-            } => match self.app_of(instance) {
-                Some(app) => {
-                    self.next_file += 1;
-                    let id = self.next_file;
-                    self.data_reads.push(DataRead { id, app, path });
-                    self.data_replies.insert(id, reply);
+            host::embed::Call::KeepStorage { reply } => G::keep_storage(self, reply),
+            host::embed::Call::ReadFile { path, reply } => {
+                match be_wasm_guest_host::shipped_path(&path) {
+                    Ok(()) => G::read_file(self, &path, reply),
+                    Err(why) => reply.send(&mut self.connection, &Err(why)),
                 }
-                None => reply.send(
-                    &mut self.connection,
-                    &Err(format!("the host runs no app in the instance {instance}")),
-                ),
-            },
+            }
             host::embed::Call::ReadDropped {
                 file,
                 offset,
@@ -1706,6 +1912,17 @@ impl<G: Inline> Core<G> {
                 true => self.push_asks_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.push_asks)),
             },
+            host::embed::Call::Task { reply } => {
+                reply.send(&mut self.connection, &self.task);
+            }
+            host::embed::Call::TaskSaid { said, reply } => {
+                self.task_said.push(said);
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::TaskEnds { reply } => match self.task_ends {
+                true => reply.send(&mut self.connection, &()),
+                false => self.task_ends_watcher = Some(reply),
+            },
             host::embed::Call::AnswerPush { id, answer, reply } => {
                 self.push_answers.push((id, answer));
                 reply.send(&mut self.connection, &());
@@ -1714,7 +1931,7 @@ impl<G: Inline> Core<G> {
                 self.push_syncs.push(sync);
                 reply.send(&mut self.connection, &());
             }
-            // One call waits at a time, as `settings-writes`.
+            // One call waits at a time, as `display-changes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),
@@ -1735,7 +1952,7 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
+            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked.times {
                 true => self.close_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.close_asked),
             },
@@ -1779,8 +1996,7 @@ impl<G: Inline> Core<G> {
                     image,
                     png,
                 });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Offer(reply)));
+                self.picture_replies.push((id, PictureReply::Offer(reply)));
             }
             host::embed::Call::KeepPicture {
                 placer,
@@ -1793,7 +2009,9 @@ impl<G: Inline> Core<G> {
             } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
-                self.thumbnail_keeps.push(ThumbnailKeep {
+                self.sandbox
+                    .read_surface(id, instance, surface, width, height);
+                self.picture_keeps.push(PictureKeep {
                     id,
                     placer,
                     instance,
@@ -1802,14 +2020,15 @@ impl<G: Inline> Core<G> {
                     height,
                     image,
                 });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Picture(reply)));
+                self.picture_replies
+                    .push((id, PictureReply::Picture(reply)));
             }
             host::embed::Call::WithdrawPicture {
                 placer,
                 image,
                 reply,
             } => {
+                self.sandbox.withdraw(placer, image);
                 self.withdrawn_pictures.push((placer, image));
                 reply.send(&mut self.connection, &());
             }
@@ -1822,15 +2041,9 @@ impl<G: Inline> Core<G> {
             } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
-                self.picture_offers.push(PictureOffer {
-                    id,
-                    instance,
-                    surface,
-                    placer,
-                    image,
-                });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Offer(reply)));
+                self.sandbox
+                    .offer_surface(id, instance, surface, placer, image);
+                self.picture_replies.push((id, PictureReply::Offer(reply)));
             }
             host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);
@@ -1845,19 +2058,17 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);
             }
-            host::embed::Call::PassesPictures { reply } => {
-                // Natively the host copies a picture between instances on its device; the
-                // page's workers each draw on one of their own.
-                reply.send(
-                    &mut self.connection,
-                    &(cfg!(not(target_arch = "wasm32")) && self.draws),
-                );
-            }
             host::embed::Call::Background { reply } => {
                 reply.send(&mut self.connection, &self.background);
             }
-            host::embed::Call::StackStart { reply } => {
-                reply.send(&mut self.connection, &self.stack_start);
+            host::embed::Call::Device { reply } => {
+                reply.send(&mut self.connection, &self.device);
+            }
+            host::embed::Call::Arguments { reply } => {
+                reply.send(&mut self.connection, &self.arguments);
+            }
+            host::embed::Call::Secret { reply } => {
+                reply.send(&mut self.connection, &self.secret);
             }
             host::embed::Call::WarmApps { reply } => {
                 reply.send(&mut self.connection, &self.warm_apps);

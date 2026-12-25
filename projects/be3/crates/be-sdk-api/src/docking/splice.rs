@@ -1,8 +1,8 @@
 use super::{DockEntry, DockFloating, DockNode, DockNodes};
 use crate::{
-    ChildId, DecodeError, DockBar, DockCompact, DockCover, DockDeclaration, DockGroup, DockHome,
-    DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar, DockRequest, DockTab,
-    DockTabPath, DockTree,
+    ChildId, DecodeError, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration, DockGroup,
+    DockHome, DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockTab, DockTabPath, DockTree,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
@@ -94,6 +94,7 @@ impl Mapping<'_> {
             DockEntry::Group { group, root } => Some(DockEntry::Group {
                 group: DockGroup {
                     key: (self.key)(&group.key),
+                    host: group.host.as_ref().and_then(|host| (self.tab)(host)),
                     ..group.clone()
                 },
                 root: Box::new(self.node(root)),
@@ -164,6 +165,8 @@ impl Mapping<'_> {
                         placement: bar.placement,
                         hidden: bar.hidden,
                         pane: bar.pane.as_ref().and_then(|pane| (self.tab)(pane)),
+                        home: bar.home.clone(),
+                        display: bar.display.clone(),
                     })
                 })
                 .collect(),
@@ -284,18 +287,13 @@ impl DockDeclaration {
             .as_ref()
             .map(|main| inward.node(main))
             .unwrap_or_else(|| empty_pane(format!("{prefix}/")));
-        let title = self
-            .tabs
-            .iter()
-            .find(|tab| tab.tab == host)
-            .map(|tab| tab.title.clone())
-            .unwrap_or_default();
         let group = DockEntry::Group {
             group: DockGroup {
                 key: prefix.to_owned(),
                 pinned: true,
+                host: Some(host.clone()),
                 child: Some(child),
-                title,
+                title: String::new(),
             },
             root: Box::new(root),
         };
@@ -319,7 +317,6 @@ impl DockDeclaration {
             false => self.tree.focus.clone(),
         };
         self.tree = DockTree::flatten(&spliced, focus);
-        self.tabs.retain(|tab| tab.tab != host);
         self.tabs.extend(inner.tabs.iter().map(|tab| DockTab {
             tab: tab.tab.clone().through(child),
             key: prefixed(prefix, &tab.key),
@@ -403,10 +400,7 @@ impl DockRequest {
             Self::Show(tab) => Self::Show(tab.clone().through(child)),
             Self::Restore(layout) => Self::Restore(layout.through(child, prefix)?),
             Self::Fullscreen(fullscreen) => {
-                Self::Fullscreen(fullscreen.clone().map(|fullscreen| crate::DockFullscreen {
-                    tab: fullscreen.tab.through(child),
-                    area: fullscreen.area,
-                }))
+                Self::Fullscreen(fullscreen.clone().map(|tab| tab.through(child)))
             }
             Self::PlaceBar(place) => Self::PlaceBar(crate::DockBarPlace {
                 bar: place.bar.clone().through(child),
@@ -419,6 +413,10 @@ impl DockRequest {
             Self::HideBar(hide) => Self::HideBar(crate::DockBarHide {
                 bar: hide.bar.clone().through(child),
                 hidden: hide.hidden,
+            }),
+            Self::PlaceWindow(window) => Self::PlaceWindow(DockPlacedWindow {
+                tab: window.tab.clone().through(child),
+                place: window.place,
             }),
         })
     }
@@ -479,6 +477,8 @@ impl DockHosted {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(path),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                 })
             })
             .collect();
@@ -503,6 +503,10 @@ impl DockHosted {
                 .collect(),
             // The host gives each instance its own count.
             restored: 0,
+            areas: self.areas.clone(),
+            windows: self.windows_as(&path),
+            pointed: self.pointed,
+            called: self.called_as(&path),
         })
     }
 
@@ -524,6 +528,8 @@ impl DockHosted {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(|pane| pane.within(child)),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                 })
             })
             .collect();
@@ -563,7 +569,38 @@ impl DockHosted {
             mode: self.mode,
             covers,
             restored: 0,
+            areas: Vec::new(),
+            windows: Vec::new(),
+            pointed: None,
+            called: None,
         }
+    }
+
+    /// The windows of the tabs `path` has names for, each tab once.
+    fn windows_as(
+        &self,
+        path: &dyn Fn(&DockTabPath) -> Option<DockTabPath>,
+    ) -> Vec<DockPlacedWindow> {
+        let mut windows: Vec<DockPlacedWindow> = Vec::new();
+        for window in &self.windows {
+            if let Some(tab) = path(&window.tab)
+                && windows.iter().all(|held| held.tab != tab)
+            {
+                windows.push(DockPlacedWindow {
+                    tab,
+                    place: window.place,
+                });
+            }
+        }
+        windows
+    }
+
+    fn called_as(&self, path: &dyn Fn(&DockTabPath) -> Option<DockTabPath>) -> Option<DockCalled> {
+        let called = self.called.as_ref()?;
+        Some(DockCalled {
+            tab: path(&called.tab)?,
+            count: called.count,
+        })
     }
 
     pub fn own_dock_bars(&mut self, declaration: &DockDeclaration) {
@@ -619,6 +656,10 @@ impl DockHosted {
                 })
                 .collect(),
             restored: 0,
+            areas: Vec::new(),
+            windows: Vec::new(),
+            pointed: None,
+            called: self.called_as(&within),
         }))
     }
 }

@@ -2,8 +2,8 @@
 //! sandbox with its start or stop.
 
 use be_sdk_beui::beui::icons::{
-    ICON_CIRCLE_PLAY, ICON_CIRCLE_STOP, ICON_CLOUD_OFF, ICON_REFRESH_CW, ICON_SAILBOAT,
-    ICON_SQUARE_TERMINAL, ICON_TRIANGLE_ALERT, ICON_UNPLUG,
+    ICON_CIRCLE_PLAY, ICON_CIRCLE_STOP, ICON_CLOUD_OFF, ICON_REFRESH_CW, ICON_SQUARE_TERMINAL,
+    ICON_TRIANGLE_ALERT, ICON_UNPLUG,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -11,7 +11,7 @@ use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow};
 
 use super::state::{KeyStanding, State};
 use super::terminals::TerminalStatus;
-use super::ui::{SECTION_SPACING, SPACING};
+use super::ui::SPACING;
 use crate::api::{self, Action, BoatError, Phase, Sandbox};
 use crate::time;
 
@@ -80,19 +80,9 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
         }
     };
     view! {
-        <List spacing=SECTION_SPACING @test_id="boat.list">
+        <Page title="boat.dev" description={whose} @test_id="boat.list">
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <ListItem grow=1.0>
-                    <List spacing=Space::Xs>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text style=TextStyle::HEADING>
-                                <Icon glyph=ICON_SAILBOAT />
-                            </Text>
-                            <Text style=TextStyle::HEADING>"boat.dev"</Text>
-                        </List>
-                        <Text style=TextStyle::CAPTION @test_id="boat.account">{whose}</Text>
-                    </List>
-                </ListItem>
+                <Spacer />
                 <Show value={offline}>
                     <Text color=TextColor::Muted>
                         <Icon glyph=ICON_CLOUD_OFF />
@@ -110,25 +100,24 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
             <KeyNotice state />
             <Filters state />
             <Show value={empty}>
-                <List spacing=SPACING @test_id="boat.empty">
-                    <Text>"No sandboxes"</Text>
-                    <Text style=TextStyle::CAPTION>
-                        "Sandboxes made with boat's command line or its dashboard show up here."
-                    </Text>
-                </List>
+                <EmptyState
+                    title="No sandboxes"
+                    message="Sandboxes made with boat's command line or its dashboard show up here."
+                    @test_id="boat.empty"
+                />
             </Show>
             <List spacing=SPACING>
                 <ForEach value={ids} view={rows} />
             </List>
             <GoneTerminals state />
-        </List>
+        </Page>
     }
 }
 
 /// The viewer's terminals whose sandbox the list no longer shows, each offering to remove it,
 /// which removes its agent too.
 #[component]
-fn GoneTerminals(state: State) -> NodeId {
+fn GoneTerminals(state: State) -> DynamicSegment<ListItem> {
     let gone = create_memo(move || state.gone_terminals());
     let shown = create_memo(move || gone.with(|gone| !gone.is_empty()));
     let blocks = create_memo(move || {
@@ -157,23 +146,22 @@ fn GoneTerminals(state: State) -> NodeId {
                 <ListItem grow=1.0>
                     <Text style=TextStyle::CAPTION>{text}</Text>
                 </ListItem>
-                <Button
-                    label="Remove"
-                    variant=ButtonVariant::Ghost
-                    @test_id={format!("boat.gone.{block}.remove")}
-                    on_click={move || state.disconnect_terminal(block)}
-                />
+                <Toolbar>||
+                    <Button
+                        label="Remove"
+                        @test_id={format!("boat.gone.{block}.remove")}
+                        on_click={move || state.disconnect_terminal(block)}
+                    />
+                </Toolbar>
             </List>
         }
     };
     view! {
-        <List spacing=Space::None>
-            <Show value={shown}>
-                <List spacing=SPACING @test_id="boat.gone">
-                    <ForEach value={blocks} view={rows} />
-                </List>
-            </Show>
-        </List>
+        <Show value={shown}>
+            <List spacing=SPACING @test_id="boat.gone">
+                <ForEach value={blocks} view={rows} />
+            </List>
+        </Show>
     }
 }
 
@@ -268,24 +256,20 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                             {text}
                         </Text>
                     </ListItem>
-                    <Show value={retryable}>
-                        <Button
-                            label="Retry"
-                            variant=ButtonVariant::Ghost
-                            @test_id={part("retry")}
-                            on_click={retry}
-                        />
-                    </Show>
-                    <Show value={disconnectable}>
-                        <Button
-                            label="Disconnect"
-                            glyph=ICON_UNPLUG
-                            variant=ButtonVariant::Ghost
-                            @test_id={part("disconnect")}
-                            on_click={disconnect}
-                        />
-                    </Show>
-                    <Button label="Open" @test_id={part("open")} on_click={open} />
+                    <Toolbar label="Sandbox">||
+                        <Show value={retryable}>
+                            <Button label="Retry" @test_id={part("retry")} on_click={retry} />
+                        </Show>
+                        <Show value={disconnectable}>
+                            <Button
+                                label="Disconnect"
+                                glyph=ICON_UNPLUG
+                                @test_id={part("disconnect")}
+                                on_click={disconnect}
+                            />
+                        </Show>
+                        <Button label="Open" @test_id={part("open")} on_click={open} />
+                    </Toolbar>
                 </List>
             </Show>
         </List>
@@ -294,7 +278,7 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
 
 /// Warns before the key expires, and offers Reconnect once boat no longer takes it.
 #[component]
-fn KeyNotice(state: State) -> NodeId {
+fn KeyNotice(state: State) -> DynamicSegment<ListItem> {
     let standing = create_memo(move || state.standing());
     let shown = create_memo(move || {
         standing.with(|standing| !matches!(standing, None | Some(KeyStanding::Good)))
@@ -322,26 +306,24 @@ fn KeyNotice(state: State) -> NodeId {
         false => TextColor::Danger,
     };
     view! {
-        <List spacing=Space::None>
-            <Show value={shown}>
-                <Card>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text color={color}>
-                            <Icon glyph=ICON_TRIANGLE_ALERT />
-                        </Text>
-                        <ListItem grow=1.0>
-                            <Text @test_id="boat.key-notice">{message}</Text>
-                        </ListItem>
-                        <Button
-                            label="Reconnect"
-                            variant=ButtonVariant::Primary
-                            @test_id="boat.reconnect"
-                            on_click={move || state.reconnecting.set(true)}
-                        />
-                    </List>
-                </Card>
-            </Show>
-        </List>
+        <Show value={shown}>
+            <Card>
+                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                    <Text color={color}>
+                        <Icon glyph=ICON_TRIANGLE_ALERT />
+                    </Text>
+                    <ListItem grow=1.0>
+                        <Text @test_id="boat.key-notice">{message}</Text>
+                    </ListItem>
+                    <Button
+                        label="Reconnect"
+                        role=ButtonRole::Primary
+                        @test_id="boat.reconnect"
+                        on_click={move || state.reconnecting.set(true)}
+                    />
+                </List>
+            </Card>
+        </Show>
     }
 }
 
@@ -414,6 +396,7 @@ fn SandboxRow(state: State, id: String) -> NodeId {
     });
     let startable = create_memo(move || phase.get() == Phase::Stopped && !confirming.get());
     let stoppable = create_memo(move || phase.get() == Phase::Running);
+    let actionable = create_memo(move || startable.get() || stoppable.get());
     let asking = create_memo(move || confirming.get() && phase.get() == Phase::Stopped);
     let question = create_memo(move || {
         format!(
@@ -448,23 +431,27 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                             </Text>
                         </List>
                     </ListItem>
-                    <Show value={startable}>
-                        <Button
-                            label="Start"
-                            glyph=ICON_CIRCLE_PLAY
-                            disabled={disabled}
-                            @test_id={row_id("start")}
-                            on_click={move || confirming.set(true)}
-                        />
-                    </Show>
-                    <Show value={stoppable}>
-                        <Button
-                            label="Stop"
-                            glyph=ICON_CIRCLE_STOP
-                            disabled={disabled}
-                            @test_id={row_id("stop")}
-                            on_click={stop}
-                        />
+                    <Show value={actionable}>
+                        <Toolbar>||
+                            <Show value={startable}>
+                                <Button
+                                    label="Start"
+                                    glyph=ICON_CIRCLE_PLAY
+                                    disabled={disabled}
+                                    @test_id={row_id("start")}
+                                    on_click={move || confirming.set(true)}
+                                />
+                            </Show>
+                            <Show value={stoppable}>
+                                <Button
+                                    label="Stop"
+                                    glyph=ICON_CIRCLE_STOP
+                                    disabled={disabled}
+                                    @test_id={row_id("stop")}
+                                    on_click={stop}
+                                />
+                            </Show>
+                        </Toolbar>
                     </Show>
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
@@ -475,13 +462,12 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                         </ListItem>
                         <Button
                             label="Start"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={row_id("confirm")}
                             on_click={start}
                         />
                         <Button
                             label="Cancel"
-                            variant=ButtonVariant::Ghost
                             @test_id={row_id("cancel")}
                             on_click={move || confirming.set(false)}
                         />

@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.counter".to_owned(),
             name: "Counter".to_owned(),
             version: "0.1.0".to_owned(),
@@ -21,8 +21,6 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     });
     let block = EditorBlock {
         id: Uuid::from_u128(1),
@@ -34,7 +32,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     let mut served = be_lib_stable_hash::HashMap::default();
     let (mut last_editor, hosting) = (4, Hosting::default());
     let make = |app: &AppManifest| {
-        Forwarded::with_host(
+        ServedApp::with_host(
             app,
             InstanceHost::new(
                 0,
@@ -45,7 +43,6 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
             ),
         )
     };
-    let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
 
     let instance = {
         let mut runner = Runner {
@@ -86,14 +83,15 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     );
 
     let opened = headless
-        .open(&mut served, 9, 5, Uuid::nil(), &catalog, make)
+        .open(&mut served, 9, 5, Device::default(), make)
         .expect("the root opens it");
     assert_eq!((opened.editor, opened.name.as_str()), (5, "Counter"));
     assert!(
         headless
-            .open(&mut served, 9, 5, Uuid::nil(), &catalog, make)
+            .open(&mut served, 9, 5, Device::default(), make)
             .is_err()
     );
+    served.get_mut(&9).expect("its app is served").step();
     let mut runner = Runner {
         editing: Vec::new(),
         headless: &mut headless,
@@ -126,7 +124,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         Opening::Starting
     ));
     drop(runner);
-    headless.failed(again.0);
+    headless.failed(again.0, "it broke".to_owned());
     let mut runner = Runner {
         editing: Vec::new(),
         headless: &mut headless,
@@ -142,7 +140,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
 
     // Nor does one open in a root's instance that runs another app.
     let other = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.other".to_owned(),
             ..app.identity.clone()
         },
@@ -160,7 +158,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     drop(runner);
     assert!(
         headless
-            .open(&mut served, 9, elsewhere.0, Uuid::nil(), &catalog, make)
+            .open(&mut served, 9, elsewhere.0, Device::default(), make)
             .is_err(),
         "the root's instance 9 runs the counter"
     );

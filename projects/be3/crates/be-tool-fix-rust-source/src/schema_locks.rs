@@ -12,6 +12,9 @@ use be_wasm_schema_lock::{
 
 use crate::{collect_rust_files, crate_directories, relative};
 
+/// Where be3's crates are, whose types and interfaces the lockfiles number.
+const CRATES: &str = "projects/be3/crates";
+
 /// A crate's lockfile: where it is, what it holds, and what it should hold (`None`: no file,
 /// as the crate has no `Schema` types).
 struct Planned {
@@ -39,11 +42,12 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
         for file in &paths {
             texts.push((relative(&directory, file), fs::read_to_string(file)?));
         }
-        if old.is_none()
-            && !texts
+        let numbered = |text: &String| {
+            ["Schema", "Model", "interface"]
                 .iter()
-                .any(|(_, text)| text.contains("Schema") || text.contains("interface"))
-        {
+                .any(|word| text.contains(word))
+        };
+        if old.is_none() && !texts.iter().any(|(_, text)| numbered(text)) {
             continue;
         }
         let sources: Vec<Source> = texts
@@ -118,7 +122,7 @@ fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<
         Err(error) => return Err(error.into()),
     };
     let mut paths = Vec::new();
-    collect_rust_files(root, &mut paths)?;
+    collect_rust_files(&root.join(CRATES), &mut paths)?;
     paths.sort();
     let mut texts = Vec::new();
     for file in &paths {
@@ -146,12 +150,6 @@ fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<
     ))
 }
 
-/// `projects/be3/interfaces.lock`, if it is not what the source makes it.
-pub(crate) fn interfaces_stale(root: &Path) -> Result<Option<String>, Box<dyn Error>> {
-    let (old, new) = plan_interfaces(root)?;
-    Ok((old != new).then(|| format!("interfaces lockfile: {INTERFACES_FILE}")))
-}
-
 /// Rewrites `projects/be3/interfaces.lock` from every crate's interfaces, or removes it when there are none.
 pub(crate) fn write_interfaces(root: &Path) -> Result<(), Box<dyn Error>> {
     let path = root.join(INTERFACES_FILE);
@@ -163,19 +161,10 @@ pub(crate) fn write_interfaces(root: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The lockfiles that are not what the source makes them.
-pub(crate) fn stale(root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
-    Ok(plan(root)?
-        .into_iter()
-        .filter(|planned| planned.old != planned.new)
-        .map(|planned| format!("schema lockfile: {}", relative(root, &planned.path)))
-        .collect())
-}
-
 /// Rewrites every lockfile the source changed, and removes those of crates with no `Schema`
 /// types left.
 pub(crate) fn write(root: &Path) -> Result<(), Box<dyn Error>> {
-    for planned in plan(root)? {
+    for planned in plan(&root.join(CRATES))? {
         match (&planned.old, &planned.new) {
             (old, Some(new)) if old.as_ref() != Some(new) => fs::write(&planned.path, new)?,
             (Some(_), None) => fs::remove_file(&planned.path)?,

@@ -8,12 +8,12 @@ use be_sdk_beui::{Editor, HostProgram, ProgramAction, ProgramCatalog, ProgramsWa
 const ICON_POINTS: f32 = 32.0;
 const RUN: &str = "run";
 const COLUMNS: usize = 4;
-const RESULTS_HEIGHT: f32 = 320.0;
+const RESULTS_HEIGHT: Size = Size::Custom(320.0);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Programs {
     editor: Editor,
-    scale: ReadSignal<f32>,
+    scale: Memo<f32>,
     query: Signal<String>,
     highlighted: Signal<Option<String>>,
     catalog: Memo<ProgramCatalog>,
@@ -22,22 +22,33 @@ pub(crate) struct Programs {
 
 impl Programs {
     pub(crate) fn new(editor: Editor) -> Self {
-        Self {
+        let programs = Self {
             editor,
             scale: pixels_per_point(),
             query: create_signal(String::new()),
             highlighted: create_signal(None),
             catalog: editor.watch::<ProgramsWatch>(),
             offered: editor.offered::<ProgramsWatch>(),
-        }
+        };
+        // Listed before the panel first opens, which then shows them in its first frame.
+        create_effect(move || {
+            if programs.offered.get() {
+                untrack(|| programs.list());
+            }
+        });
+        programs
     }
 
+    /// The panel opens with the programs last listed, and they are listed again.
     pub(crate) fn opened(&self) {
         self.query.set(String::new());
         self.highlighted.set(None);
-        if !self.offered.get_untracked() {
-            return;
+        if self.offered.get_untracked() {
+            self.list();
         }
+    }
+
+    fn list(&self) {
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
         self.editor.act(move || {
             desktop::programs::guest::request(ProgramAction::List { icon_size }).detach()
@@ -68,13 +79,13 @@ impl Programs {
     }
 }
 
-fn item(program: &HostProgram) -> PaletteItem {
+fn item(program: &HostProgram) -> CommandPaletteItem {
     let detail = match program.comment.is_empty() {
         true => program.generic_name.clone(),
         false => program.comment.clone(),
     };
     let id = program.id.trim_end_matches(".desktop").to_owned();
-    PaletteItem {
+    CommandPaletteItem {
         key: program.id.clone(),
         title: program.name.clone(),
         detail,
@@ -88,24 +99,18 @@ fn item(program: &HostProgram) -> PaletteItem {
             .as_ref()
             .filter(|icon| icon.is_whole())
             .map(|icon| Image::from_rgba(icon.width, icon.height, icon.rgba.clone())),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
-fn run_item(query: &str) -> PaletteItem {
-    PaletteItem {
+fn run_item(query: &str) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: RUN.to_owned(),
         title: format!("Run \u{201c}{}\u{201d}", query.trim()),
         detail: "Run it as a command".to_owned(),
         glyph: Some(ICON_TERMINAL),
-        ..PaletteItem::default()
-    }
-}
-
-fn score(item: &PaletteItem, query: &str) -> Option<u32> {
-    match item.key == RUN {
-        true => Some(0),
-        false => item.fuzzy_score(query),
+        ranked: Some(0),
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -142,7 +147,6 @@ pub(super) fn ProgramSearch(
         <List spacing=Space::Sm>
             <SearchList
                 items
-                score={score as fn(&PaletteItem, &str) -> Option<u32>}
                 query
                 highlighted={programs.highlighted}
                 columns={move || match searching.get() {
@@ -150,21 +154,23 @@ pub(super) fn ProgramSearch(
                     false => COLUMNS,
                 }}
                 focused
-                list_height=RESULTS_HEIGHT
-                fill_height={steady}
+                list_height={move || match steady.get() {
+                    true => Length::Size(RESULTS_HEIGHT),
+                    false => Length::AtMost(RESULTS_HEIGHT),
+                }}
                 placeholder="Search programs, or type a command"
                 label="Search programs"
                 id="desktop.apps"
-                on_choose={move |key: String| {
+                on_select={move |key: String| {
                     programs.choose(key);
                     close.call(());
                 }}
             />
             <Show value={waiting}>
-                <Text style=TextStyle::CAPTION>"Loading programs…"</Text>
+                <LoadingState label="Loading programs" />
             </Show>
             <Show value={none}>
-                <Text style=TextStyle::CAPTION>"No programs found."</Text>
+                <EmptyState title="No programs found." />
             </Show>
         </List>
     }

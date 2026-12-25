@@ -19,13 +19,13 @@ struct Owing {
 
 impl Program for Owing {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        let due = *self.due.get_or_insert(context.now() + QUIET);
+        let due = *self.due.get_or_insert(context.clock().now() + QUIET);
         if self.working > 0 {
             self.working -= 1;
-            self.busy_at.push(context.now());
+            self.busy_at.push(context.clock().now());
             context.request_repaint();
         }
-        self.saved |= context.now() >= due;
+        self.saved |= context.clock().now() >= due;
     }
 
     fn busy(&self) -> Vec<String> {

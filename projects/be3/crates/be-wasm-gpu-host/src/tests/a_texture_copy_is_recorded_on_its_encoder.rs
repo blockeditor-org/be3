@@ -28,7 +28,7 @@ fn a_texture_copy_is_recorded_on_its_encoder() {
             size(),
         );
         let commands = gpu.gpu_command_encoder_finish(encoder, None);
-        gpu.gpu_queue_submit(queue, &[commands]);
+        gpu.gpu_queue_submit(queue, vec![commands]);
     });
     assert_eq!(recorded, None);
     let error = scoped(&mut gpu, device, |gpu| {

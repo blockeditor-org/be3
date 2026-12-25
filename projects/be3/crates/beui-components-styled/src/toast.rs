@@ -1,23 +1,24 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 
-use crate::button::ButtonSize;
-use crate::button::{Button, ButtonVariant};
+use crate::button::{Button, ButtonRole};
 use crate::list::List;
-use crate::scroll::scroll_style;
+use crate::picture::Picture;
+use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle};
+use beui_components_unstyled::{Edge, Toast, ToastAction, ToastHandle, ToastsHandle};
+use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Image;
+use beui_view::types::Extent;
 use beui_view::types::Justify;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_CIRCLE_ALERT, ICON_INFO, ICON_X};
 use beui_view::types::{Align, Direction};
 use beui_view::types::{Overflow, WrapAt};
-use std::time::Duration;
 
 const MARGIN: Space = Space::Xl;
 const WIDTH: Size = Size::Dialog;
@@ -40,33 +41,49 @@ fn clamped(lines: u32) -> Overflow {
 pub fn Toasts(
     anchor: Prop<OverlayAnchor>,
     toasts: Prop<Vec<Toast>>,
-    #[prop(default = Some(TOAST_DURATION))] duration: Prop<Option<Duration>>,
     #[prop(default = Edge::BottomEnd)] edge: Prop<Edge>,
     on_dismiss: Callback<u64>,
     on_action: Callback<(u64, String)>,
     on_activate: Callback<u64>,
     on_more: Callback<()>,
 ) -> NodeId {
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
-        <unstyled::Toasts
-            anchor
-            toasts
-            duration
-            edge
-            width={WIDTH.px()}
-            margin={MARGIN.px()}
-            spacing={SPACING.px()}
-            spring={Movement::Settle.spring()}
-            scroll={scroll_style()}
-            on_dismiss
-            on_action
-            on_activate
-            more={move |hidden: Memo<usize>| view! {
-                <ToastsHidden hidden on_more />
-            }}
-        >|handle: ToastHandle|
-            <ToastCard handle />
+        <unstyled::Toasts anchor toasts edge on_dismiss on_action on_activate>|stack: ToastsHandle|
+            <ToastStack stack on_more />
         </unstyled::Toasts>
+    }
+}
+
+#[component]
+fn ToastStack(stack: ToastsHandle, on_more: Callback<()>) -> NodeId {
+    let ToastsHandle {
+        shown,
+        hidden,
+        from_bottom,
+    } = stack;
+    view! {
+        <Frame width={Extent::at_most(WIDTH.px() + 2.0 * MARGIN.px())}>
+            <Scroll fit=true follow_end={from_bottom}>
+                <Frame padding=MARGIN>
+                    <unstyled::ToastLog>
+                        <List spacing=SPACING>
+                            <Show value={move || hidden.get() > 0}>||
+                                <ToastsHidden hidden on_more />
+                            </Show>
+                            <ForEach
+                                value={shown}
+                                key={|toast: &Toast| toast.id}
+                            >|toast: ReadSignal<Toast>|
+                                <unstyled::ToastEntry toast>|handle: ToastHandle|
+                                    <ToastCard handle />
+                                </unstyled::ToastEntry>
+                            </ForEach>
+                        </List>
+                    </unstyled::ToastLog>
+                </Frame>
+            </Scroll>
+        </Frame>
     }
 }
 
@@ -98,100 +115,17 @@ fn ToastsHidden(hidden: Memo<usize>, on_more: Callback<()>) -> NodeId {
 fn ToastCard(handle: ToastHandle) -> NodeId {
     let ToastHandle {
         toast,
+        dismissable,
         dismiss,
         activate,
         act,
     } = handle;
-    let Toast {
-        id,
-        source,
-        title,
-        message,
-        danger,
-        image,
-        actions,
-        activates,
-        sticky: _,
-    } = toast;
-    let (glyph, tint) = match danger {
-        true => (ICON_CIRCLE_ALERT, TextColor::Danger),
-        false => (ICON_INFO, TextColor::Accent),
-    };
-    let pictured = image.is_some();
-    let sourced = !source.is_empty();
-    let titled = !title.is_empty();
-    let said = !message.is_empty();
-    let acted = !actions.is_empty();
-    let (message_size, message_color) = match titled {
-        true => (TextSize::Sm, TextColor::Muted),
-        false => (TextSize::Base, TextColor::Default),
-    };
-    let title_color = TextColor::Default;
-    let (name, detail) = match titled {
-        true => (title.clone(), message.clone()),
-        false => (message.clone(), String::new()),
-    };
-    let mark = match pictured {
-        true => view! {
-            <ToastPicture image />
-        },
-        false => view! {
-            <Frame width=PICTURE_SIZE>
-                <Text color={tint} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            </Frame>
-        },
-    };
-    let content = view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-            {mark}
-            <ListItem grow=1.0>
-                <List spacing=TEXT_SPACING>
-                    {sourced.then(|| view! {
-                        <Text
-                            size=TextSize::Xs
-                            color=TextColor::Muted
-                            overflow={clamped(SOURCE_LINES)}
-                        >
-                            {source}
-                        </Text>
-                    })}
-                    {titled.then(|| view! {
-                        <Text
-                            color={title_color}
-                            weight=Weight::Bold
-                            overflow={clamped(TITLE_LINES)}
-                        >
-                            {title}
-                        </Text>
-                    })}
-                    {said.then(|| view! {
-                        <Text
-                            size={message_size}
-                            color={message_color}
-                            overflow={clamped(MESSAGE_LINES)}
-                        >
-                            {message}
-                        </Text>
-                    })}
-                </List>
-            </ListItem>
-        </List>
-    };
-    let body = match activates {
-        true => view! {
-            <unstyled::Button
-                @test_id={format!("toast.{id}.activate")}
-                label={name}
-                description={detail}
-                on_click={activate}
-            >
-                {content}
-            </unstyled::Button>
-        },
-        false => content,
-    };
+    let id = toast.with_untracked(|toast| toast.id);
+    let titled = create_memo(move || toast.with(|toast| !toast.title.is_empty()));
+    let activates = create_memo(move || toast.with(|toast| toast.activates));
+    let actions = create_memo(move || toast.with(|toast| toast.actions.clone()));
+    let title = create_memo(move || toast.with(|toast| toast.title.clone()));
+    let message = create_memo(move || toast.with(|toast| toast.message.clone()));
     view! {
         <Frame
             @test_id={format!("toast.{id}")}
@@ -203,37 +137,135 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
             <List spacing=SPACING>
                 <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                     <ListItem grow=1.0>
-                        <Frame>{body}</Frame>
+                        <Show
+                            value={activates}
+                            fallback={move || view! {
+                                <Frame>
+                                    <ToastContent toast />
+                                </Frame>
+                            }}
+                        >
+                            <Frame>
+                                <unstyled::Button
+                                    @test_id={format!("toast.{id}.activate")}
+                                    label={move || match titled.get() {
+                                        true => title.get(),
+                                        false => message.get(),
+                                    }}
+                                    description={move || match titled.get() {
+                                        true => message.get(),
+                                        false => String::new(),
+                                    }}
+                                    on_click={activate}
+                                >
+                                    <ToastContent toast />
+                                </unstyled::Button>
+                            </Frame>
+                        </Show>
                     </ListItem>
-                    <Button
-                        icon_only=true
-                        @test_id={format!("toast.{id}.dismiss")}
-                        glyph=ICON_X
-                        label="Dismiss"
-                        size=ButtonSize::Small
-                        press_focus=false
-                        on_click={dismiss}
-                    />
+                    {dismissable.then(|| view! {
+                        <Interactive press_focus=false>
+                            <AtPlace place=Place::Row>||
+                                <Button
+                                    icon_only=true
+                                    @test_id={format!("toast.{id}.dismiss")}
+                                    glyph=ICON_X
+                                    label="Dismiss"
+                                    on_click={dismiss}
+                                />
+                            </AtPlace>
+                        </Interactive>
+                    })}
                 </List>
-                {acted.then(|| view! {
-                    <ToastActions id actions act />
-                })}
+                <Show value={move || !actions.with(Vec::is_empty)}>
+                    <ToastActions id actions asks={!dismissable} act />
+                </Show>
             </List>
         </Frame>
     }
 }
 
+/// What a toast says, beside its picture or a mark of its kind.
 #[component]
-fn ToastPicture(image: Option<Image>) -> NodeId {
+fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
+    let source = create_memo(move || toast.with(|toast| toast.source.clone()));
+    let title = create_memo(move || toast.with(|toast| toast.title.clone()));
+    let message = create_memo(move || toast.with(|toast| toast.message.clone()));
+    let danger = create_memo(move || toast.with(|toast| toast.danger));
+    let image = create_memo(move || toast.with(|toast| toast.image.clone()));
+    let titled = create_memo(move || !title.with(String::is_empty));
     view! {
-        <Frame width=PICTURE_SIZE height=PICTURE_SIZE>
-            <Picture image />
-        </Frame>
+        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+            <Show
+                value={move || image.with(Option::is_some)}
+                fallback={move || view! {
+                    <Frame width=PICTURE_SIZE>
+                        <Text
+                            color={move || match danger.get() {
+                                true => TextColor::Danger,
+                                false => TextColor::Accent,
+                            }}
+                            align=TextAlign::Center
+                        >
+                            <Icon
+                                glyph={move || Some(match danger.get() {
+                                    true => ICON_CIRCLE_ALERT,
+                                    false => ICON_INFO,
+                                })}
+                            />
+                        </Text>
+                    </Frame>
+                }}
+            >
+                <Frame width=PICTURE_SIZE height=PICTURE_SIZE>
+                    <Picture image />
+                </Frame>
+            </Show>
+            <ListItem grow=1.0>
+                <List spacing=TEXT_SPACING>
+                    <Show value={move || !source.with(String::is_empty)}>
+                        <Text
+                            size=TextSize::Xs
+                            color=TextColor::Muted
+                            overflow={clamped(SOURCE_LINES)}
+                        >
+                            {source}
+                        </Text>
+                    </Show>
+                    <Show value={titled}>
+                        <Text weight=Weight::Bold overflow={clamped(TITLE_LINES)}>{title}</Text>
+                    </Show>
+                    <Show value={move || !message.with(String::is_empty)}>
+                        <Text
+                            size={move || match titled.get() {
+                                true => TextSize::Sm,
+                                false => TextSize::Base,
+                            }}
+                            color={move || match titled.get() {
+                                true => TextColor::Muted,
+                                false => TextColor::Default,
+                            }}
+                            overflow={clamped(MESSAGE_LINES)}
+                        >
+                            {message}
+                        </Text>
+                    </Show>
+                </List>
+            </ListItem>
+        </List>
     }
 }
 
 #[component]
-fn ToastActions(id: u64, actions: Vec<ToastAction>, act: Callback<String>) -> NodeId {
+fn ToastActions(
+    id: u64,
+    actions: Memo<Vec<ToastAction>>,
+    asks: bool,
+    act: Callback<String>,
+) -> NodeId {
+    let last = create_memo(move || {
+        actions.with(|actions| actions.last().map(|action| action.key.clone()))
+    });
     view! {
         <List
             direction=Direction::Horizontal
@@ -243,14 +275,23 @@ fn ToastActions(id: u64, actions: Vec<ToastAction>, act: Callback<String>) -> No
         >
             <ForEach value={actions}>|action: ToastAction| {
                 let key = action.key.clone();
+                let answer = action.key.clone();
                 view! {
-                    <Button
-                        @test_id={format!("toast.{id}.action.{}", action.key)}
-                        label={action.label}
-                        variant=ButtonVariant::Secondary
-                        press_focus=false
-                        on_click={move || act.call(key.clone())}
-                    />
+                    <Interactive press_focus=false>
+                        <Button
+                            @test_id={format!("toast.{id}.action.{}", action.key)}
+                            label={action.label}
+                            role={move || {
+                                let primary = asks
+                                    && last.with(|last| last.as_ref() == Some(&answer));
+                                match primary {
+                                    true => ButtonRole::Primary,
+                                    false => ButtonRole::Secondary,
+                                }
+                            }}
+                            on_click={move || act.call(key.clone())}
+                        />
+                    </Interactive>
                 }
             }</ForEach>
         </List>

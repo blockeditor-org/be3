@@ -149,15 +149,15 @@ pub(super) fn KeyPicker(
             on_dismiss={move || picking.set(None)}
         >
             <List spacing=SPACING>
-                <Tabs
+                <SegmentedControl
                     options={view! {
                         <ForEach value={tabs}>|which: Tab|
-                            <ChoiceOption value=which label={which.label()} />
+                            <ChoiceItem value=which label={which.label()} />
                         </ForEach>
                     }}
                     selected={tab}
                     label="Find the key by"
-                    @test_id={"input-remaps.picker.tabs"}
+                    @test_id={"input-remaps.picker.way"}
                 />
                 <Show value={current}>|current: ReadSignal<Tab>|
                     <Match value={current}>
@@ -184,7 +184,6 @@ pub(super) fn KeyPicker(
                         <Button
                             label=NOTHING
                             glyph={Some(ICON_BAN)}
-                            size=ButtonSize::Small
                             @test_id={"input-remaps.picker.nothing"}
                             on_click={move || pick.call(Picked::key(String::new()))}
                         />
@@ -294,7 +293,7 @@ fn PressTab(
             <Button
                 label="Start listening"
                 glyph={Some(ICON_KEYBOARD)}
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 @test_id={"input-remaps.picker.listen"}
                 on_click={move || listening.set(true)}
             />
@@ -307,7 +306,7 @@ fn PressTab(
             (true, _) => "Press a key or mouse button",
             (false, Some(Target::Held)) => "Press the key that must be held as well.",
             (false, _) => {
-                "Hold Shift, Ctrl, Alt or Super first to include them. Nothing else sees what you press while it listens. Left click is on the Mouse tab."
+                "Hold Shift, Ctrl, Alt or Super first to include them. Nothing else sees what you press while it listens. Left click is under Mouse."
             }
         }
         .to_owned()
@@ -327,7 +326,6 @@ fn PressTab(
                         </List>
                         <Button
                             label="Stop listening"
-                            variant=ButtonVariant::Ghost
                             @test_id={"input-remaps.picker.stop"}
                             on_click={move || listening.set(false)}
                         />
@@ -401,7 +399,7 @@ fn AllKeysTab(query: Signal<String>, wheel: Memo<bool>, pick: Callback<Picked>) 
                 <KeyButtons title="Wheel" names={wheels} pick={pick} />
             </Show>
             <Show value={move || kinds.with(Vec::is_empty) && !wheeled.get()}>
-                <Text style=TextStyle::CAPTION>{nothing}</Text>
+                <EmptyState title={nothing} />
             </Show>
         </List>
     }
@@ -419,7 +417,6 @@ fn KeyButtons(title: Prop<String>, names: Prop<Vec<String>>, pick: Callback<Pick
                     view! {
                         <Button
                             label={label(&name)}
-                            size=ButtonSize::Small
                             @test_id={format!("input-remaps.picker.key.{}", id_part(&name))}
                             on_click={move || pick.call(Picked::key(chosen.clone()))}
                         />
@@ -457,7 +454,7 @@ fn TypedKey(
         }
     };
     view! {
-        <Accordion
+        <Disclosure
             title="Not listed? Enter a key name or code"
             size=TextSize::Base
             open={open}
@@ -476,7 +473,7 @@ fn TypedKey(
                     </ListItem>
                     <Button
                         label="Use"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         disabled={unusable}
                         @test_id={"input-remaps.picker.use"}
                         on_click={use_it}
@@ -484,6 +481,6 @@ fn TypedKey(
                 </List>
                 <Text style={style}>{message}</Text>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }

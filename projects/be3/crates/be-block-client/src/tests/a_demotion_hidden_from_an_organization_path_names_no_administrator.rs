@@ -107,6 +107,8 @@ fn a_demotion_hidden_from_an_organization_path_names_no_administrator() {
             wrapped: vec![WrappedKey {
                 key,
                 wrapped_by: WrappedBy::Account(reader_id),
+                sealed_by: Some(deputy.public().0),
+                sealed_to: Some(reader.public().0),
                 sender: deputy_id,
                 sealed: deputy
                     .seal_for(

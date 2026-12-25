@@ -1,17 +1,17 @@
 use crate::styled::*;
 
-fn item(key: &str, title: &str, detail: &str, terms: &[&str]) -> PaletteItem {
-    PaletteItem {
+fn item(key: &str, title: &str, detail: &str, terms: &[&str]) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
         detail: detail.to_owned(),
         terms: terms.iter().map(|term| (*term).to_owned()).collect(),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
-fn ranked(items: &[PaletteItem], query: &str) -> Vec<String> {
-    crate::unstyled::rank(items, query, PaletteItem::fuzzy_score)
+fn ranked(items: &[CommandPaletteItem], query: &str) -> Vec<String> {
+    crate::unstyled::rank(items, query, CommandPaletteItem::score)
         .into_iter()
         .map(|index| items[index].key.clone())
         .collect()

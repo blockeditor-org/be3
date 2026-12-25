@@ -1,4 +1,3 @@
-use be_sdk_beui::beui::Placement;
 use be_sdk_beui::beui::icons::ICON_KEYBOARD;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -6,8 +5,6 @@ use be_sdk_beui::beui::{Key, NodeId};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, KeyboardLayouts, KeyboardLayoutsWatch};
 use beui::KeyAt;
-
-use super::bar::bar_bounds;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Layouts {
@@ -71,15 +68,10 @@ pub(crate) fn LayoutButton(layouts: Layouts) -> NodeId {
         })
     });
     view! {
-        <MenuButton
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Compact
-            arrow=false
+        <Button
             label
-            bounds={bar_bounds()}
-            placement=Placement::BELOW_START
             @test_id={"desktop.layout"}
-            items={view! {
+            menu={view! {
                 <LayoutItems layouts />
             }}
         />

@@ -5,7 +5,7 @@
 
 use crate::reactive::{Get, Memo, create_memo, provide_context, use_context};
 use crate::types::window::{WindowEdge, WindowId, WindowPlacement, WindowRequest};
-use crate::types::{Color32, Pos2, Rect, Vec2};
+use crate::types::{Color32, Pos2, Vec2};
 
 /// The window something is built in: its id, its size, whether it is a window of its own a host
 /// opened (else an overlay in the window it was built in), and the real window it shows in.
@@ -13,8 +13,19 @@ use crate::types::{Color32, Pos2, Rect, Vec2};
 pub struct WindowHandle {
     pub id: WindowId,
     pub size: Memo<Vec2>,
+    /// The pixels per point it is laid out at, where they are not the document's.
+    pub pixels_per_point: Memo<Option<f32>>,
     hosted: Memo<bool>,
     real: Memo<Option<WindowId>>,
+}
+
+/// What a `WindowHandle::following` last heard of the window it follows.
+#[derive(Clone, Copy, Default)]
+struct Following {
+    size: Vec2,
+    pixels_per_point: Option<f32>,
+    hosted: bool,
+    real: Option<WindowId>,
 }
 
 impl WindowHandle {
@@ -23,14 +34,28 @@ impl WindowHandle {
     pub fn new(
         id: WindowId,
         size: Memo<Vec2>,
+        pixels_per_point: Memo<Option<f32>>,
         hosted: Memo<bool>,
         real: Memo<Option<WindowId>>,
     ) -> Self {
         Self {
             id,
             size,
+            pixels_per_point,
             hosted,
             real,
+        }
+    }
+
+    /// The document's own window, for what moves between it and others (`following`); what is
+    /// only ever in it is given no handle.
+    pub fn main() -> Self {
+        Self {
+            id: WindowId::MAIN,
+            size: crate::reactive::use_viewport_size(),
+            pixels_per_point: create_memo(|| None),
+            hosted: create_memo(|| false),
+            real: create_memo(|| None),
         }
     }
 
@@ -46,30 +71,44 @@ impl WindowHandle {
         self.real
     }
 
+    /// A handle named `id` on whichever window `current` says, for what is built once and shown
+    /// in one window after another. While that is none, or one that closed, it keeps what the
+    /// last said.
     pub fn following(
         id: WindowId,
         current: impl Fn() -> Option<WindowHandle> + Clone + 'static,
     ) -> Self {
         let live = move || {
             current().filter(|handle| {
-                handle.size.is_alive() && handle.hosted.is_alive() && handle.real.is_alive()
+                handle.size.is_alive()
+                    && handle.pixels_per_point.is_alive()
+                    && handle.hosted.is_alive()
+                    && handle.real.is_alive()
             })
         };
-        let last = std::rc::Rc::new(std::cell::Cell::new((Vec2::ZERO, false, None)));
+        let last = std::rc::Rc::new(std::cell::Cell::new(Following::default()));
         let follow = move || {
             if let Some(handle) = live() {
-                last.set((handle.size.get(), handle.hosted.get(), handle.real.get()));
+                last.set(Following {
+                    size: handle.size.get(),
+                    pixels_per_point: handle.pixels_per_point.get(),
+                    hosted: handle.hosted.get(),
+                    real: handle.real.get(),
+                });
             }
             last.get()
         };
         let sized = follow.clone();
-        let size = create_memo(move || sized().0);
+        let size = create_memo(move || sized().size);
+        let scaled = follow.clone();
+        let pixels_per_point = create_memo(move || scaled().pixels_per_point);
         let hosting = follow.clone();
-        let hosted = create_memo(move || hosting().1);
-        let real = create_memo(move || follow().2);
+        let hosted = create_memo(move || hosting().hosted);
+        let real = create_memo(move || follow().real);
         Self {
             id,
             size,
+            pixels_per_point,
             hosted,
             real,
         }
@@ -107,6 +146,11 @@ pub fn use_window() -> Option<WindowHandle> {
     use_context::<WindowHandle>()
 }
 
+/// The window something is built in, unless that is the document's own.
+pub fn use_opened_window() -> Option<WindowHandle> {
+    use_window().filter(|window| !window.id.is_main())
+}
+
 /// Whether the platform opens windows of their own.
 pub fn opens_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::window::opens_windows()
@@ -115,11 +159,6 @@ pub fn opens_windows() -> crate::reactive::ReadSignal<bool> {
 /// Whether the platform places windows its host is asked to place (`WindowPlacement::Host`).
 pub fn placed_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::placed_windows()
-}
-
-/// Whether the document is locked (a `LayerLevel::Lock` layer is open).
-pub fn locked() -> crate::reactive::ReadSignal<bool> {
-    crate::core::window::locked()
 }
 
 /// Clears `window` to `color` from now on, as a `Root` in it would.
@@ -131,12 +170,13 @@ pub fn window_origin(window: WindowId) -> Option<Pos2> {
     crate::core::window::window_origin(window)
 }
 
+/// The pixels per point `window` is known to be laid out at, where they are its own.
+pub fn window_pixels_per_point(window: WindowId) -> Option<f32> {
+    crate::core::window::window_pixels_per_point(window)
+}
+
 /// Tells the document a window named `window` will not open again, so it keeps nothing for it
 /// (`Document::forget_window`): whoever made the id says so as the window goes.
 pub fn forget_window(window: WindowId) {
     crate::core::forget_window(window);
-}
-
-pub fn set_work_area(window: WindowId, area: Option<Rect>) {
-    crate::core::window::set_work_area(window, area);
 }

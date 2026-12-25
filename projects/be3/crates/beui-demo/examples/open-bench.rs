@@ -52,8 +52,8 @@ mod bench {
     use beui::{Color32, Input, PointerButton, Pos2, Rect, ScrollDelta, Vec2};
     use beui_core::context::RendererInfo;
     use beui_demo::DemoRoot;
+    use beui_host::native::Incoming;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch};
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
     use beui_runner::renderer::{Loaded, Renderer};
@@ -151,18 +151,17 @@ mod bench {
     impl Bench {
         fn new(context: Context, gpu: Gpu) -> Self {
             let prepared = Rc::new(Cell::new(Duration::ZERO));
-            let mut runner = Runner::new(Launch {
-                main_window: MainWindow {
-                    size: VIEWPORT,
-                    ..MainWindow::default()
-                },
+            let mut runner = Runner::new(
                 context,
-                program: Box::new(beui_host::native::build(|| {
+                Box::new(beui_host::native::build(|| {
                     view! {
                         <DemoRoot today={beui_demo::today()} />
                     }
                 })),
-                layers: Vec::new(),
+            )
+            .main_window(MainWindow {
+                size: VIEWPORT,
+                ..MainWindow::default()
             });
             let timing = Timing {
                 gpu: Rc::clone(&gpu),
@@ -191,7 +190,7 @@ mod bench {
         }
 
         fn frame(&mut self, inputs: Vec<Input>) -> Timed {
-            self.runner.context().advance_clock(FRAME_INTERVAL);
+            self.runner.context().clock().advance(FRAME_INTERVAL);
             for input in inputs {
                 self.runner.push(Incoming::points(input));
             }
@@ -237,34 +236,39 @@ mod bench {
             frames
         }
 
-        fn row(&self, title: &str) -> Rect {
+        /// Where a page's row in the catalog shows, whole: one scrolled out of sight is not laid out.
+        fn row(&self, title: &str) -> Option<Rect> {
             let document = self.program();
             let node = document
                 .find_test_id(&format!("demo.catalog.{title}"))
                 .unwrap_or_else(|| panic!("no catalog row for {title}"));
-            document.node_rect(node).expect("the row was laid out")
+            let shows = |rect: &Rect| rect.min.y > 80.0 && rect.max.y < VIEWPORT.y;
+            document.node_rect(node).filter(shows)
+        }
+
+        fn scroll_catalog(&mut self, by: f32) {
+            self.frame(vec![
+                Input::PointerMoved(Pos2::new(100.0, VIEWPORT.y / 2.0)),
+                Input::Scroll(ScrollDelta::Pixels(Vec2::new(0.0, by))),
+            ]);
+            self.frame(vec![Input::ScrollEnded]);
+            self.settle();
         }
 
         fn open(&mut self, title: &str) -> (Vec<Timed>, u64) {
-            let catalog = self.row("Text").center();
+            if self.row(title).is_none() {
+                self.scroll_catalog(10_000.0);
+            }
             for _ in 0..40 {
-                let rect = self.row(title);
-                if rect.max.y < VIEWPORT.y - 40.0 && rect.min.y > 80.0 {
+                if self.row(title).is_some() {
                     break;
                 }
-                let down = if rect.max.y >= VIEWPORT.y - 40.0 {
-                    -120.0
-                } else {
-                    120.0
-                };
-                self.frame(vec![
-                    Input::PointerMoved(catalog),
-                    Input::Scroll(ScrollDelta::Pixels(Vec2::new(0.0, down))),
-                ]);
-                self.frame(vec![Input::ScrollEnded]);
-                self.settle();
+                self.scroll_catalog(-120.0);
             }
-            let pos = self.row(title).center();
+            let row = self.row(title);
+            let pos = row
+                .unwrap_or_else(|| panic!("{title} is not in the catalog"))
+                .center();
             self.frame(vec![Input::PointerMoved(pos)]);
             self.settle();
             self.frame(vec![Input::PointerButton {
@@ -374,7 +378,7 @@ mod bench {
     pub fn main() {
         let filter = std::env::args().nth(1);
         let context = beui_host::native::context();
-        context.stop_clock();
+        context.clock().stop();
         let started = Instant::now();
         let gpu = std::env::var_os("GPU").map(|_| {
             pollster::block_on(OffscreenSurface::new(

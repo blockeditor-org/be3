@@ -13,12 +13,7 @@ use beui_core::program::Program;
 pub use views::{Report, View, Views, anchored_layer, anchored_view, window_view};
 
 pub trait AppRuntime {
-    fn launch(
-        &self,
-        host: &EditorHost,
-        keeps_accessibility: bool,
-        program: Box<dyn Program>,
-    ) -> Result<(), Box<dyn Error>>;
+    fn launch(&self, host: &EditorHost, program: Box<dyn Program>) -> Result<(), Box<dyn Error>>;
 
     fn build(&self, root: Box<dyn FnOnce() -> Root>) -> Document;
 

@@ -1,8 +1,10 @@
 pub use beui_tree::reactive::*;
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive as core;
+use crate::types::Key;
 use crate::types::{
     Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer, PreferenceLayers,
     PreferenceSource, Preferences, Vec2, WindowId,
@@ -31,7 +33,7 @@ pub use crate::types::tree::{BareChild, FromPlaced, ParentKind, Placed};
 pub type Child = NodeId;
 
 /// What `@test_id` names: a node, control flow that builds at most one (`NamesNode`),
-/// and a value child (`ChoiceOption`, `MenuItem`) whose parent binds the id on the row it
+/// and a value child (`ChoiceItem`, `MenuItem`) whose parent binds the id on the row it
 /// builds for it.
 #[diagnostic::on_unimplemented(
     message = "a `{Self}` is no node, so `@test_id` has nothing to name",
@@ -69,25 +71,61 @@ pub fn node_ref<T: NamesNode>(built: T, reference: &NodeRef) -> T::Named {
 /// Owned by the reactive scope that created it; calling it after that scope is gone does
 /// nothing.
 #[derive(Clone, Copy)]
-pub struct Timer(core::Timer);
+pub struct Timer {
+    timer: core::Timer,
+    paused: Option<Stored<PausedTimer>>,
+}
+
+/// A timer made under `pause_while`, and when it was due as that paused it.
+struct PausedTimer {
+    paused: Memo<bool>,
+    due: Cell<Option<Instant>>,
+}
 
 impl Timer {
     /// Keeps an earlier deadline if one is set; `restart` replaces it.
     pub fn start(&self, delay: Duration) {
-        self.0.start(delay);
+        let held = self.paused.and_then(|held| held.try_value());
+        match held.filter(|held| held.paused.get_untracked()) {
+            Some(held) => {
+                let due = now() + delay;
+                let earlier = held.due.get().filter(|held| *held <= due);
+                held.due.set(earlier.or(Some(due)));
+            }
+            None => self.timer.start(delay),
+        }
     }
 
     pub fn restart(&self, delay: Duration) {
-        self.0.restart(delay);
+        self.stop();
+        self.start(delay);
     }
 
     pub fn stop(&self) {
-        self.0.stop();
+        self.timer.stop();
+        if let Some(held) = self.paused.and_then(|held| held.try_value()) {
+            held.due.set(None);
+        }
     }
 
     pub fn running(&self) -> bool {
-        self.0.running()
+        let held = self.paused.and_then(|held| held.try_value());
+        self.timer.due().is_some() || held.is_some_and(|held| held.due.get().is_some())
     }
+}
+
+#[derive(Clone, Copy)]
+struct Paused(Memo<bool>);
+
+/// While `paused`, nothing made under the current scope moves: its timers wait, each firing once
+/// that ends if it was due meanwhile, and its animations finish at once. For what nobody sees,
+/// such as the views of a hidden tab, so that it asks for no frames.
+pub fn pause_while(paused: Memo<bool>) {
+    provide_context(Paused(paused));
+}
+
+pub(crate) fn paused() -> Option<Memo<bool>> {
+    use_context::<Paused>().map(|Paused(paused)| paused)
 }
 
 /// beui has no per-frame hook: anything that depends on time asks for it here. Due timers
@@ -97,7 +135,26 @@ impl Timer {
 /// immediately, so endless motion (an indeterminate progress bar) should ask for its next
 /// step a frame's time later (`Some(Duration::from_millis(16))`), not `Duration::ZERO`.
 pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
-    Timer(core::create_timer(work))
+    let timer = core::create_timer(work);
+    let paused = paused().map(|paused| {
+        let held = store(PausedTimer {
+            paused,
+            due: Cell::new(None),
+        });
+        create_effect(move || {
+            let held = held.value();
+            if held.paused.get() {
+                if let Some(due) = timer.due() {
+                    held.due.set(Some(due));
+                    timer.stop();
+                }
+            } else if let Some(due) = held.due.take() {
+                timer.start(due.saturating_duration_since(now()));
+            }
+        });
+        held
+    });
+    Timer { timer, paused }
 }
 
 /// The frame clock: tests stop and step it, so read time here, never `Instant::now()`.
@@ -286,8 +343,52 @@ pub fn to_host(window: WindowId) -> Option<crate::types::HostTransform> {
     core::to_host(window)
 }
 
+/// Moves the focus through what Tab stops at in `row` with the arrow keys along `direction`, Home
+/// and End. It goes on from a control that was disabled while it held the focus.
 pub fn arrow_focus<M1>(row: NodeRef, direction: impl IntoPropValue<Prop<Direction>, M1>) {
-    core::arrow_focus(row, direction.into_prop_value());
+    let direction = direction.into_prop_value();
+    on_key(
+        KeyAt::Node(row),
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let Some(press) = event.press() else {
+                return false;
+            };
+            let (back, forth) = match direction.get_untracked() {
+                Direction::Horizontal => (Key::ArrowLeft, Key::ArrowRight),
+                Direction::Vertical => (Key::ArrowUp, Key::ArrowDown),
+            };
+            if press.modifiers.ctrl || press.modifiers.alt || press.modifiers.shift {
+                return false;
+            }
+            let Some(row) = row.try_get() else {
+                return false;
+            };
+            let within = row.focusables_within();
+            let Some(at) =
+                focused_node().and_then(|focused| within.iter().position(|node| *node == focused))
+            else {
+                return false;
+            };
+            let stops = row.tab_stops_within();
+            let stop = |node: &&NodeId| stops.contains(node);
+            let to = match press.key {
+                key if key == back => within[..at].iter().rfind(stop),
+                key if key == forth => within[at + 1..].iter().find(stop),
+                Key::Home => stops.first(),
+                Key::End => stops.last(),
+                _ => None,
+            };
+            let Some(to) = to else {
+                return false;
+            };
+            if press.pressed {
+                set_focus(Some(*to));
+            }
+            true
+        },
+    );
 }
 
 pub fn held_modifiers() -> ReadSignal<Modifiers> {
@@ -319,6 +420,12 @@ pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }
 
+/// Whether what was last pressed was a mouse's button or a key, so there are keys to hold with it:
+/// a finger, a pen and a screen reader come without.
+pub fn keys_at_hand() -> bool {
+    core::keys_at_hand()
+}
+
 pub fn touched_by_finger() -> bool {
     core::touched_by_finger()
 }
@@ -341,8 +448,15 @@ pub fn use_fullscreen() -> ReadSignal<bool> {
     core::use_fullscreen()
 }
 
-pub fn pixels_per_point() -> ReadSignal<f32> {
-    core::pixels_per_point()
+/// The pixels per point the window something is built in is laid out at: its display's, and any
+/// zoom.
+pub fn pixels_per_point() -> Memo<f32> {
+    let shared = core::pixels_per_point();
+    let window = crate::window::use_window();
+    create_memo(move || {
+        let own = window.and_then(|window| window.pixels_per_point.get());
+        own.unwrap_or_else(|| shared.get())
+    })
 }
 
 pub fn use_viewport_size() -> Memo<Vec2> {

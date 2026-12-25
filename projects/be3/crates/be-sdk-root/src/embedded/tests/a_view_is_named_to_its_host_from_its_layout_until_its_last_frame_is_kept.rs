@@ -24,7 +24,7 @@ fn on(screen: ScreenId, surface: u32) -> ScreenPlacement {
 /// layout in (the page) keeps what it shows. An anchored view is named as one, not here.
 #[test]
 fn a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept() {
-    let mut run = Run::new(Session::new(HOST_NAME, None), false, Preferences::default());
+    let mut run = Run::new(Session::new(HOST_NAME, None), Preferences::default());
     let anchored = |screen| screen == MENU;
     let layout = be_sdk_api::ScreenLayout {
         screens: vec![on(BODY, 9), on(MENU, 4)],

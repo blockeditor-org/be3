@@ -47,62 +47,72 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
         })
     });
     let back = move || model.deselect();
-    let sidebar = view! {
-        <Sidebar model={model} />
-    };
     let theme = use_theme();
     let page = theme.background;
     view! {
         <List spacing=Space::None>
-            <Show
-                value={listing}
-                fallback={move || view! {
+            <KeepAlive>
+                <Show
+                    value={listing}
+                    fallback={move || view! {
+                        <ListItem grow=1.0>
+                            <BackSlide
+                                on_back={back}
+                                behind={move || view! {
+                                    <KeptSidebar model />
+                                }}
+                            >
+                                <Frame fill={ColorRole::custom(page)}>
+                                    <List spacing=Space::None>
+                                        <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_ARROW_LEFT
+                                                label="Back to the pull requests"
+                                                on_click={back}
+                                            />
+                                        </Frame>
+                                        <ForEach value={opened}>|number: u64| {
+                                            let pull_request = create_memo(move || {
+                                                model.opened.with(|opened| {
+                                                    opened
+                                                        .iter()
+                                                        .find(|pull_request| pull_request.number == number)
+                                                        .cloned()
+                                                        .unwrap_or_else(|| placeholder(number))
+                                                })
+                                            });
+                                            view! {
+                                                <ListItem grow=1.0>
+                                                    <Detail model={model} pull_request />
+                                                </ListItem>
+                                            }
+                                        }</ForEach>
+                                    </List>
+                                </Frame>
+                            </BackSlide>
+                        </ListItem>
+                    }}
+                >
                     <ListItem grow=1.0>
-                        <BackSlide
-                            on_back={back}
-                            shade=ColorRole::ScrimSoft
-                            behind={move || view! {
-                                <Portal node={Some(sidebar)} />
-                            }}
-                        >
-                            <Frame fill={ColorRole::custom(page)}>
-                                <List spacing=Space::None>
-                                    <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_ARROW_LEFT
-                                            label="Back to the pull requests"
-                                            on_click={back}
-                                        />
-                                    </Frame>
-                                    <ForEach value={opened}>|number: u64| {
-                                        let pull_request = create_memo(move || {
-                                            model.opened.with(|opened| {
-                                                opened
-                                                    .iter()
-                                                    .find(|pull_request| pull_request.number == number)
-                                                    .cloned()
-                                                    .unwrap_or_else(|| placeholder(number))
-                                            })
-                                        });
-                                        view! {
-                                            <ListItem grow=1.0>
-                                                <Detail model={model} pull_request />
-                                            </ListItem>
-                                        }
-                                    }</ForEach>
-                                </List>
-                            </Frame>
-                        </BackSlide>
+                        <KeptSidebar model />
                     </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <Portal node={Some(sidebar)} />
-                </ListItem>
-            </Show>
+                </Show>
+            </KeepAlive>
             <ImageViewer model={model} />
         </List>
+    }
+}
+
+/// The list of pull requests, one and the same as the page shown and as the page behind an open
+/// one, so it keeps its scroll and its filter.
+#[cfg(target_os = "android")]
+#[component]
+fn KeptSidebar(model: Model) -> NodeId {
+    view! {
+        <Kept>
+            <Sidebar model={model} />
+        </Kept>
     }
 }
 
@@ -183,8 +193,8 @@ fn Sidebar(model: Model) -> NodeId {
                     <SegmentedControl
                         label="State"
                         options={view! {
-                            <ChoiceOption value=Filter::Open label="Open" />
-                            <ChoiceOption value=Filter::Closed label="Closed" />
+                            <ChoiceItem value=Filter::Open label="Open" />
+                            <ChoiceItem value=Filter::Closed label="Closed" />
                         }}
                         selected={Binding::new(model.filter, move |filter: Filter| model.show(filter))}
                     />
@@ -201,31 +211,39 @@ fn Sidebar(model: Model) -> NodeId {
                         </ListItem>
                     </List>
                     <Show value={loading}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <Progress width=Size::Sm label="Loading pull requests" />
-                            <Text style=TextStyle::CAPTION>"Loading pull requests"</Text>
-                        </List>
+                        <LoadingState label="Loading pull requests" />
                     </Show>
                     <Show value={failed}>
                         <Text color=TextColor::Danger>{error}</Text>
                     </Show>
                     <Show value={empty}>
-                        <Text style=TextStyle::CAPTION>{empty_text}</Text>
+                        <EmptyState title={empty_text} />
                     </Show>
                 </List>
             </Frame>
             <ListItem grow=1.0>
                 <Scroll>
                     <Frame padding={Padding::horizontal(PADDING).bottom(PADDING)}>
-                        <List spacing=Space::None>
-                            <ForEach value={visible}>|number: u64| {
-                                let pull_request = model.pull_requests.get(&number);
-                                let pull_request = create_memo(move || pull_request.get());
-                                view! {
-                                    <PullRequestRow model={model} pull_request />
+                        <Collection
+                            label="Pull requests"
+                            item={move |number: u64| {
+                                let pull_request = model.pull_requests.get(&number).get();
+                                CollectionItem {
+                                    description: details(&pull_request),
+                                    label: pull_request.title,
+                                    ..CollectionItem::default()
                                 }
-                            }</ForEach>
-                        </List>
+                            }}
+                            current={model.selection}
+                            on_open={move |open: CollectionOpen<u64>| model.select(open.key, open.beside)}
+                        >||
+                            <CollectionList
+                                keys={visible}
+                                entry_test_id={|number: u64| format!("launcher.pull_request.{number}")}
+                            >|row: CollectionEntryHandle<u64>|
+                                <PullRequestRow model={model} row />
+                            </CollectionList>
+                        </Collection>
                     </Frame>
                 </Scroll>
             </ListItem>
@@ -245,45 +263,39 @@ fn matches(pull_request: &PullRequest, query: &str) -> bool {
             .any(|label| label.name.to_lowercase().contains(query))
 }
 
+fn details(pull_request: &PullRequest) -> String {
+    format!(
+        "#{} by {} · updated {}",
+        pull_request.number,
+        pull_request.author.login,
+        relative(now(), pull_request.updated)
+    )
+}
+
 #[component]
-fn PullRequestRow(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
-    let number = pull_request.get_untracked().number;
-    let selected = model.selection.memo(Some(number));
-    let title = create_memo(move || pull_request.get().title);
-    let details = create_memo(move || {
-        let pull_request = pull_request.get();
-        format!(
-            "#{} by {} · updated {}",
-            pull_request.number,
-            pull_request.author.login,
-            relative(now(), pull_request.updated)
-        )
-    });
+fn PullRequestRow(model: Model, row: CollectionEntryHandle<u64>) -> NodeId {
+    let pull_request = model.pull_requests.get(&row.key);
+    let item = row.item;
+    let title = create_memo(move || item.with(|item| item.label.clone()));
+    let details = create_memo(move || item.with(|item| item.description.clone()));
     let state = create_memo(move || pull_request.get().state);
     let labels = create_memo(move || pull_request.get().labels);
     let checked_out = create_memo(move || model.current(&pull_request.get()));
-    let modifiers = held_modifiers();
-    let open = move || {
-        let held = modifiers.get_untracked();
-        model.select(number, held.ctrl || held.logo);
-    };
     view! {
-        <ListRow @test_id={format!("launcher.pull_request.{number}")} selected on_click={open}>
-            <List direction=Direction::Horizontal spacing=Space::Md>
-                <StateIcon state />
-                <ListItem grow=1.0>
-                    <List spacing=ROW_SPACING>
-                        <Text>{title}</Text>
-                        <Text style=TextStyle::CAPTION>{details}</Text>
-                        <Show
-                            value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
-                        >
-                            <Labels labels={labels} checked_out={checked_out} />
-                        </Show>
-                    </List>
-                </ListItem>
-            </List>
-        </ListRow>
+        <List direction=Direction::Horizontal spacing=Space::Md>
+            <StateIcon state />
+            <ListItem grow=1.0>
+                <List spacing=ROW_SPACING>
+                    <Text>{title}</Text>
+                    <Text style=TextStyle::CAPTION>{details}</Text>
+                    <Show
+                        value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
+                    >
+                        <Labels labels={labels} checked_out={checked_out} />
+                    </Show>
+                </List>
+            </ListItem>
+        </List>
     }
 }
 

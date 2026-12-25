@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_parts::Hash;
 
 mod a_cycle_is_refused_when_reparenting;
 mod a_detached_subtree_is_pending_deletion;
@@ -20,6 +21,7 @@ mod an_author_edits_only_what_lies_where_it_can_see;
 mod an_author_keeps_no_more_of_a_settings_kind_than_its_settings;
 mod an_unfiled_holds_its_children_by_parent_alone;
 mod object_references_are_counted_not_traced;
+mod only_counts_that_come_out_different_are_changed;
 mod references_do_not_keep_a_block_alive;
 mod the_audience_of_a_block_holds_everyone_who_may_know_it;
 

@@ -286,6 +286,8 @@ impl AccountRecords {
             minted.wrapped = vec![WrappedKey {
                 key: scope,
                 wrapped_by: WrappedBy::Account(account),
+                sealed_by: Some(fresh.public().0),
+                sealed_to: Some(fresh.public().0),
                 sender: account,
                 sealed: fresh
                     .seal_for(account.into_bytes(), &mine, scope.as_bytes(), &plain)

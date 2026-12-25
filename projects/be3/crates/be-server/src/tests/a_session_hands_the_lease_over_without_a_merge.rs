@@ -50,7 +50,7 @@ async fn a_session_hands_the_lease_over_without_a_merge() {
     let remote = returned.read_block(block).await.head;
     assert_eq!(
         resume(&author.commits, Some(first.0), remote, Some(first.0)).unwrap(),
-        Resume::FastForward { to: second.0 },
+        (Resume::FastForward { to: second.0 }, None),
         "the phone should catch up rather than merge"
     );
 

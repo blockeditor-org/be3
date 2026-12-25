@@ -5,6 +5,7 @@ use be_sdk::{EditorInstanceId, FrameSpec, Input, Module};
 use be_sdk_beui_platform_api::Report;
 use beui::Event;
 use beui::NodeId;
+use beui::PointerButton;
 use beui::native::with_reactive_scope;
 use beui::reactive::*;
 use beui::styled;
@@ -22,7 +23,6 @@ mod a_described_view_finds_what_overflows_only_when_the_host_asks;
 mod a_field_focused_in_a_views_popover_is_its_anchored_views_focus;
 mod a_key_released_through_a_view_that_closes_unframed_is_still_released;
 mod a_keyboard_toggle_reaches_the_host_once_from_the_view_it_was_asked_in;
-mod a_lazy_representation_renders_only_when_the_host_asks;
 mod a_pointer_resting_on_a_view_before_its_first_frame_hovers_that_views_window;
 mod a_press_heard_behind_held_input_says_its_frame_has_input_waiting;
 mod a_release_aimed_at_a_new_view_that_closes_ends_the_press_where_it_began;
@@ -35,6 +35,7 @@ mod a_view_given_the_keyboard_that_never_shows_does_not_hold_it_for_ever;
 mod a_view_lays_out_over_its_whole_rect_not_just_what_shows;
 mod a_view_tells_the_host_it_locks_the_pointer_and_when_it_stops;
 mod a_view_that_closes_with_the_keyboard_tells_the_program_and_one_without_does_not;
+mod a_view_that_comes_goes_or_is_described_anew_costs_no_more_than_itself;
 mod a_view_that_loses_the_keyboard_mid_press_keeps_the_press;
 mod a_views_keyboard_reaches_the_host_with_its_asks;
 mod a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on;
@@ -45,6 +46,7 @@ mod a_zoomed_out_views_menu_paints_all_of_itself;
 mod an_anchored_view_left_empty_keeps_a_finite_place;
 mod an_overlay_brings_only_what_it_draws_not_the_views_clear_color;
 mod each_view_reads_its_own_viewport_size;
+mod each_views_actions_are_its_own_though_another_view_names_them_too;
 mod every_view_is_a_window_painted_in_the_frame_that_first_asks_for_it;
 mod input_held_for_a_new_view_keeps_its_place_before_input_for_another;
 
@@ -63,10 +65,11 @@ fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
         age: 0,
         spec: FrameSpec::default(),
         describe: None,
-        seen: true,
+        hidden: false,
         windows: false,
         fit: false,
         docked: false,
+        covered: false,
         host_place: None,
         origin: None,
         anchor_space: None,
@@ -104,6 +107,18 @@ fn one_anchored(surface: &mut Driver<ModuleRunner>, region: &ShownView) -> Frame
         .frame_opened(std::slice::from_ref(region))
         .pop()
         .expect("one view framed gets one frame")
+}
+
+/// Presses and lets go of the secondary button at `at`, in `region`'s points.
+fn press_secondary(surface: &mut Driver<ModuleRunner>, region: &ShownView, at: Pos2) {
+    let button = |pressed| Input::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+    };
+    for input in [Input::PointerMoved(at), button(true), button(false)] {
+        surface.input(region, &be_sdk::TimedInput::from(input), None);
+    }
 }
 
 fn one(surface: &mut Driver<ModuleRunner>, region: &ShownView) -> Frame {

@@ -1,4 +1,5 @@
-mod manager;
+pub(super) mod manager;
+mod opening;
 mod snap;
 mod switch;
 
@@ -7,12 +8,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use beui_dock::{
-    DockBodies, DockDeclaration, DockDeclaredDialog, DockHostEvent, DockHostLink, DockHostSlot,
-    DockHosted, DockJoin, DockRequest,
+    DockBodies, DockDeclaration, DockDeclaredDialog, DockDeclaredTab, DockHostEvent, DockHostLink,
+    DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockAlign, DockEdge, DockFullscreen, DockMode, DockSpec, DockSpecNode, DockState, GroupId,
-    LeafId, TabId, joined_host, joined_key,
+    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening, GroupId, LeafId,
+    SurfaceId, TabId, joined_host, joined_key,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -22,21 +23,20 @@ use beui_view::types::{Color, Modifiers, Pos2, Rect};
 
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
-    BarCovers, BarFloats, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle,
-    DockChromeHandle, DockConfig, DockCurves, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle, DockTabKeys,
+    BarCovers, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
+    DockConfig, DockCurves, DockGripHandle, DockPreviewHandle, DockSplitterHandle, DockStackHandle,
+    DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle, DockTabKeys,
 };
-use beui_components_unstyled::menu_popup::MenuStyle;
-pub use manager::{DockArea, DockWindowActions, holding_area};
-pub use snap::DockSnap;
+use beui_components_unstyled::PopupHandle;
+pub(crate) use manager::holding_area;
+pub use manager::{DockArea, DockDisplay, DockWindowActions};
 use snap::Snapped;
 
 #[derive(PartialEq)]
 struct Declared {
     declaration: DockDeclaration,
-    tabs: HashMap<TabId, usize>,
-    hosts: HashMap<TabId, usize>,
+    /// Its tabs, and the tabs that host joined docks: what each says is in `DockHostLayout::tabs`.
+    tabs: HashSet<TabId>,
     dialogs: HashMap<TabId, usize>,
     bars: HashMap<TabId, usize>,
 }
@@ -50,8 +50,7 @@ impl Declared {
                 .collect::<HashMap<_, _>>()
         };
         Self {
-            tabs: index(declaration.tabs.iter().map(|tab| tab.tab).collect()),
-            hosts: index(declaration.hosts.iter().map(|host| host.tab.tab).collect()),
+            tabs: declaration.described().map(|tab| tab.tab).collect(),
             dialogs: index(
                 declaration
                     .dialogs
@@ -64,14 +63,6 @@ impl Declared {
         }
     }
 
-    fn tab(&self, tab: TabId) -> Option<&beui_dock::DockDeclaredTab> {
-        if let Some(at) = self.tabs.get(&tab) {
-            return self.declaration.tabs.get(*at);
-        }
-        let at = self.hosts.get(&tab)?;
-        self.declaration.hosts.get(*at).map(|host| &host.tab)
-    }
-
     fn dialog(&self, tab: TabId) -> Option<&DockDeclaredDialog> {
         self.declaration.dialogs.get(*self.dialogs.get(&tab)?)
     }
@@ -81,15 +72,11 @@ impl Declared {
     }
 
     fn knows(&self, tab: TabId) -> bool {
-        self.tabs.contains_key(&tab)
-            || self.hosts.contains_key(&tab)
-            || self.dialogs.contains_key(&tab)
-            || self.bars.contains_key(&tab)
+        self.tabs.contains(&tab) || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
     }
 
     fn frames(&self, tab: TabId) -> bool {
-        (self.tabs.contains_key(&tab) || self.hosts.contains_key(&tab))
-            && !self.declaration.spec.see_through.contains(&tab)
+        self.tabs.contains(&tab) && !self.declaration.spec.see_through.contains(&tab)
     }
 }
 
@@ -143,14 +130,22 @@ pub struct DockHostLayout {
     state: Signal<DockState>,
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
-    floats: Signal<BarFloats>,
-    covered: Signal<bool>,
+    attention: Signal<(u64, Option<TabId>)>,
     reveal: super::reveal::BandReveal,
-    area: Signal<Rect>,
+    pub(super) area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
-    areas: Signal<Vec<DockArea>>,
+    /// The windows just added that no area has placed yet.
+    opening: Signal<Vec<(SurfaceId, DockWindowOpening)>>,
+    displays: Signal<Vec<DockDisplay>>,
+    /// What the bars leave of each further display, by its place among them; the first's is `area`.
+    pub(super) works: Signal<HashMap<usize, Rect>>,
+    dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
+    pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
+    /// What each declared tab says of itself, on a signal of its own, so one renamed derives
+    /// nothing of the tabs beside it.
+    tabs: KeyedStore<TabId, DockDeclaredTab>,
     inner: Stored<HostInner>,
 }
 
@@ -203,14 +198,18 @@ impl DockHostLayout {
             state: create_signal(DockState::default()),
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
-            floats: create_signal(BarFloats::default()),
-            covered: create_signal(false),
+            attention: create_signal((0, None)),
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
-            areas: create_signal(Vec::new()),
+            opening: create_signal(Vec::new()),
+            displays: create_signal(Vec::new()),
+            works: create_signal(HashMap::default()),
+            dragged_window: create_signal(None),
+            pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
+            tabs: KeyedStore::new(),
             inner: store(inner),
         }
     }
@@ -231,15 +230,9 @@ impl DockHostLayout {
         self.area.get()
     }
 
-    /// Says something outside covers the dock, so its floating dock bars drop from `LayerLevel::Raised`
-    /// to `Normal` under it, as they do under a fullscreen tab.
-    pub fn set_covered(&self, covered: bool) {
-        self.covered.set(covered);
-    }
-
-    /// Lets the band of the dock's own bars along each edge hide until revealed (`reveal`): the
-    /// grip menu of a bar in one offers Auto-hide, and every band hides while a full screen tab or
-    /// something outside (`set_covered`) covers the dock.
+    /// Lets the band of the dock's own bars along each edge of a display hide until revealed
+    /// (`reveal`): the grip menu of a bar in one offers Auto-hide, and every band hides while a
+    /// full screen tab covers its display.
     pub fn offer_hidden_bands(&self) {
         if !self.reveal.offered.get_untracked() {
             self.reveal.offered.set(true);
@@ -251,32 +244,18 @@ impl DockHostLayout {
         self.reveal.bands.get()
     }
 
-    /// Slides the hidden band along `edge` out by `amount`, from 0 (hidden) to 1 (all out).
-    pub fn reveal(&self, edge: DockEdge, amount: f32) {
-        self.reveal.set_amount(edge, amount);
-    }
-
-    /// How far the hidden band along `edge` is out, tracked.
-    pub fn revealed(&self, edge: DockEdge) -> f32 {
-        self.reveal.amount(edge)
-    }
-
-    /// Where the dock bars floating over this place are, in the dock's coordinates, so the owner can keep
-    /// toasts and the like clear of them.
-    pub fn over_bars_rect(&self, edge: DockEdge, align: DockAlign) -> Option<Rect> {
-        self.floats
-            .with(|floats| floats.get(&(edge, align)).copied())
+    /// Slides the hidden band along `edge` of the display numbered `display` out by `amount`, from
+    /// 0 (hidden) to 1 (all out).
+    pub fn reveal(&self, display: u32, edge: DockEdge, amount: f32) {
+        self.reveal.set_amount(display, edge, amount);
     }
 
     pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
-        let rect = self.state.with(|state| {
-            let surface = state.find(standing_in(state, tab))?.surface;
-            state.window_rect(surface)
-        })?;
+        let rect = self.own_rect(tab)?;
         Some(rect.translate(self.area.get().min.to_vec2()))
     }
 
-    pub fn move_window(&self, tab: TabId, to: Pos2) {
+    pub(crate) fn move_window(&self, tab: TabId, to: Pos2) {
         let Some(rect) = untrack(|| self.window_rect(tab)) else {
             return;
         };
@@ -291,12 +270,18 @@ impl DockHostLayout {
         self.state.with(DockState::focused_tab)
     }
 
-    pub fn fullscreen(&self) -> Option<TabId> {
-        Some(self.state.with(DockState::fullscreen)?.tab)
+    /// Whether the person is moving or resizing a floating window, whose place the state has once it
+    /// is let go.
+    pub fn carries_window(&self) -> bool {
+        self.dragged_window.with(Option::is_some)
     }
 
-    pub fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>) {
-        self.edit(|state| state.set_fullscreen(Some(DockFullscreen { tab, area })));
+    pub fn fullscreen(&self) -> Option<TabId> {
+        self.state.with(DockState::fullscreen)
+    }
+
+    pub fn enter_fullscreen(&self, tab: TabId) {
+        self.edit(|state| state.set_fullscreen(Some(tab)));
     }
 
     pub fn leave_fullscreen(&self) {
@@ -327,8 +312,18 @@ impl DockHostLayout {
     }
 
     fn declared_group(&self, tab: TabId) -> Option<String> {
-        self.declared
-            .with(|declared| declared.as_ref()?.tab(tab)?.group.clone())
+        self.declared_tab(tab, |declared| declared.group.clone())?
+    }
+
+    /// What `tab`'s declaration says that `read` takes from it, if it is declared. Tracked: rerun
+    /// as that tab says something else and as tabs come and go.
+    fn declared_tab<R>(&self, tab: TabId, read: impl FnOnce(&DockDeclaredTab) -> R) -> Option<R> {
+        self.tabs.keys().track();
+        self.tabs.try_get(&tab).map(|declared| declared.with(read))
+    }
+
+    fn may_hide(&self, tab: TabId) -> bool {
+        self.declared_tab(tab, |tab| tab.may_hide) == Some(true)
     }
 
     fn dialog_parent(&self, tab: TabId) -> Option<TabId> {
@@ -355,7 +350,10 @@ impl DockHostLayout {
             DockRequest::PlaceBar(bar, _)
             | DockRequest::MoveBar(bar, _)
             | DockRequest::HideBar(bar, _) => Some(*bar),
-            DockRequest::Show(_) | DockRequest::Restore(_) | DockRequest::Fullscreen(_) => None,
+            DockRequest::Show(_)
+            | DockRequest::Restore(_)
+            | DockRequest::Fullscreen(_)
+            | DockRequest::PlaceWindow(..) => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -371,13 +369,14 @@ impl DockHostLayout {
         match request {
             DockRequest::Show(tab) => self.show(tab),
             DockRequest::Restore(state) => {
+                self.opening.set(Vec::new());
                 self.state.set(state);
                 let structure = self.inner().structure.borrow().clone();
                 if let Some(structure) = structure {
                     self.reconcile(&structure);
                 }
             }
-            DockRequest::Fullscreen(Some((tab, area))) => self.enter_fullscreen(tab, area),
+            DockRequest::Fullscreen(Some(tab)) => self.enter_fullscreen(tab),
             DockRequest::Fullscreen(None) => self.leave_fullscreen(),
             DockRequest::PlaceBar(bar, Some(placement)) => {
                 self.edit(|state| state.set_bar_placement(bar, placement));
@@ -385,6 +384,7 @@ impl DockHostLayout {
             DockRequest::HideBar(bar, hidden) => {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
+            DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }
@@ -407,6 +407,12 @@ impl DockHostLayout {
             }
         }
         next.reconcile(&structure.spec);
+        let windows = structure.spec.windows.iter();
+        let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());
+        let opening: Vec<_> = added
+            .filter(|window| !matches!(window.opens, DockWindowOpening::At(_)))
+            .filter_map(|window| Some((next.surface_by_key(&window.key)?, window.opens)))
+            .collect();
         let kinds: HashMap<TabId, String> = structure.bar_kinds.iter().cloned().collect();
         let bar_key = |bar: TabId| super::bars::shared_key(kinds.get(&bar).cloned(), bar);
         next.adopt_bar_placements(&current, &bar_key);
@@ -416,12 +422,29 @@ impl DockHostLayout {
         if next != current {
             self.state.set(next);
         }
+        if !opening.is_empty() {
+            self.opening.update(|held| held.extend(opening));
+        }
     }
 
     fn hosted_now(&self) -> DockHosted {
         let mode = self.mode.get();
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
+        let windows = self.window_places();
+        let names = self.displays.with(|displays| {
+            let names = displays.iter().map(|display| display.name.clone());
+            names.collect::<Vec<_>>()
+        });
+        let areas = self.laid_out().into_iter().enumerate();
+        let areas = areas.map(|(at, area)| DockHostedArea {
+            display: area.display,
+            name: names.get(at).cloned().unwrap_or_default(),
+            rect: area.work.translate(-area.screen.min.to_vec2()),
+        });
+        let areas = areas.collect();
+        let pointed = self.pointed.get();
+        let (calls, called) = self.attention.get();
         self.state.with(|state| {
             let mut shared = state.clone();
             if let Some(above) = &above {
@@ -445,12 +468,16 @@ impl DockHostLayout {
                     .copied()
                     .filter(|tab| state.is_shown(*tab, mode))
                     .collect(),
-                fullscreen: state.fullscreen().map(|shown| shown.tab),
+                fullscreen: state.fullscreen(),
                 mode,
                 covers: covers
                     .iter()
                     .map(|((tab, ..), rect)| (*tab, *rect))
                     .collect(),
+                areas,
+                windows,
+                pointed,
+                called: called.map(|tab| (tab, calls)),
                 state: shared,
             }
         })
@@ -537,7 +564,7 @@ struct HostStyle {
     short_narrower_than: f32,
     drag_modifier: Prop<Option<Modifiers>>,
     tab_keys: Prop<DockTabKeys>,
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     splitter_thickness: f32,
     splitter_reach: f32,
     group_inset: f32,
@@ -560,10 +587,7 @@ struct HostStyle {
     switch: Option<RenderFn<DockSwitchHandle, NodeId>>,
     dialog_chrome: Option<RenderFn<DockDialogHandle, NodeId>>,
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
-    dialog_beak: f32,
     curves: DockCurves,
-    dialog_radius: f32,
-    dialog_scrim: Prop<Color>,
     window_border: f32,
     bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -589,6 +613,8 @@ impl DockHostLink for LocalLink {
         if !changed {
             return;
         }
+        let tabs = declared.declaration.described();
+        self.layout.tabs.reconcile(tabs.map(|tab| (tab.tab, tab)));
         self.layout.declared.set(Some(declared));
     }
 
@@ -616,6 +642,7 @@ impl DockHostLink for LocalLink {
 
     fn withdraw(&self) {
         if self.layout.declared.is_alive() {
+            self.layout.tabs.reconcile([]);
             self.layout.declared.set(None);
         }
     }
@@ -661,10 +688,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         switch,
         dialog_chrome,
         dialog_sheet,
-        dialog_beak,
         curves,
-        dialog_radius,
-        dialog_scrim,
         window_border,
         bar_margin,
         bar_band,
@@ -675,13 +699,30 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let placed = inner.placed;
     let bars_hosted = inner.bars_hosted;
     let bars_joined = inner.bars_link.borrow().is_some();
-    let read = move |tab: TabId| declared.with(|declared| declared.as_ref()?.tab(tab).cloned());
-    let title = Func::new(move |tab: TabId| read(tab).map(|tab| tab.title).unwrap_or_default());
-    let icon = Func::new(move |tab: TabId| read(tab).and_then(|tab| tab.icon));
-    let picture = Func::new(move |tab: TabId| read(tab).and_then(|tab| tab.picture));
-    let unread = Func::new(move |tab: TabId| read(tab).map_or(0, |tab| tab.unread));
-    let closable = Func::new(move |tab: TabId| read(tab).is_some_and(|tab| tab.closable));
-    let back_closes = Func::new(move |tab: TabId| read(tab).is_none_or(|tab| tab.back_closes));
+    let title = Func::new(move |tab: TabId| {
+        let title = layout.declared_tab(tab, |tab| tab.title.clone());
+        title.unwrap_or_default()
+    });
+    let icon = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.icon)?);
+    let picture =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
+    let unread =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.unread).unwrap_or(0));
+    let notice =
+        Func::new(
+            move |tab: TabId| match layout.declared_tab(tab, |tab| tab.notice.clone()) {
+                Some(notice) => notice,
+                None => declared.with(|declared| declared.as_ref()?.dialog(tab)?.notice.clone()),
+            },
+        );
+    let may_fullscreen = Func::new(move |tab: TabId| {
+        layout.declared_tab(tab, |tab| tab.may_fullscreen) == Some(true)
+    });
+    let may_hide = Func::new(move |tab: TabId| layout.may_hide(tab));
+    let closable =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
+    let back_closes =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes) != Some(false));
     let group_host = Func::new(move |group: GroupId| {
         layout
             .state
@@ -745,7 +786,14 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         }
         let ready = create_memo(known);
         view! {
-            <Show value={ready}>|| { place(tab) }</Show>
+            <Show
+                value={ready}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >|| {
+                place(tab)
+            }</Show>
         }
         .into_output()
     });
@@ -787,12 +835,12 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         declared.with(|declared| Some(declared.as_ref()?.bar(bar)?.kind.clone()))
     });
     let tab_key = Func::new(move |tab: TabId| {
-        declared.with(|declared| {
-            let declared = declared.as_ref()?;
-            match declared.tab(tab) {
-                Some(found) => Some(found.key.clone()),
-                None => Some(declared.dialog(tab)?.key.clone()).filter(|key| !key.is_empty()),
-            }
+        let key = layout.declared_tab(tab, |tab| tab.key.clone());
+        key.or_else(|| {
+            declared.with(|declared| {
+                let key = &declared.as_ref()?.dialog(tab)?.key;
+                (!key.is_empty()).then(|| key.clone())
+            })
         })
     });
     view! {
@@ -808,6 +856,9 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 icon,
                 picture,
                 unread,
+                notice,
+                may_fullscreen,
+                may_hide,
                 closable,
                 back_closes,
                 menu,
@@ -842,18 +893,18 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 dialog,
                 dialog_chrome,
                 dialog_sheet,
-                dialog_beak,
                 curves,
-                dialog_radius,
-                dialog_scrim: create_memo(move || dialog_scrim.get()),
                 window_border,
                 bar_margin,
                 bar_band,
                 covers: layout.covers,
-                floats: layout.floats,
-                covered: layout.covered,
+                attention: layout.attention,
                 reveal: layout.reveal,
                 area: layout.area,
+                displays: layout.displays,
+                works: layout.works,
+                areas: create_memo(move || layout.given_areas()),
+                dragged_window: layout.dragged_window,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
@@ -933,7 +984,7 @@ pub fn DockHost(
     #[prop(default = 0.0)] short_narrower_than: f32,
     #[prop(default = None)] drag_modifier: Prop<Option<Modifiers>>,
     #[prop(default = DockTabKeys::CTRL)] tab_keys: Prop<DockTabKeys>,
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     splitter_thickness: f32,
     #[prop(default = 0.0)] splitter_reach: f32,
     #[prop(default = 0.0)] group_inset: f32,
@@ -956,10 +1007,7 @@ pub fn DockHost(
     switch: Option<RenderFn<DockSwitchHandle, NodeId>>,
     dialog_chrome: Option<RenderFn<DockDialogHandle, NodeId>>,
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
-    #[prop(default = 0.0)] dialog_beak: f32,
     curves: DockCurves,
-    #[prop(default = 0.0)] dialog_radius: f32,
-    #[prop(default = Color::TRANSPARENT)] dialog_scrim: Prop<Color>,
     #[prop(default = 0.0)] window_border: f32,
     #[prop(default = 0.0)] bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -1000,10 +1048,7 @@ pub fn DockHost(
         switch,
         dialog_chrome,
         dialog_sheet,
-        dialog_beak,
         curves,
-        dialog_radius,
-        dialog_scrim,
         window_border,
         bar_margin,
         bar_band,
@@ -1023,6 +1068,12 @@ pub fn DockHost(
         });
     });
     create_effect(move || layout.refresh_dialogs());
+    let areas = create_memo(move || layout.areas());
+    create_effect(move || {
+        areas.track();
+        untrack(|| layout.snap_again());
+    });
+    create_effect(move || layout.open_windows());
     let hosted = create_memo(move || Some(layout.hosted_now()));
     let bars = bars.or_else(|| use_context::<BarsAbove>().map(|above| above.0));
     if let Some(bars) = &bars {

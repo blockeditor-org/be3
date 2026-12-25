@@ -19,18 +19,7 @@ async fn with_identity(
     peer: &Peer<MemoryStore>,
     identity: be_block_keys::RecoverySecret,
 ) -> Peer<MemoryStore> {
-    Peer::connect(
-        PeerConfig::new(
-            &harness.url,
-            identity,
-            Credentials::Token(peer.token().to_owned()),
-        )
-        .organization(Some(peer.organization()))
-        .chunker(ChunkerConfig::SMALL),
-        MemoryStore::new(),
-    )
-    .await
-    .unwrap()
+    harness.on_phrase(&peer, identity).await
 }
 
 #[tokio::test]

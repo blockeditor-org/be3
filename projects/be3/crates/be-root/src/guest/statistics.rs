@@ -1,6 +1,7 @@
 //! The panel of its host's statistics and the graph of its memory over time.
 
 use super::*;
+use beui::canvas::Drawing;
 
 /// The host's statistics as its debug panels show them: a row a measurement, under headings,
 /// its performance first and then its memory, scrolling.
@@ -27,30 +28,27 @@ pub(super) fn StatisticsPanel(
         })
     });
     view! {
-        <Scroll>
-            <Frame padding=Space::Md>
-                <List spacing=Space::Xs>
-                    <Text style=TextStyle::TITLE>{STATISTICS_TITLE}</Text>
-                    <MemoryGraph history={history} />
-                    <StatisticLine
-                        row={create_memo(|| Some(StatisticRow {
-                            heading: true,
-                            name: "Measurement".to_owned(),
-                            current: "Latest".to_owned(),
-                            average: "Average".to_owned(),
-                            peak: "Peak".to_owned(),
-                        }))}
-                    />
-                    <ForEach value={keys}>|index: usize| {
-                        let row = create_memo(move || rows.with(|rows| rows.get(index).cloned()));
-                        view! {
-                            <StatisticLine row />
-                        }
-                    }</ForEach>
-                    <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title=STATISTICS_TITLE>
+            <List spacing=Space::Xs>
+                <MemoryGraph history={history} />
+                <StatisticLine
+                    row={create_memo(|| Some(StatisticRow {
+                        heading: true,
+                        name: "Measurement".to_owned(),
+                        current: "Latest".to_owned(),
+                        average: "Average".to_owned(),
+                        peak: "Peak".to_owned(),
+                    }))}
+                />
+                <ForEach value={keys}>|index: usize| {
+                    let row = create_memo(move || rows.with(|rows| rows.get(index).cloned()));
+                    view! {
+                        <StatisticLine row />
+                    }
+                }</ForEach>
+                <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
+            </List>
+        </Page>
     }
 }
 
@@ -62,7 +60,12 @@ pub(super) fn StatisticsPanel(
 pub(super) fn MemoryGraph(history: Signal<MemoryMinutes>) -> NodeId {
     let measured = create_memo(move || history.with(|history| !history.points.is_empty()));
     view! {
-        <Show value={measured}>
+        <Show
+            value={measured}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <MemoryDrawing history={history} />
         </Show>
     }

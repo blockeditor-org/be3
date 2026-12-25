@@ -7,7 +7,7 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
     let controls: &[fn() -> NodeId] = &[
         || {
             view! {
-                <Button label="Button" variant=styled::ButtonVariant::Primary />
+                <Button label="Button" role=styled::ButtonRole::Primary />
             }
         },
         || {
@@ -32,10 +32,10 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
         },
         || {
             view! {
-                <Tabs
+                <SegmentedControl
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
                     }}
                     selected="One"
                 />
@@ -45,8 +45,8 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
             view! {
                 <RadioGroup
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
                     }}
                     selected=Some("One")
                 />
@@ -59,16 +59,16 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
         },
         || {
             view! {
-                <Accordion title="Header" open=false>
+                <Disclosure title="Header" open=false>
                     <Text color=Color32::WHITE>"Content"</Text>
-                </Accordion>
+                </Disclosure>
             }
         },
         || {
             view! {
-                <ListRow>
+                <ActionRow label="Row">||
                     <Text color=Color32::WHITE>"Row"</Text>
-                </ListRow>
+                </ActionRow>
             }
         },
     ];

@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use be_block_commit::CommitId;
 use be_block_content::{BlockContent, Entries, LiveEdit, derived_metadata};
-use be_block_store::{ObjectStore, Part};
+use be_block_store::ObjectStore;
+use be_lib_parts::Part;
 use uuid::Uuid;
 
 use super::{BlockRead, Peer, Saved, Write};
@@ -167,7 +168,7 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(BlockRead {
                 summary,
                 stored: Some(self.read_at(block, head).await?),
-                journal: None,
+                journal: Ok(None),
             });
         }
         let read = self

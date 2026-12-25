@@ -1,4 +1,4 @@
-use beui::{pos2, vec2};
+use be_lib_geometry::{pos2, vec2};
 
 use super::*;
 

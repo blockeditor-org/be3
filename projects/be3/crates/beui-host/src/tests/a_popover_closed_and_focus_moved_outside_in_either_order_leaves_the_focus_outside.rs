@@ -1,8 +1,8 @@
 use super::*;
 use crate::primitives::{List, Text};
 use crate::reactive::*;
-use crate::styled::Popover;
-use crate::unstyled::PopoverHandle;
+use crate::styled::Button;
+use crate::unstyled::PopupHandle;
 
 /// A trapping popover closed and focus moved outside it in either order, by a button in it
 /// or by its owner hearing Escape close it, leaves the focus outside: a focus asked for
@@ -45,16 +45,16 @@ fn a_popover_closed_and_focus_moved_outside_in_either_order_leaves_the_focus_out
                     >|_: unstyled::ButtonHandle|
                         <Text>"Elsewhere"</Text>
                     </unstyled::Button>
-                    <Popover @node_ref=&popover label="Filters" open>|handle: PopoverHandle|
+                    <Button @node_ref=&popover label="Filters" open>|handle: PopupHandle|
                         <unstyled::Button
                             @node_ref=&inside
                             label="Go"
-                            focus_request={handle.shown}
+                            focus_request={handle.open}
                             on_click={close}
                         >|_: unstyled::ButtonHandle|
                             <Text>"Go"</Text>
                         </unstyled::Button>
-                    </Popover>
+                    </Button>
                 </List>
             }
         });

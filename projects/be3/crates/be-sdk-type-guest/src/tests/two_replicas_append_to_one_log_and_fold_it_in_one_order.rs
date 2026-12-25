@@ -113,7 +113,7 @@ fn two_replicas_append_to_one_log_and_fold_it_in_one_order() {
 
     // An editor that attaches later reads the log, from its first entry.
     sim.attach(0, 2, true);
-    let (_, read) = sim.editors.get_mut(&(0, 2)).unwrap().read_log(0, 10);
+    let (_, read) = sim.editors.get_mut(&(0, 2)).unwrap().read_log(Some(0), 10);
     sim.send_from_editor(0, 2, read);
     sim.settle();
     assert_eq!(said(&sim.mirror_log(0, 2)), order);

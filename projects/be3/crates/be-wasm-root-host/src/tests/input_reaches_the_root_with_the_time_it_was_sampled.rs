@@ -33,13 +33,14 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

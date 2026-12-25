@@ -58,25 +58,25 @@ pub fn InputRemapsView(editor: Editor) -> NodeId {
         .to_owned()
     });
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Input remaps"
                 description="Change what keys, mouse buttons and the wheel do in a Linux session, everywhere or only in the programs you choose."
             >
                 <Show value={offered}>
-                    <SettingsRow label="This device">
+                    <SettingsRow label="This device">||
                         <Text style=TextStyle::CAPTION>{status}</Text>
                     </SettingsRow>
                 </Show>
                 <SettingsRow
                     label="Edit as TOML"
                     description="The remaps are kept as TOML text, comments and all."
-                    separated={offered}
                     compact=true
-                >
+                >||
                     <Switch on={toml} label="Edit as TOML" @test_id={"input-remaps.toml"} />
                 </SettingsRow>
-            </SettingsSection>
+            </Section>
             <Show
                 value={toml}
                 fallback={move || view! {
@@ -85,6 +85,6 @@ pub fn InputRemapsView(editor: Editor) -> NodeId {
             >
                 <TomlTab shared={shared} />
             </Show>
-        </SettingsPage>
+        </Page>
     }
 }

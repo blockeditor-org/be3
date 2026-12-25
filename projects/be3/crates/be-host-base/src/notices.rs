@@ -8,12 +8,9 @@ pub struct Notice {
     pub report: Option<String>,
     /// A link the notice offers to open, from a press of its own (`offer_link`).
     pub link: Option<String>,
-    /// Something the person asked for that was refused for a reason they can act on, not a
-    /// failure (`refuse`): it reads as plain text.
+    /// Something the person asked for that was refused for a reason they can act on (`refuse`),
+    /// or news (`tell`), not a failure: it reads as plain text.
     pub refusal: bool,
-    /// The account notice on the server it shows (`account_notices`), which dismissing it
-    /// dismisses on every device.
-    pub account: Option<u64>,
 }
 
 /// The key of the action a notice with a report offers: copying the report.
@@ -44,9 +41,6 @@ struct Notices {
     /// Counts the changes to `shown`, so a reader skips reading them again while it saw them.
     generation: u64,
     shown: Vec<Notice>,
-    /// Account notices dismissed on this device, which stay hidden here though the server
-    /// keeps them for the account's other devices.
-    dismissed: Vec<u64>,
 }
 
 /// Each be-host's notices, by the be-host the thread that shows or reads them works for
@@ -90,6 +84,12 @@ pub fn refuse(message: String) {
     show(message, None, None, true);
 }
 
+/// Tells the person something they did not ask for, as a plain notice of its own even beside one
+/// that says the same. Its id, by which it is let go of (`dismiss`).
+pub fn tell(message: String) -> u64 {
+    add(message, None, None, true)
+}
+
 /// Offers `url` for the person to open with a press, where the browser blocked a tab opened
 /// without one.
 pub fn offer_link(url: String) {
@@ -101,20 +101,28 @@ pub fn offer_link(url: String) {
     );
 }
 
+/// Shows a notice, or keeps the one shown that says the same.
 fn show(message: String, report: Option<String>, link: Option<String>, refusal: bool) {
-    {
+    let mut notices = notices();
+    let Some(notice) = notices
+        .shown
+        .iter_mut()
+        .find(|notice| notice.message == message)
+    else {
+        drop(notices);
+        add(message, report, link, refusal);
+        return;
+    };
+    if report.is_some() && notice.report != report {
+        notice.report = report;
+        notices.generation += 1;
+    }
+}
+
+/// Shows a notice: its id.
+fn add(message: String, report: Option<String>, link: Option<String>, refusal: bool) -> u64 {
+    let id = {
         let mut notices = notices();
-        if let Some(notice) = notices
-            .shown
-            .iter_mut()
-            .find(|notice| notice.message == message)
-        {
-            if report.is_some() && notice.report != report {
-                notice.report = report;
-                notices.generation += 1;
-            }
-            return;
-        }
         notices.next += 1;
         notices.generation += 1;
         let id = notices.next;
@@ -124,95 +132,27 @@ fn show(message: String, report: Option<String>, link: Option<String>, refusal: 
             report,
             link,
             refusal,
-            account: None,
         });
-    }
+        id
+    };
     crate::host::wake();
+    id
 }
 
-/// Dismisses a notice; answers the account notice it showed, which stays hidden on this device
-/// and which the caller dismisses on the server too (where it changes nothing in its first week).
-pub fn dismiss(id: u64) -> Option<u64> {
+/// Lets go of the notice `id`.
+pub fn dismiss(id: u64) {
     let mut notices = notices();
-    let account = notices
-        .shown
-        .iter()
-        .find(|notice| notice.id == id)
-        .and_then(|notice| notice.account);
     let before = notices.shown.len();
     notices.shown.retain(|notice| notice.id != id);
     let gone = notices.shown.len() != before;
     if gone {
         notices.generation += 1;
     }
-    if let Some(account) = account {
-        notices.dismissed.push(account);
-    }
     drop(notices);
     // Whoever shows them hears it, as it hears a notice shown.
     if gone {
         crate::host::wake();
     }
-    account
-}
-
-/// Shows the account's notices from the server (`query.notices`), as plain notices, and lets
-/// go of those dismissed elsewhere.
-pub fn account_notices(listed: Vec<(u64, String)>) {
-    {
-        let mut notices = notices();
-        let before = notices.shown.len();
-        let next_before = notices.next;
-        notices.shown.retain(|notice| {
-            notice
-                .account
-                .is_none_or(|account| listed.iter().any(|(id, _)| *id == account))
-        });
-        notices
-            .dismissed
-            .retain(|dismissed| listed.iter().any(|(id, _)| id == dismissed));
-        for (account, message) in listed {
-            if notices.dismissed.contains(&account)
-                || notices
-                    .shown
-                    .iter()
-                    .any(|notice| notice.account == Some(account))
-            {
-                continue;
-            }
-            notices.next += 1;
-            let id = notices.next;
-            notices.shown.push(Notice {
-                id,
-                message,
-                report: None,
-                link: None,
-                refusal: true,
-                account: Some(account),
-            });
-        }
-        // Notices only go or come here; none changes in place.
-        if notices.shown.len() != before || notices.next != next_before {
-            notices.generation += 1;
-        }
-    }
-    crate::host::wake();
-}
-
-pub fn report_of(id: u64) -> Option<String> {
-    notices()
-        .shown
-        .iter()
-        .find(|notice| notice.id == id)
-        .and_then(|notice| notice.report.clone())
-}
-
-pub fn link_of(id: u64) -> Option<String> {
-    notices()
-        .shown
-        .iter()
-        .find(|notice| notice.id == id)
-        .and_then(|notice| notice.link.clone())
 }
 
 /// Counts the changes to the notices shown: while it reads the same, `shown` does too.
@@ -224,14 +164,13 @@ pub fn shown() -> Vec<Notice> {
     notices().shown.clone()
 }
 
-/// Lets go of every notice, and of the account notices dismissed here, and numbers the next
-/// from the start again: what a session of be-host (projects/be3/crates/be-host/src/sessions.rs) begins from,
-/// since a be-host's notices outlive the stack that showed them.
+/// Lets go of every notice, and numbers the next from the start again: what a session of be-host
+/// (projects/be3/crates/be-host/src/sessions.rs) begins from, since a be-host's notices outlive the
+/// stack that showed them.
 pub fn clear() {
     let mut notices = notices();
     notices.next = 0;
     notices.shown.clear();
-    notices.dismissed.clear();
     notices.generation += 1;
 }
 

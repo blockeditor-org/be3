@@ -143,10 +143,8 @@ impl Timer {
         self.0.try_with(|state| state.due.set(None));
     }
 
-    pub fn running(&self) -> bool {
-        self.0
-            .try_with(|state| state.due.get().is_some())
-            .unwrap_or(false)
+    pub fn due(&self) -> Option<Instant> {
+        self.0.try_with(|state| state.due.get()).flatten()
     }
 }
 
@@ -240,7 +238,9 @@ fn layout_pass() -> bool {
         passes.retain(|pass| pass.strong_count() > 0);
         passes.iter().filter_map(Weak::upgrade).collect()
     });
-    let mut changed = crate::measure::pass();
+    let mut changed = crate::insets::work_out();
+    changed |= crate::scroll::tell_wanted();
+    changed |= crate::measure::pass();
     for pass in passes {
         changed |= pass();
     }

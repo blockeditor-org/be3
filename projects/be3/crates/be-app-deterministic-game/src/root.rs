@@ -4,8 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_beui::ContentProjection;
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{
     BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, PickAnchor, answer,
 };
@@ -23,7 +23,6 @@ use ui::{
     GameCreationModel, GameModel, GameSnapshot, Seat, StagedChoice, StagedState, Table, Turn,
 };
 
-const INTRINSIC_SIZE: Vec2 = Vec2::new(560.0, 560.0);
 const GUEST: u64 = 0x6775_6573_7473;
 
 struct Loaded {
@@ -470,10 +469,6 @@ impl be_sdk_beui::BeuiRoot for DeterministicGameRoot {
         view! {
             <GameCreationView creation={model} snapshot={snapshot.read_only()} />
         }
-    }
-
-    fn intrinsic_size() -> Option<Vec2> {
-        Some(INTRINSIC_SIZE)
     }
 }
 

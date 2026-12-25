@@ -5,10 +5,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use be_lib_window_system::clip::Clip;
+use be_lib_window_system::event::FileDrag;
+use beui::ClipItem;
 use beui::native::Context;
-use beui::{ClipItem, Event};
 
 use super::Compositor;
+use crate::state::WindowId;
 
 /// Bridges the host's clipboard and the programs'. A program's copy is read at
 /// once, its text and image, and copied in the host, so it outlives the
@@ -42,6 +44,8 @@ impl Compositor {
         if state.take_program_copied() {
             clipboard.host_offered = false;
             clipboard.program = None;
+            // What the host is asked for now is older than the program's copy.
+            clipboard.checking = None;
         }
         if let Some(items) = state.take_selection_items() {
             clipboard.program = Some(items.clone());
@@ -62,7 +66,7 @@ impl Compositor {
         clipboard
             .asked
             .extend(state.take_asked_for_host_clipboard());
-        let refocused = context.input(|input| input.events.contains(&Event::Focus(true)));
+        let refocused = self.windows.take_refocused();
         clipboard.answer_asked();
         clipboard.check_host(context, refocused, state);
         for format in clipboard
@@ -99,23 +103,23 @@ impl Compositor {
         true
     }
 
-    pub(super) fn carry_files(&mut self, context: &Context) {
-        let events = context.input(|input| input.events.clone());
+    /// What files dragged from outside the host do over `id`, which takes none while a dialog of
+    /// its blocks it.
+    pub(super) fn drag_files(&mut self, id: WindowId, drags: &[FileDrag]) {
         let state = &mut self.server.state;
-        let mut dropped = None;
-        for event in events {
-            match event {
-                Event::FileHovered => state.file_hovered(),
-                Event::FileHoverCancelled => state.file_drag_cancelled(),
-                Event::FileDropped(file) => dropped.get_or_insert_with(Vec::new).extend(file.path),
-                _ => {}
+        if !state.windows().contains(&id) || self.windows.blocked_by(id).is_some() {
+            state.file_drag_cancelled();
+            return;
+        }
+        let mut dropped = Vec::new();
+        for drag in drags {
+            match drag {
+                FileDrag::Hovered => state.file_hovered(),
+                FileDrag::Cancelled => state.file_drag_cancelled(),
+                FileDrag::Dropped(file) => dropped.extend(file.path.clone()),
             }
         }
-        match dropped {
-            Some(files) if !files.is_empty() => state.files_dropped(files),
-            Some(_) => state.file_drag_cancelled(),
-            None => {}
-        }
+        state.files_dropped(dropped);
     }
 }
 

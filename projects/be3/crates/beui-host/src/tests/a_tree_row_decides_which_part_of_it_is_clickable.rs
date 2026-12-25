@@ -1,7 +1,9 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TreeApi, TreeItem, TreeRowHandle};
+use crate::unstyled::{
+    CollectionApi, CollectionEntriesHandle, CollectionEntryHandle, CollectionItem,
+};
 
 const MARGIN: f32 = 40.0;
 
@@ -11,36 +13,45 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
     let chosen = create_signal::<Vec<usize>>(Vec::new());
     let tree = NodeRef::new();
     let document = build_node(move || {
-        let item = |key: usize| TreeItem {
+        let item = |key: usize| CollectionItem {
             label: format!("row {key}"),
-            depth: 0,
-            expandable: false,
-            expanded: false,
+            ..CollectionItem::default()
         };
         view! {
-            <unstyled::Tree
+            <unstyled::Collection
                 @node_ref=&tree
-                keys={vec![0usize, 1]}
                 item
-                selected=None
-                on_select={move |key: usize| chosen.update(|chosen| chosen.push(key))}
-                on_expand={move |_: (usize, bool)| {}}
-            >|handle: TreeRowHandle<usize>| {
-                let TreeRowHandle { key, select, .. } = handle;
-                let press = beui::styled::Press::new().on_click(select);
-                view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=0.0>
-                        <ListItem length=MARGIN>
-                            <Frame />
-                        </ListItem>
-                        <ListItem grow=1.0>
-                            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                                <Text @test_id={format!("name.{key}")}>{format!("row {key}")}</Text>
-                            </Interactive>
-                        </ListItem>
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| chosen.update(|chosen| chosen.push(key))}
+            >||
+                <unstyled::CollectionTree
+                    keys={vec![0usize, 1]}
+                >|rows: CollectionEntriesHandle<usize>|
+                    <List spacing=0.0>
+                        <ForEach value={rows.keys} handle={rows.entries}>|key: usize|
+                            <unstyled::CollectionEntry
+                                entry_key={key}
+                            >|_: CollectionEntryHandle<usize>|
+                                <List
+                                    direction=Direction::Horizontal
+                                    align=Align::Center
+                                    spacing=0.0
+                                >
+                                    <ListItem length=MARGIN>
+                                        <Frame />
+                                    </ListItem>
+                                    <ListItem grow=1.0>
+                                        <unstyled::CollectionEntryArea>
+                                            <Text @test_id={format!("name.{key}")}>
+                                                {format!("row {key}")}
+                                            </Text>
+                                        </unstyled::CollectionEntryArea>
+                                    </ListItem>
+                                </List>
+                            </unstyled::CollectionEntry>
+                        </ForEach>
                     </List>
-                }
-            }</unstyled::Tree>
+                </unstyled::CollectionTree>
+            </unstyled::Collection>
         }
     });
 
@@ -58,7 +69,10 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
         "the margin the row left outside its own catcher must not select it"
     );
     assert_eq!(
-        harness.document().api::<TreeApi<usize>>(tree).focused(),
+        harness
+            .document()
+            .api::<CollectionApi<usize>>(tree)
+            .focused(),
         Some(0),
         "pressing anywhere in the row still moves the tree's focus to it"
     );

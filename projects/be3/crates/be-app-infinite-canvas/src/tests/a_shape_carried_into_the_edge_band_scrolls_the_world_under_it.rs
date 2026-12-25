@@ -5,6 +5,7 @@ use be_sdk_beui::beui::Pos2;
 fn a_shape_carried_into_the_edge_band_scrolls_the_world_under_it() {
     let shape = card();
     let mut editor = editor(std::slice::from_ref(&shape));
+    editor.click("infinite-canvas.dock.tool.Select");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let from = editor.rect_of(&item).center();
     let canvas = editor.rect_of("infinite-canvas.canvas");

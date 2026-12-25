@@ -4,8 +4,8 @@ use super::*;
 fn tabs_out_of_a_host_panel_into_the_workspace() {
     // The Performance panel the root draws in a tab of the workspace's has the keyboard once its
     // row in the host's menu opened it. Tab walks its one stop, then on out of it into the
-    // workspace's view, rather than wrapping within the panel's document, as Tab under be-host
-    // walks from the host's own controls into an app's.
+    // dock's tabs, over the workspace's view it fills, rather than wrapping within the panel's
+    // document.
     let mut host = HostTest::start(Options::default());
     let button = host.place("#file-tree.host-menu");
     let button = format!(
@@ -21,9 +21,7 @@ fn tabs_out_of_a_host_panel_into_the_workspace() {
     host.wait("Tab \"Performance\" selected");
     host.run(&["settle"]);
     host.key("Tab");
-    host.wait("ScrollView focused at 122,142");
-    host.key("Tab");
-    host.run(&["settle"]);
+    host.wait("ScrollView focused at 90,130");
     host.key("Tab");
     host.wait("Tab \"Files\" selected focused");
     host.close();

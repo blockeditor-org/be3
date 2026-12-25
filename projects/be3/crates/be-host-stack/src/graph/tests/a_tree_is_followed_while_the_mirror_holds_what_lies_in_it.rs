@@ -12,11 +12,11 @@ fn a_tree_is_followed_while_the_mirror_holds_what_lies_in_it() {
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::Children(folder)]);
     graph.take_wanted();
-    graph.listed(
+    graph.listed([(
         Listing::Children(BlockParent::Block(folder)),
         vec![changed_at(in_tree(inside, folder), 3)],
         5,
-    );
+    )]);
     assert_eq!(
         graph.take_follows(),
         (vec![(entry, 5)], Vec::new()),

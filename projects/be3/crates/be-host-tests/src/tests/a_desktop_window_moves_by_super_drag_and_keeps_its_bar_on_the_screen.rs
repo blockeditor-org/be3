@@ -30,11 +30,11 @@ fn a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen() {
     for time in ["first", "second"] {
         let pane = host.place(PANE);
         let inside = (pane.0 + pane.2 / 2.0, pane.1 + pane.3 / 2.0);
-        super_drag(&mut host, inside, (-40.0, -20.0));
+        super_drag(&mut host, inside, (-40.0, -10.0));
         let moved = host.place(PANE);
         assert_eq!(
             (moved.0, moved.1),
-            (pane.0 - 40.0, pane.1 - 20.0),
+            (pane.0 - 40.0, pane.1 - 10.0),
             "a {time} Super+drag on the window's content moves the window"
         );
     }

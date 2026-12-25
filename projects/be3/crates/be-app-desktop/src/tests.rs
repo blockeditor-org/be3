@@ -6,17 +6,16 @@ use be_sdk_beui::be_block::{
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::{Root, VIEW_EDITOR};
 use be_sdk_beui::beui::native::Document;
-use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2, pos2};
+use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2};
 use be_sdk_beui::{
     AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, DisplaysWatch, EditorHost,
     EndingAnswer, EpaperWatch, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId,
     IncomingNotification, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, MediaLevel,
-    MediaLevels, MediaRequest, MediaWatch, MenuAsk, NotificationInbox, NotificationRequest,
+    MediaLevels, MediaRequest, MediaWatch, NotificationInbox, NotificationRequest,
     NotificationSignal, NotificationsWatch, OwnedEditor, PickableWindow, Picture, PlayerCommand,
     PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
-    ScreenInput, ScreenInputState, ScreenInputWatch, ScreenRegion, ScreenRegionState, ScreenSide,
-    ScreenWall, ScreenWallState, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity,
-    WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowsWatch,
+    SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch,
+    WindowKind, WindowOrigin, WindowsWatch,
 };
 use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
@@ -32,11 +31,7 @@ use crate::root::DesktopRoot;
 use crate::root::calendar::KeptCalendar;
 use crate::root::media::{BINDINGS, BRIGHTNESS_STEP, VOLUME_STEP};
 
-mod a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go;
-mod a_band_opened_with_the_pointer_already_away_goes_once_the_host_says_so;
-mod a_band_over_a_full_screen_window_comes_out_only_for_a_long_push;
 mod a_bar_menu_and_its_submenu_fit_the_work_area_of_a_short_window;
-mod a_bar_moved_on_one_display_stays_put_on_the_others;
 mod a_bar_panel_opens_just_past_its_bar_on_any_edge;
 mod a_bar_panel_too_tall_for_the_work_area_scrolls_inside_it;
 mod a_bar_thrown_up_from_its_band_floats_over_the_top;
@@ -48,15 +43,12 @@ mod a_desktop_started_again_adopts_the_windows_the_host_kept;
 mod a_desktop_whose_layout_cannot_be_read_keeps_it_until_reset;
 mod a_dialog_follows_its_parent_into_the_placeholder_it_claims;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
-mod a_display_keeps_its_own_bars_when_the_displays_change_places;
-mod a_display_plugged_in_later_starts_from_the_first_displays_bars;
 mod a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows;
-mod a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out;
 mod a_first_desktop_with_no_sessions_offers_a_new_one;
 mod a_floating_bar_dragged_by_its_grip_follows_to_the_end_and_lands_where_let_go;
+mod a_floating_bars_popup_opens_beside_it;
 mod a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own;
 mod a_fullscreen_window_covers_the_bars;
-mod a_fullscreen_window_on_the_second_display_covers_only_that_displays_bars;
 mod a_held_volume_key_keeps_turning_the_volume;
 mod a_hidden_bar_stays_hidden_and_the_apps_panel_shows_it_again;
 mod a_hidden_session_chosen_from_the_apps_panel_comes_back_in_front_with_the_focus;
@@ -66,25 +58,23 @@ mod a_hidden_window_that_rings_the_bell_flashes_its_chip;
 mod a_host_that_picks_shows_only_the_windows_and_displays_picked;
 mod a_key_with_nothing_to_change_says_so;
 mod a_locked_screen_shows_no_notification_toasts;
-mod a_long_window_title_ends_inside_the_window_switcher;
-mod a_moved_bar_leaves_no_focus_ring_behind_while_switching;
 mod a_narrow_desktop_shows_one_program_window_filling_it_under_the_dock_bar;
 mod a_new_window_fills_the_oldest_placeholder_of_its_program;
 mod a_new_window_opens_at_the_size_its_program_picked_and_keeps_it;
 mod a_new_window_that_asked_to_be_maximized_opens_filling_its_area;
 mod a_notification_that_arrives_on_an_idle_desktop_keeps_its_full_time;
 mod a_notification_toast_shows_above_the_bar_until_its_time_is_up;
+mod a_popped_out_bars_panel_opens_on_the_side_of_its_window_with_room;
 mod a_program_tile_whose_name_is_cut_short_shows_it_whole_on_hover;
-mod a_program_window_dragged_to_another_display_shows_on_both_on_the_way;
 mod a_programs_dialog_that_resizes_itself_still_points_at_its_windows_tab;
 mod a_programs_modal_dialog_points_at_its_windows_tab_and_dims_it;
 mod a_programs_window_given_a_parent_later_becomes_its_dialog_and_back;
-mod a_programs_window_menu_opens_where_it_asked_and_hides_or_closes_it;
 mod a_programs_window_shows_its_icon_on_its_chip_and_tab;
 mod a_query_no_program_matches_runs_as_a_command;
 mod a_query_runs_as_a_command_only_once_the_host_names_a_shell;
 mod a_restored_desktop_stacks_its_windows_as_they_were_with_the_focused_one_on_top;
 mod a_session_chosen_from_the_apps_panel_opens_in_a_window_and_choosing_it_again_focuses_it;
+mod a_session_opened_on_an_upright_tablet_fills_it_until_the_person_resizes_it;
 mod a_session_opened_over_program_windows_opens_in_front_of_them;
 mod a_session_window_opened_or_brought_forward_is_given_the_keyboard;
 mod a_super_chord_does_not_open_the_apps_panel;
@@ -95,39 +85,23 @@ mod a_toast_names_its_app_and_lines_its_text_up_with_the_others;
 mod a_tray_item_without_activate_shows_its_menu_on_a_click;
 mod a_volume_key_shows_the_level_the_host_reports_until_it_fades;
 mod a_volume_louder_than_full_shows_how_much_louder;
-mod a_window_dragged_over_the_bars_passes_beneath_them;
 mod a_window_from_last_time_on_a_host_that_picks_is_picked_into_its_placeholder;
 mod a_window_holding_one_tab_closes_from_its_tab_and_its_bar;
-mod a_window_its_program_minimizes_is_hidden;
 mod a_window_its_program_raises_comes_in_front_with_the_keyboard;
 mod a_window_launched_from_a_placeholder_takes_its_place;
-mod a_window_moved_to_a_display_at_another_scale_keeps_its_size_in_points_above_its_bars;
-mod a_window_moved_to_another_display_lists_its_chip_on_that_displays_bar;
-mod a_window_on_the_second_display_keeps_its_grip_above_its_bars;
 mod a_window_that_rings_the_bell_flashes_its_chip;
-mod a_window_the_host_focuses_leads_the_window_switcher;
+mod a_window_whose_program_stopped_responding_offers_to_end_it;
 mod a_window_with_a_dialog_hides_and_comes_back_with_it;
+mod a_windows_menu_offers_the_displays_it_is_not_on;
 mod a_windows_note_shows_in_its_tab_in_place_of_its_title;
-mod a_windows_tab_dragged_onto_a_window_on_another_display_joins_it;
-mod a_windows_tab_dragged_onto_another_windows_bar_joins_it;
 mod a_windows_tab_menu_makes_it_full_screen;
 mod a_windows_tab_menu_shows_whole_past_its_window;
-mod alt_f4_closes_the_focused_window_its_focused_dialog_or_a_block_window;
-mod alt_tab_brings_forward_only_the_window_it_ends_on;
-mod alt_tab_or_a_click_brings_a_fullscreen_window_back_in_front;
-mod alt_tab_switches_to_the_window_two_back_once_alt_is_let_go;
-mod an_auto_hidden_band_comes_out_for_a_long_push_and_goes_as_the_pointer_leaves;
-mod an_auto_hidden_band_stays_out_while_a_menu_from_its_grip_is_open;
-mod an_auto_hidden_band_stays_out_while_a_power_dialog_from_it_is_open;
 mod arrow_keys_walk_the_status_bar_item_by_item;
 mod bars_docked_down_the_left_lay_their_parts_out_down_it;
-mod bars_of_other_displays_that_cannot_be_read_are_kept_until_reset;
 mod clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it;
 mod clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_focus;
-mod each_display_has_its_own_three_bars_along_its_foot;
 mod each_window_from_last_time_has_a_chip_that_shows_opens_or_dismisses_it;
 mod escape_closes_the_apps_panel_and_gives_the_focus_back_to_its_button;
-mod escape_leaves_the_window_switcher_without_switching;
 mod floating_bars_float_over_the_windows_and_toasts_follow_the_status_bar;
 mod new_windows_cascade_inside_the_work_area_and_a_tall_one_shrinks_to_it;
 mod picking_a_turned_monitor_writes_its_rotation_for_every_device;
@@ -135,14 +109,6 @@ mod picking_a_turned_screen_writes_its_rotation_into_this_devices_display_settin
 mod power_actions_the_host_cannot_take_say_why;
 mod quick_settings_offers_the_keyboard_rotation_and_refresh_the_screen_has;
 mod reopening_the_apps_panel_highlights_its_first_program_again;
-mod super_arrows_snap_maximize_and_restore_the_focused_window;
-mod super_backtick_switches_between_one_programs_windows;
-mod super_brings_out_an_auto_hidden_apps_bar_with_its_panel;
-mod super_d_hides_every_window_and_brings_them_back;
-mod super_f_toggles_fullscreen_on_the_window_with_the_keyboard;
-mod super_opens_apps_on_the_display_the_pointer_is_on_with_its_own_hidden_bars;
-mod super_shift_arrows_move_the_focused_window_to_the_next_display;
-mod super_tab_walks_a_windows_tabs_and_leaves_ctrl_tab_to_the_program;
 mod the_apps_button_is_named_apps;
 mod the_apps_button_opens_a_grid_of_the_programs_the_host_lists;
 mod the_calendar_popup_fits_a_narrow_screen;
@@ -153,7 +119,7 @@ mod the_desktop_away_from_linux_hides_what_its_host_does_not_offer;
 mod the_desktop_keeps_each_programs_window_to_bring_back;
 mod the_desktop_starts_with_nothing_open_but_its_bar;
 mod the_desktops_three_bars_share_one_band_along_its_foot;
-mod the_ending_bar_waits_for_the_programs_still_open_and_answers;
+mod the_ending_toast_waits_for_the_programs_still_open_and_answers;
 mod the_keyboard_button_shows_when_the_display_settings_ask_for_it;
 mod the_layout_indicator_shows_the_active_layout_and_switches_from_its_menu_or_super_space;
 mod the_layout_notice_shows_above_the_desktops_windows;
@@ -173,8 +139,6 @@ mod the_volume_shows_on_every_monitor;
 mod the_volume_slider_reaches_past_full;
 mod the_wifi_list_asks_the_host_to_connect;
 mod the_wifi_tile_lists_the_networks_the_host_reports;
-mod the_window_keys_answer_nothing_while_the_screen_is_locked;
-mod the_window_keys_use_ctrl_alt_where_the_system_keeps_super;
 mod the_windows_bar_shares_its_length_between_many_chips;
 mod the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it;
 mod typing_in_the_apps_panel_keeps_its_search_field_still;
@@ -184,10 +148,6 @@ mod windows_that_close_as_the_session_ends_are_kept;
 mod windows_that_closed_before_a_cancel_come_back_as_placeholders;
 mod with_instant_motion_the_level_keeps_its_time_and_goes_without_fading;
 
-const SCREEN: Rect = Rect {
-    min: Pos2::new(0.0, 0.0),
-    max: Pos2::new(800.0, 600.0),
-};
 const PROGRAMS_BAR: u64 = 0;
 const WINDOWS_BAR: u64 = 1;
 const STATUS_BAR: u64 = 2;
@@ -199,6 +159,7 @@ const EVERYTHING: PowerAvailability = PowerAvailability {
     log_out: true,
     session: true,
     ending: None,
+    too_late: false,
 };
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
 const DEFAULT_ACTION: &str = "default";
@@ -233,16 +194,9 @@ struct TestWindow {
     icon: Option<HostImage>,
     raised: u64,
     rung: u64,
-    minimized: u64,
     origin: WindowOrigin,
+    unresponsive: bool,
     note: Option<String>,
-    menu: Option<WindowMenu>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct WindowMenu {
-    asked: u64,
-    at: Vec2,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -252,10 +206,9 @@ struct Reported {
     group: String,
     raised: u64,
     rung: u64,
-    minimized: u64,
     fullscreen: bool,
+    unresponsive: bool,
     notice: Option<String>,
-    menu: Option<MenuAsk>,
     intrinsic: Option<Vec2>,
 }
 
@@ -363,13 +316,9 @@ impl Fixture {
             group: window.program_id.clone(),
             raised: window.raised + self.raises.get(&window.id.0).copied().unwrap_or_default(),
             rung: window.rung,
-            minimized: window.minimized,
             fullscreen: window.fullscreen.is_some(),
+            unresponsive: window.unresponsive,
             notice: window.note.clone(),
-            menu: window.menu.map(|menu| MenuAsk {
-                asked: menu.asked,
-                at: Pos2::ZERO + menu.at,
-            }),
             intrinsic: (window.size.x >= 1.0 && window.size.y >= 1.0).then_some(window.size),
         }
     }
@@ -400,11 +349,10 @@ impl Fixture {
                 held.group = Some(status.group);
                 held.raised = status.raised;
                 held.rung = status.rung;
-                held.minimized = status.minimized;
-                held.fullscreen = status.fullscreen;
+                held.state.presents = status.fullscreen;
+                held.unresponsive = status.unresponsive;
                 held.notice = status.notice;
-                held.menu_asked = status.menu;
-                held.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
+                held.state.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
                     x: size.x,
                     y: size.y,
                 });
@@ -579,38 +527,6 @@ impl Fixture {
         fixture
     }
 
-    /// Drops the tab of window 2 beside window 1's, so one window holds both.
-    fn group_two_windows(&mut self) {
-        let tab = |fixture: &Self, title: &str| {
-            let document = fixture.test.document();
-            let node = document
-                .root()
-                .and_then(|root| find_text(&document, root, title, Match::Contains))
-                .unwrap_or_else(|| panic!("{title} has a tab"));
-            document.node_rect(node).expect("the tab is laid out")
-        };
-        let first = tab(self, "todo-1.txt");
-        let second = tab(self, "todo-2.txt");
-        self.test.drag(
-            second.center(),
-            Pos2::new(first.max.x + 60.0, first.center().y),
-        );
-        self.settle();
-    }
-
-    /// The tab the main dock's focused pane shows.
-    fn shown_tab(&self) -> Option<be_sdk_beui::beui::dock::TabId> {
-        let document = self.test.document();
-        let dock = document
-            .find_test_id("desktop.dock")
-            .expect("the desktop has a dock");
-        let state = document
-            .api::<be_sdk_beui::beui::dock_host::styled::DockApi>(dock)
-            .state();
-        let leaf = state.focused_leaf()?;
-        state.active_tab(leaf)
-    }
-
     fn focused_windows(&mut self) -> Vec<HostWindowId> {
         let given = self.test.take_keyboard_asks();
         given
@@ -627,6 +543,27 @@ impl Fixture {
     fn wifi(&mut self, status: WifiStatus) {
         self.test.set_watched::<WifiWatch>(&status);
         self.settle();
+    }
+
+    /// Whether the focus is on or in `test_id`.
+    fn focused_on(&self, test_id: &str) -> bool {
+        let document = self.test.document();
+        document
+            .find_test_id(test_id)
+            .is_some_and(|node| document.focus_is_within(node))
+    }
+
+    /// Moves the focus to `test_id` with Tab and the right arrow, which walks the bars: a press
+    /// on a bar leaves the focus where it is.
+    fn walk_to(&mut self, test_id: &str) {
+        for key in [Key::Tab, Key::ArrowRight].into_iter().cycle().take(64) {
+            if self.focused_on(test_id) {
+                return;
+            }
+            self.test.key(key, Modifiers::NONE);
+            self.settle();
+        }
+        panic!("the keyboard never reached {test_id}");
     }
 
     fn settle(&mut self) {
@@ -727,18 +664,6 @@ impl Fixture {
         self.settle();
     }
 
-    fn on_monitors(&mut self, monitors: &[(&str, Rect)]) {
-        self.report_screens(
-            monitors
-                .iter()
-                .map(|(id, rect)| monitor(id, *rect, 1.0))
-                .collect(),
-        );
-        let displays: Vec<_> = monitors.iter().map(|(_, rect)| (*rect, 1.0)).collect();
-        self.test.show_on_displays(&displays);
-        self.settle();
-    }
-
     fn desk_text(&self, words: &str) -> Rect {
         let node = {
             let document = self.test.document();
@@ -750,15 +675,6 @@ impl Fixture {
         self.test
             .desk_rect(node)
             .unwrap_or_else(|| panic!("{words:?} is shown on a display"))
-    }
-
-    fn window_grip(&self, window: u64) -> Pos2 {
-        let id = format!("dock.window.grip.window.{}", self.tab_of(window));
-        self.test
-            .desk_rects_of(&id)
-            .first()
-            .unwrap_or_else(|| panic!("window {window} shows its grip"))
-            .center()
     }
 
     fn placed_blocks(&self) -> Vec<(Uuid, Option<Uuid>, Rect)> {
@@ -795,47 +711,6 @@ impl Fixture {
             .and_then(|kept| kept.0.block())
     }
 
-    /// Offers the screen input watch on one 800 by 600 display and auto-hides the bottom band.
-    fn auto_hidden(&mut self) -> Rect {
-        self.report_screens(vec![monitor("main", SCREEN, 1.0)]);
-        self.screen_input(ScreenInputState {
-            walls: Vec::new(),
-            regions: Vec::new(),
-            touch_downs: 0,
-        });
-        let band = self.test.rect_of("dock.bar.band.bottom");
-        self.bar_menu(STATUS_BAR, &["auto-hide"]);
-        self.screen_input(at_foot(0.0, false, false));
-        band
-    }
-
-    /// Rests the pointer against the foot, having pushed `pushed` in all, long enough for the
-    /// pushes after to count.
-    fn rest_on_foot(&mut self, pushed: f32) {
-        self.screen_input(at_foot(pushed, true, false));
-        self.wait(200);
-    }
-
-    fn screen_input(&mut self, state: ScreenInputState) {
-        self.test.set_watched::<ScreenInputWatch>(&state);
-        self.settle();
-    }
-
-    fn sent_input(&mut self) -> ScreenInput {
-        self.test
-            .take_host_calls(be_sdk_test::requested::set_screen_input)
-            .pop()
-            .expect("the desktop told the host its walls and regions")
-    }
-
-    /// Paints frame after frame for about `millis` of the frame clock, a frame interval each.
-    fn wait(&mut self, millis: u64) {
-        for _ in 0..(millis * 3 / 50).max(1) {
-            self.test.run();
-        }
-        self.settle();
-    }
-
     fn bar_menu(&mut self, bar: u64, rows: &[&str]) {
         self.test
             .click(format!("dock.bar.{}.grip", SHELL_BARS + bar));
@@ -844,35 +719,6 @@ impl Fixture {
             self.test.click(format!("grip.dock.bar.{row}"));
             self.settle();
         }
-    }
-
-    fn desk_click(&mut self, test_id: &str, on: Rect) {
-        let rect = self
-            .test
-            .desk_rects_of(test_id)
-            .into_iter()
-            .find(|rect| on.contains_rect(*rect))
-            .unwrap_or_else(|| panic!("{test_id} is shown on {on:?}"));
-        self.test.click(rect.center());
-        self.settle();
-    }
-
-    fn display_bar_menu(&mut self, display: u64, bar: u64, on: Rect, rows: &[&str]) {
-        self.desk_click(
-            &format!("dock.bar.{}.grip", SHELL_BARS + 3 * display + bar),
-            on,
-        );
-        for row in rows {
-            self.desk_click(&format!("grip.dock.bar.{row}"), on);
-        }
-    }
-
-    fn shown_on(&self, test_id: &str, on: Rect) -> Vec<Rect> {
-        self.test
-            .desk_rects_of(test_id)
-            .into_iter()
-            .filter(|rect| on.contains_rect(*rect))
-            .collect()
     }
 
     fn close_a_tab(&mut self) {
@@ -1005,10 +851,9 @@ fn host_window(id: u64, focused: bool) -> TestWindow {
         icon: None,
         raised: 0,
         rung: 0,
-        minimized: 0,
         origin: Default::default(),
+        unresponsive: false,
         note: None,
-        menu: None,
     }
 }
 
@@ -1062,6 +907,7 @@ fn foot(id: u64) -> TestWindow {
             program: Some("foot.desktop".to_owned()),
             command: vec!["foot".to_owned()],
             launch: None,
+            foreign: false,
         },
     );
     TestWindow {
@@ -1079,6 +925,7 @@ fn notes(id: u64) -> TestWindow {
             program: None,
             command: vec!["/usr/bin/notes".to_owned()],
             launch: None,
+            foreign: false,
         },
     )
 }
@@ -1241,41 +1088,6 @@ fn tray_click(fixture: &Fixture, id: &str) -> be_sdk_beui::TrayClick {
         item: id.to_owned(),
         x: at.x.round() as i32,
         y: at.y.round() as i32,
-    }
-}
-
-/// What the host says of the bottom band of the only display: its wall, pushed `pushed` in all
-/// and with the pointer `against` it, and whether the pointer is `near` the band once it is out.
-fn at_foot(pushed: f32, against: bool, near: bool) -> ScreenInputState {
-    ScreenInputState {
-        walls: vec![ScreenWallState {
-            id: 1,
-            against,
-            pushed,
-        }],
-        regions: vec![
-            foot_region(FOOT_SWIPE),
-            ScreenRegionState {
-                pointer: near,
-                ..foot_region(FOOT_KEEP)
-            },
-        ],
-        touch_downs: 0,
-    }
-}
-
-/// The swipe strip and the band's keep region of the bottom band of the only display.
-const FOOT_SWIPE: u32 = 2;
-const FOOT_KEEP: u32 = 3;
-
-fn foot_region(id: u32) -> ScreenRegionState {
-    ScreenRegionState {
-        id,
-        pointer: false,
-        touch_downs: 0,
-        touch: None,
-        lifts: 0,
-        lifted: None,
     }
 }
 

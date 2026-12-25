@@ -3,7 +3,7 @@
 Part of the block stack (projects/be3/guides/the_new_block_stack.md). How the host lays an
 organization out in blocks. Block, workspace and organization settings,
 resolution and settings access are projects/be3/guides/settings.md; this file covers
-device profiles, the settings the host applies itself, sessions and view
+device profiles, the settings for the device itself, sessions and view
 state.
 
 ## Organizations and workspaces
@@ -121,67 +121,71 @@ records that. A screen known only by its connector (no EDID serial) is always
 this device's alone. Each field is described once as a `be_block_content::Setting`
 (`DisplaySettings::theme_setting()`, `mode_setting(id)`), and
 `Setting::layer` is the one rule for which layer a write goes to; every write
-goes through it (`be_sdk_beui::LayeredSettings` in apps, `display::keep` and
-`revert` in be-host). `LayeredSettingsRow` gives every row Keep on this device
+goes through it (`be_sdk_beui::LayeredSettings` in apps, be-host-core's
+`device_settings`). `LayeredSettingsRow` gives every row Keep on this device
 and Reset to default (`<id>.keep`, `<id>.reset`); `ChangesToast` names what
 now applies on every device with Keep on this device only and Undo.
 
-The settings app's pages use beui's `SettingsPage`, `SettingsSection`,
-`SettingsRow` and `SettingsLink`, and show a section only where the host
+The settings app's pages use beui's `Page`, `Section` (`grouped`),
+`SettingsRow` and `ActionRow` in a `GroupedRow`, and show a section only where the host
 offers the matching host value (`Displays`, `Power`, `InputDevices`; only a
 login session publishes `Power` and `InputDevices`). Compare devices
 (`root/devices.rs`) tables what each profile keeps.
 
-## Settings the host applies itself
+## Settings for the device itself
 
-The stack's instance holds these settings' blocks. be-host-core's
-`HeldSettings<R>` (`held_settings.rs`) holds a kind's layer blocks, layers them and
-keeps the outbox of writes not yet written, and the instance serves them through
-`be3:stack`'s `held-settings` and `write-settings` (be-host-core's
-`instance::InstanceSettings`), holding the layer blocks its own `RootSettings`
-names for this device (`Core::settings_layers`). A write is made of what it lands
-on (be-host-settings' `LayerWrite` and `Landing`). A kind the host applies
-implements be-host's `local_settings::LocalSettings` and is kept by a
-`SettingsSync`, the value last applied: its writes land on it (`written`) and
-its `apply` answers whether the settings may be saved now. A root that reaches the stack through its
-instance relays them (be-sdk-root's `stack::relay_settings`): what the stack
-holds to the host's `apply-settings`, which layers and applies it
-(`SettingsSync::apply_held`), for each instance it reaches; and the host's
-writes (`settings-writes`) to `write-settings` of whichever instance it reaches
-then (`stack::relay_settings_writes`).
+Display and input settings set the device up, so what they say reaches the platform. No host
+layers them or knows their blocks:
 
-- `sync_local_settings` hands the input settings to the login session's seat
-  (`beui_platform_drm::InputControl`) and nested Wayland clients, and the
-  display settings to the host and the seat.
-- `DisplaySettings` holds the theme, motion and scale (`sync_ui_settings`: the
-  host's layer of beui's preferences, so an unset one follows the system,
-  projects/be3/guides/beui/components.md, "Preferences"; scale multiplies into the screen's pixels per point), a
-  screen's mode, rotation, scale and use (a map apiece, keyed by EDID make,
-  model and serial or by connector, so writing one never puts back another, as
-  a map entry is written whole; read together as `DisplaySettings::screen`; applied live through
-  `beui_platform_drm::DisplayControl`; projects/be3/guides/desktop/login_session.md, "Rotation and pointing devices"), bar buttons,
-  and screen-off and lock times.
-- Every setting is an `Option`; unset means the default libinput or the monitor
-  reports, read by editors as the `InputDevices` and `Displays` host values.
-  Seat, settings and host values share types from `be-lib-ui-preferences`, so
-  nothing converts between them.
-- The seat runs before anyone signs in, so the host keeps the last applied
-  settings of each kind in `host_state` and applies them at startup; the block
-  stays the source of truth.
+- **The stack's instance** resolves them. be-host-core's `HeldSettings<R>`
+  (`held_settings.rs`) holds a kind's layer blocks, layers them and keeps the outbox of
+  writes not yet written, holding the blocks its own `RootSettings` names for this device
+  (`Core::settings_layers`); a kind no block holds is the defaults. `device_settings.rs`
+  turns the layered values into what the device is to do: be-lib-ui-types' `DisplayConfig`
+  (per display its mode, rotation, scale, position and use, and the main one) and
+  `InputConfig` (key repeat, pointing devices, remaps), which know nothing of blocks, and
+  `SessionSettings` (the person's preferences, how large the windows and the on-screen
+  keyboard are drawn, and when the displays turn off and the session locks). `be3:stack`'s `device-settings` answers them.
+- **The root** (be-sdk-root's `settings::relay`) sends the first two to its host
+  (`be3:root`'s `configure-displays`, `configure-input`), typed as they are, and does the rest itself: its
+  preferences are the person's over the system's (`settings::preferences`; an unset one
+  follows the system, projects/be3/guides/beui/components.md, "Preferences"), and it waits
+  for the session to be idle (`host.idle`) to turn the displays off (`host.displays-off`)
+  and lock. It asks for the scale and the keyboard's height with `host.scale-windows`, which
+  the host sets as its displays' or its window's zoom and its on-screen keyboard's share. It has the host
+  keep `SessionSettings` on the device as bytes the host does not read (`host.keep`,
+  `host.kept`), and with none kept and no stack goes by its `Default`, which is what
+  settings that say nothing resolve to.
+- **The host** hands the configuration to the platform
+  (`beui_platform_drm::DisplayControl`, `InputControl`, nested Wayland clients), answers
+  whether it can, and keeps the last of each in `host_state` (`Kept`), to set the device up
+  before the root runs or anyone signs in; the blocks stay the source of truth. What changes
+  on the device itself it hands back in the same types (`host.display-changes`), and the root
+  has the stack write them (`change-displays`).
 
-Display settings are not saved until someone keeps them. A mode change that
-moves what a monitor shows (a rotation saves at once), or a monitor at a mode
-this device never kept, opens the host's "Keep these display settings?" prompt
-(be-host `ui/keep_changes.rs`, from `display::guard`); it is the host's because
-it has to work before any shell app runs. Each change is a round
-(`Guard::prompt`) with its own countdown; Revert, Escape or 15 s of frame clock
-put back the earlier modes. The modes each monitor showed once answered are
-device memory (`host_state`'s `tried_display_modes`), not a setting. Writes go
-by the layer rule to each layer's own content, so a screen's maps never pick up
-a rotation they only inherit. A host write is a `LayerWrite`: the content it
-lands on (`SettingsSync::landing`) and the content wanted, whose difference is
-carried into whatever the layer holds when it is applied or sent
-(`Document::merged_toward`), so a setting written there meanwhile stays.
+`DisplaySettings` keeps a screen's mode, rotation, scale and use in a map apiece, keyed by EDID
+make, model and serial or by connector, so writing one never puts back another, as a map entry
+is written whole; they are read together as `DisplaySettings::screen`. Every setting is an
+`Option`; unset means the default libinput or the monitor reports, read by editors as the
+`InputDevices` and `Displays` host values. Settings, configuration and host values share types
+from `be-lib-ui-types` and `be-lib-ui-preferences`, so nothing converts between them.
+
+A changed display setting is not kept on the device until someone keeps it. A mode change that
+moves what a monitor shows (a rotation is kept at once), or a monitor at a mode this device
+never kept, has the root ask "Keep these display settings?" (`host.displays`, from be-host's
+`display::guard`). Each change is a round (`Guard::prompt`) with its own countdown; Revert,
+Escape or 15 s of frame clock put back the earlier modes, which the host says as a
+`DisplayChange`: what the setup was, what it is, and whether the device fell back to it. A mode
+nobody answered for (`Guard::expire`) falls back on this device alone, since someone may have
+chosen it on another where it shows, so it is written to this device's layer, whose block is
+made for it where the profile names none (`Core::make_display_layer`). What a device kept is not
+asked about at its next start (`Guard::boot`). The
+stack writes only the difference, by the layer rule, to each layer's own content, so a screen's
+maps never pick up a rotation they only inherit (`device_settings::change_displays`), and as a
+`LayerWrite`: the content it lands on and the content wanted, whose difference is carried into
+whatever the layer holds when it is applied or sent (`Document::merged_toward`), so a setting
+written there meanwhile stays. The modes each monitor showed once answered are device memory
+(`host_state`'s `tried_display_modes`), not a setting.
 
 ## Sessions
 
@@ -214,12 +218,12 @@ one, and a block's places leave views out).
 The content is `be_block_content::EditorView { content, state }` (`VIEW_TYPE`, served
 by workspace-ui's type module): the block shown, and a `LatestMap<Uuid, ViewState>`
 the editor owns. Each kind of view state is a type implementing `ViewStateKind`
-(`Serialize + DeserializeOwned + PartialEq`, `const ID: Uuid`, beside
+(`Schema + PartialEq`, `const ID: Uuid`, beside
 `PresenceKind`), kept as its own entry under its id, so two devices writing
 different kinds (the shell's layout and its recents) merge without overwriting
 each other; don't fold an editor's kinds into one struct. A value names blocks
-through `ViewRef`s, stored as indices into the entry's `refs` (collected while
-it is serialized), and `references()` is `content` plus every entry's refs: a
+through `ViewRef`s, encoded as references (`be_wasm_schema::Reference`), and
+`references()` is `content` plus every one found in the entries: a
 deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
 repointed in place, without the type knowing the value's type.
 
@@ -228,8 +232,8 @@ An editor learns its view block from `Open { view_block }`
 `get()` is tracked and returns `Ready<Option<K>>` (`Loading` until the view
 block is read, `Ok(None)` when nothing is kept or there is no view block,
 `Failed` when what is kept does not decode). Most kinds, and `keep`, start
-afresh on `Failed` and write over it; only the shell's layout and the
-desktop's further-display bars keep an unreadable value until it is reset.
+afresh on `Failed` and write over it; only the shell's layout
+keeps an unreadable value until it is reset.
 `set(Option<K>)` writes at once unless the value is the one
 kept, skipping editability since view state is the viewer's own. `keep(restore,
 current)` is the usual pairing: put back once, then write whatever is shown.

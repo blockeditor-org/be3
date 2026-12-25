@@ -9,7 +9,8 @@ use be_block_protocol::{
     SessionSend, SessionState, Target, Topic, UploadUrl, WrappedBy, WrappedKey, WriteError, server,
 };
 use be_block_session::{Resume, resume};
-use be_block_store::{ChunkerConfig, ContentKey, Hash, Keyring, MemoryStore, ObjectStore, Vault};
+use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, ObjectStore, Vault};
+use be_lib_parts::Hash;
 use be_wasm_ops::net::{Caller, Peer, Stream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::oneshot;
@@ -52,6 +53,7 @@ mod a_code_from_another_provider_or_sent_to_its_callback_is_refused;
 mod a_code_is_refused_after_five_wrong_tries_once_expired_and_once_replaced;
 mod a_code_signs_in_only_the_browser_that_asked_for_it;
 mod a_codes_link_opened_in_another_browser_shows_the_code_and_signs_nothing_in;
+mod a_commit_a_journal_entry_names_outlasts_thinning_and_collection;
 mod a_commit_from_the_far_future_is_refused;
 mod a_commit_naming_a_head_its_log_never_had_is_refused;
 mod a_connection_follows_a_bounded_number_of_entry_points;
@@ -121,6 +123,7 @@ mod a_provider_the_server_no_longer_has_is_no_way_in;
 mod a_provider_token_with_the_wrong_audience_or_a_strangers_signature_is_refused;
 mod a_proxy_connection_takes_each_requests_places_for_the_client_it_forwards;
 mod a_publish_adding_a_reference_the_block_already_holds_moves_it;
+mod a_publish_counts_again_only_what_differs_from_the_commit_it_replaces;
 mod a_publish_leaves_the_log_and_a_redaction_keeps_its_tree_verifying;
 mod a_publish_pushes_the_new_storage_usage_to_its_payer;
 mod a_publish_with_no_commit_changes_the_metadata_and_leaves_the_head;
@@ -141,6 +144,10 @@ mod a_reserved_object_counts_only_once_its_bytes_arrive;
 mod a_rotation_gives_every_block_below_it_a_new_key_or_nothing;
 mod a_rotation_missing_one_blocks_key_is_refused_whole;
 mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
+mod a_seal_from_before_a_restore_trims_nothing_numbered_since;
+mod a_seal_is_heard_before_the_entry_numbered_after_it;
+mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
+mod a_seal_that_names_a_run_far_past_the_journals_is_refused;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
@@ -154,7 +161,7 @@ mod a_silent_connection_is_given_up_once_no_live_client_is_that_silent;
 mod a_slow_store_call_does_not_delay_another_connections_ping;
 mod a_stale_proof_and_another_sessions_revocation_without_one_are_refused;
 mod a_stale_publish_is_rejected_with_the_current_head;
-mod a_stale_seal_from_an_earlier_run_publishes_and_trims_nothing;
+mod a_stale_seal_from_an_earlier_run_is_refused_and_trims_nothing;
 mod a_stored_key_is_told_only_to_who_may_open_it;
 mod a_stored_log_is_checked_from_its_stored_head_without_loading_it;
 mod a_stranger_cannot_read_a_block_in_an_organization_it_is_not_in;
@@ -167,6 +174,7 @@ mod a_trashed_block_reaches_its_reader_as_detached;
 mod a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit;
 mod a_trim_from_other_than_the_holder_is_not_kept;
 mod a_trim_past_the_orders_last_entry_is_not_kept;
+mod a_trim_that_starts_the_order_over_marks_the_journal_lost_whoever_made_its_entries;
 mod a_type_with_a_short_retention_keeps_only_its_recent_states;
 mod a_vanished_client_is_given_up_though_the_server_still_writes_to_it;
 mod a_viewer_neither_holds_nor_claims_the_lease_and_its_presence_still_reaches_the_others;
@@ -325,11 +333,19 @@ impl Harness {
     }
 
     async fn configured(config: ServerConfig) -> Self {
-        Self::serve(
-            std::env::temp_dir().join(format!("be-server-test-{}", Uuid::new_v4())),
-            config,
-        )
-        .await
+        let directory = std::env::temp_dir().join(format!("be-server-test-{}", Uuid::new_v4()));
+        // The journals it starts are in the run `in_run` names.
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = metadata_database(&directory);
+        crate::schema::initialize(&database).unwrap();
+        database
+            .execute(
+                "UPDATE database_instance SET id = ?1",
+                [Uuid::nil().as_bytes().as_slice()],
+            )
+            .unwrap();
+        drop(database);
+        Self::serve(directory, config).await
     }
 
     async fn serve(directory: PathBuf, config: ServerConfig) -> Self {
@@ -383,6 +399,7 @@ impl Harness {
                     public: identity.public.0,
                     signing: identity.signing.0,
                     sealed: Vec::new(),
+                    unopened: Vec::new(),
                     changes: Vec::new(),
                     retirements: Vec::new(),
                 })
@@ -412,7 +429,7 @@ impl Harness {
 }
 
 /// The build of a block's type the test clients run.
-const TYPE_BUILD: be_block_store::Hash = be_block_store::Hash::from_bytes([3; 32]);
+const TYPE_BUILD: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([3; 32]);
 
 #[derive(Clone, Debug, PartialEq)]
 enum Notice {
@@ -429,6 +446,8 @@ enum Notice {
         block: Uuid,
         commit: CommitId,
         through: u64,
+        on: Option<CommitId>,
+        state: Option<Vec<u8>>,
     },
     Relayed {
         block: Uuid,
@@ -499,11 +518,17 @@ impl Notice {
             Event::Session { block, event, .. } => match event {
                 SessionEvent::Membership(entry) => Notice::Membership { block, entry },
                 SessionEvent::Sealed {
-                    commit, through, ..
+                    commit,
+                    through,
+                    on,
+                    state,
+                    ..
                 } => Notice::Sealed {
                     block,
                     commit,
                     through,
+                    on,
+                    state,
                 },
                 SessionEvent::Relayed {
                     from,
@@ -568,10 +593,6 @@ impl Caller for At {
 
     fn forget(&self, op: be_wasm_ops::OpId) {
         self.peer.forget(op);
-    }
-
-    fn request_cancel(&self, op: be_wasm_ops::OpId) {
-        self.peer.request_cancel(op);
     }
 }
 
@@ -672,7 +693,7 @@ struct TestClient {
     directory: Option<PathBuf>,
     peer: At,
     /// The events stream, once the client signed in.
-    heard: Option<Stream<Event, be_wasm_ops::wire::Schema>>,
+    heard: Option<Stream<Event>>,
     listening: bool,
     /// The membership each session answered as this client joined it.
     joined: std::collections::HashMap<Uuid, SessionState>,
@@ -724,10 +745,13 @@ async fn signed_organization(
         store
             .set_recovery_key(
                 account,
-                identity.public.0,
-                identity.signing.0,
-                Vec::new(),
-                Vec::new(),
+                be_block_protocol::RecoveryKeyPart {
+                    public: identity.public.0,
+                    signing: identity.signing.0,
+                    sealed: Vec::new(),
+                    unopened: Vec::new(),
+                    retirements: Vec::new(),
+                },
                 Vec::new(),
             )
             .await?;
@@ -796,7 +820,7 @@ impl TestClient {
         );
         let Authenticated {
             account,
-            token,
+            token: be_block_protocol::Secret(token),
             client,
             ..
         } = hello
@@ -1138,7 +1162,7 @@ impl TestClient {
     async fn try_join_as(
         &mut self,
         block: Uuid,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> Result<(ClientId, SessionState), Error> {
         let joined = self
             .call(|peer| {
@@ -1367,6 +1391,7 @@ impl TestClient {
                     public: identity.public.0,
                     signing: identity.signing.0,
                     sealed: Vec::new(),
+                    unopened: Vec::new(),
                     changes: Vec::new(),
                     retirements,
                 })
@@ -1804,6 +1829,11 @@ fn wrap(key: Uuid, wrapped_by: WrappedBy, sealed: &[u8]) -> WrappedKey {
     WrappedKey {
         key,
         wrapped_by,
+        sealed_by: None,
+        sealed_to: match wrapped_by {
+            WrappedBy::Key(_) => None,
+            WrappedBy::Account(account) => Some(test_secret(account).public().0),
+        },
         sender: Uuid::nil(),
         sealed: sealed.to_vec(),
     }
@@ -2010,7 +2040,7 @@ fn token_hello(token: &str) -> Vec<u8> {
     hello(
         BUILD,
         &be_block_protocol::Greeting {
-            token: Some(token.to_owned()),
+            token: Some(be_block_protocol::Secret(token.to_owned())),
         },
     )
 }
@@ -2037,7 +2067,7 @@ async fn greet(url: &str, build: &str, token: Option<&str>) -> Socket {
 /// Greets the server over `socket` as `greet` does.
 async fn greet_over(mut socket: Socket, build: &str, token: Option<&str>) -> Socket {
     let greeting = be_block_protocol::Greeting {
-        token: token.map(str::to_owned),
+        token: token.map(|token| be_block_protocol::Secret(token.to_owned())),
     };
     socket
         .send(WsMessage::Binary(hello(build, &greeting)))
@@ -2351,7 +2381,7 @@ impl TestClient {
         .await
         .map(|created| {
             remember_secret(created.agent.account, secret);
-            (created.agent.account, created.token)
+            (created.agent.account, created.token.0)
         })
     }
 
@@ -2892,7 +2922,7 @@ async fn begin_session(harness: &Harness) -> (String, String) {
     let DeviceLoginAnswer::Begun(begun) = begun else {
         panic!("beginning a sign-in answered {begun:?}");
     };
-    (begun.code, begun.secret)
+    (begun.code, begun.secret.0)
 }
 
 /// Polls a browser sign-in once, as a one-shot call.
@@ -2914,7 +2944,10 @@ async fn poll_login(
     code: &str,
     secret: &str,
 ) -> Result<be_block_protocol::BrowserLoginState, Error> {
-    let (code, secret) = (code.to_owned(), secret.to_owned());
+    let (code, secret) = (
+        code.to_owned(),
+        be_block_protocol::Secret(secret.to_owned()),
+    );
     let polled = harness
         .once(|peer| server::client::device_login(peer, DeviceLoginStep::Poll { code, secret }))
         .await?;
@@ -3624,5 +3657,12 @@ fn in_run(
     tag: Hash,
     run: u64,
 ) -> be_block_protocol::JournalSeal {
-    be_block_protocol::JournalSeal { tag, run, base }
+    be_block_protocol::JournalSeal {
+        tag,
+        run: be_block_commit::Run {
+            number: run,
+            ..be_block_commit::Run::first(Uuid::nil())
+        },
+        base,
+    }
 }

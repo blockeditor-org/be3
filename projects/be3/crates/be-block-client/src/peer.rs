@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
 };
 
@@ -15,10 +15,8 @@ use be_block_protocol::{
     HistoryEntry, JournalBase, JournalSeal, KeyKind, KeySet, Listing, ObjectChange,
     OrganizationKind, OrganizationRole, PublishOutcome, ReferenceChange, ServerAccount, WrappedBy,
 };
-use be_block_store::{
-    ChunkerConfig, Hash, Keyring, LoadedPart, Manifest, ObjectStore, Part, StoreError, Stored,
-    Vault,
-};
+use be_block_store::{ChunkerConfig, Keyring, Manifest, ObjectStore, StoreError, Vault};
+use be_lib_parts::{Hash, LoadedPart, Part, Stored};
 use uuid::Uuid;
 
 use crate::{
@@ -53,14 +51,14 @@ pub struct Listed {
 }
 
 /// A block as `Peer::read_contents` read it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct BlockRead {
     pub summary: BlockSummary,
     /// The content of the summary's head.
     pub stored: Option<Stored>,
-    /// What the block's session sequenced past its base, opened; none when it has nothing, or
-    /// it could not be opened.
-    pub journal: Option<be_block_protocol::Journal>,
+    /// What the block's session sequenced past its base, opened, or why it does not open: the
+    /// block then holds edits `stored` lacks. None when it has nothing.
+    pub journal: Result<Option<be_block_protocol::Journal>, ClientError>,
 }
 
 const CARRIED_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES / 2;
@@ -74,7 +72,7 @@ mod authorship;
 pub mod forks;
 pub mod hosted;
 mod import;
-mod journal;
+pub(crate) mod journal;
 pub use journal::Submitted;
 pub mod log;
 mod notifications;
@@ -115,8 +113,9 @@ pub struct PeerConfig {
     pub organization_name: String,
     pub chunker: ChunkerConfig,
     pub refs: RefsDb,
-    /// What makes its connections' streams, in place of a socket to `url`'s host: a server in
-    /// process, over streams in memory (`Connection::connect_dialed`).
+    /// What makes its connections' streams, and those of its objects' transfers, in place of a
+    /// socket to `url`'s host: a server in process, over streams in memory
+    /// (`Connection::connect_dialed`).
     #[cfg(not(target_arch = "wasm32"))]
     pub dial: Option<be_lib_net::Dial>,
 }
@@ -207,6 +206,7 @@ pub struct Write<'a> {
     /// A seal of the session this write merges in, made on a commit it goes over
     /// (`Write::trims_journal_to`).
     trims: Option<JournalSeal>,
+    journaled: bool,
 }
 
 /// A seal of a block's live session, as a write carries it (`Write::seals_journal`): the build
@@ -215,7 +215,11 @@ pub struct Write<'a> {
 #[derive(Clone, Debug)]
 pub struct SealsJournal {
     pub tag: Hash,
-    pub run: u64,
+    pub run: be_block_commit::Run,
+    /// The commit the journal starts from, when it is one this write goes over rather than the
+    /// one it makes: a merge made offline holds entries this device numbered itself, and the
+    /// server's order numbers others there.
+    pub commit: Option<CommitId>,
     pub through: u64,
     pub state: Vec<u8>,
     /// The objects of the parts `state` names, which the server keeps while the journal's base
@@ -249,6 +253,7 @@ impl<'a> Write<'a> {
             sealed_through: None,
             journal: None,
             trims: None,
+            journaled: false,
         }
     }
 
@@ -294,6 +299,13 @@ impl<'a> Write<'a> {
     /// commit holds too, are not left in the journal to be applied again under it.
     pub fn trims_journal_to(mut self, seal: Option<JournalSeal>) -> Self {
         self.trims = seal;
+        self
+    }
+
+    /// Every edit the commit holds past the one it goes on is in the server's journal, or in a
+    /// commit it goes on or brings in (`Pending::journaled`).
+    pub fn journaled(mut self, journaled: bool) -> Self {
+        self.journaled = journaled;
         self
     }
 }
@@ -360,6 +372,12 @@ pub enum Drained {
         block: Uuid,
         why: crate::refs::Aside,
     },
+    /// The server will never take a seal of its own order: it is dropped, as the server's journal
+    /// holds its edits, and a replica that opens on that seals again once they may pass.
+    TakenBack {
+        block: Uuid,
+        why: crate::refs::Aside,
+    },
     /// What this device sealed of the block offline was sealed again, in its place in the
     /// outbox (`Peer::resealed_as` names what it replaced), and sent on: under a new epoch, as
     /// it was under a key its log shows outdated and this account may still write it, or with
@@ -377,6 +395,9 @@ pub enum Reconciled {
     Done,
     Merge {
         base: Option<CommitId>,
+        /// The entries both sides count that `base` lacks, which it stands with replayed on it
+        /// (`MergeBase::Replayed`).
+        shared: Option<be_block_commit::SharedEntries>,
         ours: CommitId,
         theirs: CommitId,
     },
@@ -447,6 +468,8 @@ impl ListedHistories {
 
 pub struct Peer<S: ObjectStore> {
     connection: Arc<Mutex<Arc<Connection>>>,
+    /// What makes its transfers' streams (`PeerConfig::dial`).
+    dial: Option<crate::http::Dial>,
     commits: CommitStore<S>,
     token: Mutex<String>,
     account: Uuid,
@@ -500,6 +523,8 @@ pub struct Peer<S: ObjectStore> {
     /// The server's clock as measured when the session opened, which commits are stamped by
     /// (`commit_time`, `server_now`).
     server_clock: Mutex<ServerClock>,
+    /// The server's database (`ServerInfo::database`), as last attached or kept.
+    database: Mutex<Option<Uuid>>,
     /// A local account's peer (`Peer::local`), which has no server: what it makes is final as
     /// it is made.
     local: bool,
@@ -510,13 +535,15 @@ pub struct Peer<S: ObjectStore> {
     /// (`take_settled_here`): with no server to list what changed, this is how its host hears
     /// of them (a search index catching up, above all).
     settled_here: Mutex<HashSet<Uuid>>,
-    /// The scope logs read in this run to judge each key (`Peer::outdated`), each asked for
-    /// once.
-    log_reads: Mutex<HashSet<(Uuid, Uuid)>>,
+    /// The scope logs that answered in this run to judge each key (`Peer::outdated`).
+    log_reads: Mutex<LogReads>,
+    /// The logs whose reads went unanswered for `LOG_READ_LIMIT` during the drain under way: not
+    /// asked for again before it ends, or each block they judge would wait that long.
+    unanswered_logs: Mutex<HashSet<Uuid>>,
     /// How many drains in this run found each block's waiting edit outdated while a log its
     /// keys are judged by stayed short of a lowering this device sent, or unsure of one
-    /// (`ClientError::Withheld` from `Peer::reseal`): past `WITHHELD_DRAINS` the edit is set
-    /// aside rather than tried again forever.
+    /// (`ClientError::Withheld` from `Peer::reseal`), or a log's entry, by its id, with no key to
+    /// seal it: past `WITHHELD_DRAINS` it is set aside rather than tried again forever.
     withheld_drains: Mutex<HashMap<Uuid, u32>>,
     /// Held across each change to an unsure mark in the key book together with its row in the
     /// refs (`KeyBook::sending` and `set_unsure`, `KeyBook::sent` or `answered` and the row's
@@ -584,7 +611,7 @@ pub(crate) const SERVED_ENTRIES: usize = 1 << 16;
 const BELOW_TRIES: usize = 3;
 
 /// How long a read of an access log before a write may take before what was kept of it is
-/// used instead (`Peer::bounded_read`).
+/// used to seal by, and what waits to be sent waits on (`Peer::bounded_read`).
 pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How many drains in a run try an edit again while the log its keys are judged by stays short
@@ -593,6 +620,16 @@ pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(1
 /// being out of reach (a block deleted or no longer readable, a root this device cannot place)
 /// would otherwise hold the edit back for good, never offered to the person.
 pub(crate) const WITHHELD_DRAINS: u32 = 3;
+
+/// Which scope logs answered on this connection (`Peer::read_logs`).
+#[derive(Default)]
+struct LogReads {
+    /// Each key with a log that answered since it was to be judged by it.
+    answered: HashSet<(Uuid, Uuid)>,
+    /// How often marks were dropped (`Peer::forget_log_reads`): a read begun before the last
+    /// time marks nothing, as it may show the log from before what dropped them.
+    forgets: u64,
+}
 
 /// What this device knows of the server's clock (`Peer::server_now`).
 struct ServerClock {
@@ -614,6 +651,29 @@ struct Anchor {
 /// copies, be-host-stack's `resolve_through_graph`), given the references its own commit names
 /// (`written`): a copy named there is the one a reference means, whatever else is known yet.
 pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>, &[Uuid]) -> Vec<Uuid> + Send + Sync>;
+
+thread_local! {
+    /// The connection a peer's session is being opened over, while that is polled (`over`).
+    static OPENING: std::cell::RefCell<Option<Arc<Connection>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `opening`, which opens a peer's session, over `connection`: what it asks goes there
+/// (`Peer::connection`), and what else the peer does beside it goes where the peer is still.
+async fn over<T>(connection: &Arc<Connection>, opening: impl Future<Output = T>) -> T {
+    struct Restores(Option<Arc<Connection>>);
+    impl Drop for Restores {
+        fn drop(&mut self) {
+            OPENING.set(self.0.take());
+        }
+    }
+    let mut opening = std::pin::pin!(opening);
+    std::future::poll_fn(|context| {
+        let _restores = Restores(OPENING.replace(Some(Arc::clone(connection))));
+        opening.as_mut().poll(context)
+    })
+    .await
+}
 
 impl<S: ObjectStore> Peer<S> {
     pub async fn connect(config: PeerConfig, store: S) -> Result<Self, ClientError> {
@@ -642,7 +702,7 @@ impl<S: ObjectStore> Peer<S> {
         #[cfg(target_arch = "wasm32")]
         let connected = Connection::connect(&config.url, &clock, &config.credentials).await;
         let (connection, be_block_protocol::Authenticated { account, token, .. }) = connected?;
-        Self::signed_in(connection, account, token, config, store).await
+        Self::signed_in(connection, account, token.0, config, store).await
     }
 
     /// Publishes the account's name card (`be_block_keys::NameCard`), signed here, when the
@@ -766,6 +826,7 @@ impl<S: ObjectStore> Peer<S> {
                 pinned: crate::contacts::Pinned::default(),
                 server: None,
                 server_offset: None,
+                database: None,
             })?;
         }
         *peer.session.lock().unwrap() = (OrganizationRole::Editor, OrganizationKind::Personal);
@@ -864,6 +925,10 @@ impl<S: ObjectStore> Peer<S> {
         let unnamed = config.refs.unnamed(store.identity())?;
         let peer = Self {
             connection: Arc::new(Mutex::new(connection)),
+            #[cfg(not(target_arch = "wasm32"))]
+            dial: config.dial,
+            #[cfg(target_arch = "wasm32")]
+            dial: None,
             commits: CommitStore::new(
                 Vault::new(store, ring)
                     .with_chunker(config.chunker)
@@ -895,6 +960,7 @@ impl<S: ObjectStore> Peer<S> {
             draining: std::sync::atomic::AtomicUsize::new(0),
             whole: Mutex::new(HashSet::new()),
             forged: Mutex::new(authorship::Forged::default()),
+            database: Mutex::new(session.as_ref().and_then(|session| session.database)),
             server_clock: Mutex::new(ServerClock {
                 anchor: None,
                 offset: session.as_ref().and_then(|session| session.server_offset),
@@ -903,7 +969,8 @@ impl<S: ObjectStore> Peer<S> {
             local: false,
             account_records: false,
             settled_here: Mutex::new(HashSet::new()),
-            log_reads: Mutex::new(HashSet::new()),
+            log_reads: Mutex::new(LogReads::default()),
+            unanswered_logs: Mutex::default(),
             withheld_drains: Mutex::new(HashMap::new()),
             unsure_rows: Mutex::new(HashSet::new()),
             lowerings: Mutex::new(Vec::new()),
@@ -932,16 +999,28 @@ impl<S: ObjectStore> Peer<S> {
         Ok(peer)
     }
 
+    /// Goes on at the server over `connection`, once its session there is open. However long the
+    /// server takes over that, and if it fails, the peer stays as it was: what the device does
+    /// meanwhile it does as offline, and asks nothing of the server that may not answer.
     pub async fn attach(
         &self,
         connection: Arc<Connection>,
         token: String,
     ) -> Result<(), ClientError> {
-        *self.connection.lock().unwrap() = connection;
         *self.token.lock().unwrap() = token;
         // Another connection may be another server's, whose cursors name nothing here.
         self.listed_histories.lock().unwrap().blocks.clear();
-        self.open_session().await
+        // Who lost access while this device was away it was not told: each log is read again
+        // before anything leaves under a key it judges, on this connection.
+        self.keys.connected();
+        {
+            let mut reads = self.log_reads.lock().unwrap();
+            reads.forgets += 1;
+            reads.answered.clear();
+        }
+        over(&connection, self.open_session()).await?;
+        *self.connection.lock().unwrap() = connection;
+        Ok(())
     }
 
     /// The time a commit made now is stamped with: this device's clock, held to the server's
@@ -1066,11 +1145,30 @@ impl<S: ObjectStore> Peer<S> {
         self.server_clock.lock().unwrap().ahead
     }
 
+    /// Measures the server's clock again while this device's read too far past it
+    /// (`clock_ahead_of_server`): set right since, it is believed from here on, with no new
+    /// connection.
+    async fn measure_server_again(&self) -> Result<(), ClientError> {
+        if self.clock_ahead_of_server().is_none() {
+            return Ok(());
+        }
+        let connection = self.connection();
+        let info = crate::ask(be_block_protocol::read::<be_block_protocol::ServerInfo, _>(
+            &connection,
+            None,
+            be_block_protocol::Query::ServerInfo,
+        ))
+        .await?;
+        self.measured_server(info.time, connection.clock());
+        Ok(())
+    }
+
     pub fn detach(&self) {
         *self.connection.lock().unwrap() = Connection::offline();
         self.listed_histories.lock().unwrap().blocks.clear();
     }
 
+    /// Whether the peer goes on at the server (`attach`).
     pub fn is_attached(&self) -> bool {
         !self.connection().is_closed()
     }
@@ -1090,7 +1188,13 @@ impl<S: ObjectStore> Peer<S> {
         >(
             &connection, None, be_block_protocol::Query::Organizations
         ));
-        let be_block_protocol::ServerInfo { server, time, .. } = info.await?;
+        let be_block_protocol::ServerInfo {
+            server,
+            time,
+            database,
+            ..
+        } = info.await?;
+        *self.database.lock().unwrap() = Some(database);
         let be_block_protocol::Organization {
             role,
             kind,
@@ -1283,6 +1387,7 @@ impl<S: ObjectStore> Peer<S> {
             pinned: self.keys.pins(),
             server: self.server(),
             server_offset: self.server_clock.lock().unwrap().offset,
+            database: *self.database.lock().unwrap(),
         })?)
     }
 
@@ -1500,7 +1605,13 @@ impl<S: ObjectStore> Peer<S> {
         &self.keys
     }
 
+    /// Reads the keys the server holds for this account of `blocks`, or of all, and opens what
+    /// it can of them: how many are new.
     pub async fn refresh_keys(&self, blocks: Option<Vec<Uuid>>) -> Result<usize, ClientError> {
+        Ok(self.read_keys(blocks).await?.opened)
+    }
+
+    async fn read_keys(&self, blocks: Option<Vec<Uuid>>) -> Result<KeysRead, ClientError> {
         let mut keys = KeySet::default();
         let mut after = None;
         loop {
@@ -1522,6 +1633,7 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         self.refs.add_keys(&keys)?;
+        let served = keys.keys.iter().map(|row| row.id).collect();
         let unknown = keys.wrapped.iter().any(|wrap| {
             wrap.wrapped_by == WrappedBy::Account(self.account)
                 && self.keys.sender(wrap.sender).is_none()
@@ -1670,7 +1782,7 @@ impl<S: ObjectStore> Peer<S> {
                 .collect::<Vec<_>>()
                 .await;
         }
-        Ok(opened)
+        Ok(KeysRead { opened, served })
     }
 
     pub fn note(&self, summary: &BlockSummary) {
@@ -1678,7 +1790,7 @@ impl<S: ObjectStore> Peer<S> {
             self.make_current(summary.id, key);
         }
         self.observe(std::slice::from_ref(summary));
-        let _ = self.refs.note(summary);
+        let _ = self.refs.note(&self.summary_with_outbox(summary.clone()));
         if !summary.access.can_edit() && self.refs.has_pending(summary.id) {
             let _ = self.move_to_unsent(summary.id, None);
         }
@@ -1889,7 +2001,7 @@ impl<S: ObjectStore> Peer<S> {
         let Some(scope) = kept.and_then(|kept| scope_of(&kept).ok()) else {
             return Ok(chosen);
         };
-        let (outdated, unreachable) = self.outdated_reading(chosen, scope).await;
+        let (outdated, failed) = self.outdated_reading(chosen, scope).await;
         if outdated {
             // A log still short of a lowering this device appended to it, or unsure of one (its
             // read just failed or was withheld), outdates every epoch it judges, a new one too:
@@ -1903,7 +2015,7 @@ impl<S: ObjectStore> Peer<S> {
             // else is asked of the server for a seal that cannot succeed. Fully offline the
             // rotation fails as unreachable first either way.
             if self.awaiting(chosen, scope) {
-                return match unreachable {
+                return match failed {
                     Some(_) if outbox => Ok(chosen),
                     Some(error) => Err(error),
                     None => Err(ClientError::Locked(block)),
@@ -1955,40 +2067,50 @@ impl<S: ObjectStore> Peer<S> {
         self.outdated_reading(key, scope).await.0
     }
 
-    /// `outdated`, with the first read that failed for want of the server, if any: what a seal
+    /// `outdated`, with the first read that failed only for now, if any: what a seal
     /// refused for a log still short of this device's lowering (`awaiting`) answers offline.
     async fn outdated_reading(&self, key: Uuid, scope: Uuid) -> (bool, Option<ClientError>) {
         if self.local {
             return (false, None);
         }
-        let unreachable = self.read_logs(key, scope).await;
-        (self.keys.outdated(key, scope), unreachable)
+        let failed = self.read_logs(key, scope).await;
+        (self.keys.outdated(key, scope), failed)
     }
 
     /// Reads the logs `outdated` judges `key`, of `scope`, by that this device has not checked
     /// or that fall short of the head the key names (`KeyBook::logs_to_read`), each once per key
-    /// in a run that it answered; one short of a lowering this device appended, or unsure of one
+    /// on a connection that it answered; one short of a lowering this device appended, or unsure of one
     /// (`KeyBook::awaiting`), is read every time, as nothing can be sealed under its scope until
     /// it shows the lowering, or a read answers after the dropped append. Answers the first read
-    /// that failed for want of the server.
+    /// that failed only for now (`ClientError::is_for_now`).
     async fn read_logs(&self, key: Uuid, scope: Uuid) -> Option<ClientError> {
-        let mut unreachable = None;
+        let mut failed = None;
         for log in self.keys.logs_to_read(key, scope) {
-            if self.uncreated(log)
-                || !(self.keys.awaiting(log) || self.log_reads.lock().unwrap().insert((key, log)))
-            {
-                continue;
-            }
-            // One that failed is not marked as read: the next seal asks again, rather than judge
-            // by what was kept from before.
-            if let Err(error) = self.bounded_read(log).await {
-                self.log_reads.lock().unwrap().remove(&(key, log));
-                if error.is_unreachable() {
-                    unreachable.get_or_insert(error);
+            let forgets = {
+                let reads = self.log_reads.lock().unwrap();
+                if self.uncreated(log)
+                    || (!self.keys.awaiting(log) && reads.answered.contains(&(key, log)))
+                {
+                    continue;
                 }
+                reads.forgets
+            };
+            // Marked as read only once it answered: until then, and after one that failed,
+            // another seal asks too, rather than judge by what was kept from before.
+            match self.bounded_read(log).await {
+                Ok(()) => {
+                    let mut reads = self.log_reads.lock().unwrap();
+                    if reads.forgets == forgets {
+                        reads.answered.insert((key, log));
+                    }
+                }
+                Err(error) if error.is_for_now() => {
+                    failed.get_or_insert(error);
+                }
+                Err(_) => {}
             }
         }
-        unreachable
+        failed
     }
 
     /// Whether a log `outdated` judges `key`, of `scope`, by still falls short of a lowering this
@@ -2001,36 +2123,48 @@ impl<S: ObjectStore> Peer<S> {
             .any(|log| self.keys.awaiting(log))
     }
 
-    /// Whether `commit`, an edit of `block` waiting to be sent, is sealed under a key the logs
-    /// show outdated (`KeyBook::shown_outdated`), each read first as `outdated` reads them.
-    async fn sent_outdated(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
-        let key = self.commits.vault().sealed_under(commit.hash())?;
-        let kept = match self.refs.summary(block) {
-            Some(kept) => Some(kept),
-            None => self.summary(block).await.ok(),
-        };
-        let Some(scope) = kept.and_then(|kept| scope_of(&kept).ok()) else {
+    /// Whether `key`, which something of `block` about to leave this device is sealed under, is
+    /// outdated (`KeyBook::outdated`): the one rule a commit, a log entry and an object go by.
+    /// Each log is read first as `outdated` reads them, and what cannot be judged is not sent: a
+    /// scope that cannot be told, or a log whose read failed only for now, is the error.
+    pub(crate) async fn key_outdated(&self, block: Uuid, key: Uuid) -> Result<bool, ClientError> {
+        if self.local {
             return Ok(false);
+        }
+        let summary = match self.refs.summary(block) {
+            Some(kept) => kept,
+            None => self.summary(block).await?,
         };
-        self.read_logs(key, scope).await;
-        Ok(self.keys.shown_outdated(key, scope))
+        self.key_outdated_in(key, scope_of(&summary)?).await
     }
 
-    /// The block `hash` is an object of, when it is sealed under a key of it that the logs
-    /// this device holds or kept show outdated (`KeyBook::shown_outdated`): an object not
-    /// sealed, or under a key it cannot place, is none. The block's scope comes from its kept
-    /// summary, else the server's; one whose scope cannot be told counts as outdated.
-    pub(crate) async fn sealed_outdated(&self, hash: Hash) -> Option<Uuid> {
-        let key = self.commits.vault().sealed_under(hash).ok()?;
-        let block = self.keys.block_of(key)?;
-        let summary = match self.refs.summary(block) {
-            Some(kept) => Some(kept),
-            None => self.summary(block).await.ok(),
+    /// `key_outdated` of a key of a block in `scope`: one made here that no server has
+    /// (`KeyBook::unmade`) opens to no one else.
+    async fn key_outdated_in(&self, key: Uuid, scope: Uuid) -> Result<bool, ClientError> {
+        if self.keys.unmade(key) {
+            return Ok(true);
+        }
+        match self.outdated_reading(key, scope).await {
+            (_, Some(error)) => Err(error),
+            (outdated, None) => Ok(outdated),
+        }
+    }
+
+    /// The block `hash` is an object of, when it is sealed under an outdated key of it
+    /// (`Peer::key_outdated`): an object not sealed, or under a key it cannot place, is none. One
+    /// whose block's scope cannot be told counts as outdated.
+    pub(crate) async fn object_outdated(&self, hash: Hash) -> Result<Option<Uuid>, ClientError> {
+        let Ok(key) = self.commits.vault().sealed_under(hash) else {
+            return Ok(None);
         };
-        let Some(scope) = summary.and_then(|summary| scope_of(&summary).ok()) else {
-            return Some(block);
+        let Some(block) = self.keys.block_of(key) else {
+            return Ok(None);
         };
-        self.keys.shown_outdated(key, scope).then_some(block)
+        match self.key_outdated(block, key).await {
+            Ok(outdated) => Ok(outdated.then_some(block)),
+            Err(error) if error.is_for_now() => Err(error),
+            Err(_) => Ok(Some(block)),
+        }
     }
 
     /// Gives `scope`, whose key at hand is outdated, a new epoch: from the highest scope above
@@ -2086,9 +2220,14 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `checked_access`, or for the organization's id `checked_organization`, given up after
-    /// `LOG_READ_LIMIT`: a key judged by a log that does not arrive is judged by what was kept
-    /// of it.
+    /// `LOG_READ_LIMIT`, so one that does not arrive holds nothing else up: new content is sealed
+    /// by what was kept of the log (`sealing_key`), and what would leave under the key waits
+    /// (`key_outdated`).
     async fn bounded_read(&self, block: Uuid) -> Result<(), ClientError> {
+        const READING: ClientError = ClientError::TimedOut("reading an access log");
+        if self.unanswered_logs.lock().unwrap().contains(&block) {
+            return Err(READING);
+        }
         let clock = self.connection().clock().clone();
         let read = std::pin::pin!(async {
             match block == self.organization {
@@ -2099,7 +2238,10 @@ impl<S: ObjectStore> Peer<S> {
         match futures_util::future::select(read, clock.sleep(LOG_READ_LIMIT)).await {
             futures_util::future::Either::Left((read, _)) => read,
             futures_util::future::Either::Right(_) => {
-                Err(ClientError::TimedOut("reading an access log"))
+                if self.draining.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                    self.unanswered_logs.lock().unwrap().insert(block);
+                }
+                Err(READING)
             }
         }
     }
@@ -2117,11 +2259,11 @@ impl<S: ObjectStore> Peer<S> {
                     .ok_or(ClientError::Locked(scope))?
             }
         };
-        let (outdated, unreachable) = self.outdated_reading(key, scope).await;
+        let (outdated, failed) = self.outdated_reading(key, scope).await;
         if outdated {
             // As `sealing_key_for`: no epoch minted now would be current.
             if self.awaiting(key, scope) {
-                return Err(unreachable.unwrap_or(ClientError::Locked(scope)));
+                return Err(failed.unwrap_or(ClientError::Locked(scope)));
             }
             self.rotate_outdated(scope)
                 .await
@@ -2248,7 +2390,7 @@ impl<S: ObjectStore> Peer<S> {
     /// any of it; one the server does not have for `block` is not of it.
     pub async fn is_part_of(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         block: Uuid,
     ) -> Result<bool, ClientError> {
         let hash = part.hash();
@@ -2268,7 +2410,7 @@ impl<S: ObjectStore> Peer<S> {
     /// nothing of another's.
     pub async fn block_of_part(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<Option<Uuid>, ClientError> {
         let hash = part.hash();
         if !self.commits.vault().store().has(hash)? {
@@ -2281,7 +2423,7 @@ impl<S: ObjectStore> Peer<S> {
     /// A range of a saved part's bytes, fetching only the objects under it.
     pub async fn read_part(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         offset: u64,
         length: u64,
     ) -> Result<Vec<u8>, ClientError> {
@@ -2408,6 +2550,18 @@ impl<S: ObjectStore> Peer<S> {
         found
     }
 
+    /// What the server holds for `block`'s `commit` (`held_by`) and what that references.
+    async fn held_and_listed(
+        &self,
+        block: Uuid,
+        commit: &Commit,
+    ) -> Result<(Vec<Hash>, Vec<Uuid>), ClientError> {
+        Ok((
+            self.held_by(commit).await?,
+            self.references_of(block, commit).await?,
+        ))
+    }
+
     /// The objects the server holds for a commit besides the commit itself: its manifest
     /// tree's, and for a merge each other parent and its tree's, as `seal` lists them.
     async fn held_by(&self, commit: &Commit) -> Result<Vec<Hash>, ClientError> {
@@ -2501,7 +2655,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn connection(&self) -> Arc<Connection> {
-        self.connection.lock().unwrap().clone()
+        OPENING
+            .with_borrow(Clone::clone)
+            .unwrap_or_else(|| self.connection.lock().unwrap().clone())
     }
 
     /// Whether `block`'s local edits were discarded and no join has said since that this
@@ -2606,21 +2762,6 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.head(block)
     }
 
-    /// For a commit this device holds that sealed a session: the commit it was sealed on and
-    /// where in its session it stands (`Commit::sealed_through`).
-    pub fn sealed_on(
-        &self,
-        commit: CommitId,
-    ) -> Option<(Option<CommitId>, be_block_commit::SealedThrough)> {
-        let commit = self.commits.try_get(commit).ok().flatten()?;
-        let through = commit.sealed_through?;
-        match commit.parents.as_slice() {
-            [] => Some((None, through)),
-            [parent] => Some((Some(*parent), through)),
-            _ => None,
-        }
-    }
-
     /// The blocks the search indexer let go after their commit could not be read, kept on this
     /// device across restarts (projects/be3/guides/blocks/host.md, "Catching up").
     pub fn let_go_blocks(&self) -> Vec<(Uuid, Option<ListedBlock>)> {
@@ -2665,6 +2806,11 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn known_remote_head(&self, block: Uuid) -> Option<CommitId> {
         self.refs.remote(block)
+    }
+
+    /// Notes that the server's head of `block` moved to `head`, as its session told.
+    pub fn heard_head(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
+        Ok(self.refs.set_remote(block, head, self.behind())?)
     }
 
     pub fn remember(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
@@ -2813,7 +2959,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         parent: BlockParent,
     ) -> Result<(Vec<u8>, Vec<u8>, MadeRoot<'_>), ClientError> {
-        use be_block_keys::{Authority, Entry, LogKind, Parent, Record};
+        use be_block_keys::{Entry, LogKind};
         // A block whose log this device holds is there already, though its summary may be
         // gone (forgotten, or its edits discarded): a second root would write over what the
         // device kept of the real log and set its pin at odds with the root its keys carry,
@@ -2827,17 +2973,7 @@ impl<S: ObjectStore> Peer<S> {
         let placement = self.placement(parent).await?;
         let me = self.keys.account().into_bytes();
         let root = Entry::root(self.keys.identity(), me, LogKind::Block, block.into_bytes());
-        let placed = Entry::sign(
-            self.keys.identity(),
-            me,
-            block.into_bytes(),
-            Some(root.hash()),
-            false,
-            Record::Parent(Parent {
-                placement,
-                authority: Authority::Log,
-            }),
-        );
+        let placed = self.placed(block, root.hash(), placement);
         self.keys.pin_root(block, root.hash());
         self.keys.keep_made(block, root.hash());
         let made = MadeRoot {
@@ -2847,7 +2983,30 @@ impl<S: ObjectStore> Peer<S> {
             root: root.hash(),
             armed: true,
         };
-        Ok((root.encode(), placed.encode(), made))
+        Ok((root.encode(), placed, made))
+    }
+
+    /// The parent record placing a block made here at `placement`: the entry of its log after its
+    /// `root`.
+    fn placed(
+        &self,
+        block: Uuid,
+        root: be_block_keys::EntryHash,
+        placement: be_block_keys::Placement,
+    ) -> Vec<u8> {
+        use be_block_keys::{Authority, Entry, Parent, Record};
+        Entry::sign(
+            self.keys.identity(),
+            self.keys.account().into_bytes(),
+            block.into_bytes(),
+            Some(root),
+            false,
+            Record::Parent(Parent {
+                placement,
+                authority: Authority::Log,
+            }),
+        )
+        .encode()
     }
 
     /// Where `parent` is, as a parent record placing a block there names it: under a block,
@@ -2965,15 +3124,7 @@ impl<S: ObjectStore> Peer<S> {
     /// Where the parent record of `block`'s creation, waiting in the outbox, places it: none
     /// when no creation of it waits (`Some(None)` for one whose record does not read).
     fn pending_placement(&self, block: Uuid) -> Option<Option<be_block_keys::Placement>> {
-        let placed = self.refs.creation_placement(block)?;
-        Some(
-            be_block_keys::Entry::decode(&placed)
-                .ok()
-                .and_then(|entry| match entry.record {
-                    be_block_keys::Record::Parent(parent) => Some(parent.placement),
-                    _ => None,
-                }),
-        )
+        Some(placement_in(&self.refs.creation_placement(block)?))
     }
 
     /// The log of `block` checked from `root`, which a parent record placing a block under it
@@ -3771,7 +3922,10 @@ impl<S: ObjectStore> Peer<S> {
     /// device holds it, else from the block's summary when that names `head` and nothing sealed
     /// here since has revised it (its sealed metadata is then the head's own, as its publisher
     /// sealed it), else fetched. A device that knows a block's head only from its summary can
-    /// seal on it offline.
+    /// seal on it offline. Of a head the server has let go, those the server names now: a later
+    /// head replaced it, so a merge takes the seal on it. Of one it cannot be asked for, none:
+    /// what this device last heard may be older than `head`, and the server would take it for
+    /// a change when `head` is still the newest.
     async fn base_metadata(
         &self,
         block: Uuid,
@@ -3788,7 +3942,14 @@ impl<S: ObjectStore> Peer<S> {
         {
             return Ok(metadata);
         }
-        self.metadata_of(block, head).await
+        match self.metadata_of(block, head).await {
+            Err(ClientError::MissingObject(_)) => {
+                let summary = self.asked_summary(block).await?;
+                self.metadata_of_summary(&self.summary_with_outbox(summary))
+                    .await
+            }
+            read => read,
+        }
     }
 
     pub fn metadata(&self, summary: &BlockSummary) -> Result<BlockMetadata, ClientError> {
@@ -3884,10 +4045,13 @@ impl<S: ObjectStore> Peer<S> {
         self.server_summary(block).await
     }
 
-    /// What the server says of a block, or offline what this device last heard.
-    pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+    /// What the server says of a block, asked now.
+    async fn asked_summary(
+        &self,
+        block: Uuid,
+    ) -> Result<be_block_protocol::BlockSummary, ClientError> {
         // A block the caller may not know of reads as none, as one that is not there does.
-        let response = crate::ask(be_block_protocol::read::<
+        crate::ask(be_block_protocol::read::<
             Vec<Option<be_block_protocol::BlockSummary>>,
             _,
         >(
@@ -3907,7 +4071,12 @@ impl<S: ObjectStore> Peer<S> {
                 format!("block {block} is not there for this account"),
             )),
             _ => Err(ClientError::Unexpected),
-        });
+        })
+    }
+
+    /// What the server says of a block, or offline what this device last heard.
+    pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+        let response = self.asked_summary(block).await;
         match response {
             Ok(block) => {
                 self.note(&block);
@@ -3920,7 +4089,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, message)) => {
                 if offline::lost_access(code)
                     && !self.refs.creating(block)
-                    && self.refs.refused(block).is_none()
+                    && self.refs.refused_creation(block).is_none()
                 {
                     self.forget_held_histories([block]);
                     let _ = self.refs.lose_access(block);
@@ -4121,10 +4290,10 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// A summary the server answered, as this device has it: where a move waiting in the
-    /// outbox puts the block, and the metadata a waiting definition gives it
+    /// outbox puts the block, and the metadata a waiting definition or commit gives it
     /// (`RefsDb::with_outbox`).
     pub fn summary_with_outbox(&self, summary: BlockSummary) -> BlockSummary {
-        self.refs.with_outbox(summary)
+        self.refs.with_outbox(summary, self.behind())
     }
 
     /// Marks where the creations and moves the server took stand now: taken before a listing
@@ -4387,8 +4556,9 @@ impl<S: ObjectStore> Peer<S> {
                     }
                     None => None,
                 };
-                let journal =
-                    journal.and_then(|journal| self.open_journal(summary.id, journal).ok());
+                let journal = journal
+                    .map(|journal| self.open_journal(summary.id, journal))
+                    .transpose();
                 Ok(BlockRead {
                     summary,
                     stored,
@@ -4422,7 +4592,8 @@ impl<S: ObjectStore> Peer<S> {
         .find(|head| self.holds(*head))
     }
 
-    fn holds(&self, head: CommitId) -> bool {
+    /// Whether this device holds the content of the commit `head` whole.
+    pub fn holds(&self, head: CommitId) -> bool {
         if self.whole.lock().unwrap().contains(&head) {
             return true;
         }
@@ -4554,6 +4725,23 @@ impl<S: ObjectStore> Peer<S> {
         Ok((manifest, parents, metadata))
     }
 
+    /// Seals `write` as a commit of this device's alone, the base of a merge about to be made
+    /// (`shared_journal`): no commit goes on it, so the server is neither sent it nor asked to
+    /// hold its objects.
+    pub async fn merge_base_of(
+        &self,
+        block: Uuid,
+        mut write: Write<'_>,
+    ) -> Result<CommitId, ClientError> {
+        let (manifest, _, metadata) = self.prepare_write(block, &mut write).await?;
+        let key = self.sealing_key(block).await?;
+        let commit = Commit::new(manifest, self.account, self.commit_time(None))
+            .with_parent(write.expected)
+            .with_references(write.references)
+            .with_metadata(metadata.encode());
+        Ok(self.commits.put(key, &commit)?)
+    }
+
     /// Seals `write` as a commit no ref names (a merge's unsaved side, `Command::Stash`), and
     /// has the server hold its objects until a commit of `block` publishes, which the merge
     /// naming it as a parent is (`hold`). Offline, the hold waits in the outbox, which names
@@ -4568,7 +4756,8 @@ impl<S: ObjectStore> Peer<S> {
         let commit = Commit::new(manifest, self.account, self.commit_time(parent.as_ref()))
             .with_parent(write.expected)
             .with_references(write.references)
-            .with_metadata(metadata.encode());
+            .with_metadata(metadata.encode())
+            .with_sealed_through(write.sealed_through);
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
         objects.extend(self.objects_of(&commit.manifest).await?);
@@ -4600,13 +4789,15 @@ impl<S: ObjectStore> Peer<S> {
             sealed_through,
             journal,
             trims,
+            journaled,
             ..
         } = write;
-        // The commit it goes on, to tell a write that changes nothing: unknown offline when only
-        // its summary is held, and then the write is sealed all the same.
+        // The commit it goes on, to tell a write that changes nothing: unknown when it is not to
+        // be had (`base_metadata`), and then the write is sealed all the same.
         let previous = match expected {
             Some(head) => match self.load_head(block, head).await {
                 Ok(previous) => Some(previous),
+                Err(ClientError::MissingObject(_)) => None,
                 Err(error) if offline::unreachable(&error) => None,
                 Err(error) => return Err(error),
             },
@@ -4657,7 +4848,14 @@ impl<S: ObjectStore> Peer<S> {
             // What it holds besides itself, and below every parent but the one it goes on, as
             // the parents stand now: one sealed again holds other objects.
             let mut chunks = self.objects_of(&made.manifest).await?;
-            let trimmed = trims.as_ref().and_then(|seal| seal.base.commit);
+            let numbered = journal
+                .as_ref()
+                .and_then(|seal| seal.commit)
+                .map(|commit| self.refs.replaced(commit));
+            let trimmed = trims
+                .as_ref()
+                .and_then(|seal| seal.base.commit)
+                .or(numbered);
             chunks.extend(self.brought_in(expected, &parents, trimmed).await?);
             let commit = made.clone().with_parents(parents.clone());
             let id = self.commits.put(key, &commit)?;
@@ -4668,7 +4866,7 @@ impl<S: ObjectStore> Peer<S> {
                         tag: seal.tag,
                         run: seal.run,
                         base: JournalBase {
-                            commit: Some(id),
+                            commit: Some(numbered.unwrap_or(id)),
                             sequence: seal.through,
                             state: self.commits.vault().seal(key, &seal.state)?,
                             parts: seal.parts.clone(),
@@ -4693,6 +4891,8 @@ impl<S: ObjectStore> Peer<S> {
                 references: listed.clone(),
                 metadata: sealed.clone(),
                 journal,
+                journaled,
+                numbered: Vec::new(),
             })?;
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
@@ -4724,11 +4924,11 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Sealed::Sealed(id))
     }
 
-    /// What a commit holds of the commits it brings in besides the one it goes on, `expected`:
-    /// each other parent, and `trimmed`, the seal a merge trims the journal to
-    /// (`Write::trims_journal_to`), a parent or one below it (seals made offline above it), so
-    /// the server keeps it, and the journal's base, as long as the merge. Each with its
-    /// objects.
+    /// What a commit holds of the commits it brings in besides the one it goes on, `expected`: each
+    /// other parent, and `trimmed`, the seal a merge trims the journal to
+    /// (`Write::trims_journal_to`, `SealsJournal::commit`), a parent or one below it (seals made
+    /// offline above it), so the server keeps it, and the journal's base, as long as the merge.
+    /// Each with its objects.
     pub(crate) async fn brought_in(
         &self,
         expected: Option<CommitId>,
@@ -4774,14 +4974,15 @@ impl<S: ObjectStore> Peer<S> {
         // sending fails as any other does.
         if self.is_attached()
             && (self.refs.has_structural(block)
-                || self.refs.refused(block).is_some()
+                || self.refs.creation_set_aside(block)
+                || self.refs.goes_on_refused(&pending).is_some()
                 || self.beside(block, sequence, commit)?)
         {
             return Ok(Saved::Kept(commit));
         }
-        Ok(match self.send_pending(&pending).await? {
+        Ok(match self.send_sealed(&pending).await? {
             PublishOutcome::Published(head) => {
-                self.settle(sequence, &pending, head)?;
+                self.settle(block, head)?;
                 Saved::Published(head)
             }
             PublishOutcome::Rejected(head) => Saved::Rejected { head },
@@ -4803,12 +5004,15 @@ impl<S: ObjectStore> Peer<S> {
             ref references,
             ref metadata,
             ref journal,
+            journaled: _,
+            numbered: _,
         } = *pending;
         // Sealed offline under a key judged then by what was kept, or not at all: judged again
         // now, and never sent under an epoch the logs show outdated. Refused
         // as the server would refuse it, so the drain seals the edit again (`reseal`) or sets it
         // aside, never loses it.
-        if self.sent_outdated(block, id).await? {
+        let key = self.commits.vault().sealed_under(id.hash())?;
+        if self.key_outdated(block, key).await? {
             return Err(ClientError::Outdated(block));
         }
         let previous = match expected {
@@ -4821,15 +5025,18 @@ impl<S: ObjectStore> Peer<S> {
             .as_ref()
             .map(|head| be_block_protocol::LogHead {
                 size: head.size,
-                root: be_block_store::Hash::from_bytes(head.root),
+                root: be_lib_parts::Hash::from_bytes(head.root),
             });
         let manifest = made.manifest;
         let merging = parents.len() > usize::from(expected.is_some());
+        // The server keeps all its head holds and lists: a commit it no longer has in whole is
+        // not its head, so it refuses this publish and answers the head to merge with, whatever
+        // the change is told from.
         let (held, listed) = match &previous {
-            Some(previous) => (
-                self.held_by(previous).await?,
-                self.references_of(block, previous).await?,
-            ),
+            Some(previous) => match self.held_and_listed(block, previous).await {
+                Err(ClientError::MissingObject(_)) => (Vec::new(), Vec::new()),
+                known => known?,
+            },
             None => (Vec::new(), Vec::new()),
         };
         let held = ObjectChange::between(&held, chunks);
@@ -4977,7 +5184,7 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn resealer(
         &self,
         block: Uuid,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<Option<(be_block_store::PartWriter<'_, S>, Vec<u32>)>, ClientError> {
         let key = self.sealing_key_kept(block).await?;
         let vault = self.commits.vault();
@@ -4999,7 +5206,7 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn hold_part(
         &self,
         block: Uuid,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<(), ClientError> {
         let objects = self.part_objects(&[part])?;
         self.hold(block, &objects, be_block_protocol::Hold::UntilCommitted)
@@ -5036,7 +5243,7 @@ impl<S: ObjectStore> Peer<S> {
         if candidates.is_empty() {
             return Ok(marked);
         }
-        let mut commits = Vec::new();
+        let mut commits = VecDeque::new();
         let unsent = self
             .refs
             .unsent()
@@ -5055,11 +5262,17 @@ impl<S: ObjectStore> Peer<S> {
                 // seal's parts and a hold's objects are named by no commit.
                 crate::refs::Op::Publish(pending) => {
                     marked.extend(pending.chunks);
+                    marked.extend(
+                        pending
+                            .numbered
+                            .iter()
+                            .flat_map(|numbered| numbered.base.parts.iter().copied()),
+                    );
                     if let Some(journal) = pending.journal {
                         marked.extend(journal.base.parts);
                     }
                     if candidates.contains_key(&pending.block) {
-                        commits.push(pending.commit);
+                        commits.push_back(pending.commit);
                     }
                 }
                 crate::refs::Op::Hold(holding) => marked.extend(holding.objects),
@@ -5081,14 +5294,17 @@ impl<S: ObjectStore> Peer<S> {
                 marked.extend(journal.base.parts);
             }
         }
-        // How many candidates nothing marked yet: the walk ends once none is left.
+        // How many candidates nothing marked yet: the walk ends once none is left. It goes a
+        // generation at a time from the heads, as what was sealed since the last collection is in
+        // the newest commits: all that is behind an older head (the last listing's, say) before
+        // the newest one would cost as much as the block's whole history.
         let wanted: HashSet<Hash> = candidates.values().flatten().copied().collect();
         let mut unmarked = wanted
             .iter()
             .filter(|object| !marked.contains(object))
             .count();
         let mut seen = HashSet::new();
-        while let Some(commit) = commits.pop() {
+        while let Some(commit) = commits.pop_front() {
             if unmarked == 0 {
                 break;
             }
@@ -5110,10 +5326,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Every object of `parts`, which this device wrote (`part_writer`) or holds: what a journal's
     /// base names so the server keeps them while it names them (`JournalBase::parts`).
-    pub fn part_objects(
-        &self,
-        parts: &[be_block_store::PartRef],
-    ) -> Result<Vec<Hash>, ClientError> {
+    pub fn part_objects(&self, parts: &[be_lib_parts::PartRef]) -> Result<Vec<Hash>, ClientError> {
         let vault = self.commits.vault();
         let mut objects = Vec::new();
         for part in parts {
@@ -5359,7 +5572,10 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub async fn set_parent(&self, block: Uuid, parent: BlockParent) -> Result<(), ClientError> {
-        if !self.is_attached() || self.refs.has_structural(block) {
+        if !self.is_attached()
+            || self.refs.has_structural(block)
+            || self.refs.creation_set_aside(block)
+        {
             return self.move_locally(block, parent);
         }
         let from = match parent {
@@ -5654,6 +5870,13 @@ impl<S: ObjectStore> Peer<S> {
                 let parent_scope = parent_scope.map(|(_, key)| key);
                 let own = match self.keys.scope_key(block) {
                     Some(own) => own,
+                    // It is a scope whose key this device does not open. A key from when it was one
+                    // before is no matter: nothing in it is under that now.
+                    None if moved.scope == Some(block)
+                        && !self.keys.keys_of(block, KeyKind::Scope).is_empty() =>
+                    {
+                        return Err(ClientError::Locked(block));
+                    }
                     None => {
                         let (own, minted) = self.keys.mint_scope(block, parent_scope)?;
                         keys.extend(minted);
@@ -5912,10 +6135,9 @@ impl<S: ObjectStore> Peer<S> {
     /// Drops this run's marks that `log` was read for each key (`log_reads`), so the next
     /// `outdated` reads it again.
     fn forget_log_reads(&self, log: Uuid) {
-        self.log_reads
-            .lock()
-            .unwrap()
-            .retain(|(_, read)| *read != log);
+        let mut reads = self.log_reads.lock().unwrap();
+        reads.forgets += 1;
+        reads.answered.retain(|(_, read)| *read != log);
     }
 
     /// Notes each access log record `op`, which the server just took, carries
@@ -6532,6 +6754,21 @@ impl Drop for MadeRoot<'_> {
         if self.armed {
             self.keys.forget_made(self.block, self.root, &[]);
         }
+    }
+}
+
+/// What `Peer::read_keys` read: how many keys it opened that this device did not hold, and the
+/// keys the server holds.
+struct KeysRead {
+    opened: usize,
+    served: HashSet<Uuid>,
+}
+
+/// Where the parent record `placed` places its block, or none for one that does not read.
+fn placement_in(placed: &[u8]) -> Option<be_block_keys::Placement> {
+    match be_block_keys::Entry::decode(placed).ok()?.record {
+        be_block_keys::Record::Parent(parent) => Some(parent.placement),
+        _ => None,
     }
 }
 

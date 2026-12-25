@@ -10,7 +10,18 @@ pub struct RunOptions {
     #[cfg(not(target_arch = "wasm32"))]
     pub device_extensions: &'static [&'static std::ffi::CStr],
     #[cfg(not(target_arch = "wasm32"))]
-    pub platforms: Vec<Box<dyn beui_runner::Platform>>,
+    pub platforms: Vec<DrawnPlatform>,
+    /// Whether the program shows itself in space where `BEUI_LAYERS` asks for it
+    /// (`asked_for_space`), so no layer does.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub shows_space: bool,
+}
+
+/// A platform to run a program on, with what loads the program's renderer on the window it opens.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct DrawnPlatform {
+    pub platform: Box<dyn be_lib_window_system::platform::Platform>,
+    pub load: beui_runner::renderer::Load,
 }
 
 impl Default for RunOptions {
@@ -23,6 +34,8 @@ impl Default for RunOptions {
             device_extensions: &[],
             #[cfg(not(target_arch = "wasm32"))]
             platforms: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            shows_space: false,
         }
     }
 }

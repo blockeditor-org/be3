@@ -73,8 +73,8 @@ export default async function (test) {
     await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");
     await press(test, "#picker.more");
-    // The root's picker lists the types as options.
-    const chat = 'ListBoxOption "Chat"';
+    // The root's picker lists the types as rows that each make one.
+    const chat = 'ListBoxOption "Chat" #picker.item.';
     await test.drive("wait", chat);
     await press(test, chat);
     await test.drive("wait", 'TextInput "Name" value="Chat"');
@@ -83,8 +83,8 @@ export default async function (test) {
     await test.drive("type", "Plans");
     await test.drive("key", "Enter");
     await test.drive("wait", 'TreeItem "Plans"');
-    await test.drive("wait", "#dock.editors.pin.editor.share");
-    await press(test, "#dock.editors.pin.editor.share");
+    await test.drive("wait", "#dock.editors.pin.child.editor.share");
+    await press(test, "#dock.editors.pin.child.editor.share");
     await test.drive("wait", "#share.query");
     await press(test, "#share.query");
     await test.drive("wait", 'TextInput "Add contacts" focused');

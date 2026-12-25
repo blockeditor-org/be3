@@ -9,7 +9,7 @@ fn switching_middle_click_paste_on_again_keeps_the_selection() {
     let _pointer = harness.client.pointer();
     let device = harness.client.primary_device();
     let (_window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     let serial = harness
         .client
         .received

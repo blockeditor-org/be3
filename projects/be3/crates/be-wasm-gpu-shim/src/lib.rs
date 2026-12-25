@@ -19,14 +19,37 @@ thread_local! {
 struct Shim {
     gpu: Gpu,
     screens: Screens,
-    memory: Option<js_sys::WebAssembly::Memory>,
-    returned: Vec<u8>,
+    guest: exports::Guest,
     gpu_time: f64,
     submit_time: f64,
     failure: Option<String>,
+    /// How many pictures are being read back (`read_picture`), each settled as the device is
+    /// polled.
+    reading: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl Shim {
+    /// Polls the device for what the app waits on and the pictures being read back: whether any is
+    /// still pending.
+    fn poll_pending(&self) -> bool {
+        if self.reading.get() > 0 {
+            let _ = self
+                .gpu
+                .device()
+                .poll(be_wasm_gpu_host::wgpu::PollType::Poll);
+        }
+        self.gpu.poll_pending() || self.reading.get() > 0
+    }
+
+    /// Has the app import `texture` as `image`.
+    fn offer(&self, image: u64, texture: be_wasm_gpu_host::wgpu::Texture) {
+        self.gpu
+            .imports()
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
+            .insert(image, texture);
+    }
+
     fn fail(&mut self, result: Result<(), String>) {
         if let Err(error) = result {
             self.failure.get_or_insert(error);
@@ -54,11 +77,11 @@ pub async fn start() -> Result<(), JsValue> {
             .waking(std::sync::Arc::new(wake))
             .owning_device(),
         screens,
-        memory: None,
-        returned: Vec::new(),
+        guest: Default::default(),
         gpu_time: 0.0,
         submit_time: 0.0,
         failure: None,
+        reading: Default::default(),
     };
     SHIM.with(|current| *current.borrow_mut() = Some(shim));
     Ok(())
@@ -88,7 +111,14 @@ pub fn bind_wake(wake: js_sys::Function) {
 
 #[wasm_bindgen]
 pub fn bind(memory: JsValue) {
-    with(|shim| shim.memory = exports::memory(memory), ());
+    with(|shim| shim.guest.bind(memory), ());
+}
+
+/// Hands the shim the guest's `cabi_realloc`, by which a gpu call's result that holds lists finds
+/// room in the guest.
+#[wasm_bindgen]
+pub fn bind_realloc(realloc: JsValue) {
+    with(|shim| shim.guest.bind_realloc(realloc), ());
 }
 
 #[wasm_bindgen]
@@ -149,14 +179,15 @@ thread_local! {
     static POLLING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Polls the device on a task of the worker's own while the app waits on a map or finished work
-/// (`Gpu::poll_pending`), which under WebGL settles only as it is polled: else an app that awaits
-/// its last frame's work before it answers a draw would wait until something else stepped it.
+/// Polls the device on a task of the worker's own while the app waits on a map or finished work,
+/// or a picture is read back (`Shim::poll_pending`), which under WebGL settles only as it is
+/// polled: else an app that awaits its last frame's work before it answers a draw would wait until
+/// something else stepped it.
 /// A timer, because WebGL2 says nothing when work finishes (its fences are only ever queried),
 /// and only while something is pending: none runs once nothing is, and under WebGPU, whose
 /// browser settles them itself, a poll finds nothing to do.
 fn keep_polling() {
-    if POLLING.get() || !with(|shim| shim.gpu.poll_pending(), false) {
+    if POLLING.get() || !with(|shim| shim.poll_pending(), false) {
         return;
     }
     POLLING.set(true);
@@ -207,14 +238,81 @@ pub fn import_image(image: u64, bitmap: web_sys::ImageBitmap) {
         |shim| {
             let texture = shim.screens.import(&bitmap);
             bitmap.close();
-            shim.gpu
-                .imports()
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(image, texture);
+            shim.offer(image, texture);
         },
         (),
     );
+}
+
+/// Has the app import `rgba`, rows of RGBA `width` by `height` pixels, as `image`: a picture kept.
+#[wasm_bindgen]
+pub fn import_pixels(image: u64, rgba: &[u8], width: u32, height: u32) {
+    with(
+        |shim| {
+            let (device, queue) = (shim.gpu.device(), shim.gpu.queue());
+            let picture = be_wasm_gpu_host::picture_of(device, queue, rgba, (width, height));
+            shim.offer(image, picture);
+        },
+        (),
+    );
+}
+
+/// A picture of what the app's surface `surface` last presented, for another worker's app to
+/// import: none if it presented nothing, or no picture could be taken of it.
+#[wasm_bindgen]
+pub fn take_picture(surface: u32) -> Option<web_sys::ImageBitmap> {
+    with(
+        |shim| {
+            let shown = shim.gpu.presented_surface(surface)?;
+            let picture = shim.screens.picture(&shown.texture);
+            let warn = |error: &String| {
+                web_sys::console::warn_1(&format!("no picture of an app: {error}").into());
+            };
+            picture.inspect_err(warn).ok()
+        },
+        None,
+    )
+}
+
+/// Reads the `width` by `height` pixels at the top left of what the app's surface `surface` last
+/// presented back from the GPU, to be kept, and posts them to `port`: `[rgba, width, height]`, or
+/// null if it could not.
+#[wasm_bindgen]
+pub fn read_picture(surface: u32, width: u32, height: u32, port: web_sys::MessagePort) {
+    let reading = with(
+        |shim| {
+            let shown = shim.gpu.presented_surface(surface)?;
+            shim.reading.set(shim.reading.get() + 1);
+            let reading = std::rc::Rc::clone(&shim.reading);
+            let port = port.clone();
+            be_wasm_gpu_host::read_picture(
+                shim.gpu.device(),
+                shim.gpu.queue(),
+                &shown.texture,
+                (width, height),
+                move |read| {
+                    reading.set(reading.get() - 1);
+                    let _ = match read {
+                        Some((rgba, width, height)) => {
+                            let rgba = js_sys::Uint8Array::from(rgba.as_slice());
+                            let buffer = rgba.buffer();
+                            port.post_message_with_transferable(
+                                &js_sys::Array::of3(&rgba, &width.into(), &height.into()),
+                                &js_sys::Array::of1(&buffer),
+                            )
+                        }
+                        None => port.post_message(&JsValue::NULL),
+                    };
+                },
+            );
+            Some(())
+        },
+        None,
+    );
+    if reading.is_none() {
+        let _ = port.post_message(&JsValue::NULL);
+    }
+    keep_polling();
 }
 
 #[wasm_bindgen]

@@ -231,7 +231,6 @@ where
         <List spacing=SPACING>
             <Button
                 label
-                variant=ButtonVariant::Secondary
                 disabled={move || read_only.get() || busy.get()}
                 @test_id={replace_id}
                 on_click={move || chooser.open()}

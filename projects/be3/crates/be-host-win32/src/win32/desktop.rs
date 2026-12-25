@@ -41,12 +41,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumThreadWindows, EnumWindows, GCLP_HICON, GCLP_HICONSM, GW_OWNER, GWL_EXSTYLE, GWL_STYLE,
     GetClassLongPtrW, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
     GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, HICON, ICON_BIG,
-    ICON_SMALL, ICON_SMALL2, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
-    MONITORINFOF_PRIMARY, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON, WS_CHILD,
-    WS_EX_APPWINDOW, WS_EX_DLGMODALFRAME, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    ICON_SMALL, ICON_SMALL2, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MONITORINFOF_PRIMARY,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON, WS_CHILD, WS_EX_APPWINDOW,
+    WS_EX_DLGMODALFRAME, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR};
 
+use super::ending::responding;
 use super::{Owned, from_wide, handle, hwnd, icons};
 use crate::{
     Desktop, Handle, Image, InputDesktop, IntegrityLevel, Monitor, Process, RawWindow, Rect, Style,
@@ -87,16 +88,8 @@ impl Default for Win32Desktop {
 }
 
 impl Desktop for Win32Desktop {
-    // unsafe(ffi)
     fn windows(&self) -> Vec<RawWindow> {
-        let mut handles: Vec<HWND> = Vec::new();
-        let _ = unsafe {
-            EnumWindows(
-                Some(collect_window),
-                LPARAM(&mut handles as *mut Vec<HWND> as isize),
-            )
-        };
-        handles.into_iter().map(raw_window).collect()
+        top_windows()
     }
 
     // unsafe(ffi)
@@ -178,6 +171,18 @@ impl Desktop for Win32Desktop {
 }
 
 // unsafe(ffi)
+pub(super) fn top_windows() -> Vec<RawWindow> {
+    let mut handles: Vec<HWND> = Vec::new();
+    let _ = unsafe {
+        EnumWindows(
+            Some(collect_window),
+            LPARAM(&mut handles as *mut Vec<HWND> as isize),
+        )
+    };
+    handles.into_iter().map(raw_window).collect()
+}
+
+// unsafe(ffi)
 unsafe extern "system" fn collect_window(window: HWND, list: LPARAM) -> BOOL {
     let list = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
     list.push(window);
@@ -222,6 +227,7 @@ fn raw_window(window: HWND) -> RawWindow {
         owner,
         process_id,
         thread_id,
+        responding: responding(window, &class),
         class,
         visible: unsafe { IsWindowVisible(window) }.as_bool(),
         cloaked,
@@ -237,7 +243,6 @@ fn raw_window(window: HWND) -> RawWindow {
             dialog_frame: extended & WS_EX_DLGMODALFRAME.0 != 0,
         },
         frame: rect(frame),
-        responding: !unsafe { IsHungAppWindow(window) }.as_bool(),
     }
 }
 

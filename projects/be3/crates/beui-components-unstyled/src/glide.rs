@@ -1,10 +1,12 @@
 use std::cell::Cell;
 
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
 use beui_view::measure::{measure, scrolled_by};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Measured, Pos2, Vec2};
+
+use crate::settle::{Settle, use_settle};
 
 /// Where a held glide is drawn: its resting top-left corner at `at`, in window
 /// coordinates, moved along one axis only if `along` is given.
@@ -29,9 +31,9 @@ impl GlideMotion {
         self.x.moving() || self.y.moving()
     }
 
-    fn step(&mut self, spring: Spring, seconds: f32) -> bool {
-        self.x.advance(spring, seconds);
-        self.y.advance(spring, seconds);
+    fn step(&mut self, settle: Settle, seconds: f32) -> bool {
+        settle.advance(&mut self.x, seconds);
+        settle.advance(&mut self.y, seconds);
         self.moving()
     }
 
@@ -126,26 +128,23 @@ impl GlideApi {
     }
 }
 
-/// Animates its child from where it was to where layout puts it, on `spring`. A
+/// Moves its child from where it was to where layout puts it, as `provide_settle` says. A
 /// change to `on` (a row's index, a `Trigger` notified with a reorder) makes the next
-/// move glide rather than jump; `from`
-/// starts a glide from a window point (an item dropped from elsewhere), at once if it is
-/// already placed. The glide is
-/// two frames: the outer one is laid out in place and measured, the inner one is drawn
-/// offset by the spring, timed on the frame clock. `raised` paints it above its
-/// siblings. A glide drawn inside another names it `within`: its moves are then measured
+/// move glide rather than jump; `from` starts a glide from a window point (an item dropped
+/// from elsewhere), at once if it is already placed. The glide is two frames: the outer one
+/// is laid out in place and measured, the inner one is drawn offset by the motion, timed on
+/// the frame clock. A glide drawn inside another names it `within`: its moves are then measured
 /// against that glide's drawn content, so that glide's offset (a row held under a finger)
 /// is no move of its own.
 #[component]
 pub fn Glide(
     #[prop(default = ComponentRef::new())] api: ComponentRef<GlideApi>,
-    spring: Spring,
     on: Option<Trackable>,
     #[prop(default = None)] from: Prop<Option<Pos2>>,
-    #[prop(default = false)] raised: Prop<bool>,
     within: Option<ComponentRef<GlideApi>>,
     children: NodeId,
 ) -> NodeId {
+    let motions = use_settle();
     let stored = store(Motion::default());
     let shown = create_signal(Vec2::ZERO);
     let frames = create_animation(
@@ -155,7 +154,7 @@ pub fn Glide(
                 return false;
             }
             let mut motion = state.motion.get();
-            let moving = motion.step(spring, frame.delta.as_secs_f32());
+            let moving = motion.step(motions, frame.delta.as_secs_f32());
             state.motion.set(motion);
             shown.set(motion.displacement());
             moving
@@ -178,7 +177,7 @@ pub fn Glide(
     };
     api.fill(glide);
     let node = view! {
-        <Frame raised>
+        <Frame>
             <Frame translate={shown}>{children}</Frame>
         </Frame>
     };
@@ -269,7 +268,7 @@ pub fn Glide(
 
 /// The node holding a `Glide`'s child where it is drawn: measure it to hit-test what a
 /// person sees, since a gliding child is drawn off the place layout gave the glide. `glide`
-/// must be the node a `Glide` returned (a `ReorderItem`'s root is one); for any other node
+/// must be the node a `Glide` returned (a `ReorderEntry`'s root is one); for any other node
 /// the answer means nothing.
 pub fn drawn_child(glide: NodeId) -> Option<NodeId> {
     let inner = *glide.children().first()?;

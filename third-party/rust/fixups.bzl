@@ -1,7 +1,8 @@
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "cross_setting")
 
 # What projects/monorepo/buck/rust/third_party.bzl is told about a third-party crate that it
-# cannot work out from cargo's plans alone, by crate name. Features and
+# cannot work out from cargo's plans alone, by crate name, or by name and
+# version (jni-0.22.4) for that version alone. Features and
 # dependencies are cargo's, per platform, so nothing here is about those unless
 # it is a feature cargo would not have turned on. A crate's build script runs,
 # as it does under cargo, unless build_script is False, and the libraries it
@@ -28,8 +29,8 @@ _PKG_CONFIG = {
 # cc-rs adds a --target without an API level unless it sees one in the flags,
 # and the NDK's headers then declare nothing newer than the oldest Android.
 _ANDROID_API = {
-    "CFLAGS_aarch64_linux_android": "--target=aarch64-linux-android26",
-    "CXXFLAGS_aarch64_linux_android": "--target=aarch64-linux-android26",
+    "CFLAGS_aarch64_linux_android": "--target=aarch64-linux-android28",
+    "CXXFLAGS_aarch64_linux_android": "--target=aarch64-linux-android28",
 }
 
 FIXUPS = {
@@ -52,6 +53,11 @@ FIXUPS = {
             "LIBCLANG_PATH": "$(location //projects/monorepo/buck/tools:llvm)/lib",
         },
     },
+    # jni-sys 0.4 takes a JNI function's boolean for a register that holds
+    # nothing else, which arm64's C ABI does not promise: under Android's arm64
+    # translation every call read as having thrown. The overlay reads the byte
+    # alone. Drop it once jni-sys's jboolean is a u8 again.
+    "jni-0.22.4": {"overlay": {"src/macros.rs": "overlays/jni/macros.rs"}},
     # wasm-bindgen 0.2.123 and later compile every binding away on WASI targets
     # (wasm-bindgen#5175), and the browser build is wasm32-wasip1-threads run
     # through wasm-bindgen, so its exports and imports vanished. These overlays
@@ -120,9 +126,12 @@ FIXUPS = {
     # vello_gpu 0.4 panics when a staging buffer has no mapped range, as on a
     # device lost in the middle of a frame (before wgpu reports it at the next
     # poll): the overlays skip the write instead, so the frame draws nothing.
-    # Drop them once vello_gpu has it.
+    # It also makes a renderer's pipelines anew for each renderer, which compiles
+    # its shaders again: mod.rs lets one share another's (`Renderer::another`).
+    # Drop each once vello_gpu has it.
     "vello_gpu": {
         "overlay": {
+            "src/render/wgpu/mod.rs": "overlays/vello_gpu/render/wgpu/mod.rs",
             "src/render/wgpu/passes/strip.rs": "overlays/vello_gpu/render/wgpu/passes/strip.rs",
             "src/render/wgpu/resources.rs": "overlays/vello_gpu/render/wgpu/resources.rs",
         }

@@ -16,13 +16,6 @@ fn showing_the_program_again_in_a_stacked_inspector_keeps_its_accessibility_tree
     harness.show_inspector_tab(crate::inspector::InspectorTab::Program);
 
     assert!(harness.inspector().program_visible());
-    let lines = harness
-        .context()
-        .accessibility()
-        .kept()
-        .expect("the harness keeps the accessibility tree")
-        .rendered()
-        .lines()
-        .len();
+    let lines = Gui::tree(&harness.0).lines().len();
     assert!(lines > 1, "the accessibility tree was published");
 }

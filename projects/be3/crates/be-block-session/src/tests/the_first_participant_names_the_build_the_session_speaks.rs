@@ -6,7 +6,7 @@ use super::*;
 /// speak it, nor hold the lease even when it claims it, until the ones before it leave.
 #[test]
 fn the_first_participant_names_the_build_the_session_speaks() {
-    let other = be_block_store::Hash::from_bytes([9; 32]);
+    let other = be_lib_parts::Hash::from_bytes([9; 32]);
     let mut session = SessionState::default();
     session.write(0, 1, joined(true, TAG));
     session.write(0, 2, joined(true, other));

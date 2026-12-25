@@ -472,18 +472,23 @@ pub struct SyncFiles {
 
 // unsafe(ffi)
 impl SyncFiles {
+    /// Submits `commands`, and answers a fence file that signals once they are done.
     pub fn submit(
         &self,
         queue: &wgpu::Queue,
         commands: wgpu::CommandBuffer,
     ) -> Result<Option<OwnedFd>, String> {
+        queue.submit([commands]);
+        // The semaphore goes with the next submit of any thread's. Each of wgpu's waits for the one
+        // before it, so whichever takes it signals it no sooner than `commands` are done; the
+        // empty one here sees that one has.
         let signalled = unsafe { queue.as_hal::<Api>() }
             .map(|hal| hal.add_signal_semaphore(self.semaphore, None))
             .is_some();
-        queue.submit([commands]);
         if !signalled {
             return Err("the queue is not a Vulkan queue".to_owned());
         }
+        queue.submit([]);
         let info = vk::SemaphoreGetFdInfoKHR::default()
             .semaphore(self.semaphore)
             .handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
@@ -508,7 +513,7 @@ unsafe fn libc_close(fd: std::os::fd::RawFd) {
     drop(unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
 }
 
-pub fn adapter_for(node: u64) -> Option<wgpu::Adapter> {
+pub fn adapter_for(node: u64) -> Option<(wgpu::Instance, wgpu::Adapter)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
@@ -526,7 +531,8 @@ pub fn adapter_for(node: u64) -> Option<wgpu::Adapter> {
             1
         }
     };
-    adapters.into_iter().min_by_key(rank)
+    let adapter = adapters.into_iter().min_by_key(rank)?;
+    Some((instance, adapter))
 }
 
 // unsafe(ffi)

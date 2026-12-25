@@ -65,7 +65,7 @@ for that machine.
 | `linux_arm64` | `third-party/sysroot:arm64` | lld |
 | `macos_arm64`, `macos_x86_64` | MacOSX15.5 SDK | `ld64.lld` |
 | `windows_arm64`, `windows_x86_64` | MSVC runtime and Windows SDK via xwin | `lld-link` |
-| `android_arm64` | NDK r29, API 24 | lld |
+| `android_arm64` | NDK r29, API 28 | lld |
 | `wasi` | the WASI sysroot | rust-lld (be-host on the web) |
 | `wasi_guest` | the WASI sysroot | projects/be3/crates/be-wasm-link (apps, root guests and their libraries); rust-lld (games, type modules, the remapper, be-wasm-root-testing: pure guests) |
 | `wasm32_bindgen` | nothing | rust-lld (the gpu shim, through wasm-bindgen) |
@@ -126,7 +126,7 @@ build id rebuilds nothing else:
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with
-  `buck2 run --command-args-file target/run-command-args`, then runs the program, argv and
+  `buck2 run --command-args-file FILE`, then runs the program, argv and
   environment that file names itself (taking `--chdir` itself, which buck2 does not allow with
   the file).
 - **Tests on the workers** for `./scripts/test` (below).
@@ -134,10 +134,11 @@ build id rebuilds nothing else:
 A file's executable bit is part of every action that reads it, and a Windows checkout has none,
 so `./scripts/verify`'s lint clears the bit outside `scripts/`; scripts are run with `sh`.
 
-**Pass `-M none` to a build whose outputs you won't use**: a compile check needs none of them,
-and `//projects/<project>/crates/X:` is every target in the package, gigabytes of test harnesses, examples and
-be-host's Android templates. Better still, name only the targets a check needs (the library,
-`:test`). `--out DIR` writes what it names and `run` fetches its program. Don't set
+**`./scripts/buck build` downloads no output unless asked**: the wrapper passes `-M none`, as a
+compile check needs none, and `//projects/<project>/crates/X:` is every target in the package, gigabytes of test
+harnesses, examples and be-host's Android templates. `--out DIR` writes what it names,
+`--show-output` and its kin download what they name, `-M all` downloads everything, and `run`
+fetches its program. Don't set
 `materializations` in `.buckconfig`: `deferred_skip_final_artifacts` there also keeps what a BXL
 script ensures off the disk, so verify read no autofixes or snapshots, and `./scripts/buckify`
 saw every crate's facts as deleted.
@@ -155,7 +156,7 @@ brings `Cargo.lock` up to date and pins any crate new to it (the bootstrap's loc
 uploads it to our CDN, then, in one buck2 command (`projects/monorepo/buck/rust/buckify.bxl`), regenerates the facts
 on a worker, and the bootstrap writes them into the checkout (`--check` fails instead). That
 includes a dev-dependency on a workspace crate: until it runs, the crate's `:test` reports it
-unresolved. `./scripts/verify` does both too, but builds with the checked-in facts, so stale ones
+unresolved, and a failed `./scripts/buck` or `./scripts/test` says to run it. `./scripts/verify` does both too, but builds with the checked-in facts, so stale ones
 are fixed by the run after. Its action plans with projects/monorepo/crates/be-tool-buck as buck2 builds it from the
 checked-in facts; when those cannot build it, because its own dependencies changed,
 `./scripts/buckify` plans again with be-tool-buck built by cargo inside the action from every
@@ -241,6 +242,15 @@ the runs whose last record failed in `target/test-failed` and names them to test
 `--again`, which puts a new `--nonce` into those runs' environment alone, so a failing test runs
 again while every passing one still comes from the cache.
 
+The tests a change to one crate can break are those of every crate that depends on it. This lists
+them for `./scripts/buck test TARGET...`, with `web-test` run in a browser and `html-test` on
+beui's HTML core:
+
+```sh
+./scripts/buck uquery "rdeps(//projects/be3/..., //projects/be3/crates/CRATE:CRATE)" |
+  grep -E ":(test|web-test|html-test)$" | sort
+```
+
 ### Snapshots
 
 A test may make snapshots, files it compares with accepted ones in its package's `snapshots/`
@@ -277,7 +287,7 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
   the test library (projects/be3/guides/app_libraries.md, Tests), and run by `be-sdk-test-runner`; they
   compare with only their crate's `snapshots/`, so one crate's paintings leave others cached.
   **Native tests that paint** are `cargo_test(snapshots = True, run_env = ...)` and work the same way.
-  `run_apart = True` (projects/be3/crates/be-host-tests, projects/be3/crates/be-host-stack, projects/be3/crates/be-host-runtime) makes each test file a
+  `run_apart = True` (projects/be3/crates/be-host-tests, projects/be3/crates/be-host-stack) makes each test file a
   `be_test` of its own, so a failing test loses only its own snapshots (projects/be3/guides/testing_a_gui.md)
   and tests that share a process-wide state run side by side as processes of their own:
   `:test-<file>` for src/tests/<file>.rs and `:test-graph-tests-<file>` for
@@ -285,7 +295,7 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
   fails (the launcher's `--one-test`) unless that ran exactly one test, so each such file holds
   one test of its own name, as `./scripts/verify`'s split leaves it. The crate's `:test` is then no
   test of its own under `buck2 test`, which runs its parts instead (buck2's `tests` attribute), so
-  `buck2 test //projects/be3/crates/be-host-runtime:test` runs them side by side rather than every file in one
+  `buck2 test //projects/be3/crates/be-host-stack:test` runs them side by side rather than every file in one
   process, which outlasts buck2 test's time limit. `groups` gathers parts into `:test-<group>`s,
   each running its files in one process, one after another, which `:test` and verify then run in
   place of the parts (projects/be3/crates/be-host-tests' shared starts, projects/be3/guides/testing_a_gui.md).
@@ -330,8 +340,8 @@ Each round writes `target/verify-manifest.txt`, `verify.log` and `verify-events.
 fix round's and the again round's with `-fix` and `-again` in their names. A run's
 `--part` for each part asked for: `lint`, every target whose kind ends in `_fix` in the root and
 toolchains cells (each package's `source_fix`, and a project's `combined_fix`es, such as be3's
-`//projects/be3:interfaces`, which rewrites projects/be3/interfaces.lock from every be3 crate, since
-a package's own `:fix` sees only its crate); `tests`, the `[run]` of every `_be_test` that makes no
+`//projects/be3:locks`, which rewrites projects/be3/interfaces.lock and every be3 crate's
+`schema.lock` from them all, since a package's own `:fix` sees only its crate); `tests`, the `[run]` of every `_be_test` that makes no
 snapshots and each language's check pass; `snapshot-tests`, those that make snapshots, with each
 one's `[again]`; `thorough`, the thorough tests (below), which the other two leave out;
 `reports`, every `verify_report` (projects/monorepo/buck/dev/verify.bzl), which be-tool-verify runs
@@ -370,6 +380,10 @@ as unused. They are:
   in December 2026.
 - the host tests named in `THOROUGH` in projects/be3/crates/be-host-tests/BUCK, each with what it costs,
   grouped apart as `:test-thorough-<apps>-<n>`.
+- the tests a crate's `cargo_test` names in `thorough` (projects/monorepo/buck/rust/defs.bzl), each
+  as `:test-<file>`: be-block-type-host's
+  `each_edit_counts_once_wherever_a_network_or_a_process_stops`, 100 seeded runs of three devices,
+  45 CPU seconds. `:test` keeps the named runs and the sweep that go with it (13).
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//projects/be3/crates/beui-demo:web-html-test` and
   `//projects/be3/crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component
@@ -458,7 +472,8 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   ("not a binary rule"). To apply one package's fixes without verify, run `./scripts/buck build
   -M all //projects/<project>/crates/NAME:fix --show-full-output`. The output it prints is a directory: copy the files
   under its `changed/` over the checkout at the same paths, and delete the paths its `deleted`
-  file lists.
+  file lists. One that fails prints only `BUILD FAILED`: add `--build-report FILE`, which holds
+  what it said.
 - **`UNAUTHENTICATED`** from the server is a wrong or missing key, which buck2 reports as failing
   to reach it.
 - **Downloads** go through third-party/dependencies.bzl (projects/monorepo/guides/dependencies.md), which gives

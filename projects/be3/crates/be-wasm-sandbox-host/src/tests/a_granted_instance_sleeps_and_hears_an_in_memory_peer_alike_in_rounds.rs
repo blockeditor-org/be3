@@ -27,6 +27,7 @@ impl Net for Echo {
         done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
     ) -> be_wasm_capabilities_api::host::Fetching {
         done(Ok(Response {
+            url: request.url.clone(),
             status: 200,
             headers: request.headers,
             body: request.body,
@@ -58,17 +59,17 @@ fn reports_in_rounds(
 ) {
     let rounds = Rounds::new(run);
     be_wasm_guest_host::thread::paced(Arc::new(rounds.clone()), || {
-        let mut pump = Pump::granting(Capabilities {
+        let mut pump = Pump::holding(Holds {
             net: Some(Arc::new(Echo)),
-            ..Capabilities::default()
+            ..holds()
         })
         .paced(Arc::new(rounds.clone()));
         // An instant on the monotonic clock, read from nothing that moves.
         let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
         pump.server.hold_clock(Some(start));
         let (instance, heard) = pump.run(async {
-            let instance = guest::sandbox::Instance::new(
-                capabilities_app(),
+            let instance = guest::Instance::new(
+                capabilities(),
                 Config {
                     grants: vec![api::Grant::Net, api::Grant::Timers],
                     ..app_config()

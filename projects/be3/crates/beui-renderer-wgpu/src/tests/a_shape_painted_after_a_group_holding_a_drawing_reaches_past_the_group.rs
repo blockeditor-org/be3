@@ -1,7 +1,6 @@
 use super::*;
 use beui_types::Sides;
 use beui_view::primitives::*;
-use beui_view::reactive::*;
 
 #[test]
 fn a_shape_painted_after_a_group_holding_a_drawing_reaches_past_the_group() {

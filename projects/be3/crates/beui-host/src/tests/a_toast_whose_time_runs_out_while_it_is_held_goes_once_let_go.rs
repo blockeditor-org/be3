@@ -31,10 +31,7 @@ fn a_toast_whose_time_runs_out_while_it_is_held_goes_once_let_go() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
-    let card = harness
-        .frame(Vec::new())
-        .test_id_rect("toast.1")
-        .expect("the toast shows");
+    let card = harness.next_rect("toast.1").expect("the toast shows");
     let from = pos2(card.left() + 40.0, card.center().y);
     let to = from + vec2(STEPS as f32 * STEP, 0.0);
     harness.frame(vec![
@@ -72,5 +69,5 @@ fn a_toast_whose_time_runs_out_while_it_is_held_goes_once_let_go() {
         vec![1],
         "let go short, a toast whose time ran out still goes rather than springing back"
     );
-    assert!(harness.frame(Vec::new()).test_id_rect("toast.1").is_none());
+    assert!(harness.next_rect("toast.1").is_none());
 }

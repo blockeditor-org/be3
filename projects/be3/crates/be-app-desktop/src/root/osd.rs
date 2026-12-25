@@ -1,36 +1,40 @@
-use be_sdk_beui::beui::styled::LayerPolicy;
 use std::time::{Duration, Instant};
 
+use be_sdk_beui::MediaLevel;
+use be_sdk_beui::beui::canvas::Overlay;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{LayerLevel, NodeId, OverlayAnchor, Placement, Rect, TextAlign, vec2};
+use beui::accesskit::{Live, Node, Role};
 use beui::{Align, Direction};
 
 pub(crate) const OSD_DURATION: Duration = Duration::from_millis(1500);
 
 const FADE: Duration = Duration::from_millis(250);
-const SCREEN_HEIGHT_FRACTION: f32 = 0.85;
-const MARGIN: f32 = 48.0;
-const PADDING_HORIZONTAL: Space = Space::Xl2;
-const PADDING_VERTICAL: Space = Space::Xl;
-const SPACING: Space = Space::Xl;
+/// How far up the area its foot is, as a share of the area's height.
+const RAISED: f32 = 0.15;
+const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
 const BAR_WIDTH: Size = Size::Menu;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct OsdLevel {
+pub(crate) struct Level {
     pub glyph: Glyph,
     pub label: String,
-    pub level: Option<f32>,
+    /// The level, 1 being full; without one the label shows in the bar's place, saying why.
+    pub value: Option<f32>,
     pub muted: bool,
 }
 
+/// The volume, brightness or other level a key just changed, over the foot of `area` for a
+/// moment each time `shown` fires. Presses go through it to what is beneath. The first display's
+/// says the level to a screen reader.
 #[component]
 pub(crate) fn LevelOsd(
-    level: Memo<Option<OsdLevel>>,
+    level: Memo<Level>,
     shown: Trigger,
     area: Memo<Rect>,
-    id: String,
+    display: u32,
 ) -> NodeId {
     let since = StoredCell::new(None::<Instant>);
     let opacity = create_signal(0.0_f32);
@@ -71,103 +75,86 @@ pub(crate) fn LevelOsd(
             ticking.restart(OSD_DURATION);
         },
     );
-    let open = create_memo(move || opacity.get() > 0.0 && level.with(Option::is_some));
-    // The margin goes on the anchor, not around the card: an overlay's whole content
-    // rect takes the presses over the program windows under it, so transparent padding
-    // would keep them from the windows.
+    let open = create_memo(move || opacity.get() > 0.0);
     view! {
         <Overlay
             anchor={move || {
                 let area = area.get();
-                let below = area.height() * (1.0 - SCREEN_HEIGHT_FRACTION);
-                OverlayAnchor::Rect(Rect::from_min_max(
-                    area.min + vec2(MARGIN, MARGIN),
-                    area.max - vec2(MARGIN, below),
-                ))
+                let foot = vec2(0.0, area.height() * RAISED);
+                OverlayAnchor::Rect(Rect::from_min_max(area.min, area.max - foot))
             }}
             placement=Placement::InsideBottom
             policy=LayerPolicy::Inert
             level=LayerLevel::Top
             contains_focus=false
             open={open}
-            content={move || { let id = id.clone(); view! {
-                <OsdCard level opacity={opacity.read_only()} id />
-            } }}
-        />
+        >||
+            <Frame
+                opacity={opacity}
+                fill=ColorRole::Surface
+                border={Border::DEFAULT}
+                radius=Radius::Lg
+                padding=PADDING
+                @test_id={format!("desktop.osd.{display}")}
+            >
+                <LevelFace level spoken={display == 0} />
+            </Frame>
+        </Overlay>
     }
 }
 
 #[component]
-fn OsdCard(level: Memo<Option<OsdLevel>>, opacity: ReadSignal<f32>, id: String) -> NodeId {
-    let muted =
-        create_memo(move || level.with(|level| level.as_ref().is_some_and(|level| level.muted)));
-    let fill = create_memo(move || match muted.get() {
-        true => ColorRole::TextMuted,
-        false => ColorRole::Accent,
-    });
-    let glyph = create_memo(move || level.with(|level| level.as_ref().map(|level| level.glyph)));
-    let value =
-        create_memo(move || level.with(|level| level.as_ref().and_then(|level| level.level)));
-    let label = create_memo(move || {
-        level.with(|level| {
-            level
-                .as_ref()
-                .map(|level| level.label.clone())
-                .unwrap_or_default()
-        })
-    });
-    view! {
-        <Frame
-            opacity={opacity}
-            fill=ColorRole::Surface
-            border={Border::DEFAULT}
-            radius=Radius::Lg
-            padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
-            @test_id={id}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <Text
-                    size=TextSize::Xl
-                    color={move || match muted.get() {
-                        true => TextColor::Muted,
-                        false => TextColor::Default,
-                    }}
-                    align=TextAlign::Center
-                >
-                    <Icon glyph={glyph} />
-                </Text>
-                <Show
-                    value={value}
-                    fallback={move || view! {
-                        <Frame width=BAR_WIDTH>
-                            <Text color=TextColor::Muted>{label}</Text>
-                        </Frame>
-                    }}
-                >|value: ReadSignal<f32>|
-                    <LevelBar value label fill />
-                </Show>
-            </List>
-        </Frame>
-    }
-}
-
-#[component]
-fn LevelBar(value: ReadSignal<f32>, label: Memo<String>, fill: Memo<ColorRole>) -> NodeId {
+fn LevelFace(level: Memo<Level>, spoken: bool) -> NodeId {
+    let muted = create_memo(move || level.with(|level| level.muted));
+    let value = create_memo(move || level.with(|level| level.value));
+    let label = create_memo(move || level.with(|level| level.label.clone()));
     let said = create_memo(move || {
         let label = label.get();
-        let level = value.get();
-        match level > 1.0 {
-            true => format!("{label} {}%", (level * 100.0).round()),
-            false => label,
+        match (value.get(), muted.get()) {
+            (Some(_), true) => format!("{label} muted"),
+            (Some(value), false) => format!("{label} {}%", (value * 100.0).round()),
+            (None, _) => label,
         }
     });
+    if spoken {
+        component_accessibility(create_memo(move || {
+            let mut node = Node::new(Role::Status);
+            node.set_live(Live::Polite);
+            node.set_label(said.get());
+            node
+        }));
+    }
     view! {
-        <Progress
-            value={move || Some(value.get().max(0.0))}
-            label={said}
-            width=BAR_WIDTH
-            fill
-            most={be_sdk_beui::MediaLevel::LOUDEST}
-        />
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xl>
+            <Text
+                size=TextSize::Xl
+                color={move || match muted.get() {
+                    true => TextColor::Muted,
+                    false => TextColor::Default,
+                }}
+                align=TextAlign::Center
+            >
+                <Icon glyph={move || Some(level.with(|level| level.glyph))} />
+            </Text>
+            <Show
+                value={move || value.with(Option::is_some)}
+                fallback={move || view! {
+                    <Frame width=BAR_WIDTH>
+                        <Text color=TextColor::Muted>{label}</Text>
+                    </Frame>
+                }}
+            >
+                <Progress
+                    value={move || value.get().map(|value| value.max(0.0))}
+                    label={said}
+                    width=BAR_WIDTH
+                    fill={move || match muted.get() {
+                        true => ColorRole::TextMuted,
+                        false => ColorRole::Accent,
+                    }}
+                    most={MediaLevel::LOUDEST}
+                />
+            </Show>
+        </List>
     }
 }

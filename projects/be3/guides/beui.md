@@ -52,9 +52,12 @@ types, value components, components in traits, props and callbacks.
 Program code imports `beui::reactive::*` (the framework and base nodes) and
 `beui::styled::*` (components), and names anything else
 (`beui::unstyled::X`, `beui::styled::theme::X`) on its own line.
-`beui::primitives` is for beui's own crates, its tests and beui-demo's base
-pages; the source lint rejects it elsewhere, since primitives take raw colours
-and pixels where styled components take tokens. `#[component]`, `view!` and
+`beui::primitives` is for beui's own crates, its tests, beui-demo's base
+pages and be-host, which shows its root's surfaces and draws no UI; the source lint rejects it elsewhere, since primitives take raw colours
+and pixels where styled components take tokens. A crate that draws its own
+content (a canvas, a map, a game board) takes `Canvas`, `Drawing`,
+`Interactive`, `PanZoom` and the like from `beui::canvas`, once
+be-tool-fix-rust-source's `CANVAS_USERS` lists it. `#[component]`, `view!` and
 `#[sample]` come with the reactive module (`beui_view::reactive::*` or
 `crate::reactive` in beui's own crates); the lint rejects naming `beui_macros`
 anywhere but beui-tree, which re-exports them.
@@ -72,7 +75,7 @@ beui plus the engine, for whatever runs documents: `beui_host::native` adds
 `build` (a document with the inspector and on-screen keyboard), fonts,
 `testing`, `drive`, `Headless`, renderers and, with its `web` feature, the
 browser's runner. The native windowed runner (winit, Android, and the space and
-XR layers) is `beui-host-window`'s (`main!`, `run`, `run_program`, `native_platform`), which
+XR layers) is `beui-host-window`'s (`main!`, `run`, `run_program`), which
 also starts a program in a browser on either core.
 
 `beui-documents` is the facade without the components (types, `beui::reactive`,
@@ -89,7 +92,7 @@ crate needs an alias. From the bottom up:
 
 | Crate | Owns |
 | --- | --- |
-| `be-lib-ui-keys`, `be-lib-ui-preferences`, `be-lib-ui-types` | keys, preferences and the input and window vocabulary beui shares with the app protocol, as `be_wasm_schema::Schema` types (serde too, for what is saved as JSON) |
+| `be-lib-ui-keys`, `be-lib-ui-preferences`, `be-lib-ui-types` | keys, preferences and the input and window vocabulary beui shares with the app protocol, as `be_wasm_schema::Schema` types |
 | `beui-types` | plain values with no nodes in them, shared by both cores: colours, images, layout and text values, pointer and gesture values, the `drive` protocol, `icons` |
 | `beui-tree` | `#[component]` and `view!`'s runtime, `Prop`, child slots, control flow; knows nothing of documents, so it can build any tree |
 | `beui-macros` | the `view!` and `#[component]` grammar (the formatter's twin is `be-tool-fix-rust-source/src/views.rs`; change both) |
@@ -104,7 +107,7 @@ crate needs an alias. From the bottom up:
 | `beui-inspector` | the inspector, simulated screen reader, mouse and keyboard |
 | `beui-devtools` | tools that watch a document paint through beui-core's `paint_tools` hooks: `PaintVerifier`, which checks every frame's painting against painting from scratch, and `Flashes`, the inspector's change and damage flashes |
 | `beui-draw`, `beui-renderer-wgpu`, `beui-vello` | gpu drawings, the wgpu renderer, and each shape's one encoding into Vello, which the renderer and the rasterizer share |
-| `beui-runner` | the `Runner` (an `App`), `Platform`, `Layer` and `Renderer` contracts, the `BEUI_*` environment |
+| `beui-runner` | the `Runner` (an `App`), the `Layer` and `Renderer` contracts, the `BEUI_*` environment |
 | `beui-platform-*`, `beui-layer-*` | platforms (winit, android, web, drm, headless) and layers (space, xr, drive) |
 | `beui-host-window` | a program's entry (`main!`, `run`, `run_program`, `RunOptions`): natively picks a platform and stacks the layers `BEUI_PLATFORM` and `BEUI_LAYERS` ask for; in a browser shows the program in the page's element on either core |
 | `beui-font-skrifa` | shaping and rasterizing, and the bundled fonts |

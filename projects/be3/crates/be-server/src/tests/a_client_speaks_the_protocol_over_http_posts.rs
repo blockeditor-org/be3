@@ -146,12 +146,10 @@ async fn a_client_speaks_the_protocol_over_http_posts() {
     let (_, _, frames) = post(&mut stream, Some(&session), &refs(&sent)).await;
     let answered: Vec<be_wasm_ops::OpId> = frames
         .iter()
-        .filter_map(
-            |frame| match be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame) {
-                Ok(be_wasm_ops::Frame::Complete { op, .. }) => Some(op),
-                _ => None,
-            },
-        )
+        .filter_map(|frame| match be_wasm_ops::FrameHead::of(frame) {
+            Ok(be_wasm_ops::FrameHead::Complete { op, .. }) => Some(op),
+            _ => None,
+        })
         .collect();
     assert_eq!(
         answered,
@@ -197,7 +195,7 @@ async fn a_client_speaks_the_protocol_over_http_posts() {
     let (_, session, frames) =
         post_authorized(&mut proxy, None, &[&one_shot_hello()], Some(&authorization)).await;
     assert!(
-        matches!(welcome_of(&frames[0]), Ok(Authenticated { token, .. }) if token.is_empty()),
+        matches!(welcome_of(&frames[0]), Ok(Authenticated { token: be_block_protocol::Secret(token), .. }) if token.is_empty()),
         "the injected header did not sign the greeting in, or its token was told back"
     );
     let session = session.unwrap();

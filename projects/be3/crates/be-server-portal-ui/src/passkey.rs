@@ -16,7 +16,7 @@ pub fn PasskeyButton(
     csrf: String,
     code: String,
     label: String,
-    #[prop(default = ButtonVariant::Secondary)] variant: ButtonVariant,
+    #[prop(default = ButtonRole::Secondary)] role: ButtonRole,
 ) -> NodeId {
     let usable = create_signal(true);
     let problem = create_signal(String::new());
@@ -31,9 +31,14 @@ pub fn PasskeyButton(
     let shown = create_memo(move || problem.get());
     let label = crate::form::fixed(label);
     view! {
-        <Show value={move || usable.get()}>
+        <Show
+            value={move || usable.get()}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <List spacing=Space::Xs>
-                <Button label variant glyph={Some(ICON_KEY_ROUND)} wide=true on_click />
+                <Button label role glyph={Some(ICON_KEY_ROUND)} wide=true on_click />
                 <Show value={move || !shown.with(String::is_empty)}>
                     <Text size=TextSize::Sm color=TextColor::Danger>{shown}</Text>
                 </Show>

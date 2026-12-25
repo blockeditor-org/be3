@@ -9,7 +9,7 @@ crate.
 
 `Connection` is a `be_wasm_ops::net::Peer` (`Side::Guest`) that implements
 `Caller`, so `be_block_protocol::read`, `ask` and `write` and the generated
-`be_block_protocol::client::server` functions take `&connection`. It works in
+`be_block_protocol::server::client` functions take `&connection`. It works in
 no organization of its own: each call names one (a `Peer` its own,
 `Peer::organization`), or none for the account's own, so one connection may
 serve any of the account's organizations. Below it, `transport/` has a `Writer`, a `Reader` and a
@@ -224,8 +224,9 @@ to name. The vault keeps track of these and a collection removes them.
   base names it, or it is under a commit of its block this device holds, walked
   from the block's heads (its own, the server's, its summary's, the one read
   whole) and pending commits through their parents as far as they are held
-  (`Vault::mark`), stopping once every candidate is found. The walk runs without
-  the lock, so other scopes' reads go on; its own reads claim nothing. Then,
+  (`Vault::mark`), a generation at a time, stopping once every candidate is
+  found, usually in the newest commits. The walk runs without the lock, so other
+  scopes' reads go on; its own reads claim nothing. Then,
   under the lock, a candidate claimed or pinned meanwhile is passed over, and the
   rest are removed unless an access is under way; those found are forgotten,
   held from then on as any commit's objects are.
@@ -265,7 +266,8 @@ as they hear one (`Peer::compare_log_head`; "Signed logs").
 
 The server orders the session (projects/be3/decisions/live_edits_are_ordered_by_the_server.md).
 `Connection::join_session(organization, block, tag)` (a `session` read that
-follows) names the build of the block's type the connection runs, and answers
+follows) names the formats of the block's type the connection speaks
+(projects/be3/guides/type_modules.md, "Peers"), and answers
 the session's membership as of joining (`SessionState`), which
 `Event::Membership` entries then follow; the session's events that arrive
 before the join is answered are held until it is, so none reaches a subscriber
@@ -277,7 +279,7 @@ changes what the connection knows of the session and lets the held events go;
 an earlier one answered after it changes nothing. Dropping a join's future
 takes it off, so an earlier join still out answers in its place, and once none
 is left what was held is told as it came. The session speaks its first
-participant's build (`Membership::tag`) and the server refuses submissions from
+participant's tag (`Membership::tag`) and the server refuses submissions from
 any other.
 `Peer::submit` seals a submission's payload with the block's key and hands it to
 the server (an `ordered` send), which numbers it, keeps it in the block's journal and
@@ -309,16 +311,20 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
   membership (`Membership::holder`), and a claim (`Connection::claim`, a host's
   `Event::Claim`) takes it at once (a terminal host takes the block from the
   viewer that opened it).
-- **Conflicts.** A merge that conflicts first stashes the holder's unsaved side
+- **Conflicts.** A merge over entries no seal holds, conflicting or not, first
+  stashes the holder's side
   as a commit (`Command::Stash`, `Peer::stash`, held for the block until a commit
   takes them or the upload grace passes; offline the hold waits in the outbox, which names its objects for
-  `collect_unnamed` meanwhile), so the merge has both sides as parents, and
+  `collect_unnamed` meanwhile), so the merge has both sides as parents. The stash is marked with what
+  it holds of the order, as a seal is ("The journal", below). A merge that conflicts
   reports a `be_block_type_host::Conflict`; be-host keeps it per block
   (`be_host_stack::conflicts`) and shows "See both versions".
 - **Incompatible entries.** An entry this build cannot decode marks the session
   incompatible; every replica of the build passes over it alike, so their copies
-  agree. A replica whose build is not the session's is diverged and refuses to
-  edit or seal.
+  agree. An operation it does not know, which a newer build made, also leaves the
+  replica diverged: it refuses to edit or seal, so the journal keeps the operation
+  for a build that knows it, and the block opens again once such a build sealed
+  it. A replica whose build is not the session's is diverged the same way.
 - **Offline**, there is no server to order: the device numbers submissions in its
   own order over its own journal (`Refs::number_offline`, which numbers an OpId
   once, as the server does), and the replica, which
@@ -328,50 +334,69 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
 
 ## The journal
 
-What the order numbered since the last seal is durable in the block's journal,
-so a commit can wait for a pause. A journal is a base (a commit, or none for no
-content; the last sequence number it holds; the session state as of it, sealed
-with the block key) and entries (sequence number, the submission's id and base,
-its floor, when the server took it, and the sealed payload); the server keeps it
-beside history, never in it (`be_server::journal`), and records the build that
-wrote it. A journal starts on the block's head when the first submission
-arrives.
+What the order numbered since the last seal is durable in the block's journal, so a commit can wait
+for a pause. A journal is a base (a commit, or none for no content; the last sequence number it
+holds; the session state as of it, sealed with the block key) and entries (sequence number, the
+submission's id and base, its floor, when the server took it, and the sealed payload); the server
+keeps it beside history, never in it (`be_server::journal`), and records its tag, a hash of the
+formats it is written in (projects/be3/guides/type_modules.md, "Formats"). A journal starts on the
+block's head when the first submission arrives.
 
 - The server numbers and keeps each submission in one transaction
   (`journal::submit`, with `be_block_session::Sequencer`), refusing one of another
-  build while the journal holds entries; a submission whose id the journal holds
+  tag while the journal holds entries or session state; a submission whose id the journal holds
   is answered and not numbered again.
-- A seal trims it: the journal starts from the seal's commit at the sequence it
-  holds, keeping what came after. The server's is trimmed by the seal's publish
-  itself (`Write::seals_journal`, kept with the commit in the outbox
-  (`Pending::journal`, with the build that sealed it) so a drained seal trims too), only as it wins the
-  head; `Peer::rebase_journal` trims this device's, and with `trim` the
-  server's with no new commit (a publish of the head on itself, which the server
-  takes only from the holder; none for a base with no commit, which stays on this
-  device). A seal names its build and its run of the order (the replica's
-  `restarts`), so the server passes over a stale one (projects/be3/guides/blocks/server.md,
-  "Membership"). A base that goes back while nothing after the
-  journal's own base was numbered (the last one out, sequence zero) starts the
-  order afresh. Entries of another build are dropped, and the journal marked
-  `lost` until it moves to another commit, so every device opening the block
-  meanwhile is told.
+- **Runs.** A `Run` is an order's name, which says whose entries its numbers count, and a
+  number, which says how far along that order it is: a later run of one order holds everything
+  the earlier ones numbered. It goes whole with everything that numbers entries: the journal
+  (`Journal::run`), a seal of it, and the news of one. A block's order starts in `Run::first` of
+  the server's database; one started over without what was numbered before (entries of other
+  formats, or ones that no longer read) gets a name of its own, as every journal does when the
+  server is restored from a backup, which numbers again what a device away may hold a seal of. So
+  a seal made in another order is merged, never taken for held by its number.
+- A seal trims it: the journal starts from the seal's commit at the sequence it holds, keeping what
+  came after. The server's is trimmed by the seal's publish itself (`Write::seals_journal`, kept
+  with the commit in the outbox (`Pending::journal`, with its tag) so a drained seal trims too),
+  only as it wins the head; `Peer::rebase_journal` trims this device's, and `Peer::trim_journal` the
+  server's with no new commit (a publish of the head on itself, which the server takes only from the
+  holder; none for a base with no commit, which stays on this device). A seal says its tag and its
+  run of the order, and the server refuses one its journal cannot start from, whose holder merges
+  the newest head or tries again (projects/be3/guides/blocks/server.md, "Membership"). One the
+  server refuses for good, as it may do for the trim alone (a base naming an object the block
+  lacks), goes again without its trim, sent at once or by a drain (`send_sealed`); a drain does so
+  for one refused on the server's own head too (`send_waiting`), as nothing would make it anew.
+  A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while
+  nothing after the journal's own base was numbered (the last one out, sequence zero) starts the
+  order afresh. A trim that starts the order over under another name (`JournalSeal::run`) drops the
+  entries it had, those of other formats or ones that no longer read, and the journal is marked
+  `lost` until it moves to another commit, so every device opening the block meanwhile is told.
 - This device's journal in the refs database copies what it heard
-  (`Peer::heard_entry`, as each `Event::Sequenced` arrives), and is trimmed by
+  (`Peer::heard_entry`), and is trimmed by
   this device's seals, so a replica opened offline opens on the order as this
   device last knew it; offline it also holds what the device numbered itself.
   Every join, first or again, makes it the journal joining answered
   (`Peer::keep_journal`, `replicas::mirror`): with no copy, the device would
   number offline from sequence zero, behind entries its replica opened on, and
   the replica would pass its own entries over as ones it applied (it reports
-  an error when one of its pending submissions comes back so). A block whose
+  an error when one of its pending submissions comes back so). It holds just
+  what the replica was told (`Open::hear`): an entry that arrives while a join is on
+  its way is parked (`Open::parked`), and kept only as the replica takes it past the
+  join's journal (`hear_parked`), or neither has it if the connection drops first; past
+  an entry that was lost, the replica joins again. A
+  journal behind its replica also marks a seal of the server's entries as made
+  offline, which leaves the server's journal untrimmed and its edits counted twice. A
+  made-up session is opened in one place (`loads_made_up`), whether offline, before a slow
+  join is answered or after a module restarts: on this device's journal, on the commit it
+  starts from, or, when a seal of this device's order in the head's history holds all of
+  it, on the head with the device's order started afresh there (`mirror_afresh`). A block whose
   journal holds entries this device numbered offline, their only copy, does
   not join on opening: it opens on that journal, seals, and joins once a drain
   sent the seal (`Replicas::created`), as a block made offline does. A seal made
-  offline (`SealedThrough::offline`) counts the device's own order, so on the
-  server's journal it is a head to merge, never a seal the journal reaches. A
+  offline (`SealedThrough::offline`, whose run names the device's own order) is, on the
+  server's journal, a head to merge, never a seal the journal reaches. A
   seal made in a made-up session that holds only entries the server numbered,
-  every one past this device's journal's base on a base the server holds
-  (`server_numbered`), counts the server's order and is not marked so: a journal
+  every one past this device's journal's base on a base the server holds and numbered
+  (`server_numbered`, `Peer::base_numbered_here`), counts the server's order and is not marked so: a journal
   the server answers on that base reaches it, as a replica that sealed after a
   crash and joins finds, rather than merging it in on top of the entries it
   holds. Other devices' replicas take such a seal as their session's seal
@@ -390,15 +415,58 @@ arrives.
   So every seal of the server's order made on the journal's base trims it as it,
   or a merge over it, wins the head
   (`every_seal_of_the_order_made_on_the_journals_base_trims_it`).
+- **A head past the journal's base.** A replica can open on a journal whose entries the head holds
+  already: the seals wait in the outbox when it joins, or the crash came before this device's
+  journal moved to a seal or a merge. Merged in from the journal's base, the head would count them
+  twice. So the replica first settles at the newest seal in the head's history of the order it is
+  in, from the commit it is on (`CommitStore::sealed_on`), if it holds one it can reach, and merges
+  the head from there.
+- **What a history holds of the order.** A seal of the server's order holds the commit it goes on
+  from and the entries through its number, and nothing else. Two devices may start one order from
+  different commits (a head written beside the session moved the block's), so a number alone does
+  not say what a seal holds. Every commit records the most of the order its history holds and the
+  commit that goes on from (`Commit::ordered`, filled in by `CommitStore::put`), so a head still
+  says so once the server thinned the seals below it, one commit a minute kept. A merge starts from
+  the nearest commit of one side that the other holds all of (`CommitStore::common_ancestor`): one
+  in its history; a seal, when the other side holds as much of the order and what the seal goes on
+  from; or a session's merge of commits it holds, which adds nothing to them. A seal that keeps a
+  stash has two parents too, and holds the entries it sealed besides, and a repository's merge holds
+  how someone resolved it: neither is held for its parents' sake. Two seals of one order made on
+  different commits may leave no commit that holds just what both sides do: the merge then starts
+  from the nearest commit both hold with the entries both count replayed on it by the type's module
+  (`MergeBase::Replayed`, `Peer::shared_journal`, be-block-type-host's merge_base.rs;
+  projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Entries trimmed from this
+  device's journal stay with the newest commit that waits for that (`Pending::numbered`); where
+  they are gone or of other formats, what waits is set aside (`Aside::Uncombined`), and a replica
+  with nothing waiting is told `Resume::Uncombined`. A cut history of the block's head
+  also holds the commit the server last took from this device (`left_head`). A device numbers
+  another order each time it leaves the server's, so each has a name (`Peer::own_order`), kept with
+  this device's journal until the journal is the server's again, and a seal of one counts in that
+  one only (`sealed_offline_on`; be-block-type-host's
+  `a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next`), and a seal of the server's order
+  counts for a journal or a made-up session only through the entries the server numbered there: this
+  device's own entry of a later number is another one. Before a merge, a holder stashes the server's
+  order it holds past its last seal by itself, marked as a seal is (`stash_ordered`), and asks how
+  the head relates to that. (be-block-commit's
+  `a_merge_starts_from_the_most_of_the_order_both_sides_hold`,
+  `a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is` and
+  `seals_of_one_number_on_different_commits_hold_different_content`, be-host-stack's
+  `a_block_opened_before_the_outbox_drained_counts_each_edit_once`.)
+- **A journal that does not open.** This device's journal may hold edits nothing else does, so
+  one it cannot open (its key is not here) is left as it is: the block waits for its key as any
+  locked one does. A server's journal that does not open once the block's keys were fetched fails
+  the join alike. What this device heard and failed to write stays in memory and is written with
+  the journal's next change, in one transaction (`Refs::write_journal`), so the database never
+  holds an entry past one it lacks. An entry it numbers itself and fails to write is not numbered.
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the
   commit lands. A seal that has not landed yet leaves the journal on the commit
   the seal was made on: a replica opening on the
   seal replays the journal there and takes the seal as its head when the journal
-  reaches the seal's last entry (`reaches_seal`, `journal_for`), and is answered as
-  the replica's news (`Resume::Sealed`) only when the seal counts the same restarts
-  as the journal's base (`SealedThrough::restarts`): a seal of another run of the
+  reaches the seal's last entry (`journal_for`), and is answered as
+  the replica's news (`Resume::Sealed`) only when the seal counts the same run
+  as the journal (`SealedThrough::run`): a seal of another run of the
   order is merged as a head.
 - **Which edits the order holds.** The journal's base names, per origin, the last
   counter the order numbered (`wire::BaseState`), and a device keeps one origin per
@@ -414,11 +482,11 @@ arrives.
   replica opening on the journal's base needs nothing from another client.
   `read_contents` answers each block's journal (`BlockRead::journal`, opened;
   offline the device's); a reader applies it with `Modules::readable`, which
-  replays it through the type when its tag is the module's and its base is the
+  replays it through the type when its tag is the type's and its base is the
   head, and reads the head alone otherwise. Export, `be download` and the
   tracker's reads go through it; `be sync` reads heads alone, since it records
   which head it synced and what it writes to disk must be that head.
-- A replica of another build opens on the head alone, following the order from
+- A replica of other formats opens on the head alone, following the order from
   its last number, and reports the edits lost (projects/be3/guides/blocks/host.md, Undo); its
   holder starts the journal over.
 
@@ -430,7 +498,7 @@ taken unproven.
 
 - **Appending.** `Peer::append(block, app, payload)` seals a random
   32-byte salt and the payload under the block's key, signs the entry's id
-  and the hash of the salt and the app's bytes framed by its id
+  and the hash of `SAID`, the salt and the app's bytes framed by its id
   (`be_block_protocol::log_signed` over `Said::hash`, under `sign_authored`,
   so the signature binds the block and the app, verifies wherever the
   plaintext and salt go, and confirms no guessed payload to whoever lacks the
@@ -439,7 +507,13 @@ taken unproven.
   keys), it keeps the entry as written (`refs::Op::Unsealed`, shown in
   `kept_entries`) and answers `Appended::Kept`; the drain seals it in its place
   right before sending (`seal_waiting`), and while the key cannot be had it and
-  the entries after it wait, never sent unsealed. Opening strips the
+  the entries after it wait, never sent unsealed. Where the key it has is outdated and the log
+  stays short of what gives a new one, they are given back after `peer::WITHHELD_DRAINS` drains
+  in a run, as refused ones are, below (`refuse_unsealed`), which the stack tells of while the
+  block is closed. One sealed under a key outdated
+  since is sealed again under the key there is then, its announcement too, or
+  waits the same way (`unsealed_outdated`); from an account that may append no more, it
+  is refused on the device. Opening strips the
   salt (`LoggedEntry::opened`, a `Said`; `LoggedEntry::bytes`); a payload that
   opens to less than a salt is `LoggedEntry::malformed`. The leaf
   commits to the sealed bytes, so after a redaction who wrote an entry is the
@@ -449,8 +523,8 @@ taken unproven.
   arrival; otherwise `Appended::Kept`, and the drain sends it in order
   (`Drained::Appended`). A log's entries wait only behind the block's
   creation, never behind its content: a diverged publish holds none back. One
-  the server refuses leaves the outbox (`Drained::NotAppended`,
-  `Appended::Refused`) and is kept, with why, until the app lets it go
+  the server refuses for good (`Peer::never_taken`, or access lost) leaves the outbox
+  (`Drained::NotAppended`, `Appended::Refused`) and is kept, with why, until the app lets it go
   (`refused_entries`, `let_go_refused`; `Table::NotAppended`), so what the app
   shows of it outlives the editor and the device starting again. A local
   account numbers and stamps entries on the device (`append_locally`),
@@ -465,7 +539,9 @@ taken unproven.
   page anywhere in a log, the first of a million-entry chat's or one a search
   hit points into, costs that page and O(log n) hashes (`LogRead::proof_hashes`).
   Offline it answers what was kept, from `from` up to the first entry it
-  lacks. `Peer::logged` takes an `Event::Appended`: at once when it extends
+  lacks, and fails for a log this device never read. `Peer::kept_log_tail` is
+  the newest entries as kept, without asking the server; the head may be past
+  them. `Peer::logged` takes an `Event::Appended`: at once when it extends
   the kept head, else by reading from the kept head. One told late, after a
   read moved the kept head past it (a page from the log's start, an export),
   is answered all the same, as proved against the kept head, never the head
@@ -647,7 +723,12 @@ it too, having no server that keeps references.
 it a signed-in connection later (after every reconnect), which opens the
 organization and refreshes keys and contacts. While disconnected, `summary`,
 listings and `read_contents` answer from the cache, and `open` reads the local
-head first while it has unpublished commits.
+head first while it has unpublished commits. The peer goes
+over to it (`is_attached`) only once that is done, however long the server takes:
+what the device does meanwhile it does as offline, asking nothing over the new
+connection, so a host attaches beside its loop (be-host-stack's `Line::Down`) and
+what is typed is kept. A command only the server can answer waits until the
+attach ended.
 
 A summary's head is the server's newest, which this device may never have read
 (another device moved it). Offline, content is read at `Peer::held_head`: the
@@ -705,7 +786,8 @@ sends it. `Peer::write` does both.
   (`Drained::Diverged`). A publish that waits answers `Saved::Kept`, never a
   head the server has. Every
   summary the server gives is laid over with what the outbox has yet to send of
-  its block, a waiting move's parent and a waiting define's metadata, as it is
+  its block, a waiting move's parent and the metadata of a waiting define or of a
+  waiting commit on the server's head as this device knows it, as it is
   kept (`Refs::set_listing_locked`, which `Peer::note` and listings keep it
   through) and where it is returned (`Peer::summary_with_outbox`), and a server
   listing with what the outbox adds or moves (`Peer::with_outbox`): an answer
@@ -763,29 +845,72 @@ sends it. `Peer::write` does both.
 - **The unsent area.** A block whose access is refused (on a publish, a create,
   `summary`, or a drain refused `PermissionDenied`/`BlockNotFound` after
   re-reading the summary) moves its entries to `Peer::unsent`;
-  `restore_unsent` brings them back, `discard_unsent` deletes them, and
-  `UnsentBlock::offerable` says the summary allows editing again.
+  `restore_unsent` brings them back, `discard_unsent` deletes them (with the
+  refused entries of its log, which `expire_unsent`, on a company's timer, keeps), and
+  `UnsentBlock::access` says whether it may be edited again: as its summary
+  says, or for one made here that the server never had, as making it in its
+  parent would give now, its parent judged the same way when it waits too.
+  Entries said in the log of a block the server has are not moved with them: the
+  drain has each refused on its own (`Peer::not_appended`).
+  A block set aside before the server had it and what was made in it go only
+  together (`UnsentBlock::made_in`): restoring any of them restores them all, and
+  discarding the topmost discards them all. One moved out goes by itself: a creation
+  goes to where its block is as it is sent (`Peer::goes_to`), made again for there.
+  Under the id of a block someone else made, only what was written in it here waits, not
+  the creation (`Refs::put_aside`): the server has the block, and what is made in it goes there.
   `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
   search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
   `unsent` lists a row for each block a person knows, with those folded into
-  their parent's, and its Restore and Discard act on the whole row.
+  their parent's and what was made in a block that waits into that block's
+  (`UnsentEdit::made_in` counts it), and its Restore and Discard act on the whole
+  row. What is set aside as access was lost is told as it is listed
+  (`worker::lost_notice`), and again each time access is lost again, a refusal as its drain
+  hears it. A company's timer goes by `UnsentBlock::since`, which those start again
+  (`State::lost_again`), as does more set aside of the block, and a block waits for the
+  newest of what was made in it (`worker::expired_unsent`).
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of
   blocks, which those leave as it was.
+  A commit set aside, whatever for, is not the block's local head any more, unless
+  the server does not have the block: a replica on it rejoins on the server's
+  head (`Refs::left_aside`).
   A create refused for any other reason (over a quota, too large) is set aside
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an
   organization's lost-access policy never deletes it, and cached listings leave
-  it out. What is made in it is set aside with its refusal, and restoring it
-  restores them. A publish refused as a change the server will never take
+  it out. What is made in it is set aside with its refusal. A publish refused as a change the server will never take
   (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
-  sent again every round. `CommitAhead` first stamps the block's waiting commits again
+  sent again every round. The server has that block, so it stays in the files, shown as the
+  server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
+  what is made in it is sent. Only what goes on the refused commit is set aside with it
+  (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
+  (`Refs::goes_on_refused`): the local head goes back to the newest commit still waiting, or
+  the server's, and a move or an edit made beside it is sent. An open replica on such a
+  commit rejoins on the server's head (`Replicas::leave_refused`), and counts as unsealed until
+  its module says what it holds there (`Open::leaving`), so the device is not in step without
+  edits a seal taken back held. A merge refused so takes
+  the waiting commits it brings in aside with it, as they would be merged the same way again,
+  and while it waits the drain sends it in their place (`Refs::merged_by_waiting`). Only the
+  drain settles what a merge outside a session is refused for (`Replicas::merge_diverged`).
+  A commit whose edits the server's journal holds (`Pending::journaled`: a seal of the
+  server's order, an open replica's merge of one, a merge of such seals alone) is taken back
+  instead, in the drain (`Drained::TakenBack`) or as it is published
+  (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
+  no other seal or merge of the same until the order goes past it
+  (`PublishOutcome::Refused`), as its next edit may make the content pass, a new lease (a
+  reconnect) or other metadata for the block (`Replicas::described_anew`). One the drain took
+  back it makes once more on the server's head, and so hears itself what the server says; of a
+  block no replica here holds the lease of, the stack tells until that head moves on
+  (`Shared::refused_seals`). `CommitAhead` first stamps the block's waiting commits again
   by the server's clock as measured now (`Peer::restamp`): those too late move back by
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,
   projects/be3/guides/blocks/keys.md, "Outdated epochs"), and the publish goes once more; only a
-  second refusal sets it aside. The rewrite is taken only while the outbox still holds
+  second refusal sets it aside. While this device's clock itself is too far ahead
+  (`Peer::clock_ahead_of_server`) nothing refused so is set aside: it waits in the outbox, as
+  after a full quota, and each drain first measures the server's clock again, so the first one
+  after the clock is set right stamps and sends it all. The rewrite is taken only while the outbox still holds
   the commits it read (`Refs::replace_publishes`), else it reads them again (four times
   at most, then the drain counts the block as failed and tries again next round), so a
   seal landing meanwhile is rewritten with them. The refs keep what replaced what

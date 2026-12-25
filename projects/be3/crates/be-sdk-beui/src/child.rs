@@ -1,18 +1,16 @@
-use be_lib_stable_hash::HashMap;
 use beui::NodeId;
-use beui::icons::Glyph;
+use beui::canvas::Drawing;
 use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
 use std::cell::RefCell;
+use std::rc::Rc;
 
-use be_sdk_api::{
-    ChildId, ChildLayer, ChildMode, ChildPreview, DialogFrame, DockTabPath, KeyChord, MenuCheck,
-    MenuEntry, MenuPin, TopBar,
-};
+use be_sdk_api::{ChildLayer, ChildMode, ChildPreview, DialogFrame, TopBar, shell_types::ActionOf};
+use be_sdk_beui_dock::{MenuMirror, RunAction, keyboard_asks};
 use uuid::Uuid;
 
-use crate::{ChildState, ChildTarget, Editor, SubregionContent, watch_block_label};
+use crate::{ChildState, ChildTarget, Editor, FailedChild, SubregionContent, watch_block_label};
 use beui::native::draw_gpu;
 use beui::{Align, Align2};
 
@@ -208,24 +206,17 @@ fn SubregionView(
     let turn = create_memo(move || rotation.get());
     let fade = create_memo(move || opacity.get());
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
-    let join = match docked {
-        Some(_) => None,
-        None => beui::dock::use_dock_join(),
-    };
+    let join = beui::dock::use_dock_join();
     let dock_tab = docked
         .as_ref()
         .map(|docked| docked.tab().value())
         .or_else(|| join.as_ref().map(|join| join.host().value()));
     let claims = claims && own_frame.get_untracked();
-    let (docks, link) = match (claims, &docked, &join) {
-        (false, _, _) => (false, None),
-        (true, Some(docked), _) => (docked.claim_body(), None),
-        (true, None, Some(join)) => match join.claim() {
-            Some(link) => (true, Some(link)),
-            None => (false, None),
-        },
-        (true, None, None) => (false, None),
-    };
+    // In a tab of a dock hosted elsewhere the host joins the child's dock to that one, unless this
+    // editor's is the outermost: then it hears what the child declares, and hosts it here.
+    let docks = claims && docked.is_none_or(|docked| docked.claim_body());
+    let link = join.filter(|_| docks).and_then(|join| join.claim());
+    let docks = docks && (docked.is_some() || link.is_some());
     let tab = beui::dock::use_dock_tab();
     let pane = beui::dock::use_dock_pane();
     let on_focus = Callback::new(move |()| {
@@ -279,19 +270,25 @@ fn SubregionView(
         ChildPreview::Waiting | ChildPreview::Label | ChildPreview::Image(_) => true,
     });
     let punch = create_memo(move || below.get() && punch.get() && !pictured.get());
-    let entries = create_memo(move || state.with(|state| (state.child, state.menu.clone())));
-    let mirror = store(RefCell::new(MenuMirror::new(editor)));
+    let entries = create_memo(move || state.with(|state| (state.child, state.frame.clone())));
+    let mirror = store(RefCell::new(MenuMirror::new(run_actions(editor))));
     let nodes = create_signal(Vec::<MenuNode>::new());
     create_effect(move || {
-        let (child, entries) = entries.get();
-        let rebuilt = untrack(|| mirror.with(|mirror| mirror.borrow_mut().update(child, &entries)));
+        let (child, frame) = entries.get();
+        let rebuilt = untrack(|| {
+            mirror.with(|mirror| {
+                mirror
+                    .borrow_mut()
+                    .update(child.map(ActionOf::Child), &frame)
+            })
+        });
         if let Some(rebuilt) = rebuilt {
             nodes.set(rebuilt);
         }
     });
     let menu = create_memo(move || nodes.get());
     let framing = create_memo(move || {
-        state.with(|state| state.active && !state.menu.is_empty())
+        state.with(|state| state.active && !state.frame.menu.is_empty())
             && matches!(mode.get(), ChildMode::Active | ChildMode::Live)
             && !own_frame.get()
     });
@@ -301,6 +298,11 @@ fn SubregionView(
         untrack(|| editor.hold_frame_child_menu(key, taken));
     });
     on_cleanup(move || editor.hold_frame_child_menu(key, None));
+    // `content` says so of its child itself.
+    let unsaid = content.is_none();
+    let closed = create_memo(move || {
+        unsaid && mode.get() != ChildMode::Preview && state.with(|state| state.reopens)
+    });
     let handle = ChildBlockHandle { state, menu };
     let picture = view! {
         <PreviewPicture
@@ -311,6 +313,8 @@ fn SubregionView(
             turn={turn}
             fade={fade}
             labelled={labelled}
+            closed
+            state
         />
     };
     let inner = match content.map(|content| content.call(handle)) {
@@ -338,22 +342,15 @@ fn growths(count: Prop<u64>) -> ReadSignal<u64> {
     grown.read_only()
 }
 
-/// Counts the times the dock gives `tab` the keyboard, or brings its window forward, while the
-/// child it shows takes input (an active or live block, a dock tab's body, a program window, a
-/// host panel) and
-/// no popover or keyboard-taking layer of the editor's is open: each is an ask that the child
-/// take the keyboard, which the child's placement carries (`keyboard-asks`).
+/// The dock's asks that the child `tab` shows take the keyboard (`keyboard_asks`), while the child
+/// takes input (an active or live block, a dock tab's body, a program window, a host panel) and
+/// no popover of the editor's is open: its placement carries them (`keyboard-asks`).
 fn tab_keyboard_asks(
     editor: Editor,
     tab: beui::dock::DockTabControl,
     placed: Memo<Option<SubregionContent>>,
     mode: Memo<ChildMode>,
 ) -> Memo<u64> {
-    let given = create_memo(move || {
-        let given = tab.keyboard().map(|count| (false, count));
-        let forward = tab.brought_forward().map(|count| (true, count));
-        given.into_iter().chain(forward).collect::<Vec<_>>()
-    });
     let interactive = create_memo(move || {
         matches!(mode.get(), ChildMode::Active | ChildMode::Live)
             && placed.with(|placed| {
@@ -368,22 +365,9 @@ fn tab_keyboard_asks(
                 )
             })
     });
-    let asks = create_signal(0_u64);
-    let asked = StoredCell::new(Vec::<(bool, u64)>::new());
-    create_effect(move || {
-        let given = given.get();
-        if !interactive.get() {
-            return;
-        }
-        let held = asked.replace(given.clone());
-        let trapped = editor.popped().with_untracked(Option::is_some)
-            || beui::native::try_with_document(|document| document.layers().takes_keyboard())
-                .unwrap_or(false);
-        if !trapped && given.iter().any(|given| !held.contains(given)) {
-            untrack(|| asks.update(|asks| *asks += 1));
-        }
-    });
-    create_memo(move || asks.get())
+    keyboard_asks(tab, interactive, move || {
+        editor.popped().with_untracked(Option::is_some)
+    })
 }
 
 #[component]
@@ -395,6 +379,8 @@ fn PreviewPicture(
     turn: Memo<f32>,
     fade: Memo<f32>,
     labelled: Prop<bool>,
+    closed: Memo<bool>,
+    state: ReadSignal<ChildState>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
@@ -412,6 +398,11 @@ fn PreviewPicture(
             <Drawing draw={move || draw_gpu(drawing.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <PreviewLabel editor={editor} target={target} />
+            </Show>
+            <Show value={closed}>
+                <Frame fill=ColorRole::Surface>
+                    <FailedChild editor state />
+                </Frame>
             </Show>
         </Layers>
     }
@@ -465,185 +456,10 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
     }
 }
 
-#[derive(Clone, PartialEq)]
-enum Shape {
-    Command {
-        id: String,
-        label: Option<String>,
-        glyph: Option<Glyph>,
-        check: Option<bool>,
-        shortcut: Option<KeyChord>,
-        pin: MenuPin,
-    },
-    Submenu {
-        id: String,
-        label: String,
-        glyph: Option<Glyph>,
-        entries: Vec<Shape>,
-    },
-    Separator,
-}
-
-struct Mirrored {
-    label: OwnedSignal<String>,
-    enabled: OwnedSignal<bool>,
-    checked: OwnedSignal<bool>,
-}
-
-#[derive(Clone)]
-pub(crate) enum MenuPicks {
-    Child,
-    DockTab(DockTabPath),
-}
-
-pub(crate) struct MenuMirror {
-    editor: Editor,
-    picks: MenuPicks,
-    commands: HashMap<String, Mirrored>,
-    shape: Option<(Option<ChildId>, Vec<Shape>)>,
-}
-
-impl MenuMirror {
-    pub(crate) fn new(editor: Editor) -> Self {
-        Self::picking(editor, MenuPicks::Child)
-    }
-
-    pub(crate) fn picking(editor: Editor, picks: MenuPicks) -> Self {
-        Self {
-            editor,
-            picks,
-            commands: HashMap::default(),
-            shape: None,
-        }
-    }
-
-    pub(crate) fn update(
-        &mut self,
-        child: Option<ChildId>,
-        entries: &[MenuEntry],
-    ) -> Option<Vec<MenuNode>> {
-        let entries = match child {
-            Some(_) => entries,
-            None => &[],
-        };
-        let shape = (child, self.shape_of(entries));
-        if self.shape.as_ref() == Some(&shape) {
-            return None;
-        }
-        let nodes = match child {
-            Some(child) => self.nodes(child, &shape.1),
-            None => Vec::new(),
-        };
-        self.shape = Some(shape);
-        Some(nodes)
-    }
-
-    fn shape_of(&mut self, entries: &[MenuEntry]) -> Vec<Shape> {
-        entries
-            .iter()
-            .map(|entry| match entry {
-                MenuEntry::Command(command) => {
-                    let (check, checked) = match command.check {
-                        MenuCheck::None => (None, false),
-                        MenuCheck::Checkbox(checked) => (Some(false), checked),
-                        MenuCheck::Radio(checked) => (Some(true), checked),
-                    };
-                    let mirrored =
-                        self.commands
-                            .entry(command.id.clone())
-                            .or_insert_with(|| Mirrored {
-                                label: OwnedSignal::new(String::new()),
-                                enabled: OwnedSignal::new(false),
-                                checked: OwnedSignal::new(false),
-                            });
-                    let (label, enabled, ticked) = (
-                        mirrored.label.handle(),
-                        mirrored.enabled.handle(),
-                        mirrored.checked.handle(),
-                    );
-                    label.set(command.label.clone());
-                    enabled.set(command.enabled);
-                    ticked.set(checked);
-                    Shape::Command {
-                        id: command.id.clone(),
-                        label: None,
-                        glyph: beui::icons::named(&command.glyph),
-                        check,
-                        shortcut: command.shortcut,
-                        pin: command.pin,
-                    }
-                }
-                MenuEntry::Submenu(submenu) => Shape::Submenu {
-                    id: submenu.id.clone(),
-                    label: submenu.label.clone(),
-                    glyph: beui::icons::named(&submenu.glyph),
-                    entries: self.shape_of(&submenu.entries),
-                },
-                MenuEntry::Separator => Shape::Separator,
-            })
-            .collect()
-    }
-
-    fn nodes(&self, child: ChildId, shape: &[Shape]) -> Vec<MenuNode> {
-        shape
-            .iter()
-            .filter_map(|shape| match shape {
-                Shape::Command {
-                    id,
-                    glyph,
-                    check,
-                    shortcut,
-                    pin,
-                    ..
-                } => {
-                    let mirrored = self.commands.get(id)?;
-                    let (label, enabled, checked) = (
-                        mirrored.label.handle(),
-                        mirrored.enabled.handle(),
-                        mirrored.checked.handle(),
-                    );
-                    let host = self.editor.host();
-                    let picked = id.clone();
-                    let picks = self.picks.clone();
-                    let mut action = Action::new(id.clone(), label, move || match &picks {
-                        MenuPicks::Child => host.pick_child_menu(child, picked.clone()),
-                        MenuPicks::DockTab(tab) => {
-                            host.pick_child_dock_tab(child, tab.clone(), picked.clone())
-                        }
-                    })
-                    .glyph(*glyph)
-                    .enabled(enabled);
-                    action = match check {
-                        None => action,
-                        Some(false) => action.checked(checked),
-                        Some(true) => action.radio(checked),
-                    };
-                    if let Some(shortcut) = shortcut {
-                        action = action.shortcut(Chord::from(*shortcut));
-                    }
-                    action = match pin {
-                        MenuPin::None => action,
-                        MenuPin::Icon => action.pin(Pin::Icon),
-                        MenuPin::Label => action.pin(Pin::Label),
-                        MenuPin::Title => action.pin(Pin::Title),
-                    };
-                    Some(MenuNode::action(&action.detached()))
-                }
-                Shape::Submenu {
-                    id,
-                    label,
-                    glyph,
-                    entries,
-                } => Some(MenuNode::submenu(
-                    id.clone(),
-                    label.clone(),
-                    *glyph,
-                    self.nodes(child, entries),
-                )),
-                Shape::Separator => Some(MenuNode::Separator),
-            })
-            .collect()
-    }
+/// Runs an action of what `editor` placed, for a menu mirrored of it.
+pub(crate) fn run_actions(editor: Editor) -> RunAction {
+    let host = editor.host();
+    Rc::new(move |of, id| host.run_action_of(of, id))
 }
 
 fn framing_key() -> u64 {

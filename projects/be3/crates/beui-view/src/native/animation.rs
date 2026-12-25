@@ -10,10 +10,10 @@ pub(crate) fn running() -> Rc<Cell<usize>> {
 }
 
 pub(crate) fn motion() -> Motion {
-    with_document(|document| document.motion())
+    with_document(|document| document.preferences().motion())
 }
 
 pub(crate) fn watch_motion() -> Memo<Motion> {
-    let motion = with_document(|document| document.preference_state().watch_motion());
+    let motion = with_document(|document| document.preferences().watch_motion());
     create_memo(move || motion.get())
 }

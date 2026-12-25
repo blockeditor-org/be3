@@ -21,6 +21,7 @@ fn module(
             .chain(globals.iter().copied())
             .map(str::to_owned)
             .collect(),
+        table_size: 10,
     }
 }
 
@@ -44,7 +45,7 @@ fn diamond() -> Vec<Described> {
                 (GOT_MEMORY, "ROOT_DATA"),
                 (GOT_MEMORY, "LEFT_DATA"),
                 (GOT_MEMORY, "OWN_DATA"),
-                ("be3_host", "host_wake"),
+                ("be3:guest/host@0.1.0", "wake"),
             ],
             &["own_function"],
             &["OWN_DATA"],

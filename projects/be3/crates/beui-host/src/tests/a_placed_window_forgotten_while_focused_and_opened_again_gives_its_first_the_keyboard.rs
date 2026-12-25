@@ -23,7 +23,12 @@ fn a_placed_window_forgotten_while_focused_and_opened_again_gives_its_first_the_
         });
         view! {
             <Frame width=10.0 height=10.0>
-                <Show value={open}>
+                <Show
+                    value={open}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >
                     <Window
                         id={window}
                         size={vec2(300.0, 160.0)}

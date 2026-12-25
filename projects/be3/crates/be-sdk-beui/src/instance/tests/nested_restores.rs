@@ -51,7 +51,12 @@ pub(super) fn dock_tab(tab: DockTabPath, key: &str) -> DockTab {
         closable: false,
         back_closes: true,
         unread: 0,
-        menu: Vec::new(),
+        group: None,
+        notice: None,
+        picture: None,
+        may_fullscreen: false,
+        may_hide: false,
+        view: Default::default(),
     }
 }
 
@@ -67,6 +72,7 @@ pub(super) fn spliced() -> DockDeclaration {
                     kind: DockItemKind::Group(DockGroup {
                         key: "nested".to_owned(),
                         pinned: true,
+                        host: Some(DockTabPath::own(6)),
                         child: Some(NESTED),
                         title: String::new(),
                     }),
@@ -78,6 +84,7 @@ pub(super) fn spliced() -> DockDeclaration {
         },
         tabs: vec![
             dock_tab(DockTabPath::own(5), "five"),
+            dock_tab(DockTabPath::own(6), "six"),
             dock_tab(nested_tab(), "nested/seven"),
         ],
         dialogs: Vec::new(),

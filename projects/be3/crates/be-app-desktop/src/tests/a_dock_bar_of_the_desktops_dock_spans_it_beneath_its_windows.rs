@@ -1,10 +1,10 @@
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockSplit, DockTab, DockWindow,
-    Docking, DockingLayout,
+    DockWindowOpening, Docking, DockingLayout,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::{Button, ButtonSize, ButtonVariant, Frame, Root};
+use be_sdk_beui::beui::styled::{Button, Frame, Root};
 use be_sdk_beui::beui::{pos2, vec2};
 use be_sdk_beui::{BeuiRoot, Editor};
 
@@ -44,7 +44,7 @@ impl BeuiRoot for BandedRoot {
                     </DockSplit>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(300.0, 580.0), vec2(360.0, 240.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(300.0, 580.0), vec2(360.0, 240.0)))}
                     >
                         <DockPane id="window">
                             <DockTab id=4u64 title="Window">
@@ -56,13 +56,9 @@ impl BeuiRoot for BandedRoot {
                         id=9u64
                         placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                     >
-                        <DockBarSurface @test_id="banded.bar">
+                        <DockBarSurface label="Tools" @test_id="banded.bar">||
                             <DockBarGrip />
-                            <Button
-                                label="Apps"
-                                variant=ButtonVariant::Ghost
-                                size=ButtonSize::Toolbar
-                            />
+                            <Button label="Apps" />
                         </DockBarSurface>
                     </DockBar>
                 </Docking>
@@ -93,8 +89,8 @@ fn a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows() {
     }
     let window = test.rect_of("banded.window");
     assert!(
-        window.bottom() <= bar.top() + 0.5,
-        "a window placed past the band is moved up whole above it: {window:?}, {bar:?}"
+        window.top() <= bar.top() + 6.0 && window.bottom() > bar.bottom(),
+        "a window placed past the band is moved up until its grip is above it: {window:?}, {bar:?}"
     );
     test.snapshot("a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows");
 

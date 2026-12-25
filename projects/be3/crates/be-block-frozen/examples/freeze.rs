@@ -430,7 +430,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
     };
     let be_block_protocol::CreatedAgent {
         agent,
-        token: agent_token,
+        token: be_block_protocol::Secret(agent_token),
     } = ask(
         be_block_protocol::write::<be_block_protocol::CreatedAgent, _>(
             &owner.connection(),
@@ -800,7 +800,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         &owner.connection(),
         Some(owner.organization()),
         be_block_protocol::Op::ReserveUploads(vec![be_block_protocol::ObjectLength {
-            hash: be_block_store::Hash::of(scene::PENDING_UPLOAD),
+            hash: be_lib_parts::Hash::of(scene::PENDING_UPLOAD),
             length: Some(scene::PENDING_UPLOAD.len() as u64),
         }]),
     ))
@@ -813,7 +813,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .into_iter()
         .map(|header| (header.name, header.value))
         .collect();
-    be_block_client::http::put(&upload.url, &headers, scene::PENDING_UPLOAD.to_vec())
+    be_block_client::http::put(&upload.url, &headers, scene::PENDING_UPLOAD.to_vec(), None)
         .await
         .map_err(text)?;
     let (used_invite, _) =

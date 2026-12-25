@@ -3,7 +3,7 @@ use super::*;
 use beui::Modifiers;
 use beui::input::typing::{press_chord, typed};
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 const SHIFT: u32 = 1;
 const CTRL: u32 = 4;
@@ -43,7 +43,7 @@ fn keys_typed_without_a_place_are_found_in_the_active_layout() {
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
     let text_input = harness.client.text_input();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     text_input.enable();
     text_input.commit();
     harness.settle();

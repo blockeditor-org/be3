@@ -26,6 +26,7 @@ use std::{
         Arc, PoisonError,
         atomic::{AtomicPtr, AtomicUsize, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use be_block_content::{BlockMetadata, Entries};
@@ -42,6 +43,9 @@ use crate::{
     version::VersionState,
     worker::{History, PairingRequest, Shared},
 };
+
+/// How many of the operations waiting in the outbox `unsynced` names.
+pub(crate) const WAITING_NAMED: usize = 16;
 
 /// A part of `Seen` the worker and the copies it handed over share until the worker changes
 /// it: a write copies it first unless nothing else holds it (`Arc::make_mut`).
@@ -85,18 +89,6 @@ impl<T: Clone> DerefMut for Part<T> {
     }
 }
 
-impl<T: serde::Serialize> serde::Serialize for Part<T> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.serialize(serializer)
-    }
-}
-
-impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for Part<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        T::deserialize(deserializer).map(Self::new)
-    }
-}
-
 impl<T: PartialEq> PartialEq for Part<T> {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
@@ -129,98 +121,49 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Part<T> {
 /// A moment as nanoseconds from now, negative for one already past: a held clock stands still
 /// behind the real one, so what is due on it is often in the past. The page and its worker
 /// read one clock.
-pub(crate) mod moment {
-    use std::time::{Duration, Instant};
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub(crate) struct Ahead(i64);
 
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    fn from_now(at: Instant) -> i128 {
+impl be_wasm_schema::Via<Instant> for Ahead {
+    fn to(at: &Instant) -> Result<Self, be_wasm_schema::Error> {
         let now = Instant::now();
-        match at.checked_duration_since(now) {
-            Some(ahead) => ahead.as_nanos() as i128,
-            None => -(now.duration_since(at).as_nanos() as i128),
-        }
+        let nanos = |span: Duration| {
+            i64::try_from(span.as_nanos())
+                .map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
+        };
+        Ok(Self(match at.checked_duration_since(now) {
+            Some(ahead) => nanos(ahead)?,
+            None => -nanos(now.duration_since(*at))?,
+        }))
     }
 
-    fn at<E: serde::de::Error>(from_now: i128) -> Result<Instant, E> {
+    fn into_value(self) -> Result<Instant, be_wasm_schema::Error> {
         let now = Instant::now();
-        let span = Duration::from_nanos(from_now.unsigned_abs().min(u64::MAX as u128) as u64);
-        match from_now < 0 {
+        let span = Duration::from_nanos(self.0.unsigned_abs());
+        match self.0 < 0 {
             true => now.checked_sub(span),
             false => now.checked_add(span),
         }
-        .ok_or_else(|| E::custom("a moment this clock cannot hold"))
-    }
-
-    pub(crate) fn serialize<S: Serializer>(at: &Instant, serializer: S) -> Result<S::Ok, S::Error> {
-        from_now(*at).serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Instant, D::Error> {
-        at(i128::deserialize(deserializer)?)
-    }
-
-    pub(crate) mod option {
-        use std::time::Instant;
-
-        use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-        pub(crate) fn serialize<S: Serializer>(
-            at: &Option<Instant>,
-            serializer: S,
-        ) -> Result<S::Ok, S::Error> {
-            at.map(super::from_now).serialize(serializer)
-        }
-
-        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-            deserializer: D,
-        ) -> Result<Option<Instant>, D::Error> {
-            Option::<i128>::deserialize(deserializer)?
-                .map(super::at)
-                .transpose()
-        }
-    }
-}
-
-/// Bytes behind an `Arc`, encoded as bytes rather than as a sequence of numbers.
-pub(crate) mod bytes {
-    use std::sync::Arc;
-
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub(crate) fn serialize<S: Serializer>(
-        bytes: &Arc<Vec<u8>>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_bytes(bytes)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Arc<Vec<u8>>, D::Error> {
-        Ok(Arc::new(
-            serde_bytes::ByteBuf::deserialize(deserializer)?.into_vec(),
-        ))
+        .ok_or_else(|| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
     }
 }
 
 /// What an import staged for a block, shown until its replica has it (`Edit::ShowStaged`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Staged {
     pub content_type: Uuid,
-    #[serde(with = "bytes")]
     pub bytes: Arc<Vec<u8>>,
 }
 
 /// An editor's frame the worker queued, numbered so the page can say which it took
 /// (`Edit::TookFrames`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Frame {
     pub number: u64,
     pub block: Uuid,
-    #[serde(with = "bytes")]
     pub bytes: Arc<Vec<u8>>,
 }
 
@@ -250,25 +193,22 @@ crate::diff::whole!(
     Staged,
 );
 
-/// A moment sent whole when it changed, as an offset from now (`moment`).
-#[derive(serde::Deserialize, serde::Serialize)]
-pub struct Due(#[serde(with = "moment::option")] Option<std::time::Instant>);
+/// A moment sent whole when it changed, as an offset from now.
+impl crate::diff::Diff for Option<Instant> {
+    type Delta = Option<Ahead>;
 
-impl crate::diff::Diff for Option<std::time::Instant> {
-    type Delta = Due;
-
-    fn diff(old: &Self, new: &Self) -> Option<Due> {
-        (old != new).then_some(Due(*new))
+    fn diff(old: &Self, new: &Self) -> Option<Option<Ahead>> {
+        (old != new).then(|| be_wasm_schema::Via::to(new).expect("a moment is within 292 years"))
     }
 
-    fn apply(&mut self, Due(due): Due) {
-        *self = due;
+    fn apply(&mut self, ahead: Option<Ahead>) {
+        *self = be_wasm_schema::Via::into_value(ahead).unwrap_or_default();
     }
 }
 
 crate::diff::diffed! {
 /// What the page's synchronous API reads: the part of the worker's `Shared` it hands over.
-#[derive(Clone, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Seen, delta SeenDelta {
     pub revision_previews: Part<imbl::OrdMap<Uuid, Preview>>,
     pub preview_aliases: Part<imbl::OrdMap<(Uuid, Uuid), Uuid>>,
@@ -339,7 +279,7 @@ pub struct Seen, delta SeenDelta {
     pub escrow_warning: Option<String>,
     /// How far, in milliseconds, this device's clock read past the server's as the session last
     /// opened, while too far for the server's to be believed, so its commits are refused
-    /// (`Peer::clock_ahead_of_server`): set as each connection arrives.
+    /// (`Peer::clock_ahead_of_server`): set as each connection arrives and each drain ends.
     pub clock_ahead: Option<i64>,
     /// The account's notification mode for each block it set to other than `all`, once read
     /// (`Tasks::mutes`).
@@ -363,8 +303,7 @@ pub struct Seen, delta SeenDelta {
     /// soonest timer that keeps a block in step comes due on it (`Modules::held_due`): what a
     /// stopped clock must reach for that work to happen. `None` while anything else could still
     /// make progress.
-    #[serde(with = "moment::option")]
-    pub modules_due: Option<std::time::Instant>,
+    pub modules_due: Option<Instant>,
     pub uploading: usize,
     pub listing_revisions: usize,
     /// Commands in the lane beside the loop that need only the server (`Served`).
@@ -377,7 +316,8 @@ pub struct Seen, delta SeenDelta {
     pub staged: Part<imbl::OrdMap<Uuid, Staged>>,
     pub unreadable: Part<imbl::OrdMap<Uuid, String>>,
     pub waiting: usize,
-    /// What the outbox held when `waiting` was counted, for `unsynced` to name.
+    /// The first `WAITING_NAMED` of what the outbox held when `waiting` was counted, for
+    /// `unsynced` to name.
     pub outbox: Vec<(String, Uuid)>,
     /// Counts finished drains of the outbox.
     pub drains: u64,
@@ -418,15 +358,19 @@ pub struct Seen, delta SeenDelta {
 }
 }
 
+/// How much news of a block's host channel waits for an editor to take it: one that falls this
+/// far behind loses a channel, which it hears, rather than an event.
+pub const EVENTS_KEPT: usize = 4096;
+
 /// News of hosted blocks' channels the worker queued, each numbered so the page can say which
 /// it took (`Edit::TookMemberNews`, `Edit::TookChannelNews`). Kept by block and number, so
 /// queuing and taking one costs a logarithm, and an update to the page carries only the news
 /// that changed.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NewsQueue<T: Clone> {
     news: imbl::OrdMap<(Uuid, u64), T>,
     /// How many each block has queued.
-    held: imbl::OrdMap<Uuid, usize>,
+    held: imbl::OrdMap<Uuid, u64>,
     /// The number the last news got.
     queued: u64,
 }
@@ -452,7 +396,13 @@ impl<T: Clone> NewsQueue<T> {
 
     /// How many news `block` has queued.
     pub fn len(&self, block: Uuid) -> usize {
-        self.held.get(&block).copied().unwrap_or_default()
+        self.held.get(&block).copied().unwrap_or_default() as usize
+    }
+
+    /// Whether `block` has `EVENTS_KEPT` news queued, so no more is said to its app until it took
+    /// them.
+    pub(crate) fn full(&self, block: Uuid) -> bool {
+        self.len(block) >= EVENTS_KEPT
     }
 
     /// `block`'s news, oldest first, with the number of the last.
@@ -481,7 +431,7 @@ impl<T: Clone> NewsQueue<T> {
         let left = self.len(block).saturating_sub(taken.len());
         match left {
             0 => self.held.remove(&block),
-            left => self.held.insert(block, left),
+            left => self.held.insert(block, left as u64),
         };
     }
 
@@ -492,16 +442,17 @@ impl<T: Clone> NewsQueue<T> {
 }
 
 /// What changed in a `NewsQueue`: the news queued and taken, the counts, and the last number.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct NewsDelta<T> {
     news: Option<crate::diff::MapDelta<(Uuid, u64), T>>,
-    held: Option<crate::diff::MapDelta<Uuid, usize>>,
+    held: Option<crate::diff::MapDelta<Uuid, u64>>,
     queued: u64,
 }
 
 impl<T> crate::diff::Diff for NewsQueue<T>
 where
-    T: Clone + PartialEq + serde::Serialize + serde::de::DeserializeOwned,
+    T: Clone + PartialEq + be_wasm_schema::Encode + for<'de> be_wasm_schema::Decode<'de>,
 {
     type Delta = NewsDelta<T>;
 
@@ -526,7 +477,8 @@ where
 }
 
 /// What a host component hears of a member of its block's host channel (`member-event`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum MemberNews {
     Joined {
         member: u64,
@@ -535,27 +487,27 @@ pub enum MemberNews {
     },
     Said {
         member: u64,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     Left(u64),
 }
 
 /// What a Join editor hears of its block's host channel (`channel-event`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChannelNews {
     Open(Uuid),
     Closed,
-    Said(#[serde(with = "serde_bytes")] Vec<u8>),
+    Said(Vec<u8>),
 }
 
 /// What the page reads of a block type a module described (`crate::kind_of`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct KnownKind {
     pub frozen: bool,
     pub schema: String,
     /// The type's default content, encoded.
-    #[serde(with = "bytes")]
     pub blank: Arc<Vec<u8>>,
     /// What `blank` derives as metadata.
     pub derived: Entries,
@@ -577,12 +529,13 @@ impl KnownKind {
 
 /// What the worker shows the person through the host's notices (`be_host_base::notices`):
 /// told on the page, which shows them, as it takes the update that carries it (`notice`).
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Notice {
     Report(String),
     /// Why something the person asked for was not done (`be_host_base::notices::refuse`).
     Refused(String),
-    /// The account's notices, by id (`notices::account_notices`).
+    /// The account's notices, by id (`accounts::notices::show`).
     Account(Vec<(u64, String)>),
 }
 
@@ -591,7 +544,7 @@ impl Notice {
         match self {
             Notice::Report(message) => be_host_base::notices::report(message),
             Notice::Refused(message) => be_host_base::notices::refuse(message),
-            Notice::Account(listed) => be_host_base::notices::account_notices(listed),
+            Notice::Account(listed) => crate::accounts::notices::show(listed),
         }
     }
 }
@@ -602,14 +555,9 @@ impl Seen {
         self.unsealed_blocks.len()
     }
 
-    /// The `Seen` in bytes, for a page whose memory the worker does not share
-    /// (projects/be3/decisions/the_web_page_never_waits.md): postcard, the protocol crates' encoding.
-    pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a Seen always encodes")
-    }
-
-    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        postcard::from_bytes(bytes).map_err(|error| format!("a Seen did not decode: {error}"))
+    /// What makes this out of an empty one (`SeenDelta::whole`): how a whole `Seen` travels.
+    pub(crate) fn whole(&self) -> SeenDelta {
+        crate::diff::Diff::diff(&Self::default(), self).unwrap_or_default()
     }
 
     /// What keeps the device from being in step with the server, apart from `busy`: drive's
@@ -646,8 +594,8 @@ impl Seen {
         }
         let waiting = self.unsealed() + self.waiting;
         if waiting > 0 {
-            // Named in full, so a wait that never ends says what it waited on: whether the
-            // edits were never sealed or sat in the outbox with no drain to send them.
+            // Named, so a wait that never ends says what it waited on: whether the edits were
+            // never sealed or sat in the outbox with no drain to send them.
             let outbox: Vec<String> = self
                 .outbox
                 .iter()
@@ -659,7 +607,7 @@ impl Seen {
                 .map(ToString::to_string)
                 .collect();
             reasons.push(format!(
-                "{waiting} edit(s) wait to be sent: {} unsealed [{}], {} in the outbox [{}]; {} drain(s) ended, {}; the last left [{}]; errors: {:?}, {:?}",
+                "{waiting} edit(s) wait to be sent: {} unsealed [{}], {} in the outbox, first [{}]; {} drain(s) ended, {}; the last left [{}]; errors: {:?}, {:?}",
                 self.unsealed(),
                 unsealed.join("; "),
                 self.waiting,
@@ -760,25 +708,37 @@ impl Seen {
 /// A change the page makes to what it reads at once, rather than waiting for the worker: the
 /// page lays it over its own view, and sends it to the worker, which applies it to its `Seen`
 /// as it takes the command (`Command::Edit`), in the order sent.
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Edit {
     /// A block made here (`create`): placed under its parent unless the parent already lists it.
     Create(Node),
     /// A node as the page has it already (`duplicate`, `import`).
     Node(Node),
-    Placing(Uuid, bool),
-    Parent(Uuid, BlockParent),
+    Placing {
+        block: Uuid,
+        placing: bool,
+    },
+    Parent {
+        block: Uuid,
+        parent: BlockParent,
+    },
     Define {
         block: Uuid,
         metadata: BlockMetadata,
         derived: Option<Entries>,
     },
-    Derive(Uuid, Entries),
-    Want(Owner, Vec<Query>),
+    Derive {
+        block: Uuid,
+        derived: Entries,
+    },
+    Want {
+        owner: Owner,
+        queries: Vec<Query>,
+    },
     Stage {
         block: Uuid,
         content_type: Uuid,
-        #[serde(with = "bytes")]
         bytes: Arc<Vec<u8>>,
     },
     /// Shows what an import staged for a block until its replica has it.
@@ -845,8 +805,8 @@ impl Edit {
                 seen.graph.made(node.id);
             }
             Edit::Node(node) => seen.graph.change(node.clone()),
-            Edit::Placing(block, placing) => seen.graph.placing(*block, *placing),
-            Edit::Parent(block, parent) => {
+            Edit::Placing { block, placing } => seen.graph.placing(*block, *placing),
+            Edit::Parent { block, parent } => {
                 let placing = match parent {
                     BlockParent::Block(above) => seen.graph.get(*above).is_some_and(|above| {
                         !above.unfiled() && above.refers_to(*block) != Some(true)
@@ -868,8 +828,8 @@ impl Edit {
                     seen.graph.derive(*block, derived.clone());
                 }
             }
-            Edit::Derive(block, derived) => seen.graph.derive(*block, derived.clone()),
-            Edit::Want(owner, queries) => {
+            Edit::Derive { block, derived } => seen.graph.derive(*block, derived.clone()),
+            Edit::Want { owner, queries } => {
                 if seen.graph.wanted(*owner) != queries.as_slice() {
                     seen.graph.want(*owner, queries.clone());
                 }
@@ -1045,20 +1005,28 @@ fn stop_comparing(seen: &mut Seen) {
     }
 }
 
-/// What the worker hands over: its whole `Seen` first, then what changed since the one before.
-#[derive(serde::Deserialize, serde::Serialize)]
-// `Whole` is boxed and `Changed` is not: a whole `Seen` is far larger than what changed and is
-// handed over seldom, while `Changed` is what most updates are, each made, moved once and taken
-// apart, so boxing it would allocate for every one.
-#[allow(clippy::large_enum_variant)]
+impl SeenDelta {
+    /// The `Seen` this makes out of an empty one (`Seen::whole`).
+    pub(crate) fn whole(self) -> Seen {
+        let mut seen = Seen::default();
+        crate::diff::Diff::apply(&mut seen, self);
+        seen
+    }
+}
+
+/// What the worker hands over: its whole `Seen` first, as what makes it out of an empty one
+/// (`SeenDelta::whole`), then what changed since the one before.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Update {
-    Whole(Box<Seen>),
+    Whole(SeenDelta),
     Changed(SeenDelta),
 }
 
 /// An update as it is handed over: what changed in the `Seen`, with what the worker tells the
 /// page of it, which the page hears once it has applied the change.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Handed {
     pub(crate) update: Option<Update>,
     /// What changed, for the page's watchers (`changes::post`).
@@ -1072,7 +1040,7 @@ pub(crate) struct Handed {
     /// `Seen` as well, which the page checks what it made of the updates against: a field the
     /// diff left out cannot drift apart unnoticed.
     #[cfg(debug_assertions)]
-    pub(crate) check: Option<Seen>,
+    pub(crate) check: Option<SeenDelta>,
 }
 
 /// How often a debug build's update carries the whole `Seen` to check against (`Handed::check`).
@@ -1099,9 +1067,9 @@ pub(crate) struct Handover {
     #[cfg(not(target_arch = "wasm32"))]
     put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
     /// How many updates were put, and who awaits the next (`handed_past`): in a guest, the task
-    /// that takes the updates, since no frame does.
+    /// that takes the updates, since no frame does, and a stop.
     handed: std::sync::atomic::AtomicU64,
-    woken: futures_util::task::AtomicWaker,
+    woken: Mutex<Vec<std::task::Waker>>,
     /// The stack stopped (`close`).
     closed: std::sync::atomic::AtomicBool,
     /// Frames take the updates (`take_updates_in_frame`), so a test's thread that takes them
@@ -1168,10 +1136,18 @@ impl Handover {
         self.signal();
     }
 
+    /// Wakes the tasks that await the next update (`handed_past`).
+    fn wake_waiting(&self) {
+        let woken = std::mem::take(&mut *self.woken.lock().unwrap_or_else(PoisonError::into_inner));
+        for waker in woken {
+            waker.wake();
+        }
+    }
+
     /// Tells whoever waits that an update was put.
     fn signal(&self) {
         self.handed.fetch_add(1, Ordering::AcqRel);
-        self.woken.wake();
+        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;
@@ -1202,8 +1178,7 @@ impl Handover {
         self.handed.load(Ordering::Acquire)
     }
 
-    /// Ready once more than `handed` updates were put, or the handover closed. It holds one
-    /// waker, so one task awaits it at a time (a guest's, in `start`).
+    /// Ready once more than `handed` updates were put, or the handover closed.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) async fn handed_past(&self, handed: u64) {
         let past = || self.handed() > handed || self.closed.load(Ordering::Acquire);
@@ -1211,7 +1186,10 @@ impl Handover {
             if past() {
                 return std::task::Poll::Ready(());
             }
-            self.woken.register(context.waker());
+            self.woken
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(context.waker().clone());
             match past() {
                 true => std::task::Poll::Ready(()),
                 false => std::task::Poll::Pending,
@@ -1282,7 +1260,7 @@ impl Handover {
     /// Ends every wait on the handover: the stack stopped.
     pub(crate) fn close(&self) {
         self.closed.store(true, Ordering::Release);
-        self.woken.wake();
+        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;
@@ -1437,8 +1415,8 @@ pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
     // its place.
     let crowded = handover.crowded();
     let update = match &shared.handed {
-        None => Some(Update::Whole(Box::new(shared.seen.clone()))),
-        Some(_) if crowded => Some(Update::Whole(Box::new(shared.seen.clone()))),
+        None => Some(Update::Whole(shared.seen.whole())),
+        Some(_) if crowded => Some(Update::Whole(shared.seen.whole())),
         Some(last) => crate::diff::Diff::diff(last, &shared.seen).map(Update::Changed),
     };
     if update.is_none() && told.is_empty() {
@@ -1448,7 +1426,7 @@ pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
     let check = shared
         .updates
         .is_multiple_of(CHECK_EVERY)
-        .then(|| shared.seen.clone());
+        .then(|| shared.seen.whole());
     shared.updates += 1;
     let handed = Handed {
         update,
@@ -1458,7 +1436,7 @@ pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
         #[cfg(debug_assertions)]
         check,
     };
-    let bytes = postcard::to_stdvec(&handed).expect("an update encodes");
+    let bytes = be_wasm_schema::encode(&handed).expect("an update encodes");
     shared.handed = Some(shared.seen.clone());
     match crowded {
         true => put_in_place(handover, bytes),
@@ -1473,10 +1451,10 @@ pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
 pub(crate) fn put_in_place(handover: &Handover, bytes: Vec<u8>) {
     let mut told = Told::default();
     for replaced in handover.replace(bytes) {
-        told.merge(postcard::from_bytes(&replaced).expect("an update decodes"));
+        told.merge(be_wasm_schema::decode(&replaced).expect("an update decodes"));
     }
     if !told.is_empty() {
-        handover.put(postcard::to_stdvec(&told.handed()).expect("an update encodes"));
+        handover.put(be_wasm_schema::encode(&told.handed()).expect("an update encodes"));
     }
 }
 

@@ -167,14 +167,14 @@ fn FrameRateBar(state: VideoState) -> NodeId {
     let chosen = create_memo(move || Some(rate.get()));
     let options = (0..FRAME_RATES.len()).collect::<Vec<usize>>();
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"video.frame-rate-bar"}>
+        <DockBarSurface label="Frame rate" spacing=Space::Sm @test_id={"video.frame-rate-bar"}>||
             <Frame @test_id={"video.frame-rate-bar.grip"}>
                 <DockBarGrip />
             </Frame>
             <Select
                 options={view! {
                     <ForEach value={options}>|index: usize|
-                        <ChoiceOption
+                        <ChoiceItem
                             value={FRAME_RATES[index]}
                             label={frame_rate_label(FRAME_RATES[index])}
                         />
@@ -206,7 +206,7 @@ fn PlaybackBar(state: VideoState) -> NodeId {
         )
     });
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"video.playback"}>
+        <DockBarSurface label="Playback" spacing=Space::Sm @test_id={"video.playback"}>||
             <Frame @test_id={"video.playback.grip"}>
                 <DockBarGrip />
             </Frame>
@@ -247,7 +247,7 @@ fn TimelineTools(state: VideoState) -> NodeId {
         _ => Direction::Vertical,
     };
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"video.timeline-tools"}>
+        <DockBarSurface label="Timeline" spacing=Space::Sm @test_id={"video.timeline-tools"}>||
             <Frame @test_id={"video.timeline-tools.grip"}>
                 <DockBarGrip />
             </Frame>

@@ -9,7 +9,7 @@ use super::*;
 fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_parts() {
     crate::replica::LARGEST_INLINE.with(|largest| largest.set(64));
     let mut sim = Sim::<ProseContent>::new(2, prose_module);
-    sim.largest_base_state = 128;
+    sim.largest_base_state = 192;
     sim.open(0);
     sim.open(1);
     sim.attach(0, 1, true);
@@ -33,11 +33,10 @@ fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_part
     assert_eq!(prose(&sim.content(0)), expected);
 
     let journal = sim.journal.clone().expect("a journal");
-    let mut parts: Vec<be_block_store::PartRef> =
-        crate::wire::BaseState::decode(&journal.base.state)
-            .and_then(|state| state.part)
-            .into_iter()
-            .collect();
+    let mut parts: Vec<be_lib_parts::PartRef> = crate::wire::BaseState::decode(&journal.base.state)
+        .and_then(|state| state.part)
+        .into_iter()
+        .collect();
     parts.extend(journal.entries.iter().filter_map(|entry| {
         match crate::wire::Submitted::decode(&entry.payload)?.entry {
             crate::wire::Entry::Operation(be_block_session::Payload::Part(part)) => Some(part),
@@ -49,7 +48,7 @@ fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_part
         2,
         "the base's state and the long edit go by parts"
     );
-    let stored: HashMap<be_block_store::PartRef, Vec<u8>> = parts
+    let stored: HashMap<be_lib_parts::PartRef, Vec<u8>> = parts
         .iter()
         .map(|part| {
             let bytes = sim
@@ -73,11 +72,17 @@ fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_part
     };
     let head = sim.commits[&sim.head.expect("a head")].bytes.clone();
     let replayed = pollster::block_on(crate::replica::replay::<ProseContent>(
-        Some(head),
-        journal,
+        Some(be_sdk_type_api::Loaded {
+            bytes: head,
+            parts: Vec::new(),
+        }),
+        outside(journal),
         reader,
     ))
     .expect("the journal replays");
-    assert_eq!(prose(&ProseContent::decode(&replayed).unwrap()), expected);
+    assert_eq!(
+        prose(&ProseContent::decode(&replayed.bytes).unwrap()),
+        expected
+    );
     assert_eq!(reads.get(), 2, "each part is read once");
 }

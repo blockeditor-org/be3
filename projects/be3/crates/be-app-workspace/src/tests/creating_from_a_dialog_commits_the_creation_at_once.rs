@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer, DialogStatus};
+use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -21,13 +21,10 @@ fn creating_from_a_dialog_commits_the_creation_at_once() {
     fixture.settle();
     fixture.settle();
 
-    report_creation_dialog(
+    report_creation_answer(
         &mut fixture,
         CreationProgress::Options,
-        DialogStatus {
-            handles_dismiss: true,
-            answer: Some(DialogAnswer::Accepted),
-        },
+        Some(DialogAnswer::Accepted),
     );
 
     assert_eq!(

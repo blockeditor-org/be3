@@ -12,7 +12,8 @@ fn a_type_module_built_for_wasip1_imports_a_pure_guests_wasi_and_answers_alike_f
     {
         let import = import.unwrap();
         assert!(
-            import.module == "be3_host" || be_wasm_pure_wasi::answers(import.module, import.name),
+            import.module == "be3:guest/host@0.1.0"
+                || be_wasm_pure_wasi::answers(import.module, import.name),
             "the type module imports {}.{}",
             import.module,
             import.name

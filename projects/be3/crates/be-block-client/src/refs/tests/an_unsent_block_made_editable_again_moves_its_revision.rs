@@ -1,13 +1,13 @@
 use be_block_commit::CommitId;
 use be_block_protocol::BlockSummary;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;
 
 /// A block set aside as this account lost access to it, whose summary then says it may edit it
 /// again, moves `unsent_revision` though nothing more is set aside: the unsent list offers to
-/// restore it (`UnsentBlock::offerable`) only once the host reads it again. Its kept edits
+/// restore it (`UnsentBlock::access`) only once the host reads it again. Its kept edits
 /// changing, going aside or being dropped move it too; forgetting it does nothing, as a block set
 /// aside is not forgotten.
 #[test]
@@ -55,6 +55,8 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
+        numbered: Vec::new(),
     })
     .unwrap();
     assert!(refs.move_to_unsent(block, 0, None).unwrap());

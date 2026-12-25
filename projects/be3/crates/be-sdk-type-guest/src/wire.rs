@@ -1,12 +1,16 @@
 use be_block_commit::CommitId;
+use be_block_content::LiveEdit;
 use be_block_session::{Payload, SessionMessage};
-use serde::{Deserialize, Serialize};
+use be_lib_parts::Hash;
+use be_sdk_type_api::SessionTag;
+use be_wasm_schema::{Descriptor, Schema};
 
 /// What a replica puts in the order, sealed as a submission's payload: the entry, and `through`,
 /// how many local edits of its replica (counted across the replica's reopenings) the entry
 /// holds with those before it, so a reopened replica skips the edits it is given again that
 /// the order holds already.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Submitted {
     pub through: u64,
     pub entry: Entry,
@@ -17,14 +21,14 @@ pub struct Submitted {
 /// order holds each recent origin's local edits (`Submitted::through`), so a replica opened
 /// again there knows its own though the entries that held them were trimmed. Sealed with the
 /// block's key like the rest of the base: the server reads none of it.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct BaseState {
     /// The type's own, or nothing when it goes by `part`.
-    #[serde(with = "serde_bytes")]
     pub content: Vec<u8>,
     /// The part the type's own goes by when it is too large to carry inline
     /// (`LARGEST_RELAYED_OPERATION`), put before the base it is in: a journal's base only.
-    pub part: Option<be_block_store::PartRef>,
+    pub part: Option<be_lib_parts::PartRef>,
     /// Origin, its highest `through`, and the sequence that holds it.
     pub origins: Vec<(u64, u64, u64)>,
     /// How many times the session started over before this state.
@@ -36,37 +40,52 @@ impl BaseState {
     pub const KEPT_ORIGINS: usize = 64;
 
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
+        be_wasm_schema::encode(self).unwrap_or_default()
     }
 
-    /// None reads as no state; bytes that do not decode as none.
+    /// None for bytes that do not decode. Empty, as a journal the server began has, they are the
+    /// default.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        match bytes.is_empty() {
-            true => Some(Self::default()),
-            false => postcard::from_bytes(bytes).ok(),
-        }
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 
+/// The tag of the sessions of blocks of type `C`: a hash of the descriptors of all their journals
+/// hold (projects/be3/guides/type_modules.md, "Peers"). It is not of the build, so a journal is
+/// replayed by any that reads and writes the same formats.
+pub fn session_tag<C: LiveEdit>() -> SessionTag {
+    tag_of_formats(
+        &C::schema(),
+        &Descriptor::of::<C::Op>(),
+        &C::session_schema(),
+    )
+}
+
+pub(crate) fn tag_of_formats(content: &str, operation: &Descriptor, session: &str) -> SessionTag {
+    let formats = format!(
+        "{content}\n\n{operation}\n\n{session}\n\n{}\n\n{}",
+        Descriptor::of::<Submitted>(),
+        Descriptor::of::<BaseState>()
+    );
+    SessionTag(*Hash::of(formats.as_bytes()).as_bytes())
+}
+
 /// One entry of a session's order.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Entry {
     /// An operation, applied by every replica at its place.
     Operation(Payload),
-    /// The content becomes `commit` (with `state` adopted when there is one) at this place:
-    /// without `replace` every replica then applies again the operations numbered after the
-    /// entry's base, which the commit lacks; with it, none, and it is a barrier. With `head`
-    /// the commit is the block's head (the lease holder merged a head moved from elsewhere);
-    /// otherwise it is a stash every replica remembers until the holder seals it as a second
-    /// parent, so its history stays. With `restart` the session starts over from the commit
-    /// loaded afresh: every replica moves what it has not had numbered onto it
-    /// (`LiveEdit::carry_over`) and undo stops there.
+    /// The content becomes `commit` at this place, which is a barrier. A replacement's is a
+    /// stash, taken with `state` adopted, that every replica remembers until the holder seals
+    /// it as a second parent, so its history stays. With `restart` it is the seal the journal
+    /// starts from, and the session starts over from it loaded afresh: every replica moves what
+    /// was numbered after it, and what it has not had numbered, onto it
+    /// (`LiveEdit::carry_over`), and undo stops there.
     /// Its `state` (a `BaseState`) goes inline, or past `LARGEST_RELAYED_OPERATION` by the
     /// part it was put as, which every replica reads before it applies the reload.
     Reload {
         commit: CommitId,
-        head: bool,
-        replace: bool,
         restart: bool,
         state: Payload,
     },
@@ -77,7 +96,7 @@ pub enum Entry {
 impl Entry {
     /// The part this entry must be read from before it applies: an operation's bytes, or a
     /// reload's state, when they went by one.
-    pub fn part(&self) -> Option<be_block_store::PartRef> {
+    pub fn part(&self) -> Option<be_lib_parts::PartRef> {
         match self {
             Self::Operation(payload) | Self::Reload { state: payload, .. } => payload.part(),
             Self::Keep { .. } => None,
@@ -87,18 +106,18 @@ impl Entry {
 
 impl Submitted {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("entries always encode")
+        be_wasm_schema::encode(self).expect("entries always encode")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 
 pub fn encode(message: &SessionMessage) -> Vec<u8> {
-    postcard::to_stdvec(message).expect("session messages always encode")
+    be_wasm_schema::encode(message).expect("session messages always encode")
 }
 
 pub fn decode(bytes: &[u8]) -> Option<SessionMessage> {
-    postcard::from_bytes(bytes).ok()
+    be_wasm_schema::decode(bytes).ok()
 }

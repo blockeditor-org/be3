@@ -27,9 +27,9 @@ fn importing_all() -> String {
     format!(
         r#"(module {imports}
             (memory (export "memory") 1)
-            (func (export "app_start"))
-            (func (export "app_step"))
-            (func (export "app_shutdown")))"#
+            (func (export "be3:guest/program@0.1.0#start"))
+            (func (export "be3:guest/program@0.1.0#step"))
+            (func (export "be3:guest/program@0.1.0#shutdown")))"#
     )
 }
 

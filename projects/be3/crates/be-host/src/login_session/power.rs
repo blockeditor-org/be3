@@ -45,7 +45,23 @@ struct Ending {
     end: SessionEnd,
     asked: bool,
     forced: bool,
-    called: Option<LogindCall>,
+    /// Whether the programs have gone and the window was asked to close, which the person may
+    /// still be asked about (what is not saved yet).
+    leaving: bool,
+    called: bool,
+    /// Whether logind agreed to what it was asked.
+    agreed: bool,
+}
+
+impl Ending {
+    /// What logind is asked for, once nothing holds the session open.
+    fn call(&self) -> Option<LogindCall> {
+        match self.end {
+            SessionEnd::Restart => Some(LogindCall::Reboot),
+            SessionEnd::PowerOff => Some(LogindCall::PowerOff),
+            SessionEnd::LogOut | SessionEnd::Close => None,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -53,12 +69,14 @@ pub(crate) struct Power {
     abilities: LogindAbilities,
     logged_in: bool,
     ending: Option<Ending>,
-    exiting: bool,
+    /// Whether the system stops be-host (`crate::stopping`), which may be stopping the session's
+    /// programs too: the session ends whatever the person says.
+    stopped: bool,
 }
 
 impl Power {
     pub(crate) fn availability(&self) -> PowerAvailability {
-        let idle = self.ending.is_none() && !self.exiting;
+        let idle = !self.stopped && self.ending.is_none();
         PowerAvailability {
             lock: false,
             suspend: idle && self.abilities.suspend,
@@ -66,7 +84,11 @@ impl Power {
             power_off: idle && self.abilities.power_off,
             log_out: idle && self.logged_in,
             session: self.logged_in,
-            ending: self.ending.map(|ending| ending.end),
+            ending: match self.ending {
+                Some(ending) => Some(ending.end),
+                None => self.stopped.then(|| self.closes()),
+            },
+            too_late: self.stopped || self.ending.is_some_and(|ending| ending.called),
         }
     }
 
@@ -95,31 +117,49 @@ impl Power {
         self.begin(end);
     }
 
+    /// Whether the window, asked to close with nothing more to ask the person, closes now: once
+    /// the programs have gone, and logind agreed to what it is then asked.
     pub(crate) fn close(&mut self, control: &mut impl SessionControl) -> bool {
-        if self.exiting {
-            return true;
-        }
-        if self.ending.is_some() {
-            return false;
+        if let Some(ending) = &mut self.ending {
+            if !ending.leaving {
+                return false;
+            }
+            let Some(call) = ending.call() else {
+                return true;
+            };
+            if !std::mem::replace(&mut ending.called, true) {
+                control.call(call);
+            }
+            return ending.agreed;
         }
         if control.windows() == 0 {
             return true;
         }
-        self.begin(match self.logged_in {
-            true => SessionEnd::LogOut,
-            false => SessionEnd::Close,
-        });
+        self.begin(self.closes());
         false
     }
 
-    /// Whether the session is ending, its programs' windows asked to close, or ended, its window
-    /// closing with the next frame.
-    pub(crate) fn ending(&self) -> bool {
-        self.ending.is_some() || self.exiting
+    /// How the session ends as its window closes.
+    fn closes(&self) -> SessionEnd {
+        match self.logged_in {
+            true => SessionEnd::LogOut,
+            false => SessionEnd::Close,
+        }
     }
 
-    pub(crate) fn stay(&mut self) {
-        self.exiting = false;
+    /// The system stops be-host: the desktop keeps the place of each program that goes meanwhile.
+    pub(crate) fn stop(&mut self) {
+        self.stopped = true;
+    }
+
+    /// Whether the session is ending: its programs' windows asked to close, then its own.
+    pub(crate) fn ending(&self) -> bool {
+        self.ending.is_some()
+    }
+
+    /// Whether logind agreed to restart or power off, so the session ends whatever is asked.
+    pub(crate) fn agreed(&self) -> bool {
+        self.ending.is_some_and(|ending| ending.agreed)
     }
 
     fn begin(&mut self, end: SessionEnd) {
@@ -127,7 +167,9 @@ impl Power {
             end,
             asked: false,
             forced: false,
-            called: None,
+            leaving: false,
+            called: false,
+            agreed: false,
         });
     }
 
@@ -135,7 +177,7 @@ impl Power {
         let Some(ending) = self.ending.as_mut() else {
             return;
         };
-        if ending.called.is_some() {
+        if ending.called {
             return;
         }
         match answer {
@@ -148,7 +190,7 @@ impl Power {
         let Some(ending) = self.ending.as_mut() else {
             return;
         };
-        if ending.called.is_some() {
+        if ending.leaving {
             return;
         }
         if !ending.asked {
@@ -158,21 +200,7 @@ impl Power {
         if control.windows() > 0 && !ending.forced {
             return;
         }
-        let call = match ending.end {
-            SessionEnd::Restart => LogindCall::Reboot,
-            SessionEnd::PowerOff => LogindCall::PowerOff,
-            SessionEnd::LogOut | SessionEnd::Close => {
-                self.end(control);
-                return;
-            }
-        };
-        ending.called = Some(call);
-        control.call(call);
-    }
-
-    fn end(&mut self, control: &mut impl SessionControl) {
-        self.ending = None;
-        self.exiting = true;
+        ending.leaving = true;
         control.exit();
     }
 
@@ -184,12 +212,16 @@ impl Power {
     ) {
         let ours = self
             .ending
-            .is_some_and(|ending| ending.called == Some(call));
-        match result {
-            Ok(()) if ours => self.end(control),
-            Ok(()) => {}
-            Err(problem) => {
-                if ours {
+            .as_mut()
+            .filter(|ending| ending.called && ending.call() == Some(call));
+        match (result, ours) {
+            (Ok(()), Some(ending)) => {
+                ending.agreed = true;
+                control.exit();
+            }
+            (Ok(()), None) => {}
+            (Err(problem), ours) => {
+                if ours.is_some() {
                     self.ending = None;
                 }
                 control.report(format!("Could not {}: {problem}", call.doing()));

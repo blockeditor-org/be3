@@ -11,7 +11,8 @@ fn a_decoded_blob_reads_its_payload_from_where_it_was_stored() {
     let mut stored = encoded[..start].to_vec();
     let length = u32::from_le_bytes(stored[..4].try_into().unwrap()) + 2;
     stored[..4].copy_from_slice(&length.to_le_bytes());
-    stored.extend_from_slice(&[0, 0]);
+    // Field 99, empty, which no build has: 2 bytes.
+    stored.extend_from_slice(&[0xc0, 0x31]);
     stored.extend_from_slice(&payload);
 
     let mut decoded = BytesContent::decode(&stored).unwrap();

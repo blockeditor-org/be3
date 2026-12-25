@@ -4,9 +4,8 @@ use super::*;
 fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
     // follows the pointer while held, on a rubber band once its grip is past the work area the
-    // desktop's view keeps (`frame-report.work-area`). It passes under the bar, as be-host draws
-    // a view's overlays over the windows it opens. Let go, it springs back until its grip is clear of the bar, as
-    // be-host's desktop springs one.
+    // root's dock keeps clear of its bars. It passes under the bar. Let go, it springs back until
+    // its grip is clear of the bar.
     let mut host = HostTest::start(Options {
         desktop: true,
         ..Options::default()
@@ -34,6 +33,11 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     let (chip_x, chip_y) = (chip.0 + chip.2 / 2.0, chip.1 + chip.3 / 2.0);
     let bar = innermost(&mut host, chip_x, chip_y);
     let window = innermost(&mut host, x, y);
+    assert_ne!(
+        surface(&bar),
+        surface(&window),
+        "the bar and the window are surfaces of their own"
+    );
     host.run(&["down", &grip]);
     for step in 1..=4 {
         let step = step as f32 / 4.0;
@@ -85,5 +89,7 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
 
 /// The surface a `hit` line names: what follows its place and size.
 fn surface(line: &str) -> &str {
-    line.splitn(5, ' ').nth(4).unwrap_or_default()
+    line.splitn(6, ' ')
+        .nth(5)
+        .unwrap_or_else(|| panic!("a press lands on a surface: {line:?}"))
 }

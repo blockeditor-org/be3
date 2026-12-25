@@ -1,5 +1,5 @@
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},
     thread::ThreadId,
@@ -10,17 +10,9 @@ use be_sdk_api::{
     ops::{MethodId, Started},
 };
 
-pub trait WatchHost {
-    fn published(&self, open: MethodId, value: Arc<Vec<u8>>);
-    fn watched(&self, open: MethodId) -> bool;
-    fn take_calls(&self, accept: &mut dyn FnMut(&Started) -> bool);
-}
-
 thread_local! {
-    static HOST: Cell<Option<&'static dyn WatchHost>> = const { Cell::new(None) };
-    static OPENINGS: RefCell<HashMap<MethodId, u64>> = RefCell::new(HashMap::new());
-    /// Whether editors outside the host's runtimes hear what is published (`serve_forwarded`).
-    static FORWARDED: Cell<bool> = const { Cell::new(false) };
+    /// Whether this thread serves editors that hear what is published (`serve_editors`).
+    static SERVING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// What is published, by watch, and how many changes were (`revision`), of the thread that
@@ -75,92 +67,46 @@ pub fn forget() {
     }
 }
 
-/// How many changes were published so far: what an editor served outside the host's runtimes
-/// (be-host-runtime's `Forwarded`) compares with the last it took, to take what is published
+/// How many changes were published so far: what serves a root's editors
+/// (be-host-blocks' `ServedApp`) compares with the last it took, to take what is published
 /// only when it changed.
 pub fn revision() -> u64 {
     with_store(|store| store.revision)
 }
 
-/// Says editors outside the host's runtimes hear what is published, each frame they are stepped
-/// (a root's, which be-host-runtime's `Forwarded` serves): each change wakes the host for that
-/// frame, however it was published, as the host's runtimes ask for one when they watch it.
-pub fn serve_forwarded() {
-    FORWARDED.with(|forwarded| forwarded.set(true));
+/// Says this thread serves a root's editors (be-host-blocks' `ServedApp`), which hear what is
+/// published each time they are stepped: each change wakes the host for that step.
+pub fn serve_editors() {
+    SERVING.with(|serving| serving.set(true));
 }
 
-pub fn serve(host: &'static dyn WatchHost) {
-    HOST.with(|held| held.set(Some(host)));
-}
-
-/// Publishes `value` on the watch `W`, which must not be one the block stack publishes itself
-/// (`STACK_OWNED`, through `publish_stack`): one that is is refused, so the host's copy of it
-/// never reaches the stack's instance in place of the instance's own.
+/// Publishes `value` on the watch `W`.
 pub fn publish<W: Watched>(value: &W::Value) {
-    debug_assert!(
-        !STACK_OWNED.contains(&W::OPEN),
-        "{} is the block stack's to publish, through publish_stack",
-        W::INTERFACE
-    );
-    if STACK_OWNED.contains(&W::OPEN) {
-        return;
-    }
     // As the watch's `next` answers it (`be_sdk_api::Watch`).
-    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
-    publish_encoded(W::OPEN, bytes);
-}
-
-/// The watches the block stack publishes itself, from the state of the account and organization
-/// open (be-host-core's): wherever the stack runs, it publishes them there, for the editors that
-/// process serves, and they are no platform grant's
-/// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Published only through
-/// `publish_stack`, which `publish` refuses them to.
-pub const STACK_OWNED: [MethodId; 5] = [
-    be_sdk_api::ContactsWatch::OPEN,
-    be_sdk_api::RoleWatch::OPEN,
-    be_sdk_api::LinkBaseWatch::OPEN,
-    be_sdk_api::StorageUsageWatch::OPEN,
-    be_sdk_api::MutesWatch::OPEN,
-];
-
-/// Publishes a watch the block stack publishes itself, which must be one of `STACK_OWNED`: the
-/// one way they are published, and the only one each of them is.
-pub fn publish_stack<W: Watched>(value: &W::Value) {
-    debug_assert!(
-        STACK_OWNED.contains(&W::OPEN),
-        "{} is published by the stack, so it belongs in STACK_OWNED",
-        W::INTERFACE
-    );
-    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    let bytes = be_sdk_api::ops::encode(value);
     publish_encoded(W::OPEN, bytes);
 }
 
 /// Publishes `bytes` on the watch `open`, encoded as its `next` answers it: what another process
 /// published, which reaches here as it was encoded there (`be3:stack`'s `publish`).
 pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
-    let value = with_store(|store| {
+    let changed = with_store(|store| {
         if store
             .values
             .get(&open)
             .is_some_and(|published| **published == bytes)
         {
-            return None;
+            return false;
         }
-        let value = Arc::new(bytes);
-        store.values.insert(open, Arc::clone(&value));
+        store.values.insert(open, Arc::new(bytes));
         store.revision += 1;
-        Some(value)
+        true
     });
-    if value.is_some() {
-        if FORWARDED.with(Cell::get) {
+    if changed {
+        if SERVING.with(Cell::get) {
             crate::host::wake();
         }
         changed_for_granted(open);
-    }
-    if let Some(value) = value
-        && let Some(host) = HOST.with(Cell::get)
-    {
-        host.published(open, value);
     }
 }
 
@@ -174,31 +120,21 @@ pub fn published() -> Vec<(MethodId, Arc<Vec<u8>>)> {
     })
 }
 
-/// Counts a watch opened by an editor; the host that serves watches calls it.
-pub fn opened(open: MethodId) {
-    OPENINGS.with(|openings| *openings.borrow_mut().entry(open).or_default() += 1);
-}
-
 /// How many watches of `W` have been opened, for a watch whose every opening starts something
 /// (an input capture), which `watched` alone cannot tell from one kept open.
 pub fn openings<W: Watched>() -> u64 {
-    let own =
-        OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
-    let granted: u64 = with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
+    with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
         .into_iter()
-        .sum();
-    own + granted
+        .sum()
 }
 
 pub fn watched<W: Watched>() -> bool {
-    HOST.with(Cell::get)
-        .is_some_and(|host| host.watched(W::OPEN))
-        || with_granted(|part| part.opens.contains_key(&W::OPEN))
-            .into_iter()
-            .any(|open| open)
+    with_granted(|part| part.opens.contains_key(&W::OPEN))
+        .into_iter()
+        .any(|open| open)
 }
 
-/// Takes the calls `accept` takes, the host's runtimes' and then the granted parts'. `accept`
+/// Takes the calls `accept` takes of the granted parts'. `accept`
 /// runs under a granted part's lock, so it must not call `call_granted`.
 pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
     let mut taken = Vec::new();
@@ -209,9 +145,6 @@ pub fn take_calls<C>(accept: impl Fn(&Started) -> Option<C>) -> Vec<C> {
         }
         None => false,
     };
-    if let Some(host) = HOST.with(Cell::get) {
-        host.take_calls(&mut take);
-    }
     with_granted(|part| part.calls.retain(|called| !take(called)));
     taken
 }
@@ -222,7 +155,7 @@ pub const MAX_GRANTED_CALLS: usize = 64;
 
 /// What an instance granted the platform's interfaces watches and calls, answered on its own
 /// thread (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): `watched`,
-/// `openings` and `take_calls` read it beside the `WatchHost`'s, and a change published asks
+/// `openings` and `take_calls` read it, and a change published asks
 /// it for a step (`wake`) while it holds that watch open.
 pub struct GrantedPart {
     /// The thread that publishes what it watches and reads it (`granted_part`).

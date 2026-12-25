@@ -6,12 +6,12 @@ use crate::unstyled::SearchListApi;
 
 const LIST_HEIGHT: f32 = 200.0;
 
-fn items(count: usize) -> Vec<PaletteItem> {
+fn items(count: usize) -> Vec<CommandPaletteItem> {
     (0..count)
-        .map(|index| PaletteItem {
+        .map(|index| CommandPaletteItem {
             key: format!("item{index:02}"),
             title: format!("Item {index:02}"),
-            ..PaletteItem::default()
+            ..CommandPaletteItem::default()
         })
         .collect()
 }
@@ -29,14 +29,14 @@ fn a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll() {
         view! {
             <List direction=Direction::Horizontal spacing=Space::Md>
                 <Frame width=Size::Custom(360.0)>
-                    <SearchList api={grid} items={tiles} columns=3 on_choose={|_: String| {}} />
+                    <SearchList api={grid} items={tiles} columns=3 on_select={|_: String| {}} />
                 </Frame>
                 <Frame width=Size::Custom(300.0)>
                     <SearchList
                         api={column}
                         items={rows}
-                        list_height=LIST_HEIGHT
-                        on_choose={|_: String| {}}
+                        list_height={Length::AtMost(Size::Custom(LIST_HEIGHT))}
+                        on_select={|_: String| {}}
                     />
                 </Frame>
             </List>

@@ -80,7 +80,7 @@ pub fn Slider(
     #[prop(default = 0.0)] thumb: f32,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(children)] content: Option<Render<SliderHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<SliderHandle, NodeId>>,
     on_drag_change: Callback<ValueDrag>,
     on_focus_change: Callback<bool>,
     accessibility: Option<Prop<Node>>,
@@ -158,7 +158,7 @@ pub fn Slider(
             set_value(scale.value_at(jump_to(press), min, max));
         }
     };
-    let content_node = content.map(|build| {
+    let face = face.map(|build| {
         build.call(SliderHandle {
             value,
             fraction,
@@ -220,7 +220,7 @@ pub fn Slider(
                 set_value(stepped(scale, value, delta * STEP, min, max));
             }}
             cursor=CursorIcon::PointingHand
-            children={Some(drag_source.face(content_node))}
+            children={Some(drag_source.face(face))}
         />
     }
 }

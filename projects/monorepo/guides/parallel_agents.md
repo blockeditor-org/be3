@@ -14,6 +14,10 @@ different numbers or rules for a run; where it does, it wins over this guide.
 - **Reviewers**: subagents on the coordinator's VM (the Agent tool), one per branch. They read
   code and run no builds, so they don't count against the builder limit.
 
+Subagents that do build on the coordinator's VM each need a worktree, whose buck2 daemon and
+relay hold 2 to 3 GB until `./scripts/buck kill`: run no more than two beside a verify. Worktrees
+share one stash, so none of them uses `git stash`.
+
 The limit on builders is what the build server can take; agents that don't build can run
 in larger numbers.
 
@@ -94,7 +98,7 @@ and moved on, crossing its report. So:
 
 - Land in batches. The coordinator cherry-picks every reviewed branch onto the integration
   tip in its own worktree, and runs one `./scripts/verify` over them all, in the background
-  with a 45-minute timeout: a cold verify can run longer than ten minutes with no output.
+  with a two-hour timeout: beside busy builders it can run for over an hour, with little output.
   Only one verify runs at a time.
 - If it passes, commit verify's autofixes and push. Check `git status` first: verify accepts
   paintings and regenerates files, so a pass that left changes isn't clean until they are
@@ -125,6 +129,10 @@ and moved on, crossing its report. So:
 
 ## The build server
 
+- It shares its slots out by buck2 command (projects/monorepo/guides/build_server.md, Builds share the worker),
+  and a verify gets one share like any other. Don't raise its priority: the builders' own builds matter
+  more. Keep verifies few instead, by landing every waiting branch in one.
+  A builder that runs several commands at once takes a share for each: the protocol asks for one at a time.
 - On an outage a builder reruns once, then stops as the protocol says.
 - The coordinator reruns a failed verify once; if that fails too, it stops starting work and
   asks the user how to continue.

@@ -12,7 +12,7 @@ be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-serde = { workspace = true, features = ["derive"] }
+be-wasm-schema = { path = "../be-wasm-schema" }
 uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]

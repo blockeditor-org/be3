@@ -8,7 +8,7 @@ use be_block_protocol::{
     HistoryEntry, HistoryPage, Hold, Listed, Listing, ObjectChange, OrganizationRole,
     ReferenceChange,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
@@ -1061,274 +1061,295 @@ impl ServerStore {
         sent.extend(change.added.iter().copied());
         self.confirm_uploads(identity, sent.clone()).await?;
         self.with_graph(identity.organization, move |store, graph, database| {
-            store.keeping_refs(database, || {
-                require_edit(graph, &visibility(identity), block)?;
-                let current = graph.head(block);
-                if current != expected {
-                    return Ok(PublishOutcome::Rejected(current));
-                }
-                // A commit names only a head its block's signed log had.
-                if let Some(through) = &log_through
-                    && !crate::log::holds_prefix(database, identity.organization, block, through)?
-                {
-                    return Err(ServerError::Refused(
-                        ErrorCode::InvalidRequest,
-                        format!(
-                            "the commit names a head of the block's log ({} entries) that the log never had",
-                            through.size
-                        ),
-                    ));
-                }
-                // A trim with no new commit: the head is the base's commit already. Only the
-                // lease holder trims so, held as the holder while the trim is written; anyone
-                // else's publish goes through and trims nothing.
-                if current == Some(commit) {
-                    let trimmed = match trim {
-                        // A trim with no new commit rests on the head itself.
-                        Some(asked) if asked.base.commit != Some(commit) => {
-                            return Err(ServerError::Refused(
-                                ErrorCode::InvalidRequest,
-                                "a trim with no new commit names the head as its base".into(),
-                            ));
-                        }
-                        Some(asked) => match (asked.holding)() {
-                            Some(_holding) => {
-                                let transaction =
-                                    be_lib_sqlite_schema::write_transaction(database)?;
-                                let trimmed = crate::journal::rebase(
-                                    &transaction,
-                                    identity.organization,
-                                    block,
-                                    &crate::journal::Seal {
-                                        tag: asked.tag,
-                                        run: asked.run,
-                                        base: asked.base,
-                                        new_commit: false,
-                                    },
-                                )?;
-                                transaction.commit()?;
-                                trimmed
-                            }
-                            None => None,
-                        },
-                        None => None,
-                    };
-                    return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
-                }
-                require_descends(expected, &parents)?;
-                let organization = identity.organization.to_string();
-                let base = match expected {
-                    Some(expected) => {
-                        let mut base = commit_objects(database, &organization, block, expected)?;
-                        base.retain(|hash| *hash != expected.hash());
-                        base
-                    }
-                    None => Vec::new(),
-                };
-                let mut held = vec![commit.hash()];
-                held.extend(change.apply(&base));
-                // A search index and a thumbnail are capped by the bytes one commit holds: any
-                // editor of their block may write them.
-                let cap = match graph.get(block).map(|node| node.content_type) {
-                    Some(SEARCH_INDEX_TYPE) => Some(("a search index's bytes", store.max_index_bytes())),
-                    Some(THUMBNAIL_TYPE) => Some(("a thumbnail's bytes", store.max_thumbnail_bytes())),
-                    _ => None,
-                };
-                if let Some((what, cap)) = cap {
-                    // The base's total in one query, then only what the change moves: the
-                    // objects it adds that the base lacks, and those it drops that the base
-                    // held and it does not add back (`ObjectChange::apply` keeps those). An
-                    // object with no size recorded counts as nothing, so the total errs low
-                    // only for objects the server does not hold, which the publish refuses.
-                    let base_set: BTreeSet<Hash> = base.iter().copied().collect();
-                    let added_set: BTreeSet<Hash> = change.added.iter().copied().collect();
-                    let added: Vec<Hash> = std::iter::once(commit.hash())
-                        .chain(change.added.iter().copied())
-                        .filter(|hash| !base_set.contains(hash))
-                        .collect();
-                    let removed: Vec<Hash> =
-                        expected
-                            .map(CommitId::hash)
-                            .into_iter()
-                            .chain(change.removed.iter().copied().filter(|hash| {
-                                base_set.contains(hash) && !added_set.contains(hash)
-                            }))
-                            .collect();
-                    let base_bytes = match expected {
-                        Some(expected) => {
-                            store.commit_bytes(database, identity.organization, block, expected)?
-                        }
-                        None => 0,
-                    };
-                    let bytes = base_bytes
-                        .saturating_add(store.stored_bytes(database, &added)?)
-                        .saturating_sub(store.stored_bytes(database, &removed)?);
-                    if bytes > cap {
-                        return Err(crate::limits::too_many(what, cap));
-                    }
-                }
-                // A first commit lists every reference, replacing any its block was made with.
-                let listed = match expected {
-                    Some(_) => graph.references(block),
-                    None => Vec::new(),
-                };
-                let references = references.apply(&listed).ok_or_else(|| {
-                    ServerError::Refused(
-                        ErrorCode::InvalidRequest,
-                        "a reference change must be as `ReferenceChange::between` makes it".into(),
-                    )
-                })?;
-                crate::limits::references(&references)?;
-                require_keeping_settings(graph, &visibility(identity), block, &references)?;
-                require_one_held(graph, block, &references)?;
-                let relinked = relinked(graph, block, &references);
-                let existing: Option<i64> = database
-                    .query_row(
-                        "SELECT 1 FROM block_commits
-                     WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3",
-                        params![organization, block.to_string(), commit.hash().to_hex()],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                // A merged seal is one the publish holds: its commit object, uploaded with it,
-                // kept as long as the publish is. Only what the publish holds counts, never what
-                // the block's other commits hold. Checked before anything is written, so a
-                // refusal leaves the graph as it was.
-                if let Some(base) = trim
-                    .as_ref()
-                    .and_then(|asked| asked.base.commit)
-                    .filter(|base| *base != commit)
-                {
-                    let holds = match existing {
-                        None => held.contains(&base.hash()),
-                        Some(_) => commit_objects(database, &organization, block, commit)?
-                            .contains(&base.hash()),
-                    };
-                    if !holds {
+            require_edit(graph, &visibility(identity), block)?;
+            let current = graph.head(block);
+            if current != expected {
+                return Ok(PublishOutcome::Rejected(current));
+            }
+            // A commit names only a head its block's signed log had.
+            if let Some(through) = &log_through
+                && !crate::log::holds_prefix(database, identity.organization, block, through)?
+            {
+                return Err(ServerError::Refused(
+                    ErrorCode::InvalidRequest,
+                    format!(
+                        "the commit names a head of the block's log ({} entries) that the log never had",
+                        through.size
+                    ),
+                ));
+            }
+            // A trim with no new commit: the head is the base's commit already. Only the
+            // lease holder trims so, held as the holder while the trim is written; anyone
+            // else's is refused, as a seal the journal does not take is.
+            if current == Some(commit) {
+                let trimmed = match trim {
+                    // A trim with no new commit rests on the head itself.
+                    Some(asked) if asked.base.commit != Some(commit) => {
                         return Err(ServerError::Refused(
                             ErrorCode::InvalidRequest,
-                            "a journal's base names a commit the publish does not hold".into(),
+                            "a trim with no new commit names the head as its base".into(),
                         ));
                     }
+                    Some(asked) => match (asked.holding)() {
+                        Some(_holding) => {
+                            let transaction =
+                                be_lib_sqlite_schema::write_transaction(database)?;
+                            let trimmed = crate::journal::rebase(
+                                &transaction,
+                                identity.organization,
+                                block,
+                                &crate::journal::Seal {
+                                    tag: asked.tag,
+                                    run: asked.run,
+                                    base: asked.base,
+                                    on: expected,
+                                    new_commit: false,
+                                },
+                            )?;
+                            transaction.commit()?;
+                            trimmed
+                        }
+                        None => None,
+                    },
+                    None => return Ok(PublishOutcome::Published(commit, Vec::new(), None)),
+                };
+                if trimmed.is_none() {
+                    return Ok(PublishOutcome::Rejected(current));
                 }
-                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
-                if existing.is_none() {
-                    store.require_holdable(graph, database, identity, &sent, "published")?;
-                    let holding =
-                        store.before_holding(&transaction, graph, identity, block, &held)?;
-                    transaction.execute(
-                        "INSERT INTO block_commits
-                        (organization_id, block_id, commit_id, parents, time, pinned, received)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                        params![
-                            organization,
-                            block.to_string(),
-                            commit.hash().to_hex(),
-                            encode_parents(&parents),
-                            time,
-                            pinned,
-                            crate::outside::current().commit_milliseconds()
-                        ],
-                    )?;
-                    note_history_change(&transaction, &organization, block, commit, false)?;
-                    for (position, hash) in held.iter().enumerate() {
-                        transaction.execute(
-                            "INSERT INTO commit_objects
-                            (organization_id, block_id, commit_id, position, hash)
-                         VALUES (?1, ?2, ?3, ?4, ?5)",
-                            params![
-                                organization,
-                                block.to_string(),
-                                commit.hash().to_hex(),
-                                i64::try_from(position).map_err(|_| ServerError::Corrupt)?,
-                                hash.to_hex()
-                            ],
-                        )?;
+                return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
+            }
+            // A merge that trims the journal to a commit it brought in goes through whatever
+            // the journal takes of it.
+            if let Some(asked) = &trim
+                && asked.base.commit == Some(commit)
+                && crate::journal::refuses(database, identity.organization, block, asked)?
+            {
+                return Ok(PublishOutcome::Rejected(current));
+            }
+            require_descends(expected, &parents)?;
+            let organization = identity.organization.to_string();
+            let base = match expected {
+                Some(expected) => {
+                    let mut base = commit_objects(database, &organization, block, expected)?;
+                    base.retain(|hash| *hash != expected.hash());
+                    base
+                }
+                None => Vec::new(),
+            };
+            let mut held = vec![commit.hash()];
+            held.extend(change.apply(&base));
+            // A search index and a thumbnail are capped by the bytes one commit holds: any
+            // editor of their block may write them.
+            let cap = match graph.get(block).map(|node| node.content_type) {
+                Some(SEARCH_INDEX_TYPE) => Some(("a search index's bytes", store.max_index_bytes())),
+                Some(THUMBNAIL_TYPE) => Some(("a thumbnail's bytes", store.max_thumbnail_bytes())),
+                _ => None,
+            };
+            if let Some((what, cap)) = cap {
+                // The base's total in one query, then only what the change moves: the
+                // objects it adds that the base lacks, and those it drops that the base
+                // held and it does not add back (`ObjectChange::apply` keeps those). An
+                // object with no size recorded counts as nothing, so the total errs low
+                // only for objects the server does not hold, which the publish refuses.
+                let base_set: BTreeSet<Hash> = base.iter().copied().collect();
+                let added_set: BTreeSet<Hash> = change.added.iter().copied().collect();
+                let added: Vec<Hash> = std::iter::once(commit.hash())
+                    .chain(change.added.iter().copied())
+                    .filter(|hash| !base_set.contains(hash))
+                    .collect();
+                let removed: Vec<Hash> =
+                    expected
+                        .map(CommitId::hash)
+                        .into_iter()
+                        .chain(change.removed.iter().copied().filter(|hash| {
+                            base_set.contains(hash) && !added_set.contains(hash)
+                        }))
+                        .collect();
+                let base_bytes = match expected {
+                    Some(expected) => {
+                        store.commit_bytes(database, identity.organization, block, expected)?
                     }
-                    let grew = store.charge_holding(graph, &transaction, &holding)?;
-                    let mut refs = store.object_refs();
-                    refs.retain(&held);
-                    persist_refs(&transaction, &refs, &held)?;
-                    // The commit now holds what the block held until one did, so this frees and
-                    // uncharges nothing.
-                    release_committed(
-                        &transaction,
-                        &mut refs,
-                        identity.organization,
-                        block,
-                        &held,
-                    )?;
-                    std::mem::drop(refs);
-                    graph.add_size(block, grew, true)?;
-                    persist_sizes(
-                        &transaction,
-                        graph,
-                        identity.organization,
-                        chain(graph, block),
-                    )?;
+                    None => 0,
+                };
+                let bytes = base_bytes
+                    .saturating_add(store.stored_bytes(database, &added)?)
+                    .saturating_sub(store.stored_bytes(database, &removed)?);
+                if bytes > cap {
+                    return Err(crate::limits::too_many(what, cap));
                 }
+            }
+            // A first commit lists every reference, replacing any its block was made with.
+            let listed = match expected {
+                Some(_) => graph.references(block),
+                None => Vec::new(),
+            };
+            let references = references.apply(&listed).ok_or_else(|| {
+                ServerError::Refused(
+                    ErrorCode::InvalidRequest,
+                    "a reference change must be as `ReferenceChange::between` makes it".into(),
+                )
+            })?;
+            crate::limits::references(&references)?;
+            require_keeping_settings(graph, &visibility(identity), block, &references)?;
+            require_one_held(graph, block, &references)?;
+            let relinked = relinked(graph, block, &references);
+            let existing: Option<i64> = database
+                .query_row(
+                    "SELECT 1 FROM block_commits
+                 WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3",
+                    params![organization, block.to_string(), commit.hash().to_hex()],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            // A merged seal is one the publish holds: its commit object, uploaded with it,
+            // kept as long as the publish is. Only what the publish holds counts, never what
+            // the block's other commits hold. Checked before anything is written, so a
+            // refusal leaves the graph as it was.
+            if let Some(base) = trim
+                .as_ref()
+                .and_then(|asked| asked.base.commit)
+                .filter(|base| *base != commit)
+            {
+                let holds = match existing {
+                    None => held.contains(&base.hash()),
+                    Some(_) => commit_objects(database, &organization, block, commit)?
+                        .contains(&base.hash()),
+                };
+                if !holds {
+                    return Err(ServerError::Refused(
+                        ErrorCode::InvalidRequest,
+                        "a journal's base names a commit the publish does not hold".into(),
+                    ));
+                }
+            }
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
+            if existing.is_none() {
+                store.require_holdable(graph, database, identity, &sent, "published")?;
+                let holding = store
+                    .before_holding(&transaction, graph, identity, block, &held, &base)?;
                 transaction.execute(
-                    "UPDATE blocks SET head = ?3, metadata = ?4, version = version + 1
-                 WHERE organization_id = ?1 AND id = ?2",
+                    "INSERT INTO block_commits
+                    (organization_id, block_id, commit_id, parents, time, pinned, received)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         organization,
                         block.to_string(),
                         commit.hash().to_hex(),
-                        metadata
+                        encode_parents(&parents),
+                        time,
+                        pinned,
+                        crate::outside::current().commit_milliseconds()
                     ],
                 )?;
-                // The blocks it started or stopped referencing changed for whoever knows of
-                // them through it.
-                let mut touched = vec![block];
-                touched.extend(relinked.iter().flatten().copied());
-                crate::changes::touch(&transaction, graph, identity.organization, &touched)?;
-                if relinked.is_some() {
-                    let before = graph.references(block);
-                    change_edges(&transaction, &organization, block, &before, &references)?;
+                note_history_change(&transaction, &organization, block, commit, false)?;
+                for (position, hash) in held.iter().enumerate() {
+                    transaction
+                        .prepare_cached(
+                            "INSERT INTO commit_objects
+                        (organization_id, block_id, commit_id, position, hash)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                        )?
+                        .execute(params![
+                            organization,
+                            block.to_string(),
+                            commit.hash().to_hex(),
+                            i64::try_from(position).map_err(|_| ServerError::Corrupt)?,
+                            hash.to_hex()
+                        ])?;
                 }
-                let content_type = graph.get(block).ok_or(ServerError::Corrupt)?.content_type;
-                let policy = crate::retention::policy(
-                    content_type,
-                    &store.policies(graph, database, identity.organization)?,
-                );
-                // Retention judges the base the journal names before this publish trims it: the
-                // old base is kept one publish longer, and a new one needs nothing of it (the
-                // commit published is the head, or a seal the head holds).
-                let freed = store.thin_history(
+                let grew = store.charge_holding(graph, &transaction, &holding)?;
+                let mut refs = store.object_refs();
+                refs.retain(&held);
+                std::mem::drop(refs);
+                graph.add_size(block, grew, true)?;
+                persist_sizes(
                     &transaction,
                     graph,
                     identity.organization,
-                    block,
-                    commit,
-                    &policy,
+                    chain(graph, block),
                 )?;
-                // A seal trims the journal only as its commit wins the head, in one transaction.
-                let trimmed = match trim {
-                    Some(asked) => crate::journal::rebase(
-                        &transaction,
-                        identity.organization,
-                        block,
-                        &crate::journal::Seal {
-                            tag: asked.tag,
-                            run: asked.run,
-                            base: asked.base,
-                            new_commit: true,
-                        },
-                    )?,
-                    None => None,
-                };
-                transaction.commit()?;
-                graph.set_references(block, &references)?;
-                graph.set_head(block, commit)?;
-                graph.set_metadata(block, metadata)?;
-                graph.touch(block)?;
-                store.objects().remove_freed(&freed);
-                Ok(PublishOutcome::Published(
-                    commit,
-                    relinked.unwrap_or_default(),
-                    trimmed,
-                ))
-            })
+            }
+            transaction.execute(
+                "UPDATE blocks SET head = ?3, metadata = ?4, version = version + 1
+             WHERE organization_id = ?1 AND id = ?2",
+                params![
+                    organization,
+                    block.to_string(),
+                    commit.hash().to_hex(),
+                    metadata
+                ],
+            )?;
+            // The blocks it started or stopped referencing changed for whoever knows of
+            // them through it.
+            let mut touched = vec![block];
+            touched.extend(relinked.iter().flatten().copied());
+            crate::changes::touch(&transaction, graph, identity.organization, &touched)?;
+            if relinked.is_some() {
+                let before = graph.references(block);
+                change_edges(&transaction, &organization, block, &before, &references)?;
+            }
+            let content_type = graph.get(block).ok_or(ServerError::Corrupt)?.content_type;
+            let policy = crate::retention::policy(
+                content_type,
+                &store.policies(graph, database, identity.organization)?,
+            );
+            // Retention judges the base the journal names before this publish trims it: the
+            // old base is kept one publish longer, and a new one needs nothing of it (the
+            // commit published is the head, or a seal the head holds).
+            let freed = store.thin_history(
+                &transaction,
+                graph,
+                identity.organization,
+                block,
+                commit,
+                &policy,
+            )?;
+            // A seal trims the journal only as its commit wins the head, in one transaction.
+            let trimmed = match trim {
+                Some(asked) => crate::journal::rebase(
+                    &transaction,
+                    identity.organization,
+                    block,
+                    &crate::journal::Seal {
+                        tag: asked.tag,
+                        run: asked.run,
+                            // One a merge brings in goes on a commit only it names.
+                            on: match asked.base.commit == Some(commit) {
+                                true => expected,
+                                false => asked.base.commit,
+                            },
+                        base: asked.base,
+                        new_commit: true,
+                    },
+                )?,
+                None => None,
+            };
+            let mut refs = store.object_refs();
+            // The commit now holds what the block held until one did, so this frees and
+            // uncharges nothing.
+            if existing.is_none() {
+                release_committed(
+                    &transaction,
+                    &mut refs,
+                    identity.organization,
+                    block,
+                    &held,
+                )?;
+            }
+            // What the commit and one it replaced both hold is counted as it was.
+            persist_refs(&transaction, &mut refs)?;
+            std::mem::drop(refs);
+            transaction.commit()?;
+            graph.set_references(block, &references)?;
+            graph.set_head(block, commit)?;
+            graph.set_metadata(block, metadata)?;
+            graph.touch(block)?;
+            store.objects().remove_freed(&freed);
+            Ok(PublishOutcome::Published(
+                commit,
+                relinked.unwrap_or_default(),
+                trimmed,
+            ))
         })
         .await
     }
@@ -1480,6 +1501,12 @@ impl ServerStore {
             freed.extend(gone);
         }
         std::mem::drop(refs);
+        // The block holds what its head does whatever went, so only the rest is asked after.
+        let held: HashSet<Hash> =
+            commit_objects(transaction, &organization.to_string(), block, head)?
+                .into_iter()
+                .collect();
+        released.retain(|hash| !held.contains(hash));
         let shrank = self.release_charged(transaction, graph, organization, block, &released)?;
         let freed = forget_objects(transaction, &freed)?;
         graph.add_size(block, shrank, false)?;
@@ -1535,60 +1562,58 @@ impl ServerStore {
             Hold::UntilCommitted => Some(self.outside().commit_milliseconds()),
         };
         self.with_graph(identity.organization, move |store, graph, database| {
-            store.keeping_refs(database, || {
-                require_edit(graph, &visibility(identity), block)?;
-                store.require_holdable(graph, database, identity, &objects, "held")?;
-                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
-                let holding =
-                    store.before_holding(&transaction, graph, identity, block, &objects)?;
-                let organization = identity.organization.to_string();
-                let mut fresh = Vec::new();
-                for hash in objects {
-                    let held: Option<Option<i64>> = transaction
-                        .prepare_cached(
-                            "SELECT held_since FROM block_objects
+            require_edit(graph, &visibility(identity), block)?;
+            store.require_holdable(graph, database, identity, &objects, "held")?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
+            let holding =
+                store.before_holding(&transaction, graph, identity, block, &objects, &[])?;
+            let organization = identity.organization.to_string();
+            let mut fresh = Vec::new();
+            for hash in objects {
+                let held: Option<Option<i64>> = transaction
+                    .prepare_cached(
+                        "SELECT held_since FROM block_objects
+                     WHERE organization_id = ?1 AND block_id = ?2 AND hash = ?3",
+                    )?
+                    .query_row(
+                        params![organization, block.to_string(), hash.to_hex()],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                match held {
+                    None => {
+                        transaction.execute(
+                        "INSERT INTO block_objects (organization_id, block_id, hash, held_since)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        params![organization, block.to_string(), hash.to_hex(), since],
+                    )?;
+                        fresh.push(hash);
+                    }
+                    // A lasting hold outlasts any other, and holding again extends a hold.
+                    Some(None) => {}
+                    Some(Some(held)) => {
+                        let extended = since.map(|since| since.max(held));
+                        transaction.execute(
+                            "UPDATE block_objects SET held_since = ?4
                          WHERE organization_id = ?1 AND block_id = ?2 AND hash = ?3",
-                        )?
-                        .query_row(
-                            params![organization, block.to_string(), hash.to_hex()],
-                            |row| row.get(0),
-                        )
-                        .optional()?;
-                    match held {
-                        None => {
-                            transaction.execute(
-                            "INSERT INTO block_objects (organization_id, block_id, hash, held_since)
-                             VALUES (?1, ?2, ?3, ?4)",
-                            params![organization, block.to_string(), hash.to_hex(), since],
+                            params![organization, block.to_string(), hash.to_hex(), extended],
                         )?;
-                            fresh.push(hash);
-                        }
-                        // A lasting hold outlasts any other, and holding again extends a hold.
-                        Some(None) => {}
-                        Some(Some(held)) => {
-                            let extended = since.map(|since| since.max(held));
-                            transaction.execute(
-                                "UPDATE block_objects SET held_since = ?4
-                             WHERE organization_id = ?1 AND block_id = ?2 AND hash = ?3",
-                                params![organization, block.to_string(), hash.to_hex(), extended],
-                            )?;
-                        }
                     }
                 }
-                let grew = store.charge_holding(graph, &transaction, &holding)?;
-                let mut refs = store.object_refs();
-                refs.retain(&fresh);
-                persist_refs(&transaction, &refs, &fresh)?;
-                graph.add_size(block, grew, true)?;
-                persist_sizes(
-                    &transaction,
-                    graph,
-                    identity.organization,
-                    chain(graph, block),
-                )?;
-                transaction.commit()?;
-                Ok(())
-            })
+            }
+            let grew = store.charge_holding(graph, &transaction, &holding)?;
+            let mut refs = store.object_refs();
+            refs.retain(&fresh);
+            persist_refs(&transaction, &mut refs)?;
+            graph.add_size(block, grew, true)?;
+            persist_sizes(
+                &transaction,
+                graph,
+                identity.organization,
+                chain(graph, block),
+            )?;
+            transaction.commit()?;
+            Ok(())
         })
         .await
     }
@@ -1623,7 +1648,7 @@ impl ServerStore {
         let mut deleted = 0;
         for organization in organizations {
             deleted += self
-                .with_graph(organization, move |store, graph, database| store.keeping_refs(database, || {
+                .with_graph(organization, move |store, graph, database| {
                     let mut expired: BTreeMap<Uuid, Vec<Hash>> = BTreeMap::new();
                     {
                         let mut statement = database.prepare(
@@ -1652,7 +1677,6 @@ impl ServerStore {
                     }
                     let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     let mut refs = store.object_refs();
-                    let mut released = Vec::new();
                     let mut freed = Vec::new();
                     for (block, hashes) in &expired {
                         for hash in hashes {
@@ -1663,9 +1687,8 @@ impl ServerStore {
                             )?;
                         }
                         freed.extend(refs.release(hashes));
-                        released.extend(hashes.iter().copied());
                     }
-                    persist_refs(&transaction, &refs, &released)?;
+                    persist_refs(&transaction, &mut refs)?;
                     std::mem::drop(refs);
                     for (block, hashes) in &expired {
                         if !graph.contains(*block) {
@@ -1685,7 +1708,7 @@ impl ServerStore {
                     transaction.commit()?;
                     store.objects().remove_freed(&freed);
                     Ok(freed.len())
-                }))
+                })
                 .await?;
         }
         Ok(deleted)
@@ -3223,10 +3246,10 @@ impl ServerStore {
                     params![organization.to_string(), block.to_string()],
                 )?;
                 freed.extend(refs.release(&pending));
-                persist_refs(connection, &refs, &pending)?;
                 held.extend(pending);
                 released.push((*block, held));
             }
+            persist_refs(connection, &mut refs)?;
         }
         for (block, held) in &released {
             self.release_charged(connection, graph, organization, *block, held)?;
@@ -3312,12 +3335,13 @@ fn release_commit(
     )?;
     note_history_change(connection, &organization.to_string(), block, commit, true)?;
     let freed = refs.release(&held);
-    persist_refs(connection, refs, &held)?;
     Ok((held, freed))
 }
 
 /// Ends the block's `Hold::UntilCommitted` holds of objects among `held`, which a commit of it now
-/// holds.
+/// holds. While the journal holds entries, one may name the same objects (a replacement's
+/// stash), which this commit's thinning would take from it: the holds stay then, and
+/// `collect_holds` ends them.
 fn release_committed(
     connection: &Connection,
     refs: &mut ObjectRefs,
@@ -3328,7 +3352,10 @@ fn release_committed(
     let pending = {
         let mut statement = connection.prepare_cached(
             "SELECT hash FROM block_objects
-             WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NOT NULL",
+             WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NOT NULL
+               AND NOT EXISTS(SELECT 1 FROM journal_entries
+                   WHERE journal_entries.organization_id = ?1
+                     AND journal_entries.block_id = ?2)",
         )?;
         let rows = statement.query_map(
             params![organization.to_string(), block.to_string()],
@@ -3352,23 +3379,19 @@ fn release_committed(
         )?;
     }
     refs.release(&taken);
-    persist_refs(connection, refs, &taken)?;
     Ok(())
 }
 
-fn persist_refs(
-    connection: &Connection,
-    refs: &ObjectRefs,
-    touched: &[Hash],
-) -> Result<(), ServerError> {
-    for hash in touched {
-        let count = refs.count(*hash);
+/// Writes the counts that changed since the last call. Call it once a transaction, after all it
+/// retains and releases: a job that fails first has the counts read again (`ServerStore::run`).
+fn persist_refs(connection: &Connection, refs: &mut ObjectRefs) -> Result<(), ServerError> {
+    for (hash, count) in refs.take_changed() {
         if count == 0 {
             connection.execute("DELETE FROM object_refs WHERE hash = ?1", [hash.to_hex()])?;
         } else {
             connection.execute(
                 "INSERT OR REPLACE INTO object_refs (hash, count) VALUES (?1, ?2)",
-                params![hash.to_hex(), i64::from(count)],
+                params![hash.to_hex(), count],
             )?;
         }
     }

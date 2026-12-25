@@ -1,6 +1,5 @@
-//! The windows a root opens beside its host's own (projects/be3/plans/host_as_platform_adapter.md,
-//! step 23): it asks with be-lib-ui-types' `WindowRequest`s (be3:root's
-//! `frame-done.window-requests`), draws each in its layer list under the id it chose, and hears
+//! The windows a root opens beside its host's own: it asks with be-lib-ui-types' `WindowRequest`s
+//! (be3:root's `frame-done.window-requests`), draws each in its layer list under the id it chose, and hears
 //! what came of them in its next frame (`frame-request.windows` and `reports`).
 
 use std::collections::BTreeMap;
@@ -9,39 +8,26 @@ use be_lib_geometry::Vec2;
 use be_lib_ui_types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest, WindowRole,
 };
-use be_wasm_root_api::{FrameRequest, WindowSize};
+use be_wasm_root_api::{FrameRequest, ShownWindow};
 
 /// The windows the root has open, as their host last showed them, and what it asked of them
 /// since its last frame.
 #[derive(Default)]
 pub struct OpenedWindows {
-    /// Each window asked open and not yet closed, with its size once the host showed it.
-    open: BTreeMap<WindowId, Option<WindowSize>>,
+    /// Each window asked open and not yet closed, as the host last showed it.
+    open: BTreeMap<WindowId, Option<ShownWindow>>,
     asked: Vec<WindowRequest>,
 }
 
 impl OpenedWindows {
-    /// Asks its host to open `window`, `size` points across, where the pointer is. An id the
-    /// root holds open already, or the host's own, the host closes again.
-    pub fn open(&mut self, window: WindowId, size: Vec2) {
+    /// Asks its host to open `window`, `size` points across, at `placement`: one on a display
+    /// (`frame-request.displays`). An id the root holds open already, or the host's own, the host
+    /// closes again.
+    pub fn open(&mut self, window: WindowId, placement: WindowPlacement, size: Vec2) {
         self.open.insert(window, None);
         self.asked.push(WindowRequest::Open {
             window,
-            placement: WindowPlacement::AtPointer,
-            size,
-            role: WindowRole::Normal,
-            level: WindowLevel::Normal,
-        });
-    }
-
-    /// Asks its host to open `window`, `size` points across, offscreen
-    /// (`WindowPlacement::Offscreen`): its host draws it into a texture, which a layer of
-    /// another of its windows shows (be-lib-layers' `Surface::Offscreen`).
-    pub fn open_offscreen(&mut self, window: WindowId, size: Vec2) {
-        self.open.insert(window, None);
-        self.asked.push(WindowRequest::Open {
-            window,
-            placement: WindowPlacement::Offscreen,
+            placement,
             size,
             role: WindowRole::Normal,
             level: WindowLevel::Normal,
@@ -60,7 +46,7 @@ impl OpenedWindows {
     }
 
     /// `window` as its host shows it this frame, once it shows it.
-    pub fn size(&self, window: WindowId) -> Option<WindowSize> {
+    pub fn shown(&self, window: WindowId) -> Option<ShownWindow> {
         self.open.get(&window).copied().flatten()
     }
 
@@ -76,9 +62,9 @@ impl OpenedWindows {
         }
         for shown in &request.windows {
             if let Some(window) = shown.window.map(WindowId::from_raw)
-                && let Some(size) = self.open.get_mut(&window)
+                && let Some(held) = self.open.get_mut(&window)
             {
-                *size = Some(shown.size);
+                *held = Some(*shown);
             }
         }
         Ok(closed)

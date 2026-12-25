@@ -34,11 +34,9 @@ pub fn Toggle(
     action: Option<Action>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = String::new())] name: Prop<String>,
-    #[prop(children)] content: Option<Render<ToggleHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<ToggleHandle, NodeId>>,
     accessibility: Option<Prop<Node>>,
 ) -> NodeId {
     let label = action_label(action.as_ref(), label);
@@ -82,7 +80,7 @@ pub fn Toggle(
         node
     }));
 
-    let content_node = content.map(|build| {
+    let content_node = face.map(|build| {
         build.call(ToggleHandle {
             checked,
             mixed,
@@ -121,8 +119,6 @@ pub fn Toggle(
             on_pointer={gesture.on_pointer()}
             focusable=true
             tab_stop
-            press_focus
-            capture_presses
             on_focus_change={focused}
             on_activate_change={by_key}
             on_activate={key_toggle}
