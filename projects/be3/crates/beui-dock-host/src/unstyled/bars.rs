@@ -38,7 +38,7 @@ use beui_dock::{
 use super::reveal::DockEdgeBand;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
-    FLOAT_INSET, Held, LeafId, State, TabId, holding_area,
+    FLOAT_INSET, Held, State, TabId, holding_area,
 };
 
 const WINDOW_ROOM: f32 = 4096.0;
@@ -104,7 +104,7 @@ impl DockBarDriver for State {
 
     fn carry(&self, bar: TabId, down: PointerPress) -> Option<Carry> {
         let dock = *self;
-        if !dock.panels.is_alive() || dock.mode.get_untracked() != DockMode::Tiled {
+        if !dock.panels.is_alive() {
             return None;
         }
         // A bar in a window of its own that moves itself moves that window.
@@ -295,7 +295,7 @@ impl State {
             .state
             .with_untracked(|state| state.bar_placement(bar))
             .is_some_and(DockBarPlacement::is_window);
-        if !windowed || self.bar_window_in_dock(bar) {
+        if !windowed || untrack(|| self.stacks()) || self.bar_window_in_dock(bar) {
             return false;
         }
         let key = self.window_key(bar);
@@ -328,9 +328,7 @@ impl State {
         match moved.stage {
             DockDragStage::Move if relayed.is_some() => self.relay(point),
             DockDragStage::Move => {
-                if self.mode.get_untracked() != DockMode::Tiled
-                    || self.relayed.get_untracked().is_some()
-                {
+                if self.relayed.get_untracked().is_some() {
                     return;
                 }
                 if self.moves_bar_window(bar) {
@@ -413,8 +411,9 @@ impl State {
         let placement = self
             .state
             .with_untracked(|state| state.bar_placement(bar))?;
-        let DockBarPlacement::Window { origin, .. } = placement else {
-            return Some(rect);
+        let origin = match placement {
+            DockBarPlacement::Window { origin, .. } if !untrack(|| self.stacks()) => origin,
+            _ => return Some(rect),
         };
         let key = self.window_key(bar);
         let window = self
@@ -432,6 +431,12 @@ impl State {
             dock.min + origin.to_vec2(),
             rect.size(),
         ))
+    }
+
+    /// Whether it shows one tab at a time, with no windows: a bar that has one is over the middle
+    /// of its edge.
+    fn stacks(&self) -> bool {
+        self.mode.get() == DockMode::Stacked
     }
 
     fn bar_window_in_dock(&self, bar: TabId) -> bool {
@@ -474,11 +479,14 @@ impl State {
     /// The body and pane rects of the pane showing `tab`.
     fn pane_areas(&self, tab: TabId) -> Option<(Rect, Rect)> {
         let state = self.state.get_untracked();
-        let leaf = state.find(tab)?.leaf;
-        if !state.is_shown(tab, DockMode::Tiled) {
+        if !state.is_shown(tab, self.mode.get_untracked()) {
             return None;
         }
-        let (body, pane) = *self.bodies.value().borrow().get(&leaf)?;
+        let bodies = self.bar_bodies.value();
+        let bodies = bodies.borrow();
+        let (_, body, pane) = bodies
+            .iter()
+            .find(|(shown, ..)| shown.get_untracked() == Some(tab))?;
         let body = measure(body.try_get()?).get_untracked()?.rect;
         let pane = pane
             .try_get()
@@ -706,7 +714,16 @@ impl State {
             pos.x.clamp(area.left(), area.right() - 1.0),
             pos.y.clamp(area.top(), area.bottom() - 1.0),
         );
-        if let Some((on, body, pane)) = self.pane_at(bar, pos) {
+        // Showing one tab at a time it has no windows, and the pane that shows the bar takes it.
+        let own = || {
+            let (on, body, pane) = self.bar_pane(bar)?;
+            Some((on, body, pane)).filter(|_| untrack(|| self.stacks()))
+        };
+        if let Some((on, body, pane)) = self.pane_at(bar, pos).or_else(own) {
+            let pos = pos2(
+                pos.x.clamp(pane.left(), pane.right()),
+                pos.y.clamp(pane.top(), pane.bottom()),
+            );
             let (edge, distance) = nearest_edge(pane, pos);
             let placement = DockBarPlacement::Over(edge, along_third(body, edge, pos));
             let stacked = self.stacked_on(bar, on, placement);
@@ -801,7 +818,7 @@ impl State {
         let dock = *self;
         create_memo(move || {
             let on = match holder {
-                BarHolder::Tab { tab, .. } => match tab.get().filter(|_| !away.get()) {
+                BarHolder::Tab(tab) => match tab.get().filter(|_| !away.get()) {
                     Some(tab) => BarOn::Pane(tab),
                     None => return Vec::new(),
                 },
@@ -1052,27 +1069,17 @@ fn float_align(edge: DockEdge, align: DockAlign) -> Align2 {
 }
 
 #[component]
-pub(super) fn DockBarred(
-    dock: State,
-    leaf: Option<LeafId>,
-    holder: BarHolder,
-    children: Child,
-) -> NodeId {
+pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> NodeId {
     let (body, pane) = match holder {
         BarHolder::Display(_) => (dock.dock_body, dock.dock_pane),
-        BarHolder::Tab { .. } => (NodeRef::new(), NodeRef::new()),
+        BarHolder::Tab(_) => (NodeRef::new(), NodeRef::new()),
     };
-    if let Some(leaf) = leaf {
-        dock.bodies.value().borrow_mut().insert(leaf, (body, pane));
+    if let BarHolder::Tab(tab) = holder {
+        let bodies = dock.bar_bodies;
+        bodies.value().borrow_mut().push((tab, body, pane));
         on_cleanup(move || {
-            dock.bodies.try_with(|bodies| {
-                let mut bodies = bodies.borrow_mut();
-                if bodies
-                    .get(&leaf)
-                    .is_some_and(|(held, _)| held.try_get() == body.try_get())
-                {
-                    bodies.remove(&leaf);
-                }
+            bodies.try_with(|bodies| {
+                bodies.borrow_mut().retain(|(_, held, _)| *held != body);
             });
         });
     }
@@ -1116,7 +1123,7 @@ fn DockBarFloats(dock: State, holder: BarHolder) -> NodeId {
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Center ends={right} />
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::End ends={right} />
             {match holder {
-                BarHolder::Tab { .. } => None,
+                BarHolder::Tab(_) => None,
                 BarHolder::Display(display) => Some(view! {
                     <Layers>
                         <DockEdgeBand dock display edge=DockEdge::Top />
@@ -1273,8 +1280,15 @@ fn DockBarLine(
             let (Some(area), Some(own)) = (area.get(), covered.get()) else {
                 return;
             };
-            let room = along(area.rect.size()) - margin * 2.0;
             let length = along(own.rect.size());
+            if length <= 0.0 {
+                padding.set(Sides::all(margin));
+                return;
+            }
+            let room = along(area.rect.size()) - margin * 2.0;
+            // Never more than there is, or the room kept for the others would widen the pane.
+            let start = start.min(room);
+            let end = end.min(room - start);
             let centred = (room - length) / 2.0;
             let at = centred.min(room - end - length).max(start);
             let shift = (at - centred) * 2.0;
@@ -1296,6 +1310,7 @@ fn DockBarLine(
             }
             padding.set(sides);
         }),
+        // The two ends share the edge: each leaves the other the room it takes, up to half of it.
         DockAlign::Start | DockAlign::End => create_effect(move || {
             let length = covered.get().map_or(0.0, |own| along(own.rect.size()));
             let extent = match length > 0.0 {
@@ -1306,6 +1321,16 @@ fn DockBarLine(
             if ends.with_untracked(|ends| ends[side] != extent) {
                 ends.update(|ends| ends[side] = extent);
             }
+            let room = area.get().map_or(0.0, |area| along(area.rect.size()));
+            let left = ends.get()[1 - side].min((room - margin * 2.0).max(0.0) / 2.0);
+            let mut sides = Sides::all(margin);
+            match (edge.direction(), align) {
+                (Direction::Horizontal, DockAlign::Start) => sides.right += left,
+                (Direction::Horizontal, _) => sides.left += left,
+                (Direction::Vertical, DockAlign::Start) => sides.bottom += left,
+                (Direction::Vertical, _) => sides.top += left,
+            }
+            padding.set(sides);
         }),
     };
     built
@@ -1319,8 +1344,8 @@ fn DockBarFloat(
     align: DockAlign,
     ends: Signal<[f32; 2]>,
 ) -> NodeId {
-    let (tab, stacked) = match holder {
-        BarHolder::Tab { tab, stacked } => (tab, stacked),
+    let tab = match holder {
+        BarHolder::Tab(tab) => tab,
         BarHolder::Display(display) => {
             return view! {
                 <DockBarOverlay dock display edge align ends />
@@ -1330,7 +1355,7 @@ fn DockBarFloat(
     let bars = dock.bars_at(holder, edge, true, move |placement| match placement {
         DockBarPlacement::Over(held, at) => held == edge && at == align,
         DockBarPlacement::Window { edge: held, .. } => {
-            held == edge && align == DockAlign::Center && stacked
+            held == edge && align == DockAlign::Center && dock.stacks()
         }
         DockBarPlacement::Beside(..) => false,
     });
@@ -1406,7 +1431,6 @@ fn DockBarOverlay(
     align: DockAlign,
     ends: Signal<[f32; 2]>,
 ) -> NodeId {
-    let mode = dock.mode;
     let bars =
         dock.bars_at(
             BarHolder::Display(display),
@@ -1415,7 +1439,7 @@ fn DockBarOverlay(
             move |placement| match placement {
                 DockBarPlacement::Over(held, at) => held == edge && at == align,
                 DockBarPlacement::Window { edge: held, .. } => {
-                    held == edge && align == DockAlign::Center && mode.get() == DockMode::Stacked
+                    held == edge && align == DockAlign::Center && dock.stacks()
                 }
                 DockBarPlacement::Beside(..) => false,
             },
@@ -1858,10 +1882,8 @@ pub(super) fn shared_key(key: Option<String>, bar: TabId) -> String {
 
 #[derive(Clone, Copy)]
 pub(super) enum BarHolder {
-    Tab {
-        tab: Memo<Option<TabId>>,
-        stacked: bool,
-    },
+    /// The bars of the pane that shows a tab.
+    Tab(Memo<Option<TabId>>),
     /// The dock's own bars, on one of its displays, by its place among them.
     Display(usize),
 }
