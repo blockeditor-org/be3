@@ -117,7 +117,7 @@ mod web {
         ImeEvent, Input, KeyPress, PointerButton, PointerInput, PointerPhase, PointerPress,
         PointerStage, ScrollGesture, WheelInput, ZoomGesture,
     };
-    use beui_types::{FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2};
+    use beui_types::{Direction, FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2};
     use wasm_bindgen::JsCast;
 
     use super::{Handlers, Switches};
@@ -158,6 +158,8 @@ mod web {
         taken: Cell<bool>,
         /// Whether a finger the node owns has settled on an axis its claim takes.
         settled: Cell<bool>,
+        /// A finger the node listens to that has yet to settle on an axis, and where it went down.
+        unsettled: Cell<Option<(i32, Pos2)>>,
         /// Ends an owned press released over the node once its click has had the chance to come.
         awaiting: Cell<Option<crate::frame::Timer>>,
         /// The listeners `attach_hold` gave, and the element they are on.
@@ -563,8 +565,18 @@ mod web {
                     self.held.set(None);
                 }
             }
+            if event.pointer_type() == "touch" {
+                input.settles = self.finger_settles(event.pointer_id(), stage, input.pos);
+                // The moves bubble, innermost first, and what an answer keeps them from cannot
+                // refuse them later: there is one round, the last.
+                input.unclaimed = input.settles.is_some();
+            }
             let button = input.button;
+            let settles = input.settles;
             let taken = self.handlers.on_pointer.call(input);
+            if let Some(axis) = settles.filter(|_| taken) {
+                cancel_owners(event.pointer_id(), axis);
+            }
             if stage == PointerStage::Down
                 && taken
                 && let Some(button) = button
@@ -576,6 +588,26 @@ mod web {
                 }
             }
             taken
+        }
+
+        /// The axis a finger the node listens to settles on with this move, where its claim keeps
+        /// the browser from panning along that.
+        fn finger_settles(
+            &self,
+            pointer: i32,
+            stage: PointerStage,
+            pos: Pos2,
+        ) -> Option<Direction> {
+            if stage != PointerStage::Move {
+                let down = stage == PointerStage::Down;
+                self.unsettled.set(down.then_some((pointer, pos)));
+                return None;
+            }
+            let (_, origin) = (self.unsettled.get()).filter(|(finger, _)| *finger == pointer)?;
+            let slop = beui_types::input::TOUCH_DRAG_THRESHOLD;
+            let settled = settle_finger(pos - origin, slop, &[self.switches.moves.get()])?;
+            self.unsettled.set(None);
+            settled.claimant.map(|_| settled.axis)
         }
 
         fn ime_events(&self, events: Vec<Input>) {
@@ -1030,6 +1062,13 @@ mod web {
         moved: bool,
     }
 
+    impl Owners {
+        fn upgraded(&self) -> Vec<Rc<State>> {
+            let owners = self.owners.iter();
+            owners.filter_map(std::rc::Weak::upgrade).collect()
+        }
+    }
+
     thread_local! {
         /// The last finger whose hold was a secondary press or was kept.
         static HELD: Cell<Option<i32>> = const { Cell::new(None) };
@@ -1081,6 +1120,19 @@ mod web {
         });
     }
 
+    /// Takes the press of a finger that a listener took along `axis` from its owners that do not
+    /// take that, as natively.
+    fn cancel_owners(pointer: i32, axis: Direction) {
+        let owners = OWNERS.with(|owners| owners.borrow().get(&pointer).map(Owners::upgraded));
+        for owner in owners.into_iter().flatten() {
+            if !owner.switches.moves.get().takes(axis)
+                && let Some(element) = owner.element()
+            {
+                owner.lose_finger(&element);
+            }
+        }
+    }
+
     /// Settles a finger held still past the long-press delay, once for its pointer
     /// (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md): the innermost owner that keeps a
     /// held finger takes it, hears `Held` with the primary button, and the others lose the
@@ -1093,10 +1145,7 @@ mod web {
             match owners.get_mut(&pointer) {
                 Some(held) if !held.settled && !held.moved => {
                     held.settled = true;
-                    held.owners
-                        .iter()
-                        .filter_map(std::rc::Weak::upgrade)
-                        .collect()
+                    held.upgraded()
                 }
                 _ => Vec::new(),
             }
@@ -1736,6 +1785,7 @@ mod web {
             left: Cell::new(false),
             taken: Cell::new(false),
             settled: Cell::new(false),
+            unsettled: Cell::new(None),
             awaiting: Cell::new(None),
             hold_listeners: RefCell::default(),
         });
