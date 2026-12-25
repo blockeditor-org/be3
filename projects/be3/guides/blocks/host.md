@@ -1124,8 +1124,11 @@ none. `change_child` hands back a `ChildChanged` that says so once the replica
 answers (`Replicas::change_answered`, awaited beside the worker's loop), and
 the moves, reorders and copies an editor asks for (be-host-blocks' `transfers`,
 which whatever runs the editors steps each frame through its `TransferHost`)
-each wait on it: a refusal puts the block back where it was and says why
-(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). Before any of that, each is
+each wait on it: a refusal leaves the block where it was and says why
+(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). A move adds the block to
+its destination, then changes its parent, and takes it out of its source last,
+so an app killed at any point leaves it in one of them at least; a source that
+does not let go has the first two undone. Before any of that, each is
 refused unless the account may edit the containers it changes, and the block
 itself when it gets another parent (`be_host_stack::access`, under any
 simulated); only the account's own Unfiled passes without asking, and a
