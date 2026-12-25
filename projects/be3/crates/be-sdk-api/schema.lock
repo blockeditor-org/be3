@@ -1037,6 +1037,7 @@ struct FrameReport
   14 retired work_area
   15 backdrop
   16 laid_view
+  17 keeps_focus
 
 struct FrameSpec
   1 chrome
