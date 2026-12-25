@@ -5,7 +5,7 @@ use crate::base::interactive::{InteractiveNode, local_in};
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::layer::LayerKind;
-use crate::node::{NodeOf, Rects};
+use crate::node::{NodeMap, NodeOf, Placed, Rects};
 use beui_types::FingerMoves;
 use beui_types::Modifiers;
 use beui_types::NodeId;
@@ -406,25 +406,72 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
     }
 }
 
+/// What each node reaches with all it holds. A subtree in one space is held in that space's own
+/// coordinates, which a scroll or a pan leaves as they are: only the nodes around what moved are
+/// worked out again.
+#[derive(Default)]
+pub(crate) struct Bounds {
+    /// `Rects::placings` and what the subtrees that lie in one space reach in it, or `None` for
+    /// one that lies in several.
+    settled: (u64, NodeMap<Option<Rect>>),
+    /// `Rects::version` and what the others reach in the window.
+    moving: (u64, NodeMap<Rect>),
+}
+
 fn bounds(doc: &mut Document, rects: &Rects, id: NodeId) -> Rect {
-    if doc.interact_bounds_version != Some(rects.version()) {
-        doc.interact_bounds.clear();
-        doc.interact_bounds_version = Some(rects.version());
+    if doc.hit_bounds.settled.0 != rects.placings() {
+        doc.hit_bounds.settled.0 = rects.placings();
+        doc.hit_bounds.settled.1.clear();
     }
-    if let Some(bounds) = doc.interact_bounds.get(&id) {
-        return *bounds;
+    if doc.hit_bounds.moving.0 != rects.version() {
+        doc.hit_bounds.moving.0 = rects.version();
+        doc.hit_bounds.moving.1.clear();
     }
-    let Some(rect) = rects.get(&id) else {
+    let Some(placed) = rects.placed(&id) else {
         return Rect::NOTHING;
     };
-    doc.interact_bounds.insert(id, rect);
-    let mut bounds = rect;
+    if let Some(settled) = settled_bounds(doc, rects, id, placed) {
+        return rects.transform(placed.space).rect(settled);
+    }
+    if let Some(bounds) = doc.hit_bounds.moving.1.get(&id) {
+        return *bounds;
+    }
+    let mut bounds = rects.transform(placed.space).rect(placed.rect);
+    // Held before its children's, so that one that names itself among them ends.
+    doc.hit_bounds.moving.1.insert(id, bounds);
     for child in doc.arena.get(id).pointer_children() {
-        if rects.contains_key(&child) && doc.arena.contains(child) {
+        if doc.arena.contains(child) {
             bounds = bounds.union(self::bounds(doc, rects, child));
         }
     }
-    doc.interact_bounds.insert(id, bounds);
+    doc.hit_bounds.moving.1.insert(id, bounds);
+    bounds
+}
+
+/// What `id`, placed at `placed`, and all it holds reach in its space, or `None` where some of it
+/// is in another.
+fn settled_bounds(doc: &mut Document, rects: &Rects, id: NodeId, placed: Placed) -> Option<Rect> {
+    if let Some(settled) = doc.hit_bounds.settled.1.get(&id) {
+        return *settled;
+    }
+    doc.hit_bounds.settled.1.insert(id, Some(placed.rect));
+    let mut bounds = Some(placed.rect);
+    for child in doc.arena.get(id).pointer_children() {
+        let Some(at) = rects.placed(&child).filter(|_| doc.arena.contains(child)) else {
+            continue;
+        };
+        let inside = match at.space == placed.space {
+            true => settled_bounds(doc, rects, child, at),
+            false => None,
+        };
+        bounds = bounds
+            .zip(inside)
+            .map(|(bounds, inside)| bounds.union(inside));
+        if bounds.is_none() {
+            break;
+        }
+    }
+    doc.hit_bounds.settled.1.insert(id, bounds);
     bounds
 }
 
