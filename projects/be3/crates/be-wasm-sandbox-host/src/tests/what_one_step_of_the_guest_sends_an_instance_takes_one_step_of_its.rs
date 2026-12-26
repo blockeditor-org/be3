@@ -21,16 +21,15 @@ fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
     let (instance, waits) = pump.run(async move {
         let waits = instance.next();
         // Its call goes out with this step, so that dropping it below is a step's cancel.
-        instance.send(Vec::new()).await.unwrap();
         (instance, waits)
     });
     pump.run(async move {
         for size in [1, 2] {
-            instance.send(vec![vec![size]]).detach();
+            instance.send(vec![vec![size]]);
         }
         drop(waits);
-        instance.send(vec![vec![3]]).detach();
-        instance.send(vec![b"draw".to_vec()]).detach();
+        instance.send(vec![vec![3]]);
+        instance.send(vec![b"draw".to_vec()]);
         let mut echoed = Vec::new();
         while echoed.len() < 4 {
             echoed.extend(instance.next().await.unwrap().unwrap());

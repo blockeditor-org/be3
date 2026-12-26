@@ -782,6 +782,17 @@ impl Drive<'_> {
         self.context.inner.drive.unhurried.set(!hurried);
     }
 
+    /// Says whether a driver waits, in the next frame, for the program to be done (`waits`).
+    pub fn set_waits(&self, waits: bool) {
+        self.context.inner.drive.waits.set(waits);
+    }
+
+    /// Whether a driver waits for the program: for `Program::busy` to name nothing, or for what
+    /// it says of its server. Only then does a program need to find out what only a driver asks.
+    pub fn waits(&self) -> bool {
+        self.context.inner.drive.waits.get()
+    }
+
     /// Holds the program's storage, or releases it (`drive store hold`, `store now`): a fault a
     /// test injects, as a slow disk would hold what the program saves.
     pub fn set_store_held(&self, held: bool) {

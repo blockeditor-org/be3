@@ -292,15 +292,7 @@ impl Stack {
         if frames.is_empty() {
             return;
         }
-        let sent = self.0.instance.send(frames);
-        let stack = Rc::downgrade(&self.0);
-        be_wasm_ops::guest::spawn(async move {
-            if let Err(error) = sent.await
-                && let Some(stack) = stack.upgrade()
-            {
-                Self(stack).fail(format!("the sandbox answered {error:?}"));
-            }
-        });
+        self.0.instance.send(frames);
     }
 
     /// Hears what it sends until it stops or is let go of: the answers to the root's calls.
@@ -1094,29 +1086,17 @@ pub fn relay_push_sync() {
             let _ = host::sync_push(sync).await;
         });
     };
-    let mut connected = false;
-    follow(
-        |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
-        |in_step| in_step.generation,
-        move |heard| match heard {
-            Heard::Reached(_) => connected = false,
-            Heard::Said(in_step) => {
-                if in_step.connected && !connected {
-                    tell(PushSync::Subscribe);
-                }
-                connected = in_step.connected;
-            }
-            Heard::Failed(_) => {}
-        },
-    )
-    .detach();
-    let mut accounts = None;
+    let (mut accounts, mut connected) = (None, false);
     follow(
         |stack, seen| Some(stack.core(seen)),
         |core| core.generation,
         move |heard| match heard {
-            Heard::Reached(_) => accounts = None,
+            Heard::Reached(_) => (accounts, connected) = (None, false),
             Heard::Said(core) => {
+                if core.connected && !connected {
+                    tell(PushSync::Subscribe);
+                }
+                connected = core.connected;
                 let keeps = !core.accounts.is_empty();
                 if accounts == Some(true) && !keeps {
                     tell(PushSync::Unsubscribe);
@@ -1287,12 +1267,15 @@ pub(crate) fn told(change: be_wasm_host_types::Lifecycle) -> Answer<()> {
 /// Answers `be3:root`'s `status.in-step`, which every root built on be-sdk-root exports: how the
 /// stack's instance the root reaches stands (`Stack::in_step`), once
 /// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
-/// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
-/// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
+/// relays it, starting its watch afresh as the root reaches another stack; an instance that cannot
+/// say is busy saying why, so drive waits rather than taking it as idle. A call let go of
+/// unanswered ends the relay, so the stack counts nothing no one asks for.
 pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
-    if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
-        relay_in_step();
+    if IN_STEP.with_borrow(|relay| relay.following.is_none()) {
+        let following = relay_in_step();
+        IN_STEP.with_borrow_mut(|relay| relay.following = Some(following));
     }
+    let asked = AskedInStep;
     Box::pin(async move {
         until_in_step(move |relay| {
             relay
@@ -1301,56 +1284,40 @@ pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
                 .is_some_and(|value| value.generation != seen)
         })
         .await;
+        std::mem::forget(asked);
         IN_STEP.with_borrow(|relay| relay.value.clone().unwrap_or_default())
     })
 }
 
-/// What `in_step` relays, for the root's life.
+/// A call of `in_step` unanswered: let go of so, no one asks, and the relay ends.
+struct AskedInStep;
+
+impl Drop for AskedInStep {
+    fn drop(&mut self) {
+        let following = IN_STEP.with_borrow_mut(|relay| {
+            relay.value = None;
+            relay.following.take()
+        });
+        drop(following);
+    }
+}
+
+/// What `in_step` relays, and which stack the root reaches.
 #[derive(Default)]
 struct InStepRelay {
     /// What it answers, in the root's own generations.
     value: Option<InStep>,
-    /// Whether the task relaying it runs.
-    running: bool,
+    /// The watch it relays, while it is asked.
+    following: Option<Following>,
     /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
     /// afresh.
     reach_epoch: u64,
     /// What the stack last said, which `value` is made of.
     said: InStep,
-    /// How many closes the apps have yet to answer (`UnansweredClose`): what their editors have
-    /// left to say is not saved.
-    closes: usize,
     /// The apps that stopped, and why (`note_stop`).
     stopped: Vec<String>,
     /// What waits on it to change.
     wakers: Vec<Waker>,
-}
-
-/// A close an app has yet to answer: while there is one, the root's host is told something is
-/// unsaved, so a close of it asks the root, which waits (`crate::closes_answered`).
-pub(crate) struct UnansweredClose(());
-
-impl UnansweredClose {
-    pub(crate) fn new() -> Self {
-        count_closes(|closes| closes + 1);
-        Self(())
-    }
-}
-
-impl Drop for UnansweredClose {
-    fn drop(&mut self) {
-        count_closes(|closes| closes - 1);
-    }
-}
-
-fn count_closes(count: impl FnOnce(usize) -> usize) {
-    change_in_step(|relay| {
-        relay.closes = count(relay.closes);
-        // Before the stack said anything, the host is told nothing yet.
-        if relay.value.is_some() {
-            relay.publish();
-        }
-    });
 }
 
 /// Has drive's `running` say, as `stopped`, that an app stopped, each once.
@@ -1402,13 +1369,11 @@ fn publish_in_step(said: InStep) {
 }
 
 impl InStepRelay {
-    /// Makes its value of what the stack said, the closes unanswered and the apps that stopped,
-    /// counting a change in the root's generations.
+    /// Makes its value of what the stack said and the apps that stopped, counting a change in the root's generations.
     fn publish(&mut self) {
         let generation = self.value.as_ref().map_or(0, |value| value.generation);
         let said = InStep {
             generation,
-            unsaved: self.said.unsaved || self.closes > 0,
             running: [&self.said.running[..], &self.stopped].concat(),
             ..self.said.clone()
         };
@@ -1421,10 +1386,9 @@ impl InStepRelay {
     }
 }
 
-/// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change (`follow`): out of step, with nothing to lose, while it reaches no
-/// instance yet.
-fn relay_in_step() {
+/// Watches what drive waits on of the stack's instance the root reaches, publishing each change
+/// (`follow`): out of step while it reaches no instance yet.
+fn relay_in_step() -> Following {
     follow(
         |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |said| said.generation,
@@ -1446,12 +1410,10 @@ fn relay_in_step() {
             )),
         },
     )
-    .detach();
 }
 
 /// What drive waits on of an instance that has not said, or could not: busy and out of step
-/// for `busy` and `unsynced`, and holding what is unsaved, as what it cannot say might be lost,
-/// so a close asks.
+/// for `busy` and `unsynced`.
 fn unknown_in_step(busy: &str, unsynced: &str) -> InStep {
     InStep {
         generation: 0,
@@ -1459,7 +1421,6 @@ fn unknown_in_step(busy: &str, unsynced: &str) -> InStep {
         unsynced: vec![unsynced.to_owned()],
         on_server: false,
         connected: false,
-        unsaved: true,
         running: Vec::new(),
     }
 }

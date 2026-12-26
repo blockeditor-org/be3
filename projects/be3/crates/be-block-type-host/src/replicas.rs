@@ -7754,11 +7754,6 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    fn acknowledge(&mut self, module: usize, reply: Reply<()>) {
-        self.modules
-            .call(module, |connection| reply.send(connection, &()));
-    }
-
     fn refuse(&mut self, module: usize, op: OpId) {
         self.modules.call(module, |connection| {
             connection.complete(op, Outcome::Err(OpError::Canceled));
@@ -8218,8 +8213,7 @@ impl<H: Host> Replicas<H> {
         };
         match call {
             Call::Clock { .. } | Call::SleepUntil { .. } | Call::InStepAt { .. } => false,
-            Call::Send { reply, to, bytes } => {
-                self.acknowledge(module, reply);
+            Call::Send { to, bytes, .. } => {
                 match to {
                     // Only to an editor attached now: one attached for its kept edits alone
                     // (`Open::departed`), or detached since the replica wrote, takes nothing.
@@ -8302,10 +8296,10 @@ impl<H: Host> Replicas<H> {
                 false
             }
             Call::KeepCarried {
-                reply,
                 epoch,
                 restarts,
                 carried,
+                ..
             } => {
                 // Under the restart they were carried over, as a status reporting it would keep
                 // them (`report`), whichever comes first. The opening after this one carries
@@ -8324,15 +8318,9 @@ impl<H: Host> Replicas<H> {
                         .collect();
                     open.edits_changed = true;
                 }
-                self.acknowledge(module, reply);
                 false
             }
-            Call::RebaseJournal {
-                reply,
-                epoch,
-                journal,
-            } => {
-                self.acknowledge(module, reply);
+            Call::RebaseJournal { epoch, journal, .. } => {
                 // Asked by an earlier opening, whose numbers may be of another order than this
                 // one's: this one asks again if it still has to.
                 if self
@@ -8373,8 +8361,7 @@ impl<H: Host> Replicas<H> {
                 }
                 false
             }
-            Call::Rejoin { reply, epoch } => {
-                self.acknowledge(module, reply);
+            Call::Rejoin { epoch, .. } => {
                 // One asked by an earlier opening was answered by the one after it.
                 if self
                     .open
@@ -8535,10 +8522,9 @@ impl<H: Host> Replicas<H> {
                 });
                 false
             }
-            Call::LetGoRefused { reply, id } => {
+            Call::LetGoRefused { id, .. } => {
                 // One the device could not let go of shows again when the block opens again.
                 let _ = peer.let_go_refused(block, id);
-                self.acknowledge(module, reply);
                 false
             }
             Call::ReadLog { reply, from, limit } => {
@@ -8967,8 +8953,7 @@ impl<H: Host> Replicas<H> {
                 });
                 false
             }
-            Call::Claim { reply } => {
-                self.acknowledge(module, reply);
+            Call::Claim { .. } => {
                 if !peer.is_attached() || made_up {
                     return false;
                 }
@@ -8981,12 +8966,10 @@ impl<H: Host> Replicas<H> {
                 });
                 false
             }
-            Call::ReportStatus { reply, status } => {
-                self.acknowledge(module, reply);
+            Call::ReportStatus { status, .. } => {
                 self.take_status((peer, shared), replica, status).await
             }
-            Call::Described { reply, description } => {
-                self.acknowledge(module, reply);
+            Call::Described { description, .. } => {
                 let reader = self.open.get(&replica).is_some_and(|open| open.reader);
                 let references = peer.resolve(block, description.references.clone(), &[]);
                 H::described(shared, block, references, description);
@@ -9003,12 +8986,11 @@ impl<H: Host> Replicas<H> {
                 true
             }
             Call::Conflict {
-                reply,
                 ours,
                 theirs,
                 count,
+                ..
             } => {
-                self.acknowledge(module, reply);
                 H::conflict(
                     shared,
                     block,
@@ -9020,8 +9002,7 @@ impl<H: Host> Replicas<H> {
                 );
                 true
             }
-            Call::Error { reply, message } => {
-                self.acknowledge(module, reply);
+            Call::Error { message, .. } => {
                 H::report(shared, Some(block), format!("{block}: {message}"));
                 false
             }

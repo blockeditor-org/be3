@@ -1083,6 +1083,10 @@ pub mod frames {
         /// Whether all the frame shows of what the root opened is that it loads: a host that says
         /// or tests that its root shows waits for a frame that shows more.
         pub loading: bool,
+        /// Whether some change is not saved to this device yet, or may not be, as an app has yet
+        /// to finish closing an editor: a close asks the person first, which a host that must
+        /// answer at once (a browser tab's) answers from this.
+        pub unsaved: bool,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

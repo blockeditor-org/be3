@@ -820,7 +820,7 @@ impl Screens {
     pub(crate) fn outbound(&mut self) -> bool {
         let missing = crate::fonts::take_missing();
         if !missing.is_empty() {
-            be_sdk_api::host::guest::missing_characters(missing).detach();
+            be_sdk_api::host::guest::missing_characters(missing);
         }
         let woken = self.dirty.editors().clone();
         let everything = std::mem::take(&mut self.reporting_everything);

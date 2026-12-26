@@ -126,7 +126,7 @@ impl Runtime {
                 self.asked = false;
                 let laid = surfaces.lay_out(&mut self.screens);
                 if surfaces.take_relaid() {
-                    be_sdk_api::host::guest::layout(surfaces.layout().clone()).detach();
+                    be_sdk_api::host::guest::layout(surfaces.layout().clone());
                 }
                 match laid {
                     Some((commit, ran)) => {
@@ -134,7 +134,7 @@ impl Runtime {
                         // are both answered by this frame: answering one per frame would leave the
                         // last of a burst unanswered until the host asked for another.
                         self.laid = Some((commit.serial, ran, wire.draws_asked()));
-                        be_sdk_api::host::guest::laid_out(commit).detach();
+                        be_sdk_api::host::guest::laid_out(commit);
                         self.waker.wake();
                     }
                     // The host took the last screen away after it asked, and both came in one
@@ -143,7 +143,7 @@ impl Runtime {
                     // the same, with what its editors say of themselves: a `frame-needed` before
                     // it would be met by this draw.
                     None => {
-                        be_sdk_api::host::guest::laid_out(self.screens.commit()).detach();
+                        be_sdk_api::host::guest::laid_out(self.screens.commit());
                         wire.drawn(
                             PresentCommit {
                                 serial: self.screens.serial(),
@@ -158,11 +158,11 @@ impl Runtime {
                 }
                 if surfaces.take_owed() {
                     self.asked = true;
-                    be_sdk_api::host::guest::frame_needed().detach();
+                    be_sdk_api::host::guest::frame_needed();
                 }
             } else if (changed || replaced) && !self.asked {
                 self.asked = true;
-                be_sdk_api::host::guest::frame_needed().detach();
+                be_sdk_api::host::guest::frame_needed();
             }
         }
         for painted in paintings {
@@ -173,7 +173,7 @@ impl Runtime {
         let marked = self.screens.take_woken() && self.laid.is_none();
         if (self.screens.outbound() || marked) && !self.asked && self.surfaces.is_some() {
             self.asked = true;
-            be_sdk_api::host::guest::frame_needed().detach();
+            be_sdk_api::host::guest::frame_needed();
         }
         for sent in put_away {
             sent.send(());
@@ -194,7 +194,7 @@ impl Runtime {
             return Ok(false);
         }
         surfaces.place(layout.clone());
-        be_sdk_api::host::guest::layout(layout).detach();
+        be_sdk_api::host::guest::layout(layout);
         Ok(true)
     }
 }

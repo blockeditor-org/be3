@@ -18,8 +18,14 @@ pub trait Runnable {
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<Self::Presented>, String>;
 
-    fn take_wake(&mut self) -> bool;
+    /// Whether the last step changed something its spawner reads beside what it sent, and waits
+    /// to hear of.
+    fn take_changed(&mut self) -> bool {
+        false
+    }
 
+    /// Hands the guest what asks for another step of it, which its thread runs as soon as it is
+    /// free: its spawner hears only of what that step sends.
     fn on_wake(&self, wake: Wake);
 
     /// Hands the guest's own host a way to step it on its thread with nothing from the spawner,
@@ -235,11 +241,12 @@ impl HostSteps {
     }
 }
 
-/// What the guest's thread runs next: a step on the spawner's frames, or one its host asked for,
-/// or nothing more, once the spawner let go of it (the guest's host may hold a sender still).
+/// What the guest's thread runs next: a step on the spawner's frames, one its host asked for, one
+/// the guest woke itself for, or nothing more, once the spawner let go of it (the guest's host may hold a sender still).
 enum Order {
     Spawner(Vec<Vec<u8>>),
     Host,
+    Woken,
     Stop,
 }
 
@@ -279,7 +286,6 @@ pub struct Threaded<P> {
     steps: Sender<Order>,
     /// Its place under the pacer it was spawned under, if any (`paced`).
     gate: Option<Arc<dyn Gate>>,
-    woken: Arc<AtomicBool>,
     events: Receiver<Event<P>>,
     interrupt: Box<dyn Fn() + Send>,
     thread: Option<Stopping>,
@@ -329,8 +335,9 @@ impl<P: Presented> Channel for Threaded<P> {
         }
     }
 
+    /// Its thread runs the steps it wakes itself for.
     fn take_woken(&mut self) -> bool {
-        self.woken.swap(false, Ordering::AcqRel)
+        false
     }
 
     fn wait(&mut self, timeout: Duration) -> Option<Received<P>> {
@@ -367,13 +374,17 @@ pub fn spawn<R: Runnable + 'static>(
     let thread_gate = gate.clone();
     let (reports, events) = mpsc::channel();
     let (ending, ended) = mpsc::channel();
-    let woken = Arc::new(AtomicBool::new(false));
+    let woken = Woken::default();
     let guest_wake: Wake = {
-        let woken = Arc::clone(&woken);
-        let wake = Arc::clone(&wake);
+        let (woken, steps, gate) = (woken.clone(), steps.clone(), gate.clone());
         Arc::new(move || {
-            woken.store(true, Ordering::Release);
-            wake();
+            // Many wakes before the next step ask for that one step.
+            if !woken.0.swap(true, Ordering::AcqRel)
+                && steps.send(Order::Woken).is_ok()
+                && let Some(gate) = &gate
+            {
+                gate.wanted();
+            }
         })
     };
     let handle = thread::Builder::new()
@@ -392,7 +403,7 @@ pub fn spawn<R: Runnable + 'static>(
                 gate: thread_gate,
             };
             let ran = be_wasm_panic::contain(move || {
-                let running = move || run(load, guest_wake, host_steps, orders, reporter);
+                let running = move || run(load, (guest_wake, woken), host_steps, orders, reporter);
                 match pacer {
                     Some(pacer) => paced(pacer, running),
                     None => running(),
@@ -417,12 +428,15 @@ pub fn spawn<R: Runnable + 'static>(
     Ok(Threaded {
         steps,
         gate,
-        woken,
         events,
         interrupt,
         thread: Some(Stopping { handle, ended }),
     })
 }
+
+/// Whether the guest woke itself since its last step began, whatever that step was asked for by.
+#[derive(Clone, Default)]
+struct Woken(Arc<AtomicBool>);
 
 /// How a guest's thread tells its spawner what a step produced: the event, the wake, and its
 /// gate under a pacer.
@@ -435,7 +449,7 @@ struct Reporter<P> {
 
 fn run<R: Runnable>(
     load: impl FnOnce() -> Result<R, String>,
-    guest_wake: Wake,
+    (guest_wake, woken): (Wake, Woken),
     host_steps: HostSteps,
     orders: Receiver<Order>,
     reporter: Reporter<R::Presented>,
@@ -455,8 +469,12 @@ fn run<R: Runnable>(
     };
     // Under a pacer, what the guest sends, which a test counts.
     let tally = RefCell::new(Tally::default());
-    let report = |event: Event<R::Presented>, woken: bool, mut crossing: Crossing| {
-        let quiet = event.quiet(woken);
+    let report = |mut event: Event<R::Presented>, changed: bool, mut crossing: Crossing| {
+        let quiet = event.quiet(changed);
+        if let Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced) = &mut event
+        {
+            produced.follows = woken.0.load(Ordering::Acquire);
+        }
         let mut bytes = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
                 tally.borrow_mut().sent(&produced.outbound)
@@ -526,10 +544,15 @@ fn run<R: Runnable>(
         }
     }
     for order in orders {
-        if matches!(order, Order::Stop) {
-            break;
+        match order {
+            Order::Stop => break,
+            // A step since took in what it woke for. Under a pacer each step asked for is run, as
+            // it counts them.
+            Order::Woken if gate.is_none() && !woken.0.load(Ordering::Acquire) => continue,
+            _ => {}
         }
         enter();
+        woken.0.store(false, Ordering::Release);
         let event = match order {
             Order::Spawner(frames) => {
                 if gate.is_some() {
@@ -537,13 +560,13 @@ fn run<R: Runnable>(
                 }
                 guest.step(frames).map(Event::Stepped)
             }
-            Order::Host => guest.step(Vec::new()).map(Event::Ran),
+            Order::Host | Order::Woken => guest.step(Vec::new()).map(Event::Ran),
             Order::Stop => unreachable!("a stop ends the loop before its step"),
         }
         .unwrap_or_else(Event::Failed);
-        let woken = guest.take_wake();
+        let changed = guest.take_changed();
         let failed = matches!(event, Event::Failed(_));
-        if !report(event, woken, guest.take_crossing()) || failed {
+        if !report(event, changed, guest.take_crossing()) || failed {
             return;
         }
     }

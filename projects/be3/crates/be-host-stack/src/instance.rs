@@ -8,7 +8,10 @@
 //! be-host-core implements, so projects/be3/crates/be-host-stack-instance, its module, builds `Stack` with
 //! all three.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
@@ -306,6 +309,8 @@ struct Served {
     core: CoreWatch,
     /// The blocks kept hosting as `core` last showed them, which the editors hold.
     hosting_shown: RefCell<Vec<be_wasm_stack_api::HostedBlock>>,
+    /// Whether it is connected to its server, as `core` last said (`core-view.connected`).
+    connected_shown: Cell<bool>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
     notices: Watch<ShownNotices>,
     /// The generation of be-host-base's notices `notices` last counted.
@@ -523,6 +528,10 @@ impl<T: Generations> Watch<T> {
     /// Whether a call waits for it to change, or it holds nothing yet: a value dear to read is
     /// counted only then.
     fn wanted(&self) -> bool {
+        // Those let go of wait no more.
+        self.watching
+            .borrow_mut()
+            .retain(|answer| !answer.is_closed());
         self.value.borrow().is_none() || !self.watching.borrow().is_empty()
     }
 
@@ -571,6 +580,7 @@ impl Stack {
             headless: Watch::default(),
             core: CoreWatch::default(),
             hosting_shown: RefCell::default(),
+            connected_shown: Cell::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
             open_core,
@@ -627,7 +637,6 @@ impl Stack {
             on_server,
             unsynced: crate::unsynced(),
             connected: crate::status().connected,
-            unsaved: crate::status().unsaved > 0,
             running: editors.running(),
         }
     }
@@ -666,7 +675,7 @@ impl Stack {
             .saving
             .count(saving_now(self.0.editors.borrow().transfers()));
         let stated = self.0.state.wanted() && self.0.state.count(state_now());
-        let stepped = self.0.in_step.count(self.in_step_now());
+        let stepped = self.0.in_step.wanted() && self.0.in_step.count(self.in_step_now());
         let core = self.0.core_state.borrow();
         let closed = self.0.editor_asks.count(EditorAsks {
             leaves: core.as_ref().map_or(0, |core| core.leaves()),
@@ -691,11 +700,17 @@ impl Stack {
         // The blocks kept hosting are the editors' (their host components), shown with the rest.
         let hosting = self.0.editors.borrow().kept_hosting();
         let hosted = *self.0.hosting_shown.borrow() != hosting;
+        let connected = crate::status().connected;
+        let moved = self.0.connected_shown.replace(connected) != connected || hosted;
         if hosted {
             *self.0.hosting_shown.borrow_mut() = hosting.clone();
         }
-        let shown = match built.or_else(|| hosted.then(|| self.0.core.view()).flatten()) {
-            Some(view) => self.0.core.count(CoreView { hosting, ..view }),
+        let shown = match built.or_else(|| moved.then(|| self.0.core.view()).flatten()) {
+            Some(view) => self.0.core.count(CoreView {
+                hosting,
+                connected,
+                ..view
+            }),
             None => false,
         };
         // Read again only once they changed.

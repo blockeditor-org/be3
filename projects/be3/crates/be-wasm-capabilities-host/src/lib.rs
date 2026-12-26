@@ -378,12 +378,9 @@ pub struct Serving {
     told: std::collections::HashSet<OpId>,
     /// The calls `claims` took for its own since the last `route`.
     claimed: std::collections::HashSet<OpId>,
-    /// The calls the guest canceled in the step that started them, whose acknowledgements wait
-    /// in `ready`: they ride with its next step and ask for none of their own, so a call started
-    /// and dropped at once costs the instance no step.
+    /// The calls the guest canceled, whose acknowledgements wait in `ready`: they ride with its
+    /// next step and ask for none of their own, so a call it drops costs the instance no step.
     forgotten: std::collections::HashSet<OpId>,
-    /// The calls the batch `route` takes starts, while `serve` takes it.
-    starting: Vec<OpId>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
     /// The other interfaces it was granted.
@@ -429,7 +426,6 @@ impl Serving {
             told: std::collections::HashSet::new(),
             claimed: std::collections::HashSet::new(),
             forgotten: std::collections::HashSet::new(),
-            starting: Vec::new(),
             ready: Vec::new(),
             siblings: Siblings::default(),
         }
@@ -694,9 +690,7 @@ impl Serving {
             }
         }
         self.claimed.clear();
-        self.starting = starting;
         self.serve();
-        self.starting.clear();
         if self.has_answers() {
             self.ask_step();
         }
@@ -892,9 +886,7 @@ impl Serving {
                     }
                 }
                 Incoming::Canceled { op } => {
-                    if self.starting.contains(&op) {
-                        self.forgotten.insert(op);
-                    }
+                    self.forgotten.insert(op);
                     match self
                         .interfaces
                         .iter_mut()

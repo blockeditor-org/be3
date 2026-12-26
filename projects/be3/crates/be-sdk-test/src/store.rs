@@ -428,12 +428,10 @@ impl Inner {
                 let _ = self.clock.send(&mut self.host, &self.now, |_| true);
             }
             Call::Send {
-                reply,
                 to: Recipients::One(Endpoint::Editor(editor)),
                 bytes,
                 ..
             } => {
-                reply.send(&mut self.host, &());
                 let Some(block) = block else {
                     return;
                 };
@@ -656,10 +654,9 @@ impl Inner {
                 };
                 reply.send(&mut self.host, &Ok(page));
             }
-            Call::LetGoRefused { reply, id } => {
+            Call::LetGoRefused { id, .. } => {
                 self.not_appended
                     .retain(|(at, refused, ..)| *at != block || *refused != id);
-                reply.send(&mut self.host, &());
             }
             // A writer is ended by the guest dropping it (`Incoming::Canceled`).
             Call::PartWriterNew { .. } => {}
@@ -689,8 +686,7 @@ impl Inner {
                 };
                 reply.send(&mut self.host, &Ok(resume));
             }
-            Call::Described { reply, description } => {
-                reply.send(&mut self.host, &());
+            Call::Described { description, .. } => {
                 if let Some(held) = block.and_then(|block| self.blocks.get_mut(&block)) {
                     held.references = Some(description.references);
                 }
@@ -729,26 +725,25 @@ impl Inner {
                 }
             }
             Call::Send {
-                reply,
                 to: Recipients::Peers | Recipients::One(Endpoint::Peer(_)),
                 bytes,
+                ..
             } => {
-                reply.send(&mut self.host, &());
                 if let Some(held) = block.and_then(|block| self.blocks.get_mut(&block))
                     && !held.peers.is_empty()
                 {
                     held.relayed.push(Relayed::Message(bytes));
                 }
             }
-            Call::Send { reply, .. }
-            | Call::RebaseJournal { reply, .. }
-            | Call::Rejoin { reply, .. }
-            | Call::KeepCarried { reply, .. }
-            | Call::Claim { reply }
-            | Call::ReportStatus { reply, .. }
-            | Call::InStepAt { reply, .. }
-            | Call::Conflict { reply, .. }
-            | Call::Error { reply, .. } => reply.send(&mut self.host, &()),
+            Call::Send { .. }
+            | Call::RebaseJournal { .. }
+            | Call::Rejoin { .. }
+            | Call::KeepCarried { .. }
+            | Call::Claim { .. }
+            | Call::ReportStatus { .. }
+            | Call::InStepAt { .. }
+            | Call::Conflict { .. }
+            | Call::Error { .. } => {}
         }
     }
 

@@ -111,9 +111,9 @@ pub enum FrameHead {
         op: OpId,
         parent: Option<OpId>,
         method: MethodId,
-        /// Its method's kind (`OpKind::Standing`), which a host passing it on reads to tell
-        /// whether it holds up settle, with no table of the interfaces it passes on.
-        standing: bool,
+        /// Its method's kind, which a host passing it on reads to tell whether it holds up
+        /// settle, with no table of the interfaces it passes on.
+        kind: OpKind,
     },
     Yield {
         op: OpId,
@@ -182,17 +182,14 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
     match FrameHead::split(frame)? {
         (
             FrameHead::Start {
-                op,
-                method,
-                standing,
-                ..
+                op, method, kind, ..
             },
             args,
         ) => Ok(FrameHead::Start {
             op,
             parent: None,
             method,
-            standing,
+            kind,
         }
         .frame(args)),
         _ => Err(FrameError("it is not a start".into())),
@@ -453,16 +450,19 @@ impl Connection {
         self.side.bit() | self.next
     }
 
-    /// Starts an op of `method`, whose id and kind its `Start` frame carries.
+    /// Starts an op of `method`, whose id and kind its `Start` frame carries. One that is told is
+    /// over once it is sent.
     pub fn start(&mut self, parent: Option<OpId>, method: Method, mut args: Vec<u8>) -> OpId {
         let op = self.next_op();
-        self.started.insert(op, parent);
+        if method.op != OpKind::Told {
+            self.started.insert(op, parent);
+        }
         self.send(
             FrameHead::Start {
                 op,
                 parent,
                 method: method.id,
-                standing: method.op == OpKind::Standing,
+                kind: method.op,
             },
             &args,
         );
@@ -577,12 +577,17 @@ impl Connection {
         // What it carries is copied only where someone takes it: it may hold a secret.
         match head {
             FrameHead::Start {
-                op, parent, method, ..
+                op,
+                parent,
+                method,
+                kind,
             } => {
                 if self.side.started(op) || self.live(op) {
                     return Ok(());
                 }
-                self.served.insert(op, Served::new(parent));
+                if kind != OpKind::Told {
+                    self.served.insert(op, Served::new(parent));
+                }
                 if parent.is_some_and(|parent| !self.live(parent)) {
                     self.complete(op, Outcome::Err(OpError::Canceled));
                     return Ok(());

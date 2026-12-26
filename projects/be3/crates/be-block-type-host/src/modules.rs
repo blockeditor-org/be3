@@ -950,9 +950,8 @@ impl Modules {
                                     before.fail(&mut held.connection, OpError::Canceled);
                                 }
                             }
-                            Some(Call::InStepAt { reply, at }) => {
+                            Some(Call::InStepAt { at, .. }) => {
                                 held.in_step = at;
-                                reply.send(&mut held.connection, &());
                             }
                             Some(call) => heard.push((module, Heard::Call { op, parent, call })),
                             None => {}
