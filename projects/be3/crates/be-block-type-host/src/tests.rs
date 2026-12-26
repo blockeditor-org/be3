@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
+use be_block_client::refs::OpenEdits;
+use be_block_client::{ClientError, Credentials, Peer, PeerConfig, RefsDb};
 use be_block_commit::CommitId;
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
@@ -139,6 +140,7 @@ mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
 mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
+mod each_edit_counts_once_where_a_device_crashes_before_it_wrote_what_it_sent;
 mod each_edit_counts_once_where_two_seals_of_one_run_meet;
 mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
 mod each_edit_counts_once_wherever_a_network_or_a_process_stops;
@@ -158,6 +160,7 @@ mod what_a_module_says_during_a_wait_on_it_is_taken_without_another_wake;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_a_restart_of_its_module;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining;
 mod what_a_wait_on_a_module_handles_is_taken_as_a_change;
+mod what_an_edit_is_numbered_by_is_on_the_disk_before_it_goes;
 mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
@@ -352,10 +355,23 @@ fn with_devices<F: Future<Output = ()>>(
             let config = PeerConfig::new(url, phrase.secret(), Credentials::Token(token.clone()))
                 .organization(organization);
             let store = MemoryStore::new();
-            // The first device's, which `lose_everywhere` reaches.
-            if organization.is_none() {
-                DEVICE_STORE.set(Some(store.clone()));
-            }
+            // The first device's, which `lose_everywhere` and `on_the_disk` reach.
+            let config = match organization {
+                Some(_) => config,
+                None => {
+                    DEVICE_STORE.set(Some(store.clone()));
+                    let file = server.directory.join("device.sqlite3");
+                    let open = move || RefsDb::open(&file).expect("the device's refs open");
+                    let config = config.refs(open());
+                    let (url, secret) = (config.url.clone(), phrase.secret());
+                    let credentials = Credentials::Token(token.clone());
+                    DEVICE_STARTS.set(Some(Box::new(move || {
+                        PeerConfig::new(url.clone(), secret.clone(), credentials.clone())
+                            .refs(open())
+                    })));
+                    config
+                }
+            };
             async move {
                 Peer::connect(config, store)
                     .await
@@ -385,6 +401,18 @@ thread_local! {
     /// Where the test's server keeps its objects, and the first device's store.
     static SERVER_OBJECTS: std::cell::Cell<Option<std::path::PathBuf>> = const { std::cell::Cell::new(None) };
     static DEVICE_STORE: std::cell::Cell<Option<MemoryStore>> = const { std::cell::Cell::new(None) };
+    /// What a process started now on the first device would open.
+    static DEVICE_STARTS: std::cell::Cell<Option<Box<dyn Fn() -> PeerConfig>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The local edits of `block` a process started now would find on the first device, `peer`.
+fn on_the_disk(peer: &Peer<MemoryStore>, block: Uuid) -> Option<OpenEdits> {
+    let starts = DEVICE_STARTS.take().expect("the test has a device");
+    let config = starts().organization(Some(peer.organization()));
+    DEVICE_STARTS.set(Some(starts));
+    let started = Peer::cached(config, peer.account(), MemoryStore::new());
+    let (kept, _) = started.expect("it kept its session").open_edits(block)?;
+    Some(kept)
 }
 
 /// Loses the object `hash` everywhere, from the first device's store and the server's, as one

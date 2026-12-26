@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use be_block_client::{Clock, Connection, Drained, Event, RefsDb, Saved};
+use be_block_client::{Clock, Connection, Drained, Event, Saved};
 use be_host_server::testing::{Options, Server, Transport};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
 use be_sdk_type_testing::tally::{Tally, TallyOp};

@@ -1643,8 +1643,8 @@ impl Open {
             carried,
             now,
         } = self.keeping(!self.made_up && peer.is_attached());
-        let owed = self.owes_keep(u64::MAX);
         let through = kept.submitted_through;
+        let owed = self.owes_keep(through);
         let last = kept.numbering.number(now.len() as u64);
         let written = added.len();
         peer.keep_open_edits(self.block, kept, added, gone, replace, carried)

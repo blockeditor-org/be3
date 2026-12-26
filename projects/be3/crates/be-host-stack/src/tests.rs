@@ -277,6 +277,8 @@ mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
 mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_kept;
+mod edits_a_full_disk_takes_no_more_of_are_told_unsaved_and_written_once_it_does;
+mod edits_are_written_together_two_seconds_after_the_first;
 mod edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_read;
 mod edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again;
 mod every_seal_of_the_order_made_on_the_journals_base_trims_it;
@@ -939,6 +941,47 @@ fn pass_a_quiet_interval() {
         )
         .expect("the server answers the connection's pings");
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
+/// This device's refs database, as another program looks into it.
+struct Disk(rusqlite::Connection);
+
+impl Disk {
+    fn of(harness: &Harness) -> Self {
+        let path = harness.directory.join("objects/be-refs.sqlite3");
+        Self(rusqlite::Connection::open(path).expect("the device's database opens"))
+    }
+
+    /// Another number each time after something was committed.
+    fn commits(&self) -> i64 {
+        self.0
+            .pragma_query_value(None, "data_version", |row| row.get(0))
+            .expect("the database is read")
+    }
+
+    /// Has every write fail as on a full disk, or not.
+    fn full(&self, full: bool) {
+        self.0
+            .execute_batch(match full {
+                true => {
+                    "CREATE TRIGGER full BEFORE INSERT ON refs
+                     BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+                }
+                false => "DROP TRIGGER full",
+            })
+            .expect("the database is changed");
+    }
+}
+
+/// Moves the clock on until all this device keeps is written.
+fn written_down(harness: &Harness) {
+    let peer = with_shared(|shared| shared.peer.clone())
+        .flatten()
+        .expect("the stack has a peer");
+    crate::wait_until("wrote what waited", |_| {
+        harness.clock.advance(crate::worker::WRITTEN_AFTER);
+        (!peer.any_waits()).then_some(())
+    });
 }
 
 /// Waits until the worker sleeps until it tries again what was refused, at most `after` from now,
