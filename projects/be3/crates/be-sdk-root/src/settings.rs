@@ -12,7 +12,8 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_lib_ui_types::{PreferenceLayer, Preferences, ThemeKind};
+use be_lib_ui_types::effect::HostEffects;
+use be_lib_ui_types::{GlassUse, PreferenceLayer, Preferences, ThemeKind};
 use be_sdk_api::HostPreferenceSources;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
@@ -114,6 +115,7 @@ pub fn preferences(sources: &[u8]) -> Preferences {
         let telling = told(be_wasm_host_types::Lifecycle::Preferences {
             system: sources.system,
             developer: sources.developer,
+            effects: sources.effects,
         });
         be_wasm_ops::guest::spawn(async move {
             let _ = telling.await;
@@ -124,6 +126,16 @@ pub fn preferences(sources: &[u8]) -> Preferences {
         .over(chosen())
         .over(sources.system)
         .resolve()
+}
+
+/// Whether window frames, bars and menus are drawn as glass, where the theme has glass: if the host
+/// draws it, and the person's setting has it here.
+pub fn glass() -> bool {
+    SESSION.with_borrow(|held| match (held.settings.glass, held.sources.effects) {
+        (GlassUse::Off, _) | (_, HostEffects::None) => false,
+        (GlassUse::Automatic, effects) => effects == HostEffects::Drawn,
+        (GlassUse::On, _) => true,
+    })
 }
 
 /// The preferences the person chose.
