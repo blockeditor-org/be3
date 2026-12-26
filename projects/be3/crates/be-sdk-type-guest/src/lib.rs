@@ -13,6 +13,7 @@ use be_block_content::{
 use be_block_protocol::{Journal, JournalEntry};
 use be_sdk_type_api::BlockPlace;
 use be_sdk_type_api::Change;
+use be_sdk_type_api::Changed;
 use be_sdk_type_api::ClientId;
 use be_sdk_type_api::CommitId;
 use be_sdk_type_api::Description;
@@ -1104,8 +1105,12 @@ impl Module {
     }
 }
 
-fn changed(answer: Option<Answer>) -> bool {
-    matches!(answer, Some(Answer::Changed(true)))
+fn changed(answer: Option<Answer>) -> Changed {
+    match answer {
+        Some(Answer::Changed(true)) => Changed::Made,
+        Some(Answer::Moves(moved)) => Changed::Moves(moved),
+        _ => Changed::Not,
+    }
 }
 
 impl replicas::Guest for Module {
@@ -1469,7 +1474,7 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
-    fn change(&self, change: Change) -> LocalFuture<bool> {
+    fn change(&self, change: Change) -> LocalFuture<Changed> {
         let answered = self.module.ask(self.id, |id| Input::Change { id, change });
         Box::pin(async move { changed(answered.await) })
     }
@@ -1519,7 +1524,7 @@ fn apply(
     change: Change,
 ) -> Result<Option<Vec<u8>>, Failure> {
     let applied = match change {
-        Change::Child(change) => (kind.child)(bytes, change, client),
+        Change::Child(change) | Change::Move { change, .. } => (kind.child)(bytes, change, client),
         Change::FromFile(FileChange { name, bytes: file }) => match kind.from_file {
             Some(from_file) => Ok(from_file(bytes, &name, file, client)),
             None => Ok(None),

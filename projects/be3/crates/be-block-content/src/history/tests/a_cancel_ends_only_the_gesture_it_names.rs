@@ -3,9 +3,9 @@ use super::*;
 #[test]
 fn a_cancel_ends_only_the_gesture_it_names() {
     let mut desk = Desk::default();
-    desk.begin(1, 1, GestureKind::Group);
+    desk.begin(1, 1, GestureKind::Group(None));
     desk.set(1, Some(1), 1, 10);
-    desk.begin(1, 2, GestureKind::Group);
+    desk.begin(1, 2, GestureKind::Group(None));
     desk.set(1, Some(2), 2, 20);
     desk.set(1, Some(1), 1, 11);
     desk.cancel(1, 1);

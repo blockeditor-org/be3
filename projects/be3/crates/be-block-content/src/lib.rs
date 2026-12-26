@@ -246,6 +246,46 @@ pub enum ChildChange {
     Reorder { block: Uuid, after: Option<Uuid> },
 }
 
+/// A move of blocks between containers. The edits it makes in each are one step of that
+/// container's history, named by `id`, so undoing it in either takes the whole move back.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct BlockMove {
+    pub id: Uuid,
+    pub blocks: Vec<MovedBlock>,
+    /// The container that listed it, none for one that lists nothing (the root, an Unfiled).
+    pub from: Option<Uuid>,
+    pub to: Uuid,
+}
+
+impl BlockMove {
+    /// `change` of each of its blocks.
+    pub fn changes(&self, change: impl Fn(Uuid) -> ChildChange) -> Vec<ChildChange> {
+        self.blocks
+            .iter()
+            .map(|moved| change(moved.block))
+            .collect()
+    }
+}
+
+/// A block of a `BlockMove`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct MovedBlock {
+    pub block: Uuid,
+    /// Where the block itself was, none for a link to it, which moves without it.
+    pub parent: Option<DeletedFrom>,
+}
+
+/// What a container's edit is to the move it belongs to (`BlockMove`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum MoveStep {
+    Made,
+    Undone,
+    Redone,
+}
+
 /// What an entry appended to a block's signed log tells the block's other members who are not
 /// connected, once the server holds it (`Along::announcement`): the text of a notification and
 /// the accounts it mentions. `key` names what is announced (chat: the message), unique in the

@@ -51,10 +51,6 @@ pub trait RaisedTargets {
     ) -> bool;
     /// Shows `block`'s history at `commit` in the session's shell, as `show_dialog`.
     fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool;
-    /// Whether the account may edit `block`: undo and redo change it.
-    fn may_edit(&self, block: Uuid) -> bool;
-    fn undo(&mut self, block: Uuid);
-    fn redo(&mut self, block: Uuid);
     /// Asks the person whether to leave `block`.
     fn leave(&mut self, block: Uuid);
     /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
@@ -125,8 +121,6 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
                     eprintln!("be-host-stack: no shell is open to show {block}'s history");
                 }
             }
-            BlockCommand::Undo if targets.may_edit(block) => targets.undo(block),
-            BlockCommand::Redo if targets.may_edit(block) => targets.redo(block),
             BlockCommand::Leave => targets.leave(block),
             BlockCommand::Artifact { action } => targets.artifact(block, action),
             // Only an editor of the block keeps hosting it.

@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_edit_outside_any_open_gesture_is_its_own_step() {
     let mut desk = Desk::default();
-    desk.begin(1, 1, GestureKind::Group);
+    desk.begin(1, 1, GestureKind::Group(None));
     desk.set(1, Some(1), 1, 10);
     desk.now += 1_000;
     desk.set(1, None, 2, 20);

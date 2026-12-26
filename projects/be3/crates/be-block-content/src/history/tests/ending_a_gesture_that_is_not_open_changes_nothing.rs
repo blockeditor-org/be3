@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn ending_a_gesture_that_is_not_open_changes_nothing() {
     let mut desk = Desk::default();
-    desk.begin(1, 1, GestureKind::Group);
+    desk.begin(1, 1, GestureKind::Group(None));
     desk.begin(1, 2, GestureKind::Tentative);
     desk.set(1, Some(1), 1, 10);
     desk.set(1, Some(2), 2, 20);
