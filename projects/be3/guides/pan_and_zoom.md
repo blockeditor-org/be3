@@ -94,9 +94,20 @@ or `OneFinger`, which adds a plain drag. A trackpad's two-finger scroll and pinc
 are that wheel and pinch on the web too (projects/be3/guides/beui/platforms.md, Input). Only the editor can tell that drag
 from one on its own content, so the press goes to the editor, which calls
 `editor.pan_drag()` when it pressed on nothing; the host then cancels the
-pointer in the editor and pans until release. A finger on a rectangle the
+pointer in the editor and pans until release, or until a second finger pinches with
+it. A finger on a rectangle the
 editor reports as `drawing` while canvas touch is off pans nothing
 (projects/be3/guides/canvas.md, device input).
+
+**A second finger pinches only while the first drags nothing.** The first's press is then
+cancelled in the editor, which leaves everything as it was before the press (a canvas its
+selection). Once the first has begun a drag it keeps it: the second does nothing until it
+lifts. A drag has begun once a claim takes the finger past the threshold, unless the claim
+lets go of it for a second (`FingerClaim::keeps`: a drawing surface's does, and a canvas's
+says which by its gesture); beui says so of its window (`window-requests.keeps-finger`), the
+root notes it on the layer, and the router gives the second finger to no surface
+(`HitTest::keeps_finger`), so it holds for an editor, a card on it and a list that scrolls. A
+finger that carries something between surfaces leaves the others to themselves instead.
 
 **Two fingers hold the zoom they began at**, so a pan stays at it however they
 drift, and its zoom is found again after a pinch no one meant. Past a fixed spread

@@ -263,6 +263,9 @@ pub struct LayerInput {
     /// layer it places (the desktop's Super+drag over a window's content): the app's
     /// `frame-report.claims`.
     pub claims: Vec<(Modifiers, Rect)>,
+    /// Whether a drag under way on it keeps its finger once a second lands
+    /// (`WindowRequests::keeps_finger`).
+    pub keeps_finger: bool,
 }
 
 impl Default for LayerInput {
@@ -276,6 +279,7 @@ impl Default for LayerInput {
             keeps_focus: Vec::new(),
             placer: None,
             claims: Vec::new(),
+            keeps_finger: false,
         }
     }
 }
@@ -486,6 +490,11 @@ impl HitTest for WindowLayers {
                     .any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
             })
         })
+    }
+
+    fn keeps_finger(&self, target: LayerId) -> bool {
+        self.layer(target)
+            .is_some_and(|layer| layer.input.keeps_finger)
     }
 
     fn takes_focus(&self, target: LayerId, at: Pos2, focused: Option<LayerId>) -> bool {

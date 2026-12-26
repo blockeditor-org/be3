@@ -21,6 +21,8 @@ struct Surface {
     claims: Option<(Modifiers, Rect)>,
     focus: bool,
     captures: bool,
+    /// Whether a drag on it keeps its finger (`HitTest::keeps_finger`).
+    keeps_finger: bool,
     /// Its own units a window point covers (`HitTest::scale`).
     scale: f32,
 }
@@ -35,6 +37,7 @@ impl Rects {
             claims: None,
             focus: true,
             captures: false,
+            keeps_finger: false,
             scale: 1.0,
         });
         self
@@ -83,6 +86,10 @@ impl HitTest for Rects {
         self.get(target)
             .and_then(|surface| surface.claims)
             .is_some_and(|(modifiers, area)| held.holds(modifiers) && area.contains(at))
+    }
+
+    fn keeps_finger(&self, target: u32) -> bool {
+        self.get(target).is_some_and(|surface| surface.keeps_finger)
     }
 
     fn takes_focus(&self, target: u32, _at: Pos2, _focused: Option<u32>) -> bool {
@@ -169,6 +176,7 @@ mod a_desktop_windows_second_button_goes_to_it_while_the_first_holds_it;
 mod a_drag_goes_over_the_surfaces_under_the_pointer_and_drops_on_the_one_under_the_release;
 mod a_finger_carries_on_its_own_while_another_lands;
 mod a_finger_held_still_taps_a_surface_that_moves_under_it;
+mod a_finger_landing_beside_a_drag_that_keeps_its_own_goes_nowhere;
 mod a_finger_landing_for_a_pinch_its_placer_claims_takes_the_earlier_fingers_with_it;
 mod a_finger_or_pen_handed_to_the_placer_goes_on_there_from_where_it_went_down;
 mod a_forgotten_surface_holds_nothing_and_hears_nothing;

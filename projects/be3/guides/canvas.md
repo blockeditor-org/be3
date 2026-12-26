@@ -162,7 +162,9 @@ held layers): a move, a resize, a rotation, a line's end or bend and a scrubbed
 value all reach peers frame by frame, with bound lines, z-order and layout
 following, until the release writes them as one undo step. `commit_writes` commits both; Escape, a second finger or
 another tool calls it off with `cancel_writes`, leaving nothing written or to
-undo. The eraser drops its held dimming on release and writes the removal alone.
+undo. A second finger does so only of what draws or erases: what the select tools drag
+(`Gesture::selects`) keeps its finger (projects/be3/guides/pan_and_zoom.md, Gestures), and a press it
+calls off before it drags leaves what was selected (`choose_again`). The eraser drops its held dimming on release and writes the removal alone.
 When the replica ends the hold (an undo mid-drag), `gesture_ended` lets go of
 the drag.
 

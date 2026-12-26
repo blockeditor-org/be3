@@ -74,7 +74,8 @@ impl CanvasState {
     }
 
     pub(crate) fn press(&self, press: PointerPress) {
-        if self.previewing() {
+        // Another finger beside the one that carries a move changes nothing of it.
+        if self.previewing() || self.carries() {
             return;
         }
         self.note_touch(press.touch);
@@ -86,6 +87,7 @@ impl CanvasState {
             return;
         };
         self.note_pointer(world, press.pointer);
+        self.keep_chosen();
         if let Some(child) = self.live_child_at(world) {
             if self.takes_frame(child) {
                 self.focus_editor(Some(child));
@@ -358,12 +360,12 @@ impl CanvasState {
         self.note_context_position(Some(world));
         let frame = selection_frame_of(self);
         let inside = frame.is_some_and(|frame| frame.contains(world));
-        if self.selection.get_untracked().is_empty() {
-            if let Some(id) = self.entity_at(world) {
-                self.select(id, false);
+        let selected = !self.selection.get_untracked().is_empty();
+        if !(selected && inside) {
+            match self.entity_at(world) {
+                Some(id) => self.select(id, false),
+                None => self.clear_selection(),
             }
-        } else if !inside {
-            self.clear_selection();
         }
     }
 
@@ -532,8 +534,15 @@ impl CanvasState {
         self.commit_writes();
     }
 
+    /// The press was called off (a second finger came to move the canvas): as if it had not been.
     pub(crate) fn cancel(&self) {
+        // The board puts down a move it carries.
+        if self.carries() {
+            return;
+        }
         self.begin_gesture(None);
+        self.take_retap();
+        self.choose_again();
     }
 
     pub(crate) fn key(&self, press: KeyPress) -> bool {

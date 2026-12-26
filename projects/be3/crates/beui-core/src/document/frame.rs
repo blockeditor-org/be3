@@ -208,6 +208,9 @@ impl Document {
         for window in self.every_sample_windows() {
             ctx.windows().want_every_sample(window);
         }
+        if let Some(window) = crate::interact::pointer::finger_kept_in(self) {
+            ctx.windows().keep_finger(window);
+        }
     }
 
     /// Paints what changed, settles the damage and moves of each window, and checks the

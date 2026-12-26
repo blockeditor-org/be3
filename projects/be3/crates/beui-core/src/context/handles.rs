@@ -493,6 +493,16 @@ impl<'a> Windows<'a> {
         }
     }
 
+    /// Says that a drag under way in `window` keeps its finger this frame.
+    pub fn keep_finger(&self, window: WindowId) {
+        self.context
+            .inner
+            .windows
+            .finger_kept
+            .borrow_mut()
+            .push(window);
+    }
+
     /// Shows `painting` in the program's window `id` this frame.
     pub(crate) fn show(
         &self,

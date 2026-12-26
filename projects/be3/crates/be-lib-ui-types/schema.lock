@@ -498,6 +498,7 @@ struct WindowRequests
   12 pointer_confined
   13 every_key
   14 unheard_keys
+  15 keeps_finger
 
 enum WindowRole
   1 Normal

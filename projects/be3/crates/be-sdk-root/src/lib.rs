@@ -1187,6 +1187,9 @@ impl Embedding {
                 );
                 continue;
             };
+            if let Pointer::Touch(id) = pointer {
+                self.cameras.forget_finger(id);
+            }
             delivered.extend(cancelled);
             self.carried = Some(Carried {
                 at: self.windows.carried_at().unwrap_or(home.center()),

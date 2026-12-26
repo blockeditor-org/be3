@@ -2718,6 +2718,7 @@ impl State {
             input: LayerInput {
                 claims,
                 keeps_focus,
+                keeps_finger: (self.windows.get(&screen)).is_some_and(|asked| asked.keeps_finger),
                 ..LayerInput::default()
             },
         })
@@ -3331,7 +3332,13 @@ impl State {
                     if let Held::Laid(laid) = held {
                         self.hear_sizes(laid.sizes);
                         for window in laid.windows {
-                            if self.windows.get(&window.screen) != Some(&window.window) {
+                            let asked = self.windows.get(&window.screen);
+                            if asked != Some(&window.window) {
+                                // Its layer says so (`layer`).
+                                let kept = asked.is_some_and(|asked| asked.keeps_finger);
+                                if kept != window.window.keeps_finger {
+                                    changed();
+                                }
                                 self.windows.insert(window.screen, window.window);
                                 self.window_changes += 1;
                             }
