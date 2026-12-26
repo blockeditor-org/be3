@@ -3,47 +3,56 @@
 //! projects/be3/guides/running/android.md, "Push notifications"). The Java side
 //! (`android/java/com/be3/host`) registers with the distributor and receives its broadcasts in
 //! `PushReceiver`, which may run with no activity: it loads this library and calls the `native*`
-//! entries here. Each asks the root (`host.push-asks`, `ask`): the one the activity runs, while it
-//! runs, else one run without a UI for the ask alone (`root::run_background`). The root keeps the
+//! entries here. Each asks the root (`host.push-asks`, `ask`): the one the activity runs, while
+//! there is one, else one run without a UI until it answered (`run_root`). The root keeps the
 //! distributor's endpoint with this device's RFC 8291 keys, registers it with the server, and
 //! opens what the distributor hands over.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError, mpsc};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use be_host_base::push_device::{PushDevice, set_state};
 use be_wasm_host_types::ReceivedPush;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use beui_host_window::on_activity;
+use beui_host_window::{AndroidApp, on_activity};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;
 use jni::{EnvUnowned, jni_sig, jni_str};
 
+use crate::root::RootShell;
+use crate::root_turns::RootTurns;
+
 /// What hears a push ask's answer, from the thread the root runs on.
 type Answering = Box<dyn FnOnce(PushAnswer) + Send>;
 
-/// Whether the activity's root runs (`serve`), which then takes the asks; else each is run
-/// without a UI.
-static FOREGROUND: AtomicBool = AtomicBool::new(false);
+/// An ask of the root.
+struct Ask {
+    kind: PushAskKind,
+    /// When nobody waits for its answer any more.
+    until: Option<Instant>,
+    answering: Answering,
+}
 
-/// Asks from any thread for the activity's root, until it takes them (`serve`).
-static WAITING: Mutex<Vec<(PushAskKind, Answering)>> = Mutex::new(Vec::new());
+/// Who runs the root, and what waits to be asked of it, from any thread (`serve`).
+static ROOT: RootTurns<Ask> = RootTurns::new();
 
 /// Set from any thread when the activity's notification state changed: the root's frame reads
 /// it again (`serve`).
 static CHANGED: AtomicBool = AtomicBool::new(false);
 
-/// How long a receiver waits for the activity's root to answer: within the seconds a
-/// broadcast receiver is given.
-const FOREGROUND_PATIENCE: Duration = Duration::from_secs(8);
+/// How long a receiver waits for the root's answer, and then for a root run for it to end
+/// (`nativeSettle`): together within the 10 seconds Android gives a foreground broadcast.
+const ANSWERED_WITHIN: Duration = Duration::from_secs(7);
+const ENDED_WITHIN: Duration = Duration::from_secs(2);
 
 thread_local! {
-    /// What waits on the activity's root's answers, by the id it asked by (`serve`).
-    static ASKED: std::cell::RefCell<HashMap<u64, Answering>> = std::cell::RefCell::default();
+    /// What waits on the answers of the root this thread runs, by the id it asked by (`serve`): in
+    /// the order asked, which another root is asked them in again.
+    static ASKED: RefCell<BTreeMap<u64, Ask>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 fn note_changed() {
@@ -51,61 +60,99 @@ fn note_changed() {
     be_host_base::host::wake();
 }
 
-/// Asks the root `ask` of this device's pushes, answering through `answering`: the activity's root
-/// while it runs, from any thread.
-fn ask_root(ask: PushAskKind, answering: Answering) {
-    WAITING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push((ask, answering));
+/// Asks the activity's root `kind` of this device's pushes, answering through `answering`, from
+/// any thread.
+fn ask_root(kind: PushAskKind, answering: Answering) {
+    ROOT.ask_activity(Ask {
+        kind,
+        until: None,
+        answering,
+    });
     be_host_base::host::wake();
 }
 
-/// Asks the root `ask` and waits for its answer: the activity's root while it runs, else by
-/// running one without a UI on the files directory `files`.
-fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
-    if FOREGROUND.load(Ordering::SeqCst) {
-        let (answer, answered) = mpsc::channel();
-        ask_root(
-            ask,
-            Box::new(move |answered| {
-                let _ = answer.send(answered);
-            }),
-        );
-        return answered.recv_timeout(FOREGROUND_PATIENCE).ok();
+/// Asks the root `kind` and waits for its answer: the activity's root where there is an activity,
+/// else one run without a UI on `android`'s files.
+fn ask(android: AndroidApp, kind: PushAskKind) -> Option<PushAnswer> {
+    let (answer, answered) = mpsc::channel();
+    let runs = ROOT.ask(Ask {
+        kind,
+        until: Some(Instant::now() + ANSWERED_WITHIN),
+        answering: Box::new(move |answered| {
+            let _ = answer.send(answered);
+        }),
+    });
+    be_host_base::host::wake();
+    if runs {
+        let started = std::thread::Builder::new()
+            .name("be-push root".to_owned())
+            .spawn(move || {
+                ROOT.run(|asked| run_root(&android, asked));
+                // Not while the activity waits for it.
+                be_wasm_host::persist();
+            });
+        if let Err(error) = started {
+            eprintln!("be-host: no root runs for a push: {error}");
+            ROOT.run(|_| Vec::new());
+        }
     }
-    let platform = crate::host_platform::Platform::open(files)
-        .map_err(|error| eprintln!("be-host: the host did not open for a push: {error}"))
-        .ok()?;
-    crate::root::run_background(platform, vec![ask])
-        .into_iter()
-        .next()
-        .map(|(_, answer)| answer)
+    answered.recv_timeout(ANSWERED_WITHIN).ok()
 }
 
-/// Hands the activity's root `shell` the asks made since and their answers back, each frame,
-/// and reads the notification state again once it changed.
-pub(crate) fn serve(shell: &mut crate::root::RootShell) {
-    FOREGROUND.store(true, Ordering::SeqCst);
-    if CHANGED.swap(false, Ordering::SeqCst) {
+/// Runs the root without a UI until it answered `asked`, nobody waits for that any more, or the
+/// activity takes over: what it had not answered.
+fn run_root(android: &AndroidApp, asked: Vec<Ask>) -> Vec<Ask> {
+    crate::read_assets(android);
+    let platform = match crate::host_platform::Platform::open(android.files().to_owned()) {
+        Ok(platform) => platform,
+        Err(error) => {
+            eprintln!("be-host: the host did not open for a push: {error}");
+            return Vec::new();
+        }
+    };
+    crate::root::run_background(
+        platform,
+        |shell| hand_over(shell, asked),
+        || {
+            let waited_for = ASKED.with_borrow_mut(|asked| {
+                asked.retain(|_, ask| ask.until.is_none_or(|until| until > Instant::now()));
+                !asked.is_empty()
+            });
+            waited_for && !ROOT.ends()
+        },
+    );
+    ASKED.take().into_values().collect()
+}
+
+fn hand_over(shell: &mut RootShell, asked: Vec<Ask>) {
+    for ask in asked {
+        let id = shell.ask_push(ask.kind.clone());
+        ASKED.with_borrow_mut(|asked| asked.insert(id, ask));
+    }
+}
+
+/// Hands the root `shell` the asks made since and their answers back, each frame, and reads the
+/// activity's notification state again once it changed.
+pub(crate) fn serve(shell: &mut RootShell) {
+    if !shell.background && CHANGED.swap(false, Ordering::SeqCst) {
         refresh();
     }
-    let waiting = std::mem::take(&mut *WAITING.lock().unwrap_or_else(PoisonError::into_inner));
-    ASKED.with_borrow_mut(|asked| {
-        for (ask, answering) in waiting {
-            asked.insert(shell.ask_push(ask), answering);
+    hand_over(shell, ROOT.take());
+    for (id, answer) in shell.take_push_answers() {
+        if let Some(ask) = ASKED.with_borrow_mut(|asked| asked.remove(&id)) {
+            (ask.answering)(answer);
         }
-        for (id, answer) in shell.take_push_answers() {
-            if let Some(answering) = asked.remove(&id) {
-                answering(answer);
-            }
-        }
-    });
+    }
 }
 
-/// The activity's root stopped: asks run without a UI from now on.
-pub(crate) fn left() {
-    FOREGROUND.store(false, Ordering::SeqCst);
+/// The activity's root is about to start: ends one a push runs and waits for it. Then installs
+/// this device's switch (`install`). A stack too slow to end can still overlap the activity's for a
+/// moment: a root leaves an instance's thread that has not ended after two seconds, and one that
+/// panicked waits for none.
+pub(crate) fn open_activity() {
+    crate::android_activity::waits_for("a push's root to end");
+    ROOT.open_activity();
+    install();
 }
 
 /// Lets apps turn pushes on this device on and off (`host-services.set-push-device`): on asks the
@@ -113,7 +160,7 @@ pub(crate) fn left() {
 /// server's VAPID key once the root gives it, since some push services take pushes only signed
 /// with the key an endpoint was made for. Off unregisters from the distributor and has the root
 /// forget the endpoint, which the server forgets too.
-pub(crate) fn install() {
+fn install() {
     be_host_base::push_device::install(std::rc::Rc::new(move |on, reply| {
         if on {
             ask_root(
@@ -199,13 +246,15 @@ fn base64url(bytes: &[u8]) -> String {
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeNewEndpoint<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
     endpoint: JString<'local>,
 ) {
     env.with_env(|env| -> Result<(), JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
+        let android = AndroidApp::from_java(env, &assets, &files)?;
         let endpoint = endpoint.try_to_string(env)?;
-        if let Some(PushAnswer::Done(Err(error))) = ask(files, PushAskKind::Address(Some(endpoint)))
+        if let Some(PushAnswer::Done(Err(error))) =
+            ask(android, PushAskKind::Address(Some(endpoint)))
         {
             eprintln!("be-host: the push endpoint was not registered: {error}");
         }
@@ -220,17 +269,28 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeNewEndpoint<'local>(
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeUnregistered<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
 ) {
     env.with_env(|env| -> Result<(), JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
-        if let Some(PushAnswer::Done(Err(error))) = ask(files, PushAskKind::Address(None)) {
+        let android = AndroidApp::from_java(env, &assets, &files)?;
+        if let Some(PushAnswer::Done(Err(error))) = ask(android, PushAskKind::Address(None)) {
             eprintln!("be-host: the push endpoint was not forgotten: {error}");
         }
         note_changed();
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
+}
+
+/// Waits for a root run for a push to end, once what it answered is shown.
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_host_PushReceiver_nativeSettle<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+) {
+    ROOT.settle(ENDED_WITHIN);
 }
 
 /// Opens a push the distributor handed over, which the instance decrypts with this device's
@@ -241,14 +301,15 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeUnregistered<'local>
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
     body: JByteArray<'local>,
 ) -> jobjectArray {
     env.with_env(|env| -> Result<jobjectArray, JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
+        let android = AndroidApp::from_java(env, &assets, &files)?;
         let body = env.convert_byte_array(&body)?;
         let Some(PushAnswer::Shown(Some(shown))) =
-            ask(files, PushAskKind::Open(ReceivedPush::Sealed(body)))
+            ask(android, PushAskKind::Open(ReceivedPush::Sealed(body)))
         else {
             return Ok(std::ptr::null_mut());
         };

@@ -135,16 +135,19 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   (`PushAskKind::Address(None)`), which the server forgets too. The VAPID key comes from the
   instance (`PushAskKind::Key`).
 - *Asking the stack.* Each native entry asks the block stack's instance through the root
-  (`android_push::ask`, `host.push-asks`): through the activity's root while it runs (`serve`,
-  each frame), else through be-root run without a UI for the ask alone
-  (`root::run_background`, `host.background`), which starts the instance on the app's files
-  and stops once it answered.
+  (`android_push::ask`, `host.push-asks`): through the activity's root while there is an
+  activity (`serve`, each frame), else through be-root run without a UI (`host.background`),
+  which starts the instance on the app's files and stops once it answered. Only one root runs
+  in the process (`root_turns`): the activity ends a push's before it starts its own. An answer
+  has 7 seconds, and the root 2 more to end once its notification shows, as Android gives a
+  foreground broadcast 10.
 - *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which hands the
   endpoint to the instance (`PushAskKind::Address`): it keeps it in its own `accounts.sqlite3`
   beside this device's RFC 8291 keys (`push_receiver`, made once,
   `be_host_stack::device_push::keys`) and registers it as `PushService::WebPush`.
 - *Showing.* `MESSAGE` carries the raw encrypted body. `PushReceiver` may run with no activity:
-  it loads `libbe_host` itself and, on a thread while the broadcast is held (`goAsync`), calls
+  it loads `libbe_host` itself, gives it the APK's assets, which hold be-root and the modules it
+  runs, and, on a thread while the broadcast is held (`goAsync`), calls
   `nativeMessage`, which hands the instance the body (`ReceivedPush::Sealed`): it decrypts it
   (`device_push::unseal`), drops a push already shown (`shown_pushes`, by a hash of the sealed
   bytes, for `MAX_NOTIFICATION_AGE_MILLISECONDS`; one that does not decrypt is dropped too, as a
