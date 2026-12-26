@@ -140,8 +140,9 @@ root's `instance` handle), surfaces the host owns such as program windows (`Host
 
 - **Only the host composites app surfaces.** No guest reads another instance's pixels: on the web
   it could not, since each app worker has its own GPU device. A guest gets back only windows the
-  host composited for it (Space). Nothing in the host blurs; an app that wants a blurred backdrop
-  draws one from its own content.
+  host composited for it (Space). The host blurs only behind glass
+  (projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md); an app that
+  wants another blurred backdrop draws one from its own content.
 - **Damage:** layers keep stable ids, and the host redraws where a layer moved, appeared or went,
   or where its surface presented changes, for e-paper's `FB_DAMAGE_CLIPS`.
 - **OS windows:** the root opens, sizes and closes them (one per display, dock tabs floated out,

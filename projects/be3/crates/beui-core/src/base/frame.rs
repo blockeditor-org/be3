@@ -136,6 +136,7 @@ impl FrameNode {
             if let Some(child) = self.child {
                 crate::paint::paint(doc, painter, rects, child);
             }
+            self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
         if !self.style.fill.is_clear() {
@@ -148,7 +149,17 @@ impl FrameNode {
         if let Some(child) = self.child {
             crate::paint::paint(doc, painter, rects, child);
         }
-        if let Some(outline) = self.style.outline {
+        self.paint_outline(doc, painter, rect, |_| true);
+    }
+
+    fn paint_outline(
+        &self,
+        doc: &Document,
+        painter: &Painter,
+        rect: Rect,
+        drawn: impl FnOnce(&Outline) -> bool,
+    ) {
+        if let Some(outline) = self.style.outline.filter(drawn) {
             painter.rect_stroke(
                 rect.expand(outline.offset),
                 self.style.radius,
