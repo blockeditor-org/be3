@@ -401,9 +401,10 @@ impl Rounds {
                     late = late.max(rounds);
                 }
             }
-            guest.releases.push_back(round + late);
+            let due = round.saturating_add(late);
+            guest.releases.push_back(due);
             for crossing in std::mem::take(&mut guest.crossing) {
-                guest.crossings.push_back((round + late, crossing));
+                guest.crossings.push_back((due, crossing));
             }
         }
         // Kept within the frame, a hold never makes the frame run a round the canonical
@@ -496,9 +497,11 @@ impl Guest {
     }
 
     /// Whether what a step produced is held back past round `round`, though one the guest woke
-    /// itself for after it is not.
+    /// itself for after it is not, but not for good (`Hold::FOREVER`).
     fn holding(&self, round: u64) -> bool {
-        self.releases.iter().any(|due| *due > round)
+        self.releases
+            .iter()
+            .any(|due| *due > round && *due != Hold::FOREVER)
     }
 }
 
