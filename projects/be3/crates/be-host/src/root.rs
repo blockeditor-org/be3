@@ -2247,10 +2247,16 @@ impl beui::native::Program for RootShell {
         // root reads its pastes itself (`host.paste`).
         context.requests().accept_pastes(&self.pastes);
         // The core asks to close the window once the programs' windows of the session it was asked
-        // to end have closed. Its frames come as the root's do,
-        // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
-        // root's, which asks for its own (`next`).
+        // to end have closed, and for frames of its own: what the root had it do in its frame, such
+        // as ending the session, the core goes on with only in the next, which nothing else may
+        // ask for.
         let output = be_host_base::host::finish();
+        if output.repaint {
+            context.request_repaint();
+        }
+        if let Some(after) = output.repaint_after {
+            context.request_repaint_after(after);
+        }
         // The file dialogs its editors and the root asked for.
         crate::frame::open_file_dialogs(context, output.file_picks);
         // The window brought forward, as a program window asking for the focus brings it.
@@ -2443,7 +2449,8 @@ impl beui::native::Program for RootShell {
             Some(root) if asks && root.hears_close() => {
                 eprintln!("be-host: closing asks the root");
                 root.ask_close();
-                be_host_base::host::request_repaint();
+                // Asked between frames as well as in one.
+                be_host_base::host::wake();
                 false
             }
             _ => self.core.close_requested(),

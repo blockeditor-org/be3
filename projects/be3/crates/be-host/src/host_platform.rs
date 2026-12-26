@@ -601,7 +601,9 @@ impl Platform {
             .power
             .close(&mut login_session::Live::of(self.login_session.as_ref()))
         {
-            host::request_repaint();
+            // Its programs' windows are closed from the next frame, which this asks for whether a
+            // frame or the window's close asked it.
+            host::wake();
             return false;
         }
         true
