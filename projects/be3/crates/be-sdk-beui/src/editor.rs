@@ -554,7 +554,9 @@ impl Editor {
         // Read where it is asked for: an editor shows its own content, so a `Loaded` it is
         // asked for under holds until the content arrives, however the editor reads it later
         // (in an effect, a callback, a painting).
-        let _ = untrack(|| projection.ready());
+        if untrack(|| projection.ready()) == Err(Pending::Loading) {
+            crate::loading::hold_picture_while(move || projection.ready() == Err(Pending::Loading));
+        }
         projection
     }
 
