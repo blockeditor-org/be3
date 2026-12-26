@@ -40,9 +40,13 @@ mod compositor;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
+mod reports;
+#[cfg(not(target_arch = "wasm32"))]
 pub use compositor::Asked;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Polled, Root};
+#[cfg(not(target_arch = "wasm32"))]
+pub use reports::AskedOfReports;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
 #[cfg(target_arch = "wasm32")]
@@ -73,6 +77,15 @@ pub struct DroppedRead {
     pub file: u64,
     pub offset: u64,
     pub length: u32,
+}
+
+/// What the root asked of a host that can record (`Root::take_asked_of_recording`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskedOfRecording {
+    /// `host.record`.
+    Record(bool),
+    /// `host.show-reports`.
+    ShowReports,
 }
 
 /// What the host answers a pick with (`host.pick-file`): the file it keeps for the root by id,
@@ -174,6 +187,9 @@ struct Core<G> {
     /// (`Root::showing_compositor`).
     #[cfg(not(target_arch = "wasm32"))]
     compositor: Option<compositor::Compositor>,
+    /// The reports it shows, if it is the root that does (`Root::showing_reports`).
+    #[cfg(not(target_arch = "wasm32"))]
+    reports: Option<reports::Reports>,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
     deadlines: Vec<Reply<()>>,
     drawing: Option<Drawing>,
@@ -308,6 +324,10 @@ struct Core<G> {
     /// `displays_configured`.
     #[cfg(not(target_arch = "wasm32"))]
     input_configured: Configuring<be_lib_ui_types::InputConfig>,
+    /// How the host stands with recording (`host.recording`): none for one that cannot.
+    recording: Option<be_wasm_root_api::Recording>,
+    /// What the root asked of recording since the host last took it.
+    asked_of_recording: Vec<AskedOfRecording>,
     /// The root's `host.performance-report` calls the host has yet to answer.
     report_replies: Vec<Reply<String>>,
     /// The host's changes to the displays' setup the root has not heard yet
@@ -522,6 +542,8 @@ impl<G: Inline> Core<G> {
             sandbox,
             #[cfg(not(target_arch = "wasm32"))]
             compositor: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            reports: None,
             deadlines: Vec::new(),
             drawing: None,
             drawn: None,
@@ -616,6 +638,8 @@ impl<G: Inline> Core<G> {
             displays_configured: Configuring::default(),
             #[cfg(not(target_arch = "wasm32"))]
             input_configured: Configuring::default(),
+            recording: None,
+            asked_of_recording: Vec::new(),
             report_replies: Vec::new(),
             display_changes: Vec::new(),
             display_changes_watcher: None,
@@ -1040,6 +1064,19 @@ impl<G: Inline> Core<G> {
         for reply in std::mem::take(&mut self.report_replies) {
             reply.send(&mut self.connection, &report);
         }
+    }
+
+    /// Keeps what the root asked of recording for the host, which one that cannot refuses.
+    fn ask_of_recording(&mut self, asked: AskedOfRecording, reply: Reply<()>) {
+        let Some(recording) = &mut self.recording else {
+            reply.fail(&mut self.connection, OpError::Denied);
+            return;
+        };
+        if let AskedOfRecording::Record(on) = asked {
+            recording.next = on;
+        }
+        self.asked_of_recording.push(asked);
+        reply.send(&mut self.connection, &());
     }
 
     /// The pages the root asked to open since the last call, oldest first.
@@ -1637,6 +1674,20 @@ impl<G: Inline> Core<G> {
                         }
                         continue;
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if be_wasm_root_api::reports::embed::Call::accepts(&started)
+                        && let Some(reports) = &mut self.reports
+                    {
+                        if let Some(call) = be_wasm_root_api::reports::embed::Call::accept(
+                            &mut self.connection,
+                            started,
+                        ) {
+                            let before = self.connection.outbound_len();
+                            reports.call(call, &mut self.connection);
+                            self.unstepped |= self.connection.outbound_len() > before;
+                        }
+                        continue;
+                    }
                     if let Some(call) = host::embed::Call::accept(&mut self.connection, started) {
                         // A call answered at once (`open-page`, `dismiss-notice`, a watch whose
                         // answer changed) waits for the root to be stepped with its answer: one
@@ -1654,6 +1705,12 @@ impl<G: Inline> Core<G> {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(compositor) = &mut self.compositor
                         && compositor.canceled(op, &mut self.connection)
+                    {
+                        continue;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(reports) = &mut self.reports
+                        && reports.canceled(op, &mut self.connection)
                     {
                         continue;
                     }
@@ -1885,6 +1942,15 @@ impl<G: Inline> Core<G> {
                 reply.send(&mut self.connection, &());
             }
             host::embed::Call::PerformanceReport { reply } => self.report_replies.push(reply),
+            host::embed::Call::Recording { reply } => {
+                reply.send(&mut self.connection, &self.recording);
+            }
+            host::embed::Call::Record { on, reply } => {
+                self.ask_of_recording(AskedOfRecording::Record(on), reply);
+            }
+            host::embed::Call::ShowReports { reply } => {
+                self.ask_of_recording(AskedOfRecording::ShowReports, reply);
+            }
             host::embed::Call::OpenPage { url, reply } => {
                 self.pages.push(url);
                 reply.send(&mut self.connection, &());

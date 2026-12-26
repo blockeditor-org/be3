@@ -738,6 +738,24 @@ pub mod host {
         /// spent on what. The host always keeps it, and it never names what the person works
         /// on: no titles, accounts, ids or addresses.
         async fn performance_report() -> String;
+        /// Whether the host records what it gives its guests, for a person to report a fault with:
+        /// none for a host that cannot, as a deployed one, whose root offers none of it.
+        async fn recording() -> Option<Recording>;
+        /// Records from the next start on, or stops at once and deletes what was recorded outside
+        /// a report. It answers at once.
+        async fn record(on: bool);
+        /// Shows the person their reports, over all of the host's window. It answers at once.
+        async fn show_reports();
+    }
+
+    /// How a host that can record stands (`recording`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Recording {
+        /// Whether it records now.
+        pub now: bool,
+        /// Whether it will once started again.
+        pub next: bool,
     }
 }
 
@@ -833,6 +851,101 @@ pub mod compositor {
         /// any other generation, such as 0.
         #[standing]
         async fn pictures(seen: u64) -> Pictures;
+    }
+}
+
+/// The reports a person made of what went wrong, which the host serves only the root it runs to
+/// show them (an extension): that root draws the strip that marks a moment, at the top of the
+/// host's window, and the list of the reports, over all of it.
+#[be_wasm_ops::interface(package = "be3:root")]
+pub mod reports {
+    use be_wasm_schema::Schema;
+
+    /// What the root shows (`reporting`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Reporting {
+        /// Counts each change of the rest.
+        pub generation: u64,
+        /// Whether the host records: the strip shows.
+        pub recording: bool,
+        /// Whether the list shows, for which the host gives the root all of its window.
+        pub open: bool,
+        /// Why the root the host ran stopped, once it did: the list shows until the person closes
+        /// the host (`close`).
+        pub stopped: Option<String>,
+        /// The moment marked last, in nanoseconds since the Unix epoch.
+        pub marked: Option<u64>,
+        /// The newest first.
+        pub reports: Vec<Report>,
+    }
+
+    /// One report.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Report {
+        pub id: u64,
+        /// The moment it is of, in nanoseconds since the Unix epoch.
+        pub marked: u64,
+        /// The fault that marked it, if no person did.
+        pub fault: Option<String>,
+        /// What the person wrote of it, as it was when `reporting` last changed: the root holds
+        /// what they write since.
+        pub text: String,
+        /// Whether what the window showed is kept (`picture`), which comes a moment after the mark.
+        pub pictured: bool,
+    }
+
+    /// What the window showed, small enough for the list: its pixels as sRGB red, green, blue and
+    /// alpha.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ReportPicture {
+        pub width: u32,
+        pub height: u32,
+        pub pixels: Vec<u8>,
+    }
+
+    /// What came of saving reports (`save`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SavedReports {
+        /// Where the person chose.
+        Saved,
+        Cancelled,
+        /// The host could not have the person choose, so it keeps the file here.
+        Kept(KeptReports),
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct KeptReports {
+        pub path: String,
+        pub why: String,
+    }
+
+    pub trait Reports {
+        /// What to show, once it differs from the generation `seen`: at once for any other
+        /// generation, such as 0.
+        #[standing]
+        async fn reporting(seen: u64) -> Reporting;
+        /// What the window showed at `report`, if it is kept.
+        async fn picture(report: u64) -> Option<ReportPicture>;
+        /// Marks a moment: that of the press the host handed over last, however long it took to, or
+        /// now if this follows none. It answers at once.
+        async fn mark();
+        /// Shows the list, or the strip alone. It answers at once.
+        async fn open(open: bool);
+        /// Keeps `text` as what the person wrote of `report`. It answers at once.
+        async fn write(report: u64, text: String);
+        /// Deletes `reports`. It answers at once.
+        async fn delete(reports: Vec<u64>);
+        /// Asks the person where to save one file holding `reports`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
+        async fn save(reports: Vec<u64>) -> Result<SavedReports, String>;
+        /// Closes the host, whose root stopped. It answers at once.
+        async fn close();
     }
 }
 
@@ -1262,6 +1375,7 @@ pub use frames::{
     AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
     ShownWindow, WindowSize,
 };
+pub use reports::{KeptReports, Report, ReportPicture, Reporting, SavedReports};
 
 impl AskedOfWindow {
     /// What a window asks that asks nothing: no input method, pastes, samples or lock, the
@@ -1296,6 +1410,6 @@ impl FrameDone {
 pub use host::{
     CoreFailure, Device, DeviceClass, DisplayQuestion, DisplayState, HostCommand, HostStatistics,
     HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PowerAction,
-    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, ScreenInput,
-    ShownNotification, StatisticRow, TaskSaid, ViewRect,
+    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, Recording,
+    ScreenInput, ShownNotification, StatisticRow, TaskSaid, ViewRect,
 };
