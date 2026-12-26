@@ -499,6 +499,13 @@ impl Root {
             let wake = wakes_copied.clone();
             copy_performance_report(Rc::clone(&toasts), Rc::clone(&own), move || wake.ask());
         };
+        let recording: Rc<Cell<Option<Signal<Option<Recording>>>>> = Rc::default();
+        let recorded = Rc::clone(&recording);
+        let (close_wanted, wakes_quit) = (Rc::clone(&self.close_wanted), self.redraw.clone());
+        let quits = move |()| {
+            close_wanted.set(true);
+            wakes_quit.ask();
+        };
         let panel = place.panel;
         let menu = self.menu_parts(id);
         let report: Rc<Cell<PanelReport>> = Rc::default();
@@ -549,12 +556,16 @@ impl Root {
                     });
                     let history = create_signal(MemoryMinutes::default());
                     shown.set(Some((statistics, history)));
+                    let recording = create_signal(None);
+                    recorded.set(Some(recording));
                     view! {
                         <Root>
                             <StatisticsPanel
                                 statistics={statistics}
                                 history={history}
+                                recording={recording}
                                 on_copy={Callback::new(copies)}
+                                on_quit={Callback::new(quits)}
                             />
                         </Root>
                     }
@@ -593,8 +604,9 @@ impl Root {
         .ok()?;
         // Shown in its place among the session's views, Tab walks on out of it.
         surface.hand_tab_on();
-        if panel == HostPanel::Performance {
+        if let Some(recording) = recording.take() {
             self.watch_statistics();
+            self.show_recording(id, recording);
         }
         if panel == HostPanel::BlockStack {
             self.watch_stack_state();
@@ -611,6 +623,22 @@ impl Root {
             apps,
             stack,
         })
+    }
+
+    /// Shows the performance panel `panel` how its host records.
+    fn show_recording(&self, panel: u32, shown: Signal<Option<Recording>>) {
+        let (panels, redraw) = (Rc::clone(&self.panels), self.redraw.clone());
+        be_wasm_ops::guest::spawn(async move {
+            let Ok(recording) = host::recording().await else {
+                return;
+            };
+            let mut panels = panels.borrow_mut();
+            let mut panels = panels.iter_mut();
+            if let Some(held) = panels.find(|held| held.surface.id() == panel) {
+                held.surface.enter(|| shown.set(recording));
+                redraw.ask();
+            }
+        });
     }
 
     /// Counts another watcher of the host's statistics: the first asks the host to keep them,
