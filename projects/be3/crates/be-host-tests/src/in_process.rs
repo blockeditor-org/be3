@@ -611,7 +611,7 @@ fn run(
                 None => Err("the host is not running".to_owned()),
             }),
             Job::Close(frames) => Answer::Done(match host.take() {
-                Some(mut closing) => closing.close(frames),
+                Some(mut closing) => closing.check_marked().and_then(|()| closing.close(frames)),
                 None => Err("the host is not running".to_owned()),
             }),
             Job::Exits(frames) => Answer::Exited(match host.take() {
