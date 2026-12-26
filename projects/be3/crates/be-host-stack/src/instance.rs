@@ -119,7 +119,8 @@ pub trait Editors {
     fn headless_failed(&mut self, key: u64, why: String);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
-    /// What its editors asked of the root (`editor-asks`), with generation 0.
+    /// What its editors asked of the root (`editor-asks`), with generation 0 and no leaves, which
+    /// the core counts.
     fn editor_asks(&self) -> EditorAsks;
     /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
     fn host(&mut self, block: Uuid, block_type: Uuid);
@@ -181,6 +182,11 @@ pub trait Core {
     /// then on for whichever they open (`start`), until `stop`: the account's token and identity
     /// stay with the core. `CoreStart` says what it opens first and how.
     fn start(&mut self, start: CoreStart);
+    /// How many times it was about to stop the block stack for another account or organization, and
+    /// waits for the root's apps to put away what they hold (`editor-asks`' `leaves`).
+    fn leaves(&self) -> u64;
+    /// The root's apps did as it counted `leaves` (`put-away`).
+    fn put_away(&mut self, leaves: u64);
     /// Starts no block stack from now on (`stop`), which the instance stops having saved what it
     /// held: the run ends clean.
     fn stop(&mut self);
@@ -661,10 +667,12 @@ impl Stack {
             .count(saving_now(self.0.editors.borrow().transfers()));
         let stated = self.0.state.wanted() && self.0.state.count(state_now());
         let stepped = self.0.in_step.count(self.in_step_now());
-        let closed = self
-            .0
-            .editor_asks
-            .count(self.0.editors.borrow().editor_asks());
+        let core = self.0.core_state.borrow();
+        let closed = self.0.editor_asks.count(EditorAsks {
+            leaves: core.as_ref().map_or(0, |core| core.leaves()),
+            ..self.0.editors.borrow().editor_asks()
+        });
+        drop(core);
         let catalog = self.0.editors.borrow_mut().changed_block_types();
         let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
         // Built only once something it shows may have changed (`Core::view`).
@@ -1210,6 +1218,11 @@ impl stack::Guest for Stack {
             | Lifecycle::SavesHeld(_) => {}
         }
         crate::lifecycle(change);
+        Box::pin(async {})
+    }
+
+    fn put_away(&self, leaves: u64) -> LocalFuture<()> {
+        self.with_core(|core| core.put_away(leaves));
         Box::pin(async {})
     }
 

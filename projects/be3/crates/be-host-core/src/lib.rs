@@ -19,7 +19,6 @@ pub mod core_command;
 pub mod core_view;
 pub mod device_settings;
 pub mod held_settings;
-#[cfg(be_guest)]
 pub mod instance;
 pub mod invitations;
 pub mod members;

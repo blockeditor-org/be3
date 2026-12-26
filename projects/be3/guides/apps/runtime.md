@@ -906,6 +906,13 @@ state, sent every few seconds) must be sent on `Background` by a call the root s
 (`app.put_away`, `stack::relay_lifecycle`). The stack answers once the device holds what it was given
 (`Command::Keep`); uploads go on by themselves.
 
+The block stack stops as the person chooses another account or organization or signs out, and takes
+what the apps hold back first: its core counts one more leave (`EditorAsks::leaves`), the root has
+the apps put away and answers (`stack.put-away`), and until then, for a second at most, the core
+neither stops the stack nor shows what was chosen, as the root would let go of the apps
+(be-host-core's `InstanceCore::waits_for_apps`). Closing the window asks the apps the same
+(`be_sdk_root::input_taken`).
+
 ### Events for the host
 
 What an instance asks of its host one way (to leave its frame, move its view, open a

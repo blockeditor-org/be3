@@ -956,6 +956,12 @@ impl Stack {
         self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
+    /// Tells the stack that the root's apps put away what they held as it counted `leaves`
+    /// (`EditorAsks`), all of which it took in.
+    pub fn put_away(&self, leaves: u64) -> Answer<()> {
+        self.ask(|connection| stack::put_away(connection, leaves))
+    }
+
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
@@ -1583,16 +1589,20 @@ pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
-/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh
-/// as the root reaches another stack, whose count of the session's closes starts where it is.
+/// whose place the root lets go of. It stops each app that broke the app protocol, and has every
+/// app put away what it holds before the stack stops for another account or organization. It
+/// starts afresh as the root reaches another stack, whose count of the session's closes starts
+/// where it is.
 pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
+    let mut leaves = 0;
     follow(
         |reach, seen| Some(reach.editor_asks(seen)),
         |closing| closing.generation,
         move |heard| match heard {
             Heard::Reached(_) => {
                 session_closes = None;
+                leaves = 0;
                 // The stack reached afresh has said nothing of its shell's layout yet.
                 crate::embedded::set_phone(false);
             }
@@ -1602,6 +1612,17 @@ pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64)
                 }
                 session_closes = Some(closing.session_closes);
                 crate::embedded::set_phone(closing.phone_layout);
+                if closing.leaves > leaves {
+                    leaves = closing.leaves;
+                    let mut apps = crate::children::leaving();
+                    be_wasm_ops::guest::spawn(async move {
+                        while apps.more().await {}
+                        if let Some(stack) = reach() {
+                            stack.taken_in().await;
+                        }
+                        let _ = reached(|stack| stack.put_away(leaves)).await;
+                    });
+                }
                 for app in closing.broken {
                     crate::embedded::broke(app.instance, &app.why);
                 }

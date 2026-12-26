@@ -944,6 +944,16 @@ pub fn running_organization() -> Option<Uuid> {
         .map(|stack| stack.organization)
 }
 
+/// The clock the stack runs on (`Config::clock`), while it runs in this process.
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
+pub fn running_clock() -> Option<be_block_client::Clock> {
+    stack()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|stack| stack.clock.clone())
+}
+
 pub fn installed_for(account: Uuid, organization: Uuid) -> bool {
     stack()
         .lock()
