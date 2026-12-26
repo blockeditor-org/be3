@@ -941,6 +941,20 @@ fn pass_a_quiet_interval() {
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
 }
 
+/// Waits until the worker sleeps until it tries again what was refused, at most `after` from now,
+/// and answers how long that is. What waits to be written meanwhile is, at its time.
+#[track_caller]
+fn until_tried_again(harness: &Harness, what: &str, after: Duration) -> Duration {
+    crate::wait_until(what, |shared| {
+        let left = shared.parked??.saturating_sub(harness.clock.now());
+        if left <= crate::worker::WRITTEN_AFTER {
+            harness.clock.advance(left);
+            return None;
+        }
+        (left <= after).then_some(left)
+    })
+}
+
 /// Puts the stack in the background, and answers whether that is done.
 fn background() -> impl Fn() -> bool {
     let kept = Arc::new(std::sync::atomic::AtomicBool::new(false));

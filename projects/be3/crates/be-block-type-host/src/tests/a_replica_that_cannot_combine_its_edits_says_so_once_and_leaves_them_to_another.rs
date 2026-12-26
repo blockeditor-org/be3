@@ -38,13 +38,13 @@ fn a_replica_that_cannot_combine_its_edits_says_so_once_and_leaves_them_to_anoth
             }
             assert_eq!(told(&fleet), 1, "{what}, {device}: {}", fleet.statuses());
 
-            fleet.crash(device);
+            fleet.stop(device);
             for _ in 0..4 {
                 round(&mut fleet);
             }
-            let once = vec![1; edits.0 as usize];
+            let once = vec![1; edits.made as usize];
             assert_eq!(
-                times(fleet.on_the_server(), edits.0),
+                times(fleet.on_the_server(), edits.made),
                 once,
                 "{what}, {device}: {}",
                 fleet.statuses()

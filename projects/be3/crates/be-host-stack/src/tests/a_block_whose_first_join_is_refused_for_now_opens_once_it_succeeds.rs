@@ -17,10 +17,11 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
     harness.rename_table("block_journals", "lost_journals");
     let mut editor = Editor::<CounterContent>::attach(block);
     for (wait, failed) in [(5, false), (10, false), (20, true)] {
-        let due = harness.clock.now() + Duration::from_secs(wait);
-        wait_until("the join was refused, to be made again", |shared| {
-            shared.parked == Some(Some(due))
-        });
+        let due = until_tried_again(
+            &harness,
+            "the join was refused, to be made again",
+            Duration::from_secs(wait),
+        );
         // The worker parks once it handled the refusal, so what it told the editor of it is here.
         editor.pump();
         assert!(editor.mirror.content().is_none(), "it shows as loading");
@@ -28,7 +29,7 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
         if failed {
             harness.rename_table("lost_journals", "block_journals");
         }
-        harness.clock.advance(Duration::from_secs(wait));
+        harness.clock.advance(due);
     }
     editor.wait("the block opens", |counter| counter.root().value() == 4);
     assert_eq!(editor.mirror.failure(), None);
