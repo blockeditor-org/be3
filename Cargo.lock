@@ -1845,6 +1845,7 @@ name = "be-host-root"
 version = "0.1.0"
 dependencies = [
  "be-host-shipped",
+ "be-lib-layers",
  "be-sdk-api",
  "be-wasm-guest-host",
  "be-wasm-host",
@@ -1909,7 +1910,6 @@ dependencies = [
  "be-lib-ui-types",
  "be-space-testing",
  "be-wasm-dylink",
- "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-root-api",
  "be-wasm-root-host",
