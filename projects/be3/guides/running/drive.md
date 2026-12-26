@@ -164,8 +164,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   app's link), which a test's in-process be-host keeps rather than opens
   (`be_host_base::platform::keep_opened_pages`).
 - `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
-  resident memory (`resident`), then each wasm guest's linear memory by its name, which a test
-  reads to bound what something costs (a large dropped file) and to see who holds it.
+  resident memory (`resident`), then each wasm guest's linear memory by its name, then the
+  pictures it keeps of its apps' views, shown or not (`pictures`), which a test reads to bound
+  what something costs (a large dropped file, a closed tab) and to see who holds it.
 - `performance` prints how the last frames went (`Program::performance`): be-host's performance
   report (projects/be3/guides/performance.md, The performance report). A stopped clock's frames are not in it.
 

@@ -143,7 +143,7 @@ pub trait Program: std::any::Any {
 
     /// The memory the program holds, one line each as `NAME BYTES`, that drive's `memory`
     /// lists: `None` for a program that reads none (be-host: its process's resident memory,
-    /// then each wasm guest's linear memory).
+    /// then each wasm guest's linear memory, then the pictures it keeps of its apps' views).
     fn memory(&self) -> Option<Vec<String>> {
         None
     }

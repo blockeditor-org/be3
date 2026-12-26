@@ -224,6 +224,7 @@ APPS = {
     "names_what_it_shows_to_drive": [],
     "on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too": ["text"],
     "on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open": ["text"],
+    "on_a_phone_a_closed_texts_picture_goes_with_its_tab": ["text"],
     "on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace": ["example-beui-gallery"],
     "on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host": [],
     "on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back": ["text"],

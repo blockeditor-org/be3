@@ -655,6 +655,26 @@ pub(super) fn host_popups<'a>(
     popups
 }
 
+/// The bytes of the pictures that `named` has be-host keep of the apps' surfaces, shown or not.
+#[cfg(target_os = "linux")]
+pub(super) fn pictures(named: &be_lib_layers::WindowLayers) -> u64 {
+    let surfaces: std::collections::HashMap<Surface, u64> = named
+        .layers
+        .iter()
+        .filter(|layer| {
+            matches!(
+                layer.surface,
+                Surface::Screen { .. } | Surface::Anchored { .. }
+            )
+        })
+        .map(|layer| {
+            let (width, height) = layer.size;
+            (layer.surface, u64::from(width) * u64::from(height) * 4)
+        })
+        .collect();
+    surfaces.values().sum()
+}
+
 /// What each surface `list` names of `root` and the apps it embeds shows, which it keeps.
 pub(super) fn textures<'a>(
     root: &'a mut Root,
