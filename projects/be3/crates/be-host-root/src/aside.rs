@@ -1,6 +1,6 @@
 //! A root on a thread of its own, apart from the host's frame thread, which steps be-root: the
-//! one that shows be-root's windows in space (be-host-space). It can spawn
-//! nothing. Neither waits for the other: the host leaves what it has for the root's next frame
+//! one that shows be-root's windows in space (be-host-space), and the one that shows the reports
+//! (be-host's `root::reports`). It can spawn nothing. Neither waits for the other: the host leaves what it has for the root's next frame
 //! (`Aside::before`, `hand`, `ask`) and takes what it last drew (`Aside::take`), under a lock
 //! held only to swap them.
 //!
@@ -60,6 +60,8 @@ pub enum Handed {
         events: Vec<u8>,
     },
     Files(FileDrag),
+    /// An action on its accessibility tree, as `Root::act` takes it.
+    Act(Vec<u8>),
 }
 
 /// When the root draws.
@@ -94,6 +96,9 @@ pub struct Drawn {
 pub struct Taken<A> {
     /// The last frame it drew, if it drew one.
     pub drawn: Option<Drawn>,
+    /// What each of its frames changed of its accessibility tree
+    /// (`AskedOfWindow::accessibility`), in order.
+    pub trees: Vec<Vec<u8>>,
     /// What it asked of what it is served (`Serves::take_asked`), in order.
     pub asked: Vec<A>,
     /// The files dropped on its window that it let go of.
@@ -110,6 +115,7 @@ impl<A> Default for Taken<A> {
     fn default() -> Self {
         Self {
             drawn: None,
+            trees: Vec::new(),
             asked: Vec::new(),
             let_go: Vec::new(),
             painted: None,
@@ -504,6 +510,7 @@ fn run<S: Serves>(shared: &Arc<Shared<S::Asked>>, start: Start) -> Result<(), St
             shown = Some(drawn.shows());
             state.taken.drawn = Some(drawn);
         }
+        state.taken.trees.append(&mut taken.trees);
         state.taken.asked.append(&mut taken.asked);
         state.taken.let_go.append(&mut taken.let_go);
         state.taken.painted = taken.painted.or(state.taken.painted.take());
@@ -542,6 +549,7 @@ fn draw<S: Serves>(
         match handed {
             Handed::Input { scale, events } => root.input(None, scale, events)?,
             Handed::Files(drag) => root.drag_files(None, drag)?,
+            Handed::Act(request) => root.act(None, request)?,
         }
     }
     let done = root.frame(frame.request, Instant::now())?;
@@ -556,6 +564,7 @@ fn draw<S: Serves>(
         })
         .collect();
     let asked = done.windows.into_iter().next();
+    let tree = asked.as_ref().and_then(|asked| asked.accessibility.clone());
     let taken = Taken {
         drawn: Some(Drawn {
             layers,
@@ -563,6 +572,7 @@ fn draw<S: Serves>(
             draws: root.draws(),
             asked: asked.unwrap_or_else(|| AskedOfWindow::nothing(None)),
         }),
+        trees: tree.into_iter().collect(),
         asked: S::take_asked(root),
         let_go: root.take_dropped_let_go(),
         painted: root.take_paintings(),
