@@ -24,8 +24,9 @@ use beui_view::types::{Color, Modifiers, Pos2, Rect};
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
     BarCovers, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
-    DockConfig, DockCurves, DockGripHandle, DockPreviewHandle, DockSplitterHandle, DockStackHandle,
-    DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle, DockTabKeys,
+    DockConfig, DockCurves, DockGripHandle, DockPlateHandle, DockPreviewHandle, DockSplitterHandle,
+    DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
+    DockTabKeys,
 };
 use beui_components_unstyled::PopupHandle;
 pub(crate) use manager::holding_area;
@@ -587,6 +588,7 @@ struct HostStyle {
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<Memo<bool>, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
+    plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,
     splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
     strip: Option<RenderFn<DockStripHandle, NodeId>>,
@@ -689,6 +691,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         away,
         loading,
         chrome,
+        plate,
         bar,
         splitter,
         strip,
@@ -893,6 +896,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 away,
                 loading,
                 chrome,
+                plate,
                 bar,
                 splitter,
                 strip,
@@ -1013,6 +1017,7 @@ pub fn DockHost(
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<Memo<bool>, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
+    plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,
     splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
     strip: Option<RenderFn<DockStripHandle, NodeId>>,
@@ -1055,6 +1060,7 @@ pub fn DockHost(
         away,
         loading,
         chrome,
+        plate,
         bar,
         splitter,
         strip,
