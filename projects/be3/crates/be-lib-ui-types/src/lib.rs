@@ -721,7 +721,7 @@ pub mod types {
 pub mod clipboard;
 pub mod devices;
 pub mod files;
-pub mod glass;
+pub mod effect;
 pub mod input;
 pub mod window;
 

@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-glass-look"
+description = "The glass effect as a view asks for it: its name and what each pane of it looks like, which be-lib-glass draws"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true

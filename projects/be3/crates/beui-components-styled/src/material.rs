@@ -1,7 +1,8 @@
+use be_lib_glass_look::{GlassLook, GlassStain};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{Child, Get, Prop, component, create_memo, view};
-use beui_view::types::{Align2, Corners, Glass, GlassLook, GlassStain, Sides, ThemeKind};
+use beui_view::types::{Align2, Corners, Effect, EffectPart, Sides, ThemeKind};
 
 use crate::frame::{Border, ColorRole, Radius};
 use crate::state_shade::StateShade;
@@ -124,7 +125,7 @@ impl Material {
             false => color,
         };
         Some(GlassLook {
-            plate: (self == Material::Plate).then_some([0; 3]),
+            plate: self == Material::Plate,
             stain,
             glow: match hovered && self != Material::Plate {
                 true => plus(glow, if light { 0.05 } else { 0.022 }),
@@ -142,6 +143,13 @@ impl Material {
             absorption: grey(absorption),
             reflects: !oled,
         })
+    }
+}
+
+fn glass(part: EffectPart) -> Effect {
+    Effect {
+        name: be_lib_glass_look::NAME,
+        part,
     }
 }
 
@@ -173,13 +181,13 @@ pub fn Pane(
             .map(|(material, hovered)| material.solid(hovered));
         role.unwrap_or(ColorRole::None).resolve(&theme)
     });
-    let glass = Prop::dynamic(move || {
+    let effect = Prop::dynamic(move || {
         let (material, hovered) = made.get()?;
         let look = material.look(theme.kind.get(), hovered)?;
-        Some(Glass {
-            look,
+        Some(glass(EffectPart::Pane {
+            params: look.params().into(),
             reach: reach.get(),
-        })
+        }))
     });
     let radii = Prop::dynamic(move || {
         let outer = corners.get().of(radius.get().corners());
@@ -197,12 +205,12 @@ pub fn Pane(
     let padding = padding.map(Padding::px);
     match children {
         Some(child) => view! {
-            <primitives::Frame width height padding align fill glass radius={radii} outline>
+            <primitives::Frame width height padding align fill effect radius={radii} outline>
                 {child}
             </primitives::Frame>
         },
         None => view! {
-            <primitives::Frame width height padding align fill glass radius={radii} outline />
+            <primitives::Frame width height padding align fill effect radius={radii} outline />
         },
     }
 }
@@ -222,12 +230,13 @@ pub fn Behind(
     let fill = Prop::dynamic(move || fill.get().resolve(&theme));
     let outline = Prop::dynamic(move || border.get().map(|border| border.outline(&theme)));
     let radius = radius.map(Radius::corners);
+    let effect = only.map(|only| only.then_some(glass(EffectPart::Gap)));
     match children {
         Some(child) => view! {
-            <primitives::Frame fill behind={only} radius outline>{child}</primitives::Frame>
+            <primitives::Frame fill effect radius outline>{child}</primitives::Frame>
         },
         None => view! {
-            <primitives::Frame fill behind={only} radius outline />
+            <primitives::Frame fill effect radius outline />
         },
     }
 }

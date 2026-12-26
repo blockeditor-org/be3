@@ -222,9 +222,10 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        let glazed = ctx.windows().hosts_glass();
-        let reglazed = self.painted_glass.replace(glazed) != Some(glazed);
-        if self.arena.take_everything() || reglazed {
+        let effects = ctx.windows().hosted_effects();
+        let hosted_anew = self.painted_effects != effects;
+        self.painted_effects = effects;
+        if self.arena.take_everything() || hosted_anew {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
         }
@@ -247,7 +248,7 @@ impl Document {
         if !repaints.is_empty()
             || self.paint_revision != self.arena.revision
             || rescrimmed
-            || reglazed
+            || hosted_anew
         {
             measurement.painted = true;
             let tools = crate::paint_tools::installed_paint_tools();

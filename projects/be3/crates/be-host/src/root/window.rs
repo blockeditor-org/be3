@@ -9,10 +9,9 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
-use be_lib_glass::{Glass, Picture};
+use be_lib_glass::{Glass, GlassPane, Picture};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
-use be_lib_ui_types::glass::GlassPane;
 use be_lib_ui_types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
 };
@@ -676,7 +675,7 @@ pub(super) fn textures<'a>(
             Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                 Some((instance, surface))
             }
-            Surface::Root(_) | Surface::Host(_) | Surface::Fill | Surface::Glass => None,
+            Surface::Root(_) | Surface::Host(_) | Surface::Fill | Surface::Effect => None,
         })
         .collect();
     root.retain(|instance, surface| named.contains(&(instance, surface)));
@@ -686,7 +685,7 @@ pub(super) fn textures<'a>(
             texture(root.surface(instance, surface), root.draws())
         }
         Surface::Root(surface) => texture(root.own_surface(surface), root.draws()),
-        Surface::Host(_) | Surface::Fill | Surface::Glass => None,
+        Surface::Host(_) | Surface::Fill | Surface::Effect => None,
     }
 }
 
@@ -767,7 +766,12 @@ fn shown_of(
             }
             Host::picture(window).map(Shown::Window)
         }
-        Surface::Glass => Some(Shown::Glass),
+        // Glass is the only effect it draws (`Device::effects`).
+        Surface::Effect => layer
+            .effect
+            .as_ref()
+            .is_some_and(|slab| slab.effect == be_lib_glass::NAME)
+            .then_some(Shown::Glass),
         surface => texture(surface),
     };
     // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its
@@ -1018,13 +1022,12 @@ pub(crate) fn changed_area<T>(
 
 /// `damage` under `layer`, and where it shows through the glass `layer` is, if it is glass.
 fn through_glass(damage: beui::native::Region, layer: &Layer, reach: f32) -> beui::native::Region {
-    if damage.is_empty() || layer.glass.is_empty() {
+    if damage.is_empty() || layer.effect.is_none() {
         return damage;
     }
     let near = damage.bounds().expand(reach);
-    layer
-        .panes()
-        .flat_map(|pane| pane.sees(be_lib_glass::edge(&pane)))
+    be_lib_glass::panes(layer.panes(be_lib_glass::NAME))
+        .flat_map(|pane| pane.sees())
         .map(|part| part.intersect(near))
         .filter(beui::Rect::is_positive)
         .fold(damage, |damage, part| damage.union(part.into()))
@@ -1142,7 +1145,7 @@ pub(super) enum Shown {
     /// Nothing but its layer's fill (`Layer::fill`): no surface, or one with nothing to show
     /// yet.
     Fill,
-    /// Glass over what lies under it (`Layer::glass`).
+    /// Glass over what lies under it (`Layer::effect`).
     Glass,
 }
 
@@ -1270,7 +1273,7 @@ fn areas(steps: &[Step], damage: [f32; 4], reach: f32, pixels_per_point: f32) ->
             if let Step::Glass(panes) = step {
                 area = panes
                     .iter()
-                    .flat_map(|pane| pane.sees(be_lib_glass::edge(pane)))
+                    .flat_map(GlassPane::sees)
                     .map(|part| part.scaled(pixels_per_point).expand(1.0).intersect(drawn))
                     .filter(beui::Rect::is_positive)
                     .fold(drawn, |area, part| area.union(part.expand(reach)));
@@ -1457,7 +1460,7 @@ impl Paints for ShownLayers {
             }
             // A layer with nothing painted yet still shows its fill.
             let painting = beui_root_painting::key(layer).and_then(|key| paintings.get(&key));
-            if painting.is_some() || layer.fill.is_some() || !layer.glass.is_empty() {
+            if painting.is_some() || layer.fill.is_some() || layer.effect.is_some() {
                 painted.push((layer.clone(), painting.map(std::borrow::Cow::Borrowed)));
             }
         }
@@ -1530,7 +1533,9 @@ impl Draw for ShownLayers {
                 steps.push(Step::Quad(pipelines.bind(&pixel), quad));
             }
             if let Shown::Glass = shown {
-                steps.push(Step::Glass(layer.panes().collect()));
+                steps.push(Step::Glass(
+                    be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
+                ));
                 continue;
             }
             let layer = &within_surface(layer);

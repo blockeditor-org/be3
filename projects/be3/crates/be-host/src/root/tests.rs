@@ -1,6 +1,7 @@
 use crate::root::window::{Change, changed_area};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
-use be_lib_ui_types::glass::{GlassLook, GlassPane};
+use be_lib_glass::{GlassLook, NAME};
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use beui::{Rect, pos2};
 
 mod a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline;
@@ -26,7 +27,7 @@ fn layer(id: u64, x: f32, size: f32) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
-        glass: Vec::new(),
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     }

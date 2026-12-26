@@ -10,7 +10,7 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
 use be_lib_ui_types::WindowId;
-use be_lib_ui_types::glass::GlassPane;
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use be_lib_ui_types::input::Modifiers;
 use be_wasm_schema::Schema;
 
@@ -31,12 +31,12 @@ impl LayerId {
         ))
     }
 
-    /// The layer showing the slab numbered `slab` of the glass `layer`'s surface lies on
-    /// (`Surface::Glass`), hashed from it as `fill_of` is.
-    pub fn glass_of(layer: LayerId, slab: usize) -> Self {
+    /// The layer showing the slab numbered `slab` of those `layer`'s surface lies on
+    /// (`Surface::Effect`), hashed from it as `fill_of` is.
+    pub fn effect_of(layer: LayerId, slab: usize) -> Self {
         Self(std::hash::BuildHasher::hash_one(
             &be_lib_stable_hash::State::default(),
-            ("glass", layer.0, slab as u64),
+            ("effect", layer.0, slab as u64),
         ))
     }
 }
@@ -59,9 +59,10 @@ pub enum Surface {
     /// No surface: the layer shows only its fill (`Layer::fill`), as a child's place does before
     /// its app first draws it.
     Fill,
-    /// No surface: the layer is one slab of glass, cut into panes (`Layer::glass`), which its host
-    /// draws over what lies under it.
-    Glass,
+    /// No surface: the layer is one slab of an effect such as glass (`Layer::effect`), which its
+    /// host draws over what lies under it, and which shows nothing where the host has no such
+    /// effect.
+    Effect,
 }
 
 impl Surface {
@@ -69,7 +70,7 @@ impl Surface {
     pub fn instance(self) -> Option<u64> {
         match self {
             Self::Screen { instance, .. } | Self::Anchored { instance, .. } => Some(instance),
-            Self::Root(_) | Self::Host(_) | Self::Fill | Self::Glass => None,
+            Self::Root(_) | Self::Host(_) | Self::Fill | Self::Effect => None,
         }
     }
 }
@@ -315,8 +316,8 @@ pub struct Layer {
     /// The clip may reach past the surface's size there; the surface shows only within its size.
     /// Under a layer of no surface (`Surface::Fill`), it is all the layer shows.
     pub fill: Option<[u8; 4]>,
-    /// The panes of a slab of glass (`Surface::Glass`), in the surface's pixels.
-    pub glass: Vec<GlassPane>,
+    /// The slab of an effect the layer is (`Surface::Effect`), in the surface's pixels.
+    pub effect: Option<EffectSlab>,
     /// Whether it shows. A layer not shown still names its surface, whose host keeps what it
     /// shows (a root's last frame of a view it hid, which it shows again at once), and takes no
     /// input.
@@ -325,19 +326,20 @@ pub struct Layer {
 }
 
 impl Layer {
-    /// The slab of glass `panes` are cut from, which lies in the window as `layer`, whose surface
-    /// they are in the pixels of, does: the one numbered `slab` of them. It takes no input.
-    pub fn glass(layer: &Layer, slab: usize, panes: Vec<GlassPane>) -> Self {
-        let whole = panes
+    /// The slab `effect`, numbered `slab` of those `layer`'s surface lies on, which lies in the
+    /// window as that surface does and is in its pixels. It takes no input.
+    pub fn effect(layer: &Layer, slab: usize, effect: EffectSlab) -> Self {
+        let whole = effect
+            .panes
             .iter()
             .fold(Rect::NOTHING, |whole, pane| whole.union(pane.rect));
         Self {
-            id: LayerId::glass_of(layer.id, slab),
-            surface: Surface::Glass,
+            id: LayerId::effect_of(layer.id, slab),
+            surface: Surface::Effect,
             clip: whole.intersect(layer.clip),
             corner_radius: 0.0,
             fill: None,
-            glass: panes,
+            effect: Some(effect),
             input: LayerInput {
                 hit: Area::Nowhere,
                 focuses: false,
@@ -347,12 +349,14 @@ impl Layer {
         }
     }
 
-    /// The panes of its glass in the window's points.
-    pub fn panes(&self) -> impl Iterator<Item = GlassPane> {
+    /// The panes of the effect `name` it is a slab of, in the window's points: none of any other.
+    pub fn panes(&self, name: &str) -> impl Iterator<Item = EffectPane> + use<'_> {
         let scale = self.transform.across().length();
-        self.glass.iter().map(move |pane| GlassPane {
+        let slab = self.effect.as_ref().filter(|slab| slab.effect == name);
+        let panes = slab.into_iter().flat_map(|slab| &slab.panes);
+        panes.map(move |pane| EffectPane {
             rect: self.to_window(pane.rect),
-            ..pane.scaled(scale)
+            ..pane.clone().scaled(scale)
         })
     }
 

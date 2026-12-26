@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
-use be_lib_ui_types::glass::GlassPane;
-use be_lib_ui_types::{ScreenInputState, WatchedScreen};
+use be_lib_ui_types::effect::EffectSlab;
+use be_lib_ui_types::{GlassUse, ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
@@ -59,9 +59,9 @@ pub(super) struct RootDock {
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
     asks: Option<(u64, EditorInstanceId, Vec<be_sdk_api::ScreenRequest>)>,
-    /// The slabs of glass its last frame lies on, in its surface's pixels, each with how many of
+    /// The slabs of effects its last frame lies on, in its surface's pixels, each with how many of
     /// its bodies lie under it.
-    glass: Vec<(usize, Vec<GlassPane>)>,
+    slabs: Vec<(usize, EffectSlab)>,
 }
 
 #[derive(Default)]
@@ -410,13 +410,13 @@ impl RootDock {
         self.surface.layer(DOCK_LAYER, self.at)
     }
 
-    /// The slabs of glass `layer`'s surface lies on, each with how many of its bodies lie under
+    /// The slabs of effects `layer`'s surface lies on, each with how many of its bodies lie under
     /// it.
-    pub(super) fn glass(&self) -> Vec<(usize, Vec<GlassPane>)> {
-        self.glass.clone()
+    pub(super) fn slabs(&self) -> Vec<(usize, EffectSlab)> {
+        self.slabs.clone()
     }
 
-    fn keep_glass(&mut self) {
+    fn keep_slabs(&mut self) {
         let bodies = self.held.bodies.borrow();
         // Those `bodies` places, which the slabs lie among.
         let placed = self.surface.read(|document| {
@@ -425,7 +425,7 @@ impl RootDock {
             let placed = nodes.filter(|node| document.node_rect(*node).is_some());
             placed.collect::<Vec<_>>()
         });
-        self.glass = self.surface.slabs(placed);
+        self.slabs = self.surface.slabs(placed);
     }
 
     /// When it wants its next frame.
@@ -492,15 +492,28 @@ impl Root {
         }
     }
 
-    /// Whether the root has its host draw its frames as glass: where the host can and the person's
-    /// setting has it, in a theme that has glass.
-    fn draws_glass(&self) -> bool {
+    /// The effects the root has its host draw its frames as: glass, where the host and its GPU can,
+    /// the person's setting has it and the theme has glass.
+    fn effects(&self) -> &'static [&'static str] {
+        const GLASS: &[&str] = &[be_lib_glass_look::NAME];
+        let offered = self.host_effects.borrow();
         let beui = self.beui.borrow();
-        self.host_draws_glass.get()
-            && beui.as_ref().is_some_and(|beui| {
-                beui.preferences().theme != ThemeKind::EPaper
-                    && beui.draws_glass(be_sdk_root::settings::glass())
-            })
+        let Some(beui) = beui.as_ref() else {
+            return &[];
+        };
+        let can = beui
+            .gpu()
+            .filter(|gpu| gpu.storage_buffers >= be_lib_glass_look::STORAGE_BUFFERS);
+        let wanted = can.is_some_and(|gpu| match be_sdk_root::settings::glass() {
+            GlassUse::Automatic => !gpu.software,
+            GlassUse::On => true,
+            GlassUse::Off => false,
+        });
+        let hosted = offered.iter().any(|name| name == be_lib_glass_look::NAME);
+        match hosted && wanted && beui.preferences().theme != ThemeKind::EPaper {
+            true => GLASS,
+            false => &[],
+        }
     }
 
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
@@ -561,7 +574,7 @@ impl Root {
             trapped: false,
             pieces: Vec::new(),
             asks: None,
-            glass: Vec::new(),
+            slabs: Vec::new(),
         })
     }
 
@@ -581,11 +594,11 @@ impl Root {
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
         // Whatever moves its bodies has it run a frame.
         let still = !dock.surface.wants_frame();
-        dock.surface.host_glass(self.draws_glass());
+        dock.surface.host_effects(self.effects());
         let still = still && !dock.surface.wants_frame();
         dock.surface.frame();
         if !still {
-            dock.keep_glass();
+            dock.keep_slabs();
         }
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {

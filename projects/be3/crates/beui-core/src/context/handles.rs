@@ -568,14 +568,25 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_hosts_scrims(hosts)
     }
 
-    /// Whether the host draws the program's glass (`Document::glass_panes`) under its windows.
-    pub fn hosts_glass(&self) -> bool {
-        self.context.inner.windows.hosts_glass.get()
+    /// Whether the host draws the effect `name` (`Document::effect_panes`) under the program's
+    /// windows.
+    pub fn hosts_effect(&self, name: &str) -> bool {
+        let hosted = self.context.inner.windows.hosted_effects.borrow();
+        hosted.contains(&name)
     }
 
-    /// Says whether the host draws the program's glass, which paints as plain fills otherwise.
-    pub fn set_hosts_glass(&self, hosts: bool) {
-        if self.context.inner.windows.hosts_glass.replace(hosts) != hosts {
+    /// The effects the host draws, by name.
+    pub fn hosted_effects(&self) -> Vec<&'static str> {
+        self.context.inner.windows.hosted_effects.borrow().clone()
+    }
+
+    /// Says which effects the host draws. A frame that is part of any other paints as if it were
+    /// part of none.
+    pub fn set_hosted_effects(&self, names: &[&'static str]) {
+        let mut hosted = self.context.inner.windows.hosted_effects.borrow_mut();
+        if *hosted != names {
+            names.clone_into(&mut hosted);
+            drop(hosted);
             self.context.request_repaint();
         }
     }

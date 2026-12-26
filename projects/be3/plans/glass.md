@@ -46,7 +46,7 @@ In the mock-up a layer is a "pane" and what this plan calls a pane is a "piece".
 materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT` Faint, `PANEL` Panel,
 `RED` Danger. Where it differs from this plan, follow the plan:
 
-- It chooses looks by kind and theme in the shader. Here a pane carries its look and the theme holds the
+- It chooses looks by kind and theme in the shader. Here a pane carries its look (be-lib-glass-look's `GlassLook`) and the `Material`s give the
   values: the stain from `stain`, the glow from `glow`, frost from `trace`'s `spread`, the edge colour from
   `edgeColor`, the absorption from `trace`'s `exp`, and the grey an OLED theme has for each from `cool`.
 - It reads the wallpaper as a texture of its own (`wall`, `wallAt`, `beneath`'s `bare`, `lamps`' `around`), since it
@@ -141,7 +141,7 @@ still told as `covers`, which `keep_clear` keeps a canvas's fitted content out o
 In the root's dock every pane is glass, each of the document's layers a slab of its own (`BeuiSurface::slabs`), and a pane
 cuts a hole in whatever its surface drew beneath it. That is right where only other windows' frames lie beneath, whose
 labels under a glass title bar are lost. In an app's view it is not: a menu over a page
-would show what is under the window in place of the page. So there a `Frame` with glass is glass only when it is either
+would show what is under the window in place of the page. So there a `Frame` with an effect has it drawn only when it is either
 
 - in the document's bottom layer or in a layer that escaped its window (`escape.rs`), with nothing of its own
   surface drawn under it but the holes of children; or
@@ -157,13 +157,14 @@ decides it from what it painted, so no component asks.
 
 ### The app protocol (be-sdk-api)
 
-- `ScreenRequest.glass`: whether the host draws glass under this view. The root says so for
+- `ScreenRequest.effects`: the names of the effects the host draws under this view, of which glass is the only one yet. The root names it for
   windows, anchored views, the shell's own view and a joined dock's bars (`ChildContent::DockTab` of a bar), on hosts that
   can draw it. It never does for a child placed in another editor's content, which may be zoomed, turned or shown as a picture.
-- `FrameReport.glass`: the view's panes, bottom first, each a rect, four corner radii, a look (Materials and `Pane`,
-  above), and `above`: how many of the view's
+- `FrameReport.effects`: the view's panes, bottom first, each the name of its effect, an `EffectPane` (be-lib-ui-types: a rect,
+  four corner radii, a fill and parameters as bytes), and `above`: how many of the view's
   `ChildPlacements.children`, from the first, the pane lies over, whichever layer each asks for and whether or not it is
-  shown. 0 is a plate, under them all; a stacked bar lies over the page. It names nothing of beui's, and any framework can fill it.
+  shown. 0 is a plate, under them all; a stacked bar lies over the page. It names nothing of beui's or of glass's, and any framework can fill it. The
+  host draws nothing for an effect or parameters it does not know, which come from an app and may be anything.
 - `ChildPlacement.insets`: how much of the child its placer covers at each edge. `ScreenRequest.insets` is that, as
   the root sends it to the child's view, with what covers the placer at the same edges of the window added. The app keeps content clear of it.
 
@@ -229,8 +230,8 @@ theme's `Background`, as today.
 
 ## Steps
 
-1. **Panes of every view.** The window's offer and report in beui-core, `ScreenRequest.glass`
-   and `FrameReport.glass`, and the views' glass in the layer list. `Card`, dialogs, sheets and `ToolPill` choose
+1. **Panes of every view.** The window's offer and report in beui-core, `ScreenRequest.effects`
+   and `FrameReport.effects`, and the views' glass in the layer list. `Card`, dialogs, sheets and `ToolPill` choose
    materials, and `OnPanel` is added. Done
    when: a test in be-sdk-root offers glass and finds an app's panes on its window's and popup's
    layers and on a joined dock's bars, none on any other placed child's, and the frame's own panes on a resize; an in-window overlay

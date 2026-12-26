@@ -56,9 +56,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         padding,
         align,
         fill,
-        // A page draws no glass.
-        glass: _,
-        behind: _,
+        // A page draws no effects.
+        effect: _,
         radius,
         outline,
         translate,

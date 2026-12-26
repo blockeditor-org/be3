@@ -45,7 +45,7 @@ fn shown_at(origin: (f32, f32), raster: f32) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
-        glass: Vec::new(),
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     }

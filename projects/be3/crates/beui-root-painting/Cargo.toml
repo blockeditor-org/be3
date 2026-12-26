@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-glass-look = { path = "../be-lib-glass-look" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-paint-format = { path = "../beui-paint-format" }
 

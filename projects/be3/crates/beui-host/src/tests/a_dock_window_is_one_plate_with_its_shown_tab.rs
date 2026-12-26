@@ -1,6 +1,7 @@
 use super::*;
 use crate::dock_host::unstyled::DockApi;
-use crate::{GlassPane, WindowId};
+use crate::{EffectPane, WindowId};
+use be_lib_glass_look::{GlassLook, NAME};
 
 /// The body of a floating window and its shown tab, which reaches into it, are plates with nothing
 /// between, inside the window's corners; the rest of its title bar lies along the top.
@@ -9,7 +10,7 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     let _root = crate::reactive::RootScope::new();
     let (document, dock) = windowed_dock(None);
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().windows().set_hosts_glass(true);
+    harness.context().windows().set_hosted_effects(&[NAME]);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let state = harness.document().api::<DockApi>(dock).state();
@@ -23,19 +24,19 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
             .to_vec2(),
     );
 
-    let panes = harness.document().glass_panes(WindowId::MAIN);
-    let within = |pane: &GlassPane| window.expand(0.5).contains_rect(pane.rect);
-    let own: Vec<GlassPane> = panes
+    let panes = harness.document().effect_panes(WindowId::MAIN);
+    let within = |pane: &EffectPane| window.expand(0.5).contains_rect(pane.rect);
+    let own: Vec<EffectPane> = panes
         .into_iter()
-        .map(|(_, pane)| pane)
+        .map(|(.., pane)| pane)
         .filter(within)
         .collect();
-    let plates: Vec<&GlassPane> = own
+    let plates: Vec<&EffectPane> = own
         .iter()
-        .filter(|pane| pane.look.plate.is_some())
+        .filter(|pane| GlassLook::of(&pane.params).is_some_and(|look| look.plate))
         .collect();
     let widest =
-        |left: &&&GlassPane, right: &&&GlassPane| left.rect.width().total_cmp(&right.rect.width());
+        |left: &&&EffectPane, right: &&&EffectPane| left.rect.width().total_cmp(&right.rect.width());
     let body = plates.iter().max_by(widest).expect("the body is a plate");
     let tab = plates
         .iter()
@@ -46,7 +47,7 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     assert_eq!(body.rect.min.x, window.min.x);
     assert_eq!(body.rect.max, window.max);
     assert_eq!(body.radii, [1.0, 1.0, 9.0, 9.0]);
-    let corner = |pane: &&GlassPane, corner: usize| pane.radii[corner] == 9.0;
+    let corner = |pane: &&EffectPane, corner: usize| pane.radii[corner] == 9.0;
     assert!(
         own.iter()
             .any(|pane| corner(&pane, 0) && pane.rect.min == window.min)

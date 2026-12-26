@@ -102,8 +102,8 @@ struct Root {
     background: Rc<Cell<Option<bool>>>,
     /// Whether its host draws (`asked_draws`).
     draws: Rc<Cell<Option<bool>>>,
-    /// Whether its host draws the glass in its layers (`host.device`).
-    host_draws_glass: Rc<Cell<bool>>,
+    /// The effects its host draws in its layers (`host.device`).
+    host_effects: Rc<RefCell<Vec<String>>>,
     /// The block its task has the stack host (`host_block`), what it last said of it, and
     /// whether its host has it end the task (`end_task`).
     hosts: Rc<Cell<Option<[u8; 16]>>>,
@@ -524,7 +524,7 @@ impl Root {
         Self {
             background: Rc::default(),
             draws: Rc::default(),
-            host_draws_glass: Rc::default(),
+            host_effects: Rc::default(),
             hosts: Rc::default(),
             hosting_said: Rc::default(),
             ending: Rc::default(),
@@ -827,7 +827,7 @@ impl Root {
     /// what happened to the app, and does the task its host has for it (`host.task`).
     async fn begin(self) {
         let device = host::device().await.unwrap_or_default();
-        self.host_draws_glass.set(device.draws_glass);
+        self.host_effects.replace(device.effects.clone());
         let dev_workspace = match arguments::read(&device).await {
             Ok(dev_workspace) => dev_workspace,
             Err(why) => return ask_host(HostCommand::Refuse(why)),

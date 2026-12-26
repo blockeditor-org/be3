@@ -1,6 +1,5 @@
 use super::*;
-use be_lib_geometry::{pos2, vec2};
-use be_lib_ui_types::glass::GlassLook;
+use be_lib_geometry::vec2;
 
 const SIZE: (u32, u32) = (256, 192);
 
@@ -37,13 +36,14 @@ fn pane(x: f32, y: f32, width: f32, height: f32, look: GlassLook) -> GlassPane {
     GlassPane {
         rect: Rect::from_min_size(pos2(x, y), vec2(width, height)),
         radii: [8.0; 4],
+        fill: [30, 60, 90],
         look,
     }
 }
 
 fn plate() -> GlassLook {
     GlassLook {
-        plate: Some([30, 60, 90]),
+        plate: true,
         ..GlassLook::CLEAR
     }
 }

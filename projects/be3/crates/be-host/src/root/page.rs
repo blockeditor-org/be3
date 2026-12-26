@@ -389,7 +389,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     Some((instance, surface))
                 }
-                Surface::Root(_) | Surface::Host(_) | Surface::Fill | Surface::Glass => None,
+                Surface::Root(_) | Surface::Host(_) | Surface::Fill | Surface::Effect => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -433,8 +433,8 @@ impl Surfaces {
                     anchored: true,
                 },
                 // Program windows run only natively, a layer of no surface shows its fill alone, and
-                // a page draws no glass (`Device::draws_glass`).
-                Surface::Host(_) | Surface::Fill | Surface::Glass => continue,
+                // a page draws no effects (`Device::effects`).
+                Surface::Host(_) | Surface::Fill | Surface::Effect => continue,
             };
             let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;

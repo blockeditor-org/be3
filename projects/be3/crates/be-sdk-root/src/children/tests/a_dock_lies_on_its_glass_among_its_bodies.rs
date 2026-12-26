@@ -1,5 +1,5 @@
 use be_lib_layers::{Affine, Area, LayerInput, Surface};
-use be_lib_ui_types::glass::{GlassLook, GlassPane};
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 
 use super::*;
 
@@ -17,25 +17,29 @@ fn a_dock_lies_on_its_glass_among_its_bodies() {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
-        glass: Vec::new(),
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     };
-    let pane = |rect| GlassPane {
-        rect,
-        radii: [9.0; 4],
-        look: GlassLook::CLEAR,
+    let slab = |rect| EffectSlab {
+        effect: "glass".to_owned(),
+        panes: vec![EffectPane {
+            rect,
+            radii: [9.0; 4],
+            fill: [0; 4],
+            params: Vec::new(),
+        }],
     };
     let window = rect((100.0, 100.0), (300.0, 200.0));
     let mut stack = Stack::new(layer(1));
-    stack.lie_on(vec![(0, vec![pane(whole)]), (2, vec![pane(window)])]);
+    stack.lie_on(vec![(0, slab(whole)), (2, slab(window))]);
     for (at, id) in [(0, 10), (1, 11), (2, 12)] {
         stack.below.push((at, vec![layer(id)]));
     }
     let mut layers = Vec::new();
     stack.finish(&mut layers);
 
-    let slab = |slab| LayerId::glass_of(LayerId(1), slab);
+    let slab = |slab| LayerId::effect_of(LayerId(1), slab);
     let order: Vec<LayerId> = layers.iter().map(|layer| layer.id).collect();
     let bodies = [10, 11, 12].map(LayerId);
     assert_eq!(

@@ -1,13 +1,13 @@
 //! Draws slabs of refracting glass over a picture of what is behind them. It knows wgpu and the
-//! panes a view reports (`GlassPane`), and nothing of windows, layers, themes or apps.
+//! panes a view reports (`EffectPane`, whose parameters are a be-lib-glass-look `GlassLook`), and nothing of windows, layers, themes or apps.
 //!
 //! One eye sits before the middle of the picture, so glass bends what is behind it by where it is.
 //! `Glass::lay` places the slabs of a frame, bottom first; each is then drawn (`Glass::draw`) into
 //! the `Picture` once what lies under it is. How thick glass is, how it bends light and how its
 //! edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
-use be_lib_geometry::Rect;
-use be_lib_ui_types::glass::{GlassPane, GlassStain};
+use be_lib_geometry::{Rect, pos2};
+use be_lib_ui_types::effect::EffectPane;
 use bytemuck::{Pod, Zeroable};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,12 +33,56 @@ const KEPT_RENDERERS: usize = 4;
 
 /// Whether glass can be drawn on `device`: it reads the panes from storage buffers.
 pub fn draws_on(device: &wgpu::Device) -> bool {
-    device.limits().max_storage_buffers_per_shader_stage >= 2
+    device.limits().max_storage_buffers_per_shader_stage
+        >= be_lib_glass_look::STORAGE_BUFFERS
 }
 
-/// How wide the edge of a plate is through which what is behind it shows, in points.
-pub fn edge(pane: &GlassPane) -> f32 {
-    BEVEL * 2.0 + pane.radii.into_iter().fold(0.0, f32::max)
+pub use be_lib_glass_look::{GlassLook, GlassStain, NAME};
+
+/// One piece of a slab of glass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassPane {
+    pub rect: Rect,
+    /// The rounding of its corners, from its top left clockwise.
+    pub radii: [f32; 4],
+    /// The colour of a plate (`GlassLook::plate`), as sRGB red, green and blue.
+    pub fill: [u8; 3],
+    pub look: GlassLook,
+}
+
+/// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
+/// anything.
+pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = GlassPane> {
+    panes.filter_map(|pane| {
+        let [red, green, blue, _] = pane.fill;
+        Some(GlassPane {
+            rect: pane.rect,
+            radii: pane.radii,
+            fill: [red, green, blue],
+            look: GlassLook::of(&pane.params)?,
+        })
+    })
+}
+
+impl GlassPane {
+    /// Where what is behind it shows through it: all of glass, and of a plate the edge around it.
+    pub fn sees(&self) -> Vec<Rect> {
+        let whole = self.rect;
+        if !self.look.plate {
+            return vec![whole];
+        }
+        let inside = whole.shrink(BEVEL * 2.0 + self.radii.into_iter().fold(0.0, f32::max));
+        if !inside.is_positive() {
+            return vec![whole];
+        }
+        let (min, max) = (whole.min, whole.max);
+        vec![
+            Rect::from_min_max(min, pos2(max.x, inside.min.y)),
+            Rect::from_min_max(pos2(min.x, inside.max.y), max),
+            Rect::from_min_max(pos2(min.x, inside.min.y), pos2(inside.min.x, inside.max.y)),
+            Rect::from_min_max(pos2(inside.max.x, inside.min.y), pos2(max.x, inside.max.y)),
+        ]
+    }
 }
 
 /// How far past its own edges glass shows what is behind it, in points, in a picture `height`
@@ -404,7 +448,7 @@ impl Glass {
             for pane in &panes {
                 let look = &pane.look;
                 let least = pane.rect.width().min(pane.rect.height()) / 2.0;
-                if look.plate.is_some() && pane.rect.height() >= PLATE {
+                if look.plate && pane.rect.height() >= PLATE {
                     quads.push(pieces.len() as u32);
                 }
                 // From the top left clockwise to by rows.
@@ -412,14 +456,14 @@ impl Glass {
                     pane.radii.map(|radius| radius.clamp(0.01, least) * unit);
                 let [red, green, blue] = look.glow;
                 let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
-                let plate = look.plate.unwrap_or_default().map(linear);
+                let plate = pane.fill.map(linear);
                 pieces.push(Piece {
                     rect: rect(pane.rect),
                     corners: [top_left, top_right, bottom_left, bottom_right],
                     shape: [
                         BEVEL.min(least / 2.0) * unit,
                         unit / pixels_per_point,
-                        f32::from(u8::from(look.plate.is_some())),
+                        f32::from(u8::from(look.plate)),
                         f32::from(u8::from(look.reflects)),
                     ],
                     glow: [red, green, blue, look.frost],

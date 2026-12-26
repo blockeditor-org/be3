@@ -1047,8 +1047,11 @@ impl RootShell {
             class,
             name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            // On the page each layer is a canvas of its own, with nothing to draw glass over.
-            draws_glass: cfg!(not(target_arch = "wasm32")),
+            // On the page each layer is a canvas of its own, with nothing to draw an effect over.
+            #[cfg(target_arch = "wasm32")]
+            effects: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            effects: vec![be_lib_glass::NAME.to_owned()],
             #[cfg(target_arch = "wasm32")]
             origin: web_sys::window().and_then(|window| window.location().origin().ok()),
             #[cfg(not(target_arch = "wasm32"))]

@@ -35,7 +35,6 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
-    collections::BTreeMap,
     rc::Rc,
     sync::{
         Arc,
@@ -46,8 +45,8 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
-use be_lib_ui_types::glass::GlassPane;
-use be_lib_ui_types::{ClipItem, Fonts, GlassUse, ImeArea};
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
+use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -75,6 +74,15 @@ use beui_types::{
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
 pub struct BeuiRoot(Rc<Shared>);
+
+/// What a GPU can do, which decides the effects a root has its host draw.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GpuTraits {
+    /// How many storage buffers a shader's stage may read.
+    pub storage_buffers: u32,
+    /// Whether it is drawn by the processor, which is slow.
+    pub software: bool,
+}
 
 struct Shared {
     /// The device `be3:gpu` gave, none when the host has none.
@@ -159,19 +167,13 @@ impl BeuiRoot {
         self.0.gpu.is_some()
     }
 
-    /// Whether the host's GPU is to draw glass as the person's setting `used` has it: it needs
-    /// storage buffers for it, and draws it slowly in software.
-    pub fn draws_glass(&self, used: GlassUse) -> bool {
-        let Some(Gpu { device, .. }) = &self.0.gpu else {
-            return false;
-        };
-        let can = device.limits().max_storage_buffers_per_shader_stage >= 2;
-        let quick = || device.adapter_info().device_type != wgpu::DeviceType::Cpu;
-        can && match used {
-            GlassUse::Automatic => quick(),
-            GlassUse::On => true,
-            GlassUse::Off => false,
-        }
+    /// What the host's GPU can do, none when it has none.
+    pub fn gpu(&self) -> Option<GpuTraits> {
+        let Gpu { device, .. } = self.0.gpu.as_ref()?;
+        Some(GpuTraits {
+            storage_buffers: device.limits().max_storage_buffers_per_shader_stage,
+            software: device.adapter_info().device_type == wgpu::DeviceType::Cpu,
+        })
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -937,23 +939,23 @@ impl BeuiSurface {
         layer
     }
 
-    /// Has the root draw the document's glass (`Document::glass_panes`) in its host's window, or
-    /// no more.
-    pub fn host_glass(&mut self, hosts: bool) {
+    /// Has the root's host draw the document's `effects` (`Document::effect_panes`) in its window,
+    /// and no others.
+    pub fn host_effects(&mut self, effects: &[&'static str]) {
         let windows = self.runner.context().windows();
-        if windows.hosts_glass() != hosts {
-            windows.set_hosts_glass(hosts);
+        if windows.hosted_effects() != effects {
+            windows.set_hosted_effects(effects);
             self.due = Some(Duration::ZERO);
         }
     }
 
-    /// The glass of the document's last frame in the surface's pixels: a slab for each of its
-    /// layers that has any, its panes too bottom first, with how many of the nodes `placed` it lies over. Those
-    /// in the same layer lie on it.
+    /// The effects of the document's last frame in the surface's pixels: a slab for each of its
+    /// layers that has any, or one for each run of the same effect in it, its panes too bottom
+    /// first, with how many of the nodes `placed` it lies over. Those in the same layer lie on it.
     pub fn slabs(
         &mut self,
         placed: impl IntoIterator<Item = NodeId>,
-    ) -> Vec<(usize, Vec<GlassPane>)> {
+    ) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
         self.read(|document| {
             let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
@@ -961,21 +963,28 @@ impl BeuiSurface {
             let placed: Vec<usize> = placed
                 .map(|node| layer(&document.paint_order(node)))
                 .collect();
-            let mut panes: Vec<(Vec<usize>, GlassPane)> = document
-                .glass_panes(WindowId::MAIN)
+            let mut panes: Vec<(Vec<usize>, &'static str, EffectPane)> = document
+                .effect_panes(WindowId::MAIN)
                 .into_iter()
-                .map(|(node, pane)| (document.paint_order(node), pane.scaled(raster)))
+                .map(|(node, effect, pane)| {
+                    (document.paint_order(node), effect, pane.scaled(raster))
+                })
                 .collect();
-            panes.sort_by(|(left, _), (right, _)| left.cmp(right));
-            let mut slabs = BTreeMap::<usize, Vec<GlassPane>>::new();
-            for (order, pane) in panes {
-                slabs.entry(layer(&order)).or_default().push(pane);
-            }
-            let slabs = slabs.into_iter().map(|(at, panes)| {
-                let below = placed.iter().filter(|placed| **placed < at).count();
-                (below, panes)
+            panes.sort_by(|(left, ..), (right, ..)| left.cmp(right));
+            let runs = panes.chunk_by(|(order, effect, _), (next, other, _)| {
+                (layer(order), effect) == (layer(next), other)
             });
-            slabs.collect()
+            runs.map(|run| {
+                let (order, effect, _) = &run[0];
+                let at = layer(order);
+                let below = placed.iter().filter(|placed| **placed < at).count();
+                let slab = EffectSlab {
+                    effect: (*effect).to_owned(),
+                    panes: run.iter().map(|(.., pane)| pane.clone()).collect(),
+                };
+                (below, slab)
+            })
+            .collect()
         })
     }
 

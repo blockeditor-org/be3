@@ -290,18 +290,18 @@ impl Children {
     }
 
     /// The layers showing the root's dock, whose own surface `layer` shows, with its bodies and
-    /// the children placed in them (`layers`), and the slabs of `glass` it lies on, each with how
+    /// the children placed in them (`layers`), and the `slabs` of effects it lies on, each with how
     /// many of the bodies lie under it.
     pub fn docked_layers(
         &self,
         layer: Layer,
-        glass: Vec<(usize, Vec<GlassPane>)>,
+        slabs: Vec<(usize, EffectSlab)>,
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {
         let root = &self.root_dock;
         let mut stack = Stack::new(layer);
-        stack.lie_on(glass);
+        stack.lie_on(slabs);
         if let Some((app, editor)) = &root.session {
             for body in &root.bodies {
                 if let (Some(screen), Some(stacked)) =

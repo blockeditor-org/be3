@@ -43,9 +43,9 @@ pub mod host {
         /// Whether the host runs as a desktop (be-host's `--desktop`), whose programs open their
         /// windows in it.
         pub desktop: bool,
-        /// Whether the host draws the glass in its root's layers (be-lib-layers'
-        /// `Surface::Glass`).
-        pub draws_glass: bool,
+        /// The effects the host draws in its root's layers (be-lib-layers' `Surface::Effect`), by
+        /// name.
+        pub effects: Vec<String>,
         /// The origin of the page the host runs in, on the web.
         pub origin: Option<String>,
     }

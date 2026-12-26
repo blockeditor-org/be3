@@ -13,17 +13,14 @@ use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
-use beui_types::{Glass, GlassPane, WindowId};
+use beui_types::{Effect, EffectPane, EffectPart, WindowId};
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct FrameStyle {
     pub fill: Color,
-    /// What it is as glass, which its host draws in place of its fill and outline where the
-    /// window has one that does (`WindowsHandle::hosts_glass`).
-    pub glass: Option<Glass>,
-    /// Whether its fill and outline are only for a window whose host draws no glass: what shows
-    /// between the pieces of glass within it.
-    pub behind: bool,
+    /// What it is in an effect its host draws in place of its fill and outline, where the window
+    /// has one that does (`Windows::hosts_effect`).
+    pub effect: Option<Effect>,
     pub radius: Corners,
     pub outline: Option<Outline>,
 }
@@ -32,8 +29,7 @@ impl Default for FrameStyle {
     fn default() -> Self {
         Self {
             fill: Color::TRANSPARENT,
-            glass: None,
-            behind: false,
+            effect: None,
             radius: Corners::all(0.0),
             outline: None,
         }
@@ -129,11 +125,12 @@ impl FrameNode {
     }
 
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
-        let glazed = painter.ctx().windows().hosts_glass();
-        if glazed && (self.style.glass.is_some() || self.style.behind) {
-            // The glass shows through its window from under it, whatever the window drew there,
-            // and so does what lies between pieces of it.
-            if self.style.glass.is_some() || !self.style.fill.is_clear() {
+        let windows = painter.ctx().windows();
+        let effect = self.style.effect.as_ref();
+        if let Some(effect) = effect.filter(|effect| windows.hosts_effect(effect.name)) {
+            // The effect shows through its window from under it, whatever the window drew there,
+            // and so does what lies between panes of it.
+            if effect.part != EffectPart::Gap || !self.style.fill.is_clear() {
                 painter.punch(rect, self.style.radius.least());
             }
             if let Some(child) = self.child {
@@ -161,8 +158,16 @@ impl FrameNode {
         }
     }
 
-    /// The piece `glass` is, the frame being at `rect` in its window and `shown` of it seen.
-    fn pane(&self, doc: &Document, glass: Glass, rect: Rect, shown: Rect) -> GlassPane {
+    /// The pane of an effect with `params` it is, going `reach` past its edges, the frame being at
+    /// `rect` in its window and `shown` of it seen.
+    fn pane(
+        &self,
+        doc: &Document,
+        params: &[u8],
+        reach: Sides,
+        rect: Rect,
+        shown: Rect,
+    ) -> EffectPane {
         let grid = doc.pixel_grid();
         let whole = self.box_rect(grid, rect).translate(self.moved(grid));
         let shown = whole.intersect(shown);
@@ -173,21 +178,17 @@ impl FrameNode {
             shown.max.x >= whole.max.x,
             shown.max.y >= whole.max.y,
         ];
+        let past = reach;
         let reach = |whole: bool, reach: f32| if whole { reach } else { 0.0 };
         let radius = self.style.radius;
-        let mut look = glass.look;
-        if let Some(plate) = &mut look.plate {
-            let fill = doc.preferences().resolve_color(self.style.fill);
-            let [red, green, blue, _] = fill.to_array();
-            *plate = [red, green, blue];
-        }
-        GlassPane {
+        let fill = doc.preferences().resolve_color(self.style.fill);
+        EffectPane {
             rect: Rect::from_min_max(
-                shown.min - vec2(reach(left, glass.reach.left), reach(top, glass.reach.top)),
+                shown.min - vec2(reach(left, past.left), reach(top, past.top)),
                 shown.max
                     + vec2(
-                        reach(right, glass.reach.right),
-                        reach(bottom, glass.reach.bottom),
+                        reach(right, past.right),
+                        reach(bottom, past.bottom),
                     ),
             ),
             radii: [
@@ -196,7 +197,8 @@ impl FrameNode {
                 reach(right && bottom, radius.bottom_right),
                 reach(left && bottom, radius.bottom_left),
             ],
-            look,
+            fill: fill.to_array(),
+            params: params.to_vec(),
         }
     }
 
@@ -709,30 +711,35 @@ impl Document {
         }
     }
 
-    /// The pieces of glass in `window`, by their frames, in its points: what its host draws under
-    /// it. In no order.
-    pub fn glass_panes(&self, window: WindowId) -> Vec<(NodeId, GlassPane)> {
-        let panes = self.glass.iter().filter_map(|frame| {
+    /// The panes of effects in `window`, by their frames and with their effects' names, in its
+    /// points: what its host draws under it. In no order.
+    pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
+        let panes = self.effect_panes.iter().filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
             if self.window_of(*frame) != window || !shown.is_positive() {
                 return None;
             }
             let frame = self.arena.get_as::<FrameNode>(node);
-            let glass = frame.style.glass.filter(|_| !frame.collapsed)?;
-            Some((
-                node.id(),
-                frame.pane(self, glass, self.node_rect(node)?, shown),
-            ))
+            let effect = frame.style.effect.as_ref().filter(|_| !frame.collapsed)?;
+            let EffectPart::Pane { params, reach } = &effect.part else {
+                return None;
+            };
+            let rect = self.node_rect(node)?;
+            let pane = frame.pane(self, params, *reach, rect, shown);
+            Some((node.id(), effect.name, pane))
         });
         panes.collect()
     }
 
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
         if self.arena.get_as::<FrameNode>(frame).style != style {
-            match style.glass {
-                Some(_) => self.glass.insert(frame.id()),
-                None => self.glass.remove(&frame.id()),
+            match &style.effect {
+                Some(Effect {
+                    part: EffectPart::Pane { .. },
+                    ..
+                }) => self.effect_panes.insert(frame.id()),
+                _ => self.effect_panes.remove(&frame.id()),
             };
             self.arena.paint_mut_as::<FrameNode>(frame).style = style;
         }
