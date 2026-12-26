@@ -170,6 +170,7 @@ impl Host {
         let setup = Setup {
             wasi,
             initialize: false,
+            tape: None,
         };
         let mut running = Running::new(
             self,

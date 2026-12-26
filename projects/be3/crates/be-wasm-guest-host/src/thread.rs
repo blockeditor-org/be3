@@ -33,6 +33,9 @@ pub trait Runnable {
     /// spawner never sees). Such a step's frames reach the spawner as `Event::Ran`.
     fn on_host_steps(&mut self, _steps: HostSteps) {}
 
+    /// Has it recorded no further, as what it hears from then on is not to be kept.
+    fn stop_recording(&mut self) {}
+
     /// What the guest's last step sent other instances over pipes of their own.
     fn take_crossing(&mut self) -> Crossing {
         Crossing::default()

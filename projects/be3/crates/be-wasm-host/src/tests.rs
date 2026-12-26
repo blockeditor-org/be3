@@ -237,6 +237,7 @@ mod an_app_that_panics_reports_its_panic_message;
 mod an_entry_a_start_died_with_is_not_handed_to_the_driver_again;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod an_entry_the_driver_does_not_take_is_replaced;
+mod an_instance_given_files_or_the_network_is_recorded_no_further;
 mod an_interrupted_app_stops_while_it_runs;
 mod an_interrupted_host_loads_no_app;
 mod each_app_numbers_its_generations_apart;

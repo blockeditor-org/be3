@@ -5,13 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_canonical::{Budget, Handles, Owed};
+use be_wasm_canonical::{Budget, Handles, List, Owed};
 use be_wasm_gpu_host::{Gpu, Imports};
 use be_wasm_guest_host::canonical::host;
 
 use crate::display::Drawn;
 use crate::engine;
 use crate::interrupt::Interrupt;
+use crate::tape::{Answer, Tape};
 use crate::wake::Wake;
 
 pub(crate) type Connect = Arc<dyn Fn() -> Result<Drawn, String> + Send + Sync>;
@@ -182,6 +183,8 @@ pub struct State {
     pub(crate) submit_time: Duration,
     /// Terminated when the host is interrupted (Interrupt::watch).
     pub(crate) isolate: Arc<v8::IsolateHandle>,
+    /// What hears the guest, or plays it (tape.rs).
+    pub(crate) tape: Option<Box<dyn Tape>>,
 }
 
 impl State {
@@ -291,6 +294,9 @@ const NO_MEMORY: &str = "the app has no memory to read from";
 
 /// What answers a guest's imports, reached through its State.
 pub(crate) trait Answers: Sized {
+    /// Whether what it answers is a tape's to hear, or comes out alike by itself (tape.rs).
+    const TAPED: bool;
+
     fn answer<R>(
         state: &mut State,
         function: &'static str,
@@ -299,6 +305,8 @@ pub(crate) trait Answers: Sized {
 }
 
 impl Answers for Gpu {
+    const TAPED: bool = true;
+
     #[inline]
     fn answer<R>(
         state: &mut State,
@@ -311,6 +319,8 @@ impl Answers for Gpu {
 
 /// The imports every guest has.
 impl Answers for State {
+    const TAPED: bool = false;
+
     fn answer<R>(
         state: &mut State,
         _: &'static str,
@@ -327,6 +337,9 @@ impl Answers for State {
 
 impl host::Host for State {
     fn send(&mut self, frame: Vec<u8>) {
+        if let Some(tape) = &mut self.tape {
+            tape.sent(&frame);
+        }
         self.outbox.push(frame);
     }
 
@@ -362,7 +375,21 @@ impl<'a, H> Guest<'a, H> {
     }
 }
 
-impl<H> be_wasm_canonical::Memory for Guest<'_, H> {
+impl<H: Answers> Guest<'_, H> {
+    /// Tells the guest's tape, if it has one, the result it is given.
+    fn written(&mut self, head: &[u8], lists: &[List]) {
+        if H::TAPED
+            && let Some(tape) = &mut self.state.tape
+        {
+            tape.answered(Answer::Written {
+                head: head.into(),
+                lists: lists.into(),
+            });
+        }
+    }
+}
+
+impl<H: Answers> be_wasm_canonical::Memory for Guest<'_, H> {
     fn size(&mut self) -> u64 {
         self.view.size() as u64
     }
@@ -371,7 +398,9 @@ impl<H> be_wasm_canonical::Memory for Guest<'_, H> {
         self.view.read_into(at, into);
     }
 
+    /// Only ever a whole result with no lists (`Lowering::give`).
     fn write(&mut self, at: u32, bytes: &[u8]) {
+        self.written(bytes, &[]);
         self.view.write_from(at, bytes);
     }
 }
@@ -397,6 +426,7 @@ impl<H: Answers> be_wasm_canonical::Guest for Guest<'_, H> {
     }
 
     fn owe(&mut self, owed: Owed) {
+        self.written(&owed.head, &owed.lists);
         self.state.owed = Some(owed);
     }
 }

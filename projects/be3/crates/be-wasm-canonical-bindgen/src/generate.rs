@@ -908,6 +908,7 @@ impl<'a> Generator<'a> {
             name,
             method,
             arguments,
+            pointers: pointers(&signature.params),
             core,
             lifted,
             called,
@@ -961,6 +962,7 @@ impl<'a> Generator<'a> {
             method: quote! { fn #name(&mut self, this: #ty); },
             name: name.clone(),
             arguments: vec![(format_ident!("a0"), quote! { i32 })],
+            pointers: 0,
             core: None,
             lifted: quote! {
                 let object = ::be_wasm_canonical::Guest::handles(guest).take(#kind, flat[0] as u32)?;
@@ -980,6 +982,7 @@ impl<'a> Generator<'a> {
             name,
             method,
             arguments,
+            pointers,
             core,
             lifted,
             called,
@@ -1012,7 +1015,7 @@ impl<'a> Generator<'a> {
                 }
             },
             listed: quote! {
-                #dollar crate::#within::glue::#glue, #id, #wit, #export, #owes,
+                #dollar crate::#within::glue::#glue, #id, #wit, #export, #owes, #pointers,
                     (#(#names: #types),*) #returned;
             },
         }
@@ -1105,6 +1108,8 @@ struct Assembled<'a> {
     name: Ident,
     method: TokenStream,
     arguments: Vec<(Ident, TokenStream)>,
+    /// Which of them are or may be pointers, a bit each from the lowest.
+    pointers: u32,
     core: Option<TokenStream>,
     lifted: TokenStream,
     called: TokenStream,
@@ -1120,6 +1125,14 @@ fn discriminant(cases: usize) -> usize {
         0x101..=0x1_0000 => 2,
         _ => 4,
     }
+}
+
+fn pointers(parameters: &[WasmType]) -> u32 {
+    let pointer = |ty: &WasmType| matches!(ty, WasmType::Pointer | WasmType::PointerOrI64);
+    (0..)
+        .zip(parameters)
+        .filter(|(_, ty)| pointer(ty))
+        .fold(0, |pointers, (index, _)| pointers | 1 << index)
 }
 
 fn core(ty: &WasmType) -> TokenStream {

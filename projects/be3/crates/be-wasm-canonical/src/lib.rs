@@ -21,7 +21,7 @@ mod tests;
 
 pub use handles::Handles;
 pub use lift::*;
-pub use lower::{Lowering, Owed};
+pub use lower::{List, Lowering, Owed};
 
 /// The longest list or string, in bytes, that crosses either way.
 const LONGEST: u64 = (1 << 28) - 1;

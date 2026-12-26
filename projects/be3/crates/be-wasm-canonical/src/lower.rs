@@ -14,11 +14,13 @@ pub struct Lowering<'a> {
     lists: Vec<List>,
 }
 
-struct List {
-    align: u32,
-    bytes: Vec<u8>,
-    /// Where the pointer to it goes: the part and the offset in it.
-    pointer: (usize, usize),
+/// A list or string of a result, apart from the result itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct List {
+    pub align: u32,
+    pub bytes: Vec<u8>,
+    /// Where the pointer to it goes: the part (`Lowering::list`) and the offset in it.
+    pub pointer: (usize, usize),
 }
 
 /// Copied into the guest, a list lives on only there: it may hold a secret.
@@ -110,9 +112,11 @@ impl<'a> Lowering<'a> {
 
 /// A result that holds lists, whose room the guest has yet to be asked for.
 pub struct Owed {
-    at: u32,
-    head: Vec<u8>,
-    lists: Vec<List>,
+    /// Where the guest wants the result.
+    pub at: u32,
+    /// The result itself, its lists' pointers left 0.
+    pub head: Vec<u8>,
+    pub lists: Vec<List>,
 }
 
 impl Owed {

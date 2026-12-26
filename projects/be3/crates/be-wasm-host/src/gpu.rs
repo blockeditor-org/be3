@@ -20,26 +20,36 @@
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
+use be_wasm_canonical::Owed;
 use be_wasm_gpu_host::Gpu;
 use be_wasm_guest_host::canonical::host::names::PANIC;
+use be_wasm_ops::method_id;
 use v8::fast_api::{CFunction, CFunctionInfo, FastApiCallbackOptions, Int64Representation, Type};
 use wasm_encoder::ValType;
 
 use crate::engine::{Defined, Module};
 use crate::owing::{self, Owing};
 use crate::state::{Answers, Guest, State, View, state_of};
+use crate::tape::{Answer, Called};
 
 /// A wasm value as a fast-API call and an ordinary call each carry it.
 pub(crate) trait Wasm: Sized {
     const TYPE: Type;
     fn from_value(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<v8::Value>) -> Self;
     fn give(self, scope: &mut v8::PinScope<'_, '_>, returned: &mut v8::ReturnValue<v8::Value>);
+    /// Its bits, every NaN the same one's, unless it is nothing.
+    fn bits(&self) -> Option<u64>;
+    fn of(bits: u64) -> Self;
 }
 
 impl Wasm for () {
     const TYPE: Type = Type::Void;
     fn from_value(_: &mut v8::PinScope<'_, '_>, _: v8::Local<v8::Value>) -> Self {}
     fn give(self, _: &mut v8::PinScope<'_, '_>, _: &mut v8::ReturnValue<v8::Value>) {}
+    fn bits(&self) -> Option<u64> {
+        None
+    }
+    fn of(_: u64) -> Self {}
 }
 
 impl Wasm for i32 {
@@ -49,6 +59,12 @@ impl Wasm for i32 {
     }
     fn give(self, _: &mut v8::PinScope<'_, '_>, returned: &mut v8::ReturnValue<v8::Value>) {
         returned.set_int32(self);
+    }
+    fn bits(&self) -> Option<u64> {
+        Some(u64::from(*self as u32))
+    }
+    fn of(bits: u64) -> Self {
+        bits as i32
     }
 }
 
@@ -60,6 +76,12 @@ impl Wasm for i64 {
     fn give(self, scope: &mut v8::PinScope<'_, '_>, returned: &mut v8::ReturnValue<v8::Value>) {
         returned.set(v8::BigInt::new_from_i64(scope, self).into());
     }
+    fn bits(&self) -> Option<u64> {
+        Some(*self as u64)
+    }
+    fn of(bits: u64) -> Self {
+        bits as i64
+    }
 }
 
 impl Wasm for f32 {
@@ -70,6 +92,15 @@ impl Wasm for f32 {
     fn give(self, _: &mut v8::PinScope<'_, '_>, returned: &mut v8::ReturnValue<v8::Value>) {
         returned.set_double(f64::from(self));
     }
+    fn bits(&self) -> Option<u64> {
+        Some(u64::from(match self.is_nan() {
+            true => f32::NAN.to_bits(),
+            false => self.to_bits(),
+        }))
+    }
+    fn of(bits: u64) -> Self {
+        f32::from_bits(bits as u32)
+    }
 }
 
 impl Wasm for f64 {
@@ -79,6 +110,15 @@ impl Wasm for f64 {
     }
     fn give(self, _: &mut v8::PinScope<'_, '_>, returned: &mut v8::ReturnValue<v8::Value>) {
         returned.set_double(self);
+    }
+    fn bits(&self) -> Option<u64> {
+        Some(match self.is_nan() {
+            true => f64::NAN.to_bits(),
+            false => self.to_bits(),
+        })
+    }
+    fn of(bits: u64) -> Self {
+        f64::from_bits(bits)
     }
 }
 
@@ -124,11 +164,14 @@ pub(crate) fn throw(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     scope.throw_exception(error);
 }
 
-/// Runs a host call's body for the guest, leaving in its State why it must stop, if it must.
-fn answered<H: Answers, R: Default>(
+/// Runs a host call's body for the guest, or has its tape answer it, leaving in its State why it
+/// must stop, if it must.
+#[inline]
+fn answered<H: Answers, R: Wasm + Default>(
     state: &mut State,
     view: View,
     name: &str,
+    called: &Called<'_>,
     call: impl FnOnce(&mut Guest<'_, H>) -> Result<R, String>,
 ) -> R {
     // It stopped in a fast call, which its code runs on from until V8 next looks.
@@ -138,7 +181,23 @@ fn answered<H: Answers, R: Default>(
     // It may still say it panicked there, having no room.
     let result = match state.reallocating && name != PANIC {
         true => Err("the app called its host from cabi_realloc".to_owned()),
-        false => contained(|| call(&mut Guest::new(&mut *state, view))).flatten(),
+        false => {
+            let mut taped = false;
+            let played = state.tape.as_mut().filter(|_| H::TAPED).and_then(|tape| {
+                taped = true;
+                tape.called(called)
+            });
+            match played {
+                Some(played) => play(state, view, called, played).map(R::of),
+                None => {
+                    let result = contained(|| call(&mut Guest::new(&mut *state, view))).flatten();
+                    if taped {
+                        hear(state, result.as_ref().map(Wasm::bits));
+                    }
+                    result
+                }
+            }
+        }
     };
     result.unwrap_or_else(|trap| {
         state.fatal.get_or_insert(trap);
@@ -146,14 +205,58 @@ fn answered<H: Answers, R: Default>(
     })
 }
 
+/// Tells the guest's tape what a host call returned, or why it stopped the guest.
+#[cold]
+fn hear(state: &mut State, result: Result<Option<u64>, &String>) {
+    let Some(tape) = &mut state.tape else {
+        return;
+    };
+    match result {
+        Ok(Some(bits)) => tape.answered(Answer::Number(bits)),
+        Ok(None) => tape.answered(Answer::Nothing),
+        Err(trap) => tape.answered(Answer::Trap(trap.into())),
+    }
+}
+
+/// Gives the guest what a tape `played` for its call, and answers the bits the call returns.
+#[cold]
+fn play(
+    state: &mut State,
+    view: View,
+    called: &Called<'_>,
+    played: Answer<'static>,
+) -> Result<u64, String> {
+    match played {
+        Answer::Nothing => Ok(0),
+        Answer::Number(bits) => Ok(bits),
+        Answer::Written { head, lists } => {
+            // Where a result goes is the last argument of a call that writes one.
+            let at = called.arguments.last().copied().unwrap_or_default() as u32;
+            match lists.is_empty() {
+                true => view.write(at, &head)?,
+                false => {
+                    state.owed = Some(Owed {
+                        at,
+                        head: head.into_owned(),
+                        lists: lists.into_owned(),
+                    });
+                }
+            }
+            Ok(0)
+        }
+        Answer::Trap(trap) => Err(trap.into_owned()),
+    }
+}
+
 /// As `answered`, whether the guest is owed the result's lists.
 fn owed<H: Answers>(
     state: &mut State,
     view: View,
     name: &str,
+    called: &Called<'_>,
     call: impl FnOnce(&mut Guest<'_, H>) -> Result<(), String>,
 ) -> i32 {
-    answered(state, view, name, call);
+    answered(state, view, name, called, call);
     i32::from(state.fatal.is_none() && state.owed.is_some())
 }
 
@@ -196,7 +299,7 @@ fn function<'s>(
 /// A function making a host function of each import, which `$host` answers, fast-API when asked.
 macro_rules! bind {
     ($define:ident, $host:ty: $($glue:path, $module:literal, $name:literal, $export:literal,
-        $owes:tt, ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
+        $owes:tt, $pointers:literal, ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
         pub(crate) fn $define<'s>(
             scope: &mut v8::PinScope<'s, '_>,
             defined: &mut Defined<'s>,
@@ -214,7 +317,12 @@ macro_rules! bind {
                     // data is its State (state_of).
                     let state = unsafe { state_of(options.data) };
                     let view = state.view();
-                    let result = answers!($owes)(state, view, $name, |guest: &mut Guest<'_, $host>| {
+                    let called = Called {
+                        import: const { method_id($export) },
+                        arguments: &[$(Wasm::bits(&$argument).unwrap_or_default()),*],
+                        pointers: $pointers,
+                    };
+                    let result = answers!($owes)(state, view, $name, &called, |guest: &mut Guest<'_, $host>| {
                         $glue(guest, $($argument),*)
                     });
                     if state.fatal.is_some() {
@@ -237,7 +345,12 @@ macro_rules! bind {
                         index += 1;
                     )*
                     let view = state.view_in(scope);
-                    let result = answers!($owes)(state, view, $name, |guest: &mut Guest<'_, $host>| {
+                    let called = Called {
+                        import: const { method_id($export) },
+                        arguments: &[$(Wasm::bits(&$argument).unwrap_or_default()),*],
+                        pointers: $pointers,
+                    };
+                    let result = answers!($owes)(state, view, $name, &called, |guest: &mut Guest<'_, $host>| {
                         $glue(guest, $($argument),*)
                     });
                     stop(scope, arguments.data());

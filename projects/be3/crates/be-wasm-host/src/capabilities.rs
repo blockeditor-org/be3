@@ -137,7 +137,7 @@ pub(crate) struct Interfaces {
     pub(crate) holds: usize,
 }
 
-impl<R> Capable<R> {
+impl<R: Runnable> Capable<R> {
     pub(crate) fn new(
         guest: R,
         pure: bool,
@@ -173,6 +173,10 @@ impl<R> Capable<R> {
     fn take_regrants(&mut self) {
         if let Some(serving) = &mut self.serving {
             for change in self.regrants.take(self.seen) {
+                // What the network answers may hold credentials (sandbox.rs, `spawn`).
+                if matches!(change, Regrant::Net(Some(_))) {
+                    self.guest.stop_recording();
+                }
                 serving.regrant(change);
             }
         }

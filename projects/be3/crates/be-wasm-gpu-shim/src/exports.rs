@@ -198,7 +198,7 @@ fn answered<R>(call: impl FnOnce(&mut Shim) -> Result<R, String>) -> Result<R, J
 }
 
 macro_rules! exported_gpu {
-    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal,
+    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal, $pointers:literal,
         ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
         $(
             const _: () = {
