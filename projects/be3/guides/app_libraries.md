@@ -119,6 +119,12 @@ imports, checks every import resolves to exactly one library, and shortens
 mangled symbol names to a hash (`be_wasm_dylink::short_symbol`; the `name`
 section keeps readable names for backtraces).
 
+rust-lld writes a module's relocations as code, `__wasm_apply_data_relocs`, with four
+instructions or more for every pointer in its data: 2 MB in beui, run once for each
+instance, which V8 took for hot and optimised for seconds of each start. be-wasm-link lists
+those words in a passive data segment that a small loop reads (its `relocations.rs`),
+and refuses a module whose relocations are written another way.
+
 ### The root
 
 The root is the module holding std and wasi-libc. Rust's prebuilt std and
