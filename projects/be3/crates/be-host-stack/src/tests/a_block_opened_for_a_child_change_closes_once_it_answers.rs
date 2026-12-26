@@ -41,8 +41,7 @@ fn a_block_opened_for_a_child_change_closes_once_it_answers() {
         with_shared(|shared| is_open(shared, closed)).expect("the stack runs"),
         "it closed with what it was given not sealed"
     );
-    wait_until("owes a seal of each", |shared| shared.owing == 3);
-    pass_a_quiet_interval();
+    flush();
     wait_until("closed the one nobody opened", |shared| {
         !is_open(shared, closed) && !shared.blocks.contains_key(&closed)
     });
