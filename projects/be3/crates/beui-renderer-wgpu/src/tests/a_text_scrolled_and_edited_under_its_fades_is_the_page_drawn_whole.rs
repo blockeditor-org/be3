@@ -18,23 +18,23 @@ fn page(edited: usize, radius: f32) -> (Document, Signal<bool>) {
             view! {
                 <Root clear_color={PAGE}>
                     <Frame fill=PAGE radius>
-                    <PlainScroll @test_id="page" fade=12.0>
-                        <ForEach value={(0..12).collect::<Vec<usize>>()}>|line: usize| {
-                            let selected = match (2..6).contains(&line) {
-                                true => Color32::from_rgba_unmultiplied(70, 130, 255, 90),
-                                false => Color32::TRANSPARENT,
-                            };
-                            let text = Prop::dynamic(move || match line == edited && mark.get() {
-                                true => format!("{line} mg_"),
-                                false => format!("{line} kxqy"),
-                            });
-                            view! {
-                                <Frame height=LINE radius=0.0 fill={selected}>
-                                    <Text color={Color32::WHITE}>{text}</Text>
-                                </Frame>
-                            }
-                        }</ForEach>
-                    </PlainScroll>
+                        <PlainScroll @test_id="page" fade=12.0>
+                            <ForEach value={(0..12).collect::<Vec<usize>>()}>|line: usize| {
+                                let selected = match (2..6).contains(&line) {
+                                    true => Color32::from_rgba_unmultiplied(70, 130, 255, 90),
+                                    false => Color32::TRANSPARENT,
+                                };
+                                let text = Prop::dynamic(move || match line == edited && mark.get() {
+                                    true => format!("{line} mg_"),
+                                    false => format!("{line} kxqy"),
+                                });
+                                view! {
+                                    <Frame height=LINE radius=0.0 fill={selected}>
+                                        <Text color={Color32::WHITE}>{text}</Text>
+                                    </Frame>
+                                }
+                            }</ForEach>
+                        </PlainScroll>
                     </Frame>
                 </Root>
             }

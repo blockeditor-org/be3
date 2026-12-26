@@ -17,7 +17,10 @@ fn a_list_that_changes_after_its_frame_wants_another_until_that_reconciles_it() 
     frame(&mut headless, &mut stubs);
 
     *stubs.spawned[0].failure.borrow_mut() = Some("refused".to_owned());
-    assert!(headless.unsettled(&stubs), "one is to be let go of and told");
+    assert!(
+        headless.unsettled(&stubs),
+        "one is to be let go of and told"
+    );
     frame(&mut headless, &mut stubs);
 
     headless.hear(vec![editor(1)]);
