@@ -20,7 +20,7 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
         let greet = spoken.start(None, GREET, be_wasm_ops::encode(&"ada".to_owned()));
         let mut asked = None;
         loop {
-            instance.send(spoken.take_outbound()).await.unwrap();
+            instance.send(spoken.take_outbound());
             for frame in instance.next().await.unwrap().expect("the module runs") {
                 spoken.receive(&frame).expect("the module's frames decode");
             }

@@ -46,12 +46,6 @@ pub struct Wire {
     input: Watch<Vec<InputBatch>>,
     block_types: Watch<Catalog>,
     debug_templates: Watch<Vec<DebugTemplate>>,
-    /// Answers to the calls an app makes without waiting on them (`layout`,
-    /// `laid-out`, `frame-needed`, `missing-characters`). They go with the next
-    /// thing sent to the app rather than alone, since an answer alone would step
-    /// the app for nothing: each frame it draws sends `laid-out`. Every other call
-    /// the host answers as soon as it can.
-    acks: Vec<Reply<()>>,
 }
 
 enum Awaited {
@@ -76,7 +70,6 @@ impl Default for Wire {
             input: Watch::default(),
             block_types: Watch::default(),
             debug_templates: Watch::default(),
-            acks: Vec::new(),
         }
     }
 }
@@ -171,14 +164,6 @@ impl Wire {
     }
 
     pub fn take_outbound(&mut self) -> Vec<Vec<u8>> {
-        // Acks never wait long: every frame the host asks for, and shutting
-        // down, sends the app something. Nothing in the app waits on them; they
-        // only close the ops it left open.
-        if self.connection.has_outbound() {
-            for ack in self.acks.drain(..) {
-                ack.send(&mut self.connection, &());
-            }
-        }
         self.connection.take_outbound()
     }
 
@@ -255,11 +240,8 @@ impl Wire {
             None => return Ok(()),
             Some(embed::Call::Host(call)) => call,
             Some(embed::Call::Shell(ShellCall::Tell {
-                reply,
-                instance,
-                messages,
+                instance, messages, ..
             })) if self.shown.contains(&instance) => {
-                reply.send(connection, &());
                 heard.push(Heard::Told(instance, messages));
                 return Ok(());
             }
@@ -290,23 +272,19 @@ impl Wire {
                 self.connecting = Some(reply);
                 heard.push(Heard::Hello(hello));
             }
-            Call::Layout { reply, layout } => {
-                self.acks.push(reply);
+            Call::Layout { layout, .. } => {
                 heard.push(Heard::Layout(layout));
             }
-            Call::LaidOut { reply, commit } => {
-                self.acks.push(reply);
+            Call::LaidOut { commit, .. } => {
                 commit
                     .validate()
                     .map_err(|error| format!("the app laid out a frame it may not: {error}"))?;
                 heard.push(Heard::LaidOut(Box::new(commit)));
             }
-            Call::FrameNeeded { reply } => {
-                self.acks.push(reply);
+            Call::FrameNeeded { .. } => {
                 heard.push(Heard::FrameNeeded);
             }
-            Call::MissingCharacters { reply, characters } => {
-                self.acks.push(reply);
+            Call::MissingCharacters { characters, .. } => {
                 heard.push(Heard::MissingCharacters(characters));
             }
             Call::PreferencesWatchNew { resource } => self.preferences.opened(resource.op()),

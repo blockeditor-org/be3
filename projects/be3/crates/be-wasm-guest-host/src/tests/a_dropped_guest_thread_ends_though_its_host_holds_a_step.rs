@@ -23,10 +23,6 @@ impl Runnable for Keeping {
         Ok(Produced::sent(Vec::new(), StepTime::default()))
     }
 
-    fn take_wake(&mut self) -> bool {
-        false
-    }
-
     fn on_wake(&self, _: Wake) {}
 
     fn on_host_steps(&mut self, steps: HostSteps) {

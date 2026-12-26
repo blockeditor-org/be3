@@ -184,10 +184,7 @@ fn refused<T: std::fmt::Debug>(outcome: Result<T, String>, why: &str) -> Result<
 
 /// Sends `instance`, an echo guest, `hello` and waits for it back.
 pub(crate) async fn echoes(instance: &Instance) -> Result<(), String> {
-    instance
-        .send(vec![b"hello".to_vec()])
-        .await
-        .map_err(called)?;
+    instance.send(vec![b"hello".to_vec()]);
     loop {
         let frames = instance.next().await.map_err(called)??;
         if frames.iter().any(|frame| frame == b"hello") {
@@ -210,9 +207,8 @@ async fn started(instance: &Instance) -> Result<Result<(), String>, String> {
 }
 
 /// Sends `instance` a command (`crate::command`).
-async fn tell(instance: &Instance, command: &str) -> Result<(), String> {
-    let told = instance.send(vec![crate::command(command)]).await;
-    told.map_err(called)
+fn tell(instance: &Instance, command: &str) {
+    instance.send(vec![crate::command(command)]);
 }
 
 /// What an instance sends next is a report, `wanted`, and nothing else: no frame of what two
@@ -265,7 +261,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 let started = started(&instance).await?;
                 holds(started.is_err(), || format!("{name:?} started"))?;
                 // It says why from then on, and takes what it is sent without a word.
-                instance.send(vec![Vec::new()]).await.map_err(called)?;
+                instance.send(vec![Vec::new()]);
                 holds(stops(&instance).await? == started.unwrap_err(), || {
                     format!("{name:?} says otherwise from its next")
                 })?;
@@ -274,10 +270,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
         }
         "hears why an instance stopped" => {
             let instance = spawn(PURE, pure());
-            instance
-                .send(vec![b"panic".to_vec()])
-                .await
-                .map_err(called)?;
+            instance.send(vec![b"panic".to_vec()]);
             refused(Err::<(), _>(stops(&instance).await?), "asked to panic")
         }
         "has as many instances as it may" => {
@@ -294,7 +287,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             )?;
             // One stopped in the middle of a step it would never end makes room.
             let hung = instances.pop().ok_or("no instances")?;
-            hung.send(vec![b"hang".to_vec()]).await.map_err(called)?;
+            hung.send(vec![b"hang".to_vec()]);
             drop(hung);
             started(&spawn(PURE, pure())).await??;
             compile(given.module).await.map_err(called)??;
@@ -311,7 +304,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             refused(started(&of(MEMORY + 1)).await?, "memory")?;
             // A guest that would outgrow its own part stops.
             let growing = of(PURE_MEMORY);
-            growing.send(vec![b"grow".to_vec()]).await.map_err(called)?;
+            growing.send(vec![b"grow".to_vec()]);
             stops(&growing).await?;
             // What stopped holds none of it.
             let most = of(MEMORY - LINKED);
@@ -412,7 +405,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             let answer = ran(&format!("below net hold {}", given.socket)).await?;
             holds(answer == "holding", || answer)?;
             let listens = crate::command("below net hear");
-            instance.send(vec![listens]).await.map_err(called)?;
+            instance.send(vec![listens]);
             instance.revoke(GrantName::Net).await.map_err(called)??;
             let ended = crate::heard(&instance).await?;
             refused(Err::<(), _>(ended), "Denied")?;
@@ -510,10 +503,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 server: server.op(),
             });
             holder.grant(shelf).await.map_err(called)??;
-            tell(&server, "serve shelf").await?;
-            tell(&server, "toil").await?;
+            tell(&server, "serve shelf");
+            tell(&server, "toil");
             hears(&server, "toiling").await?;
-            tell(&holder, "shelve-last shelf").await?;
+            tell(&holder, "shelve-last shelf");
             hears(&holder, "asked").await?;
             let mut settled = pin!(server.settled());
             let mut taken_in = pin!(server.taken_in());
@@ -535,7 +528,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             let grant = |name, server| holder.grant(shelf(name, server));
             let shelved = || GrantName::Sibling("shelf".to_owned());
             let ran = async |command: &str, wanted: &str| {
-                tell(&holder, command).await?;
+                tell(&holder, command);
                 hears(&holder, wanted).await
             };
 
@@ -543,15 +536,15 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             ran("let-go-of shelf", "let go").await?;
             // As one granted nothing at all: its spawner sees no call of it.
             let bare = spawn(ENTRY, linked(Vec::new()));
-            tell(&bare, "cover shelf Emma").await?;
+            tell(&bare, "cover shelf Emma");
             hears(&bare, "failed Denied").await?;
             drop(bare);
             // A call made before the other serves it waits for it to, and is no work of theirs.
             grant("shelf", server.op()).await.map_err(called)??;
-            tell(&holder, "cover shelf Emma").await?;
+            tell(&holder, "cover shelf Emma");
             holder.settled().await.map_err(called)?;
             server.settled().await.map_err(called)?;
-            tell(&server, "serve shelf").await?;
+            tell(&server, "serve shelf");
             hears(&holder, "covers Emma").await?;
             ran(
                 "pages shelf",
@@ -561,7 +554,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             ran("nap shelf", "slept").await?;
             // It settles once what it asked of the other is answered and its report sent.
             for _ in 0..SETTLES {
-                tell(&holder, "cover shelf Emma").await?;
+                tell(&holder, "cover shelf Emma");
                 let mut reported = pin!(holder.next());
                 let mut settled = pin!(holder.settled());
                 let early = poll_fn(|cx| match reported.as_mut().poll(cx) {
@@ -577,10 +570,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 .grant(shelf("second", server.op()))
                 .await
                 .map_err(called)??;
-            tell(&server, "serve second").await?;
-            tell(&other, "cover second Emma").await?;
+            tell(&server, "serve second");
+            tell(&other, "cover second Emma");
             hears(&other, "covers Emma").await?;
-            tell(&other, "restock second").await?;
+            tell(&other, "restock second");
             // By a name of its own at both, and only one that runs, to another.
             let again = grant("shelf", server.op()).await.map_err(called)?;
             refused(again, "already")?;
@@ -602,7 +595,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             // Taken back while a call waits: it ends at both, and so does what is asked of a
             // resource it opened under it.
             ran("read-book shelf 0", "read it").await?;
-            tell(&holder, "restock shelf").await?;
+            tell(&holder, "restock shelf");
             ran("cover shelf Persuasion", "covers Persuasion").await?;
             holder.revoke(shelved()).await.map_err(called)??;
             hears(&holder, "failed Denied").await?;
@@ -611,15 +604,15 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             ran("read-book shelf 0", "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
             // The other holder's goes on, until it stops.
-            tell(&other, "cover second Emma").await?;
+            tell(&other, "cover second Emma");
             hears(&other, "covers Emma").await?;
-            tell(&other, "panic").await?;
+            tell(&other, "panic");
             hears(&server, "served, 1 waiting: the grant was taken back").await?;
             // What the holder had sent by the last its spawner heard of it still arrives, though it
             // is taken back at once.
             for _ in 0..SETTLES {
                 grant("shelf", server.op()).await.map_err(called)??;
-                tell(&server, "serve shelf").await?;
+                tell(&server, "serve shelf");
                 ran("shelve-last shelf", "asked").await?;
                 holder.revoke(shelved()).await.map_err(called)??;
                 hears(&server, "served, 1 waiting: the grant was taken back").await?;
@@ -627,12 +620,12 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             }
             // Let go of by the one that serves it, after a resource the holder opened under it.
             grant("shelf", server.op()).await.map_err(called)??;
-            tell(&server, "serve shelf").await?;
+            tell(&server, "serve shelf");
             ran("cover shelf Emma", "covers Emma").await?;
             ran("read-book shelf 1", "no page").await?;
             ran("read-book shelf 0", "failed Canceled").await?;
-            tell(&holder, "restock shelf").await?;
-            tell(&server, "let-go-of shelf").await?;
+            tell(&holder, "restock shelf");
+            tell(&server, "let-go-of shelf");
             hears(&server, "let go").await?;
             hears(&holder, "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
@@ -641,10 +634,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             // What was on its way to one that let go is no work of either's, whether it let go
             // before it answered or after.
             grant("shelf", server.op()).await.map_err(called)??;
-            tell(&server, "serve shelf").await?;
+            tell(&server, "serve shelf");
             ran("cover shelf Emma", "covers Emma").await?;
-            tell(&server, "let-go-of shelf").await?;
-            tell(&holder, "cover shelf Emma").await?;
+            tell(&server, "let-go-of shelf");
+            tell(&holder, "cover shelf Emma");
             holder.settled().await.map_err(called)?;
             server.settled().await.map_err(called)?;
             hears(&server, "let go").await?;
@@ -657,10 +650,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
 
             // Either of the two stopping takes it back.
             grant("shelf", server.op()).await.map_err(called)??;
-            tell(&server, "serve shelf").await?;
+            tell(&server, "serve shelf");
             ran("cover shelf Emma", "covers Emma").await?;
-            tell(&holder, "restock shelf").await?;
-            tell(&server, "panic").await?;
+            tell(&holder, "restock shelf");
+            tell(&server, "panic");
             hears(&holder, "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
             drop(server);
@@ -668,10 +661,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             // stopped before it answered or after.
             let doomed = spawn(ENTRY, linked(Vec::new()));
             grant("doomed", doomed.op()).await.map_err(called)??;
-            tell(&doomed, "serve doomed").await?;
+            tell(&doomed, "serve doomed");
             ran("cover doomed Emma", "covers Emma").await?;
-            tell(&doomed, "panic").await?;
-            tell(&holder, "cover doomed Emma").await?;
+            tell(&doomed, "panic");
+            tell(&holder, "cover doomed Emma");
             holder.settled().await.map_err(called)?;
             let said = crate::heard(&holder).await?;
             holds(["covers Emma", "failed Denied"].contains(&&*said), || {
@@ -681,9 +674,9 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             drop(doomed);
             let server = spawn(ENTRY, linked(Vec::new()));
             grant("shelf", server.op()).await.map_err(called)??;
-            tell(&server, "serve shelf").await?;
+            tell(&server, "serve shelf");
             ran("cover shelf Emma", "covers Emma").await?;
-            tell(&holder, "restock shelf").await?;
+            tell(&holder, "restock shelf");
             ran("cover shelf Emma", "covers Emma").await?;
             drop(holder);
             hears(&server, "served, 1 waiting: the grant was taken back").await?;
@@ -698,8 +691,8 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                     .grant(shelf("shelf", server.op()))
                     .await
                     .map_err(called)??;
-                tell(server, "serve shelf").await?;
-                tell(&holder, "shelve-last shelf").await?;
+                tell(server, "serve shelf");
+                tell(&holder, "shelve-last shelf");
                 hears(&holder, "asked").await?;
                 drop(holder);
                 hears(server, "served, 1 waiting: the grant was taken back").await?;

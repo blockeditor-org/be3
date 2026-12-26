@@ -983,10 +983,7 @@ workspace's old frame, and beyond it the workspace view's backdrop, which be-roo
 surface with under it (`grown-web-host-test`).
 
 Each frame an app draws is two steps of its guest: one lays out and sends
-`laid-out`, the next paints. The calls an app makes without waiting on them
-(`layout`, `laid-out`, `frame-needed`, `missing-characters`) are answered with
-the next thing the host sends it (`Wire::acks`), since an answer alone would
-step it for nothing.
+`laid-out`, the next paints.
 
 A call that changes nothing drawn costs no frame, and a frame runs only the
 instances something touched, so an idle instance costs nothing. Work off the

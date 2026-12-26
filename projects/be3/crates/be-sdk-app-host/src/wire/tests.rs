@@ -1,5 +1,4 @@
 use super::*;
 
-mod a_call_the_app_does_not_wait_on_is_answered_with_the_next_frame_sent;
 mod an_editor_is_closed_once_the_app_let_go_of_it;
-mod what_an_editor_shown_nowhere_tells_a_shell_is_refused;
+mod what_an_editor_shown_nowhere_tells_a_shell_reaches_no_one;

@@ -29,12 +29,13 @@ Together they are the executor, which knows what is left to do:
 
 Not every open op is work: a watch answers when something changes, a parent waits on its child's
 next frame, a socket listens for pushes. Each method says which it is (`be_wasm_ops::OpKind`, in
-its interface's `METHODS`), and each op's `Start` frame carries its method's (`standing`), which
+its interface's `METHODS`), and each op's `Start` frame carries its method's, which
 is what a relay reads, so a host tells the ops of interfaces it knows nothing of apart:
 **awaited**, the default, counts until answered; **standing**
 (`#[standing]` on an `#[interface]` method, and every
 resource's constructor and `*Watch`'s `next`, so a resource named `*Watch` that is not shaped as
-a watch is refused) never holds up settle. Settled is: no step to run or
+a watch is refused) never holds up settle; **told** (an `fn` that answers nothing) is open on
+neither side. Settled is: no step to run or
 running, no awaited op open, no timer due, no completion held, and a frame asking for no other.
 
 What the executor cannot see is counted where it is:

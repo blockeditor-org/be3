@@ -488,6 +488,7 @@ impl Root {
             window_requests: Vec::new(),
             locked: false,
             loading: false,
+            unsaved: false,
         })
     }
 }

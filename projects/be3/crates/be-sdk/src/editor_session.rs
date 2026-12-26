@@ -1229,7 +1229,7 @@ fn merge_tree(
 /// Sends what the editor told the shell, in order.
 fn flush(instance: EditorInstanceId, tell: &mut Vec<ShellMessage>) {
     if !tell.is_empty() {
-        shell::tell(instance, std::mem::take(tell)).detach();
+        shell::tell(instance, std::mem::take(tell));
     }
 }
 

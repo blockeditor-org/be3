@@ -1168,7 +1168,7 @@ impl StackEditors {
         for (instance, app) in &mut self.served {
             for (editor, frames) in app.step() {
                 if let Some(link) = self.links.get(&(*instance, editor.0)) {
-                    link.send(frames).detach();
+                    link.send(frames);
                     sent = true;
                 }
             }

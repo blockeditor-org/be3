@@ -11,7 +11,10 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use crate::Clock;
@@ -109,8 +112,10 @@ pub(crate) struct Capable<R> {
     serving: Option<Serving>,
     /// What its interfaces are doing, as of its latest step, for its spawner's thread.
     granted: Granted,
-    /// Whether that changed in a step whose end has not been reported yet (`take_wake`).
+    /// Whether that changed in a step whose end has not been reported yet (`take_changed`).
     changed: bool,
+    /// Whether its spawner waits to hear of that (`Instance::hear_out`).
+    heard_out: Arc<AtomicBool>,
     /// What its grants change by while it runs.
     regrants: Regrants,
     /// How many of its spawner's frames it stepped on.
@@ -136,7 +141,7 @@ impl<R> Capable<R> {
         pure: bool,
         grants: Grants,
         clock: Clock,
-        granted: Granted,
+        (granted, heard_out): (Granted, Arc<AtomicBool>),
         regrants: Regrants,
     ) -> Self {
         let serving = (!pure).then(|| {
@@ -155,6 +160,7 @@ impl<R> Capable<R> {
             serving,
             granted,
             changed: false,
+            heard_out,
             regrants,
             seen: 0,
         }
@@ -213,10 +219,10 @@ impl<R: Runnable> Runnable for Capable<R> {
         Ok(produced)
     }
 
-    /// A step that changed what its interfaces are doing wakes the spawner, which reads it, even
-    /// when the step sent nothing (a quiet `Event::Ran` otherwise wakes no one).
-    fn take_wake(&mut self) -> bool {
-        self.guest.take_wake() | std::mem::take(&mut self.changed)
+    /// A step that changed what its interfaces are doing wakes a spawner that waits for them to be
+    /// done, which reads it, even when the step sent nothing.
+    fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed) && self.heard_out.load(Ordering::SeqCst)
     }
 
     fn on_wake(&self, wake: Wake) {

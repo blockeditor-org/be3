@@ -187,10 +187,7 @@ fn header() -> Vec<Header> {
 
 /// What `instance`, one of this guest, reports of the command `frame`.
 pub async fn reported(instance: &Instance, frame: Vec<u8>) -> Result<String, String> {
-    instance
-        .send(vec![frame])
-        .await
-        .map_err(|error| format!("{error:?}"))?;
+    instance.send(vec![frame]);
     heard(instance).await
 }
 
@@ -359,10 +356,7 @@ async fn run(command: &str) -> Result<String, String> {
                 .started()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
-            instance
-                .send(vec![b"hang".to_vec()])
-                .await
-                .map_err(|error| format!("{error:?}"))?;
+            instance.send(vec![b"hang".to_vec()]);
             HANGING.set(Some(instance));
             Ok("hanging".to_owned())
         }

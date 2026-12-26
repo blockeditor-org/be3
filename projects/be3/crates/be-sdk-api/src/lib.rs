@@ -3089,8 +3089,8 @@ pub mod shell {
         /// fails `denied` once the editor is closed.
         async fn opening() -> Opening;
         /// What the editor tells the shell: one pass's messages, in the order the
-        /// guest sends them. The host answers once the whole list is taken.
-        async fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
+        /// guest sends them.
+        fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
         /// The block an editor asked to make it (`editor-event.commit-creation`)
         /// made, or why it made none.
         async fn creation_committed(created: Result<BlockId, Failure>);
@@ -3732,32 +3732,20 @@ pub mod host {
         /// The app's first call. Nothing else reaches it before the answer.
         async fn connect(hello: Hello) -> HelloAccepted;
         /// Where each screen the host asked for is drawn, after the screens changed.
-        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
-        /// and nothing in the app waits on the ack.
-        #[standing]
-        async fn layout(layout: ScreenLayout);
+        fn layout(layout: ScreenLayout);
         /// What the frame `draw` asked for laid out, sent before the app paints
         /// it, so the host can place children and resize their apps while it
         /// paints. Every draw sends exactly one, before its answer.
-        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
-        /// and nothing in the app waits on the ack.
-        #[standing]
-        async fn laid_out(commit: LayoutCommit);
+        fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
         /// The host answers input, `run-action` and `node-action` with a `draw` of
         /// its own, so the app need not ask for one for them. One the host hears
         /// after it sent a `draw` and before that draw's `laid-out` is met by that
         /// frame: an app that needs another after it, such as one whose framework
         /// asks for a repaint as it lays out, sends it after `laid-out`.
-        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
-        /// and nothing in the app waits on the ack.
-        #[standing]
-        async fn frame_needed();
+        fn frame_needed();
         /// Characters no face the app has can draw; the host answers with fonts.
-        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
-        /// and nothing in the app waits on the ack.
-        #[standing]
-        async fn missing_characters(characters: Vec<char>);
+        fn missing_characters(characters: Vec<char>);
     }
 }
 

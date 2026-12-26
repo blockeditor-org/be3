@@ -16,18 +16,15 @@ fn a_capability_call_under_its_spawners_op_is_answered() {
         // An op the spawner starts, as a root starts an editor's: the guest's sleep is started
         // under it, an op its host's connection never saw.
         let op = 7;
-        instance
-            .send(vec![
-                FrameHead::Start {
-                    op,
-                    parent: None,
-                    method: be_wasm_capabilities_testing::SLEEP_UNDER,
-                    standing: false,
-                }
-                .frame(&[]),
-            ])
-            .await
-            .unwrap();
+        instance.send(vec![
+            FrameHead::Start {
+                op,
+                parent: None,
+                method: be_wasm_capabilities_testing::SLEEP_UNDER,
+                kind: be_wasm_ops::OpKind::Awaited,
+            }
+            .frame(&[]),
+        ]);
         loop {
             let frames = instance.next().await.unwrap().expect("the guest runs");
             for frame in frames {
