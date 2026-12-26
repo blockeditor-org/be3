@@ -8,7 +8,7 @@ use std::{
 };
 
 use be_block_store::StoreError;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::{Row, Scope, Table};
 
@@ -285,57 +285,39 @@ impl SqliteRefs {
 }
 
 impl SqliteRefs {
-    /// Writes `row` unless one with its key is there, and answers the value of the one there.
+    /// Writes `row`, of a table that may not wait, unless one with its key is there, and answers
+    /// the value of the one there. Nothing else writes the database meanwhile: one process has it
+    /// open, once.
     pub(crate) fn insert_new(
         &self,
         scope: &Scope,
         row: &Row,
     ) -> Result<Option<Vec<u8>>, StoreError> {
-        let Some(value) = &row.value else {
-            return Err(StoreError::Corrupt);
-        };
-        let held = self.held.lock().unwrap();
-        let transaction =
-            be_lib_sqlite_schema::write_transaction(&held.connection).map_err(failed)?;
-        let account = scope.account.as_bytes().as_slice();
-        let organization = scope.organization.as_bytes().as_slice();
-        let kind = i64::from(row.table.code());
-        let inserted = transaction
+        let mut held = self.held.lock().unwrap();
+        let there = held
+            .connection
             .prepare_cached(
-                "INSERT OR IGNORE INTO refs (server, account, organization, kind, key, value)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "SELECT value FROM refs
+                 WHERE server = ?1 AND account = ?2 AND organization = ?3 AND kind = ?4
+                   AND key = ?5",
             )
             .map_err(failed)?
-            .execute(params![
-                scope.server,
-                account,
-                organization,
-                kind,
-                row.key,
-                value
-            ])
+            .query_row(
+                params![
+                    scope.server,
+                    scope.account.as_bytes().as_slice(),
+                    scope.organization.as_bytes().as_slice(),
+                    i64::from(row.table.code()),
+                    row.key
+                ],
+                |row| row.get(0),
+            )
+            .optional()
             .map_err(failed)?;
-        let held = if inserted == 0 {
-            let held: Vec<u8> = transaction
-                .prepare_cached(
-                    "SELECT value FROM refs
-                     WHERE server = ?1 AND account = ?2 AND organization = ?3 AND kind = ?4
-                       AND key = ?5",
-                )
-                .map_err(failed)?
-                .query_row(
-                    params![scope.server, account, organization, kind, row.key],
-                    |row| row.get(0),
-                )
-                .map_err(failed)?;
-            Some(held)
-        } else {
-            self.written
-                .fetch_add((row.key.len() + value.len()) as u64, Ordering::Relaxed);
-            None
-        };
-        transaction.commit().map_err(failed)?;
-        Ok(held)
+        if there.is_none() {
+            self.commit(&mut held, (scope, std::slice::from_ref(row)))?;
+        }
+        Ok(there)
     }
 
     #[cfg(test)]

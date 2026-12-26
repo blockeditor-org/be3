@@ -635,10 +635,10 @@ impl Platform {
             }
             HostCommand::Exit => context.windows().close(),
             HostCommand::Close => {
-                self.root_closes = true;
                 // The root asked the person about the changes not saved yet: closing asks the
                 // login session's power still, but not again about them.
                 if self.close_requested() {
+                    self.root_closes = true;
                     context.windows().close();
                 }
             }
