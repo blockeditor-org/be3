@@ -2404,11 +2404,13 @@ impl Session<'_> {
         })
     }
 
-    /// Closes the blocks that were open only for a change now answered (`Wanted::change`).
+    /// Closes the blocks that were open only for a change now answered (`Wanted::change`), once a
+    /// commit holds it: closed sooner, a folder would show without what was just put in it.
     fn close_changed(&mut self) {
+        let peer = self.peer;
         let mut answered = Vec::new();
         self.wanted.changing.retain(|block, (_, held)| {
-            let waited_for = held.strong_count() > 0;
+            let waited_for = held.strong_count() > 0 || peer.is_unsealed_here(*block);
             if !waited_for {
                 answered.push(*block);
             }
@@ -3273,7 +3275,7 @@ pub(super) struct Wanted {
     pub(super) open: HashMap<Uuid, Uuid>,
     pub(super) readers: HashSet<Uuid>,
     pub(super) editing: HashMap<Uuid, (Uuid, BTreeMap<EditorId, bool>)>,
-    /// Those open for a change of the host's, until every one asked of them is answered.
+    /// Those open for a change of the host's, until every one asked of them is answered and sealed.
     changing: HashMap<Uuid, (Uuid, std::rc::Weak<()>)>,
 }
 
