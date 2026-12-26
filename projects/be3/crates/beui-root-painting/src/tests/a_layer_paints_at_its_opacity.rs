@@ -30,6 +30,7 @@ fn a_layer_paints_at_its_opacity() {
         corner_radius: 0.0,
         opacity,
         fill: None,
+        effect: None,
         shown: true,
         keeps_finger: false,
         input: Default::default(),
