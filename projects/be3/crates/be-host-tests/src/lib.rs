@@ -101,6 +101,8 @@ pub struct Options {
     /// The root that shows the root's windows in the host's, as be-space does under
     /// `BEUI_LAYERS=space`, by its module; not with [`Options::desktop`].
     pub space: Option<&'static str>,
+    /// Records its guests ([`HostTest::recordings`]). In process only.
+    pub recording: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
@@ -773,6 +775,15 @@ impl HostTest {
         match self.driven() {
             Host::InProcess(host) => host.sent(),
             Host::Process(_) => self.fail("only a host in process counts what its guests send"),
+        }
+    }
+
+    /// Each guest of a host in process and its recording so far, in the order they were loaded
+    /// ([`Options::recording`]).
+    pub fn recordings(&self) -> Vec<(String, Vec<u8>)> {
+        match self.driven() {
+            Host::InProcess(host) => host.recordings(),
+            Host::Process(_) => self.fail("only a host in process keeps its recordings"),
         }
     }
 

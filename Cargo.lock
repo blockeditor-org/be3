@@ -1818,6 +1818,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-recorder"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-canonical",
+ "be-wasm-host",
+ "be-wasm-ops",
+ "wat",
+ "wgpu",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "be-host-remap-host"
 version = "0.1.0"
 dependencies = [
@@ -2038,8 +2050,11 @@ dependencies = [
  "be-block-protocol",
  "be-block-store",
  "be-host",
+ "be-host-recorder",
  "be-host-root",
  "be-host-server",
+ "be-host-shipped",
+ "be-lib-build-id",
  "be-lib-net",
  "be-lib-parts",
  "be-sdk-api",
@@ -2048,7 +2063,9 @@ dependencies = [
  "be-sim-host",
  "be-space-testing",
  "be-tool-drive",
+ "be-wasm-dylink",
  "be-wasm-guest-host",
+ "be-wasm-host",
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-painter-testing",
@@ -2063,6 +2080,8 @@ dependencies = [
  "beui-paint-snapshot",
  "tokio",
  "uuid",
+ "wasmparser 0.257.1",
+ "wat",
 ]
 
 [[package]]
