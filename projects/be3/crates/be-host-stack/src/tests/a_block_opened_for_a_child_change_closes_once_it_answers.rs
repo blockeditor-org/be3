@@ -4,10 +4,11 @@ use be_block_content::ChildChange;
 use be_type_presentation::PresentationContent;
 
 /// A container nobody has open takes a child and closes again, and one a person opened meanwhile
-/// or has open stays open.
+/// or has open stays open. It closes only once what it was given is sealed, and until then stays
+/// open: a folder would show without its new block.
 #[test]
 fn a_block_opened_for_a_child_change_closes_once_it_answers() {
-    let harness = Harness::start();
+    let harness = Harness::start().on_manual_clock();
     harness.connect();
     wait_until("knew the block's type", |_| {
         is_known(PresentationContent::CONTENT_TYPE)
@@ -30,6 +31,18 @@ fn a_block_opened_for_a_child_change_closes_once_it_answers() {
     assert!(made(changed(shown)));
     let changes = [changed(closed), changed(closed)];
     assert!(changes.into_iter().all(made));
+    let counter = Uuid::new_v4();
+    open(counter, CounterContent::CONTENT_TYPE);
+    for count in 1..=2 {
+        add(counter, 1);
+        wait_for_count(counter, count);
+    }
+    assert!(
+        with_shared(|shared| is_open(shared, closed)).expect("the stack runs"),
+        "it closed with what it was given not sealed"
+    );
+    wait_until("owes a seal of each", |shared| shared.owing == 3);
+    pass_a_quiet_interval();
     wait_until("closed the one nobody opened", |shared| {
         !is_open(shared, closed) && !shared.blocks.contains_key(&closed)
     });
