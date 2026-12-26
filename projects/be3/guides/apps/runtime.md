@@ -1088,6 +1088,35 @@ type and runs no host component, and says so (`be_tool_cli::apps::found` reports
 could not be read, once, when a command first needs the apps). A development build's
 terminal host gets `:terminal-host`'s files uploaded beside it instead (projects/be3/guides/terminal.md).
 
+## Recording a guest
+
+Natively, a guest's step depends on its memory, the frames it was delivered and what its imports
+answer, and nothing else, so be-wasm-host hands a guest's `Tape` (be-wasm-host's `tape.rs`), if the
+`Recorder` its host was given (`Host::with_recorder`) made it one, all of that: the frames, the export
+run, each answer of the gpu's imports, and of WASI's the clocks, `random_get` and the waits. A tape
+may answer a call itself, and then the host does not: be-host-recorder's `Recorder` writes what it
+hears, and its `Replay` steps the same module through that with no gpu.
+
+- An answer is kept as the canonical ABI has it: a number, or the bytes of a result with each list's
+  apart, whose places the guest's `cabi_realloc` gives again in a replay. A new import `bind!` binds
+  is on the tape by itself. One written by hand must answer through `answered` or `owed` (gpu.rs), or
+  `Call::taped` (wasi.rs) where it is not the same every run.
+- Each step keeps a hash of the imports it called, their arguments but for pointers, and the frames it
+  sent, and each answer the hash so far: a replay stops at the first call that differs in its import,
+  its numbers or the frames sent before it. What a pointer points at is not hashed, so a call that
+  differs only there (another buffer written to the gpu) goes unnoticed.
+- Two inputs are not recorded: whether a `memory.grow` within the guest's limit fails, as it does where
+  the device has no more memory, and how deep the stack goes before it overflows, which is V8's.
+- Loading runs the guest's constructors, so it is part of the first step. A step that was interrupted
+  has no end in the recording: a replay runs it for two seconds, and says that it hangs (`End::Hangs`).
+- Only what the root spawns is recorded. What an app spawns is its worker, which it hands what it
+  fetched.
+- Not recorded: pure guests, whose runs come out alike by themselves, and an instance granted files or
+  the network (`sandbox::spawn`), whose answers may be credentials; one given the network later is
+  recorded up to then.
+
+A host test records its guests with `Options::recording` (be-host-tests).
+
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the

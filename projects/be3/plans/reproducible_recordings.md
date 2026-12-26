@@ -13,31 +13,10 @@ Paths are from projects/be3/crates unless they begin with `projects/`.
 
 ## What reaches a guest
 
-Every native guest is a `be_wasm_host::App`, stepped one way (be-wasm-host/src/lib.rs:836-1073). A
-step depends on the guest's memory, its inbox and what its imports answer, and nothing else, so
-**each guest replays alone**. The order between guests matters only for showing them side by side,
-which each step's time gives.
-
-| What | Where | In a recording |
-| --- | --- | --- |
-| Frames, from the spawner or a sibling | `App::deliver`, lib.rs:956 | recorded as bytes |
-| Answers of sockets, fetches, timers, siblings | come as frames too: `Capable`, be-wasm-host/src/capabilities.rs:110, 211 | recorded with the frames |
-| Which export ran (`start`, `step`, `shutdown`), and why | `App::call`, lib.rs:922; be-wasm-guest-host/src/thread.rs:252, 552 | recorded; a wake is only another step |
-| Clocks and random numbers | be-wasm-host/src/wasi.rs:1006-1052 | the answers recorded |
-| Files | granted to the stack alone (be-sdk-root/src/stack.rs:198) | not recorded, below |
-| GPU: about 250 imports, and `tickets.poll` for what ends later | `bind!`, be-wasm-host/src/gpu.rs:197-274, through `answered`:128; `poll`, be-wasm-gpu-host/src/webgpu/objects.rs:2931 | every answer recorded (handles, limits, mapped bytes, errors, settled tickets); no draw is made again |
-| Lists the host returns | written through the guest's `cabi_realloc`, be-wasm-host/src/owing.rs:119-149 | each size asked and the bytes written, so a replay calls it alike |
-| `memory.grow` | V8, up to `MEMORY_LIMIT` (lib.rs:79) | nothing: the same module grows alike |
-| A step stopped for taking too long | `INTERRUPTED`, lib.rs:926-934; the root's from step 2 | an unfinished step, where the replay stops: a hang replays into the hang |
-
-**arm64 against x86-64.** V8 follows wasm, which leaves open only the bits of a NaN and relaxed
-SIMD. A scan of all 60-odd modules in an APK found no relaxed SIMD. NaNs are not made canonical
-(projects/be3/decisions/guests_run_on_v8.md:51), though what guests encode is
-(be-wasm-schema/src/lib.rs:57). A guest that branches on a NaN's sign could still diverge. The check
-below says so if one ever does.
-
-**Divergence is always noticed.** Each step also keeps a hash of the imports called, their scalar
-arguments and the frames sent. A replay compares it, and stops at the first step that differs.
+A guest's recording replays alone, in another process with no GPU, each step checked against what it
+did (projects/be3/guides/apps/runtime.md, Recording a guest; be-host-recorder). So far it is kept in
+memory and only tests ask for one. The order between guests matters only for showing them side by
+side, which each step's time gives.
 
 ## The log, and compacting it
 
@@ -61,9 +40,10 @@ holds under 1 MB of memory, and a killed process loses at most a second. A file 
 mark and never changed after. A report names the files it needs, and one goes once neither a live
 log nor a report names it. (No hard links: Android refuses them to apps.)
 
-**A snapshot is the linear memory.** The scan found that nothing else changes after linking: no
-module has `table.set`, `table.grow`, `table.init`, `memory.init` or a passive segment, and the only
-global set after start is the stack pointer, which is back where it began between two steps. So
+**A snapshot is the linear memory.** Nothing else changes after linking, which a test holds every
+staged module to: the table is not touched, `memory.init` and the globals but the stack pointer are
+used only by the functions the linker makes, which linking again runs again, and the stack pointer is
+back where it began between two steps. So
 modules are built as they are: read the memory's backing store (`Memory::Fixed`,
 be-wasm-host/src/state.rs:48) between steps, and restore by linking the same modules
 (be-wasm-host/src/dylink.rs:62-126), growing the memory and writing it. The host's side (open
@@ -238,14 +218,6 @@ recorder drops to marks alone, and says so, when its thread falls 4 MB behind.
 ## Steps
 
 In order, by one builder; each leans on those before.
-
-### 1. A recording replays, in a test
-be-wasm-host, be-host-recorder (new). The `Recorder` hook at the places the table names, the format,
-and the replayer as a library. It settles the greatest doubt, that something reaches a guest unseen.
-Done when: tests record the root and an app through typing, scrolling, a resize, a GPU error and an
-app's interrupted step, and each step's hash matches in a replay in a fresh process with no GPU; a
-changed answer is reported at its step; a test reading every shipped module fails on relaxed SIMD, a
-table changed after start or a global set other than the stack pointer.
 
 ### 2. The strip, marks and the list, without recordings
 be-reports (new), be-host-space, be-host-root, be-host, be-host-recorder, be-wasm-root-api,
