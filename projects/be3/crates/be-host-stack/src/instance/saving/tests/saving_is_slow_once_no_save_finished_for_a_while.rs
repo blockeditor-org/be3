@@ -6,7 +6,7 @@ use super::*;
 fn saving_is_slow_once_no_save_finished_for_a_while() {
     let telling = Telling::default();
     let slow = |now: SavingState, saves, time| {
-        let (told, due) = telling.told(now, saves, Some(&typed()), time);
+        let (told, due) = telling.told(now, saves, Some(&typed()), time, false);
         (told.slow, due)
     };
     for letter in 0..100 {
@@ -25,6 +25,6 @@ fn saving_is_slow_once_no_save_finished_for_a_while() {
         slow: true,
         ..typed()
     };
-    let (told, _) = telling.told(saved(), 3, Some(&last), at(18_001));
+    let (told, _) = telling.told(saved(), 3, Some(&last), at(18_001), false);
     assert_eq!(told, saved());
 }

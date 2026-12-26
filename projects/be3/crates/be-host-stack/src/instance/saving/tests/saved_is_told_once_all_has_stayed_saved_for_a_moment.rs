@@ -6,12 +6,13 @@ use super::*;
 fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
     let telling = Telling::default();
     let mut last = saved();
-    let mut told = |now: SavingState, time| {
-        let (told, due) = telling.told(now, 0, Some(&last), time);
+    let mut told_so = |now: SavingState, time, at_once| {
+        let (told, due) = telling.told(now, 0, Some(&last), time, at_once);
         let changed = told != last;
         last = told;
         (changed, due)
     };
+    let mut told = |now, time| told_so(now, time, false);
     for letter in 0..100 {
         let time = at(letter * 100);
         assert_eq!(told(typed(), time).0, letter == 0, "letter {letter}");
@@ -27,9 +28,6 @@ fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
 
     assert!(told(typed(), at(20_000)).0);
     assert!(!told(saved(), at(20_005)).0);
-    telling.at_once();
-    assert_eq!(told(saved(), at(20_006)), (true, None));
-
     // Back from being offline, that all is saved is news.
     let offline = SavingState {
         sync: SyncState::Offline(1),
@@ -37,4 +35,10 @@ fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
     };
     assert!(told(offline, at(30_000)).0);
     assert_eq!(told(saved(), at(30_005)), (true, None));
+
+    // While whoever asked waits for it, at once, however often more is to be saved.
+    for time in [40_000, 40_010] {
+        assert!(told_so(typed(), at(time), true).0);
+        assert_eq!(told_so(saved(), at(time + 5), true), (true, None));
+    }
 }

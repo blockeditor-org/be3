@@ -308,6 +308,8 @@ struct Served {
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
+    /// Whether the host went to the background, or closes, and has not come back since.
+    away: std::cell::Cell<bool>,
     /// The catalog of the apps staged on this device (`block-types`).
     block_types: Watch<BlockCatalog>,
     /// The editors it wants the root to run with no view (`headless`).
@@ -586,6 +588,7 @@ impl Stack {
             editor_asks: Watch::default(),
             previewed_heads: Watch::default(),
             hurried: std::cell::Cell::new(false),
+            away: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
             core: CoreWatch::default(),
@@ -762,13 +765,12 @@ impl Stack {
         let Some(clock) = crate::running_clock() else {
             return self.0.saving.count(now);
         };
-        // While hurried, each step's end is as good as the last: nothing is typed on and on.
-        if self.0.hurried.get() {
-            self.0.telling.at_once();
-        }
+        // While hurried or away (closing, too), whoever asks waits for all to be saved, and no one
+        // types on and on.
+        let at_once = self.0.hurried.get() || self.0.away.get();
         let (last, saves) = (self.0.saving.value.borrow().clone(), crate::status().saves);
         let telling = &self.0.telling;
-        let (told, due) = telling.told(now, saves, last.as_ref(), clock.now());
+        let (told, due) = telling.told(now, saves, last.as_ref(), clock.now(), at_once);
         if let Some(due) = due {
             executor.enter(|| telling.wait(&clock, due));
         }
@@ -1245,7 +1247,7 @@ impl stack::Guest for Stack {
         match change {
             // Answered once the device holds what was edited.
             Lifecycle::Background => {
-                self.0.telling.at_once();
+                self.0.away.set(true);
                 let (done, kept) = oneshot::channel();
                 crate::backgrounded(move || {
                     let _ = done.send(());
@@ -1256,8 +1258,8 @@ impl stack::Guest for Stack {
             }
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
-            Lifecycle::Foreground
-            | Lifecycle::Rest { .. }
+            Lifecycle::Foreground => self.0.away.set(false),
+            Lifecycle::Rest { .. }
             | Lifecycle::PushDevice(_)
             | Lifecycle::Preferences { .. }
             | Lifecycle::SavesHeld(_) => {}
