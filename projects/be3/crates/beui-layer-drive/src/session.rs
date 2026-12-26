@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, LazyCell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -475,18 +475,13 @@ fn frame_held(run: &Frame, clock_stopped: bool) -> Option<String> {
 enum Phase {
     Input {
         steps: VecDeque<Vec<Incoming>>,
-        before: Rc<Rendered>,
         then: Option<Box<Phase>>,
     },
-    Settling {
-        before: Option<Rc<Rendered>>,
-    },
+    Settling,
     /// A `close` the program put off (to close what it shows first, or to ask about unsaved
     /// changes): answered as it settles, with what changed, or, should the program close its
     /// window meanwhile, as closed (`Drop for Session`).
-    Closing {
-        before: Option<Rc<Rendered>>,
-    },
+    Closing,
     Syncing,
     Offline,
     Waiting {
@@ -499,7 +494,6 @@ enum Phase {
     },
     Acting {
         id: String,
-        before: Rc<Rendered>,
     },
     Actions {
         all: bool,
@@ -512,11 +506,9 @@ enum Phase {
     Components,
     Uploading {
         file: PathBuf,
-        before: Rc<Rendered>,
     },
     Saving {
         file: PathBuf,
-        before: Rc<Rendered>,
     },
     Capturing {
         window: WindowId,
@@ -540,8 +532,22 @@ enum Phase {
     },
     Revealing {
         revealed: Vec<accesskit::NodeId>,
-        before: Rc<Rendered>,
     },
+}
+
+impl Phase {
+    /// Whether what it does is answered with what changed.
+    fn changes(&self) -> bool {
+        matches!(
+            self,
+            Self::Input { .. }
+                | Self::Closing
+                | Self::Acting { .. }
+                | Self::Uploading { .. }
+                | Self::Saving { .. }
+                | Self::Revealing { .. }
+        )
+    }
 }
 
 struct Active {
@@ -551,6 +557,8 @@ struct Active {
     immediate: bool,
     changes: Option<usize>,
     skipped: usize,
+    /// What showed before a command answered with what changed since, unless it is told none.
+    before: Option<Rc<Rendered>>,
 }
 
 struct Pending {
@@ -700,7 +708,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         if let Some(active) = self
             .active
-            .take_if(|active| matches!(active.phase, Phase::Closing { .. }))
+            .take_if(|active| matches!(active.phase, Phase::Closing))
         {
             (active.request.reply)(Reply::Text(CLOSED.to_owned()));
         }
@@ -912,16 +920,11 @@ impl Session {
         match self.start(tap, words, &pending.revealed, view, frame) {
             Ok(Started::Done(reply)) => (pending.request.reply)(reply),
             Ok(Started::Phase(mut phase)) => {
-                match (&mut phase, pending.before) {
-                    (Phase::Revealing { revealed, before }, earlier) => {
-                        revealed.extend(pending.revealed);
-                        if let Some(earlier) = earlier {
-                            *before = earlier;
-                        }
-                    }
-                    (Phase::Input { before, .. }, Some(earlier)) => *before = earlier,
-                    _ => {}
+                if let Phase::Revealing { revealed } = &mut phase {
+                    revealed.extend(pending.revealed);
                 }
+                let told = pending.changes != Some(0) && phase.changes();
+                let before = told.then(|| pending.before.unwrap_or_else(|| view.rendered()));
                 self.active = Some(Active {
                     request: pending.request,
                     phase,
@@ -929,6 +932,7 @@ impl Session {
                     immediate: pending.immediate,
                     changes: pending.changes,
                     skipped: pending.skipped,
+                    before,
                 });
             }
             Err(error) => (pending.request.reply)(Reply::Error(error)),
@@ -1150,11 +1154,12 @@ impl Session {
         if quiet
             && let Some(Active {
                 request,
-                phase: Phase::Revealing { revealed, before },
+                phase: Phase::Revealing { revealed },
                 tap,
                 immediate,
                 changes,
                 skipped,
+                before,
             }) = self
                 .active
                 .take_if(|active| matches!(active.phase, Phase::Revealing { .. }))
@@ -1166,15 +1171,12 @@ impl Session {
                 changes,
                 skipped,
                 revealed,
-                before: Some(before),
+                before,
             });
             return;
         }
         let Some(active) = &mut self.active else {
             return;
-        };
-        let settling = |before: &mut Rc<Rendered>| Phase::Settling {
-            before: Some(Rc::clone(before)),
         };
         let mut failed = None;
         let immediate = active.immediate;
@@ -1219,30 +1221,24 @@ impl Session {
             _ => {}
         }
         match &mut active.phase {
-            Phase::Input {
-                steps,
-                before,
-                then,
-            } if steps.is_empty() => {
+            Phase::Input { steps, then } if steps.is_empty() => {
                 active.phase = match then.take() {
                     Some(then) => *then,
-                    None => settling(before),
+                    None => Phase::Settling,
                 };
             }
-            Phase::Acting { id, before } => {
-                match output.unran_actions.iter().any(|unran| unran == id) {
-                    true => {
-                        let named = id.replace(PANE, " in ");
-                        failed = Some(format!(
-                            "no action is called {named}; `actions all` lists them"
-                        ));
-                    }
-                    false => active.phase = settling(before),
+            Phase::Acting { id } => match output.unran_actions.iter().any(|unran| unran == id) {
+                true => {
+                    let named = id.replace(PANE, " in ");
+                    failed = Some(format!(
+                        "no action is called {named}; `actions all` lists them"
+                    ));
                 }
-            }
+                false => active.phase = Phase::Settling,
+            },
             _ => {}
         }
-        if let Phase::Uploading { file, before } = &mut active.phase {
+        if let Phase::Uploading { file } = &mut active.phase {
             let picked = (!self.picks.is_empty()).then(|| self.picks.remove(0));
             match picked {
                 // Answered with the file where it is, as a native dialog answers.
@@ -1258,7 +1254,7 @@ impl Session {
                             bytes: None,
                             kept: None,
                         })));
-                        active.phase = settling(before);
+                        active.phase = Phase::Settling;
                         return;
                     }
                     Ok(_) => {
@@ -1276,13 +1272,13 @@ impl Session {
                 None => {}
             }
         }
-        if let Phase::Saving { file, before } = &mut active.phase {
+        if let Phase::Saving { file } = &mut active.phase {
             let saved = (!self.saves.is_empty()).then(|| self.saves.remove(0));
             match saved {
                 Some((_, request, answer)) => match std::fs::write(&*file, &request.file.data) {
                     Ok(()) => {
                         answer.send(FileSave::Saved);
-                        active.phase = settling(before);
+                        active.phase = Phase::Settling;
                         return;
                     }
                     Err(error) => {
@@ -1298,29 +1294,19 @@ impl Session {
             }
         }
         let immediate = active.immediate;
-        let limit = active.changes;
         let reply = match failed {
             Some(error) => Some(Reply::Error(error)),
             None => match &mut active.phase {
-                // A session command under `--no-settle` answers after one frame.
-                Phase::Settling { before } if quiet || immediate => {
-                    Some(Reply::Text(match (before.as_deref(), limit) {
-                        (None, _) | (Some(_), Some(0)) => String::new(),
-                        (Some(before), limit) => {
-                            capped(changes(before.text(), view.rendered().text()), limit)
-                        }
-                    }))
-                }
                 // It closed its window by itself in this frame.
-                Phase::Closing { .. } if output.close_requested => {
-                    Some(Reply::Text(CLOSED.to_owned()))
-                }
-                Phase::Closing { before } if quiet || (immediate && before.is_some()) => {
-                    Some(Reply::Text(match (before.as_deref(), limit) {
-                        (None, _) | (Some(_), Some(0)) => String::new(),
-                        (Some(before), limit) => {
-                            capped(changes(before.text(), view.rendered().text()), limit)
-                        }
+                Phase::Closing if output.close_requested => Some(Reply::Text(CLOSED.to_owned())),
+                // Under `--no-settle`, after one frame.
+                Phase::Settling | Phase::Closing if quiet || immediate => {
+                    Some(Reply::Text(match &active.before {
+                        None => String::new(),
+                        Some(before) => capped(
+                            changes(before.text(), view.rendered().text()),
+                            active.changes,
+                        ),
                     }))
                 }
                 Phase::Syncing if quiet && settled.out_of_step.is_empty() => {
@@ -1497,7 +1483,7 @@ impl Session {
             return;
         }
         match lost {
-            true => active.phase = Phase::Settling { before: None },
+            true => active.phase = Phase::Settling,
             false => self.finish(Reply::Error(
                 "this renderer has no device to lose; run the program headless with the wgpu renderer".to_owned(),
             )),
@@ -1571,10 +1557,7 @@ impl Session {
                 target_node: id,
                 data: None,
             });
-        Ok(Started::Phase(Phase::Revealing {
-            revealed: vec![id],
-            before: view.rendered(),
-        }))
+        Ok(Started::Phase(Phase::Revealing { revealed: vec![id] }))
     }
 
     fn shared(
@@ -1585,31 +1568,36 @@ impl Session {
         revealed: &[accesskit::NodeId],
         reveal: &Cell<Option<accesskit::NodeId>>,
     ) -> Result<Started, String> {
-        let rendered = view.rendered();
-        let lines = rendered.lines();
+        // Written out only for a command that reads it.
+        let rendered = LazyCell::new(|| view.rendered());
         let text = |text: String| Ok(Started::Done(Reply::Text(text)));
         let shown = |target: &str| {
             let scrolled = if revealed.is_empty() { "" } else { " revealed" };
-            text(format!("{}{scrolled}\n", place(shown_part(target, lines)?)))
+            text(format!(
+                "{}{scrolled}\n",
+                place(shown_part(target, rendered.lines())?)
+            ))
         };
         match command {
             drive::Command::Help => text(format!("{USAGE}\n")),
-            drive::Command::Settle => Ok(Started::Phase(Phase::Settling { before: None })),
+            drive::Command::Settle => Ok(Started::Phase(Phase::Settling)),
             drive::Command::Clock(running) => {
                 match running {
                     true => frame.context.clock().run(),
                     false => frame.context.clock().stop(),
                 }
                 self.clock_stopped = !running;
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             drive::Command::Pause(by) => Ok(Started::Phase(Phase::Pausing {
                 until: view.now + by,
             })),
             drive::Command::Tree => text(rendered.text().to_owned()),
-            drive::Command::Ids => text(drive::ids(lines)),
-            drive::Command::Find(target) => text(format!("{}\n", place(locate(&target, lines)?))),
-            drive::Command::Reveal(target) => match hidden(&target, lines) {
+            drive::Command::Ids => text(drive::ids(rendered.lines())),
+            drive::Command::Find(target) => {
+                text(format!("{}\n", place(locate(&target, rendered.lines())?)))
+            }
+            drive::Command::Reveal(target) => match hidden(&target, rendered.lines()) {
                 Some(id) if !revealed.contains(&id) => {
                     reveal.set(Some(id));
                     Err(format!("{target} is revealed first"))
@@ -1625,7 +1613,7 @@ impl Session {
                 text,
                 present,
                 over: over
-                    .map(|at| locate(&at, lines).map(|rect| rect.center()))
+                    .map(|at| locate(&at, rendered.lines()).map(|rect| rect.center()))
                     .transpose()?,
             })),
         }
@@ -1664,9 +1652,7 @@ impl Session {
                     frame.close();
                     Ok(Started::Done(Reply::Text(CLOSED.to_owned())))
                 }
-                false => Ok(Started::Phase(Phase::Closing {
-                    before: Some(view.rendered()),
-                })),
+                false => Ok(Started::Phase(Phase::Closing)),
             },
             "lose-gpu" => Ok(Started::Phase(Phase::LosingDevice)),
             "synced" => match frame.program.out_of_step() {
@@ -1687,7 +1673,7 @@ impl Session {
                 let lets_go = lets_go.into_iter().map(Incoming::points).collect();
                 self.flush = Some((tap, lets_go));
                 frame.program.lifecycle(change);
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "hurry" => {
                 self.unhurried = match argument(0)? {
@@ -1696,7 +1682,7 @@ impl Session {
                     other => return Err(format!("hurry takes on or off, not {other}")),
                 };
                 frame.context.drive().set_hurried(!self.unhurried);
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "store" => {
                 let held = match argument(0)? {
@@ -1709,7 +1695,7 @@ impl Session {
                     // What it holds never settles: it returns at once, the next frame telling
                     // the program.
                     true => Ok(Started::Done(Reply::Text(String::new()))),
-                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                    false => Ok(Started::Phase(Phase::Settling)),
                 }
             }
             "pastes" => {
@@ -1722,7 +1708,7 @@ impl Session {
                 // A read held waits for no frame: it returns at once.
                 match held {
                     true => Ok(Started::Done(Reply::Text(String::new()))),
-                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                    false => Ok(Started::Phase(Phase::Settling)),
                 }
             }
             "present" => {
@@ -1732,7 +1718,7 @@ impl Session {
                     other => return Err(format!("present takes late or now, not {other}")),
                 };
                 frame.context.drive().set_presents_late(self.presents_late);
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "holds" => {
                 let within = match argument(0)? {
@@ -1745,11 +1731,11 @@ impl Session {
                     }
                 };
                 frame.program.hold_within_frame(within)?;
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "hold" if arguments.len() == 4 => {
                 frame.program.hold_call(&arguments.join(" "))?;
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "hold" => {
                 self.held = match argument(0)? {
@@ -1769,7 +1755,7 @@ impl Session {
                     }
                 };
                 frame.context.drive().set_held(self.held.clone());
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             "step" => {
                 self.stepping = match argument(0)? {
@@ -1777,7 +1763,7 @@ impl Session {
                     "off" => false,
                     other => return Err(format!("step takes on or off, not {other}")),
                 };
-                Ok(Started::Phase(Phase::Settling { before: None }))
+                Ok(Started::Phase(Phase::Settling))
             }
             other => Err(format!("unknown command {other}\n{USAGE}")),
         }
@@ -1816,9 +1802,13 @@ impl Session {
                 .map(String::as_str)
                 .ok_or_else(|| format!("{command} needs more arguments\n{USAGE}"))
         };
-        let rendered = view.rendered();
-        let within = window.as_ref().map(|window| window.lines(&rendered));
-        let lines = within.as_deref().unwrap_or(rendered.lines());
+        // Written out only to find a target by name.
+        let rendered = LazyCell::new(|| view.rendered());
+        let within = LazyCell::new(|| window.as_ref().map(|window| window.lines(&rendered)));
+        let lines = |target: &str| match coordinates(target) {
+            Some(_) => &[],
+            None => within.as_deref().unwrap_or_else(|| rendered.lines()),
+        };
         let shown_in = window.as_ref().map(|window| window.id);
         let scale = view.pixels_per_point;
         let above = &frame.above;
@@ -1833,9 +1823,9 @@ impl Session {
             }
         };
         let at = |target: &str| -> Result<Pos2, String> {
-            reveal_first(target, lines)?;
+            reveal_first(target, lines(target))?;
             let Some(under) = &under else {
-                return point(target, lines, scale);
+                return point(target, lines(target), scale);
             };
             if let Some(rect) = coordinates(target) {
                 if shown_in.is_some() {
@@ -1848,7 +1838,7 @@ impl Session {
             let (window, at) = above
                 .from_program(
                     shown_in.unwrap_or(WindowId::MAIN),
-                    point(target, lines, scale)?,
+                    point(target, lines(target), scale)?,
                 )
                 .ok_or_else(|| format!("{target} does not show under {under}"))?;
             match entered.get() {
@@ -1861,7 +1851,7 @@ impl Session {
                 }
             }
         };
-        let program_point = |target: &str| point(target, lines, scale);
+        let program_point = |target: &str| point(target, lines(target), scale);
         let entering = |steps: Vec<Vec<Incoming>>| -> VecDeque<Vec<Incoming>> {
             let window = match under {
                 Some(_) => entered.get(),
@@ -1898,7 +1888,6 @@ impl Session {
         let incoming = |steps: Vec<Vec<Incoming>>| {
             Ok(Started::Phase(Phase::Input {
                 steps: entering(steps),
-                before: view.rendered(),
                 then: None,
             }))
         };
@@ -1977,10 +1966,7 @@ impl Session {
                     None => argument(0)?.to_owned(),
                 };
                 frame.context.actions().request(id.clone());
-                Ok(Started::Phase(Phase::Acting {
-                    id,
-                    before: view.rendered(),
-                }))
+                Ok(Started::Phase(Phase::Acting { id }))
             }
             "xr" => incoming(controller(arguments, program_point)?),
             "resize" => {
@@ -2017,7 +2003,6 @@ impl Session {
             }
             "upload" => {
                 let file = PathBuf::from(argument(0)?);
-                let before = view.rendered();
                 match arguments.get(1) {
                     Some(target) => {
                         let at = at(target)?;
@@ -2027,18 +2012,16 @@ impl Session {
                                 PointerButton::Primary,
                                 1,
                             ))),
-                            before: before.clone(),
-                            then: Some(Box::new(Phase::Uploading { file, before })),
+                            then: Some(Box::new(Phase::Uploading { file })),
                         }))
                     }
                     // A dialog an earlier input asked for may open later still: answered once
                     // it does, or failing once the program goes quiet without one.
-                    None => Ok(Started::Phase(Phase::Uploading { file, before })),
+                    None => Ok(Started::Phase(Phase::Uploading { file })),
                 }
             }
             "save" => {
                 let file = PathBuf::from(argument(0)?);
-                let before = view.rendered();
                 match arguments.get(1) {
                     Some(target) => {
                         let at = at(target)?;
@@ -2048,11 +2031,10 @@ impl Session {
                                 PointerButton::Primary,
                                 1,
                             ))),
-                            before: before.clone(),
-                            then: Some(Box::new(Phase::Saving { file, before })),
+                            then: Some(Box::new(Phase::Saving { file })),
                         }))
                     }
-                    None => Ok(Started::Phase(Phase::Saving { file, before })),
+                    None => Ok(Started::Phase(Phase::Saving { file })),
                 }
             }
             "dismiss" => {
@@ -2183,7 +2165,7 @@ impl Session {
                 let target = arguments.first().cloned();
                 let crop = match &target {
                     Some(target) => {
-                        reveal_first(target, lines)?;
+                        reveal_first(target, lines(target))?;
                         let under = under.as_deref();
                         Some(shown_at(target, window.as_ref(), under, view, above)?)
                     }
