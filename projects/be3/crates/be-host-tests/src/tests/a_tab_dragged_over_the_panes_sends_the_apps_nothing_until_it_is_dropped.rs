@@ -65,7 +65,7 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     assert_eq!(stepped, Vec::<String>::new(), "nothing as it springs there");
     host.pause(1000);
     let rested = host.place("#infinite-canvas.canvas");
-    assert_eq!(rested.3, 680.0, "beside the text: {rested:?}");
+    assert_eq!(rested.3, 690.0, "beside the text: {rested:?}");
     assert!(rested.2 < 500.0, "beside the text: {rested:?}");
 
     // Put down where the panes had not parted for it, it alone glides.

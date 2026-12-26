@@ -51,7 +51,7 @@ wait 'MenuItem "Pop out into a window"'
 click 'MenuItem "Pop out into a window"'
 wait 'value="[Beta*] + window at 64,48 [Gamma*]"'
 wait '#docking.gamma'
-drag '#dock.tab.3+150,0' '#dock.tab.3+270,90' 6
+drag '#dock.tab.3+150,10' '#dock.tab.3+270,100' 6
 wait 'value="[Beta*] + window at 184,138 [Gamma*]"'
 drag '#dock.tab.3+-12,15' '#dock.tab.3+48,75' 6
 wait 'value="[Beta*] + window at 244,198 [Gamma*]"'

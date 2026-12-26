@@ -21,7 +21,7 @@ fn a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it() {
         let (width, _, pixels) = host.shot();
         let row = width as usize * 4;
         // Below the tabs and above the format bar, right of the files.
-        let page = pixels.chunks_exact(row).take(600).skip(60);
+        let page = pixels.chunks_exact(row).take(600).skip(40);
         let page = page.flat_map(|row| row[300 * 4..].chunks_exact(4));
         let drawn = page.filter(|pixel| pixel[0] > 128).count();
         assert!(
