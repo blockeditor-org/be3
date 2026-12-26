@@ -299,7 +299,7 @@ takes only wasm values.
   `be_wasm_gpu_guest` functions such as `create_render_pipeline_async`.
 - `be-wasm-gpu-host`'s `Gpu` implements it over a real wgpu device. The apps of one device
   share equal pipelines, compared by all they are made of, for as long as one of them holds it
-  (`webgpu/shared.rs`): each app makes its renderer's, which takes the driver tens of
+  (`webgpu/shared.rs`): each app asks for its renderer's, which take the driver tens of
   milliseconds a pipeline. One that derives its layout (`auto`) is its app's own.
 - be-wasm-host links the glue natively; `be-wasm-gpu-shim` is the same in a
   browser worker. `be-wasm-guest-webgpu` passes every shape the WIT uses, on both

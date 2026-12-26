@@ -87,7 +87,7 @@ mod a_pass_that_cannot_begin_raises_once_at_its_encoders_finish;
 mod a_pipeline_no_app_holds_any_more_is_let_go_of;
 mod a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own;
 mod a_pipeline_that_fails_is_refused_to_each_app_that_asks;
-mod a_pipeline_whose_maker_panics_is_made_by_the_one_waiting_for_it;
+mod a_pipeline_whose_maker_panics_is_made_by_the_next_to_ask;
 mod a_present_names_the_one_before_it_and_what_it_changed;
 mod a_rejected_shader_module_is_kept_and_says_why;
 mod a_render_bundle_that_fails_validation_is_reported_not_panicked;
@@ -496,6 +496,7 @@ mod sharing {
         @fragment fn fragment() -> @location(0) vec4f { return tint; }
         @fragment fn dimmed() -> @location(0) vec4f { return tint * 0.5; }
         @compute @workgroup_size(1) fn compute() { _ = tint; }
+        @compute @workgroup_size(1) fn again() { _ = tint; }
     ";
 
     pub(super) fn apps() -> ([(Gpu, GpuDevice); 2], SharedPipelines) {
