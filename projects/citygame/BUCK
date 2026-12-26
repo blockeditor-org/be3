@@ -1,0 +1,74 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//third-party:dependencies.bzl", "dependency_archive")
+load(":checks.json", CHECKS = "value")
+load(":defs.bzl", "city_check", "city_stored", "city_tables")
+
+dependency_archive(
+    name = "three",
+    dependency_name = "three",
+    strip_prefix = "package",
+)
+
+# The game's scripts lie in layers, one directory each, and a layer uses only those before it. What is built or run from
+# some layers names just their directories, so that a change to a later one does not run it again: a change to page/ only
+# the checks in Chromium, a change to how people walk (life/) neither the simulated days nor the checks of the city.
+_CITY = glob(["game/city/*"])
+
+_DAYS = _CITY + glob(["game/days/*"])
+
+_LIFE = _DAYS + glob(["game/life/*"])
+
+_PLAYER = _LIFE + glob(["game/player/*"])
+
+# Simulating three days is the longest step of all.
+city_tables(
+    name = "tables",
+    srcs = _DAYS,
+)
+
+[
+    filegroup(
+        name = name,
+        srcs = {path.removeprefix("game/"): path for path in paths} | {"tables/" + table: ":tables[" + table + "]" for table in tables},
+    )
+    for name, paths, tables in [
+        ("city", _CITY, ["flow.js"]),
+        ("days", _DAYS, ["busy.js", "flow.js"]),
+        ("life", _LIFE, ["busy.js", "flow.js"]),
+        ("player", _PLAYER, ["busy.js", "flow.js"]),
+    ]
+]
+
+# Building the city takes a phone more than a minute, so the page gets it built.
+city_stored(
+    name = "built",
+    game = ":player",
+    tools = [
+        "checks/layers.mjs",
+        "tools/afar.mjs",
+        "tools/bake.mjs",
+        "tools/graph.mjs",
+        "tools/settle.js",
+        "tools/shapes.mjs",
+    ],
+)
+
+# The game as it is served.
+filegroup(
+    name = "game",
+    srcs = {"index.html": "game/page/index.html"}
+    | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])}
+    | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]}
+    | {"tables/" + name: ":built[" + name + "]" for name in ["shapes.bin", "world.bin", "world.js"]},
+)
+
+# One test a check, so that they run side by side and each is cached on its own.
+[city_check(name = check["name"], args = check.get("args", []), check = "checks/" + check["file"]) for check in CHECKS]
+
+# Every check that has not run on what it reads. buck2 test would run them all, whatever changed, when it builds on this machine.
+filegroup(
+    name = "checks",
+    srcs = {check["name"]: ":" + check["name"] + "[run]" for check in CHECKS},
+)
+
+package_fix()

@@ -404,7 +404,7 @@ alias(
     actual = ":caddy-" + _caddy_host,
 )
 
-# What the browser tests run on a worker (web_drive_test and page_test, projects/be3/buck/program/drive.bzl): Node, Playwright's two
+# What the browser tests run on a worker (BROWSER_ENV, projects/monorepo/buck/dev/browser.bzl): Node, Playwright's two
 # packages, and the headless Chromium that Playwright version installs. The libraries Chromium and Node load come
 # from third-party/sysroot:amd64-browser.
 dependency_archive(

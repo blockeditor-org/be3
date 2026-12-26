@@ -1,3 +1,4 @@
+load("@root//projects/monorepo/buck/dev:browser.bzl", "BROWSER_ENV")
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "be_test")
 
 # A beui program started headless for an agent to drive with `drive`
@@ -21,14 +22,6 @@ def headless(name, program, program_name, args = [], data = False, archive = Non
         + (["--data"] if data else [])
         + args,
     )
-
-# What a browser test needs on a worker, where it runs: Node, Playwright and the headless Chromium it installs, all
-# pinned downloads (projects/monorepo/buck/tools), and the libraries Chromium and Node load (third-party/sysroot:amd64-browser). Chromium runs as root with no sandbox, which browser.mjs asks for.
-_BROWSER_ENV = {
-    "BE3_CHROME": "$(location //projects/monorepo/buck/tools:chrome-headless-shell)/chrome-headless-shell",
-    "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-browser)/usr/lib/x86_64-linux-gnu",
-    "NODE_PATH": "$(location //projects/monorepo/buck/tools:playwright-modules)",
-}
 
 # The drive scripts of a crate run in a browser against its web bundle on
 # beui's HTML core (projects/be3/guides/testing_a_gui.md, 7): projects/be3/buck/program/web-test.mjs serves
@@ -61,7 +54,7 @@ _web_drive_test = rule(
 
 def web_drive_test(name, bundle, scripts, checks = False, labels = []):
     _web_drive_test(name = name + "-harness", bundle = bundle, checks = checks, scripts = scripts)
-    be_test(name = name, env = _BROWSER_ENV, harness = ":" + name + "-harness", labels = labels)
+    be_test(name = name, env = BROWSER_ENV, harness = ":" + name + "-harness", labels = labels)
 
 # A page that checks itself in Chromium: files are staged into one directory
 # (the name each is served as, to its source, which may be a directory such as
@@ -89,7 +82,7 @@ _page_test = rule(
 
 def page_test(name, files):
     _page_test(name = name + "-harness", files = files)
-    be_test(name = name, env = _BROWSER_ENV, harness = ":" + name + "-harness")
+    be_test(name = name, env = BROWSER_ENV, harness = ":" + name + "-harness")
 
 # A test of the whole web host (projects/be3/crates/be-host's :web bundle with its apps) in Chromium:
 # projects/be3/buck/program/web-host-test.mjs starts be-server and Caddy in front of the bundle, opens the
@@ -128,7 +121,7 @@ _web_host_test = rule(
 # an app, so ./scripts/verify leaves it to ./scripts/verify --thorough.
 def web_host_test(name, bundle, server, caddyfile, test):
     _web_host_test(name = name + "-harness", bundle = bundle, caddyfile = caddyfile, server = server, test = test)
-    be_test(name = name, env = _BROWSER_ENV, harness = ":" + name + "-harness", labels = [THOROUGH])
+    be_test(name = name, env = BROWSER_ENV, harness = ":" + name + "-harness", labels = [THOROUGH])
 
 # A program that drives Chromium itself, here rather than on a worker, over the DevTools protocol:
 # be-tool-browser-rasterizer, which CI downloads to draw the browser paintings in the paint

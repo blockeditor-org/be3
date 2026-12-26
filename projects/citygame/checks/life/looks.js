@@ -1,0 +1,11 @@
+// What people look like: everybody the same person every time, and nobody a copy of those around them.
+census(); for (const p of PS) buildNet(p); seatSlots(); populate(); dressAll();
+const first = Float32Array.from(lookData), looks = new Map(PEOPLE.map(c => [c, outfit(c, false)])); for (const c of PEOPLE) c.traits = null; lookData.fill(0); dressAll();
+ok("a person looks the same every time", first.every((v, i) => v === lookData[i])); ok("there is a look for everybody", LOOKS >= PEOPLE.length * 4 + 4, LOOKS); ok("every number is one", first.every(Number.isFinite));
+/** In how many ways two people differ that can be seen across a street. */
+const far = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) > 60, unlike = (a, b) => { const A = looks.get(a), Z = looks.get(b); return ["top", "bottom", "shoe"].filter(k => far(A[k], Z[k])).length + far(A.t.hair, Z.t.hair) + far(A.t.skin, Z.t.skin) + (A.a !== Z.a) + (A.b !== Z.b) + (Math.abs(A.t.h - Z.t.h) > .05) + (Math.abs(A.t.heavy - Z.t.heavy) > .3); };
+const by = new Map(); for (const c of PEOPLE) for (const q of c.segs) if (!q.a) { const k = q.s.pl.id; by.has(k) ? by.get(k).add(c) : by.set(k, new Set([c])); }
+let pairs = 0, same = 0, sum = 0; for (const L of by.values()) { const A = [...L].slice(0, 60); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const d = unlike(A[i], A[j]); pairs++; sum += d; if (d < 2) same++; } }
+ok("nobody looks like a copy of somebody in the same place", same / pairs < .002, `${same} of ${pairs} pairs differ in fewer than two ways, ${(sum / pairs).toFixed(1)} of nine on average`);
+const kids = PEOPLE.filter(c => c.role === "kid"), grown = PEOPLE.filter(c => ageOf(c) > 19), mean = L => L.reduce((s, c) => s + tall(c), 0) / L.length; ok("children are children", kids.every(c => ageOf(c) < 18) && mean(kids) < mean(grown) * .88, `${mean(kids).toFixed(2)} beside ${mean(grown).toFixed(2)}`);
+for (const [job, k] of [["nurse", "pocket"], ["cook", "toque"], ["grower", "bib"], ["carrier", "vest"], ["power engineer", "helmet"], ["chemist", "tails"], ["barista", "apron"]]) { const L = PEOPLE.filter(c => c.job?.t === job); ok(`${job}s are dressed for it`, L.length > 0 && L.every(c => outfit(c, true).W.includes(k)), L.length); }

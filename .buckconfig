@@ -103,9 +103,11 @@ max_total_batch_size = 33554432
 # What buck2 does not watch or read as part of the workspace: git's own
 # directory, whose every fetch would otherwise be a file change, and the
 # directories cargo, the web bundle and buck2 itself write into, and the
-# worktrees Claude Code checks out under .claude.
+# worktrees Claude Code checks out under .claude. Of target only what lies in its
+# directories: buck2 takes an ignored file for a missing one, and the settings
+# included below lie in target itself.
 [project]
-ignore = .git, .claude, target, dist, buck-out
+ignore = .git, .claude, target/*/**, dist, buck-out
 
 # What ./scripts/buck generates: the build server's address and key, above, or
 # this machine's settings (projects/monorepo/guides/running/local_buck2.md). It is not written

@@ -302,7 +302,8 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
 - Tests that draw (beui-renderer-wgpu, be-host-wayland, beui-platform-drm, ...) use lavapipe from
   `third-party/sysroot:amd64-test` (`amd64-xr` adds Monado). The workers replace `LD_LIBRARY_PATH`, so a
   test's `env` that names it reaches the test through the launcher's `--library-path`.
-- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl) run on a worker like any
+- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl, `city_check` in
+  projects/citygame/defs.bzl; `BROWSER_ENV` in projects/monorepo/buck/dev/browser.bzl) run on a worker like any
   test, with Node, Playwright and Playwright's headless Chromium as pinned downloads (projects/monorepo/buck/tools) and the
   libraries Chromium and Node load from `third-party/sysroot:amd64-browser`
   (projects/be3/guides/testing_a_gui.md, 7). Nothing is installed on the machine that builds. be3's paint
