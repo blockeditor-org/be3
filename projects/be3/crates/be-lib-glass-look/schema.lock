@@ -1,0 +1,17 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct GlassLook
+  1 plate
+  2 stain
+  3 glow
+  4 frost
+  5 edge
+  6 absorption
+  7 reflects
+
+enum GlassStain
+  1 None
+  2 AtMost
+  3 AtLeast
