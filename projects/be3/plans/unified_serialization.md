@@ -86,18 +86,83 @@ examples.
    and the credentials of a block's agent, which be-sdk-api's `BlockAgent` holds as a `String`.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
-10. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
+10. **The bytes' layout**, permanent after the first freeze:
     - the outer message every top-level value (a stored document's root, a protocol message) is
       a field of, so a root can migrate as a field does, and which changes every top-level
       encoding;
     - fixed-width numbers against varints, measured on real documents and edit streams, with
-      compression (projects/be3/plans/deferred/compression.md);
-    - values over 4 GiB: lengths are 32-bit, so a large file's payload (step 13) needs a wire type with
-      a 64-bit length, of the four spare;
+      compression (projects/be3/plans/deferred/compression.md); one of them, not a choice;
+    - one-byte keys for small ids: a key is a varint of `id << 6 | flags | wire`, so only ids 0
+      and 1 fit in one byte (protobuf's fit 1 to 15). Rework the layout so the common small ids
+      take one byte (fewer bits for flags that are rarely set, such as an escape form for
+      `no_copy` and `critical`, or fewer wire types), measured in the same run;
+    - lengths over 4 GiB, for every length: a large payload is inside messages and lists whose own
+      lengths are 32-bit too. A length of `u32::MAX` says that a u64 follows, refused where 32 bits
+      would do;
     - `MAX_DEPTH`, measured against how deep a wasm guest's stack can go (a list, a map entry
-      and an `Option` each cost a level);
-    - which frozen structs must keep unknown fields: required for stored and collaborative
-      types, so an older build writing one back drops nothing;
+      and an `Option` each cost a level): it can be raised later, not lowered.
+
+    Step 15 comes with it, as parts.rs writes this layout by hand.
+
+Steps 11 to 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 11 to 14 come
+before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
+
+11. **Signed data.** The one enum of all a be3 signing key signs, checked as
+    projects/be3/decisions/everything_saved_or_signed_uses_one_format.md says, in place of:
+    - postcard: access log entries, what of them is signed and the steps a server serves, and the
+      level an opened link's endorsement holds (be-block-keys' access.rs); `NameCard` (its lib.rs);
+      `ExportedEntry::sealed` and `Said::sealed` (be-block-client's peer/log.rs);
+    - bytes joined by hand: escrow epochs, authorship, log heads, log entries (be-block-protocol), and
+      the retirement, invitation and share link endorsements. Authorship gains the organization, which
+      it leaves out today. The app id `by_app` frames becomes a field of what the salted hash is over,
+      never one the server reads;
+    - `Reduced`, the six flag bytes in an entry's hash that its reader works out from its kind: the
+      signer writes them as fields;
+    - what no signature is over, but every key row holds: `CarriedKey` (access.rs), and what a key
+      change seals (be-block-keys' lib.rs);
+    - the log head peers relay (be-block-client's peer/forks.rs).
+
+    Seals to an account, to oneself and to an invitation gain a byte that names their scheme, so a new
+    cipher, or compression, can be told apart. Then drop the postcard dependency.
+    Depends on: step 10.
+12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
+    version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
+    `Schema`. It holds content over 4 GiB today, and must after.
+    Depends on: steps 10 and 11.
+13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
+    (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
+    it. Make a file a struct of exactly two fields, the header, a message, and the payload: a field
+    added beside them would be written after the payload, out of the part a replica loads, so all that
+    is added goes in the header. The index is its header and its many parts, likewise. be-wasm-schema
+    gains reading a message's first field from a prefix of it, saying where the next one's contents
+    start (also when they are empty and left out), and writing all but the last field's contents. The
+    payload stays a part of its own, so changing the header still uploads only the header.
+    Depends on: step 10.
+14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
+    big-endian numbers and `encode_raw` with a UUID after it. `edits_wait` finds a block's keys by their
+    first 16 bytes: block becomes each such key's first field, and it looks for that field's encoding.
+    Depends on: steps 10 and 11 (both change refs.rs).
+15. **Document parts.** be-block-model's parts.rs writes and reads the headers of values and lists by
+    hand, in the layout be-wasm-schema gives them. Have it call be-wasm-schema, so the layout is
+    defined once, in one change with step 10.
+16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
+    - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
+    - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the
+      six fields that borrow the app protocol's, `AppManifest` (what the host uses) derives `Schema`,
+      and be-tool-package's stage converts one to the other, so a bad manifest fails the build. The
+      staged index is in the format too, and an app embeds the compiled bytes rather than the text.
+
+    The Linux installer reads `apps.json` and manifests as untyped JSON and takes a failure for no app;
+    the root sends the stack a manifest's text; and `app!` embeds the text with `include_str!`: each
+    moves too. So do `be sync`'s index (be-block-sync's index.rs), the login session's `installed.json`
+    and the credentials of an account's agent (be-host-stack's accounts.rs), all JSON by serde.
+    Never in parallel with projects/be3/plans/a_smaller_app_protocol.md, which rewrites the manifest too.
+17. **Paintings.** beui-paint-format's types become `Schema` types, unfrozen, in place of CBOR, and
+    be-lib-cbor goes. Every painting is written again, which `previews` cannot show, as it reads both sides
+    with one build: the change compares each old painting decoded with the new one, and their total size
+    and reading time before and after. Update
+    projects/be3/decisions/paint_snapshots_instead_of_screenshots.md, which says CBOR.
+18. **Before a frozen type first changes.** None of these changes bytes:
     - checking each recorded descriptor of a frozen type, not only the first and the last, since
       data written by a version in between is checked against a later build only as far as the
       rules are transitive, which nothing proves;
@@ -108,56 +173,12 @@ examples.
       the crate and the inline `mod`s around the type (a `#[path]` attribute aside), with a test
       of two same-named types in one crate. If that proves hard or makes the tool slow, keying
       by name is accepted;
-    - one-byte keys for small ids: a key is a varint of `id << 6 | flags | wire`, so only ids 0
-      and 1 fit in one byte (protobuf's fit 1 to 15). Rework the layout so the common small ids
-      take one byte (fewer bits for flags that are rarely set, such as an escape form for
-      `no_copy` and `critical`, or fewer wire types), measured on the stored and wire forms
-      before and after, beside the fixed-width numbers above;
     - migrations: a breaking change to a frozen type, made with code on the member,
       `#[schema(migrate(from = PersonV1, with = person_from_v1))]`. The lockfile retires the old
       id, keeping its type, and gives the new type a new, must-understand id; a frozen retype is
       refused unless it migrates. Decoding takes the new id, else decodes the old as `PersonV1`
       and runs the function; encoding writes only the new. Ids are the versions, so no version
       number travels. A document's root migrates the same way.
-
-    Then a handshake that negotiates versions in place of the build-id check, and
-    projects/be3/guides/frozen_formats.md and AGENTS.md's principle updated.
-
-Steps 11 to 17 each change bytes, so what an earlier build saved is deleted. Steps 11 to 14 come before
-any storage is frozen (projects/be3/plans/freezing_block_types.md); 15 to 17 may come at any time.
-
-11. **Signed data.** The one enum of all an account's key signs, checked as
-    projects/be3/decisions/everything_saved_or_signed_uses_one_format.md says, in place of:
-    - postcard: access log entries, what of them is signed and the steps a server serves, and the
-      level an opened link's endorsement holds (be-block-keys' access.rs); `NameCard` (its lib.rs);
-      `ExportedEntry::sealed` (be-block-client's peer/log.rs);
-    - bytes joined by hand: escrow epochs, authorship, log heads, log entries (be-block-protocol), and
-      the retirement, invitation and share link endorsements. The app id `by_app` frames becomes a
-      field.
-
-    Then drop the postcard dependency.
-12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
-    version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
-    `Schema`.
-13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
-    (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
-    it. Make each an ordinary struct whose last field is the payload. be-wasm-schema gains reading a
-    message's first fields from a prefix of it, saying where the next one's contents start, and
-    writing all but the last field's contents. The payload stays a part of its own, so changing the
-    header still uploads only the header.
-    Depends on: step 10's 64-bit length.
-14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
-    big-endian numbers and `encode_raw` with a UUID after it.
-15. **Document parts.** be-block-model's parts.rs writes and reads the headers of values and lists by
-    hand, in the layout be-wasm-schema gives them. Have it call be-wasm-schema, so the layout is
-    defined once. The bytes stay the same.
-16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
-    - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
-    - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the
-      six fields that borrow the app protocol's, `AppManifest` (what the host uses) derives `Schema`,
-      and be-tool-package's stage converts one to the other, so a bad manifest fails the build. The
-      staged index is in the format too, and an app embeds the compiled bytes rather than the text.
-
-    `be sync`'s index (be-block-sync's index.rs), which is JSON by serde, moves as well.
-17. **Paintings.** beui-paint-format's types become `Schema` types, unfrozen, in place of CBOR, and
-    be-lib-cbor goes. Every painting is written again; compare their total size before and after.
+19. **A handshake that negotiates versions** in place of the build-id check, once protocols are to be
+    frozen, which saved data does not need. It replaces
+    projects/be3/decisions/server_protocol_is_unversioned.md.

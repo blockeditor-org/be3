@@ -9,10 +9,15 @@ What is encoded otherwise, and why:
 
 - **Source people write** (an app's `manifest.json`) is text, so it can be edited and compared. It is
   compiled to the format before anything ships or runs it.
-- **Formats others define**: passkeys, sign-in providers, push services, and the files an import or
+- **Formats others define**: passkeys (webauthn-rs's own record too), sign-in providers, push services, and the files an import or
   export is of (Markdown, CSV, PNG).
-- **Inputs to cryptographic functions**: key derivation labels and inputs, nonces, counters. They are
-  arguments, never read back.
+- **Inputs to cryptographic functions**: key derivation labels and inputs, nonces, counters, associated
+  data, and the leaves and nodes of a signed log's hash tree. They are arguments, never read back.
+- **The envelope of sealed bytes**: a marker of the scheme, a nonce and the ciphertext, which is no value.
+- **What is read by place in a large file**: search segments, whose blocks are read by range.
+- **What only the build that wrote it reads, or a tool shows**: V8's compiled code, the program
+  archive, `build-info.json`, a backup's list of uploaded objects.
+- **SQLite's columns**, which grow by its own rules (projects/be3/guides/frozen_formats.md).
 - **The length between messages of a stream or an HTTP body.** It is never saved, and tells where a
   message ends, which the message itself does not.
 
@@ -29,20 +34,30 @@ This replaces an earlier decision that signed bytes keep encodings of their own 
 concatenation, each after a domain such as `be3.access.v1`), as each was already unambiguous. That did
 not weigh that they cannot grow.
 
-- **One enum holds everything an account's key signs**, a variant for each kind, and signing takes
-  only it. Two structs can encode to the same bytes, so the variant's id does what a domain did. An
-  id is never given again (`schema.lock`).
-- **A signature is checked over the bytes received**, which travel and are kept beside it, never over
-  a value decoded and encoded again: a build that skips a field it does not know would encode other
-  bytes and refuse a good signature. Hashes are of those bytes too.
-- **An access rule a build does not know is refused, not skipped.** A field that limits a grant is
-  `#[schema(critical)]`, and a record of an unknown kind never grants anything.
+- **One enum holds everything any be3 signing key signs** (an account's, an invitation's, a share
+  link's), a variant for each kind, and signing takes only it. Two structs can encode to the same bytes, so the variant's id does what a domain did. An
+  id is never given again (`schema.lock`), and one is assigned on main only: a preview build's
+  signature must not mean something else later.
+- **A statement that travels whole is checked over the bytes received** (access log entries, name
+  cards), which are kept beside its signature, never over a value decoded and encoded again: a build
+  that skips a field it does not know would encode other bytes and refuse a good signature. Hashes
+  are of those bytes too. The verifier then compares the block, organization, signer and previous
+  entry it names with those it expects.
+- **A statement its verifier makes again** from what it already holds (escrow epochs, authorship, log
+  heads and entries, the endorsements) keeps its shape for good: a new field is a new variant. Each
+  names the organization as well as the block, as block ids are unique only within one.
+- **An access log's entry that a build cannot read stops it there** (an unknown kind, value or
+  critical field). Skipping it is unsafe, as it may be the one that removes somebody. Keys already held
+  still read; the device seals, grants, rotates and signs nothing on that log, and says that it needs an
+  update, not that the log is forged. The server refuses to append what it cannot read. A field that
+  limits a grant is `#[schema(critical)]`.
 
 ## Rejected
 
 - Hand-written domains ahead of the format's bytes: every signer has to remember its own.
 - Big-endian keys for the refs database's rows, so they sort: its rows are loaded into maps, and none
-  are read by range. A number that must be read by range is a column.
+  are read in order. A key's first field is the block where its rows are looked up by block, by the
+  encoding of that field. A number that must be read by range is a column.
 - JSON written from a type's descriptor (`be-wasm-schema-json`), so one type is both saved and edited:
   only two things used it. A manifest is source, with types of its own, and a standalone beui
   program's preferences are data.

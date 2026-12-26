@@ -18,7 +18,7 @@ names and is not built, each with what it would be for:
   or a closed set, where an older build must keep the bits it does not know.
 - **`#[since(..)]` and `#[unstable(..)]`**, recorded in the lockfile: what a handshake that
   negotiates versions reads, and what freezing leaves out. Wanted by freezing
-  (projects/be3/plans/unified_serialization.md step 10), not before it.
+  (projects/be3/plans/unified_serialization.md step 19), not before it.
 - **Names independent of Rust, and a descriptor of each interface recorded**: for an app or a
   server written in another language.
 
