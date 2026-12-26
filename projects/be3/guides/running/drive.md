@@ -269,8 +269,9 @@ the connection is declared lost; the busy reason names the step the loop is in. 
 busy on its error screen.
 
 The block store's reasons for `busy`, `synced` and `offline`, with its transfers under way, are
-the root's to say (`be3:root`'s `status.in-step`, answered as it changes), which be-host waits on
-beside its own reasons: be-root says what the stack's instance it reaches said last (`be3:stack`'s
+the root's to say (`be3:root`'s `status.in-step`, answered as it changes), which be-host asks and waits on
+beside its own reasons, only while a driver waits for it (`Drive::waits`: always while hurried, and
+with `hurry off` while a command waits, so what it times costs what it costs a person): be-root says what the stack's instance it reaches said last (`be3:stack`'s
 `in-step`). Until the root first answers, be-host is busy saying so. A hurried stretch reaches the instance as `Lifecycle::Hurried` and `Unhurried`,
 and while it lasts the instance seals what its blocks owe as each of its steps ends.
 
