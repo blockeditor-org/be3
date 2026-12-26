@@ -4827,9 +4827,10 @@ impl<H: Host> Replicas<H> {
         })
     }
 
-    /// Sends `change` to `block`'s replica, and answers what it came to once the replica says (`Changed`), which the pump delivers: a caller that awaits it holds up
-    /// nothing else. None when the block has no replica to send it to; a replica whose module
-    /// restarts is sent it again and answers then.
+    /// Sends `change` to `block`'s replica, and answers what it came to once the replica says
+    /// (`Changed`), which the pump delivers: a caller that awaits it holds up nothing else. None
+    /// when the block has no replica to send it to; a replica whose module restarts is sent it
+    /// again and answers then.
     pub fn change_answered(
         &mut self,
         block: Uuid,
