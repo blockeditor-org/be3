@@ -37,6 +37,7 @@ async fn a_workspace_not_kept_for_offline_use_is_forgotten_but_its_unsent_edits_
         assert_eq!(text(&laptop, other).await, "only for this session");
         laptop.children(BlockParent::Block(kept)).await.unwrap();
         laptop.children(BlockParent::Block(dropped)).await.unwrap();
+        laptop.write_waiting().unwrap();
         (kept, dropped, note, other, waiting)
     };
 

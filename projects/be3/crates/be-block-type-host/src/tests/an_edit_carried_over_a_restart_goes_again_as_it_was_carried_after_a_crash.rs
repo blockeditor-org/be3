@@ -2,11 +2,11 @@ use super::*;
 
 /// An edit is on its way when the order restarts (the holder sealed a session state past
 /// `RESTART_LIMIT`): the server numbers it after the restart, every replica passes it over,
-/// and its replica submits it again carried over. The host keeps that submission's identity,
+/// and its replica submits it again carried over. The host keeps what it was carried over as,
 /// though the replica's status naming the restart comes in the same pass, so a replica opened
-/// after a crash would give the edit again under it; and the edit lands once.
+/// after a crash sends that; and the edit lands once.
 #[test]
-fn an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash() {
+fn an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash() {
     with_test_types(|peer, shared, mut replicas| async move {
         let (block, added) = carry_an_edit_over_a_restart(&peer, &shared, &mut replicas).await;
         drop(replicas);
@@ -29,18 +29,10 @@ fn an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_
             },
         )
         .await;
-        let (_, _, kept) = replicas
-            .submissions_of(block)
-            .expect("the block is open again");
         assert_eq!(
-            kept,
-            [added],
-            "the reopened replica's first status kept them"
-        );
-        assert_eq!(
-            replicas.kept_restarts_of(block),
-            Some(1),
-            "what is kept before the replica loads is kept under the restart it was made under"
+            replicas.carried_of(block),
+            Some((1, vec![added])),
+            "the reopened replica's first status kept it, under the restart it was carried over"
         );
         while replicas.joining() {
             replicas.woken().await;

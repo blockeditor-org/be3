@@ -92,7 +92,7 @@ fn discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_
     wait_until("kept none of the refused edit", |held| {
         held.peer.as_ref().is_some_and(|peer| {
             peer.open_edits(block)
-                .is_none_or(|(kept, _)| kept.edits.is_empty() && kept.submissions.is_empty())
+                .is_none_or(|(kept, _)| kept.edits.is_empty() && kept.carried.is_empty())
         })
     });
     crate::discard_unsent(block);

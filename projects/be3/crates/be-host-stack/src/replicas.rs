@@ -219,6 +219,7 @@ impl be_block_type_host::Host for Shared {
         unsealed_blocks: Vec<be_block_type_host::Owing>,
         owing_blocks: Vec<be_block_type_host::Owing>,
         undurable_blocks: Vec<be_block_type_host::Owing>,
+        unwritten: usize,
     ) {
         let unsealed = unsealed_blocks.len();
         let owing = owing_blocks.len();
@@ -234,6 +235,7 @@ impl be_block_type_host::Host for Shared {
         held.undurable_blocks = undurable_blocks;
         held.owing = owing;
         held.undurable = undurable;
+        held.unwritten = unwritten;
     }
 
     fn leaving(shared: &Arc<Mutex<Self>>, leaving: bool) {

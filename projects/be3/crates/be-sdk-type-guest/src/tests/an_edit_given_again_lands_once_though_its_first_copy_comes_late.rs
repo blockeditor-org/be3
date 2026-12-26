@@ -1,11 +1,10 @@
 use super::*;
 
 /// A replica submits an edit, and is opened again (as after a crash) before the server numbers
-/// it. The host gives the edit again with the submission that held it: the replica submits it as
-/// exactly that, under the same id, so when the first copy reaches the server too, the server
-/// holds its id already and the edit lands once.
+/// it. The host gives the edit again and the replica submits it anew: when the first copy reaches
+/// the server too, every replica passes it over, and the edit lands once.
 #[test]
-fn an_edit_given_again_with_the_submission_that_held_it_lands_once_when_both_reach_the_server() {
+fn an_edit_given_again_lands_once_though_its_first_copy_comes_late() {
     let mut sim = Sim::<CounterContent>::new(2, counter_module);
     for device in 0..2 {
         sim.open(device);
@@ -25,11 +24,6 @@ fn an_edit_given_again_with_the_submission_that_held_it_lands_once_when_both_rea
         .expect("a submission decodes")
         .through;
     sim.kept_submitted = through;
-    sim.kept_submissions = vec![be_sdk_type_api::KeptSubmission {
-        counter: submission.counter,
-        through,
-        payload: submission.payload.clone(),
-    }];
     sim.reopen(1);
     sim.send_from_editor(
         1,
