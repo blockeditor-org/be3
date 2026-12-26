@@ -114,8 +114,8 @@ pub(crate) struct Capable<R> {
     granted: Granted,
     /// Whether that changed in a step whose end has not been reported yet (`take_changed`).
     changed: bool,
-    /// Whether its spawner waits to hear of that (`Instance::hear_out`).
-    heard_out: Arc<AtomicBool>,
+    /// Whether its spawner waits to hear of that (`Config::waited_for`).
+    waited_for: Arc<AtomicBool>,
     /// What its grants change by while it runs.
     regrants: Regrants,
     /// Whether the guest woke itself since its last step began.
@@ -143,7 +143,7 @@ impl<R> Capable<R> {
         pure: bool,
         grants: Grants,
         clock: Clock,
-        (granted, heard_out): (Granted, Arc<AtomicBool>),
+        (granted, waited_for): (Granted, Arc<AtomicBool>),
         regrants: Regrants,
     ) -> Self {
         let serving = (!pure).then(|| {
@@ -162,7 +162,7 @@ impl<R> Capable<R> {
             serving,
             granted,
             changed: false,
-            heard_out,
+            waited_for,
             regrants,
             woken: Arc::default(),
             seen: 0,
@@ -232,7 +232,7 @@ impl<R: Runnable> Runnable for Capable<R> {
     /// A step that changed what its interfaces are doing wakes a spawner that waits for them to be
     /// done, which reads it, even when the step sent nothing.
     fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed) && self.heard_out.load(Ordering::SeqCst)
+        std::mem::take(&mut self.changed) && self.waited_for.load(Ordering::SeqCst)
     }
 
     fn on_wake(&self, wake: Wake) {

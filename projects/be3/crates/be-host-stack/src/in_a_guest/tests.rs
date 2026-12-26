@@ -22,6 +22,7 @@ mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
 mod a_push_is_not_dropped_when_the_stacks_state_did_not_open;
 mod the_stacks_instance_acts_on_each_change_of_the_apps_it_is_told;
 mod the_stacks_instance_answers_a_secret_its_core_hands_over_in_a_later_step;
+mod the_stacks_instance_asked_anew_how_it_stands_says_how_it_stands_now;
 mod the_stacks_instance_finds_blocks_for_quick_open;
 mod the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it;
 mod the_stacks_instance_hands_over_the_pages_its_core_asks_to_open;
@@ -128,6 +129,7 @@ fn spawn(
             pure: None,
             // Standalone, it links no library: it is the one file read.
             shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
+            waited_for: Arc::new(true.into()),
         },
         Arc::new(move || {
             let _ = wake.send(());

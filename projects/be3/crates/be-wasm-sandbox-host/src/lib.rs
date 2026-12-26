@@ -251,7 +251,7 @@ pub struct Server {
     /// (`hear_out`).
     #[cfg(not(target_arch = "wasm32"))]
     hears_out: bool,
-    /// Whether anyone waits for that now (`tell_who_waits`).
+    /// Whether anyone waits for that now (`tell_who_waits`), which every instance and pipe reads.
     #[cfg(not(target_arch = "wasm32"))]
     waited_for: Arc<std::sync::atomic::AtomicBool>,
     /// What came of the pictures the guest had offered between its instances and read back, until
@@ -415,11 +415,6 @@ impl Server {
             || served.any(|served| !(served.settling.is_empty() && served.taking.is_empty()));
         self.waited_for
             .store(hears, std::sync::atomic::Ordering::SeqCst);
-        for served in self.instances.values() {
-            if let Ok(instance) = &served.instance {
-                instance.hear_out(hears);
-            }
-        }
     }
 
     /// Holds the clock the instances it spawns read as their monotonic one (on the web, those it
@@ -1322,6 +1317,8 @@ impl Server {
                         pure: config.pure,
                         #[cfg(not(target_arch = "wasm32"))]
                         shipped: Arc::clone(&self.holds.host.shipped),
+                        #[cfg(not(target_arch = "wasm32"))]
+                        waited_for: Arc::clone(&self.waited_for),
                         #[cfg(target_arch = "wasm32")]
                         host: self.holds.host.clone(),
                     },

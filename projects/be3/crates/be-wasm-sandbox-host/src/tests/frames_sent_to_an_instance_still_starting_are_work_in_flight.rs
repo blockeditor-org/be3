@@ -14,6 +14,7 @@ fn frames_sent_to_an_instance_still_starting_are_work_in_flight() {
             clock: Default::default(),
             pure: None,
             shipped: Arc::new(shipped),
+            waited_for: Arc::new(true.into()),
         },
         Arc::new(|| {}),
     )

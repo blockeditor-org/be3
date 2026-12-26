@@ -31,6 +31,7 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             pure: None,
             // Standalone, it links no library: it is the one file read.
             shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
+            waited_for: Arc::new(true.into()),
         },
         Arc::new(move || {
             let _ = wake.send(());

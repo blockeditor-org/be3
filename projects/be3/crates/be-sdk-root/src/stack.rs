@@ -1424,7 +1424,7 @@ fn unknown_in_step(busy: &str, unsynced: &str) -> InStep {
         busy: vec![busy.to_owned()],
         unsynced: vec![unsynced.to_owned()],
         on_server: false,
-        connected: false,
+        offline: false,
         running: Vec::new(),
     }
 }

@@ -285,7 +285,7 @@ flight that could still make progress, `synced` moves the clock to `Program::in_
 soonest such timer, as `pause` would. be-host gives one only while its block store waits on nothing
 but a type module's timer for being in step (not a read's retry). With `hurry off` and the clock
 running, `synced` waits out that quiet spell (30 s after the last edit), so turn `hurry on` or stop
-the clock before it. `drive offline` waits until `Program::connected` says it is not connected, as
+the clock before it. `drive offline` waits until `Program::offline` says it knows it is not connected, as
 after its network went away. A device waiting to reconnect tries again only when its wait runs out,
 so after its network comes back `drive network` first, as projects/be3/crates/be-host-tests' `HostTest::online`
 does.

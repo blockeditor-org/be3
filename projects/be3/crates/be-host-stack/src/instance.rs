@@ -650,7 +650,7 @@ impl Stack {
             busy,
             on_server,
             unsynced: crate::unsynced(),
-            connected: crate::status().connected,
+            offline: !crate::status().connected,
             running: editors.running(),
         }
     }
@@ -1278,6 +1278,10 @@ impl stack::Guest for Stack {
     }
 
     fn in_step(&self, seen: u64) -> LocalFuture<InStep> {
+        // Counted only while someone asks, so what it holds may be from when someone last did.
+        if seen == 0 {
+            self.0.in_step.count(self.in_step_now());
+        }
         self.0.in_step.get(seen, Rc::clone(&self.0))
     }
 

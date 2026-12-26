@@ -87,9 +87,10 @@ pub trait Program: std::any::Any {
         None
     }
 
-    /// Whether the program is connected to what it keeps in step with outside its window:
-    /// `None` for a program with nothing outside. drive's `offline` waits until it is not.
-    fn connected(&self) -> Option<bool> {
+    /// Whether the program knows it is not connected to what it keeps in step with outside its
+    /// window, which it does not while it has yet to hear: `None` for a program with nothing
+    /// outside. drive's `offline` waits until it is.
+    fn offline(&self) -> Option<bool> {
         None
     }
 

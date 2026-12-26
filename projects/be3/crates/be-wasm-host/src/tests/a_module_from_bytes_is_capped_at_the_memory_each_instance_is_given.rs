@@ -17,6 +17,7 @@ fn a_module_from_bytes_is_capped_at_the_memory_each_instance_is_given() {
         clock: Clock::default(),
         pure: Some([0; 32]),
         shipped: Arc::new(|path| Err(format!("nothing is shipped as {path}"))),
+        waited_for: Arc::new(true.into()),
     };
     let mut instance =
         sandbox::spawn(sandbox::Source::Compiled(module.clone()), config, wake).unwrap();

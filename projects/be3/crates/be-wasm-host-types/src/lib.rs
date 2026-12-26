@@ -89,7 +89,7 @@ pub enum PushDeviceState {
 
 /// How what a guest runs stands, for its host's drive
 /// (projects/be3/guides/running/drive.md): why it is busy (`busy`, `settle`), why it is not in
-/// step with its server (`synced`), and whether it is connected to it (`offline`).
+/// step with its server (`synced`), and whether it is offline (`offline`).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct InStep {
@@ -105,8 +105,8 @@ pub struct InStep {
     pub on_server: bool,
     /// Why it is not in step with its server, one reason each.
     pub unsynced: Vec<String>,
-    /// Whether it is connected to its server.
-    pub connected: bool,
+    /// Whether it knows it is not connected to its server: not while it has yet to say.
+    pub offline: bool,
     /// Each thing it runs, and each that stopped, as drive's `running` lists it.
     pub running: Vec<String>,
 }

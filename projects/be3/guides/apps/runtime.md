@@ -265,7 +265,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   interface), and ask only while something reads the answer. An instance's step
   that sends the root nothing rings it only while someone waits for the
   instance to be done: the root itself (`Instance::settled`, `taken_in`), or a
-  driver, which be-host says (`Root::hear_apps_out`).
+  driver, which be-host says (`Root::hear_apps_out`). That is so natively only:
+  on the page such a step, and what crosses between two instances, still wakes
+  it.
   What be-root's own state wants of a frame it asks for with `Redraw::ask`,
   which during a frame makes that frame's `next` at once: most of it is read
   only as a frame begins.

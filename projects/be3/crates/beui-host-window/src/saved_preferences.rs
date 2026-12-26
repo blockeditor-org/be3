@@ -112,8 +112,8 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.out_of_step()
     }
 
-    fn connected(&self) -> Option<bool> {
-        self.program.connected()
+    fn offline(&self) -> Option<bool> {
+        self.program.offline()
     }
 
     fn in_step_due(&self) -> Option<std::time::Instant> {
