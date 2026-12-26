@@ -21,9 +21,9 @@ use crate::types::Vec2;
 /// in a `List`, as if it were not there, while its subtree stays built and running (unlike
 /// `Show`, which removes it).
 ///
-/// `accessibility_hidden` keeps the frame and everything in it out of the accessibility tree
-/// (HTML's `aria-hidden`), for what is drawn twice: a row a list draws again as the item
-/// being carried.
+/// `inert` keeps the frame and everything in it from being read, reached with Tab or pressed, as
+/// HTML's `inert` does, for what nobody is to use yet: a row a list draws again as the item being
+/// carried, a page beneath the one shown. A press on it goes to what lies beneath it.
 ///
 /// `translate`, `rotate`, `opacity` and `fade_edges` leave the space the frame takes alone.
 /// `translate` snaps to the pixel grid and paints nothing while off screen. Opacity and
@@ -53,7 +53,7 @@ pub fn Frame(
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
     #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] collapsed: Prop<bool>,
-    #[prop(default = false)] accessibility_hidden: Prop<bool>,
+    #[prop(default = false)] inert: Prop<bool>,
     #[prop(default = InsetSides::NONE)] takes_insets: Prop<InsetSides>,
     on_insets: Callback<Sides>,
     children: Option<Child>,
@@ -79,7 +79,7 @@ pub fn Frame(
         fade_edges,
         raised,
         collapsed,
-        accessibility_hidden,
+        inert,
         takes_insets,
         on_insets,
         surface,
@@ -108,7 +108,7 @@ pub(crate) struct FrameProps {
     pub(crate) fade_edges: Prop<Sides>,
     pub(crate) raised: Prop<bool>,
     pub(crate) collapsed: Prop<bool>,
-    pub(crate) accessibility_hidden: Prop<bool>,
+    pub(crate) inert: Prop<bool>,
     pub(crate) takes_insets: Prop<InsetSides>,
     pub(crate) on_insets: Callback<Sides>,
     /// Whether it is a surface, which passes on no insets from outside it (`FrameInsets::surface`).

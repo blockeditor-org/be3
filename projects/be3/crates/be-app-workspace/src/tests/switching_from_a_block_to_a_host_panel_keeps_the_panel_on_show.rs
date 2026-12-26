@@ -32,7 +32,7 @@ fn switching_from_a_block_to_a_host_panel_keeps_the_panel_on_show() {
     fixture.test.settle();
     fixture.test.click(format!("dock.switcher.tab.{panel}"));
     fixture.settle();
-    fixture.settle();
+    fixture.test.settle();
     fixture.settle();
     assert!(panel_shown(&fixture), "the panel stays on show");
     assert!(

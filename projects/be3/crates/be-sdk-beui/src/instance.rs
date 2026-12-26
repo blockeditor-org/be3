@@ -556,6 +556,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     editor.end_frame(document, window);
                 }
                 Report {
+                    loading: self.main_loads.loading(),
                     shows_through: shows_through(editor.as_ref()),
                     ..Self::window_report(view.size, document, window)
                 }

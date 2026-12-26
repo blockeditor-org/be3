@@ -64,7 +64,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         fade_edges,
         raised,
         collapsed,
-        accessibility_hidden,
+        inert,
         takes_insets,
         on_insets,
         surface,
@@ -93,8 +93,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         };
         set_style(frame, "display", Some(display.to_owned()));
     });
-    bind(accessibility_hidden, move |hidden| {
-        set_attribute(frame, "aria-hidden", hidden.then(|| "true".to_owned()));
+    bind(inert, move |hidden| {
+        set_attribute(frame, "inert", hidden.then(String::new));
     });
     set_style(
         frame,
