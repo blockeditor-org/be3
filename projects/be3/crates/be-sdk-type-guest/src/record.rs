@@ -1,7 +1,8 @@
 use be_block_content::{
-    LiveEdit, Undo,
+    BlockMove, LiveEdit, Undo,
     history::{GestureId, GestureKind, History, Stepped},
 };
+use uuid::Uuid;
 
 pub trait Recorder<C: LiveEdit>: Default {
     fn record(
@@ -13,6 +14,15 @@ pub trait Recorder<C: LiveEdit>: Default {
         at: u64,
     ) {
         let _ = (content, operation, origin, gesture, at);
+    }
+
+    fn record_move(&mut self, content: &C, operation: &C::Op, moved: BlockMove) {
+        let _ = (content, operation, moved);
+    }
+
+    fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
+        let _ = (content, id, undone);
+        None
     }
 
     fn begin(&mut self, gesture: GestureId, kind: GestureKind) {
@@ -87,6 +97,14 @@ impl<C: Undo> Recorder<C> for History<C, u64> {
         at: u64,
     ) {
         History::record(self, content, operation, origin, gesture, Some(at));
+    }
+
+    fn record_move(&mut self, content: &C, operation: &C::Op, moved: BlockMove) {
+        History::record_move(self, content, operation, moved);
+    }
+
+    fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
+        History::step_move(self, content, id, undone)
     }
 
     fn begin(&mut self, gesture: GestureId, kind: GestureKind) {

@@ -111,16 +111,58 @@ fn step_until(
             "never {what}: {:?}",
             be_host_base::notices::shown()
         );
-        let awaited = transfers.awaited();
-        be_host_stack::wait_until(what, |_| {
-            let mut awaited = awaited.iter();
-            awaited
-                .all(|answer| answer.answer().is_some())
-                .then_some(())
-        });
+        be_host_stack::wait_until(what, |_| answered(transfers).then_some(()));
         transfers.step(host);
         stages = transfers.stages();
     }
+}
+
+/// Whether all it asked of containers' types is answered.
+fn answered(transfers: &Transfers) -> bool {
+    let copies = transfers.copies.iter().all(|copy| match &copy.stage {
+        CopyStage::Replacing { answer, .. } => answer.answer().is_some(),
+        CopyStage::Duplicate => true,
+    });
+    let moves = transfers
+        .transfers
+        .iter()
+        .all(|transfer| match &transfer.stage {
+            TransferStage::Adding(answer) | TransferStage::Taking(answer) => {
+                answer.answer().is_some()
+            }
+            TransferStage::Add | TransferStage::Take => true,
+        });
+    let reorders = transfers.reorders.iter().all(|reorder| {
+        let answer = reorder.answer.as_ref();
+        answer.is_none_or(|answer| answer.answer().is_some())
+    });
+    let steps = transfers
+        .steps
+        .iter()
+        .all(|(stepped, _)| stepped.answer().is_some());
+    copies && moves && reorders && steps
+}
+
+/// Undoes, or does again, the last step of `folder` as an editor asks for it.
+fn step_back(folder: Uuid, redo: bool, transfers: &mut Transfers, host: &mut Typed) {
+    let command = match redo {
+        false => be_sdk_api::BlockCommand::Undo,
+        true => be_sdk_api::BlockCommand::Redo,
+    };
+    transfers.queue(host, folder, command);
+    step_until(transfers, host, "stepped", str::is_empty);
+}
+
+/// Waits until the content of `container` lists `blocks`, in order.
+fn wait_lists(container: Uuid, blocks: &[Uuid]) {
+    be_host_stack::wait_until("the container lists what it holds, in order", |shared| {
+        let node = shared.graph.get(container)?;
+        (node.contents() == blocks).then_some(())
+    });
+}
+
+fn parent_now(block: Uuid) -> Option<BlockParent> {
+    be_host_stack::node(block).and_then(|node| node.parent)
 }
 
 /// Waits until the content of `container` lists `block`, or does not.
@@ -152,7 +194,9 @@ mod a_transfer_the_account_may_not_make_is_refused_up_front;
 mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;
 mod moves_of_one_block_run_one_after_another;
 mod no_more_than_so_many_transfers_wait_for_their_blocks;
+mod one_undo_in_either_folder_takes_a_whole_move_back;
 mod restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view;
 mod restore_puts_a_block_back_only_where_the_account_may_edit;
+mod undoing_a_move_leaves_a_block_that_went_elsewhere_since;
 mod what_cannot_ask_a_containers_type_gives_up_after_a_while;
 mod what_is_under_way_is_forgotten_for_another_account;

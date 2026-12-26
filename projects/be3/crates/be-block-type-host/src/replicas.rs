@@ -14,6 +14,7 @@ use be_block_graph::BlockParent;
 use be_block_protocol::{ClientId, ErrorCode, Participant, SessionState};
 use be_block_session::Membership;
 use be_sdk_type_api::Change;
+use be_sdk_type_api::Changed;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
@@ -4786,7 +4787,7 @@ impl<H: Host> Replicas<H> {
         self.change_now(block, change);
     }
 
-    /// Sends `change` as `change_later` does, and answers whether the type made it once the
+    /// Sends `change` as `change_later` does, and answers what it came to once the
     /// replica says (`Changed`), which the pump delivers: a caller that awaits it holds up
     /// nothing else. None when the block has no replica to send it to; a replica whose module
     /// restarts is sent it again and answers then.
@@ -4794,11 +4795,11 @@ impl<H: Host> Replicas<H> {
         &mut self,
         block: Uuid,
         change: Change,
-    ) -> Option<impl Future<Output = Option<bool>> + 'static> {
+    ) -> Option<impl Future<Output = Option<Changed>> + 'static> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
             let outcome = answered.await.ok()?;
-            Some(outcome.decode::<bool>().unwrap_or(false))
+            Some(outcome.decode().unwrap_or(Changed::Not))
         })
     }
 
@@ -4822,7 +4823,7 @@ impl<H: Host> Replicas<H> {
                     .insert(serial, answer);
             }
             ChangeSent::Spent => {
-                let _ = answer.send(Outcome::returned(&true));
+                let _ = answer.send(Outcome::returned(&Changed::Made));
             }
         }
         Some(answered)
@@ -4870,8 +4871,8 @@ impl<H: Host> Replicas<H> {
         };
         self.wait_for(ctx, answered)
             .await
-            .and_then(Outcome::decode::<bool>)
-            .unwrap_or(false)
+            .and_then(Outcome::decode)
+            .is_ok_and(|changed: Changed| changed != Changed::Not)
     }
 
     pub async fn seal(&mut self, ctx: Ctx<'_, H>, block: Uuid, force: bool) {
@@ -9787,14 +9788,9 @@ fn kept_edits(
 
 fn kept_change(change: &Change) -> be_block_client::KeptChange {
     use be_block_client::KeptChange;
-    use be_block_content::ChildChange;
     match change.clone() {
-        Change::Child(ChildChange::Add(block)) => KeptChange::AddChild(block),
-        Change::Child(ChildChange::Delete(block)) => KeptChange::DeleteChild(block),
-        Change::Child(ChildChange::Replace { old, new }) => KeptChange::ReplaceChild { old, new },
-        Change::Child(ChildChange::Reorder { block, after }) => {
-            KeptChange::ReorderChild { block, after }
-        }
+        Change::Child(change) => KeptChange::Child(change),
+        Change::Move { change, of, step } => KeptChange::Move { change, of, step },
         Change::FromFile(file) => KeptChange::FromFile {
             name: file.name,
             bytes: file.bytes,
@@ -9808,15 +9804,10 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
 /// The change `kept` asked, unless a later build kept it, which `Peer::open_edits` refuses.
 fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
     use be_block_client::KeptChange;
-    use be_block_content::ChildChange;
     use be_sdk_type_api::FileChange;
     Some(match kept {
-        KeptChange::AddChild(block) => Change::Child(ChildChange::Add(block)),
-        KeptChange::DeleteChild(block) => Change::Child(ChildChange::Delete(block)),
-        KeptChange::ReplaceChild { old, new } => Change::Child(ChildChange::Replace { old, new }),
-        KeptChange::ReorderChild { block, after } => {
-            Change::Child(ChildChange::Reorder { block, after })
-        }
+        KeptChange::Child(change) => Change::Child(change),
+        KeptChange::Move { change, of, step } => Change::Move { change, of, step },
         KeptChange::FromFile { name, bytes } => Change::FromFile(FileChange { name, bytes }),
         KeptChange::Replace(bytes) => Change::Replace(bytes),
         KeptChange::Undo => Change::Undo,

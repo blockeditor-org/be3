@@ -1207,15 +1207,11 @@ impl KeptEdit {
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub enum KeptChange {
-    AddChild(Uuid),
-    DeleteChild(Uuid),
-    ReplaceChild {
-        old: Uuid,
-        new: Uuid,
-    },
-    ReorderChild {
-        block: Uuid,
-        after: Option<Uuid>,
+    Child(be_block_content::ChildChange),
+    Move {
+        change: be_block_content::ChildChange,
+        of: be_block_content::BlockMove,
+        step: be_block_content::MoveStep,
     },
     FromFile {
         name: String,

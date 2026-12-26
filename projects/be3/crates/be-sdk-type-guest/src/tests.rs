@@ -1275,7 +1275,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn change(&mut self, device: usize, change: Change) -> bool {
         let ticket = self.with_replica(device, |replica, host| replica.change(host, change));
         let outcome = self.answered(device, ticket.op());
-        ticket.decode(outcome).expect("a change is answered")
+        let changed = ticket.decode(outcome).expect("a change is answered");
+        changed != be_sdk_type_api::Changed::Not
     }
 
     fn content(&mut self, device: usize) -> C {

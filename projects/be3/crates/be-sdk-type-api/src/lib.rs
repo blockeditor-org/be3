@@ -229,10 +229,29 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum Change {
         Child(be_block_content::ChildChange),
+        /// A container's part of a move: `change`, or its step of the move taken back or
+        /// made again where it has one.
+        Move {
+            change: be_block_content::ChildChange,
+            of: be_block_content::BlockMove,
+            step: be_block_content::MoveStep,
+        },
         FromFile(FileChange),
         Replace(Vec<u8>),
         Undo,
         Redo,
+    }
+
+    /// What a change came to.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Changed {
+        /// It did not apply.
+        Not,
+        Made,
+        /// An undo or a redo came to a move of a block between this container and
+        /// another, and edited nothing: the host has both step it (`Change::Move`).
+        Moves(be_block_content::BlockMove),
     }
 
     /// Why a commit's stored form did not load (`host.load`).
@@ -612,6 +631,7 @@ pub mod host {
 pub mod replicas {
     use super::types::BlockPlace;
     use super::types::Change;
+    use super::types::Changed;
     use super::types::ClientId;
     use super::types::Description;
     use super::types::EditorId;
@@ -797,8 +817,7 @@ pub mod replicas {
         async fn rejoin_failed(&self);
         /// Claim the lease once the replica has loaded, as a terminal host does.
         async fn claim(&self);
-        /// False when it did not apply.
-        async fn change(&self, change: Change) -> bool;
+        async fn change(&self, change: Change) -> Changed;
         /// Entries appended to the block's signed log since the replica read it,
         /// in order: those the device heard of from the server, its own too; and `size`, the
         /// log's length as the device verified it. No entries once a log the device had not read yet
