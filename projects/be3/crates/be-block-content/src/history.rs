@@ -206,11 +206,11 @@ impl<C: Undo, T: Moment> History<C, T> {
     }
 
     /// Takes back (`undone`) or makes again what the move `id` edited here, wherever its step
-    /// stands: none if it has no step here (any longer).
+    /// stands (`Undo::step_move`): none if it has no step here (any longer).
     pub fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
-        let step = |step: &C::Step| match undone {
-            true => content.revert(step),
-            false => content.reapply(step),
+        let step = |recorded: &Recorded<C::Step>| match &recorded.moved {
+            Some(of) => content.step_move(&recorded.step, of, undone),
+            None => Vec::new(),
         };
         let undo = self
             .undo
@@ -221,18 +221,18 @@ impl<C: Undo, T: Moment> History<C, T> {
         match (undo, redo) {
             (Some(at), _) if undone => {
                 let (recorded, _) = self.undo.remove(at);
-                let operations = step(&recorded.step);
+                let operations = step(&recorded);
                 self.redo.push(recorded);
                 Some(operations)
             }
             (_, Some(at)) if !undone => {
                 let recorded = self.redo.remove(at);
-                let operations = step(&recorded.step);
+                let operations = step(&recorded);
                 self.keep((recorded, None));
                 Some(operations)
             }
-            (Some(at), _) => Some(step(&self.undo[at].0.step)),
-            (None, Some(at)) => Some(step(&self.redo[at].step)),
+            (Some(at), _) => Some(step(&self.undo[at].0)),
+            (None, Some(at)) => Some(step(&self.redo[at])),
             (None, None) => None,
         }
     }

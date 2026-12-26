@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use be_block_commit::{CommitId, MergeResult, Run};
 use be_block_content::{
-    BlockMove, ChildChange, Landed, LiveEdit, Merge, MoveStep, Settling,
+    BlockMove, Landed, LiveEdit, Merge, MoveStep, Settling,
     history::{GestureId, GestureKind, Stepped},
 };
 use be_block_protocol::{ClientId, Journal, SessionState};
@@ -5488,45 +5488,54 @@ where
         self.edit(operation, origin)
     }
 
-    /// Makes `change`, this container's part of the move `of`, or takes back or makes again what
-    /// the move edited here (`History::step_move`). Whether it did.
-    fn step_move(&mut self, change: ChildChange, of: BlockMove, step: MoveStep) -> bool {
+    /// Takes the blocks of the move `of` in (`into`) or lets them go, or takes back or makes again
+    /// what the move edited here (`History::step_move`), by the operations answered: none if the
+    /// type refuses. `made` is what a replica before this one answered.
+    fn step_move(
+        &mut self,
+        of: BlockMove,
+        step: MoveStep,
+        into: bool,
+        made: Option<Vec<Vec<u8>>>,
+    ) -> Option<Vec<C::Op>> {
         self.unheld();
+        let undone = step == MoveStep::Undone;
         if step != MoveStep::Made {
             let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-            let undone = step == MoveStep::Undone;
             if let Some(operations) = self.history.step_move(content, of.id, undone) {
-                for operation in operations {
-                    self.edit(operation, None);
+                for operation in &operations {
+                    self.edit(operation.clone(), None);
                 }
-                return true;
+                return Some(operations);
             }
         }
-        // It has no step of it here: another replica of the block made its part. What is made
-        // again is made of every block of the move at once, as it is recorded: asked of the
-        // next of them, it is found above.
-        let changes = match (step, change) {
-            (MoveStep::Redone, ChildChange::Add(_)) => of.changes(ChildChange::Add),
-            (MoveStep::Redone, ChildChange::Delete(_)) => of.changes(ChildChange::Delete),
-            _ => vec![change],
+        // It has no step of it here: another replica of the block made its part.
+        let operations = match made {
+            Some(made) => made
+                .iter()
+                .filter_map(|operation| C::decode_operation(operation).ok())
+                .collect(),
+            None => {
+                let mut after = self.visible.clone();
+                let mut operations = Vec::new();
+                for change in of.changes(into) {
+                    for operation in after.child_operations(change, self.client)? {
+                        after.apply(&operation);
+                        operations.push(operation);
+                    }
+                }
+                operations
+            }
         };
-        let mut made = false;
-        for change in changes {
-            for operation in self
-                .visible
-                .child_operations(change, self.client)
-                .inspect(|_| made = true)
-                .unwrap_or_default()
-            {
-                if step != MoveStep::Undone {
-                    self.unheld();
-                    let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-                    self.history.record_move(content, &operation, of.clone());
-                }
-                self.edit(operation, None);
+        for operation in &operations {
+            if !undone {
+                self.unheld();
+                let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
+                self.history.record_move(content, operation, of.clone());
             }
+            self.edit(operation.clone(), None);
         }
-        made
+        Some(operations)
     }
 
     /// Handles what `editor` sent, relayed at `at`: never later than this replica's clock, as
@@ -5968,9 +5977,19 @@ where
                 }
                 self.reply(id, Answer::Changed(true));
             }
-            Change::Move { change, of, step } => {
-                let made = self.step_move(change, of, step);
-                self.reply(id, Answer::Changed(made));
+            Change::Move {
+                of,
+                step,
+                into,
+                made,
+            } => {
+                let answer = match self.step_move(of, step, into, made) {
+                    Some(operations) => {
+                        Answer::Moved(operations.iter().map(C::encode_operation).collect())
+                    }
+                    None => Answer::Changed(false),
+                };
+                self.reply(id, answer);
             }
             Change::FromFile(FileChange { name, bytes }) => {
                 let current = self.unheld().encode();

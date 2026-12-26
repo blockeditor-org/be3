@@ -228,12 +228,14 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum Change {
         Child(be_block_content::ChildChange),
-        /// A container's part of a move: `change`, or its step of the move taken back or
-        /// made again where it has one.
+        /// A container's part of a move, whose blocks it takes in (`into`) or lets go: its step
+        /// of the move taken back or made again where it has one. `made` is what it came to
+        /// before (`Changed::Moved`), for a replica opened since, which has no step of it.
         Move {
-            change: be_block_content::ChildChange,
             of: be_block_content::BlockMove,
             step: be_block_content::MoveStep,
+            into: bool,
+            made: Option<Vec<Vec<u8>>>,
         },
         FromFile(FileChange),
         Replace(Vec<u8>),
@@ -248,6 +250,8 @@ pub mod types {
         /// It did not apply.
         Not,
         Made,
+        /// A container's part of a move (`Change::Move`), by these operations.
+        Moved(Vec<Vec<u8>>),
         /// An undo or a redo came to a move of a block between this container and
         /// another, and edited nothing: the host has both step it (`Change::Move`).
         Moves(be_block_content::BlockMove),

@@ -846,14 +846,37 @@ fn can_view(block: Uuid) -> bool {
 }
 
 impl Serving {
-    fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
+    fn replica_frame(
+        &mut self,
+        instance: EditorInstanceId,
+        block: Uuid,
+        mut frame: Vec<u8>,
+    ) -> bool {
         // An editor of a revision preview only reads the blocks it names, by whatever ids.
         let editable = editable(block) && !self.previewing(instance);
         let viewable = be_host_stack::may_load(block);
+        let mut message = FromEditor::decode(&frame);
+        // The one message of an editor to a replica that names blocks to the host.
+        if let Some(FromEditor::Gesture {
+            gesture: Gesture::BeginMove(of),
+            ..
+        }) = &mut message
+        {
+            let scope = self.scope(instance);
+            Self::translated(scope, true, |visit| {
+                for id in of.block_ids() {
+                    let mut real = id.into_bytes();
+                    visit(be_sdk_api::BlockIdRole::Existing, &mut real);
+                    *id = Uuid::from_bytes(real);
+                }
+            });
+            if let (Some(_), Some(message)) = (scope, &message) {
+                frame = message.encode();
+            }
+        }
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        let message = FromEditor::decode(&frame);
         if let Some(FromEditor::ShowPresence { kind, value }) = &message {
             match value.is_some() {
                 true => entry.shown.insert((block, *kind)),

@@ -1,4 +1,4 @@
-use crate::{Change, Edit, Kind, ObjectId, SeqOp, Tree};
+use crate::{Change, Document, Edit, Kind, Model, ObjectId, SeqOp, Tree};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Step {
@@ -13,6 +13,52 @@ impl Step {
 
     pub fn redo(&self) -> Edit {
         Edit(self.redo.clone())
+    }
+
+    /// `undo`, or `redo` unless `undone`, of a step that is a container's part of a move, whose
+    /// objects the other container has: what it takes out goes only while it is as the step left
+    /// it, or is one of `whole`. One edited since stays as it is.
+    pub fn of_a_move<R: Model>(
+        &self,
+        document: &Document<R>,
+        undone: bool,
+        whole: &[ObjectId],
+    ) -> Edit {
+        let (edit, made) = match undone {
+            true => (self.undo(), self.redo()),
+            false => (self.redo(), self.undo()),
+        };
+        let taken = |change: &Change| match change {
+            Change::Remove { object } | Change::RemoveIf { object, .. } => Some(*object),
+            _ => None,
+        };
+        let tops: Vec<ObjectId> = edit.0.iter().filter_map(taken).collect();
+        if tops.is_empty() {
+            return edit;
+        }
+        let tree = &document.tree;
+        let mut left = tree.clone();
+        for top in &tops {
+            left.remove(*top);
+        }
+        for change in &made.0 {
+            left.apply(R::kind, change);
+        }
+        let inside: std::collections::HashSet<ObjectId> =
+            tops.iter().flat_map(|top| tree.subtree_ids(*top)).collect();
+        edit.0
+            .into_iter()
+            .filter_map(|change| match taken(&change) {
+                Some(object) if whole.contains(&object) => Some(Change::Remove { object }),
+                // Someone else's edit may come before it in the order yet.
+                Some(object) if tree.same_subtree(&left, object) => Some(Change::RemoveIf {
+                    object,
+                    expected: tree.fields_of(object)?.clone(),
+                }),
+                Some(_) => None,
+                None => (!inside.contains(&within(&change))).then_some(change),
+            })
+            .collect()
     }
 
     pub fn absorb(&mut self, next: Self) -> Result<(), Self> {
@@ -91,6 +137,28 @@ impl Step {
             }
         }
         None
+    }
+}
+
+/// The object `change` changes, or changes a list of.
+fn within(change: &Change) -> ObjectId {
+    match change {
+        Change::Insert { place, .. } | Change::MoveRange { place, .. } => place.object,
+        Change::Set { object, .. }
+        | Change::SetIf { object, .. }
+        | Change::Add { object, .. }
+        | Change::Put { object, .. }
+        | Change::PutIf { object, .. }
+        | Change::Paint { object, .. }
+        | Change::Reshape { object, .. }
+        | Change::Remove { object }
+        | Change::RemoveIf { object, .. }
+        | Change::Move { object, .. }
+        | Change::Stamp { object, .. }
+        | Change::Text { object, .. }
+        | Change::Mark { object, .. }
+        | Change::Unmark { object, .. }
+        | Change::Series { object, .. } => *object,
     }
 }
 

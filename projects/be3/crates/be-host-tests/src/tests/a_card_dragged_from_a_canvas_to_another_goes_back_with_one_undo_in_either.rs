@@ -15,14 +15,8 @@ fn a_card_dragged_from_a_canvas_to_another_goes_back_with_one_undo_in_either() {
     host.wait("Tab \"Sketch\" selected");
     host.run(&["drag", "Tab \"Sketch\"", "1090,400"]);
     host.run(&["settle"]);
-    let panes: Vec<[f32; 4]> = host
-        .tree()
-        .lines()
-        .filter(|line| line.contains("Pane \"Canvas\""))
-        .filter_map(place_in)
-        .collect();
-    let [canvas, sketch] = panes[..] else {
-        panic!("the canvases are side by side: {panes:?}");
+    let [canvas, sketch] = canvases(&mut host)[..] else {
+        panic!("the canvases are side by side:\n{}", host.tree());
     };
     let home = card_in(&mut host, canvas);
 
@@ -51,7 +45,33 @@ fn a_card_dragged_from_a_canvas_to_another_goes_back_with_one_undo_in_either() {
     assert_eq!(card_in(&mut host, sketch), there, "made again there");
     step(&mut host, sketch, "ctrl+z");
     assert_eq!(card_in(&mut host, canvas), home, "undone where it went");
+
+    // Moved again, the other closed: nothing shown asks for what the undo changes.
+    step(&mut host, canvas, "ctrl+shift+z");
+    card_in(&mut host, sketch);
+    host.click("Tab \"Sketch\"");
+    let tree = host.tree();
+    let closers = tree
+        .lines()
+        .filter(|line| line.contains("Button \"Close tab\""));
+    let there = |place: &[f32; 4]| place[0] >= sketch[0];
+    let closer = closers.filter_map(place_in).find(there);
+    let (x, y) = middle(closer.expect("its tab closes"));
+    host.run(&["click", &format!("{x},{y}")]);
+    host.gone("Tab \"Sketch\"");
+    let [canvas] = canvases(&mut host)[..] else {
+        panic!("one canvas is left:\n{}", host.tree());
+    };
+    step(&mut host, canvas, "ctrl+z");
+    card_in(&mut host, canvas);
     host.close();
+}
+
+/// Where the canvases on the screen are.
+fn canvases(host: &mut HostTest) -> Vec<[f32; 4]> {
+    let tree = host.tree();
+    let panes = tree.lines().filter(|line| line.contains("Pane \"Canvas\""));
+    panes.filter_map(place_in).collect()
 }
 
 /// Where the only card on the screen is, which is in `pane`.

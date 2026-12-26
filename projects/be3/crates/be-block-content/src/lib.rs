@@ -259,12 +259,26 @@ pub struct BlockMove {
 }
 
 impl BlockMove {
-    /// `change` of each of its blocks.
-    pub fn changes(&self, change: impl Fn(Uuid) -> ChildChange) -> Vec<ChildChange> {
-        self.blocks
-            .iter()
-            .map(|moved| change(moved.block))
-            .collect()
+    /// The change of each of its blocks in a container that takes them in (`into`) or lets them
+    /// go.
+    pub fn changes(&self, into: bool) -> impl Iterator<Item = ChildChange> {
+        self.blocks.iter().map(move |moved| match into {
+            true => ChildChange::Add(moved.block),
+            false => ChildChange::Delete(moved.block),
+        })
+    }
+
+    /// Every block it names, for a scope to translate
+    /// (projects/be3/guides/blocks/version_control.md).
+    pub fn block_ids(&mut self) -> impl Iterator<Item = &mut Uuid> {
+        let blocks = self.blocks.iter_mut().flat_map(|moved| {
+            let parent = match &mut moved.parent {
+                Some(DeletedFrom::Block(parent)) => Some(parent),
+                Some(DeletedFrom::Root) | None => None,
+            };
+            [Some(&mut moved.block), parent].into_iter().flatten()
+        });
+        blocks.chain(&mut self.from).chain([&mut self.to])
     }
 }
 
@@ -404,6 +418,17 @@ pub trait Undo: LiveEdit {
     fn revert(&self, step: &Self::Step) -> Vec<Self::Op>;
 
     fn reapply(&self, step: &Self::Step) -> Vec<Self::Op>;
+
+    /// `revert`, or `reapply` unless `undone`, of this container's part of the move `of`: what it
+    /// takes out goes only while it is as the step left it, or stands for a block of the move.
+    /// What was edited since stays, beside what the other container gets, so no edit is lost.
+    fn step_move(&self, step: &Self::Step, of: &BlockMove, undone: bool) -> Vec<Self::Op> {
+        let _ = of;
+        match undone {
+            true => self.revert(step),
+            false => self.reapply(step),
+        }
+    }
 }
 
 pub trait Merge: BlockContent {

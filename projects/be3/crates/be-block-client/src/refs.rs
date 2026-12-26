@@ -1229,9 +1229,10 @@ impl KeptEdit {
 pub enum KeptChange {
     Child(be_block_content::ChildChange),
     Move {
-        change: be_block_content::ChildChange,
         of: be_block_content::BlockMove,
         step: be_block_content::MoveStep,
+        into: bool,
+        made: Option<Vec<Vec<u8>>>,
     },
     FromFile {
         name: String,

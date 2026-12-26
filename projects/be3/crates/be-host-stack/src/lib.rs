@@ -1288,15 +1288,22 @@ pub fn change_child(
 }
 
 /// Makes `block`'s part of the move `of`, or takes it back or makes it again (`step`), as
-/// `change_child`: `change` where its history has no step of the move.
+/// `change_child`: it takes the blocks in (`into`) or lets them go where its history has no step
+/// of the move.
 pub fn change_for_move(
     block: Uuid,
     content_type: Uuid,
-    change: be_block_content::ChildChange,
     of: be_block_content::BlockMove,
     step: be_block_content::MoveStep,
+    into: bool,
 ) -> Option<ChildChanged> {
-    change_container(block, content_type, Change::Move { change, of, step })
+    let change = Change::Move {
+        of,
+        step,
+        into,
+        made: None,
+    };
+    change_container(block, content_type, change)
 }
 
 fn change_container(block: Uuid, content_type: Uuid, change: Change) -> Option<ChildChanged> {

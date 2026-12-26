@@ -27,8 +27,7 @@ fn a_move_of_several_blocks_is_taken_back_whole() {
         to,
     };
     for (step, holds, empty) in [(MoveStep::Undone, from, to), (MoveStep::Redone, to, from)] {
-        transfers.queue_step(&mut host, moved.clone(), step);
-        step_until(&mut transfers, &mut host, "stepped it", str::is_empty);
+        step_move(&moved, step, &mut transfers, &mut host);
         wait_lists(holds, &all);
         wait_lists(empty, &[]);
         for note in notes {
