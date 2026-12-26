@@ -1,0 +1,92 @@
+//! What a development host keeps of what went wrong in it (projects/be3/guides/apps/runtime.md,
+//! Reports): whether it records, and the reports a person or a fault marked. be-host-recorder is
+//! the one there is, which only a build made for finding faults has: a deployed be-host links none,
+//! so it offers none of this.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+use be_wasm_host::tape::Recorder;
+use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
+
+/// Opens the keeper of the host whose data directory this is.
+pub type Open = fn(&Path) -> Arc<dyn Keeper>;
+
+/// What opens this process's (`keep_with`).
+static OPENS: OnceLock<Open> = OnceLock::new();
+
+/// Has every host of this process keep reports, from before it starts.
+pub fn keep_with(open: Open) {
+    OPENS.get_or_init(|| open);
+}
+
+/// The keeper of the host whose data directory is `data_dir`, if the process has one.
+pub fn open(data_dir: &Path) -> Option<Arc<dyn Keeper>> {
+    OPENS.get().map(|open| open(data_dir))
+}
+
+/// A moment to keep.
+pub struct Moment {
+    /// When it was, since the Unix epoch.
+    pub at: Duration,
+    /// The fault that marks it, if no person does.
+    pub fault: Option<Fault>,
+    /// How the host's last frames went (`host.performance-report`).
+    pub performance: String,
+    pub device: Device,
+    /// The memory of the root, copied between its steps, and how long that took.
+    pub memory: Option<(Vec<u8>, Duration)>,
+}
+
+/// A guest that stopped by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub guest: String,
+    pub why: String,
+}
+
+/// What a window showed: its pixels as sRGB red, green, blue and alpha.
+pub struct Shot {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// It reads and writes on a thread of its own: only `finish` waits for that. What it is asked for
+/// is answered there.
+pub trait Keeper: Send + Sync {
+    fn recording(&self) -> Recording;
+    /// Records from the next start on, or no more from now on.
+    fn record(&self, on: bool);
+    /// What hears the guests, while it records.
+    fn recorder(&self) -> Option<Arc<dyn Recorder>>;
+    /// Reads the reports there are, and calls `changed` as they change (`reports`), as a guest
+    /// stops (`take_faults`) and once it did all it was asked (`busy`).
+    fn watch(&self, changed: Arc<dyn Fn() + Send + Sync>);
+    /// The newest first.
+    fn reports(&self) -> Vec<Report>;
+    /// The guests that stopped since the last call: of each module one a run.
+    fn take_faults(&self) -> Vec<Fault>;
+    /// Keeps `fault` for `take_faults`, as it does those its recorder hears.
+    fn fault(&self, fault: Fault);
+    /// Keeps `moment` as a report, by the id it answers.
+    fn mark(&self, moment: Moment) -> u64;
+    /// Keeps what the window showed at `report`.
+    fn shot(&self, report: u64, shot: Shot);
+    /// Answers `report`'s picture, small enough for a list.
+    fn picture(&self, report: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>);
+    /// Keeps `text` as what the person wrote of `report`.
+    fn write(&self, report: u64, text: String);
+    fn delete(&self, reports: Vec<u64>);
+    /// Answers one file with all there is of `reports`.
+    fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>);
+    /// Keeps such a file, which could not be saved elsewhere, beside the reports.
+    fn keep(&self, zip: Vec<u8>) -> Result<PathBuf, String>;
+    /// Whether it still does what it was asked.
+    fn busy(&self) -> bool;
+    /// Waits until everything asked is on the disk, but not for long.
+    fn finish(&self);
+}

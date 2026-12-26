@@ -5,6 +5,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod aside;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod keeper;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -18,6 +20,10 @@ pub const BE_ROOT: &str = "be_root.wasm";
 /// The root that shows be-root's windows in space over it, under `BEUI_LAYERS=space`
 /// (projects/be3/crates/be-space).
 pub const BE_SPACE: &str = "be_space.wasm";
+
+/// The root that draws the strip that marks a moment and the list of the reports, beside be-root in
+/// a host that can record (projects/be3/crates/be-reports).
+pub const BE_REPORTS: &str = "be_reports.wasm";
 
 /// The directory under a host's data directory that holds the directories the root grants the
 /// instances it spawns, one per name. On the web it is a directory of the origin private file

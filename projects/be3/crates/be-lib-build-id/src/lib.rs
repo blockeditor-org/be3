@@ -5,6 +5,10 @@ use std::{
 
 pub const FILE: &str = "build-info.json";
 
+/// What be-host-recorder writes in each file of reports, so what every be-host that can record holds
+/// and no deployed one does: a deploy refuses one that does.
+pub const RECORDER: &str = "made by be-host-recorder, which no deployed be-host holds";
+
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct Metadata {
     pub id: String,
