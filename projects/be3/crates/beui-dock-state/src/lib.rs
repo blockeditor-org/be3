@@ -1397,7 +1397,8 @@ impl DockState {
             }
             DockDrop::Split { leaf: onto, side } => {
                 let area = self.area_split_off(leaf, onto);
-                self.prune(leaf);
+                // Inside a tab lie documents alone: a pane that stays when empty does so where it is.
+                self.vacate(leaf, moved.keep && self.document_group_of(onto).is_some());
                 let landed = match self.leaf(onto).is_some() {
                     true => self.split_with(onto, side, 0.5, entries, area),
                     false => self.insert_entries(onto, usize::MAX, entries, shown),
@@ -1441,6 +1442,7 @@ impl DockState {
     }
 
     fn dress(&mut self, leaf: LeafId, like: &Leaf, identity: bool) {
+        let identity = identity && self.document_group_of(leaf).is_none();
         if let Some(leaf) = self.leaf_mut(leaf) {
             leaf.vertical = like.vertical;
             leaf.icons_only = like.icons_only;
@@ -1522,25 +1524,8 @@ impl DockState {
         let Some((holder, index)) = self.holder(group) else {
             return;
         };
-        let entries: Vec<Entry> = self
-            .tree_leaves(Tree::Group(group))
-            .into_iter()
-            .flat_map(|leaf| self.entries(leaf))
-            .collect();
-        let shown = self
-            .focus
-            .filter(|focus| self.tree_of(*focus) == Some(Tree::Group(group)))
-            .and_then(|focus| self.active_entry(focus))
-            .or_else(|| entries.first().copied());
-        self.invalidate();
-        self.groups.retain(|candidate| candidate.id != group);
-        let Some(leaf) = self.leaf_mut(holder) else {
-            return;
-        };
-        leaf.entries.splice(index..=index, entries.iter().copied());
-        leaf.active = shown
-            .and_then(|shown| entries.iter().position(|entry| *entry == shown))
-            .map_or(index, |offset| index + offset);
+        self.set_active_index(holder, index);
+        self.dissolve(group);
         self.focus(holder);
         self.normalize();
         self.settle_focus();
@@ -1558,14 +1543,14 @@ impl DockState {
     }
 
     fn join(&mut self, onto: Entry, entries: Vec<Entry>, shown: Option<Entry>) -> Option<LeafId> {
-        match onto {
-            Entry::Group(group) => {
-                let inner = self.joining(group)?;
+        match self.joined_by(onto, &entries) {
+            Some(group) => {
+                let inner = self.last_leaf(group)?;
                 let landed = self.insert_entries(inner, usize::MAX, entries, shown)?;
                 self.focus(landed);
                 Some(landed)
             }
-            Entry::Tab(_) => {
+            None => {
                 let (leaf, index) = self.locate(onto)?;
                 let mut held = vec![onto];
                 held.extend(entries);
@@ -1672,82 +1657,88 @@ impl DockState {
             .map(|group| group.id)
             .collect();
         for group in groups {
-            let Some((holder, index)) = self.holder(group) else {
+            let Some((holder, _)) = self.holder(group) else {
                 self.invalidate();
                 self.groups.retain(|candidate| candidate.id != group);
                 return true;
             };
-            let Some(root) = self.group(group).map(|group| group.root.clone()) else {
-                continue;
-            };
-            if let Node::Leaf(inner) = &root
-                && inner.entries.len() <= 1
-            {
+            let documents = self.documents(Entry::Group(group)).len();
+            if documents == 0 {
+                self.take(Entry::Group(group));
                 self.invalidate();
                 self.groups.retain(|candidate| candidate.id != group);
-                let Some(leaf) = self.leaf_mut(holder) else {
-                    return true;
-                };
-                match inner.entries.first() {
-                    Some(only) => leaf.entries[index] = *only,
-                    None => {
-                        leaf.entries.remove(index);
-                        leaf.active = leaf.active.min(leaf.entries.len().saturating_sub(1));
-                        if leaf.entries.is_empty() && !leaf.keep {
-                            self.prune(holder);
-                        }
-                    }
-                }
-                self.redirect_focus(inner.id, holder);
                 return true;
             }
-            if self.entries(holder).len() != 1 {
-                continue;
-            }
-            match root {
-                Node::Leaf(inner) => {
-                    self.invalidate();
-                    self.groups.retain(|candidate| candidate.id != group);
-                    if let Some(leaf) = self.leaf_mut(holder) {
-                        leaf.entries = inner.entries;
-                        leaf.active = inner.active;
-                    }
-                    self.redirect_focus(inner.id, holder);
-                    return true;
-                }
-                Node::Split(_) => {
-                    let windowed = self
-                        .tree_of(holder)
-                        .and_then(|tree| match tree {
-                            Tree::Surface(surface) => self.window_rect(surface),
-                            Tree::Group(_) => None,
-                        })
-                        .is_some();
-                    if windowed {
-                        continue;
-                    }
-                    let Some(tree) = self.tree_of(holder) else {
-                        continue;
-                    };
-                    let first = root.first_leaf().id;
-                    let area = self.leaf(holder).and_then(|leaf| leaf.area.clone());
-                    let mut root = root;
-                    spec::visit_leaves(&mut root, &mut |leaf| {
-                        if leaf.area.is_none() {
-                            leaf.area.clone_from(&area);
-                        }
-                    });
-                    self.invalidate();
-                    self.groups.retain(|candidate| candidate.id != group);
-                    if let Some(parent) = self.root_mut(tree) {
-                        parent.replace_leaf(holder, move |_| root);
-                    }
-                    self.redirect_focus(holder, first);
-                    return true;
-                }
+            if documents == 1 || self.document_group_of(holder).is_some() {
+                self.dissolve(group);
+                return true;
             }
         }
         false
+    }
+
+    /// The group the person made that `leaf` is in, a tab of several documents, looking no further
+    /// than the document `leaf` is part of.
+    pub fn document_group_of(&self, leaf: LeafId) -> Option<GroupId> {
+        match self.tree_of(leaf)? {
+            Tree::Group(group) if !self.is_pinned(group) => Some(group),
+            _ => None,
+        }
+    }
+
+    /// The documents a tab holds, in its panes' order: itself, or, for a group the person made, each
+    /// tab or pinned group in it.
+    pub fn documents(&self, entry: Entry) -> Vec<Entry> {
+        match entry {
+            Entry::Group(group) if !self.is_pinned(group) => self
+                .tree_leaves(Tree::Group(group))
+                .into_iter()
+                .flat_map(|leaf| self.entries(leaf))
+                .collect(),
+            _ => vec![entry],
+        }
+    }
+
+    /// The pane of `group` shown last: the one with the focus, else the one with the tab shown last.
+    pub fn last_leaf(&self, group: GroupId) -> Option<LeafId> {
+        let leaves = self.tree_leaves(Tree::Group(group));
+        let holding = |inner: LeafId| {
+            let mut leaves = leaves.iter().copied();
+            leaves.find(|leaf| {
+                let shown = self.active_entry(*leaf);
+                *leaf == inner || shown.is_some_and(|entry| self.contains_leaf(entry, inner))
+            })
+        };
+        let mut recent = self.recent.iter().filter_map(|tab| self.find(*tab));
+        self.focus
+            .and_then(holding)
+            .or_else(|| recent.find_map(|found| holding(found.leaf)))
+            .or_else(|| leaves.first().copied())
+    }
+
+    /// Lays the entries of `group` into the bar holding it, in its place, showing the one it did.
+    fn dissolve(&mut self, group: GroupId) {
+        let Some((holder, index)) = self.holder(group) else {
+            return;
+        };
+        let leaves = self.tree_leaves(Tree::Group(group));
+        let shown = self.last_leaf(group).and_then(|leaf| self.active_entry(leaf));
+        let entries = self.documents(Entry::Group(group));
+        let offset = entries.iter().position(|entry| Some(*entry) == shown);
+        self.invalidate();
+        self.groups.retain(|candidate| candidate.id != group);
+        if let Some(leaf) = self.leaf_mut(holder) {
+            let added = entries.len();
+            leaf.entries.splice(index..=index, entries);
+            leaf.active = match leaf.active.cmp(&index) {
+                std::cmp::Ordering::Less => leaf.active,
+                std::cmp::Ordering::Equal => index + offset.unwrap_or(0),
+                std::cmp::Ordering::Greater => leaf.active + added - 1,
+            };
+        }
+        for leaf in leaves {
+            self.redirect_focus(leaf, holder);
+        }
     }
 
     fn redirect_focus(&mut self, from: LeafId, to: LeafId) {
@@ -1860,8 +1851,10 @@ impl DockState {
             DockDrop::Group { leaf, index } => match self.entries(leaf).get(index) {
                 None => return false,
                 Some(onto) if *onto == entry => return false,
-                Some(Entry::Group(group)) => self.joining(*group),
-                Some(Entry::Tab(_)) => Some(leaf),
+                Some(onto) => match self.joined_by(*onto, &[entry]) {
+                    Some(group) => self.last_leaf(group),
+                    None => Some(leaf),
+                },
             },
         };
         let from = self.lock_of(source);
@@ -1905,11 +1898,14 @@ impl DockState {
             if self.is_bare(leaf) && !self.shows_see_through(leaf))
     }
 
-    /// The pane of `group` that takes what is dropped on the group's own tab.
-    fn joining(&self, group: GroupId) -> Option<LeafId> {
-        self.focus
-            .filter(|focus| self.tree_of(*focus) == Some(Tree::Group(group)))
-            .or_else(|| self.group(group).map(|group| group.root.first_leaf().id))
+    /// The group `entries` go into when dropped on `onto`: the one it is, but for a pinned group
+    /// other than their own, which is one document, grouped with as a tab is.
+    fn joined_by(&self, onto: Entry, entries: &[Entry]) -> Option<GroupId> {
+        let group = onto.group()?;
+        let key = self.group_key(group);
+        let own = |tab: &TabId| self.declared_in.get(tab).map(String::as_str) == key;
+        let own = |entry: &Entry| self.entry_tabs(*entry).iter().all(own);
+        (!self.is_pinned(group) || entries.iter().all(own)).then_some(group)
     }
 
     pub fn is_see_through(&self, tab: TabId) -> bool {
