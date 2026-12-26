@@ -53,7 +53,7 @@ function bakeSky() {
 }
 const post = {
   bare: false, raw: false, empty: false, // for page/bench.js: a picture without the city, or without what is done to it afterwards
-  q: 1, down: { src: DOWN_FS }, up: { src: UP_FS }, out: { src: OUT_FS }, fx: { src: FX_FS }, fxb: { src: FXB_FS }, ex: { src: EXP_FS },
+  q: TOUCH ? .8 : 1 /* how fine: see govern() */, down: { src: DOWN_FS }, up: { src: UP_FS }, out: { src: OUT_FS }, fx: { src: FX_FS }, fxb: { src: FXB_FS }, ex: { src: EXP_FS },
   init() { const o = { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }; renderer.extensions?.get?.('EXT_color_buffer_float'); this.rt = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType), samples: TOUCH ? 0 : 4 }); this.first = TOUCH ? 2 : 1; this.d = [0, 1, 2, 3, 4].slice(0, 6 - this.first).map(() => new THREE.WebGLRenderTarget(4, 4, o)); this.u = this.d.slice(1).map(() => new THREE.WebGLRenderTarget(4, 4, o)); this.x = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })); this.l = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...o, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })); for (const l of this.l) { renderer.setRenderTarget(l); renderer.setClearColor(0, 0); renderer.clear(); } this.at = new THREE.Vector3(); },
   size(w, h) { this.rt.setSize(w, h); this.x.forEach(t => t.setSize(Math.max(2, w * (TOUCH ? .36 : .5) | 0), Math.max(2, h * (TOUCH ? .36 : .5) | 0))); this.d.forEach((t, i) => t.setSize(Math.max(2, w >> i + this.first), Math.max(2, h >> i + this.first))); this.u.forEach((t, i) => t.setSize(this.d[i].width, this.d[i].height)); },
   /** The things one can see through, other than the sky, in a scene of their own that nothing is moved to. */
@@ -61,12 +61,12 @@ const post = {
     const p = this.panes ??= { scene: new THREE.Scene(), all: [], mats: new Set(), n: 0 }; if (p.n++ % 40 === 0) { p.scene.matrixWorldAutoUpdate = p.scene.matrixAutoUpdate = false; p.all.length = 0; p.mats.clear(); const go = o => { if (o === sky) return; if (o.material?.transparent) { p.all.push(o); p.mats.add(o.material); } o.children.forEach(go); }; go(scene); }
     p.scene.children = p.all.filter(o => { for (; o; o = o.parent) if (!o.visible) return false; return true; }); return p;
   },
-  /** What is to be drawn. When storeys and people take turns, it holds for the two pictures after as well: it reaches a little further
+  /** What is to be drawn. When storeys and people take turns, it holds for the three pictures after as well: it reaches a little further
    *  than the picture, by as much as the eye is turning, and is found anew all the same if that was not enough. */
   choose(c) {
     const k = this.kept9 ??= { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, lx: 0, ly: 0, lz: 0, wide: 0, on: false }, e = c.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], p = c.position, turn = Math.hypot(fx - k.lx, fy - k.ly, fz - k.lz); k.lx = fx; k.ly = fy; k.lz = fz;
-    if (game.brisk && k.on && !STILL9.turned && !DEEP.on && PACE.turn !== 1 && !bench?.flat && Math.hypot(fx - k.fx, fy - k.fy, fz - k.fz) <= k.wide && Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < .1) { this.kept = true; return; }
-    this.kept = false; k.wide = game.brisk && !DEEP.on && turn < .06 ? turn * 2.4 + .002 : 0; cull(c, k.wide); if (DEEP.on) cullBelow(); orderBatches(); k.x = p.x; k.y = p.y; k.z = p.z; k.fx = fx; k.fy = fy; k.fz = fz; k.on = !DEEP.on && k.wide > 0;
+    if (game.brisk && k.on && !STILL9.turned && !DEEP.on && PACE.turn !== 1 && !bench?.flat && Math.hypot(fx - k.fx, fy - k.fy, fz - k.fz) <= k.wide && Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < .14) { this.kept = true; return; }
+    this.kept = false; k.wide = game.brisk && !DEEP.on && turn < .06 ? turn * 3.4 + .002 : 0; cull(c, k.wide); if (DEEP.on) cullBelow(); orderBatches(); k.x = p.x; k.y = p.y; k.z = p.z; k.fx = fx; k.fy = fy; k.fz = fz; k.on = !DEEP.on && k.wide > 0;
   },
   /** The many samples of each point are not needed again: without a word a phone would write them to memory after all. */
   done(gl, rt) { const f = rt.samples && renderer.properties.get(rt).__webglMultisampledFramebuffer; if (!f) return; renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, f); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); },

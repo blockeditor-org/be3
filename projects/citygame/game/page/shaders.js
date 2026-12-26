@@ -67,6 +67,7 @@ vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
 `;
 /** Which way and where a thing stands: its own matrix, or in a batch (page/batch.js) the frame that its vertices name. */
 const GLSL_STAND = `
+uniform float uSince; // s since people, and what they carry, were last moved
 #ifdef BATCH
 uniform highp sampler2D uFrames;
 in vec2 up;
@@ -88,7 +89,7 @@ in float room;
 #else
 // People: game/player/bodies.js has the parts, game/life/looks.js what each look wears, game/life/gestures.js the angles.
 uniform highp sampler2D uLook;
-in vec4 part,iP,iL,iR,iM,iB,iH,iA,iV; uniform float uSince; // s since people were last moved
+in vec4 part,iP,iL,iR,iM,iB,iH,iA,iV;
 vec4 lk(int k){int i=int(iA.x+.5);return texelFetch(uLook,ivec2((i&15)*12+k,i>>4),0);}
 vec2 fwd(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c-q.y*s,q.x*s+q.y*c);}
@@ -126,7 +127,7 @@ void main(){
 #endif
   vec4 w=vec4(p,1.);
 #ifdef USE_INSTANCING
-  w=instanceMatrix*w; n=mat3(instanceMatrix)*n; n=normalize(n);
+  w=instanceMatrix*w; w=vec4(w.xyz+vec3(instanceMatrix[0].w,instanceMatrix[1].w,instanceMatrix[2].w)*uSince,1.); n=mat3(instanceMatrix)*n; n=normalize(n); // the row that a matrix has no use for says how fast the thing moves
   // patterns stick to the thing itself, in its own size, wherever it is carried
   vP=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vL=anrm;
 #elif defined(NPC)
