@@ -13,9 +13,10 @@ fn on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames() {
     host.gone("#host.menu.status");
     host.wait("#performance.copy-report");
     host.run(&["settle"]);
-    // The rows under the button change from run to run, so only what is above them is painted.
+    // The rows under the button change from run to run, and the memory graph's line lies along its
+    // top edge, just below the button, as the peak nears it: only what is above both is painted.
     let (_, y, _, height) = host.place("#performance.copy-report");
-    let above = format!("0,0,390,{:.0}", y + height + 4.0);
+    let above = format!("0,0,390,{:.0}", y + height + 1.0);
     host.crop(&above);
     host.snapshot("be_root_offers_a_performance_report_on_a_phone");
     host.click("#performance.copy-report");
