@@ -6,22 +6,39 @@ use be_sdk_api::ChildId;
 
 use crate::{ChildState, Editor};
 
-/// How many things a view still waits for: each `LoadingPane` shown, and each child preview
-/// whose picture has not come. The preview view provides one, so a picture of it is known to
-/// show its content (`presented-frame.loading`), as a thumbnail must.
+/// How many things a view still waits for (`presented-frame.loading`): each `LoadingPane` shown,
+/// and in a preview, whose picture must show its content, each child preview whose picture has not
+/// come. An editor's main view and its preview provide one each.
 #[derive(Clone, Default)]
-pub(crate) struct Loads(std::rc::Rc<std::cell::Cell<u32>>);
+pub(crate) struct Loads {
+    held: std::rc::Rc<std::cell::Cell<u32>>,
+    pictures: bool,
+}
 
 impl Loads {
+    pub(crate) fn of_preview() -> Self {
+        Self {
+            pictures: true,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn loading(&self) -> bool {
-        self.0.get() > 0
+        self.held.get() > 0
     }
 
     /// Counts a wait while the calling scope lives, in the view that provides `Loads`, if any.
     pub(crate) fn hold() {
-        if let Some(loads) = use_context::<Loads>() {
-            loads.0.set(loads.0.get() + 1);
-            on_cleanup(move || loads.0.set(loads.0.get().saturating_sub(1)));
+        if let Some(Self { held, .. }) = use_context::<Self>() {
+            held.set(held.get() + 1);
+            on_cleanup(move || held.set(held.get().saturating_sub(1)));
+        }
+    }
+
+    /// As `hold`, for the picture of a child's preview.
+    pub(crate) fn hold_picture() {
+        if use_context::<Self>().is_some_and(|loads| loads.pictures) {
+            Self::hold();
         }
     }
 }
