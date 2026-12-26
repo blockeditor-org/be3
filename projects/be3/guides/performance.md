@@ -590,6 +590,19 @@ two, which our overlay of it makes as they are first drawn with (third-party/rus
 longest frame of a warm start went from 0.3 s to 0.1 s on lavapipe. That left about 25 ms for threads to
 take off it, for error scopes and simulated runs that would have to wait for them.
 
+**V8's worker threads behind the frames'.** On Linux they run at the frame threads' priority, and an app
+opened with no code cache has them all busy for seconds, so its frames wait for a core: some 100 times
+over 4 ms in ten seconds of panning, 12 ms at the longest. Measured in December 2026 (`app-starts`, three
+cores, ten to fifteen starts each way) and left as it is:
+
+- A nice value 10 higher shows the board after 3.1 s instead of 4.1 with no code cache. With one, on a
+  machine busy with four other processes, the workspace shows after 3.9 s instead of 2.5 and the longest
+  frame goes from 127 ms to 393: what the workers don't get to, the threads that draw compile. `SCHED_IDLE`
+  is worse there with no cache too.
+- What a frame waits longest for is the lock on the process' memory map, for a page fault, while a worker
+  grows its heap with `mprotect` a few pages at a time (glibc's `malloc`). Heaps made whole at once
+  (`glibc.malloc.top_pad`) took five of six `mprotect` calls away, and starts and steps were no faster.
+
 **What a start compiles.** V8 keeps only optimised code (be-wasm-host's `cache.rs`), so a warm start
 compiles some 30,000 functions with Liftoff in the background, 2 to 3 s summed over its threads. Measured in
 December 2026 (`app-starts`, short sessions, three cores) and left as it is:
