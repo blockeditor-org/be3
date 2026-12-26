@@ -7605,10 +7605,10 @@ impl<H: Host> Replicas<H> {
         // replica gives (`Call::KeepCarried`). One that reports fewer restarts has not loaded yet.
         if status.restarts > open.restarts {
             open.restarts = status.restarts;
-            if !open.carried.is_empty() {
-                open.carried.clear();
-                open.edits_changed = true;
-            }
+            open.carried.clear();
+            // Kept under fewer, its edits would be dropped as made before the restart once a
+            // replica opened after a crash is given them.
+            open.edits_changed = true;
         }
         let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
         open.status = status.clone();
