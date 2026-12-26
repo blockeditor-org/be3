@@ -380,10 +380,11 @@ struct RoleChange
 struct SavingState
   1 generation
   2 unsaved
-  3 saves
+  3 retired saves
   4 unsent
   5 sync
   6 losing
+  7 slow
 
 enum SecretCommand
   1 InviteMember

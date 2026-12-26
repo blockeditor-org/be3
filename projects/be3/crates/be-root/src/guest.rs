@@ -54,8 +54,8 @@ use crate::{
     MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE,
     PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE,
     REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE,
-    SLOW_SAVE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE,
-    UNSENT_TITLE, lock_layer, lock_surface,
+    SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE,
+    lock_layer, lock_surface,
 };
 
 mod arguments;
@@ -544,7 +544,7 @@ impl Root {
             saving_now: Rc::new(RefCell::new(SavingState {
                 generation: 0,
                 unsaved: false,
-                saves: 0,
+                slow: false,
                 unsent: 0,
                 losing: 0,
                 sync: SyncState::Saved,
@@ -733,7 +733,7 @@ impl Root {
                 let saving = create_signal(SavingState {
                     generation: 0,
                     unsaved: false,
-                    saves: 0,
+                    slow: false,
                     unsent: 0,
                     losing: 0,
                     sync: SyncState::Saved,
