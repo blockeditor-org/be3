@@ -349,7 +349,7 @@ impl Root {
     /// layers showing them, each by its place, with its top left at its surface's origin.
     pub(super) fn settle_panels(
         &self,
-        places: Vec<PanelPlace>,
+        places: &[PanelPlace],
         docked: &[(Embedded, ScreenId, LayerId)],
     ) -> Vec<(PanelKey, Layer, PanelReport)> {
         let gone: Vec<PanelSurface> = {
@@ -365,7 +365,7 @@ impl Root {
         for held in gone {
             self.let_go_panel(held);
         }
-        for place in &places {
+        for place in places {
             let size = (place.size.x.max(1.0), place.size.y.max(1.0));
             let pixels = (
                 be_sdk_root::pixels_over(size.0, place.raster),

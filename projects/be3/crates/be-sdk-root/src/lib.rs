@@ -63,6 +63,8 @@
 //! beui through be-sdk-beui-root, beside this.
 
 mod camera;
+mod changes;
+pub use changes::{Kept, changed};
 mod children;
 mod desktop;
 pub use desktop::{DisplayWindow, Piece};
@@ -79,6 +81,8 @@ pub mod settings;
 pub mod stack;
 pub mod staged;
 mod unheard;
+#[cfg(test)]
+mod visits;
 mod windows;
 
 pub use children::{
@@ -166,10 +170,14 @@ pub struct Embedding {
     /// The trees of the root's own surfaces, by surface, with the serial of the surface each
     /// is of, as `describe` last grafted them.
     own_trees: be_lib_stable_hash::HashMap<u32, (u64, be_sdk_app_host::accessibility::Graft)>,
-    /// The surfaces each window's tree held as `describe` last made it: one it left out (its
-    /// layer hidden a frame, as a dock bar carried) lost its nodes from the host's tree, so it
-    /// is grafted whole when it comes back.
-    grafted: be_lib_stable_hash::HashMap<Option<u64>, be_lib_stable_hash::HashSet<Surface>>,
+    /// What each window's tree holds, as `describe` last made it.
+    trees: be_lib_stable_hash::HashMap<Option<u64>, WindowTree>,
+    /// The layers last drawn (`drew`), with how often something changed until then (`changes`),
+    /// and the list its host was handed of them.
+    drawn: Option<(u64, LayerList)>,
+    sent: Vec<u8>,
+    /// How often that list changed.
+    listed: u64,
     /// What was routed to surfaces the host owns (`Surface::Host`: program windows) since it
     /// was last taken (`take_host_input`), in order.
     host_input: Vec<ToHost>,
@@ -216,6 +224,24 @@ struct Carried {
     over: Option<(Over, ViewPos2)>,
     /// Whether it was dropped on `over`.
     dropped: bool,
+}
+
+/// The accessibility tree of a window as its host was last told it (`Embedding::describe`).
+struct WindowTree {
+    /// What it was made of: how often something changed until then (`changes`), how often the layers
+    /// did (`Embedding::listed`), and the surface with the keyboard.
+    made: (u64, u64, Option<Surface>),
+    shown: Vec<Pane>,
+}
+
+/// A layer a window's tree shows.
+struct Pane {
+    /// The surface it is of, and the layer showing it in the window, in its points.
+    own: Surface,
+    layer: Layer,
+    /// Its node in the tree, once what it shows is described, and the node in it with the focus.
+    root: Option<be_sdk_api::accesskit::NodeId>,
+    focus: Option<be_sdk_api::accesskit::NodeId>,
 }
 
 /// What a program window the host owns is handed (`Embedding::take_host_input`).
@@ -418,7 +444,10 @@ impl Embedding {
             wanting: Vec::new(),
             own_trees: Default::default(),
             own_surfaces: Vec::new(),
-            grafted: Default::default(),
+            trees: Default::default(),
+            drawn: None,
+            sent: Vec::new(),
+            listed: 0,
             host_input: Vec::new(),
             pointer: None,
             going_back: Vec::new(),
@@ -469,12 +498,7 @@ impl Embedding {
 
     /// Keeps a camera for each editor `specs` names (`camera`), and moves each as its editor
     /// asked since the last settle.
-    pub(crate) fn keep_cameras(
-        &mut self,
-        specs: Vec<camera::CameraSpec>,
-        now: std::time::Duration,
-    ) {
-        self.handoff.settled(now);
+    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>) {
         let changes = self
             .apps
             .iter()
@@ -507,6 +531,7 @@ impl Embedding {
     /// The frame at the frame clock's `now` starts: the cameras on their way (a zoom command's
     /// glide, a pinch catching up with the fingers) go on, and their editors hear it.
     pub fn step_cameras(&mut self, now: std::time::Duration) {
+        self.handoff.follow(now);
         self.cameras.step(now);
         self.tell_views();
     }
@@ -592,6 +617,7 @@ impl Embedding {
         self.apps.retain(|app| {
             let kept = app.instance() != instance;
             if !kept {
+                changes::forget_described(instance);
                 app.let_go();
                 if app.failure().is_some() && !app.ended() && app.closes_any() {
                     given_up.push(app.in_words());
@@ -1761,12 +1787,16 @@ impl Embedding {
                 .any(|tree| (tree.surface, tree.serial) == (*surface, *serial))
         });
         for tree in own {
-            let (_, graft) = self
-                .own_trees
-                .entry(tree.surface)
-                .or_insert_with(|| (tree.serial, Graft::new(embedded::next_document())));
+            let (_, graft) = self.own_trees.entry(tree.surface).or_insert_with(|| {
+                // In place of what its id showed, or empty until it is described.
+                changes::described(None, tree.surface);
+                (tree.serial, Graft::new(embedded::next_document()))
+            });
             // The root's own document describes it: a tree that is not one is the root's
             // failure, which stops it.
+            if !tree.updates.is_empty() {
+                changes::described(None, tree.surface);
+            }
             for update in tree.updates {
                 if let Err(invalid) = graft.update(update, &[]) {
                     panic!(
@@ -1778,11 +1808,11 @@ impl Embedding {
     }
 
     /// What changed of the root's accessibility tree for `window`, `size` points large, in its
-    /// points: a window node whose children
-    /// are what each layer drawn last shows, in z-order, each grafted in a document of its own
-    /// (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the first time
-    /// it is sent. The trees are the root's own surfaces' (`own_described`) and those of the
-    /// screens its apps described. A layer of the desktop is in the tree of the window it shows
+    /// points: a window node whose children are what each layer drawn last shows, in z-order, each
+    /// grafted in a document of its own (be-sdk-app-host's `Graft`), and what changed of those, the
+    /// whole of a graft the first time it is sent or once its layer comes back. While the layers
+    /// stand as they were, only the trees that changed are looked at. The trees are the root's own
+    /// surfaces' (`own_described`) and those of the screens its apps described. A layer of the desktop is in the tree of the window it shows
     /// most in alone, and one beneath a layer that captures presses (a dialog, the lock screen) in
     /// none. Its focus is the node an app's screen with the keyboard says is focused (one
     /// in a view it anchored over the focused layer's), else the focused layer's. What the root
@@ -1796,54 +1826,42 @@ impl Embedding {
             Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
         };
         use be_sdk_app_host::accessibility::Placing;
-        let before = self.grafted.remove(&window).unwrap_or_default();
-        let mut grafted_now = be_lib_stable_hash::HashSet::default();
         let space = self.space(window);
         let focused = self.focused(space).map(|layer| layer.surface);
-        // Of the desktop, the layers this window shows most of, in its points; but those a press
-        // could not reach, as the lock screen is over them.
-        let origin = self.origin(window);
-        // A surface drawn in several layers is all in the window of its first.
-        let mut told = be_lib_stable_hash::HashSet::default();
-        let layers: Vec<(bool, Surface, Layer)> = self
-            .windows
-            .layers(space)
+        let made = (changes::changes(), self.listed, focused);
+        let before = self.trees.remove(&window);
+        let stands = before.as_ref().is_some_and(|tree| tree.made == made);
+        let before = before.map(|tree| tree.shown).unwrap_or_default();
+        let held: be_lib_stable_hash::HashSet<Surface> = before
             .iter()
-            .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
-            .filter(|layer| told.insert(layer.surface))
-            .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
-            .map(|layer| {
-                let mut shown = self.desktop.pieced(window, layer);
-                shown.transform.x -= origin.x;
-                shown.transform.y -= origin.y;
-                (focused == Some(layer.surface), layer.surface, shown)
-            })
+            .filter(|pane| pane.root.is_some())
+            .map(|pane| pane.layer.surface)
             .collect();
+        let mut shown = match stands {
+            true => before,
+            false => self.panes(window),
+        };
         let mut nodes = Vec::new();
-        let mut children = Vec::new();
-        let mut focus = None;
-        // The node an app's screen says has its focus, while that screen has the keyboard: one
-        // in a view it anchored when the focused layer is the view it hangs from (a dialog
-        // over a workspace). The window's router moves the keyboard with `Input::Focus`, false
-        // to the layer it leaves before true to the one it enters, so one screen in the window
-        // has it at most, and only that screen and the views it anchored name a focus (a
-        // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
-        // those, the one grafted last, drawn over the rest, holds it.
-        let mut inner = None;
-        for &(focused, own, ref layer) in &layers {
+        for pane in &mut shown {
+            let surface = pane.layer.surface;
+            if !changes::take_described(surface) && stands {
+                continue;
+            }
+            #[cfg(test)]
+            visits::note(|visits| visits.described += 1);
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {
                 title: None,
-                area: layer.bounds(),
-                transform: graft_transform(&layer.transform),
+                area: pane.layer.bounds(),
+                transform: graft_transform(&pane.layer.transform),
             };
             // One the tree held no frame before is sent whole: the host's tree let its nodes go.
-            let left_out = !before.contains(&layer.surface);
-            let grafted = match layer.surface {
+            let left_out = !held.contains(&surface);
+            let grafted = match surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
                     let full = left_out || !graft.grafted_yet();
-                    graft.grafted(placing, focused, full)
+                    graft.grafted(placing, focused == Some(pane.own), full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
@@ -1853,24 +1871,28 @@ impl Embedding {
                 }
                 Surface::Host(_) | Surface::Fill => None,
             };
-            let Some(grafted) = grafted else {
-                continue;
-            };
-            grafted_now.insert(layer.surface);
-            debug_assert!(
-                !children.contains(&grafted.root),
-                "a graft's pane is a child of the window once"
-            );
-            children.push(grafted.root);
-            nodes.extend(grafted.nodes);
-            if focused {
-                // Of a surface shown in pieces, only the piece holding the focus says it has it.
-                let whole = self.desktop.pieces(own).is_empty();
-                focus = grafted.focus.or(whole.then_some(grafted.root));
-            }
-            inner = grafted.focus.or(inner);
+            pane.root = grafted.as_ref().map(|grafted| grafted.root);
+            pane.focus = grafted.as_ref().and_then(|grafted| grafted.focus);
+            nodes.extend(grafted.into_iter().flat_map(|grafted| grafted.nodes));
         }
-        self.grafted.insert(window, grafted_now);
+        // The node an app's screen says has its focus, while that screen has the keyboard: one
+        // in a view it anchored when the focused layer is the view it hangs from (a dialog
+        // over a workspace). The window's router moves the keyboard with `Input::Focus`, false
+        // to the layer it leaves before true to the one it enters, so one screen in the window
+        // has it at most, and only that screen and the views it anchored name a focus (a
+        // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
+        // those, the one grafted last, drawn over the rest, holds it.
+        let inner = shown.iter().rev().find_map(|pane| pane.focus);
+        // Of a surface shown in pieces, only the piece holding the focus says it has it.
+        let mut on = shown.iter().filter(|pane| focused == Some(pane.own));
+        let on = on.find(|pane| self.desktop.pieces(pane.own).is_empty());
+        let focus = on.and_then(|pane| pane.root);
+        let children: Vec<NodeId> = shown.iter().filter_map(|pane| pane.root).collect();
+        debug_assert!(
+            children.iter().collect::<HashSet<_>>().len() == children.len(),
+            "a graft's pane is a child of the window once"
+        );
+        self.trees.insert(window, WindowTree { made, shown });
         let root = NodeId(0);
         let mut node = Node::new(Role::Window);
         node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
@@ -1882,6 +1904,33 @@ impl Embedding {
             tree_id: TreeId::ROOT,
             focus: inner.or(focus).unwrap_or(root),
         }
+    }
+
+    /// The layers `window`'s tree shows, in its points, but those a press could not reach, as the
+    /// lock screen is over them: of the desktop, those it shows most of.
+    fn panes(&self, window: Option<u64>) -> Vec<Pane> {
+        let space = self.space(window);
+        let origin = self.origin(window);
+        // A surface drawn in several layers is all in the window of its first.
+        let mut told = be_lib_stable_hash::HashSet::default();
+        self.windows
+            .layers(space)
+            .iter()
+            .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
+            .filter(|layer| told.insert(layer.surface))
+            .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
+            .map(|layer| {
+                let mut shown = self.desktop.pieced(window, layer);
+                shown.transform.x -= origin.x;
+                shown.transform.y -= origin.y;
+                Pane {
+                    own: layer.surface,
+                    layer: shown,
+                    root: None,
+                    focus: None,
+                }
+            })
+            .collect()
     }
 
     /// Does an assistive technology's action (`be3:root`'s `input.act`) on the node of the tree
@@ -2025,7 +2074,20 @@ impl Embedding {
     /// the focus loses it. An app focused in a window the list leaves out hears it lost the
     /// focus; the root's own surfaces are answered what they hear of these.
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
-        let layers = self.encode_with_kept(&mut list);
+        let stands = self
+            .drawn
+            .as_ref()
+            .is_some_and(|(at, held)| *at == changes::changes() && *held == list);
+        let mut layers = None;
+        if !stands {
+            self.drawn = Some((changes::changes(), list.clone()));
+            let encoded = self.encode_with_kept(&mut list);
+            if self.sent != encoded {
+                self.sent.clone_from(&encoded);
+                self.listed += 1;
+                layers = Some(encoded);
+            }
+        }
         // A press on what a view blocking its owner covers gives it no keyboard (`blocked`).
         let mut shut = Vec::new();
         for window in &mut list.windows {
@@ -2435,8 +2497,8 @@ fn graft_transform(transform: &be_lib_layers::Affine) -> be_sdk_api::accesskit::
 
 /// A frame the root drew, as `Embedding::drew` takes it.
 pub struct Drawn {
-    /// The layer list, as `be3:root`'s `frame-done` carries it.
-    pub layers: Vec<u8>,
+    /// The layer list, as `be3:root`'s `frame-done` carries it, if it changed.
+    pub layers: Option<Vec<u8>>,
     /// What the root's own surfaces hear of it: the focus a window that went took with it.
     pub own: Vec<Delivery>,
     /// Whether the keyboard went where something asked it to go in the host's own window: a view

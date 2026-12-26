@@ -15,8 +15,9 @@ use be_sdk_api::{
     ViewportMetrics,
 };
 use be_sdk_root::{
-    AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, KeyboardMove,
-    OwnSurface, Pressed, SpawnFailure, Spawning, WindowRoom, display_screen,
+    AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, Kept,
+    KeyboardMove, OwnSurface, PanelPlace, Pressed, SpawnFailure, Spawning, WindowRoom,
+    display_screen,
 };
 use beui::icons::{ICON_CIRCLE_ALERT, ICON_REFRESH_CW};
 use beui::reactive::*;
@@ -56,6 +57,11 @@ pub(super) struct Session {
     pub(super) state: Showing,
     /// The children its editor places, shown where it placed them (be-sdk-root's `Children`).
     pub(super) children: Children,
+    /// The host panels its editors place, with the screens its dock's bodies show
+    /// (`Children::panels`, `docked_screens`), and the layers showing it (`session_layers`), as
+    /// they stand.
+    pub(super) panels: Kept<(Vec<PanelPlace>, Vec<(Embedded, ScreenId, LayerId)>)>,
+    pub(super) layers: Kept<Vec<Layer>>,
 }
 
 impl Session {
@@ -213,6 +219,8 @@ impl Root {
                     round,
                     state: Showing::Loading,
                     children: Children::default(),
+                    panels: Kept::default(),
+                    layers: Kept::default(),
                 });
                 be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time, draws));
             }
@@ -420,11 +428,8 @@ impl Root {
     /// and fonts its own app is, and a frame asked for once one opened.
     fn spawning(&self, draws: bool) -> Spawning {
         let waker = self.waker.clone();
-        Spawning {
-            surface: session_surface(draws),
-            fonts: self.fonts.borrow().clone().unwrap_or_default(),
-            wake: Rc::new(move || waker.wake()),
-        }
+        let fonts = self.fonts.borrow().clone().unwrap_or_default();
+        Spawning::new(session_surface(draws), fonts, move || waker.wake())
     }
 
     /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
@@ -587,11 +592,26 @@ impl Root {
         let Some(Session {
             state: Showing::Running(hosted),
             children,
+            panels,
+            layers,
             ..
         }) = &mut *session
         else {
             return Vec::new();
         };
+        // The host panels its children place, which the root draws itself.
+        let (panels, docked) = panels.get(|| (children.panels(), children.docked_screens()));
+        let panels = self.settle_panels(panels, docked);
+        if !panels.is_empty() {
+            children.show_panels(&panels);
+        }
+        layers
+            .get(|| self.layers_of_session(hosted, children))
+            .clone()
+    }
+
+    /// The layers showing the session's editor `hosted` and `children`, back to front.
+    fn layers_of_session(&self, hosted: &Hosted, children: &Children) -> Vec<Layer> {
         let shown = displays_of(hosted, &self.windows.borrow());
         let views: Vec<(ScreenRequest, Layer)> = views(hosted, &shown)
             .into_iter()
@@ -604,8 +624,6 @@ impl Root {
         if views.is_empty() {
             return Vec::new();
         }
-        // The host panels its children place, which the root draws itself.
-        children.show_panels(&self.settle_panels(children.panels(), &children.docked_screens()));
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
