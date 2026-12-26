@@ -1,8 +1,8 @@
 use super::*;
 
 /// The texts beside each other are laid out at their new widths and the workspace that holds them
-/// at the splitter's new place, each in one step, and painted in the next, in one frame of the
-/// root's.
+/// at the splitter's new place, each in the one step that paints them, in one frame of the root's:
+/// what they say of the layout steps none of them again.
 #[test]
 fn dragging_a_splitter_lays_each_app_out_once_a_move() {
     let mut host = HostTest::start(Options::default());
@@ -33,7 +33,7 @@ fn dragging_a_splitter_lays_each_app_out_once_a_move() {
         for app in ["be3.text", "be3.workspace-ui"] {
             assert_eq!(
                 counted(&frames, app),
-                2,
+                1,
                 "{app} on the move after {moved}:\n{frames}"
             );
         }

@@ -115,6 +115,11 @@ pub struct Hold {
     pub rounds: u64,
 }
 
+impl Hold {
+    /// The `rounds` of a call that hangs: its step's frames never arrive, and no one waits for them.
+    pub const FOREVER: u64 = u64::MAX;
+}
+
 impl std::fmt::Display for Hold {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

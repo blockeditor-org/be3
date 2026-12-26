@@ -244,7 +244,8 @@ impl InProcess {
     /// after it, for longer than any test runs (`Pacer::hold`).
     pub(crate) fn hang(&self, guest: &str, method: &str) -> Result<(), String> {
         let call = self.world.seams.rounds().calls(guest, method) + 1;
-        let words = ["hold", guest, method, &call.to_string(), "1000000000"];
+        let forever = be_wasm_guest_host::thread::Hold::FOREVER.to_string();
+        let words = ["hold", guest, method, &call.to_string(), &forever];
         self.request(&["--no-settle"].into_iter().chain(words).collect::<Vec<_>>())
             .map(drop)
     }
