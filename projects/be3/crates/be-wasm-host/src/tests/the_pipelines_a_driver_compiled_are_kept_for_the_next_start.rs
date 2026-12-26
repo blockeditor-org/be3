@@ -4,11 +4,12 @@ use crate::kept_pipelines::KeptPipelines;
 #[test]
 fn the_pipelines_a_driver_compiled_are_kept_for_the_next_start() {
     let directory = directory("kept-pipelines");
-    std::fs::write(directory.join("another-driver.pipelines"), "stale").unwrap();
+    std::fs::write(directory.join("another-driver"), "stale").unwrap();
+    std::fs::write(directory.join("killed.7.part"), "half").unwrap();
     let device = lavapipe(wgpu::Features::PIPELINE_CACHE);
     assert_eq!(started(&device, &directory), 0, "none is kept yet");
     let kept = entries(&directory);
-    assert_eq!(kept.len(), 1, "another driver's is gone: {kept:?}");
+    assert_eq!(kept.len(), 1, "what else was there is gone: {kept:?}");
     let size = std::fs::metadata(&kept[0]).unwrap().len();
     let found = started(&device, &directory);
     assert!(found > 0 && (found as u64) < size, "the next start has it");

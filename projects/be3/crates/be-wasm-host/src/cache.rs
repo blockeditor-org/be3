@@ -82,7 +82,8 @@ pub fn code_kept() -> Vec<CodeKept> {
 }
 
 struct Cache {
-    /// Holds a directory of entries (`entries`) for each build that has not been pruned.
+    /// Holds a directory of entries (`entries`) for each build that has not been pruned, and the
+    /// pipelines kept for them all (`keep_pipelines`).
     directory: PathBuf,
     build: String,
     /// Each module compiled since the process started, once by its entry's path.
@@ -402,6 +403,9 @@ pub(crate) fn place(current: &Path, name: &str) -> PathBuf {
     path
 }
 
+/// The directory of the pipelines the driver compiled, beside those of the builds.
+pub(crate) const PIPELINES: &str = "pipelines";
+
 /// Removes what other builds, V8 versions or flags left beside `current`.
 pub(crate) fn prune(directory: &Path, current: &Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
@@ -409,7 +413,8 @@ pub(crate) fn prune(directory: &Path, current: &Path) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path != current && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        let kept = path == current || entry.file_name() == PIPELINES;
+        if !kept && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             let _ = std::fs::remove_dir_all(path);
         }
     }
@@ -424,13 +429,13 @@ pub(crate) fn entry(bytes: &[u8], made_of: &str) -> Option<PathBuf> {
     Some(place(&cache.entries(), &format!("{module}.v8")))
 }
 
-/// Keeps the pipelines `made` keeps in the cache's directory, written with its modules; none
-/// without a cache.
+/// Keeps the pipelines `made` keeps in a directory beside those of the builds: they are the
+/// driver's, so they outlast an update. Written with the modules; none without a cache.
 pub(crate) fn keep_pipelines(
     made: impl FnOnce(&Path) -> Option<KeptPipelines>,
 ) -> Option<Pipelines> {
     let cache = CACHE.get()?;
-    let kept = made(&cache.entries())?;
+    let kept = made(&cache.directory.join(PIPELINES))?;
     let pipelines = kept.pipelines();
     *lock(&cache.pipelines) = Some(kept);
     Some(pipelines)

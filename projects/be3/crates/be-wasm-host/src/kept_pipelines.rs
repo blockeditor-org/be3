@@ -2,9 +2,10 @@
 //! compiling them again. Desktop drivers keep such a cache themselves; Android leaves it to the
 //! app.
 //!
-//! It is an entry beside the V8 code cache's (`cache`), written by the same thread at the same
-//! times, whole or not at all, and refused unless it is as it was written: a driver trusts what it
-//! is handed past its header, which names its vendor, device and version.
+//! It is an entry in a directory of its own beside the V8 code cache's (`cache`), as an update of
+//! the host changes few shaders and no driver, written by the same thread at the same times, whole
+//! or not at all, and refused unless it is as it was written: a driver trusts what it is handed
+//! past its header, which names its vendor, device and version.
 //!
 //! Whole is not good to the driver yet: one that crashed on what it once gave would do so at every
 //! start. So an entry is moved aside before the driver has it, and is back once pipelines were made
@@ -19,13 +20,11 @@ use be_wasm_gpu_host::SharedPipelines;
 
 use crate::cache;
 
-/// The most an entry holds. A session whose pipelines come to more leaves the one before it: it is
-/// read as the host opens its window.
+/// The most an entry holds, as it is read as the host opens its window.
 const MOST: usize = 4 << 20;
 
-const EXTENSION: &str = "pipelines";
-/// An entry a driver was handed, and made no pipelines with yet.
-const ASIDE: &str = "pipelines-aside";
+/// Of an entry a driver was handed, and made no pipelines with yet.
+const ASIDE: &str = "aside";
 
 /// The pipelines apps on a host's device were given since the start, for its performance report.
 #[derive(Clone, Debug)]
@@ -91,6 +90,8 @@ pub(crate) struct KeptPipelines {
     written: String,
     /// How many pipelines were made as of the last `write`.
     seen: u32,
+    /// `MOST`, but where a test has less.
+    pub(crate) most: usize,
 }
 
 /// The pipelines apps on `device` share: kept between starts on Android, in the directory of the
@@ -104,7 +105,7 @@ pub(crate) fn on(device: &wgpu::Device) -> Pipelines {
 
 impl KeptPipelines {
     /// Those of `device` in `directory`, under its driver; none on a device that has no such
-    /// cache. What another driver left there is removed.
+    /// cache. All else in there is removed: another driver's, and what a start left half written.
     pub(crate) fn on(device: &wgpu::Device, directory: &Path) -> Option<Self> {
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
             return None;
@@ -117,14 +118,10 @@ impl KeptPipelines {
             )
             .as_bytes(),
         );
-        let path = directory.join(name).with_extension(EXTENSION);
+        let path = directory.join(name);
         for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
-            let other = entry.path();
-            let ours = other
-                .extension()
-                .is_some_and(|kind| kind == EXTENSION || kind == ASIDE);
-            if ours && other != path {
-                let _ = std::fs::remove_file(other);
+            if entry.path() != path {
+                let _ = std::fs::remove_file(entry.path());
             }
         }
         let started = Instant::now();
@@ -148,6 +145,7 @@ impl KeptPipelines {
             path,
             written: cache::checksum(before),
             seen: 0,
+            most: MOST,
         })
     }
 
@@ -159,7 +157,9 @@ impl KeptPipelines {
     }
 
     /// Writes what the driver has compiled, if that changed since the last write, or puts back
-    /// the entry it was handed.
+    /// the entry it was handed. Of more than `most` nothing is written: where an earlier start's
+    /// are among them, of builds that may be gone, the entry is dropped and the next start begins
+    /// with none; else the last that fit stay.
     pub(crate) fn write(&mut self) {
         let (made, took) = self.shared.made();
         if made == self.seen {
@@ -178,8 +178,13 @@ impl KeptPipelines {
         let aside = self.path.with_extension(ASIDE);
         // By what it holds and not its size: another driver's version may give as many bytes.
         let checksum = cache::checksum(&data);
-        let changed = checksum != self.written && !data.is_empty() && data.len() <= MOST;
-        if changed && cache::write(&self.path, &data).is_ok() {
+        let changed = checksum != self.written && !data.is_empty();
+        if data.len() > self.most {
+            let _ = std::fs::remove_file(aside);
+            if self.entry.before > 0 {
+                let _ = std::fs::remove_file(&self.path);
+            }
+        } else if changed && cache::write(&self.path, &data).is_ok() {
             self.written = checksum;
             let _ = std::fs::remove_file(aside);
         } else {
