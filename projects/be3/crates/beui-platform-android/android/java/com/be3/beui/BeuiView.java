@@ -173,7 +173,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         float animators = Settings.Global.getFloat(getContext().getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         nativePreferences(night == Configuration.UI_MODE_NIGHT_YES,
-                night == Configuration.UI_MODE_NIGHT_NO, animators == 0f);
+                night == Configuration.UI_MODE_NIGHT_NO, animators == 0f,
+                configuration.fontScale);
     }
 
     @Override
@@ -548,7 +549,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     private static native void nativeInsets(int left, int top, int right, int bottom);
 
-    private static native void nativePreferences(boolean dark, boolean light, boolean reduceMotion);
+    private static native void nativePreferences(boolean dark, boolean light, boolean reduceMotion,
+            float fontScale);
 
     private static native void nativeHeld(int meta);
 

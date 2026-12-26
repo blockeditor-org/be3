@@ -11,8 +11,8 @@ fn placement(screen: u64, surface: u32) -> ScreenPlacement {
         surface,
         width: 10,
         height: 10,
-        scale_factor_millis: 1000,
-        raster_millis: 1000,
+        scale_factor: 1.0,
+        raster: 1.0,
     }
 }
 

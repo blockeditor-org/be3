@@ -119,7 +119,7 @@ beui has no per-frame hook. Anything time-based uses `create_timer(work)` (work 
 
 ## Preferences
 
-`Preferences` (theme, motion, canvas touch; `projects/be3/crates/be-lib-ui-preferences`, shared with the app protocol) resolve from three layers, top down: `Developer` (the inspector), `Program`, `System` (the platform's, or the host's for an app). Components read `use_preferences()` and write a layer with `use_preference_layer(source)`; `RunOptions::saving_preferences(name)` saves a program's layer, and be-host keeps them in its display settings.
+`Preferences` (theme, motion, canvas touch, text scale; `projects/be3/crates/be-lib-ui-preferences`, shared with the app protocol) resolve from three layers, top down: `Developer` (the inspector), `Program`, `System` (the platform's, or the host's for an app). Components read `use_preferences()` and write a layer with `use_preference_layer(source)`; `RunOptions::saving_preferences(name)` saves a program's layer, and be-host keeps them in its display settings.
 
 ## Drawing with the gpu
 

@@ -42,12 +42,19 @@ use table::{TableFill, TableLines};
 
 pub const CARET_WIDTH: f32 = Stroke::Focus.px();
 
-pub fn text_area_geometry(size: TextSize, padding: Padding) -> TextAreaGeometry {
-    TextAreaGeometry {
-        font_size: size.px(),
+/// How an unstyled field or `TextArea` lays out text of `size`, at the size the person has text
+/// shown (`use_text_scale`).
+pub fn text_area_geometry<S, P>(
+    size: impl IntoPropValue<Prop<TextSize>, S>,
+    padding: impl IntoPropValue<Prop<Padding>, P>,
+) -> Memo<TextAreaGeometry> {
+    let (size, padding) = (size.into_prop_value(), padding.into_prop_value());
+    let scale = use_text_scale();
+    create_memo(move || TextAreaGeometry {
+        font_size: size.get().at(scale.get()),
         caret_width: CARET_WIDTH,
-        padding: padding.px(),
-    }
+        padding: padding.get().px(),
+    })
 }
 
 pub fn document_geometry() -> DocumentGeometry {
@@ -111,7 +118,7 @@ pub fn TextArea(
                     @node_ref=&surface
                     state={state}
                     widgets
-                    geometry={move || text_area_geometry(size.get(), padding.get())}
+                    geometry={text_area_geometry(size, padding)}
                     document={document_geometry()}
                     text={move |row: TextRowHandle| view! {
                         <DocumentText row />

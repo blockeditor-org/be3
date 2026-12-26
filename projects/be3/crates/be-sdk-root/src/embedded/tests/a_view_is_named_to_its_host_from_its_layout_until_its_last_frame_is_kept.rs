@@ -13,8 +13,8 @@ fn on(screen: ScreenId, surface: u32) -> ScreenPlacement {
         surface,
         width: 300,
         height: 40,
-        scale_factor_millis: 1000,
-        raster_millis: 1000,
+        scale_factor: 1.0,
+        raster: 1.0,
     }
 }
 

@@ -65,8 +65,8 @@ fn show(session: &mut EditorSession, tab: Option<u64>) {
     let mut screens = vec![dock_screen(View::MAIN, 0, true)];
     if let Some(screen) = tab {
         let (mut placement, mut request) = dock_screen(View::dock(ViewId(1)), screen, true);
-        placement.scale_factor_millis = 2500;
-        placement.raster_millis = 2500;
+        placement.scale_factor = 2.5;
+        placement.raster = 2.5;
         request.metrics.scale_factor = 2.5;
         request.metrics.raster = 2.5;
         screens.push((placement, request));

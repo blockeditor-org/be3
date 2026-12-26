@@ -869,6 +869,7 @@ fn watch_preferences(
                 },
                 motion: reduce.matches().then_some(Motion::Instant),
                 canvas_touch: None,
+                text_scale: None,
             });
         }
     };
