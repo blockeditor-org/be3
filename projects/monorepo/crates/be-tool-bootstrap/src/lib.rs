@@ -9,6 +9,7 @@ mod cargo;
 mod deploy;
 mod deps;
 mod download;
+mod here;
 mod lock;
 mod platform;
 mod quiet;
@@ -38,6 +39,7 @@ pub fn run() -> ExitCode {
     if let Some(code) = source::run_from_source(&command, &rest) {
         return code;
     }
+    here::decide(&command);
     let result = match command.as_str() {
         "buck" => buck::main(rest),
         "test" => test::main(rest),

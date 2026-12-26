@@ -1,8 +1,9 @@
 load("@prelude//cfg/exec_platform:marker.bzl", "get_exec_platform_marker")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "REMOTE_PRIORITY")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "REMOTE_PRIORITY", "RUN_HERE")
 
 # prelude//platforms:defs.bzl's execution_platform. With `remote`, actions run on
-# the build server unless their rule asks to run locally; without it, every action
+# the build server unless their rule asks to run locally, or here with the server as
+# their cache if the command asks for that (RUN_HERE); without it, every action
 # runs on this machine (projects/monorepo/guides/running/local_buck2.md). `label` names the platform,
 # and with it the exec configurations (`<label>#<hash>`) and so every output path,
 # so a local platform that gives the remote one's label builds into the same paths.
@@ -19,14 +20,14 @@ def _execution_platform_impl(ctx: AnalysisContext) -> list[Provider]:
     platform = ExecutionPlatformInfo(
         configuration = configuration,
         executor_config = CommandExecutorConfig(
-            allow_cache_uploads = False,
+            allow_cache_uploads = remote and RUN_HERE,
             local_enabled = True,
             priority = REMOTE_PRIORITY,
             remote_cache_enabled = remote,
-            remote_enabled = remote,
+            remote_enabled = remote and not RUN_HERE,
             remote_execution_properties = ctx.attrs.remote_execution_properties,
             remote_execution_use_case = "buck2-default",
-            use_limited_hybrid = remote,
+            use_limited_hybrid = remote and not RUN_HERE,
         ),
         label = name,
     )

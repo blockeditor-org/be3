@@ -4,6 +4,7 @@ use std::io::{BufRead as _, BufReader, IsTerminal as _, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
+use crate::here;
 use crate::platform::target_platform;
 use crate::quiet::Quiet;
 use be_lib_prompt::columns;
@@ -14,7 +15,7 @@ use crate::{Result, buck2, env_set, in_ci, repository, server, write_if_changed}
 /// brought up to date with the working tree. A query reads no file's contents,
 /// so before one it is only written if missing: buck2 cannot load
 /// //projects/monorepo/buck/build without it.
-const BUILD_COMMANDS: [&str; 5] = ["build", "run", "test", "bxl", "install"];
+pub(crate) const BUILD_COMMANDS: [&str; 5] = ["build", "run", "test", "bxl", "install"];
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     let buck2 = prepare()?;
@@ -138,7 +139,7 @@ fn recorded(
     }
     let (status, output) = retrying(buck2, &arguments, quiet, false, None)?;
     if !named {
-        let context = be_lib_build_record::Context::here(&command, String::new(), status == 0);
+        let context = here::context(&command, status == 0);
         be_lib_build_record::report(repository(), &events, &context);
     }
     Ok((status, output))
@@ -309,6 +310,7 @@ pub fn retrying(
         },
     };
     let capture = capture || !std::io::stdout().is_terminal();
+    let arguments = &here::asked(arguments);
     let attempt = |arguments: &[String]| attempt_once(buck2, arguments, quiet, capture, stderr);
     retrying_with(
         buck2,
