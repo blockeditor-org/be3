@@ -51,28 +51,7 @@ Wide-gamut and HDR displays: no display the host draws on shows display-p3 or ex
 yet, so be-wasm-gpu-host's `looks.rs` clips such a canvas to sRGB. When one does, its
 compositor shows the canvas as it is instead.
 
-### 2. One pipeline for the apps that ask for the same
-
-Depends on: a measurement on a real GPU. A software GPU compiles pipelines itself, so what they
-cost there (below) says little: most drivers keep a cache of their own.
-
-Each app makes the same nine render pipelines and five shader modules for its own renderer (Vello's
-and beui's). With lavapipe that is 74 to 110 ms and about 5 ms of an app's first opening, for each
-app and again for one that restarts. be-wasm-gpu-host could hold a table per real device, keyed by
-what is in the shader, the layouts, the states and the constants, and hand a later app another
-reference to the same wgpu object. What to mind:
-
-- Errors go to the asking app's own scopes: only what validated is kept, and the app's own limits
-  and features (`allowed`) are checked before the table is asked.
-- A lost device takes its table with it.
-- Labels are no part of the key, so an error of wgpu's may name another app's label.
-- A pipeline with an automatic layout is not shared: WebGPU gives each a layout of its own.
-- The table needs a bound, or an app could fill it.
-
-wgpu's own pipeline cache on disk is the alternative, not measured. Done when: the cost on a real
-GPU is written here, and either the second app to open makes no pipeline or this step is gone.
-
-### 3. A wait for the GPU holds up every app's calls (upstream, wgpu)
+### 2. A wait for the GPU holds up every app's calls (upstream, wgpu)
 
 `wgpu_core::device::Device::poll` (30.0.2) waits for the GPU while it holds the device's snatch lock
 as a reader. Destroying a buffer or a texture takes that lock exclusively, and behind it every other
