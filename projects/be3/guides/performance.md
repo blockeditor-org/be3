@@ -216,8 +216,9 @@ What no suite measures (a profile's split of a frame, a scenario driven by hand)
 same way and no other: keep both builds' hosts and staged apps, alternate runs of them, and compare
 only runs of one alternation, half its pairs starting with one build and half with the other: the
 second of a pair often runs warmer. The machine's speed can swing by half within an hour, so a
-figure from an earlier session is no baseline. `perf stat` counts no instructions on these VMs. host-bench runs without a renderer
-(`BEUI_RENDERER=none`), so its times are without drawing: say so beside them.
+figure from an earlier session is no baseline. `perf stat` counts no instructions on these VMs.
+host-bench runs without a renderer (`BEUI_RENDERER=none`), so its times are without drawing: say so
+beside them.
 
 - A page's fastest warm open is the steadiest figure; one run's median moves with the drift.
 - Allocation counts don't drift (the same build gives the same count within one or two), so a
