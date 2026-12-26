@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_frame_with_no_app_to_wait_for_asks_the_host_nothing;
 mod a_list_that_changes_after_its_frame_wants_another_until_that_reconciles_it;
 mod an_app_that_fails_is_let_go_of_told_and_not_spawned_again_while_listed;
 mod an_app_that_never_loads_holds_up_no_other_and_goes_once_it_times_out;

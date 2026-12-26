@@ -202,8 +202,13 @@ pub fn frame(now: Duration) -> impl Future<Output = ()> + use<> {
             Box::pin(async move { app.frame(now).await })
         })
         .collect();
-    let deadline = be_wasm_root_api::host::guest::deadline();
+    // Asked for only with an app to wait for: a call let go of at once steps the root again to hear
+    // that it was.
+    let deadline = (!frames.is_empty()).then(be_wasm_root_api::host::guest::deadline);
     async move {
+        let Some(deadline) = deadline else {
+            return;
+        };
         let mut frames = std::pin::pin!(crate::children::All(frames));
         let mut deadline = std::pin::pin!(deadline);
         // Dropped once the deadline passes, a frame asked for is still taken in when its app
