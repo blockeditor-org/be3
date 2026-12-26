@@ -1,0 +1,282 @@
+use be_lib_layers::{Affine, Layer, LayerId, LayerInput, LayerList, Surface, WindowLayers};
+use be_lib_window_system::platform::Surface as WindowSurface;
+use be_wasm_host::PresentedTexture;
+use beui::color::Color32;
+use beui::{Pos2, Rect, pos2, vec2};
+use beui_renderer_wgpu::offscreen::OffscreenSurface;
+use beui_renderer_wgpu::present::{GpuSetup, OpenDevice};
+use beui_runner::renderer::Renderer as _;
+
+use crate::root::window::{Shown, Surfaces};
+
+/// A phone's.
+const SCALE: f32 = 2.625;
+const PIXELS: (u32, u32) = (160, 240);
+const BACKGROUND: Color32 = Color32::from_rgb(12, 14, 20);
+
+/// Numbers that look random, the same on each run.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, end: u32) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as u32 % end
+    }
+}
+
+/// A surface an app or the root presents, on two textures in turn, with the pixels it shows.
+struct Presents {
+    size: (u32, u32),
+    textures: [wgpu::Texture; 2],
+    pixels: Vec<u8>,
+    serial: u64,
+    changed: Option<[u32; 4]>,
+}
+
+impl Presents {
+    fn new(gpu: &GpuSetup, size: (u32, u32)) -> Self {
+        let textures = std::array::from_fn(|_| {
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("a surface presented"),
+                size: extent(size),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        });
+        let mut surface = Self {
+            size,
+            textures,
+            pixels: vec![0; (size.0 * size.1 * 4) as usize],
+            serial: 0,
+            changed: None,
+        };
+        surface.present(gpu, [0, 0, size.0, size.1], [30, 90, 60, 255]);
+        surface.changed = None;
+        surface
+    }
+
+    /// Presents it with `rect` in `color`, premultiplied, striped so that a pixel off shows.
+    fn present(&mut self, gpu: &GpuSetup, rect: [u32; 4], color: [u8; 4]) {
+        let [left, top, width, height] = rect;
+        for y in top..top + height {
+            for x in left..left + width {
+                let at = ((y * self.size.0 + x) * 4) as usize;
+                let shade = |channel: u8| {
+                    if (x + y) % 3 == 0 {
+                        channel / 2
+                    } else {
+                        channel
+                    }
+                };
+                let [red, green, blue, alpha] = color;
+                self.pixels[at..at + 4].copy_from_slice(&[
+                    shade(red),
+                    shade(green),
+                    shade(blue),
+                    alpha,
+                ]);
+            }
+        }
+        self.textures.swap(0, 1);
+        self.serial += 1;
+        self.changed = Some(rect);
+        gpu.queue.write_texture(
+            self.textures[0].as_image_copy(),
+            &self.pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.size.0 * 4),
+                rows_per_image: Some(self.size.1),
+            },
+            extent(self.size),
+        );
+    }
+
+    fn present_part(&mut self, gpu: &GpuSetup, random: &mut Random) {
+        let (left, top) = (random.below(self.size.0 - 4), random.below(self.size.1 - 4));
+        let width = 1 + random.below((self.size.0 - left).min(60));
+        let height = 1 + random.below((self.size.1 - top).min(40));
+        let alpha = [255, 255, 130, 0][random.below(4) as usize];
+        let color = |random: &mut Random| random.below(alpha + 1) as u8;
+        let color = [color(random), color(random), color(random), alpha as u8];
+        self.present(gpu, [left, top, width, height], color);
+    }
+
+    fn shown(&self) -> Shown {
+        Shown::Texture(PresentedTexture {
+            surface: 0,
+            texture: self.textures[0].clone(),
+            generation: 0,
+            size: self.size,
+            serial: self.serial,
+            previous: (self.serial > 1).then(|| self.serial - 1),
+            changed: self.changed.map(|[x, y, width, height]| {
+                vec![be_wasm_gpu_host::CanvasRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                }]
+            }),
+        })
+    }
+}
+
+fn extent((width, height): (u32, u32)) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
+/// The layer showing the surface `index` with its top left at `at`, in the window's points.
+fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
+    Layer {
+        id: LayerId(u64::from(index)),
+        surface: Surface::Root(index),
+        size: surface.size,
+        transform: Affine {
+            xx: scale,
+            yy: scale,
+            x: at.x,
+            y: at.y,
+            ..Affine::IDENTITY
+        },
+        clip: Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(surface.size.0 as f32, surface.size.1 as f32),
+        ),
+        corner_radius: 0.0,
+        opacity: 1.0,
+        fill: None,
+        shown: true,
+        input: LayerInput::default(),
+    }
+}
+
+#[test]
+fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
+    let mut window = beui_host_window::block_on(OffscreenSurface::new(
+        PIXELS.0,
+        PIXELS.1,
+        OpenDevice::default(),
+    ))
+    .expect("a GPU draws the window");
+    let gpu = window.setup();
+    let (mut document, mut surfaces) = Surfaces::document(false, Some([12, 14, 20, 255]));
+    let mut setup =
+        be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
+    window.provide(&mut setup);
+    let display = be_wasm_host::Display::pending();
+    display.connect(gpu.device.clone(), gpu.queue.clone());
+    surfaces.connect(&setup, &display);
+    let context = beui_host::native::context();
+    context.set_pixels_per_point(SCALE);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(PIXELS.0 as f32, PIXELS.1 as f32) / SCALE);
+    let mut random = Random(0x51ed_270b);
+    // An app's screen, the header over it, a second app's small view and the root's own surface.
+    let mut presented =
+        [(150, 230), (160, 41), (60, 50), (160, 240)].map(|size| Presents::new(&gpu, size));
+    presented[3].present(&gpu, [0, 0, 160, 240], [0; 4]);
+    let mut layers: Vec<Layer> = presented
+        .iter()
+        .enumerate()
+        .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), SCALE.recip()))
+        .collect();
+    let mut wrong = Vec::new();
+    let mut partly = 0;
+    for step in 0..150 {
+        let mut done = Vec::new();
+        for _ in 0..1 + random.below(3) {
+            let index = random.below(4);
+            let at = index as usize;
+            match random.below(8) {
+                0..=3 => {
+                    presented[at].present_part(&gpu, &mut random);
+                    done.push(format!("{index} presented {:?}", presented[at].changed));
+                }
+                4 | 5 => {
+                    let place = pos2(
+                        random.below(300) as f32 / 10.0,
+                        random.below(500) as f32 / 10.0,
+                    );
+                    let zoom = [1.0, 1.0, 1.0, 0.83, 1.31][random.below(5) as usize];
+                    layers[at] = layer(index, &presented[at], place, zoom / SCALE);
+                    done.push(format!("{index} moved to {place:?} at {zoom}"));
+                }
+                6 => {
+                    let top = random.below(400) as f32 / 10.0;
+                    layers[at].clip.min.y = top;
+                    done.push(format!("{index} clipped at {top}"));
+                }
+                _ => {
+                    layers[at].corner_radius = random.below(80) as f32 / 10.0;
+                    layers[at].opacity = [1.0, 0.6][random.below(2) as usize];
+                    done.push(format!("{index} rounded or faded"));
+                }
+            }
+        }
+        let list = LayerList {
+            windows: vec![WindowLayers {
+                window: None,
+                layers: layers.clone(),
+            }],
+        };
+        let shown = |surface| match surface {
+            Surface::Root(index) => Some(presented[index as usize].shown()),
+            _ => None,
+        };
+        surfaces.show(false, shown, list, &mut document);
+        let output = context.run(|context| document.show(context, screen));
+        let output = output.main();
+        if output.damaged().is_none() {
+            continue;
+        }
+        partly += usize::from(!output.unmoved().rects().iter().any(|rect| *rect == screen));
+        let mut whole = window
+            .beside(
+                WindowSurface::Offscreen {
+                    width: PIXELS.0,
+                    height: PIXELS.1,
+                },
+                PIXELS.0,
+                PIXELS.1,
+            )
+            .expect("another is drawn beside it");
+        let drawn = [
+            &mut window as &mut dyn beui_runner::renderer::Renderer,
+            &mut *whole,
+        ]
+        .map(|renderer| {
+            renderer.prepare(output, SCALE, BACKGROUND);
+            renderer.present(BACKGROUND);
+            renderer.capture().expect("it is read back").rgba
+        });
+        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
+        let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
+        if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
+            let place = |at: usize| (at / 4 % PIXELS.0 as usize, at / 4 / PIXELS.0 as usize);
+            wrong.push(format!(
+                "step {step} ({}): {} bytes from {:?} to {:?}",
+                done.join(", "),
+                differs.len(),
+                place(*first),
+                place(*last)
+            ));
+        }
+    }
+    assert!(partly > 50, "most frames repaint a part: {partly}");
+    assert!(
+        wrong.is_empty(),
+        "{} frames:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}

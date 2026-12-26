@@ -118,9 +118,18 @@ pub fn bounds(shape: &Shape) -> Rect {
             rotation,
             clip,
             ..
-        } => rotation
-            .bounds(Rect::from_min_size(*origin, galley.size() * *scale))
-            .intersect(*clip),
+        } => {
+            // Letters reach past their line: a descender in a tight one, a ring over a capital, a
+            // slanted last one.
+            let [left, top, right, bottom] = galley
+                .pixel_bounds()
+                .map(|edge| edge / galley.pixels_per_point() * *scale);
+            let ink = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom));
+            let line = Rect::from_min_size(Pos2::ZERO, galley.size() * *scale);
+            rotation
+                .bounds(line.union(ink).translate(origin.to_vec2()))
+                .intersect(*clip)
+        }
         Shape::Line {
             from,
             to,
