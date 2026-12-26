@@ -16,10 +16,10 @@ fn a_sheet_let_go_by_a_quick_back_gesture_slides_away_at_its_speed() {
         "let go, it goes on down at about the speed the gesture lowered it, {thrown} a frame \
          after {step}"
     );
-    let (step, rested) = let_go_after(12);
+    let (_, rested) = let_go_after(12);
     assert!(
-        rested < step * 0.5,
-        "let go after a rest, it sets out slowly, {rested} a frame after {step}"
+        rested < thrown * 0.6,
+        "let go after a rest, it sets out slowly: {rested} in its first frame, not {thrown}"
     );
 }
 

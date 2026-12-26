@@ -89,6 +89,11 @@ fn opened(workspace: &Workspace, of: fn(OpenDialog) -> Option<Uuid>) -> Memo<Opt
     create_memo(move || dialog.get().and_then(of))
 }
 
+/// What a dialog was last opened for, which it shows until it has closed.
+fn kept<T: Clone + PartialEq + 'static>(open: Memo<Option<T>>) -> Memo<Option<T>> {
+    create_memo(move |last: Option<&Option<T>>| open.get().or_else(|| last.cloned().flatten()))
+}
+
 #[component]
 fn UnlinkDialog(workspace: Workspace) -> NodeId {
     let block = opened(&workspace, |dialog| match dialog {
@@ -184,9 +189,9 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         OpenDialog::ArtifactSettings(block) => Some(block),
         _ => None,
     });
+    let last = kept(block);
     let placed = move || {
-        block
-            .get()
+        last.get()
             .map(|block| SubregionContent::ArtifactSettings { block })
     };
     let child = create_signal(None::<ChildId>);
@@ -236,14 +241,13 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
         Some(OpenDialog::Export(block, request)) => Some((block, request)),
         _ => None,
     });
+    let last = kept(export);
     let placed = move || {
-        export
-            .get()
-            .map(|(block, request)| SubregionContent::Export {
-                block,
-                exporter: request.exporter,
-                settings: request.settings,
-            })
+        last.get().map(|(block, request)| SubregionContent::Export {
+            block,
+            exporter: request.exporter,
+            settings: request.settings,
+        })
     };
     let child = create_signal(None::<ChildId>);
     let height = create_signal(SETTINGS_HEIGHT);

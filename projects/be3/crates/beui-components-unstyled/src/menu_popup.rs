@@ -2,7 +2,7 @@ use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 use crate::button::Trigger;
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
 use crate::registered::Placed;
-use crate::sheet::SheetGone;
+use crate::sheet::on_sheet_gone;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -181,7 +181,7 @@ pub fn MenuPopup(
                     overlay
                 >|popup: PopupHandle| {
                     match popup.sheet {
-                        true => provide_context(SheetGone(gone)),
+                        true => on_sheet_gone(move || gone.call(())),
                         false => on_cleanup(move || gone.call(())),
                     }
                     let mut level =

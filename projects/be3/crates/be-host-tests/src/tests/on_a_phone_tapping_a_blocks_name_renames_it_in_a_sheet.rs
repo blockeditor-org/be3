@@ -17,6 +17,7 @@ fn on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet() {
     host.snapshot("on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet");
 
     host.run(&["click", "195,40"]);
+    host.pause(600);
     host.gone("#rename.name");
     host.close();
 }

@@ -10,7 +10,8 @@ use beui::styled::on_back;
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
 use be_sdk_beui::{
-    BlockParent, ChildMode, ChildState, Subregion, SubregionContent, block_icon_color, label_glyph,
+    BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
+    block_icon_color, label_glyph,
 };
 use uuid::Uuid;
 
@@ -48,6 +49,13 @@ pub fn PickerView(picker: Picker) -> NodeId {
         let host = picker.host();
         create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
     } else {
+        // What placed it takes it away once it has answered and its last sheet has slid out.
+        let host = picker.host();
+        on_sheet_gone(move || {
+            if picker.pick().is_none() {
+                host.close_dialog(DialogAnswer::Dismissed);
+            }
+        });
         // As a sheet it fits itself, and says a size only as it shows.
         let menu_open = picker.menu_open();
         let shows =

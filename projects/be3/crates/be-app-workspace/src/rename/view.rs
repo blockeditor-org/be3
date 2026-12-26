@@ -116,11 +116,14 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     });
     let refused = refused.read_only();
     let host = editor.host();
-    let accept = Callback::new({
-        let host = host.clone();
-        move |()| host.close_dialog(DialogAnswer::Accepted)
+    // A sheet answers once it has slid out, as what placed it takes it away then.
+    let answered = create_signal(None::<DialogAnswer>);
+    let answer = Callback::new(move |answer: DialogAnswer| match sheet {
+        true => answered.set(Some(answer)),
+        false => host.close_dialog(answer),
     });
-    let dismiss = Callback::new(move |()| host.close_dialog(DialogAnswer::Dismissed));
+    let accept = Callback::new(move |()| answer.call(DialogAnswer::Accepted));
+    let dismiss = Callback::new(move |()| answer.call(DialogAnswer::Dismissed));
     on_key(
         KeyAt::Window,
         KeyPhase::Capture,
@@ -159,11 +162,23 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         editor.set_intrinsic_size(Some(beui::vec2(0.0, SHEET_HEIGHT.px())));
     }
     match sheet {
-        true => view! {
-            <ModalSheet open=true detent=Detent::Fit on_close={move || dismiss.call(())}>
-                <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
-            </ModalSheet>
-        },
+        true => {
+            let host = editor.host();
+            on_sheet_gone(move || {
+                if let Some(answer) = answered.get_untracked() {
+                    host.close_dialog(answer);
+                }
+            });
+            view! {
+                <ModalSheet
+                    open={move || answered.get().is_none()}
+                    detent=Detent::Fit
+                    on_close={move || dismiss.call(())}
+                >
+                    <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
+                </ModalSheet>
+            }
+        }
         false => body,
     }
 }

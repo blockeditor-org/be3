@@ -33,13 +33,18 @@ fn a_released_sheet_springs_to_its_stop_or_closed() {
     ]);
     assert_eq!(
         closed.get_untracked(),
-        1,
-        "a quick flick down closes the sheet, though it was let go high up"
+        0,
+        "its owner hears of it once it is out of sight"
     );
     harness.settle();
     assert_eq!(
+        closed.get_untracked(),
+        1,
+        "a quick flick down closes the sheet, though it was let go high up"
+    );
+    assert_eq!(
         height(&harness),
         300.0,
-        "a sheet its owner keeps open springs back to where it rests"
+        "a sheet its owner keeps open rises again to where it rests"
     );
 }

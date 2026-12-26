@@ -867,7 +867,8 @@ impl Embedding {
 
     /// The layer in `window` the system's back goes to, if one goes back: a surface of the root's
     /// own over everything, else, while no app presents, the root's dock while it carries something
-    /// or a page of it is on its way back, else the topmost app that goes back, else the dock.
+    /// or a page of it is on its way back, else the topmost app, or panel of the root's own in one,
+    /// that goes back, else the dock.
     fn takes_back(&self, window: Option<u64>) -> Option<&Layer> {
         if let Some(over) = self.windows.own_capturing(window) {
             return Some(over);
@@ -886,16 +887,22 @@ impl Embedding {
         {
             return Some(layer);
         }
+        let goes_back = |layer: &Layer| match layer.surface {
+            // A panel of the root's own that an app placed (the host's menu).
+            Surface::Root(surface) => {
+                let mut own = self.own_surfaces.iter();
+                layer.input.placer.is_some()
+                    && own.any(|own| own.handles_back && own.surface == surface)
+            }
+            surface => app_surface(surface).is_some_and(|(instance, surface)| {
+                let mut apps = self.apps.iter();
+                apps.find(|app| app.instance() == instance)
+                    .and_then(|app| app.window(surface))
+                    .is_some_and(|requests| requests.handles_back)
+            }),
+        };
         let mut shown = self.windows.layers(window).iter().rev();
-        let taker = shown.find(|layer| {
-            layer.shown
-                && app_surface(layer.surface).is_some_and(|(instance, surface)| {
-                    let mut apps = self.apps.iter();
-                    apps.find(|app| app.instance() == instance)
-                        .and_then(|app| app.window(surface))
-                        .is_some_and(|requests| requests.handles_back)
-                })
-        });
+        let taker = shown.find(|layer| layer.shown && goes_back(layer));
         taker.or_else(|| by.filter(|by| by.handles_back).and_then(by_layer))
     }
 
