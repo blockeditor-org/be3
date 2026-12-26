@@ -7,10 +7,12 @@ use crate::log::{Entry, Reader};
 
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
+mod a_module_marks_its_faults_once_a_run;
 mod a_panic_replays_as_it_was_recorded;
 mod a_recording_read_within_a_step_replays_up_to_there;
 mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
+mod reports_are_read_back_as_they_were_kept;
 
 /// A guest whose `step` is `body`, which may read the clock (`$clock`, into 0), draw 8 random
 /// bytes (`$random`, into 8), and send 16 bytes from 0 (`$send`).
@@ -67,4 +69,21 @@ fn steps(replay: &mut Replay) -> Vec<Step> {
         steps.push(step);
     }
     steps
+}
+
+/// An empty directory of its own, which goes with it.
+struct Directory(std::path::PathBuf);
+
+impl Directory {
+    fn new(name: &str) -> Self {
+        let directory = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        Self(directory)
+    }
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
