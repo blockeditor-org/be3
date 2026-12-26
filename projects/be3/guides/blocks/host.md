@@ -562,7 +562,8 @@ and is not woken while it is empty: the loop itself may wait long for a server
 gone silent. A row that may not wait (a seal, a key, a creation, the outbox) is
 written at once, and the map with it, so the disk always holds a state the
 device was in. The map is written at once too when the app asks for a flush, goes
-to the background (Android's `onStop`, a covered window, a hidden page) or stops:
+to the background (Android's `onStop`, a covered window, a hidden page), closes (the
+root tells its stack as if it went to the background, `Root::ask_close`) or stops:
 before the worker is asked anything (`send_flush`), and again once it has kept
 the last edits. A computer going to sleep is told as none of these: the map
 stays in its memory, and a crash or an empty battery before it wakes takes it.
