@@ -5,7 +5,7 @@ use beui_components_unstyled::Action;
 use beui_view::types::Overflow;
 
 use crate::styled::DockMenu;
-use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandle};
+use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
@@ -19,6 +19,7 @@ use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
 use beui_dock::TabId;
+use beui_view::primitives::{Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -48,59 +49,129 @@ const CARD_LINES: Space = Space::Sm;
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     let DockStackHandle {
+        page,
+        beneath,
+        beneath_page,
+        cover,
+        offered,
+        back,
+        open_switcher,
+    } = handle;
+    let below = create_signal(None::<DockStackPage>);
+    // An arrow that both pages have stays as it is.
+    let kept = create_memo(move || {
+        below
+            .get()
+            .is_some_and(|below| page.backward.get() && below.backward.get())
+    });
+    let arrow = create_memo(move || match kept.get() {
+        true => 1.0,
+        false => cover.get(),
+    });
+    let uncovered = create_memo(move || 1.0 - cover.get());
+    let arrow_below = create_memo(move || match kept.get() {
+        true => 0.0,
+        false => uncovered.get(),
+    });
+    view! {
+        <List spacing=Space::None>
+            <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
+                    <ListItem grow=1.0>
+                        <Layers>
+                            <Dynamic value={beneath} fallback=()>|tab: TabId| {
+                                let page = beneath_page.call(tab);
+                                below.set(Some(page));
+                                on_cleanup(move || below.set(None));
+                                view! {
+                                    <Frame accessibility_hidden=true>
+                                        <DockStackFace
+                                            page
+                                            back
+                                            arrow={arrow_below}
+                                            named={uncovered}
+                                            offered={uncovered}
+                                        />
+                                    </Frame>
+                                }
+                            }</Dynamic>
+                            // The bar's presses are for the page shown.
+                            <Interactive press_focus=false>
+                                <DockStackFace page back arrow named={cover} offered />
+                            </Interactive>
+                        </Layers>
+                    </ListItem>
+                    <DockTabCount page below={below.read_only()} cover on_click={open_switcher} />
+                </List>
+            </Frame>
+            <Separator />
+        </List>
+    }
+}
+
+/// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its
+/// menu as far as `offered`.
+#[component]
+fn DockStackFace(
+    page: DockStackPage,
+    back: Callback<()>,
+    arrow: Memo<f32>,
+    named: Memo<f32>,
+    offered: Memo<f32>,
+) -> NodeId {
+    let DockStackPage {
         title,
         notice,
         icon,
         backward,
         menu,
-        back,
-        open_tabs,
-        switch_label,
-        open_switcher,
-    } = handle;
+        ..
+    } = page;
     let action = create_memo(move || menu.with(|nodes| title_action(nodes)));
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
     let titled = create_memo(move || action.with(Option::is_some));
     view! {
-        <List spacing=Space::None>
-            <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
+        <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
+            <Show value={backward}>
+                <Frame opacity={arrow}>
+                    <AtPlace place=Place::Line>||
+                        <Button
+                            icon_only=true
+                            @test_id={"dock.back"}
+                            glyph=ICON_ARROW_LEFT
+                            label="Back"
+                            on_click={back}
+                        />
+                    </AtPlace>
+                </Frame>
+            </Show>
+            <ListItem grow=1.0>
+                <Frame opacity={named}>
+                    <List spacing=Space::None>
+                        <Show
+                            value={titled}
+                            fallback={move || view! {
+                                <Frame padding={Padding::horizontal(TITLE_PADDING)}>
+                                    <DockTitle title icon noticed cue={create_memo(|| None)} />
+                                </Frame>
+                            }}
+                        >
+                            <DockTitleButton action title icon noticed />
+                        </Show>
+                    </List>
+                </Frame>
+            </ListItem>
+            <Frame opacity={offered}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
-                    <Show value={backward}>
-                        <AtPlace place=Place::Line>||
-                            <Button
-                                icon_only=true
-                                @test_id={"dock.back"}
-                                glyph=ICON_ARROW_LEFT
-                                label="Back"
-                                on_click={back}
-                            />
-                        </AtPlace>
-                    </Show>
-                    <ListItem grow=1.0>
-                        <List spacing=Space::None>
-                            <Show
-                                value={titled}
-                                fallback={move || view! {
-                                    <Frame padding={Padding::horizontal(TITLE_PADDING)}>
-                                        <DockTitle title icon noticed cue={create_memo(|| None)} />
-                                    </Frame>
-                                }}
-                            >
-                                <DockTitleButton action title icon noticed />
-                            </Show>
-                        </List>
-                    </ListItem>
                     <DockMenu
                         menu
                         tab={title}
                         room=ToolbarRoom::Phone
                         test_prefix={"dock".to_owned()}
                     />
-                    <DockTabCount count={open_tabs} label={switch_label} on_click={open_switcher} />
                 </List>
             </Frame>
-            <Separator />
         </List>
     }
 }
@@ -196,12 +267,36 @@ fn DockTitle(
 }
 
 #[component]
-fn DockTabCount(count: Memo<usize>, label: Memo<String>, on_click: Callback<()>) -> NodeId {
-    let shown = create_memo(move || count.get().to_string());
+fn DockTabCount(
+    page: DockStackPage,
+    below: ReadSignal<Option<DockStackPage>>,
+    cover: Memo<f32>,
+    on_click: Callback<()>,
+) -> NodeId {
+    let count = page.open_tabs;
+    // The count of the page beneath, where it is another.
+    let other = create_memo(move || {
+        below
+            .get()
+            .map(|below| below.open_tabs.get())
+            .filter(|below| *below != count.get())
+    });
+    let named = create_memo(move || match other.get() {
+        Some(_) => cover.get(),
+        None => 1.0,
+    });
+    let uncovered = create_memo(move || 1.0 - cover.get());
+    let number = move |count: usize, opacity: Memo<f32>| {
+        view! {
+            <Frame opacity={opacity} align=Align::Center>
+                <Text size=TextSize::Sm align=TextAlign::Center>{count.to_string()}</Text>
+            </Frame>
+        }
+    };
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}
-            label
+            label={page.switch_label}
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
@@ -224,7 +319,12 @@ fn DockTabCount(count: Memo<usize>, label: Memo<String>, on_click: Callback<()>)
                         radius=COUNT_RADIUS
                         border={Border::new(ColorRole::Text).width(COUNT_OUTLINE)}
                     >
-                        <Text size=TextSize::Sm align=TextAlign::Center>{shown}</Text>
+                        <Layers>
+                            <Dynamic value={other} fallback=()>|count: usize| {
+                                number(count, uncovered)
+                            }</Dynamic>
+                            <Dynamic value={count}>|count: usize| {number(count, named)}</Dynamic>
+                        </Layers>
                     </Frame>
                 </Frame>
             }

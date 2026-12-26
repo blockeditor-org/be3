@@ -44,6 +44,7 @@ fn type_at_caret(host: &mut HostTest, typed: &str, last: &str) -> bool {
 
 fn back(host: &mut HostTest) {
     host.click("#dock.back");
+    host.pause(600);
     host.wait("Pane \"Files\"");
 }
 

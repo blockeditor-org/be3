@@ -58,6 +58,7 @@ fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
     );
 
     host.click("#dock.back");
+    host.pause(600);
     host.wait("Pane \"Files\"");
     host.restart();
     host.run(&["resize", "390x844"]);
@@ -65,7 +66,7 @@ fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
     host.click("TreeItem \"## Section 1\"");
     host.wait("#text.surface");
     host.gone("#editor.loading");
-    host.run(&["settle"]);
+    host.wait_still("#text.surface");
     let reopened = top_row(&mut host);
     assert!(
         reopened.0 == left.0 && (reopened.1 - left.1).abs() <= 1.5,

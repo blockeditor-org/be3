@@ -105,7 +105,9 @@ threads together. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or 10 
   misses the frame shows at its old width until the next.
 - The splitter moved between two texts: a move's frame took 12–15 (median), 17–19 at the longest, and
   1,360–1,910 of CPU for all 90 moves: both texts are laid out once at each move, in the one frame it
-  draws, which is most of it (6–7 a move). The layout is saved as it is let go.
+  draws, which is most of it (6–7 a move). The layout is saved as it is let go. The longest
+  has no step of its own that costs: the root's 4, the workspace's 1.5 and the text's 7 run one after
+  another, and all of them take longer in it.
 
 A phone's window, on a small account of notes (`phone` in projects/be3/guides/performance.md). It runs on the
 same VM, so it stands for how much work each thing is and not for a phone's speed.

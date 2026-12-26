@@ -282,8 +282,8 @@ impl DockHostLayout {
     }
 
     /// Whether what shows in it is on its way somewhere: the person carries a tab, a pane, a
-    /// splitter or a floating window, or the panes have yet to spring to where the layout puts
-    /// them.
+    /// splitter or a floating window, a stacked page slides, or the panes have yet to spring to
+    /// where the layout puts them.
     pub fn carries(&self) -> bool {
         self.dragged_window.with(Option::is_some)
             || !self.dragged_splits.with(Vec::is_empty)
@@ -591,6 +591,7 @@ struct HostStyle {
     frame: Option<RenderFn<NodeId, NodeId>>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
+    loading: Option<RenderFn<ReadSignal<bool>, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,
     splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
@@ -692,6 +693,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         frame,
         fullscreen,
         away,
+        loading,
         chrome,
         bar,
         splitter,
@@ -895,6 +897,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 empty,
                 fullscreen,
                 away,
+                loading,
                 chrome,
                 bar,
                 splitter,
@@ -1014,6 +1017,7 @@ pub fn DockHost(
     frame: Option<RenderFn<NodeId, NodeId>>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
+    loading: Option<RenderFn<ReadSignal<bool>, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,
     splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
@@ -1055,6 +1059,7 @@ pub fn DockHost(
         frame,
         fullscreen,
         away,
+        loading,
         chrome,
         bar,
         splitter,

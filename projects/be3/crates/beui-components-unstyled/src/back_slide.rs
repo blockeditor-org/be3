@@ -26,7 +26,7 @@ enum Phase {
 struct State {
     phase: Phase,
     position: f32,
-    /// Where the page was as the gesture took it: at rest, or on its way back there.
+    /// Where the page was as the gesture took it: at rest, or on its way there.
     taken: f32,
     direction: f32,
     /// The page's motion towards where it is going, its speed in points a second
@@ -55,6 +55,32 @@ struct Slide {
     behind: bool,
     on_back: Callback<()>,
     on_hold: Callback<bool>,
+    on_slide: Callback<Option<f32>>,
+    enabled: Memo<bool>,
+}
+
+/// Moves a `BackSlide`'s page as a gesture or the system's back would.
+#[derive(Clone, Copy)]
+pub struct BackSlideApi(Stored<Slide>);
+
+impl BackSlideApi {
+    /// Brings the page in over the one now `behind`, which back leads to from it, as going back takes
+    /// it away. A gesture catches it on its way.
+    pub fn arrive(&self) {
+        untrack(|| self.0.value().arrive());
+    }
+
+    /// Goes back, as the system's back with no gesture does.
+    pub fn go_back(&self) {
+        untrack(|| {
+            let slide = self.0.value();
+            let taken = !slide.enabled.get() || slide.gesture(BackGesture::Invoked);
+            // It ended the slide of the page before, so it is for the page that one led to.
+            if !taken && slide.enabled.get() {
+                slide.gesture(BackGesture::Invoked);
+            }
+        });
+    }
 }
 
 impl Slide {
@@ -73,6 +99,13 @@ impl Slide {
         let behind = -direction * BEHIND_SHARE * (1.0 - position.clamp(0.0, 1.0)) * width;
         self.behind_shift.set(vec2(behind, 0.0));
         self.cover.set(1.0 - position.clamp(0.0, 1.0));
+        self.tell();
+    }
+
+    fn tell(&self) {
+        let moves = self.state.borrow().phase != Phase::Still;
+        self.on_slide
+            .call(moves.then(|| self.cover.get_untracked()));
     }
 
     /// Follows the gesture's progress, so a release knows how fast the page was moving.
@@ -126,6 +159,7 @@ impl Slide {
         self.undecided.set(phase != Phase::Leaving);
         self.on_hold
             .call(matches!(phase, Phase::Dragging | Phase::Returning));
+        self.tell();
     }
 
     /// Takes the gesture, unless the page is leaving: the next back is the next page's, so one
@@ -161,7 +195,7 @@ impl Slide {
             BackGesture::Progressed(progress) => {
                 if phase == Phase::Dragging {
                     let taken = self.state.borrow().taken;
-                    let position = taken + progress * (BACK_DRAG_SHARE - taken);
+                    let position = taken + progress * BACK_DRAG_SHARE * (1.0 - taken);
                     self.place(position);
                     self.track(position);
                 }
@@ -184,6 +218,26 @@ impl Slide {
             }
         }
         true
+    }
+
+    /// Brings the page in the way going back takes it away.
+    fn arrive(&self) {
+        // One opened from the page beneath as the page over that leaves.
+        let leaving = self.state.borrow().phase == Phase::Leaving;
+        if leaving {
+            self.gone();
+        }
+        if !self.settle.moves() {
+            return;
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            state.direction = 1.0;
+            state.tracked = None;
+        }
+        self.pressing.set(Vec::new());
+        self.place(1.0);
+        self.start(Phase::Returning, 0.0);
     }
 
     fn reset(&self) {
@@ -310,11 +364,16 @@ impl Slide {
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
+    #[prop(default = ComponentRef::new())] api: ComponentRef<BackSlideApi>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
     /// Hears whether a gesture holds the page or one called off is still bringing it back: the next
     /// gesture is this slide's to catch, though what shows beneath may go back too.
     #[prop(default = Callback::default())]
     on_hold: Callback<bool>,
+    /// Hears how much of the page `behind` the moving one covers (1 to 0) as they move, and `None`
+    /// once they are at rest: for what stays still over both and changes with them.
+    #[prop(default = Callback::default())]
+    on_slide: Callback<Option<f32>>,
     behind: Option<RenderFn<ReadSignal<f32>, NodeId>>,
     children: Child,
 ) -> NodeId {
@@ -324,6 +383,7 @@ pub fn BackSlide(
     let revealing = create_signal(false);
     let undecided = create_signal(true);
     let pressing = create_signal(Vec::new());
+    let enabled = create_memo(move || enabled.get());
     let slide = store(Slide {
         settle: use_settle(),
         state: RefCell::new(State {
@@ -346,7 +406,10 @@ pub fn BackSlide(
         behind: behind.is_some(),
         on_back,
         on_hold,
+        on_slide,
+        enabled,
     });
+    api.fill(BackSlideApi(slide));
     let animation = create_animation(
         move |frame| slide.value().step(frame).is_some(),
         move || slide.value().finish(),
@@ -380,14 +443,16 @@ pub fn BackSlide(
     let page = view! {
         <Frame translate={shift}>{children}</Frame>
     };
-    crate::layer_stack::goes_back(enabled, move |gesture| slide.value().gesture(gesture));
+    crate::layer_stack::goes_back(enabled.into_prop_value(), move |gesture| {
+        slide.value().gesture(gesture)
+    });
     let Some(behind) = behind else {
         return page;
     };
     view! {
         <Layers>
             <Show value={revealing}>||
-                <Frame translate={behind_shift}>
+                <Frame translate={behind_shift} accessibility_hidden={undecided}>
                     <Layers>
                         <Interactive
                             on_pointer={move |input: PointerInput| {

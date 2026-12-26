@@ -14,8 +14,7 @@ fn in_a_narrow_pane_a_deleted_block_puts_restore_below_its_notice() {
     // pane, shows them: the deleted block's tab is brought up again from Recently Deleted.
     host.click("#file-tree.orphans.chevron");
     host.click("TreeItem \"beui demo\"");
-    host.wait("#workspace.deleted.restore");
-    host.run(&["settle"]);
+    host.wait_still("#workspace.deleted.restore");
     let bar = host.place("#workspace.deleted");
     let restore = host.place("#workspace.deleted.restore");
     assert!(

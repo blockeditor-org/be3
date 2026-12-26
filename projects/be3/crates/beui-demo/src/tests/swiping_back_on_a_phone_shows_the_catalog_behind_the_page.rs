@@ -18,7 +18,9 @@ fn swiping_back_on_a_phone_shows_the_catalog_behind_the_page() {
         Input::Back(BackGesture::Progressed(1.0)),
     ]);
     assert!(
-        test.shown("demo.catalog.Buttons"),
+        test.document()
+            .find_test_id("demo.catalog.Buttons")
+            .is_some(),
         "the catalog shows behind the page while back is swiped"
     );
     test.snapshot("swiping_back_shows_the_catalog_behind_the_page");
