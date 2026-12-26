@@ -141,6 +141,13 @@ impl Computation {
         let stale = read
             .iter()
             .any(|(source, version)| source.source().version.get() != *version);
+        // A memo invalidated since it was read has the version it had until something reads it
+        // again, and told only the readers it had.
+        let unsettled = read.iter().any(|(source, _)| {
+            let producer = source.source().producer.borrow().upgrade();
+            producer
+                .is_some_and(|producer| matches!(producer.state.get(), State::Check | State::Dirty))
+        });
         let tracking = next_tracking();
         self.tracking.set(tracking);
         let dependencies = read
@@ -159,6 +166,8 @@ impl Computation {
         self.state.set(State::Clean);
         if stale {
             self.invalidate(State::Dirty);
+        } else if unsettled {
+            self.invalidate(State::Check);
         }
     }
 
