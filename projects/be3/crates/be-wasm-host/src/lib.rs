@@ -412,7 +412,7 @@ impl Host {
                 Some(module) => Arc::clone(module),
                 None => {
                     let module = bytes
-                        .and_then(|bytes| engine::compile(scope, &bytes))
+                        .and_then(|bytes| engine::compile(scope, &bytes, &key))
                         .map_err(|error| {
                             format!("the library {identity} could not be loaded: {error}")
                         })?;
@@ -428,7 +428,6 @@ impl Host {
 }
 
 impl Host {
-    /// A library's bytes, checked against its identity once, and what it imports.
     /// The library `identity`'s shape, with its bytes when this call read them: the shapes are
     /// kept for the life of the process, as every load of an app linking the library reads
     /// its imports, but not its bytes, which only a library trimmed afresh needs
@@ -462,7 +461,6 @@ pub(crate) struct Beside<'a> {
     pub(crate) imported: &'a dyn Fn() -> Vec<u8>,
 }
 
-/// A module's bytes as V8 takes them. The tests write their guests as text.
 /// The library `identity`'s bytes, read with `library` and checked.
 fn read_library(
     identity: &str,
@@ -470,12 +468,13 @@ fn read_library(
 ) -> Result<Vec<u8>, String> {
     library(identity)
         .and_then(|bytes| {
-            be_wasm_dylink::check_library(&bytes, identity)?;
+            cache::check_library(&bytes, identity)?;
             source(bytes)
         })
         .map_err(|error| format!("the library {identity} could not be loaded: {error}"))
 }
 
+/// A module's bytes as V8 takes them. The tests write their guests as text.
 fn source(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     #[cfg(test)]
     return wat::parse_bytes(&bytes)
@@ -601,7 +600,7 @@ impl Running {
                     (_, Some(limit)) => engine::limited(bytes, limit)?,
                     (_, None) => bytes,
                 };
-                engine::compile(scope, &bytes)?
+                engine::compile(scope, &bytes, "")?
             }
             Code::Compiled(module) => module,
         };

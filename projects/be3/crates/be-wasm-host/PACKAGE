@@ -38,6 +38,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -68,6 +69,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -106,6 +108,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -136,6 +139,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -174,6 +178,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -204,6 +209,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -242,6 +248,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -272,6 +279,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -310,6 +318,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -340,6 +349,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -377,6 +387,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -406,6 +417,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },
@@ -443,6 +455,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:wasm-encoder-0.257.1",
                 "//third-party/rust:wasmparser-0.257.1",
                 "//third-party/rust:wgpu-30.0.2",
+                "//third-party/rust:xxhash-rust-0.8.19",
             ],
             "examples": {
                 "gpu-calls": {
@@ -472,6 +485,7 @@ write_package_value("rust.crate", {
                         "//third-party/rust:wasmparser-0.257.1",
                         "//third-party/rust:wat-1.257.1",
                         "//third-party/rust:wgpu-30.0.2",
+                        "//third-party/rust:xxhash-rust-0.8.19",
                     ],
                     "features": [],
                 },

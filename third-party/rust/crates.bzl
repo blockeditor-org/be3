@@ -74658,6 +74658,9 @@ third_party = {
         },
         "profile_flags": [
             "-Cdebuginfo=0",
+            "-Copt-level=2",
+            "-Cdebug-assertions=off",
+            "-Coverflow-checks=off",
         ],
         "version": "0.8.19",
     },

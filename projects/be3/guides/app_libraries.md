@@ -90,7 +90,8 @@ linked against. A library's identity is the SHA-256 of its module. A linked
 module names its whole closure, in dependency order, as exported globals
 `__be3_lib_<position>_<identity>`. Libraries are staged as
 `lib-<identity>.wasm`; both hosts hash it before use and refuse one whose
-hash is not its name.
+hash is not its name. With a code cache a native host does so once on a device and then
+knows the library by a faster checksum it kept (be-wasm-host's `cache::check_library`).
 
 Every linked module carries a `be3.lib` custom section listing its name, the
 libraries it needs, and the Rust archives and C libraries it holds; the

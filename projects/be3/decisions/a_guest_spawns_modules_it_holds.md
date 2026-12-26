@@ -25,8 +25,10 @@ module's, and a module from bytes may be granted what any other is.
   `WebAssembly.Module`, which browsers share rather than copy.
 - **Libraries are the host's to find.** A module names them by hash and the host reads them from the
   files shipped with it, whichever module names them, and refuses one whose bytes do not hash to its
-  name. So a module compiled from bytes may link the shipped libraries, and nobody hands libraries
-  about.
+  name. They are checked as they are installed too, and whoever can change them can change the
+  host, so this is against damage: natively the hash is taken once on a device and a checksum
+  after that, as hashing 75 MB took 0.4 s of every start on a CPU without SHA instructions. So a
+  module compiled from bytes may link the shipped libraries, and nobody hands libraries about.
 - **The native host trims libraries as it loads them**, to the names `library-imports.txt` lists,
   which the build's stage writes from the modules it staged: V8 makes an object for every export of
   every instance, and the base library exports tens of thousands. A shipped module's imports are

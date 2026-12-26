@@ -19,6 +19,7 @@ v8.workspace = true
 getrandom.workspace = true
 wasm-encoder.workspace = true
 wasmparser.workspace = true
+xxhash-rust = { workspace = true, features = ["xxh3"] }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
