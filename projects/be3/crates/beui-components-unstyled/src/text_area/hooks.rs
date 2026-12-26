@@ -1,5 +1,4 @@
 use std::ops::Range;
-use std::rc::Rc;
 
 use beui_text_editor_core::schema::basic;
 use beui_text_editor_core::{LineLook, ListMarker, MarkSet, SynHlStyle, SyntaxHighlight};
@@ -12,7 +11,8 @@ use beui_view::types::{
 
 use super::Context;
 use super::geometry::DocumentGeometry;
-use super::rows::{Lettering, Row, RowTable, quote_in_text, quoted_nesting_em};
+use super::lines::RowModel;
+use super::rows::{Lettering, RowTable, quote_in_text, quoted_nesting_em};
 use super::state::TextAreaState;
 
 /// A row of the area for its face to draw: the face returns a base `Text` in these, which the
@@ -28,7 +28,7 @@ pub struct TextRowHandle {
     pub invisibles: Memo<Vec<TextInvisible>>,
     pub carets: Memo<Vec<RowCaret>>,
     pub(super) cx: Context,
-    pub(super) model: Memo<Rc<Row>>,
+    pub(super) model: RowModel,
     /// Where the input method's anchor stands in the row, if it is on it.
     pub(super) anchor: Memo<Option<usize>>,
 }
@@ -251,8 +251,8 @@ impl Margin {
 #[derive(Clone, Copy)]
 pub struct TextLineHandle {
     pub state: TextAreaState,
+    pub(super) model: RowModel,
     pub line: Memo<usize>,
-    pub start: Memo<usize>,
     pub look: Memo<LineLook>,
     pub padding: Memo<Sides>,
     pub size: Memo<f32>,
@@ -389,12 +389,17 @@ impl TextLineHandle {
         })
     }
 
+    /// The language of the code block this line opens, nothing of a line that opens none.
     pub fn code_language(&self) -> Memo<String> {
-        let (state, start) = (self.state, self.start);
+        let (state, model) = (self.state, self.model);
+        let opens = self.opens_code();
         let content = state.content();
         create_memo(move || {
+            if !opens.get() {
+                return String::new();
+            }
             content.track();
-            let start = start.get();
+            let start = model.start();
             state.with_snapshot(|snapshot| {
                 snapshot
                     .formats
@@ -408,7 +413,7 @@ impl TextLineHandle {
     }
 
     pub fn code_text(&self) -> String {
-        let start = self.start.get_untracked();
+        let start = untrack(|| self.model.start());
         self.state
             .with_snapshot(|snapshot| code_block_text(&snapshot.bytes, snapshot.highlight(), start))
     }

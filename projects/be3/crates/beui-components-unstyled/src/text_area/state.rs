@@ -652,7 +652,7 @@ impl TextAreaState {
                 placeholder: shown,
                 columns: None,
             };
-            let row = build_row(&inputs, line, start, end, newline);
+            let row = build_row(&inputs, start, end, newline);
             let quote = row.look.quote;
             let options = RichOptions {
                 wrap_width: (wrap - quote as f32 * square).max(1.0),

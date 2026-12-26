@@ -220,11 +220,12 @@ pub struct Invisible {
     pub always: bool,
 }
 
+/// A line as it is laid out. Its bytes (`Segment::source`, `Invisible::source`, `look`) count from
+/// the line's own start, so a row stands as it is while the lines above it change.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Row {
-    pub line: usize,
-    pub start: usize,
-    pub end: usize,
+    /// How many bytes the line has, its newline apart.
+    pub len: usize,
     pub display: String,
     pub spans: Vec<RowSpan>,
     pub segments: Vec<Segment>,
@@ -247,33 +248,6 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn moved(&self, line: usize, start: usize) -> Row {
-        let shift = |at: usize| at + start - self.start;
-        Row {
-            line,
-            start,
-            end: shift(self.end),
-            look: self.look.shifted(start as isize - self.start as isize),
-            segments: self
-                .segments
-                .iter()
-                .map(|segment| Segment {
-                    source: shift(segment.source.start)..shift(segment.source.end),
-                    ..segment.clone()
-                })
-                .collect(),
-            invisibles: self
-                .invisibles
-                .iter()
-                .map(|invisible| Invisible {
-                    source: shift(invisible.source),
-                    ..invisible.clone()
-                })
-                .collect(),
-            ..self.clone()
-        }
-    }
-
     pub fn to_display(&self, byte: usize) -> usize {
         if self.placeholder {
             return 0;
@@ -324,14 +298,14 @@ impl Row {
                 .iter()
                 .rev()
                 .find(|segment| segment.display.end <= display)
-                .map_or(self.start, |segment| segment.source.end),
+                .map_or(0, |segment| segment.source.end),
         };
-        source.clamp(self.start, self.end)
+        source.min(self.len)
     }
 
     pub fn display_range(&self, range: &Range<usize>) -> Range<usize> {
-        let start = self.to_display(range.start.max(self.start));
-        let end = match range.end > self.end {
+        let start = self.to_display(range.start);
+        let end = match range.end > self.len {
             true => self.newline_display_end(),
             false => self.to_display(range.end),
         };
@@ -341,7 +315,7 @@ impl Row {
     fn newline_display_end(&self) -> usize {
         self.segments
             .iter()
-            .find(|segment| segment.source.start == self.end && segment.source.len() == 1)
+            .find(|segment| segment.source.start == self.len && segment.source.len() == 1)
             .map_or(self.display_end_of_source(), |segment| segment.display.end)
     }
 
@@ -395,6 +369,36 @@ impl Row {
                 SpanKind::Inline(index) => Some(index),
                 _ => None,
             })
+    }
+}
+
+/// A row where its line stands in the document, for what counts bytes from the document's start.
+pub struct PlacedRow {
+    pub row: std::rc::Rc<Row>,
+    pub start: usize,
+}
+
+impl PlacedRow {
+    pub fn end(&self) -> usize {
+        self.start + self.row.len
+    }
+
+    /// Whether a caret at `byte` stands in it.
+    pub fn holds(&self, byte: usize) -> bool {
+        byte >= self.start && byte <= self.end()
+    }
+
+    pub fn to_display(&self, byte: usize) -> usize {
+        self.row.to_display(byte.saturating_sub(self.start))
+    }
+
+    pub fn to_source(&self, display: usize) -> usize {
+        self.start + self.row.to_source(display)
+    }
+
+    pub fn inline_source(&self, item: usize) -> Option<Range<usize>> {
+        let source = self.row.inline_source(item)?;
+        Some(self.start + source.start..self.start + source.end)
     }
 }
 
@@ -502,12 +506,12 @@ fn control_font(font: FontId) -> FontId {
 
 fn invisibles_of(
     row: &Row,
-    bytes: &[u8],
+    line: &[u8],
     skip: &Range<usize>,
     trailing_from: usize,
 ) -> Vec<Invisible> {
     let mut found = Vec::new();
-    for (at, byte) in bytes.iter().enumerate().take(row.end).skip(row.start) {
+    for (at, byte) in line.iter().enumerate() {
         let Some(glyph) = invisible_marker(*byte) else {
             continue;
         };
@@ -545,6 +549,8 @@ fn invisibles_of(
 
 struct Builder<'a> {
     inputs: &'a RowInputs<'a>,
+    /// Where the line starts: what it pushes is found in the document's bytes, and kept from there.
+    start: usize,
     row: Row,
     fonts: Vec<FontId>,
 }
@@ -568,6 +574,7 @@ impl Builder<'_> {
         style: Lettering,
         kind: SpanKind,
     ) {
+        let source = source.start - self.start..source.end - self.start;
         let start = self.row.display.len();
         self.row.display.push_str(text);
         let display = start..self.row.display.len();
@@ -694,6 +701,8 @@ pub struct RowKey {
     placeholder: Option<String>,
     props: MarkSet,
     look: LineLook,
+    /// Whether it is the document's first line, which nothing is set apart from.
+    first: bool,
     voids: Vec<MarkSet>,
     columns: Option<std::rc::Rc<TableColumns>>,
 }
@@ -749,6 +758,7 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> R
             .map(|block| block.props.clone())
             .unwrap_or_default(),
         look: highlight.line_look(start).shifted(-(start as isize)),
+        first: start == 0,
         voids: snapshot
             .formats
             .as_deref()
@@ -761,7 +771,7 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> R
     }
 }
 
-pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newline: bool) -> Row {
+pub fn build_row(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> Row {
     let snapshot = inputs.snapshot;
     let bytes = &snapshot.bytes;
     let highlight = snapshot.highlight();
@@ -792,10 +802,9 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     let formats = snapshot.formats.as_deref();
     let mut builder = Builder {
         inputs,
+        start,
         row: Row {
-            line,
-            start,
-            end,
+            len: end - start,
             props: formats
                 .and_then(|formats| formats.block_at(start))
                 .map(|block| block.props.clone())
@@ -818,7 +827,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         true => LineLook::at(start),
         false => highlight.line_look(start),
     };
-    builder.row.look = look.clone();
+    builder.row.look = look.shifted(-(start as isize));
     let mut marker = look.marker.start.clamp(start, end)..look.marker.end.clamp(start, end);
     let mut marked = look.list.is_some() || !marker.is_empty();
     // A code line's prefix and marker take its code's monospace, so they make it no taller.
@@ -852,7 +861,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         let from = builder.table_lead(index.max(marker.end)..end, body);
         gutter += from.1;
         builder.table_row(table, from.0..end, &columns, gutter, body);
-        builder.row.space = line_space(&look, line, &options);
+        builder.row.space = line_space(&look, start == 0, &options);
         let delimiter = table.row == TableRow::Delimiter;
         let mut row = finish(builder, body);
         if delimiter {
@@ -976,10 +985,16 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         builder.fonts.push(ending);
     }
     if invisibles {
-        builder.row.invisibles = invisibles_of(&builder.row, bytes, &marker, trailing_from);
+        let skip = marker.start - start..marker.end - start;
+        builder.row.invisibles = invisibles_of(
+            &builder.row,
+            &bytes[start..end],
+            &skip,
+            trailing_from - start,
+        );
     }
-    hang_into_margin(&mut builder.row, &look, &options);
-    builder.row.space = line_space(&look, line, &options);
+    hang_into_margin(&mut builder.row, &options);
+    builder.row.space = line_space(&look, start == 0, &options);
     if newline && invisibles {
         let style = Lettering::unseen(ending);
         let at = builder.row.display.len();
@@ -990,7 +1005,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             .map_or(style.font.size, |line| line.size().x);
         builder.push(BLANK, end..end + 1, false, style, SpanKind::Blank(width));
         builder.row.invisibles.push(Invisible {
-            source: end,
+            source: end - start,
             display: at..builder.row.display.len(),
             glyph: NEWLINE_MARKER,
             font: style.font,
@@ -1012,11 +1027,11 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     finish(builder, body)
 }
 
-fn hang_into_margin(row: &mut Row, look: &LineLook, options: &RowOptions) {
-    if look.hang.is_empty() || !look.marker.is_empty() {
+fn hang_into_margin(row: &mut Row, options: &RowOptions) {
+    if row.look.hang.is_empty() || !row.look.marker.is_empty() {
         return;
     }
-    let end = row.to_display(look.hang.end);
+    let end = row.to_display(row.look.hang.end);
     let width: f32 = row
         .spans
         .iter()
@@ -1032,7 +1047,7 @@ fn hang_into_margin(row: &mut Row, look: &LineLook, options: &RowOptions) {
     row.hang = end;
 }
 
-fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) {
+fn line_space(look: &LineLook, first: bool, options: &RowOptions) -> (f32, f32) {
     let DocumentGeometry {
         heading_space,
         quote_space,
@@ -1042,7 +1057,7 @@ fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) 
     } = options.geometry;
     let scale = options.scale();
     let mut above = match look.heading {
-        1..=3 if line > 0 => heading_space[usize::from(look.heading) - 1],
+        1..=3 if !first => heading_space[usize::from(look.heading) - 1],
         _ => 0.0,
     };
     let mut below = 0.0;
