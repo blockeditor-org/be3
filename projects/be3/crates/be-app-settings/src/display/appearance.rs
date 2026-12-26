@@ -1,8 +1,9 @@
 use be_sdk_beui::be_block::DisplaySettings;
+use be_sdk_beui::be_block::display_settings::GlassUse;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, ThemeKind};
-use be_sdk_beui::{Editor, LayeredSettingsRow, PreferenceSourcesWatch};
+use be_sdk_beui::{Editor, HostEffects, LayeredSettingsRow, PreferenceSourcesWatch};
 
 use super::ui::Settings;
 use crate::custom::unlisted;
@@ -28,6 +29,18 @@ pub(super) fn AppearanceSection(
     let motion_row = settings.row(&motion);
     let set_theme = settings.setter(&theme);
     let set_motion = settings.setter(&motion);
+    // Only where it does something: this host may draw no glass, and the E-paper theme has none.
+    let has_glass = create_memo(move || {
+        let sources = sources.get();
+        let theme = chosen_theme.get().or(below_theme.get());
+        let theme = theme.unwrap_or(sources.system.resolve().theme);
+        sources.effects != HostEffects::None && theme != ThemeKind::EPaper
+    });
+    let glass = DisplaySettings::glass_setting();
+    let chosen_glass = settings.value(&glass);
+    let below_glass = settings.fallback(&glass);
+    let glass_row = settings.row(&glass);
+    let set_glass = settings.setter(&glass);
     let scale = DisplaySettings::scale_setting();
     let chosen_scale = settings.value(&scale);
     let below_scale = settings.fallback(&scale);
@@ -98,6 +111,25 @@ pub(super) fn AppearanceSection(
                     />
                 </ListItem>
             </LayeredSettingsRow>
+            <Show value={has_glass}>
+                <LayeredSettingsRow
+                    setting={glass_row}
+                    label="Glass"
+                    description="Draws window frames and tabs as glass. Automatic turns it off where only software would draw it."
+                    locked={read_only}
+                    id={"display.glass".to_owned()}
+                >||
+                    <ListItem grow=1.0>
+                        <GlassSelect
+                            chosen={chosen_glass}
+                            inherited={move || below_glass.get().unwrap_or_default()}
+                            on_change={set_glass}
+                            disabled={read_only}
+                            @test_id={"display.glass"}
+                        />
+                    </ListItem>
+                </LayeredSettingsRow>
+            </Show>
             <LayeredSettingsRow
                 setting={scale_row}
                 label="Scale"
@@ -205,6 +237,26 @@ fn MotionSelect(
             chosen
             on_change
             label="Motion"
+            disabled
+        />
+    }
+}
+
+#[component]
+fn GlassSelect(
+    chosen: Prop<Option<GlassUse>>,
+    inherited: Prop<GlassUse>,
+    on_change: Callback<Option<GlassUse>>,
+    disabled: Prop<bool>,
+) -> NodeId {
+    view! {
+        <PreferenceSelect
+            choices={GlassUse::ALL.to_vec()}
+            name={GlassUse::name as fn(_) -> _}
+            inherited
+            chosen
+            on_change
+            label="Glass"
             disabled
         />
     }
