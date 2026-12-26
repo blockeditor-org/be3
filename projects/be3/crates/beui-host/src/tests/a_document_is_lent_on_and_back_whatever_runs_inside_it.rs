@@ -7,7 +7,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 #[test]
 fn a_document_is_lent_on_and_back_whatever_runs_inside_it() {
     let _root = crate::reactive::RootScope::new();
-    let label = || view! { <Frame fill=Color32::BLACK radius=0.0 /> };
+    let label = || {
+        view! {
+            <Frame fill=Color32::BLACK radius=0.0 />
+        }
+    };
     let (mut outer, mut inner) = (build_node(label), build_node(label));
     let shown = [outer.zone(), inner.zone()];
     let zone = || with_document(|document| document.zone());
