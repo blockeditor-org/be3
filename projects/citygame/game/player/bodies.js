@@ -115,9 +115,9 @@ function makeFolk() {
 }
 /** How fast whoever is drawn next is going, in metres a second. Where people are only moved in every third picture (page/pace.js) the shader
  *  lets them glide on in the two between; whoever carries something stays with it, and nobody glides who has just appeared or jumped. */
-const GLIDE = [0, 0, 0];
+const GLIDE = [0, 0, 0], inTrain = (y, z) => y > 11.5 && y < 13.5 && Math.abs(z) < TRACKZ + 1.7;
 function glide(c, x, y, z) {
-  const g = c.at9 ??= [x, y, z, -9], t = game.time, d = t - g[3], k = d > 0 && d < .06 && !c.toolN ? 1 / d : 0, u = (x - g[0]) * k, v = (y - g[1]) * k, w = (z - g[2]) * k, on = u * u + v * v + w * w < 36; g[0] = x; g[1] = y; g[2] = z; g[3] = t; GLIDE[0] = on ? u : 0; GLIDE[1] = on ? v : 0; GLIDE[2] = on ? w : 0;
+  const g = c.at9 ??= [x, y, z, -9], t = game.time, d = t - g[3], k = d > 0 && d < .06 && (!c.toolN || inTrain(y, z) && Math.abs(x - camera.position.x) > 30) ? 1 / d : 0, u = (x - g[0]) * k, v = (y - g[1]) * k, w = (z - g[2]) * k, s2 = u * u + v * v + w * w, on = s2 < 36 || s2 < 2500 && inTrain(y, z); g[0] = x; g[1] = y; g[2] = z; g[3] = t; GLIDE[0] = on ? u : 0; GLIDE[1] = on ? v : 0; GLIDE[2] = on ? w : 0;
 }
 /** Put somebody into this frame's picture, in the mesh for the distance. pose: the twenty numbers of game/life/gestures.js. */
 function drawFolk(k, x, y, z, yaw, pose, look, room, ly, extra, me = false) {

@@ -10,15 +10,15 @@ function pace(ms) {
   if (!p.brisk) { if (p.known && now > p.rest) { p.brisk = true; p.seen = p.kept = 0; } return; }
   p.seen++; if (quick) p.kept++; if (p.seen < 90) return; if (p.kept < 36) { p.brisk = false; p.rest = now + p.nap; p.nap = Math.min(60000, p.nap * 2); } else p.nap = 5000; p.seen = p.kept = 0;
 }
-/** Whether a train is going by in sight: its doors and passengers have to keep up with it. */
+/** Whether a train is going by close at hand, where one sees what its passengers hold: that does not glide along with them (glide() in player/bodies.js). */
 function trainSeen(t) {
-  if (!t.dx || Math.abs(t.x - P.x) > 70 || Math.abs(P.z) > 60) return false; const V = VIEW9, e = V.e; if (!e) return true;
+  if (!t.dx || Math.abs(t.x - P.x) > 52 || Math.abs(P.z) > 26 || Math.abs(P.y - 12) > 14) return false; const V = VIEW9, e = V.e; if (!e) return true;
   for (let u = -21; u <= 21; u += 6) { const x = t.x + u - V.x, y = 13.5 - V.y, z = t.z - V.z, k = -(x * e[8] + y * e[9] + z * e[10]); if (k < -4 || Math.abs(x * e[0] + y * e[1] + z * e[2]) - k * V.tw > 6 * V.lw || Math.abs(x * e[4] + y * e[5] + z * e[6]) - k * V.th > 6 * V.lh || hiddenBall(t.x + u, 13.5, t.z, 3.8)) continue; return true; } return false;
 }
 /** The storeys around and everybody in them, both at once or by turns. */
 function stepCity(dt) {
-  const p = PACE; game.calm = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager; game.brisk = game.calm && !trains.some(trainSeen); /* a train in sight needs its people in every picture, not the storeys */ p.odd ^= 1; p.owed += dt;
-  p.turn = game.brisk ? (p.turn + 1) % 3 : 0; p.owed2 += dt; p.since += dt; const people = !game.brisk || p.turn === 0, doors = !game.brisk || p.turn === 1; // storeys: a picture of their own if they can have it
+  const p = PACE; game.calm = p.brisk && lapse <= 1 && !lift.riding && !P.train && !game.eager; game.brisk = game.calm; p.odd ^= 1; p.owed += dt;
+  p.turn = game.brisk ? (p.turn + 1) % 3 : 0; p.owed2 += dt; p.since += dt; const people = !game.brisk || p.turn === 0 || trains.some(trainSeen), doors = !game.brisk || p.turn === 1; // storeys: a picture of their own if they can have it
   if (!game.calm || (game.brisk ? p.turn === 2 : p.odd)) { const t = performance.now(); attempt('the floors around', stream); p.spent = performance.now() - t; } else p.spent = -1;
   if (people && doors) { const d = Math.min(.05, p.owed2); p.owed = p.owed2 = p.since = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
   else if (people) { const d = Math.min(.05, p.owed); p.owed = p.since = 0; dyn.stale = true; attempt('people and what they carry', () => doorsAndPeople(d, 1)); }
