@@ -4794,14 +4794,11 @@ impl<H: Host> Replicas<H> {
         &mut self,
         block: Uuid,
         change: Change,
-    ) -> Option<impl Future<Output = bool> + 'static> {
+    ) -> Option<impl Future<Output = Option<bool>> + 'static> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
-            answered
-                .await
-                .ok()
-                .and_then(|outcome| outcome.decode::<bool>().ok())
-                .unwrap_or(false)
+            let outcome = answered.await.ok()?;
+            Some(outcome.decode::<bool>().unwrap_or(false))
         })
     }
 

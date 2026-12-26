@@ -1127,8 +1127,12 @@ which whatever runs the editors steps each frame through its `TransferHost`)
 each wait on it: a refusal leaves the block where it was and says why
 (`refuse_transfer`, `refuse_reorder`, `refuse_copy`). A move adds the block to
 its destination, then changes its parent, and takes it out of its source last,
-so an app killed at any point leaves it in one of them at least; a source that
-does not let go has the first two undone. Before any of that, each is
+so an app killed at any point leaves it in one of them at least: its parent says
+which it is in, a second folder that lists it shows a link, and removing the link
+or making the move again tidies that up. A source that does not let go has undone
+what the move did, not a link that was there before; an answer that never came
+(`ChildAnswer::Lost`) undoes nothing. The moves of one block run one after
+another, and none goes into the block itself or what lies in it. Before any of that, each is
 refused unless the account may edit the containers it changes, and the block
 itself when it gets another parent (`be_host_stack::access`, under any
 simulated); only the account's own Unfiled passes without asking, and a

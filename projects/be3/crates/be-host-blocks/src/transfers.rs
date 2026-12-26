@@ -7,7 +7,7 @@
 //! a `TransferHost`'s.
 
 use be_block_graph::BlockParent;
-use be_host_stack::ChildChanged;
+use be_host_stack::{ChildAnswer, ChildChanged};
 use uuid::Uuid;
 
 /// Where a block an editor moves or deletes is taken from.
@@ -280,7 +280,6 @@ impl Transfers {
             let stage = match transfer.stage {
                 TransferStage::Add => "to add to its destination",
                 TransferStage::Adding(_) => "adding to its destination",
-                TransferStage::Added => "added to its destination",
                 TransferStage::Take => "to take out of its source",
                 TransferStage::Taking(_) => "taking out of its source",
             };
@@ -355,16 +354,16 @@ impl Transfers {
         if unchecked_child && self.refused_unlisted(child) {
             return;
         }
-        if child == parent
-            || self
-                .transfers
-                .iter()
-                .any(|pending| pending.child == child && pending.destination == Some(parent))
-        {
+        let last = self.last_of(child);
+        if child == parent || last.is_some_and(|last| last.destination == Some(parent)) {
+            return;
+        }
+        let waits = last.is_some();
+        if !linked && refused_within(parent, child) {
             return;
         }
         host.remember_type(child, block_type);
-        if is_unfiled(parent) && !unchecked_child {
+        if is_unfiled(parent) && !unchecked_child && !waits {
             if !linked {
                 be_host_stack::set_parent(child, BlockParent::Block(parent));
             }
@@ -382,6 +381,7 @@ impl Transfers {
             destination: Some(parent),
             parent_after: (!linked).then_some(BlockParent::Block(parent)),
             stage: TransferStage::Add,
+            before: None,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
@@ -421,10 +421,12 @@ impl Transfers {
         if unchecked_child && self.refused_unlisted(child) {
             return;
         }
+        if !is_reference && refused_within(destination, child) {
+            return;
+        }
         if self
-            .transfers
-            .iter()
-            .any(|pending| pending.child == child && pending.destination == Some(destination))
+            .last_of(child)
+            .is_some_and(|last| last.destination == Some(destination))
         {
             return;
         }
@@ -447,6 +449,7 @@ impl Transfers {
             destination: Some(destination),
             parent_after: (!is_reference).then_some(BlockParent::Block(destination)),
             stage: TransferStage::Add,
+            before: None,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
@@ -489,8 +492,8 @@ impl Transfers {
             if let Some(answer) = &reorder.answer {
                 match answer.answer() {
                     None => self.reorders.push(reorder),
-                    Some(false) => refuse_reorder(reorder.parent, reorder.child),
-                    Some(true) => {}
+                    Some(ChildAnswer::Refused) => refuse_reorder(reorder.parent, reorder.child),
+                    Some(ChildAnswer::Made | ChildAnswer::Lost) => {}
                 }
                 continue;
             }
@@ -597,11 +600,10 @@ impl Transfers {
         if unchecked_child && self.refused_unlisted(child) {
             return;
         }
-        if self.transfers.iter().any(|pending| {
-            pending.child == child
-                && pending.source == Some(source)
-                && pending.destination.is_none()
-        }) {
+        if self
+            .last_of(child)
+            .is_some_and(|last| last.source == Some(source) && last.destination.is_none())
+        {
             return;
         }
         host.remember_type(child, block_type);
@@ -620,6 +622,7 @@ impl Transfers {
             destination: None,
             parent_after: None,
             stage: TransferStage::Add,
+            before: None,
             unchecked_child,
             unlisted_since: None,
             stalled_since: None,
@@ -633,8 +636,13 @@ impl Transfers {
         host: &mut impl TransferHost,
         now: std::time::Duration,
     ) {
-        let pending = std::mem::take(&mut self.transfers);
-        for mut transfer in pending {
+        let mut pending = std::collections::VecDeque::from(std::mem::take(&mut self.transfers));
+        while let Some(mut transfer) = pending.pop_front() {
+            // One at a time for each block, in the order they were asked for.
+            if self.last_of(transfer.child).is_some() {
+                self.transfers.push(transfer);
+                continue;
+            }
             if transfer.unchecked_child {
                 if be_host_stack::node(transfer.child).is_none() {
                     let since = *transfer.unlisted_since.get_or_insert(now);
@@ -656,6 +664,12 @@ impl Transfers {
                 }
             }
             if matches!(transfer.stage, TransferStage::Add) {
+                // Where the one before it put the block (`done`): it is there.
+                if transfer.destination.map(SidebarDragSource::Block) == transfer.source
+                    && transfer.source.is_some()
+                {
+                    continue;
+                }
                 // Begun once both of its ends are at hand, so it seldom stops halfway.
                 let away = |block| !is_unfiled(block) && be_host_stack::out_of_reach(block);
                 if transfer.containers().any(away) {
@@ -668,8 +682,21 @@ impl Transfers {
                     self.refused_transfer(transfer, refusing);
                     continue;
                 }
+                if let Some(within) = transfer.goes_within() {
+                    self.refused_transfer(transfer, within);
+                    continue;
+                }
+                let listed = transfer.adds_to().is_some_and(|destination| {
+                    let node = be_host_stack::node(destination);
+                    // Not read yet, it may.
+                    node.and_then(|node| node.refers_to(transfer.child)) != Some(false)
+                });
+                let before = Before {
+                    parent: be_host_stack::node(transfer.child).and_then(|node| node.parent),
+                    listed,
+                };
                 transfer.stage = match transfer.adds_to() {
-                    None => TransferStage::Added,
+                    None => TransferStage::Take,
                     Some(destination) => {
                         let adding = change_child(
                             host,
@@ -692,6 +719,7 @@ impl Transfers {
                     }
                 };
                 transfer.stalled_since = None;
+                transfer.before = Some(before);
             }
             if let (TransferStage::Adding(answer), Some(destination)) =
                 (&transfer.stage, transfer.destination)
@@ -701,14 +729,25 @@ impl Transfers {
                         self.transfers.push(transfer);
                         continue;
                     }
-                    Some(false) => {
+                    Some(ChildAnswer::Refused) => {
+                        // It added nothing.
+                        transfer.before = None;
                         self.refused_transfer(transfer, destination);
                         continue;
                     }
-                    Some(true) => transfer.stage = TransferStage::Added,
+                    Some(ChildAnswer::Lost) => {
+                        be_host_stack::placing(transfer.child, false);
+                        continue;
+                    }
+                    Some(ChildAnswer::Made) => transfer.stage = TransferStage::Take,
                 }
             }
-            if matches!(transfer.stage, TransferStage::Added) {
+            if matches!(transfer.stage, TransferStage::Take) {
+                // Another block's move may have put its destination in it meanwhile.
+                if let Some(within) = transfer.goes_within() {
+                    self.refused_transfer(transfer, within);
+                    continue;
+                }
                 match (transfer.parent_after, transfer.source) {
                     (Some(parent), _) => be_host_stack::set_parent(transfer.child, parent),
                     (None, Some(SidebarDragSource::Root)) => {
@@ -722,9 +761,9 @@ impl Transfers {
                 if transfer.parent_after.is_none() {
                     be_host_stack::placing(transfer.child, false);
                 }
-                transfer.stage = TransferStage::Take;
             }
             let Some(SidebarDragSource::Block(source)) = transfer.source else {
+                transfer.done(&mut pending);
                 continue;
             };
             if matches!(transfer.stage, TransferStage::Take) {
@@ -747,35 +786,46 @@ impl Transfers {
             if let TransferStage::Taking(answer) = &transfer.stage {
                 match answer.answer() {
                     None => self.transfers.push(transfer),
-                    Some(false) => self.refused_transfer(transfer, source),
-                    Some(true) => {}
+                    Some(ChildAnswer::Refused) => self.refused_transfer(transfer, source),
+                    // It may have let go, so nothing is undone: the block stays in its destination.
+                    Some(ChildAnswer::Lost) => {}
+                    Some(ChildAnswer::Made) => transfer.done(&mut pending),
                 }
             }
         }
     }
 
+    /// The last transfer of `child` under way.
+    fn last_of(&self, child: Uuid) -> Option<&PendingTransfer> {
+        self.transfers
+            .iter()
+            .rfind(|pending| pending.child == child)
+    }
+
     /// `container` refused a transfer's change: its type did, or the account may not edit it. The
-    /// block stays where it was, taken out of the destination again if that already has it, and
-    /// the person is told why.
+    /// block stays where it was, what the transfer did undone (`Before`), and the person is told
+    /// why.
     fn refused_transfer(&mut self, transfer: PendingTransfer, container: Uuid) {
         be_host_stack::placing(transfer.child, false);
         let into = transfer.source != Some(SidebarDragSource::Block(container));
         refuse_transfer(container, &transfer.name, into);
-        if !matches!(
-            transfer.stage,
-            TransferStage::Take | TransferStage::Taking(_)
-        ) {
+        let Some(before) = &transfer.before else {
             return;
+        };
+        if transfer.parent_after.is_some()
+            && let Some(parent) = before.parent
+        {
+            be_host_stack::set_parent(transfer.child, parent);
         }
-        if transfer.parent_after.is_some() {
-            be_host_stack::set_parent(transfer.child, BlockParent::Block(container));
-        }
-        if let Some(destination) = transfer.adds_to() {
+        if !before.listed
+            && let Some(destination) = transfer.adds_to()
+        {
             self.transfers.push(PendingTransfer {
                 source: Some(SidebarDragSource::Block(destination)),
                 destination: None,
                 parent_after: None,
                 stage: TransferStage::Take,
+                before: None,
                 stalled_since: None,
                 ..transfer
             });
@@ -865,11 +915,12 @@ impl Transfers {
                     continue;
                 }
                 // Refused before any copy was made: nothing is left behind.
-                Some(false) => {
+                Some(ChildAnswer::Refused) => {
                     refuse_copy(copy.container);
                     continue;
                 }
-                Some(true) => {}
+                Some(ChildAnswer::Lost) => continue,
+                Some(ChildAnswer::Made) => {}
             }
             // Made: the copy exists, detached, and goes in the container now. A host stopped
             // before this leaves it detached, and the container still names it.
@@ -930,6 +981,31 @@ fn refused_editing(container: Uuid, child: Uuid, into: bool) -> bool {
     true
 }
 
+/// Refuses moving `child` into itself or into what lies in it, where nothing above would hold
+/// either.
+fn refused_within(destination: Uuid, child: Uuid) -> bool {
+    if !lies_within(destination, child) {
+        return false;
+    }
+    refuse_transfer(destination, &name_of(child, "that block"), true);
+    true
+}
+
+/// Whether `block` is `above` or lies in it at any depth, as far as the graph knows.
+fn lies_within(block: Uuid, above: Uuid) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut at = Some(block);
+    while let Some(block) = at.filter(|block| seen.insert(*block)) {
+        if block == above {
+            return true;
+        }
+        at = be_host_stack::node(block)
+            .and_then(|node| node.parent)
+            .and_then(BlockParent::block);
+    }
+    false
+}
+
 /// A deleted block the account may not edit cannot be restored.
 fn refuse_restore(block: Uuid) {
     let name = name_of(block, "That block");
@@ -943,6 +1019,9 @@ struct PendingTransfer {
     destination: Option<Uuid>,
     parent_after: Option<BlockParent>,
     stage: TransferStage,
+    /// What it found as it began to change its destination: none before that, and while it undoes
+    /// another.
+    before: Option<Before>,
     /// Gives the block another parent, which the account must edit, before the graph listed it
     /// (`child_unchecked`): it waits for the graph, then is checked before anything else.
     unchecked_child: bool,
@@ -953,6 +1032,14 @@ struct PendingTransfer {
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
     name: String,
+}
+
+/// Where a transfer's block was before it, to undo no more than it did.
+#[derive(Clone, Copy)]
+struct Before {
+    parent: Option<BlockParent>,
+    /// Whether the destination listed the block already, as a link to it, or may have.
+    listed: bool,
 }
 
 #[derive(Clone)]
@@ -981,6 +1068,30 @@ impl PendingTransfer {
         self.destination
             .filter(|destination| !is_unfiled(*destination))
     }
+
+    /// Its destination, when that would become the block's parent though it lies within it.
+    fn goes_within(&self) -> Option<Uuid> {
+        self.parent_after?
+            .block()
+            .filter(|parent| lies_within(*parent, self.child))
+    }
+
+    /// It is done: what `waiting` holds for its block, asked for from where this one took it,
+    /// takes it from where it is now.
+    fn done(&self, waiting: &mut std::collections::VecDeque<Self>) {
+        let (Some(from), Some(to)) = (self.source, self.destination) else {
+            return;
+        };
+        let to = match is_unfiled(to) {
+            true => SidebarDragSource::Unfiled,
+            false => SidebarDragSource::Block(to),
+        };
+        for later in waiting {
+            if later.child == self.child && later.source == Some(from) {
+                later.source = Some(to);
+            }
+        }
+    }
 }
 
 /// A transfer puts a block in its destination, gives it its parent, then takes it out of its
@@ -991,7 +1102,7 @@ impl PendingTransfer {
 enum TransferStage {
     Add,
     Adding(ChildChanged),
-    Added,
+    /// To change its parent and take it out of its source.
     Take,
     Taking(ChildChanged),
 }
