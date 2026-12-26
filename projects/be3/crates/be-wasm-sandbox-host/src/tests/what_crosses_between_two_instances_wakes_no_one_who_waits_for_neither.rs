@@ -32,18 +32,26 @@ fn what_crosses_between_two_instances_wakes_no_one_who_waits_for_neither() {
     pump.turn();
     while pump.woken.try_recv().is_ok() {}
 
-    let asked = be_wasm_capabilities_testing::command("cover shelf Emma");
-    pump.executor.enter(|| holder.send(vec![asked]));
-    pump.turn();
-    pump.wait();
-    let (holder, heard) = pump.run(async move {
-        let heard = holder.next().await.unwrap().expect("the guest runs");
-        (holder, heard)
+    let heard = Rc::new(RefCell::new(None));
+    let hears = Rc::clone(&heard);
+    pump.executor.enter(|| {
+        let asked = be_wasm_capabilities_testing::command("cover shelf Emma");
+        holder.send(vec![asked]);
+        be_wasm_ops::guest::spawn(async move {
+            let next = holder.next().await.unwrap().expect("the guest runs");
+            *hears.borrow_mut() = Some(next);
+            drop((holder, server));
+        });
     });
-    assert_eq!(heard, [b"covers Emma".to_vec()]);
-    // Their threads end only once the last wake was called.
-    pump.executor.enter(|| drop((holder, server)));
     pump.turn();
-    be_wasm_guest_host::thread::wait_for_workers(Duration::from_secs(10));
-    assert_eq!(pump.woken.try_iter().count(), 0, "one wake, for the report");
+    let mut wakes = 0;
+    while heard.borrow().is_none() {
+        pump.wait();
+        wakes += 1;
+        // Takes in what woke it, and hands it to the guest.
+        pump.turn();
+        pump.turn();
+    }
+    assert_eq!(heard.take(), Some(vec![b"covers Emma".to_vec()]));
+    assert_eq!(wakes, 1, "the report's");
 }

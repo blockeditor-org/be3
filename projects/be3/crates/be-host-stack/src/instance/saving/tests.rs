@@ -26,3 +26,11 @@ fn typed() -> SavingState {
         ..saved()
     }
 }
+
+/// What this device keeps, and the server has yet to have.
+fn kept() -> SavingState {
+    SavingState {
+        unsaved: false,
+        ..typed()
+    }
+}

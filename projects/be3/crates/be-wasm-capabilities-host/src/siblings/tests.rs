@@ -50,7 +50,7 @@ impl Server {
     /// Steps it until nothing it asked is answered any more.
     fn step(&mut self) {
         loop {
-            let answers = self.serving.take_answers();
+            let answers = self.serving.take_answers(true);
             let mut outbound = Vec::new();
             self.guest.step(answers, &mut outbound).unwrap();
             if outbound.is_empty() {
