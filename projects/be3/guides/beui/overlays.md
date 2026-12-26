@@ -271,7 +271,8 @@ with `unstyled::steps_back(enabled, step)`, as the styled `BackButton` (every
 back button outside a `BackSlide`) and a sheet menu's back row do: back takes
 the step, while Escape, a press outside and an ask to close pass it by and close
 the layer. `unstyled::BackSlide` supplies the
-motion, as the stacked dock's tabs use it, and hands `behind` how much of the
+motion, as the stacked dock's tabs use it, both ways: a change of `arrived` says that a page was
+opened over the one back goes to, and slides it in as going back takes it away. It hands `behind` how much of the
 page back goes to is still covered, which its face shades it by. A gesture let
 go to go back does so even where its page is no longer shown by the time it slid
 away (a press on the page beneath), and one begun while a page called off is

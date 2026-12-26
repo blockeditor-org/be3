@@ -26,7 +26,7 @@ enum Phase {
 struct State {
     phase: Phase,
     position: f32,
-    /// Where the page was as the gesture took it: at rest, or on its way back there.
+    /// Where the page was as the gesture took it: at rest, or on its way there.
     taken: f32,
     direction: f32,
     /// The page's motion towards where it is going, its speed in points a second
@@ -161,7 +161,7 @@ impl Slide {
             BackGesture::Progressed(progress) => {
                 if phase == Phase::Dragging {
                     let taken = self.state.borrow().taken;
-                    let position = taken + progress * (BACK_DRAG_SHARE - taken);
+                    let position = taken + progress * BACK_DRAG_SHARE * (1.0 - taken);
                     self.place(position);
                     self.track(position);
                 }
@@ -184,6 +184,21 @@ impl Slide {
             }
         }
         true
+    }
+
+    /// Brings the page in the way going back takes it away.
+    fn arrive(&self) {
+        if !self.settle.moves() {
+            return;
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            state.direction = 1.0;
+            state.tracked = None;
+        }
+        self.pressing.set(Vec::new());
+        self.place(1.0);
+        self.start(Phase::Returning, 0.0);
     }
 
     fn reset(&self) {
@@ -307,9 +322,12 @@ impl Slide {
 /// gesture is let go to go back, and one held as the slide ends is waited for.
 /// The moving page needs an opaque background, and a page that must keep its
 /// state is built once and handed to a `Portal` in both places.
+/// Each change of `arrived` says another page is shown, one back leads from to the page now
+/// `behind`: it comes in over that one as going back takes it away, and a gesture catches it there.
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
+    #[prop(default = 0)] arrived: Prop<u64>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
     /// Hears whether a gesture holds the page or one called off is still bringing it back: the next
     /// gesture is this slide's to catch, though what shows beneath may go back too.
@@ -377,6 +395,15 @@ pub fn BackSlide(
             });
         }
     });
+    let arrived = create_memo(move || arrived.get());
+    create_effect_on(
+        move || arrived.get(),
+        move |_, before| {
+            if before.is_some() {
+                untrack(|| slide.value().arrive());
+            }
+        },
+    );
     let page = view! {
         <Frame translate={shift}>{children}</Frame>
     };
@@ -387,7 +414,7 @@ pub fn BackSlide(
     view! {
         <Layers>
             <Show value={revealing}>||
-                <Frame translate={behind_shift}>
+                <Frame translate={behind_shift} accessibility_hidden={undecided}>
                     <Layers>
                         <Interactive
                             on_pointer={move |input: PointerInput| {

@@ -2862,6 +2862,17 @@ fn RecipeList() -> NodeId {
     }
 }
 
+/// What a page shows once it is in place and its content is not.
+#[sample]
+#[component]
+fn RecipeOnItsWay() -> NodeId {
+    view! {
+        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+            <LoadingLate label="Opening the recipe" />
+        </Frame>
+    }
+}
+
 /// Its panel is kept, so the choices made in it are still there when it opens again.
 #[sample]
 #[component]
@@ -3507,6 +3518,9 @@ pub(crate) fn RowsPage() -> NodeId {
             </Sample>
             <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
                 <RecipeList />
+            </Sample>
+            <Sample title="Still on its way" code={vec![RecipeOnItsWay::SOURCE]}>
+                <RecipeOnItsWay />
             </Sample>
         </ScrollPage>
     }

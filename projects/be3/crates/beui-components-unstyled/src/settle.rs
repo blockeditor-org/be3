@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use be_lib_motion::rubber_band::spring_back;
 use be_lib_motion::{Spring, SpringMotion};
 use beui_view::reactive::{provide_context, use_context};
@@ -21,6 +23,11 @@ pub fn use_settle() -> Settle {
 }
 
 impl Settle {
+    /// Whether anything moves at all, rather than being where it goes at once.
+    pub fn moves(self) -> bool {
+        self.0.is_some()
+    }
+
     /// Moves `motion` on by `seconds`; whether it still moves.
     pub fn advance(self, motion: &mut SpringMotion, seconds: f32) -> bool {
         match self.0 {
@@ -40,3 +47,7 @@ impl Settle {
         }
     }
 }
+
+/// How long what is on its way may take before a loading display says so, so that what comes quickly
+/// has nothing flash up before it.
+pub const LOADING_GRACE: Duration = Duration::from_millis(250);

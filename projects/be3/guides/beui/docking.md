@@ -219,7 +219,16 @@ a tab no visit led to, as in a saved layout, and ends there, however it was reac
 another gives it no root. A stacked dock builds the page back leads to beneath the one shown, and
 shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
-it at once, also in a dock restored on another page. The switcher walks
+it at once, also in a dock restored on another page.
+
+A page opened over another in a stacked dock slides in from the frame it is opened in, with its bar's
+back, icon and title, while what it holds opens (`arriving.rs`). All the rest, its body, its
+bars and the tools on the page's bar, comes together once the page is whole (`State::whole`), in place
+wherever the slide is; one still opening as it comes to rest says that it loads. The root holds a page
+open (`Children::take_opened_docked`) until each child in it has drawn its content (`Embedded::loading`)
+and its dock has joined.
+
+The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
@@ -321,8 +330,8 @@ keeps the size it was laid out at while the dock carries anything (`DockHeldSize
 the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
 spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
 rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
-`Embedding::place_carried`), a tab gliding home and a gap closing in a bar counted with the panes
-(`moving`). So no app or program in it lays out or draws until the drop commits, and
+`Embedding::place_carried`), a tab gliding home, a gap closing in a bar and a stacked page that slides
+counted with the panes (`moving`). So no app or program in it lays out or draws until the drop commits, and
 once then; a panel
 dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its

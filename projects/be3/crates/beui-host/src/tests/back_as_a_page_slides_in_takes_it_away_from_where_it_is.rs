@@ -1,0 +1,18 @@
+use super::*;
+
+#[test]
+fn back_as_a_page_slides_in_takes_it_away_from_where_it_is() {
+    let mut stack = stack();
+    stack.change(|stack| stack.open.update(|open| open.push(2)));
+    for _ in 0..4 {
+        stack.harness.frame(Vec::new());
+    }
+    stack.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
+    let caught = stack.left(2).expect("it slides in");
+    assert!(caught > 0.0 && caught < VIEWPORT.x);
+    stack.harness.frame(Vec::new());
+    assert!(stack.left(2).expect("it slides out") > caught);
+    stack.harness.settle();
+    assert_eq!(stack.left(1), Some(0.0));
+    assert_eq!(stack.closed.get_untracked(), vec![TabId::new(2)]);
+}

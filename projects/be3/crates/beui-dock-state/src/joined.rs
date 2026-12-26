@@ -317,6 +317,21 @@ impl DockState {
         standing
     }
 
+    /// Whether `tab` is `page`, or one of what joined in its place since.
+    pub fn is_of(&self, tab: TabId, page: TabId) -> bool {
+        let mut within = self.locate(Entry::Tab(tab));
+        while let Some((leaf, _)) = within {
+            let Some(Tree::Group(group)) = self.tree_of(leaf) else {
+                break;
+            };
+            if self.joined_in_place_of(group) == Some(page) {
+                return true;
+            }
+            within = self.holder(group);
+        }
+        tab == page
+    }
+
     /// The joined group `leaf` is the bare stage of, and the tab the group took the place of.
     fn joined_stage(&self, leaf: LeafId) -> Option<(GroupId, TabId)> {
         let group = self.stage_group(leaf)?;

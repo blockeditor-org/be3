@@ -11,8 +11,7 @@ fn on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames() {
     host.wait_still("#sheet.handle");
     host.click("#host.menu.panel.Performance");
     host.gone("#host.menu.status");
-    host.wait("#performance.copy-report");
-    host.run(&["settle"]);
+    host.wait_still("#performance.copy-report");
     // The rows under the button change from run to run, and the memory graph's line lies along its
     // top edge, just below the button, as the peak nears it: only what is above both is painted.
     let (_, y, _, height) = host.place("#performance.copy-report");

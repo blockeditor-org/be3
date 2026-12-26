@@ -132,7 +132,7 @@ pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_picker::DateTimePicker;
 pub use dialog::{Dialog, DialogBody, DialogFrame, DialogMessage};
 pub use disclosure::Disclosure;
-pub use empty_state::{EmptyState, LoadingState};
+pub use empty_state::{EmptyState, LoadingLate, LoadingState};
 pub use focus_ring::FocusRing;
 pub use form::{Field, Form};
 pub use frame::{Border, ColorRole, Frame, Radius};

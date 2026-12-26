@@ -861,7 +861,7 @@ A driven host can have its root take presents in late (`drive present late`,
 (`Deferred`) until its next frame, and counts the app as answered once only those are owed. So a
 host test reaches the frame between a
 layout and its present, as a present that misses its frame's deadline does
-(`on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late`).
+(`on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once`).
 It can also have it hold one app back (`drive hold APP`, `frame-request.held`): the root keeps
 everything the app sends, shows none of its frames and counts it settled, until the hold ends.
 While

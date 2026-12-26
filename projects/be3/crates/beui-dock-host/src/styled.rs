@@ -32,7 +32,7 @@ use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_H
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
-use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
+use beui_components_styled::{Length, List, LoadingLate, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
 use beui_dock::styled::BAND_FILL;
@@ -142,6 +142,17 @@ pub fn DockHost(
             }}
             away={move |handle: DockAwayHandle| view! {
                 <DockAwayFace handle />
+            }}
+            loading={move |late: ReadSignal<bool>| view! {
+                <Frame fill=ColorRole::Background>
+                    <List spacing=Space::None>
+                        <Show value={late}>
+                            <ListItem grow=1.0>
+                                <LoadingLate label="Opening" />
+                            </ListItem>
+                        </Show>
+                    </List>
+                </Frame>
             }}
             stack={move |handle: DockStackHandle| view! {
                 <DockStackBar handle />

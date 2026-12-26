@@ -11,6 +11,7 @@ use crate::{CanvasView, FontId};
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;
+mod a_back_gesture_catches_a_page_that_slides_in_and_drops_it;
 mod a_back_gesture_closes_the_layer_it_began_on_though_one_beneath_closes_meanwhile;
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
@@ -449,9 +450,11 @@ mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
 mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
+mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
+mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
 mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
@@ -674,6 +677,7 @@ mod a_stacked_dock_hands_on_the_keyboard_a_tabs_content_had_until_something_else
 mod a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined;
 mod a_stacked_dock_shows_a_nested_docks_tabs_as_its_own;
 mod a_stacked_dock_shows_any_locked_tab_and_tiles_again_with_its_locks;
+mod a_stacked_docks_page_slides_in_from_the_frame_that_opens_it;
 mod a_stage_two_docks_deep_keeps_the_tab_of_its_document;
 mod a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends;
 mod a_stopped_clock_lets_an_animating_program_settle_and_pause_moves_it;
@@ -918,6 +922,7 @@ mod arrows_pick_which_emoji_the_menu_inserts;
 mod autoscroll_marks_where_it_started_in_a_placed_window;
 mod autoscrolling_slowly_away_from_the_end_of_a_following_scroll_leaves_it;
 mod back_and_a_press_outside_close_the_emoji_menu_and_back_the_find_bar;
+mod back_as_a_page_slides_in_takes_it_away_from_where_it_is;
 mod backspace_deletes_the_character_before_the_caret;
 mod bars_docked_along_one_edge_share_its_band_side_by_side;
 mod bars_of_one_key_from_two_docked_tabs_share_one_window_that_follows_the_tab_shown_last;
@@ -3189,6 +3194,9 @@ fn counted_with_measures(document: &mut Document, node: impl Into<NodeId>) -> Co
 }
 
 use crate::LayerLevel;
+use crate::dock::DockingLayout;
+use crate::dock::TabId;
+use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
@@ -4266,4 +4274,101 @@ pub(crate) fn pulled_scroll(
             </List>
         }
     }))
+}
+
+const FILES: u64 = 1;
+struct Stack {
+    harness: Harness,
+    open: Signal<Vec<u64>>,
+    /// The tabs that have their picture.
+    whole: Signal<Vec<u64>>,
+    closed: Signal<Vec<TabId>>,
+    _root: crate::reactive::RootScope,
+}
+/// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
+/// names it.
+fn stack() -> Stack {
+    let root = crate::reactive::RootScope::new();
+    let open = create_signal(Vec::<u64>::new());
+    let whole = create_signal(Vec::<u64>::new());
+    let closed = create_signal(Vec::new());
+    let document = build_node(move || {
+        let layout = DockingLayout::<u64>::new();
+        view! {
+            <dock_host::styled::DockHost>
+                <dock::Docking layout focus=FILES>
+                    <DockPane id="tabs">
+                        <DockTab id=FILES title="Files">
+                            <Frame @test_id="content.1" />
+                        </DockTab>
+                        <ForEach value={open}>|id: u64|
+                            <DockTab
+                                id
+                                title={format!("Page {id}")}
+                                on_close={move || {
+                                    closed.update(|closed| closed.push(TabId::new(id)));
+                                    open.update(|open| open.retain(|other| *other != id));
+                                }}
+                            >
+                                <Page id whole />
+                            </DockTab>
+                        </ForEach>
+                    </DockPane>
+                </dock::Docking>
+            </dock_host::styled::DockHost>
+        }
+    });
+    let mut harness = Harness::sized(document, VIEWPORT);
+    harness.settle();
+    Stack {
+        harness,
+        open,
+        whole,
+        closed,
+        _root: root,
+    }
+}
+#[component]
+fn Page(id: u64, whole: Signal<Vec<u64>>) -> NodeId {
+    dock_opening(create_memo(move || {
+        !whole.with(|whole| whole.contains(&id))
+    }));
+    view! {
+        <Frame @test_id={format!("content.{id}")} />
+    }
+}
+impl Stack {
+    fn change(&mut self, change: impl FnOnce(&Self)) {
+        change(self);
+        self.harness.frame(Vec::new());
+    }
+
+    /// Where the page `id` starts across the window, where it shows.
+    fn left(&self, id: u64) -> Option<f32> {
+        let document = self.harness.document();
+        let node = document.find_test_id(&format!("content.{id}"))?;
+        document.node_rect(node).map(|rect| rect.left())
+    }
+
+    /// Whether the page shown says that it loads.
+    fn loads(&self) -> bool {
+        let nodes = self.harness.accessible();
+        nodes.iter().any(|node| node.label() == Some("Opening"))
+    }
+
+    /// Where the page 2 starts in each frame until it is at rest.
+    fn slides(&mut self) -> Vec<f32> {
+        let mut lefts = Vec::new();
+        while let Some(left) = self.left(2).filter(|left| *left > 0.0) {
+            assert!(!self.loads(), "a page that slides says nothing of it");
+            lefts.push(left);
+            assert!(lefts.len() < 100, "it comes to rest: {lefts:?}");
+            self.harness.frame(Vec::new());
+        }
+        assert!(
+            lefts.is_sorted_by(|before, after| before >= after),
+            "{lefts:?}"
+        );
+        lefts
+    }
 }
