@@ -3,9 +3,9 @@ pub mod animation;
 pub mod color;
 pub mod drag;
 pub mod drive;
+pub mod effect;
 pub mod finger;
 pub mod forward;
-pub mod effect;
 pub mod image;
 pub mod input;
 pub mod insets;
@@ -42,9 +42,9 @@ pub use color::{
     SchemeColors, format_hex, parse_hex,
 };
 pub use drag::DragPoint;
+pub use effect::{Effect, EffectPane, EffectPart, EffectSlab};
 pub use finger::{FingerClaim, FingerMoves, Settled, settle_finger, settle_on};
 pub use forward::{Aim, Catch, Forwarded, ForwardedInput, Heard, Over, Replay, Replayed};
-pub use effect::{Effect, EffectPane, EffectPart, EffectSlab};
 pub use image::{CursorImage, Image, ImageFit, ImageId, Thumbhash};
 pub use input::{
     AutoscrollGesture, BackEdge, BackGesture, CursorIcon, DRAG_THRESHOLD, DragGesture, ImeEvent,

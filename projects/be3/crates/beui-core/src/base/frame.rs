@@ -185,11 +185,7 @@ impl FrameNode {
         EffectPane {
             rect: Rect::from_min_max(
                 shown.min - vec2(reach(left, past.left), reach(top, past.top)),
-                shown.max
-                    + vec2(
-                        reach(right, past.right),
-                        reach(bottom, past.bottom),
-                    ),
+                shown.max + vec2(reach(right, past.right), reach(bottom, past.bottom)),
             ),
             radii: [
                 reach(left && top, radius.top_left),

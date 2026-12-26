@@ -720,8 +720,8 @@ pub mod types {
 
 pub mod clipboard;
 pub mod devices;
-pub mod files;
 pub mod effect;
+pub mod files;
 pub mod input;
 pub mod window;
 

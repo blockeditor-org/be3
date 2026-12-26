@@ -33,8 +33,7 @@ const KEPT_RENDERERS: usize = 4;
 
 /// Whether glass can be drawn on `device`: it reads the panes from storage buffers.
 pub fn draws_on(device: &wgpu::Device) -> bool {
-    device.limits().max_storage_buffers_per_shader_stage
-        >= be_lib_glass_look::STORAGE_BUFFERS
+    device.limits().max_storage_buffers_per_shader_stage >= be_lib_glass_look::STORAGE_BUFFERS
 }
 
 pub use be_lib_glass_look::{GlassLook, GlassStain, NAME};

@@ -44,6 +44,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
 
+- **`the_sandbox_of_a_root_an_app_and_an_apps_child_passes_every_check`**
+  (projects/be3/crates/be-wasm-sandbox-host). It failed 2 of 3 runs in December 2026, during and just
+  after a busy verify, in "a sandbox that has one instance serve another": "settled while a call crossed
+  between two instances" (projects/be3/crates/be-wasm-capabilities-testing/src/checks.rs), one and two
+  sandboxes below the root. The cause is not known: either `settled` answers before the holder's report is
+  sent, or the check's `poll_fn` sees the settle first when both are ready. Done when: which it is is found
+  and fixed, and the test passes 20 fresh runs.
+
 ## 61. The search index's commits
 
 - **Each commit lists every object of the index again.** A publish writes a `commit_objects` row

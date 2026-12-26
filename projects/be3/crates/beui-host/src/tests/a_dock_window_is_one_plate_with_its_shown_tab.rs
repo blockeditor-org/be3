@@ -35,8 +35,9 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
         .iter()
         .filter(|pane| GlassLook::of(&pane.params).is_some_and(|look| look.plate))
         .collect();
-    let widest =
-        |left: &&&EffectPane, right: &&&EffectPane| left.rect.width().total_cmp(&right.rect.width());
+    let widest = |left: &&&EffectPane, right: &&&EffectPane| {
+        left.rect.width().total_cmp(&right.rect.width())
+    };
     let body = plates.iter().max_by(widest).expect("the body is a plate");
     let tab = plates
         .iter()

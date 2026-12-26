@@ -952,10 +952,7 @@ impl BeuiSurface {
     /// The effects of the document's last frame in the surface's pixels: a slab for each of its
     /// layers that has any, or one for each run of the same effect in it, its panes too bottom
     /// first, with how many of the nodes `placed` it lies over. Those in the same layer lie on it.
-    pub fn slabs(
-        &mut self,
-        placed: impl IntoIterator<Item = NodeId>,
-    ) -> Vec<(usize, EffectSlab)> {
+    pub fn slabs(&mut self, placed: impl IntoIterator<Item = NodeId>) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
         self.read(|document| {
             let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
