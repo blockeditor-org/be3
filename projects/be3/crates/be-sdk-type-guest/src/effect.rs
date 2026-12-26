@@ -142,6 +142,8 @@ pub(crate) enum Effect {
 pub(crate) enum Answer {
     Unknown,
     Changed(bool),
+    /// `Changed::Moved`.
+    Moved(Vec<Vec<u8>>),
     /// An undo or a redo came to a move (`Changed::Moves`).
     Moves(be_block_content::BlockMove),
     Content(Vec<u8>),

@@ -14,9 +14,8 @@ on one, the workspace's block. A drag there from folder A to folder B leaves ste
 only, so Ctrl+Z after it would take back something older in the workspace, perhaps a file added
 long ago, which then is in Recently Deleted. The person asked for the drag to be undone.
 
-A start is on the branch `b/undo-moves` (db40a8e17f, not finished): both halves of a move
-carry one id in their containers' histories, and an undo that comes to such a step has the whole
-move run backwards (`Transfers`), a block that went elsewhere since staying there.
+Moves between containers that keep steps are undone whole already
+(projects/be3/guides/blocks/host.md, "Undo").
 
 ## Steps
 

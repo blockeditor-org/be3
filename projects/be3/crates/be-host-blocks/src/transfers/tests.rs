@@ -148,11 +148,26 @@ fn answered(transfers: &Transfers) -> bool {
         let answer = reorder.answer.as_ref();
         answer.is_none_or(|answer| answer.answer().is_some())
     });
-    let steps = transfers
-        .steps
-        .iter()
-        .all(|(stepped, _)| stepped.answer().is_some());
+    let steps = transfers.steps.iter().all(|step| match &step.stage {
+        StepStage::Asked(stepped) => stepped.answer().is_some(),
+        StepStage::Adding(answer) | StepStage::Taking(answer) | StepStage::Returning(answer) => {
+            answer.answer().is_some()
+        }
+        StepStage::Held | StepStage::Check | StepStage::Take => true,
+    });
     copies && moves && reorders && steps
+}
+
+/// Takes `moved` back, or makes it again, as an undo or a redo that comes to it does.
+fn step_move(moved: &BlockMove, step: MoveStep, transfers: &mut Transfers, host: &mut Typed) {
+    transfers.steps.push(PendingStep {
+        container: moved.to,
+        step,
+        moved: Some(moved.clone()),
+        stage: StepStage::Check,
+        stalled_since: None,
+    });
+    step_until(transfers, host, "stepped it", str::is_empty);
 }
 
 /// Undoes, or does again, the last step of `container` as an editor asks for it.
@@ -196,12 +211,15 @@ mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_move_its_source_refuses_leaves_the_block_where_it_was;
 mod a_move_of_several_blocks_is_taken_back_whole;
+mod a_move_one_of_whose_blocks_went_on_is_not_taken_back;
+mod a_move_out_of_a_deleted_container_is_not_taken_back;
 mod a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder;
 mod a_move_whose_answer_never_comes_undoes_nothing;
 mod a_placement_that_waits_too_long_for_its_block_is_dropped;
 mod a_queued_move_is_checked_again_when_it_runs;
 mod a_refused_move_leaves_the_link_its_destination_had;
 mod a_reorder_waits_for_the_block_it_goes_after_to_arrive;
+mod a_second_undo_waits_for_the_move_before_it;
 mod a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused;
 mod a_transfer_the_account_may_not_make_is_refused_up_front;
 mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;

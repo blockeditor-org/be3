@@ -904,6 +904,25 @@ impl Tree {
         }
     }
 
+    pub(crate) fn fields_of(&self, object: ObjectId) -> Option<&Fields> {
+        Some(&self.objects.get(&object)?.fields)
+    }
+
+    /// Whether `top` and all in it are here and in `other` with the same values.
+    pub(crate) fn same_subtree(&self, other: &Self, top: ObjectId) -> bool {
+        let read = |tree: &Self| {
+            tree.subtree(top)
+                .into_iter()
+                .map(|(id, mut object)| {
+                    refresh(&mut object.fields);
+                    (id, object.fields)
+                })
+                .collect::<Vec<_>>()
+        };
+        let here = read(self);
+        !here.is_empty() && here == read(other)
+    }
+
     pub(crate) fn subtree(&self, top: ObjectId) -> Vec<(ObjectId, Object)> {
         let mut out = Vec::new();
         let mut pending = vec![top];
@@ -1077,7 +1096,7 @@ impl Tree {
         true
     }
 
-    fn remove(&mut self, object: ObjectId) -> bool {
+    pub(crate) fn remove(&mut self, object: ObjectId) -> bool {
         if object == ObjectId::ROOT || !self.contains(object) {
             return false;
         }

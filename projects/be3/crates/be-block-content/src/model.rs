@@ -2,7 +2,7 @@ use be_block_commit::MergeResult;
 use be_block_model::{Change, Document, Edit, Model, ObjectId, Step, Touched};
 use uuid::Uuid;
 
-use crate::{BlockContent, ChildChange, ContentError, LiveEdit, Merge, Undo};
+use crate::{BlockContent, BlockMove, ChildChange, ContentError, LiveEdit, Merge, Undo};
 
 pub trait Root: Model + Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
@@ -320,6 +320,19 @@ impl<R: Root> Undo for Document<R> {
 
     fn reapply(&self, step: &Self::Step) -> Vec<Self::Op> {
         vec![step.redo()]
+    }
+
+    fn step_move(&self, step: &Step, of: &BlockMove, undone: bool) -> Vec<Edit> {
+        let standing: Vec<_> = of
+            .changes(false)
+            .filter_map(|change| R::child_edit_in(self, change, 0))
+            .flat_map(|edit| edit.0)
+            .filter_map(|change| match change {
+                Change::Remove { object } => Some(object),
+                _ => None,
+            })
+            .collect();
+        vec![step.of_a_move(self, undone, &standing)]
     }
 }
 

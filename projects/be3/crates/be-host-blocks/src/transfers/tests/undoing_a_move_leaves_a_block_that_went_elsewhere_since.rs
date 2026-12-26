@@ -1,7 +1,7 @@
 use super::*;
 
 /// A note moved on to a third presentation stays there when the first one's part of its first move
-/// is undone, as an undo leaves alone what changed since.
+/// is undone, as an undo leaves alone what changed since, and the person is told.
 #[test]
 fn undoing_a_move_leaves_a_block_that_went_elsewhere_since() {
     let harness = be_host_testing::Harness::start();
@@ -16,6 +16,9 @@ fn undoing_a_move_leaves_a_block_that_went_elsewhere_since() {
     step_until(&mut transfers, &mut host, "moved it twice", str::is_empty);
 
     step_back(first, false, &mut transfers, &mut host);
+    assert!(refused(
+        "Note has been moved since, so that move can't be undone."
+    ));
     be_host_stack::flush();
     wait_lists(third, &[note]);
     wait_lists(first, &[]);

@@ -1254,6 +1254,14 @@ and an editor that writes both parts itself, as a canvas does for cards dropped 
 writes each in a group opened by `begin_move`. An undo or redo that comes to such a step edits nothing
 and answers `Changed::Moves`, and `Transfers` (which every `block-command::undo` and `redo` goes
 through) runs the move backwards or again: the container it goes to steps its part first
-(`History::step_move`), then the blocks' parents go, then the other container steps its own. A
+(`History::step_move`), then the blocks' parents go, then the other container steps its own. What a
+container takes out goes only while it is as the step left it, or shows a block of the move
+(`Undo::step_move`): what was edited since stays, a copy of what the other container gets back. A
 container without a step of it (another replica of it made the move, or it keeps none, as a folder) is
-asked for the child change instead. A block that went elsewhere since stays there.
+asked for the child change instead, and one that cannot take the block that way, as a canvas, says so.
+The move goes whole or not at all: when one of its blocks went elsewhere since, or the container it goes
+back to is deleted, nothing changes and the person is told why. A container's next undo or redo waits
+until the move steps, and what each container's part came to is kept on the device before the other is
+asked (`Change::Move::made`), so a crash leaves the blocks in both, never in neither.
+Drawings dragged between canvases without any block are no such move: each canvas has its own step,
+so taking them back takes an undo in both.

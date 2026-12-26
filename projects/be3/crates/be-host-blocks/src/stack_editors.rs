@@ -1086,12 +1086,14 @@ impl be_host_stack::instance::Editors for StackEditors {
             .filter_map(|text| crate::quick_open::search_ask(text))
             .collect();
         be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
-        // The stack lists what was asked after, every block an editor it opened shows, and those
-        // kept hosting, whose access says whether they may be.
+        // The stack lists what was asked after, every block an editor it opened shows, those kept
+        // hosting, whose access says whether they may be, and those under way, which may move
+        // between containers nothing shows.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
             .chain(self.opened.values().filter_map(|opened| opened.block))
             .chain(self.hosts.kept().into_iter().map(|kept| kept.block))
+            .chain(self.transfers.blocks())
             .collect();
         wanted.sort_unstable();
         wanted.dedup();

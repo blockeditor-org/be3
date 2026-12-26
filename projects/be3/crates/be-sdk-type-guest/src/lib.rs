@@ -1108,6 +1108,7 @@ impl Module {
 fn changed(answer: Option<Answer>) -> Changed {
     match answer {
         Some(Answer::Changed(true)) => Changed::Made,
+        Some(Answer::Moved(operations)) => Changed::Moved(operations),
         Some(Answer::Moves(moved)) => Changed::Moves(moved),
         _ => Changed::Not,
     }
@@ -1524,7 +1525,17 @@ fn apply(
     change: Change,
 ) -> Result<Option<Vec<u8>>, Failure> {
     let applied = match change {
-        Change::Child(change) | Change::Move { change, .. } => (kind.child)(bytes, change, client),
+        Change::Child(change) => (kind.child)(bytes, change, client),
+        Change::Move { of, into, .. } => {
+            let mut content = bytes.map(<[u8]>::to_vec);
+            for change in of.changes(into) {
+                match (kind.child)(content.as_deref(), change, client) {
+                    Ok(Some(changed)) => content = Some(changed),
+                    other => return other.map_err(Failure::Malformed),
+                }
+            }
+            Ok(content)
+        }
         Change::FromFile(FileChange { name, bytes: file }) => match kind.from_file {
             Some(from_file) => Ok(from_file(bytes, &name, file, client)),
             None => Ok(None),

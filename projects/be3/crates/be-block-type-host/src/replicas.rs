@@ -7766,6 +7766,47 @@ impl<H: Host> Replicas<H> {
         });
     }
 
+    /// Keeps, before its asker hears, what the part of a move asked as `op` came to: a replica
+    /// opened again has lost the step, and would refuse the part, or make it otherwise, while the
+    /// move's other container went on from the answer.
+    async fn keep_what_moved(
+        &mut self,
+        peer: &Peer<H::Store>,
+        module: usize,
+        op: OpId,
+        outcome: &Outcome,
+    ) {
+        let open = self.open.values_mut().find_map(|open| {
+            if open.module != module {
+                return None;
+            }
+            let (made, seq) = open.replay.iter_mut().find_map(|replayed| match replayed {
+                Replayed::Change {
+                    change: Change::Move { made, .. },
+                    op: Some(asked),
+                    seq,
+                    ..
+                } if *asked == op => Some((made, *seq)),
+                _ => None,
+            })?;
+            let Outcome::Ok(bytes) = outcome else {
+                return None;
+            };
+            let Ok(Changed::Moved(operations)) = be_wasm_schema::decode(bytes) else {
+                return None;
+            };
+            *made = Some(operations);
+            // Written over the request kept meanwhile.
+            if let Some(kept) = &mut open.kept_seqs {
+                kept.remove(&seq);
+            }
+            Some(open)
+        });
+        if let Some(open) = open {
+            open.edits_changed = open.keep(peer).await.is_err();
+        }
+    }
+
     async fn completed(
         &mut self,
         (peer, shared): Ctx<'_, H>,
@@ -7777,6 +7818,9 @@ impl<H: Host> Replicas<H> {
         // (`seal_flushed`), as no status need follow an ask that sealed nothing.
         if let Some((replica, Asked::Seal(_))) = self.asked.remove(&(module, op)) {
             self.seal_flushed(replica);
+        }
+        if self.replies.contains_key(&(module, op)) {
+            self.keep_what_moved(peer, module, op, &outcome).await;
         }
         if let Some(answer) = self.replies.remove(&(module, op)) {
             // Its asker takes the scope back, unless it stopped waiting.
@@ -9773,7 +9817,17 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
     use be_block_client::KeptChange;
     match change.clone() {
         Change::Child(change) => KeptChange::Child(change),
-        Change::Move { change, of, step } => KeptChange::Move { change, of, step },
+        Change::Move {
+            of,
+            step,
+            into,
+            made,
+        } => KeptChange::Move {
+            of,
+            step,
+            into,
+            made,
+        },
         Change::FromFile(file) => KeptChange::FromFile {
             name: file.name,
             bytes: file.bytes,
@@ -9790,7 +9844,17 @@ fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
     use be_sdk_type_api::FileChange;
     Some(match kept {
         KeptChange::Child(change) => Change::Child(change),
-        KeptChange::Move { change, of, step } => Change::Move { change, of, step },
+        KeptChange::Move {
+            of,
+            step,
+            into,
+            made,
+        } => Change::Move {
+            of,
+            step,
+            into,
+            made,
+        },
         KeptChange::FromFile { name, bytes } => Change::FromFile(FileChange { name, bytes }),
         KeptChange::Replace(bytes) => Change::Replace(bytes),
         KeptChange::Undo => Change::Undo,
