@@ -47,7 +47,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <div id="title"><div><h1>Lantern<br>and Mast</h1><p>Three platforms in high orbit and one train line. The one in the middle is a single building. Everybody who lives here has a bed, a job and somewhere to be. What they eat grows here, and every scrap goes back to the plants. Every tower is open. Wander, or carry the post.</p></div>
 <div><button id="go" disabled>Building the city</button> <button id="sopen" class="set" hidden>Settings</button><div id="bar"><i></i></div>
 <ul id="keys"><li><b>WASD</b> walk</li><li><b>Mouse</b> look</li><li><b>Shift</b> run</li><li><b>Space</b> jump, hold for jump pack</li><li><b>Click or E</b> press a button, open a locked door, take and give things, talk to people</li><li><b>F</b> eat what you hold</li><li><b>Back into a seat</b> to sit</li><li><b>Q</b> parcel</li><li><b>M</b> map</li><li><b>T</b> hold to speed up time</li><li><b>I</b> identify an object</li><li><b>Esc</b> pause, settings</li></ul><p id="thumbs">Left thumb walks, right thumb looks. Tap a lift button to press it, or a person to talk. Walk backwards into a seat to sit.</p></div></div>
-<div id="set" hidden role="dialog" aria-labelledby="stitle"><h2 id="stitle">Paused</h2><button id="sclose">Resume</button><label>Mouse speed <output id="vlook"></output><input id="slook" type="range" min=".2" max="3" step=".05"></label><label>Field of view <output id="vfov"></output><input id="sfov" type="range" min="55" max="100" step="1"></label><label>Volume <output id="vvol"></output><input id="svol" type="range" min="0" max="1" step=".05"></label><label class="chk">Native resolution <input id="sfull" type="checkbox"></label><label class="chk">Sound <input id="ssound" type="checkbox"></label><div class="play"><button id="shome">Go to my flat</button><button id="sbench">Performance test</button><button id="sreport">Copy problem report</button></div><p id="smsg" role="status"></p><pre id="strouble" hidden tabindex="0"></pre></div>
+<div id="set" hidden role="dialog" aria-labelledby="stitle"><h2 id="stitle">Paused</h2><button id="sclose">Resume</button><label>Mouse speed <output id="vlook"></output><input id="slook" type="range" min=".2" max="3" step=".05"></label><label>Field of view <output id="vfov"></output><input id="sfov" type="range" min="55" max="100" step="1"></label><label>Volume <output id="vvol"></output><input id="svol" type="range" min="0" max="1" step=".05"></label><label class="chk">Native resolution <input id="sfull" type="checkbox"></label><label class="chk">Sound <input id="ssound" type="checkbox"></label><div class="play"><button id="shome">Go to my flat</button><button id="sbench">Performance test</button><button id="sladder">Layer test</button><button id="sreport">Copy problem report</button></div><p id="smsg" role="status"></p><pre id="strouble" hidden tabindex="0"></pre></div>
 <p id="oops" role="status" hidden>Something in the game failed. Press Escape, then “Copy problem report”.</p>
 <div id="fade"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
@@ -148,6 +148,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="page/yonder.js"></script>
 <script src="page/inspect.js"></script>
 <script src="page/bench.js"></script>
+<script src="page/simple.js"></script>
+<script src="page/ladder.js"></script>
 <script src="page/trouble.js"></script>
 <script src="page/pace.js"></script>
 <script src="page/menu.js"></script>
