@@ -589,11 +589,13 @@ impl<A: Program + 'static> Stepped<A> {
         self.closed
     }
 
+    /// Runs a frame with `inputs`, and those after it that take in what it left to them, as of a
+    /// long text typed at once.
     pub fn frame(&mut self, inputs: Vec<Input>) -> FrameOutput {
         for input in inputs {
             self.runner.push(Incoming::points(input));
         }
-        self.paint();
+        self.take_in();
         let output = self
             .runner
             .take_output()
@@ -606,7 +608,7 @@ impl<A: Program + 'static> Stepped<A> {
         for input in inputs {
             self.runner.push(Incoming::points(input).in_window(window));
         }
-        self.paint();
+        self.take_in();
         let output = self
             .runner
             .take_output()
@@ -702,6 +704,13 @@ impl<A: Program + 'static> Stepped<A> {
             Window::Other(_) => Err("only a simulated window resizes".to_owned()),
         };
         resized.unwrap_or_else(|error| panic!("{error}"));
+    }
+
+    fn take_in(&mut self) {
+        self.paint();
+        while self.runner.has_events() {
+            self.paint();
+        }
     }
 
     fn paint(&mut self) {

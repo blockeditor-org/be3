@@ -26,9 +26,10 @@ pub(crate) struct Ran {
     pub(crate) loading: Vec<ScreenId>,
 }
 
-/// The most frames `Panes::take_in` runs: what is typed into a window a frame has yet to open
-/// takes two.
-const TAKE_IN_FRAMES: usize = 4;
+/// The most frames `Panes::take_in` runs, so an app that always has input waiting is put away all
+/// the same: what is typed into a window a frame has yet to open takes two, and a long text typed
+/// at once one for each part of it a frame hears (beui's 64 keys).
+const TAKE_IN_FRAMES: usize = 64;
 
 impl Panes {
     /// Runs the frames that take in what the editors were sent, if anything is new to them, and

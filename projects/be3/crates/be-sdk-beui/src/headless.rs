@@ -49,6 +49,8 @@ fn parts<A: BeuiRoot>(instance: &dyn Instance) -> &dyn Parts {
 pub struct Drawn {
     pub output: beui::native::FrameOutput,
     pub windows: Vec<(ScreenPlacement, beui::WindowId)>,
+    /// Some editor has yet to take in all the input it was sent (`Frame::input_waiting`).
+    pub input_waiting: bool,
 }
 
 pub struct HeadlessApp {
@@ -96,12 +98,10 @@ impl HeadlessApp {
     }
 
     pub fn draw(&mut self) -> Option<Drawn> {
-        let placements: Vec<ScreenPlacement> = self
-            .core
-            .draw()
-            .into_iter()
-            .map(|(placement, _)| placement)
-            .collect();
+        let frames = self.core.draw();
+        let input_waiting = frames.iter().any(|(_, frame)| frame.input_waiting);
+        let placements: Vec<ScreenPlacement> =
+            frames.into_iter().map(|(placement, _)| placement).collect();
         let (output, windows) = self
             .core
             .module()
@@ -121,7 +121,11 @@ impl HeadlessApp {
                 Some((runner.take_output()?, windows))
             })
             .flatten()?;
-        Some(Drawn { output, windows })
+        Some(Drawn {
+            output,
+            windows,
+            input_waiting,
+        })
     }
 
     pub fn layout(&self) -> &ScreenLayout {
