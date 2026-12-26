@@ -854,7 +854,10 @@ impl Embedding {
             shown.find(|layer| layer.shown && layer.id == by.layer)
         };
         let by = self.intercepting.by.as_ref();
-        if let Some(layer) = by.filter(|by| by.carries || by.holds_page).and_then(by_layer) {
+        if let Some(layer) = by
+            .filter(|by| by.carries || by.holds_page)
+            .and_then(by_layer)
+        {
             return Some(layer);
         }
         let mut shown = self.windows.layers(window).iter().rev();
