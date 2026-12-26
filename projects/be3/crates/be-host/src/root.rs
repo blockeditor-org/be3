@@ -300,6 +300,9 @@ pub struct RootShell {
     /// Whether it runs the root without a UI (`host.background`): Android's push receiver.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) background: bool,
+    /// What records the root and its apps, if anything does.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recorder: Option<std::sync::Arc<dyn be_wasm_host::tape::Recorder>>,
     /// What the host's platform asks of the root for this device's pushes.
     push: PushRelay,
     /// The platform, which is all the host keeps.
@@ -720,6 +723,8 @@ impl RootShell {
             sim: None,
             #[cfg(not(target_arch = "wasm32"))]
             background: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            recorder: None,
             push: PushRelay::default(),
             core,
             document,
@@ -959,6 +964,7 @@ impl RootShell {
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             self.sim.as_ref(),
             self.background,
+            self.recorder.clone(),
         ) {
             Ok((root, display)) => {
                 self.root = Some(root);

@@ -121,6 +121,9 @@ pub struct Host {
     /// Makes the interfaces of the extensions an instance is granted.
     #[cfg(not(target_arch = "wasm32"))]
     pub platform: Platform,
+    /// What gives the apps their tapes, if anything does (be-wasm-host's tape.rs).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
     /// Reaches the page's sound for an instance granted it: natively the grant is the output.
     #[cfg(target_arch = "wasm32")]
     pub sound: web::ReachSound,
@@ -1317,6 +1320,8 @@ impl Server {
                         pure: config.pure,
                         #[cfg(not(target_arch = "wasm32"))]
                         shipped: Arc::clone(&self.holds.host.shipped),
+                        #[cfg(not(target_arch = "wasm32"))]
+                        recorder: self.holds.host.recorder.clone(),
                         #[cfg(not(target_arch = "wasm32"))]
                         waited_for: Arc::clone(&self.waited_for),
                         #[cfg(target_arch = "wasm32")]
