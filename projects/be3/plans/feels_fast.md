@@ -267,3 +267,28 @@ it a problem.
 Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, and select all 23 ms every time.
 
 - Hold: lines measured for each.
+
+### 8. A moving sheet costs a frame almost nothing
+
+Each frame of a sheet that rises or leaves takes the root's thread 2.4 ms on the Linux VM and 3.5–4 on a
+Pixel 9a, though only the panel moves and only the scrim's strength changes. The profile is flat. Of
+the root's step:
+
+| Share | What |
+|---|---|
+| 30 % | painting the surface: as the scrim changes everywhere, the whole window is gathered, encoded and rendered |
+| 26 % | the surface's own frame: layout and what follows it 12 %, effects, the accessibility tree |
+| 19 % | answering the requests the root was sent |
+| 8 % | settling the session with the embedded views |
+| 17 % | the rest, each small |
+
+Look first at these two:
+
+- The panel is a picture that is moved, over a scrim that is one rectangle of changing opacity, and the
+  compositor puts both together: a layer of its own in beui, on both cores. It spares the painting and
+  most of the layout, some 40 %.
+- What the requests are that a frame of the sheet answers, and which of them it needn't ask. This needs
+  no layer.
+
+The goal is 1 ms of CPU a frame, 4 at the longest. Hold: while a sheet moves, what is painted, laid out
+and asked for in a frame, each counted, doesn't grow with the page beneath or with what is on the panel.
