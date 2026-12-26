@@ -35,7 +35,7 @@ pub use be_lib_ui_types::files::{FileFilter, FilePick, FileSave, PickedFile, Sav
 pub use be_lib_ui_types::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
 
 pub use action::{ActionGroup, ActionInfo};
-pub use animation::{Easing, Fling, Velocity, tween};
+pub use animation::{Easing, Fling, tween};
 pub use color::{
     Color, Color32, ColorDefinitions, ColorScheme, ColorSource, ColorVar, Hsva, Oklch,
     SchemeColors, format_hex, parse_hex,

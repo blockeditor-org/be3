@@ -17,6 +17,7 @@
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
 use crate::layer_stack::on_back;
+use be_lib_motion::Velocity;
 use beui_view::types::layer::LayerEdge;
 use beui_view::types::{Dismiss, OverlayAnchor, Placement, Pos2};
 use std::cell::{Cell, RefCell};
@@ -36,8 +37,8 @@ use beui_view::types::Direction;
 use beui_view::types::Extent;
 use beui_view::types::ScrollPosition;
 use beui_view::types::{
-    BackGesture, CursorIcon, DragGesture, PointerInput, PointerPress, PointerStage, Vec2, Velocity,
-    pos2, vec2,
+    BackGesture, CursorIcon, DragGesture, PointerInput, PointerPress, PointerStage, Vec2, pos2,
+    vec2,
 };
 use beui_view::types::{Key, KeyPress};
 

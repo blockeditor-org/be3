@@ -1,4 +1,4 @@
-use be_lib_motion::SpringMotion;
+use be_lib_motion::{SpringMotion, Velocity};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
@@ -6,7 +6,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{AboveEmbeds, BackEdge, BackGesture};
-use beui_view::types::{PointerId, PointerInput, PointerStage, Vec2, Velocity, pos2, vec2};
+use beui_view::types::{PointerId, PointerInput, PointerStage, Vec2, pos2, vec2};
 
 use crate::settle::{Settle, use_settle};
 
