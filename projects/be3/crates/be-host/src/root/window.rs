@@ -1059,6 +1059,7 @@ const NO_RENDERER: &str = "the window has no GPU renderer";
 /// name. It is told of `device` and `arguments`, starts the apps `warm_apps` ahead of their first
 /// use, and goes on from what it had this device keep for it (`kept`). Under `sim`
 /// the network and the clock are the test's and the root runs in its rounds (`Root::start`).
+/// `recorder` hears it and its apps.
 pub(super) fn start(
     root: &str,
     granted: std::path::PathBuf,
@@ -1068,6 +1069,7 @@ pub(super) fn start(
     kept: Vec<u8>,
     sim: Option<&super::Sim>,
     background: bool,
+    recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
 ) -> Result<(Root, be_wasm_host::Display), String> {
     let display = display(sim.is_some());
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
@@ -1079,6 +1081,7 @@ pub(super) fn start(
         audio: be_host_audio::output(),
         // The root decides which instance is granted which, and the host serves it.
         platform: Arc::new(be_host_grants::platform_grant::platform()),
+        recorder,
         device,
         arguments,
         warm_apps,
