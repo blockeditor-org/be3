@@ -1580,6 +1580,7 @@ dependencies = [
  "be-host-win32-capture",
  "be-lib-build-id",
  "be-lib-dmabuf",
+ "be-lib-glass",
  "be-lib-layers",
  "be-lib-net",
  "be-lib-stable-hash",
@@ -2196,6 +2197,25 @@ name = "be-lib-git"
 version = "0.1.0"
 
 [[package]]
+name = "be-lib-glass"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-glass-look",
+ "be-lib-ui-types",
+ "bytemuck",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
+name = "be-lib-glass-look"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+]
+
+[[package]]
 name = "be-lib-graphemes"
 version = "0.1.0"
 dependencies = [
@@ -2452,6 +2472,7 @@ name = "be-root"
 version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
+ "be-lib-glass-look",
  "be-lib-layers",
  "be-lib-qr",
  "be-lib-quoted-name",
@@ -4244,6 +4265,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-datetime",
+ "be-lib-glass-look",
  "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-window-system",
@@ -4439,6 +4461,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-dmabuf",
+ "be-lib-glass-look",
  "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-texture-readback",
@@ -4797,6 +4820,7 @@ name = "beui-root-painting"
 version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
+ "be-lib-glass-look",
  "be-lib-layers",
  "beui-paint-format",
  "beui-paint-snapshot",

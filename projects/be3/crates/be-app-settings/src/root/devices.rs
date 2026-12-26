@@ -109,6 +109,9 @@ fn described(screens: &BTreeSet<String>) -> Vec<Described> {
         display(DisplaySettings::theme_setting(), |theme| {
             theme.name().to_owned()
         }),
+        display(DisplaySettings::glass_setting(), |glass| {
+            glass.name().to_owned()
+        }),
         display(DisplaySettings::scale_setting(), |percent| {
             format!("{percent}%")
         }),

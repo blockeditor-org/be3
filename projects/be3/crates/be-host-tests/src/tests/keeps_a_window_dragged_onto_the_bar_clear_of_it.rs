@@ -28,7 +28,7 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     let band = host.place("#dock.bar.band.bottom");
     let from = host.place(&grip);
     let (x, y) = (from.0 + from.2 / 2.0, from.1 + from.3 / 2.0);
-    let to = band.1 + band.3 / 2.0;
+    let to = band.1 + band.3 / 4.0;
     let chip = host.place("#desktop.windows.block.2");
     let (chip_x, chip_y) = (chip.0 + chip.2 / 2.0, chip.1 + chip.3 / 2.0);
     let bar = innermost(&mut host, chip_x, chip_y);

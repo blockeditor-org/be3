@@ -82,6 +82,8 @@ members = [
     "projects/be3/crates/be-lib-failure-budget",
     "projects/be3/crates/be-lib-geometry",
     "projects/be3/crates/be-lib-ghostty-vt",
+    "projects/be3/crates/be-lib-glass",
+    "projects/be3/crates/be-lib-glass-look",
     "projects/be3/crates/be-lib-graphemes",
     "projects/be3/crates/be-lib-input-router",
     "projects/be3/crates/be-lib-layers",

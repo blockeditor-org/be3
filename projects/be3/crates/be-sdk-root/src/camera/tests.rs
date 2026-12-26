@@ -50,6 +50,7 @@ fn layer(id: LayerId, origin: Pos2) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     }

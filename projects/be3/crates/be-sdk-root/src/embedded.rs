@@ -1902,6 +1902,7 @@ impl Embedded {
                     corner_radius: 0.0,
                     opacity: 1.0,
                     fill: None,
+                    effect: None,
                     shown: true,
                     // A press on it leaves the keyboard where it is: with the screen of the view
                     // it hangs from, which hands its keys on, or a child placed in it
@@ -2656,6 +2657,7 @@ impl State {
             corner_radius: 0.0,
             opacity: 1.0,
             fill: None,
+            effect: None,
             shown: true,
             input: LayerInput {
                 claims,

@@ -271,6 +271,21 @@ pub(crate) fn run(
     canvas.set_transform(Affine::IDENTITY);
     canvas.push_clip_rect(&beui_vello::rect(bound));
     if fade.fades() {
+        let holes: Vec<beui_vello::Hole> = items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Punch {
+                    rect,
+                    clip,
+                    radius,
+                    turn,
+                } => Some((*rect, *radius, turned(base, *turn), shifted(*clip, shift))),
+                _ => None,
+            })
+            .collect();
+        if !holes.is_empty() {
+            beui_vello::punch_beneath(canvas, holes, space.opacity, fade, bound);
+        }
         beui_vello::begin_fade(canvas);
     }
     let mut clipped = None;

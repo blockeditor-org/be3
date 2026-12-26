@@ -45,6 +45,7 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
@@ -66,12 +67,22 @@ use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
 use beui_types::{
-    ActionInfo, Color32, HostTransform, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2,
+    ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2,
+    WindowId, vec2,
 };
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
 pub struct BeuiRoot(Rc<Shared>);
+
+/// What a GPU can do, which decides the effects a root has its host draw.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GpuTraits {
+    /// How many storage buffers a shader's stage may read.
+    pub storage_buffers: u32,
+    /// Whether it is drawn by the processor, which is slow.
+    pub software: bool,
+}
 
 struct Shared {
     /// The device `be3:gpu` gave, none when the host has none.
@@ -154,6 +165,15 @@ impl BeuiRoot {
     /// to draw (`SurfaceSpec::render`) only when it does, since they have a device only then.
     pub fn draws(&self) -> bool {
         self.0.gpu.is_some()
+    }
+
+    /// What the host's GPU can do, none when it has none.
+    pub fn gpu(&self) -> Option<GpuTraits> {
+        let Gpu { device, .. } = self.0.gpu.as_ref()?;
+        Some(GpuTraits {
+            storage_buffers: device.limits().max_storage_buffers_per_shader_stage,
+            software: device.adapter_info().device_type == wgpu::DeviceType::Cpu,
+        })
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -917,6 +937,52 @@ impl BeuiSurface {
         let keeps = areas.keeps_focus.iter();
         layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
         layer
+    }
+
+    /// Has the root's host draw the document's `effects` (`Document::effect_panes`) in its window,
+    /// and no others.
+    pub fn host_effects(&mut self, effects: &[&'static str]) {
+        let windows = self.runner.context().windows();
+        if windows.hosted_effects() != effects {
+            windows.set_hosted_effects(effects);
+            self.due = Some(Duration::ZERO);
+        }
+    }
+
+    /// The effects of the document's last frame in the surface's pixels: a slab for each of its
+    /// layers that has any, or one for each run of the same effect in it, its panes too bottom
+    /// first, with how many of the nodes `placed` it lies over. Those in the same layer lie on it.
+    pub fn slabs(&mut self, placed: impl IntoIterator<Item = NodeId>) -> Vec<(usize, EffectSlab)> {
+        let raster = self.canvas.raster;
+        self.read(|document| {
+            let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
+            let placed = placed.into_iter();
+            let placed: Vec<usize> = placed
+                .map(|node| layer(&document.paint_order(node)))
+                .collect();
+            let mut panes: Vec<(Vec<usize>, &'static str, EffectPane)> = document
+                .effect_panes(WindowId::MAIN)
+                .into_iter()
+                .map(|(node, effect, pane)| {
+                    (document.paint_order(node), effect, pane.scaled(raster))
+                })
+                .collect();
+            panes.sort_by(|(left, ..), (right, ..)| left.cmp(right));
+            let runs = panes.chunk_by(|(order, effect, _), (next, other, _)| {
+                (layer(order), effect) == (layer(next), other)
+            });
+            runs.map(|run| {
+                let (order, effect, _) = &run[0];
+                let at = layer(order);
+                let below = placed.iter().filter(|placed| **placed < at).count();
+                let slab = EffectSlab {
+                    effect: (*effect).to_owned(),
+                    panes: run.iter().map(|(.., pane)| pane.clone()).collect(),
+                };
+                (below, slab)
+            })
+            .collect()
+        })
     }
 
     /// What the document painted in its last frame on each surface it is drawn on, by its id, in

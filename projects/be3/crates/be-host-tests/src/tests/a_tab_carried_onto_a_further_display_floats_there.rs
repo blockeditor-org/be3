@@ -22,7 +22,7 @@ fn a_tab_carried_onto_a_further_display_floats_there() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
-    host.run(&["click", "357,95", "right"]);
+    host.run(&["click", "#dock.grip.joined:2/editors", "right"]);
     host.run(&["click", "MenuItemCheckBox \"Locked\""]);
     host.run(&["settle"]);
 

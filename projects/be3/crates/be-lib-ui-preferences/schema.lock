@@ -16,6 +16,11 @@ enum DisplayUse
   2 Mirror
   3 Off
 
+enum GlassUse
+  1 Automatic
+  2 On
+  3 Off
+
 struct InputDevice
   1 name
   2 vendor

@@ -36,6 +36,7 @@ fn layer(id: u64, surface: Surface, at: (f32, f32)) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     }

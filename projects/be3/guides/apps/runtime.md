@@ -638,8 +638,22 @@ Natively be-host draws the list in its window as one drawing (`Surfaces` in
 placed as `beui::native::compose::quad` places it, and under `--desktop` each program window the
 root placed. When a frame lists the same layers in the same order, it redraws only where a
 layer's place or texture changed, or where a present said its surface changed
-(`changed_area`), so an app's frame recomposites its own layer and not the whole window. On the
-web each layer shows in a canvas of its own (projects/be3/guides/running/web.md, A root on the page). The
+(`changed_area`), so an app's frame recomposites its own layer and not the whole window.
+
+A `Surface::Effect` layer shows no surface: it is a slab of an effect cut into the panes it lists
+(`Layer.effect`), drawn over whatever lies under it in the list
+(projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). The list
+carries the effect's name and each pane's parameters, bytes only the view and the effect's renderer
+read. The host tells its root which effects it draws (`Device::effects`) and shows nothing for any other,
+or for a pane whose parameters it cannot read. Glass (be-lib-glass-look) is the only one yet. While a window
+has a slab of glass, its layers are drawn bottom first into a picture the host keeps (`Glazed`), be-lib-glass drawing
+each slab over what is there, and what changed under a slab redraws the slab within its reach too
+(`through_glass`). The root lists the panes of its dock (`Children::docked_layers`), a slab for each
+of the document's layers, only where its host draws glass, its GPU can, and the
+person's `glass` display setting has it: Automatic leaves out software rendering. be-lib-glass's tests
+draw on lavapipe; a painting of the window shows each pane as a flat fill.
+
+On the web each layer shows in a canvas of its own (projects/be3/guides/running/web.md, A root on the page). The
 window's input goes to the root, which routes it between surfaces over the list's hit test
 (be-sdk-root's `Windows`; projects/be3/guides/beui_keyboard.md, One input path).
 

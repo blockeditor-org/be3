@@ -23,8 +23,8 @@ fn dragging_the_inspectors_splitter_resizes_the_program() {
         "the program keeps the left of the window"
     );
     assert!(
-        (WIDE_VIEWPORT.x - program.right() - 340.0).abs() <= 1.0,
-        "the tools start 340 points wide, the program has {program:?}"
+        (WIDE_VIEWPORT.x - program.right() - 343.0).abs() <= 1.0,
+        "the tools start 340 points wide past the seam, the program has {program:?}"
     );
     assert_eq!(
         harness.document().node_rect(text).map(|rect| rect.right()),
@@ -32,7 +32,7 @@ fn dragging_the_inspectors_splitter_resizes_the_program() {
         "the program is laid out in its pane"
     );
 
-    let edge = program.right() + 0.5;
+    let edge = program.right() + 1.5;
     harness.drag(pos2(edge, 300.0), pos2(edge - 80.0, 300.0));
     harness.settle();
 

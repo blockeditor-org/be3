@@ -40,6 +40,7 @@ struct DisplaySettings
   13 docks
   14 keyboard_in_bar
   15 arrangement
+  16 glass
 
 struct Home
   1 landing

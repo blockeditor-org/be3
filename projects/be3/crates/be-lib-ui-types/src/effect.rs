@@ -1,0 +1,39 @@
+//! Effects a view has its host draw under it, such as glass: where, and by a name and parameters
+//! only the view and the host's renderer of that effect understand. All between them only carry
+//! them, so an effect is added without changing any of it.
+
+use be_lib_geometry::Rect;
+use be_wasm_schema::Schema;
+
+/// One pane of an effect.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct EffectPane {
+    pub rect: Rect,
+    /// The rounding of its corners, from its top left clockwise.
+    pub radii: [f32; 4],
+    /// What would fill it if nothing drew the effect, as sRGB red, green, blue and alpha, not
+    /// premultiplied.
+    pub fill: [u8; 4],
+    /// The effect's own parameters.
+    pub params: Vec<u8>,
+}
+
+impl EffectPane {
+    pub fn scaled(self, scale: f32) -> Self {
+        Self {
+            rect: self.rect.scaled(scale),
+            radii: self.radii.map(|radius| radius * scale),
+            ..self
+        }
+    }
+}
+
+/// Panes of one effect that lie at one height, bottom first.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct EffectSlab {
+    /// The effect's name, as its host offers it.
+    pub effect: String,
+    pub panes: Vec<EffectPane>,
+}

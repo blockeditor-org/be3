@@ -21,6 +21,7 @@ fn layer(id: u64, at: Pos2, size: (u32, u32)) -> Layer {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        effect: None,
         shown: true,
         input: LayerInput::default(),
     }

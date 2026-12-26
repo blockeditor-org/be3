@@ -5,6 +5,7 @@
 
 use std::{borrow::Cow, collections::BTreeMap};
 
+use be_lib_glass_look::GlassLook;
 use be_lib_layers::{Layer, Surface};
 use beui_paint_format::{
     Content, Fade, Frame, Group, Painting, Pixels, Placement, Primitive, RoundedRect,
@@ -49,7 +50,7 @@ pub fn key(layer: &Layer) -> Option<u64> {
     match layer.surface {
         Surface::Root(surface) => Some(u64::from(surface)),
         Surface::Screen { .. } | Surface::Anchored { .. } => Some(layer.id.0),
-        Surface::Host(_) | Surface::Fill => None,
+        Surface::Host(_) | Surface::Fill | Surface::Effect => None,
     }
 }
 
@@ -96,6 +97,38 @@ fn fill(layer: &Layer) -> Option<Primitive> {
     })
 }
 
+/// The panes of a layer of glass in the window's points, as plain rounded rects: where they lie,
+/// and the colour of those nothing shows through. What glass looks like is be-lib-glass's to test.
+fn glass(layer: &Layer) -> impl Iterator<Item = Primitive> {
+    layer.panes(be_lib_glass_look::NAME).map(|pane| {
+        let rect = [
+            pane.rect.min.x,
+            pane.rect.min.y,
+            pane.rect.max.x,
+            pane.rect.max.y,
+        ];
+        let color = match GlassLook::of(&pane.params) {
+            Some(GlassLook { plate: true, .. }) => pane.fill,
+            _ => [24, 32, 40, 48],
+        };
+        Primitive {
+            clip: rect,
+            fade: Fade::NONE,
+            rounds: Vec::new(),
+            content: Content::RoundedRect(RoundedRect {
+                rect,
+                corner_radius: pane.radii.into_iter().fold(f32::INFINITY, f32::min),
+                stroke_width: 0.0,
+                color,
+                turn: Turn {
+                    pivot: [pane.rect.center().x, pane.rect.center().y],
+                    angle: 0.0,
+                },
+            }),
+        }
+    })
+}
+
 /// Each of `painted`'s layers placed where it shows in the window, bottom first, as one
 /// painting in the window's points: its fill over its clip, then the painting of its surface,
 /// if there is one, within the surface's size. A kept thumbnail's picture is the host's alone:
@@ -107,6 +140,7 @@ pub fn compose(
     let mut primitives = Vec::new();
     let mut textures = BTreeMap::new();
     for (layer, painting) in painted {
+        primitives.extend(glass(layer));
         let filled = fill(layer);
         let Some(painting) = painting else {
             match layer.opacity < 1.0 {

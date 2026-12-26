@@ -1,36 +1,4 @@
-use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
-use beui::{Rect, pos2};
-
-use crate::root::window::{Change, changed_area};
-
-fn layer(id: u64, x: f32, size: f32) -> Layer {
-    Layer {
-        id: LayerId(id),
-        surface: Surface::Root(id as u32),
-        size: (size as u32, size as u32),
-        transform: Affine {
-            x,
-            ..Affine::IDENTITY
-        },
-        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size, size)),
-        corner_radius: 0.0,
-        opacity: 1.0,
-        fill: None,
-        shown: true,
-        input: LayerInput::default(),
-    }
-}
-
-/// What a layer shows in the test: a present's serial, the serial before it, and what it changed.
-type Shown = (u64, u64, Option<Vec<Rect>>);
-
-fn change(now: &Shown, was: &Shown) -> Change {
-    match (now, was) {
-        (now, was) if now.0 == was.0 => Change::Nothing,
-        ((_, previous, Some(parts)), was) if *previous == was.0 => Change::Parts(parts.clone()),
-        _ => Change::Whole,
-    }
-}
+use super::*;
 
 #[test]
 fn the_root_window_redraws_only_the_layers_a_frame_changed() {
@@ -44,7 +12,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (7, 6, None)),
         (layer(2, 130.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &moved, change).expect("the same layers");
+    let damage = changed_area(&drawn, &moved, change, REACH).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(151.0, 21.0)),
@@ -55,7 +23,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (7, 6, None)),
         (layer(2, 100.0, 20.0), (4, 3, None)),
     ];
-    let damage = changed_area(&drawn, &redrawn, change).expect("the same layers");
+    let damage = changed_area(&drawn, &redrawn, change, REACH).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0))
@@ -67,7 +35,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (8, 7, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &typed, change).expect("the same layers");
+    let damage = changed_area(&drawn, &typed, change, REACH).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         caret.expand(2.0),
@@ -86,6 +54,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(3.0, (7, 6, None)),
         &zoomed(3.0, (8, 7, Some(vec![caret]))),
         change,
+        REACH,
     )
     .expect("the same layers");
     assert_eq!(
@@ -99,6 +68,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(1.5, (7, 6, None)),
         &zoomed(1.5, (8, 7, Some(vec![caret]))),
         change,
+        REACH,
     )
     .expect("the same layers");
     assert_eq!(
@@ -110,17 +80,17 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (9, 8, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &skipped, change).expect("the same layers");
+    let damage = changed_area(&drawn, &skipped, change, REACH).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(-1.0, -1.0), pos2(1001.0, 1001.0)),
         "one whose present before was never drawn redraws its layer whole"
     );
 
-    assert!(changed_area(&drawn, &drawn, change).is_some_and(|damage| damage.is_empty()));
+    assert!(changed_area(&drawn, &drawn, change, REACH).is_some_and(|damage| damage.is_empty()));
     let restacked = vec![drawn[1].clone(), drawn[0].clone()];
     assert_eq!(
-        changed_area(&drawn, &restacked, change),
+        changed_area(&drawn, &restacked, change, REACH),
         None,
         "a new stack redraws everything"
     );

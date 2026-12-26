@@ -13,10 +13,14 @@ use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
+use beui_types::{Effect, EffectPane, EffectPart, WindowId};
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct FrameStyle {
     pub fill: Color,
+    /// What it is in an effect its host draws in place of its fill and outline, where the window
+    /// has one that does (`Windows::hosts_effect`).
+    pub effect: Option<Effect>,
     pub radius: Corners,
     pub outline: Option<Outline>,
 }
@@ -25,6 +29,7 @@ impl Default for FrameStyle {
     fn default() -> Self {
         Self {
             fill: Color::TRANSPARENT,
+            effect: None,
             radius: Corners::all(0.0),
             outline: None,
         }
@@ -120,6 +125,19 @@ impl FrameNode {
     }
 
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
+        let windows = painter.ctx().windows();
+        let effect = self.style.effect.as_ref();
+        if let Some(effect) = effect.filter(|effect| windows.hosts_effect(effect.name)) {
+            // The effect shows through its window from under it, whatever the window drew there,
+            // and so does what lies between panes of it.
+            if effect.part != EffectPart::Gap || !self.style.fill.is_clear() {
+                painter.punch(rect, self.style.radius.least());
+            }
+            if let Some(child) = self.child {
+                crate::paint::paint(doc, painter, rects, child);
+            }
+            return;
+        }
         if !self.style.fill.is_clear() {
             painter.rect_filled(
                 rect,
@@ -137,6 +155,46 @@ impl FrameNode {
                 outline.width,
                 doc.preferences().resolve_color(outline.color),
             );
+        }
+    }
+
+    /// The pane of an effect with `params` it is, going `reach` past its edges, the frame being at
+    /// `rect` in its window and `shown` of it seen.
+    fn pane(
+        &self,
+        doc: &Document,
+        params: &[u8],
+        reach: Sides,
+        rect: Rect,
+        shown: Rect,
+    ) -> EffectPane {
+        let grid = doc.pixel_grid();
+        let whole = self.box_rect(grid, rect).translate(self.moved(grid));
+        let shown = whole.intersect(shown);
+        // A side cut off reaches no further, and its corners are square.
+        let [left, top, right, bottom] = [
+            shown.min.x <= whole.min.x,
+            shown.min.y <= whole.min.y,
+            shown.max.x >= whole.max.x,
+            shown.max.y >= whole.max.y,
+        ];
+        let past = reach;
+        let reach = |whole: bool, reach: f32| if whole { reach } else { 0.0 };
+        let radius = self.style.radius;
+        let fill = doc.preferences().resolve_color(self.style.fill);
+        EffectPane {
+            rect: Rect::from_min_max(
+                shown.min - vec2(reach(left, past.left), reach(top, past.top)),
+                shown.max + vec2(reach(right, past.right), reach(bottom, past.bottom)),
+            ),
+            radii: [
+                reach(left && top, radius.top_left),
+                reach(right && top, radius.top_right),
+                reach(right && bottom, radius.bottom_right),
+                reach(left && bottom, radius.bottom_left),
+            ],
+            fill: fill.to_array(),
+            params: params.to_vec(),
         }
     }
 
@@ -649,8 +707,36 @@ impl Document {
         }
     }
 
+    /// The panes of effects in `window`, by their frames and with their effects' names, in its
+    /// points: what its host draws under it. In no order.
+    pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
+        let panes = self.effect_panes.iter().filter_map(|frame| {
+            let node = self.arena.kind_of::<FrameNode>(*frame)?;
+            let shown = self.rects.visible(frame)?;
+            if self.window_of(*frame) != window || !shown.is_positive() {
+                return None;
+            }
+            let frame = self.arena.get_as::<FrameNode>(node);
+            let effect = frame.style.effect.as_ref().filter(|_| !frame.collapsed)?;
+            let EffectPart::Pane { params, reach } = &effect.part else {
+                return None;
+            };
+            let rect = self.node_rect(node)?;
+            let pane = frame.pane(self, params, *reach, rect, shown);
+            Some((node.id(), effect.name, pane))
+        });
+        panes.collect()
+    }
+
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
         if self.arena.get_as::<FrameNode>(frame).style != style {
+            match &style.effect {
+                Some(Effect {
+                    part: EffectPart::Pane { .. },
+                    ..
+                }) => self.effect_panes.insert(frame.id()),
+                _ => self.effect_panes.remove(&frame.id()),
+            };
             self.arena.paint_mut_as::<FrameNode>(frame).style = style;
         }
     }
