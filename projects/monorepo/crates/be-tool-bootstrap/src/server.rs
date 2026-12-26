@@ -6,7 +6,7 @@ use be_lib_prompt::{
     Choice, Saved, choose, config_directory, interactive, save_config, save_private, text,
 };
 
-use crate::{Result, repository};
+use crate::{Result, buck2, repository};
 
 /// `nl.be3.pfg.pw`, our Buildbarn server; `custom`, a remote execution server of your own at host:port; `local`,
 /// this machine (projects/monorepo/guides/running/local_buck2.md).
@@ -117,7 +117,7 @@ fn proxy() -> bool {
 
 /// buck2 reads its remote execution settings only when its daemon starts.
 pub fn kill_daemon(buck2: &Path) {
-    let _ = Command::new(buck2)
+    let _ = buck2::command(buck2)
         .arg("kill")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
