@@ -169,7 +169,11 @@ impl Names {
 
     fn retype(&mut self) {
         let apps = crate::apps::apps();
-        if self.apps.as_ref().is_some_and(|had| Arc::ptr_eq(had, &apps)) {
+        if self
+            .apps
+            .as_ref()
+            .is_some_and(|had| Arc::ptr_eq(had, &apps))
+        {
             return;
         }
         self.types = crate::apps::block_types(apps.manifests())
@@ -428,8 +432,7 @@ fn read(peer: &Peer<Store>, shared: &Mutex<Shared>) {
         .into_iter()
         .map(|block| {
             let summary = peer.known_summary(block).filter(|summary| {
-                summary.access.can_view()
-                    && !be_block_graph::held_by_metadata(summary.content_type)
+                summary.access.can_view() && !be_block_graph::held_by_metadata(summary.content_type)
             });
             let name = summary
                 .as_ref()
@@ -469,9 +472,16 @@ pub(crate) fn step(
     tasks: &Tasks,
     open: HashSet<Uuid>,
 ) {
+    {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.names.opened(open);
+        // What the device shows comes first.
+        if held.connected && (held.arriving || held.graph.fetching()) {
+            return;
+        }
+    }
     read(peer, shared);
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    held.names.opened(open);
     if peer.has_touched() || !held.names.again.is_empty() {
         // Another pass, once what waits had its turn.
         tasks.spawn(async {});
@@ -480,7 +490,7 @@ pub(crate) fn step(
         held.names.refused.clear();
         return;
     }
-    if held.names.filling.is_some() || held.arriving || held.graph.fetching() {
+    if held.names.filling.is_some() {
         return;
     }
     let followed: HashSet<Uuid> = held.graph.followed_entries().into_iter().collect();
@@ -580,7 +590,13 @@ async fn left(peer: &Peer<Store>, blocks: &[Uuid]) -> Result<(), ClientError> {
 
 /// The graph learned every change to the tree of `entry` after the sequence `since` through
 /// `sequence`.
-pub(crate) fn followed(peer: &Peer<Store>, held: &mut Shared, entry: Uuid, since: u64, sequence: u64) {
+pub(crate) fn followed(
+    peer: &Peer<Store>,
+    held: &mut Shared,
+    entry: Uuid,
+    since: u64,
+    sequence: u64,
+) {
     if !held.names.current.contains(&entry) {
         return;
     }
@@ -603,18 +619,22 @@ pub(crate) fn followed(peer: &Peer<Store>, held: &mut Shared, entry: Uuid, since
 pub(crate) fn find(peer: &Peer<Store>, shared: &Mutex<Shared>, text: &str) -> FoundNames {
     read(peer, shared);
     let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    found(peer, &held, text)
+}
+
+/// What the table holds of `text`.
+pub(crate) fn found(peer: &Peer<Store>, held: &Shared, text: &str) -> FoundNames {
     let mut deletions = held.graph.deletions();
-    let filling = peer.has_touched()
-        || !held.names.again.is_empty()
-        || !held.local
-            && held.connected
-            && (held.names.filling.is_some()
-                || held.arriving
-                || held.graph.fetching()
-                || due(&held).is_some());
+    let unread = peer.has_touched() || !held.names.again.is_empty();
+    let unlisted = || {
+        held.names.filling.is_some()
+            || held.arriving
+            || held.graph.fetching()
+            || due(held).is_some()
+    };
     FoundNames {
         blocks: held.names.find(text, |block| deletions.held(block)),
-        filling,
+        filling: unread || !held.local && held.connected && unlisted(),
     }
 }
 

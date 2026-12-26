@@ -9,14 +9,24 @@ fn the_best_matches_come_first() {
     put(&mut names, 4, None, "Old trips planned");
     assert_eq!(
         found(&names, "trips"),
-        ["Trips", "All trips planned", "Old trips planned", "Trips/Packing"],
+        [
+            "Trips",
+            "All trips planned",
+            "Old trips planned",
+            "Trips/Packing"
+        ],
         "a whole name, the starts of words, then what its folder's name matches"
     );
     names.opened(HashSet::from([Uuid::from_u128(4)]));
     names.opened(HashSet::new());
     assert_eq!(
         found(&names, "trips"),
-        ["Trips", "Old trips planned", "All trips planned", "Trips/Packing"],
+        [
+            "Trips",
+            "Old trips planned",
+            "All trips planned",
+            "Trips/Packing"
+        ],
         "of those that match as well, the one shown lately"
     );
 }

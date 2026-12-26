@@ -22,9 +22,10 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
-    EditorAsks, FoundBlocks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
-    PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
-    StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    EditorAsks, FoundBlocks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock,
+    OpenedEditor, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown,
+    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -150,11 +151,8 @@ pub trait Editors {
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
     /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
     /// answered it, which is wanted until then and is asked again for each step.
-    fn find_blocks(
-        &mut self,
-        text: &str,
-        named: Option<&crate::FoundNames>,
-    ) -> Option<FoundBlocks>;
+    fn find_blocks(&mut self, text: &str, named: Option<&crate::FoundNames>)
+    -> Option<FoundBlocks>;
     /// Opens `block` as the editor `from` (the root's instance and the editor) asked to, or as
     /// the session's editor would for none: the nearest editor placing it that shows blocks
     /// shows it, the session's editor being the one showing `showing`.
