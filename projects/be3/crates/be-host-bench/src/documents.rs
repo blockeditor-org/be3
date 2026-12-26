@@ -20,6 +20,8 @@ use uuid::Uuid;
 /// The folder `large_and_small` puts everything in.
 pub const FOLDER: &str = "Documents";
 const COLUMNS: usize = 100;
+pub const PARAGRAPH: &str = "Bread, milk and two lemons; the plumber comes on Thursday, before noon. \
+    Ask whether the second key was ever found, and write to the landlord about it.\n\n";
 const CHAT_APP: &str = "be3.chat";
 
 /// Who wrote the messages of the chats: a device shows only those an account it can look up signed.
@@ -74,12 +76,18 @@ pub fn notes(count: usize) -> Vec<u8> {
             0 => 60,
             _ => 3 + note % 4,
         };
-        let name = note_name(note);
-        let paragraph = "Bread, milk and two lemons; the plumber comes on Thursday, before noon. \
-            Ask whether the second key was ever found, and write to the landlord about it.\n\n";
-        let text = format!("{name}\n\n{}", paragraph.repeat(paragraphs));
-        let content = TextContent::new(&TextBlock::of(&text).root());
-        file.add(Some(folder), &name, Some(content));
+        file.add_note(folder, &note_name(note), paragraphs);
+    }
+    file.fill_folders();
+    encode(&file.0)
+}
+
+/// A block file of a folder of notes, each of as many paragraphs as is said with its name.
+pub fn notes_of(paragraphs: &[(&str, usize)]) -> Vec<u8> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, NOTES, None);
+    for (name, paragraphs) in paragraphs {
+        file.add_note(folder, name, *paragraphs);
     }
     file.fill_folders();
     encode(&file.0)
@@ -109,6 +117,12 @@ impl File {
             log: Vec::new(),
         });
         self.0.len() - 1
+    }
+
+    fn add_note(&mut self, folder: usize, name: &str, paragraphs: usize) {
+        let text = format!("{name}\n\n{}", PARAGRAPH.repeat(paragraphs));
+        let content = TextContent::new(&TextBlock::of(&text).root());
+        self.add(Some(folder), name, Some(content));
     }
 
     fn add_database(&mut self, folder: usize, name: &str, rows: usize) {

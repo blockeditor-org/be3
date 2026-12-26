@@ -8,6 +8,8 @@ pub struct Power {
     pub cpu: Duration,
     /// How often its threads, by name, went to sleep, so also how often they woke.
     pub sleeps: BTreeMap<String, u64>,
+    /// The CPU time of the threads there now, by name.
+    pub threads: BTreeMap<String, Duration>,
 }
 
 impl Power {
@@ -16,6 +18,8 @@ impl Power {
             cpu: cpu(process).map_err(|error| format!("could not read its CPU time: {error}"))?,
             sleeps: sleeps(process)
                 .map_err(|error| format!("could not read how often it woke: {error}"))?,
+            threads: threads(process)
+                .map_err(|error| format!("could not read what its threads spent: {error}"))?,
         })
     }
 }
@@ -56,4 +60,20 @@ fn sleeps(process: u32) -> std::io::Result<BTreeMap<String, u64>> {
             .or_default() += slept.unwrap_or(0);
     }
     Ok(sleeps)
+}
+
+fn threads(process: u32) -> std::io::Result<BTreeMap<String, Duration>> {
+    let mut threads = BTreeMap::<String, Duration>::new();
+    for thread in std::fs::read_dir(format!("/proc/{process}/task"))? {
+        let path = thread?.path();
+        // A thread may end between being listed and being read.
+        let read = |file: &str| std::fs::read_to_string(path.join(file)).ok();
+        let (Some(name), Some(spent)) = (read("comm"), read("schedstat")) else {
+            continue;
+        };
+        let spent = spent.split(' ').next().and_then(|spent| spent.parse().ok());
+        *threads.entry(name.trim().to_owned()).or_default() +=
+            Duration::from_nanos(spent.unwrap_or(0));
+    }
+    Ok(threads)
 }
