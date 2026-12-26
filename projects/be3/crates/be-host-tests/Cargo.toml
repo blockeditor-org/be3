@@ -14,6 +14,7 @@ be-block-store = { path = "../be-block-store" }
 be-lib-parts = { path = "../be-lib-parts" }
 beui-core = { path = "../beui-core" }
 be-host = { path = "../be-host" }
+be-host-recorder = { path = "../be-host-recorder" }
 be-host-root = { path = "../be-host-root" }
 be-host-server = { path = "../be-host-server" }
 be-sdk-api = { path = "../be-sdk-api" }
@@ -39,6 +40,13 @@ beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 be-space-testing = { path = "../be-space-testing" }
+# What reads the modules the host stages, and replays its recordings.
+be-host-shipped = { path = "../be-host-shipped" }
+be-lib-build-id = { path = "../be-lib-build-id" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+be-wasm-host = { path = "../be-wasm-host" }
+wat.workspace = true
+wasmparser.workspace = true
 
 [lints]
 workspace = true
