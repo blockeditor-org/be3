@@ -317,7 +317,10 @@ impl TextModel {
         });
         MODELS.with(|models| models.borrow_mut().insert(node, model.clone()));
         on_cleanup(move || {
-            MODELS.with(|models| models.borrow_mut().remove(&node));
+            let model = MODELS.with(|models| models.borrow_mut().remove(&node));
+            if model.is_some_and(|model| model.rise() > 0) {
+                crate::frame::request_frame();
+            }
         });
         model
     }
@@ -432,7 +435,7 @@ impl TextModel {
             return;
         }
         crate::document::set_style(self.node, "position", Some("relative".to_owned()));
-        self.raise();
+        crate::document::set_style(self.node, "z-index", Some("0".to_owned()));
         crate::document::set_attribute(self.node, "data-beui-decorated", Some(String::new()));
         let overlay = Node::element("div");
         overlay.set_attribute("class", Some("beui-text-decor".to_owned()));
@@ -453,14 +456,11 @@ impl TextModel {
         }
     }
 
-    /// Raises the text over those around it by the handles it shows, as the native core does.
-    fn raise(&self) {
-        let rise = {
-            let decor = self.decor.borrow();
-            let handles = decor.carets.iter().chain(&decor.handles);
-            beui_types::text::handles_rise(handles.filter_map(|caret| caret.handle))
-        };
-        crate::document::set_style(self.node, "z-index", Some(rise.to_string()));
+    /// How far the handles it shows raise it (`raise`).
+    pub(crate) fn rise(&self) -> u8 {
+        let decor = self.decor.borrow();
+        let handles = decor.carets.iter().chain(&decor.handles);
+        beui_types::text::handles_rise(handles.filter_map(|caret| caret.handle))
     }
 
     pub fn set_hang(&self, hang: usize) {
@@ -471,9 +471,9 @@ impl TextModel {
         self.decor.borrow_mut().marks = marks;
     }
 
-    pub fn set_carets(&self, carets: Vec<TextCaret>) {
+    pub fn set_carets(self: &Rc<Self>, carets: Vec<TextCaret>) {
         self.decor.borrow_mut().carets = carets;
-        self.raise();
+        crate::raise::changed(self);
     }
 
     pub fn set_selection(self: &Rc<Self>, selection: Option<TextMark>) {
@@ -491,7 +491,7 @@ impl TextModel {
         }
         self.decorate();
         self.decor.borrow_mut().handles = handles;
-        self.raise();
+        crate::raise::changed(self);
         crate::frame::request_frame();
     }
 

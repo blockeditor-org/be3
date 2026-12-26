@@ -86,7 +86,9 @@ pub fn PressFixture() -> NodeId {
     let outer = beui::styled::Press::new().on_middle_click(move || {
         outer_middle.update(|count| *count += 1);
     });
-    let row = beui::styled::Press::new().on_click(move || rows.update(|rows| *rows += 1));
+    let row = beui::styled::Press::new()
+        .on_click(move || rows.update(|rows| *rows += 1))
+        .on_click_at(move |press: PointerPress| count.set(press.clicks));
     // An item that leaves the presses on its button to it, and takes a finger held on its link.
     let items = create_signal((0_u32, 0_u32));
     let holds = create_signal(0_u32);

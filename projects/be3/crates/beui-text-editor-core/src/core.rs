@@ -860,25 +860,20 @@ impl Core {
         let mut opened = Vec::new();
         for cursor in &mut self.cursor_positions {
             let current = resolve_selection(&document, cursor.pos);
-            let selected = current.left != current.right && mode == MoveMode::Move;
-            let edge = match direction {
-                LRDirection::Left => current.left,
-                LRDirection::Right => current.right,
-            };
-            if selected
-                && !matches!(
-                    stop,
-                    CursorLeftRightStop::Line | CursorLeftRightStop::Document
-                )
-            {
-                *cursor = CursorPosition::at(Position::at(&document, edge));
+            // Home and End leave where the selection's moving end is.
+            let to_edge = !matches!(
+                stop,
+                CursorLeftRightStop::Line | CursorLeftRightStop::Document
+            );
+            if current.left != current.right && mode == MoveMode::Move && to_edge {
+                let index = match direction {
+                    LRDirection::Left => current.left,
+                    LRDirection::Right => current.right,
+                };
+                *cursor = CursorPosition::at(Position::at(&document, index));
                 continue;
             }
-            // Home and End go on from the selection's edge to its line's.
-            let focus = match selected && stop == CursorLeftRightStop::Line {
-                true => edge,
-                false => cursor.pos.focus.resolve(&document),
-            };
+            let focus = cursor.pos.focus.resolve(&document);
             if direction == LRDirection::Right
                 && stop != CursorLeftRightStop::Document
                 && let Some(section) = sections

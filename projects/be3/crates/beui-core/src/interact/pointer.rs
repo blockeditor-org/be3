@@ -35,6 +35,9 @@ pub struct Pointers {
     /// How many fingers tapped this frame, if a window's did.
     finger_tap: Option<usize>,
     kept_off: Vec<TouchId>,
+    /// The owners of the last primary press, and how many clicks it was of each: a press counts
+    /// again only for who heard the last.
+    clicked: Vec<(NodeId, u32)>,
     pub(crate) grabber: Option<NodeId>,
     pub(crate) grabbed: Option<NodeId>,
     after_input: Vec<Box<dyn FnOnce()>>,
@@ -192,6 +195,8 @@ struct Session {
     pressed_focus: Option<NodeId>,
     modifiers: Modifiers,
     clicks: u32,
+    /// How many clicks the press is of each of its owners.
+    clicked: Vec<(NodeId, u32)>,
     pen: Option<Pen>,
     predicted: Option<Pos2>,
     time: Instant,
@@ -205,7 +210,8 @@ struct Session {
 }
 
 impl Session {
-    fn press(&self, (rect, scale): (Rect, f32), pos: Pos2) -> PointerPress {
+    fn press(&self, owner: NodeId, (rect, scale): (Rect, f32), pos: Pos2) -> PointerPress {
+        let clicked = self.clicked.iter().find(|(id, _)| *id == owner);
         PointerPress {
             window: self.window,
             pen: self.pen,
@@ -215,7 +221,7 @@ impl Session {
                 rect,
                 scale,
                 pos,
-                self.clicks,
+                clicked.map_or(self.clicks, |(_, clicks)| *clicks),
                 self.modifiers,
                 self.kind.finger,
                 self.time,
@@ -326,7 +332,7 @@ fn own(
         id,
         PointerInput {
             inside: input.inside && session.window == session.origin_window,
-            press: Some(session.press(rect, pos)),
+            press: Some(session.press(id, rect, pos)),
             ..input
         },
     )
@@ -737,6 +743,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
         pressed_focus: None,
         modifiers: event.modifiers,
         clicks: event.clicks,
+        clicked: Vec::new(),
         pen: event.pen,
         predicted: None,
         time: event.time,
@@ -856,6 +863,17 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
         .into_iter()
         .filter(|id| interactive(doc, *id).is_some_and(InteractiveNode::holds_presses))
         .collect();
+    let before = std::mem::take(&mut doc.pointers.clicked);
+    let clicked = |id: &NodeId| {
+        let again = before.iter().find(|(held, _)| held == id);
+        let again = again.filter(|_| session.clicks > 1);
+        (
+            *id,
+            again.map_or(1, |(_, clicks)| (clicks + 1).min(session.clicks)),
+        )
+    };
+    session.clicked = session.owners.iter().map(clicked).collect();
+    doc.pointers.clicked.clone_from(&session.clicked);
     let target = focus_target(doc, frame.rects, &reached, pos);
     session.focus = match captured {
         true => target.filter(Option::is_some),
@@ -1365,7 +1383,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
         let session = &doc.pointers.sessions[index];
         let input = PointerInput {
             button: Some(button),
-            press: Some(session.press(rect, pos)),
+            press: Some(session.press(id, rect, pos)),
             ..session.input(frame.rects, id, PointerStage::Held, pos)
         };
         hear(doc, id, input)

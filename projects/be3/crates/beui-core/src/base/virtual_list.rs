@@ -513,9 +513,11 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
-        let shown = self.shown().map(|row| row.node);
-        let shown = shown.filter(|node| rects.contains_key(node));
-        crate::paint::paint_raised_last(doc, painter, rects, shown);
+        crate::paint::paint_children(doc, painter, rects, self);
+    }
+
+    fn pointer_children(&self, doc: &Document) -> Vec<NodeId> {
+        doc.raised_last(self.children())
     }
 
     fn children(&self) -> Vec<NodeId> {

@@ -126,7 +126,11 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
     // A node a held finger is kept by keeps the browser's long-press callout and text
     // selection off, which would otherwise take the hold.
     create_binding(move || {
-        let claim = takes.get();
+        // This core finds no caret handles, so a claim on them is none.
+        let claim = match takes.get() {
+            claim if claim.within == Area::CaretHandles => FingerClaim::none(),
+            claim => claim,
+        };
         set_style(
             node,
             "touch-action",

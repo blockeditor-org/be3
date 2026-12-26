@@ -86,6 +86,15 @@ fn escape_and_ctrl_f_work_wherever_the_focus_is_in_the_find_bar() {
         "with what was selected there"
     );
     assert_eq!(query(&harness).selection(), vec![0..5]);
+    harness.type_text("bar");
+    harness.frame(Vec::new());
+    harness.key(Key::F, Modifiers::CTRL);
+    harness.frame(Vec::new());
+    assert_eq!(
+        query(&harness).value(),
+        "bar",
+        "Ctrl+F in the query keeps what was typed there"
+    );
 
     harness.click(pos2(300.0, 160.0));
     harness.key(Key::Escape, Modifiers::NONE);

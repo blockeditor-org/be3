@@ -288,7 +288,8 @@ pub trait Element: Any {
         self.children()
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    /// The children that take a pointer, in the order they are drawn, the topmost last.
+    fn pointer_children(&self, _doc: &Document) -> Vec<NodeId> {
         self.children()
     }
 

@@ -21,6 +21,7 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         ("display", "flex"),
         ("overflow", "hidden"),
         ("overflow-anchor", "none"),
+        ("isolation", "isolate"),
     ] {
         set_style(node, property, Some(value.to_owned()));
     }

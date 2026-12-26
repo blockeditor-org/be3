@@ -956,7 +956,9 @@ impl Document {
                 break 0;
             };
             let index = self
-                .children_as_drawn(parent)
+                .arena
+                .get(parent)
+                .pointer_children(self)
                 .iter()
                 .position(|child| *child == current)
                 .unwrap_or_default();

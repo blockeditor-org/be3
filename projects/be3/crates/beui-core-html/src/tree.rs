@@ -223,6 +223,10 @@ fn align_css(align: Align) -> &'static str {
     }
 }
 
+/// A sticky item's `z-index`: over what scrolls under it, raised by its component or by its caret
+/// handles (`beui_types::text::handles_rise`) or not.
+const STICKY_RISE: u8 = 3;
+
 impl ParentKind for ListKind {
     fn place(parent: NodeId, child: NodeId, sizing: Sizing) {
         let (min, max) = match document::direction(parent) {
@@ -255,7 +259,7 @@ impl ParentKind for ListKind {
         let sticky = sizing.sticky && !document::wraps(parent);
         set_placed_style(child, "position", sticky.then(|| "sticky".to_owned()));
         set_placed_style(child, start, sticky.then(|| format!("var({clear}, 0px)")));
-        set_placed_style(child, "z-index", sticky.then(|| "1".to_owned()));
+        set_placed_style(child, "z-index", sticky.then(|| STICKY_RISE.to_string()));
         // What an `Offset` reads, which anchors itself, and what the browser does.
         let missing = sizing.rows_missing;
         set_placed_style(child, ROWS_MISSING, missing.then(|| "1".to_owned()));
@@ -277,6 +281,8 @@ impl ParentKind for GridKind {
 impl ParentKind for LayersKind {
     fn place(_parent: NodeId, child: NodeId, _: ()) {
         set_placed_style(child, "grid-area", Some("1 / 1".to_owned()));
+        // What is raised in a layer stays in it, as natively.
+        set_placed_style(child, "isolation", Some("isolate".to_owned()));
     }
 }
 
