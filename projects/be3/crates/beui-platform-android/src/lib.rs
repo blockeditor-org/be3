@@ -7,7 +7,7 @@ use std::ffi::CString;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::os::fd::FromRawFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
@@ -76,12 +76,24 @@ unsafe impl Sync for AppInner {}
 
 // unsafe(ffi)
 impl AndroidApp {
+    /// The app whose Java `AssetManager` and files directory these are, with or without an activity.
+    pub fn from_java(env: &mut Env, assets: &JObject, files: &JString) -> Result<Self, JniError> {
+        let manager = unsafe {
+            ndk_sys::AAssetManager_fromJava(env.get_raw().cast(), assets.as_raw().cast())
+        };
+        Ok(Self(Arc::new(AppInner {
+            _assets: env.new_global_ref(assets)?,
+            manager: NonNull::new(manager).ok_or(JniError::NullPtr("AAssetManager"))?,
+            files: PathBuf::from(files.try_to_string(env)?),
+        })))
+    }
+
     pub fn asset_manager(&self) -> AssetManager {
         unsafe { AssetManager::from_ptr(self.0.manager) }
     }
 
-    pub fn internal_data_path(&self) -> Option<PathBuf> {
-        Some(self.0.files.clone())
+    pub fn files(&self) -> &Path {
+        &self.0.files
     }
 }
 
@@ -1218,15 +1230,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
             return Ok(());
         }
         forward_stdio_to_logcat();
-        let manager = unsafe {
-            ndk_sys::AAssetManager_fromJava(env.get_raw().cast(), assets.as_raw().cast())
-        };
-        let manager = NonNull::new(manager).ok_or(JniError::NullPtr("AAssetManager"))?;
-        let program = AndroidApp(Arc::new(AppInner {
-            _assets: env.new_global_ref(&assets)?,
-            manager,
-            files: PathBuf::from(files.try_to_string(env)?),
-        }));
+        let program = AndroidApp::from_java(env, &assets, &files)?;
         std::thread::Builder::new()
             .name("beui".to_owned())
             .spawn(move || {

@@ -38,6 +38,8 @@ machines that build this lack.
      endpoint; with two distributors installed it asks which, once;
    - a push shows the decrypted notification once, a garbled one shows nothing,
      and pressing one opens the block;
+   - opening the app while a push's root runs, and a push while the app starts,
+     each leave one root running, and the notification still shows;
    - `adb shell am start -n com.be3.host.dev/com.be3.host.MainActivity --es
      com.be3.host.organization ORG --es com.be3.host.block BLOCK` opens
      nothing (only the unexported alias carries a block);

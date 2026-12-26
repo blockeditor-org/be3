@@ -22,6 +22,8 @@ mod memory;
 mod notification_opens;
 mod report;
 mod root;
+#[cfg(any(target_os = "android", test))]
+mod root_turns;
 #[cfg(target_os = "linux")]
 mod sessions;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -35,7 +37,9 @@ mod web_push;
 /// root with too.
 pub use root::nanos;
 
-use std::{error::Error, path::PathBuf};
+use std::error::Error;
+#[cfg(not(target_os = "android"))]
+use std::path::PathBuf;
 
 use be_host_base::panic_guard;
 
@@ -62,7 +66,7 @@ const WEB_DATA_DIR: &str = "/be-host";
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub const ROOT_SECRET: &str = "BE_ROOT_SECRET";
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 fn storage_dir() -> Option<PathBuf> {
     directories_next::ProjectDirs::from("", "", program_id())
         .map(|dirs| dirs.data_dir().to_path_buf())
@@ -361,31 +365,33 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     root::run(platform, arguments, opened_link, options).await
 }
 
-// unsafe(ffi)
+/// Has the host read the files shipped with it, and its build, from the APK's assets.
 #[cfg(target_os = "android")]
-#[unsafe(no_mangle)]
-fn android_main(android: beui_host_window::AndroidApp) {
-    be_host_base::ops::install_method_names([]);
-    let assets = android.clone();
+fn read_assets(android: &beui_host_window::AndroidApp) {
+    let android = android.clone();
     be_host_shipped::use_assets(move |path| {
         use std::io::Read;
         let name = std::ffi::CString::new(path)
             .map_err(|_| "the asset path is not a C string".to_owned())?;
-        let mut asset = assets.asset_manager().open(&name).ok_or("no such asset")?;
+        let mut asset = android.asset_manager().open(&name).ok_or("no such asset")?;
         let mut bytes = Vec::new();
         asset
             .read_to_end(&mut bytes)
             .map_err(|error| error.to_string())?;
         Ok(bytes)
     });
+}
+
+// unsafe(ffi)
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(android: beui_host_window::AndroidApp) {
+    be_host_base::ops::install_method_names([]);
+    read_assets(&android);
     panic_guard::install();
-    let storage_root = android.internal_data_path();
-    android_push::install();
+    android_push::open_activity();
     // be-root runs here as natively, from the apps the APK's assets stage beside it.
-    let exit_code = match storage_root
-        .or_else(storage_dir)
-        .ok_or_else(|| "the application-data directory is unavailable".to_owned())
-        .and_then(|data_dir| host_platform::Platform::open(data_dir).map_err(|e| e.to_string()))
+    let exit_code = match host_platform::Platform::open(android.files().to_owned())
         .map_err(|error| error.to_string())
         .and_then(|core| {
             // A push's root may have run in this process before.

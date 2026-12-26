@@ -133,46 +133,39 @@ pub(crate) fn headless(
     }
 }
 
-/// Runs be-root without a UI on `core` (`host.background`: Android's push receiver): it hands the
-/// root `asks`, and answers how it answered them, once it answered every one, it stopped, or
-/// `PRESSED_PATIENCE` passed, stopping the root. Between frames it waits for an instance to end a
-/// step (the process's bell).
+/// Runs be-root without a UI on `core` (`host.background`: Android's push receiver), `begun` with
+/// its shell before it starts, for as long as `goes_on` says after each frame, then stops it.
+/// Between frames it waits for an instance to end a step (the process's bell).
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
     core: Platform,
-    asks: Vec<be_wasm_root_api::PushAskKind>,
-) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+    begun: impl FnOnce(&mut RootShell),
+    goes_on: impl Fn() -> bool,
+) {
     use beui::native::Program;
     // The process stays when this root is done, and nothing should wake it then.
     be_wasm_host::rest_cache(true);
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.background = true;
-    for ask in asks {
-        shell.ask_push(ask);
-    }
+    begun(&mut shell);
     let window = be_lib_window_system::window::WindowSize {
         size: beui::vec2(1.0, 1.0),
         scale: 1.0,
     };
     let mut stepped = headless(shell, window, None, None, None);
-    let until = Instant::now() + BACKGROUND_PATIENCE;
-    let mut answers = Vec::new();
     loop {
         let rung = be_wasm_guest_host::bell::rung();
         stepped.frame(Vec::new());
-        let shell = stepped.program_mut();
-        answers.extend(shell.take_push_answers());
-        if shell.push.answered() || stopped.borrow().is_some() || Instant::now() >= until {
+        if stopped.borrow().is_some() || !goes_on() {
             break;
         }
         be_wasm_guest_host::bell::wait(
             rung,
-            be_wasm_guest_host::Deadline::at((Instant::now() + FRAME).min(until)),
+            be_wasm_guest_host::Deadline::at(Instant::now() + FRAME),
         );
     }
     stepped.program_mut().exiting();
-    answers
 }
 
 /// Android's splash screen, kept over the window, which is black until its first frame.
@@ -189,11 +182,6 @@ enum Splash {
 /// How long a root run without a UI waits for an instance's step before its next frame.
 #[cfg(target_os = "android")]
 const FRAME: Duration = Duration::from_millis(16);
-
-/// How long a root run without a UI may take to answer what it was handed: as long as be-root
-/// gives a pressed notification to open (`be3:stack`'s `PRESSED_PATIENCE`).
-#[cfg(target_os = "android")]
-const BACKGROUND_PATIENCE: Duration = Duration::from_secs(30);
 
 use crate::host_platform::Platform;
 
@@ -2125,7 +2113,7 @@ impl beui::native::Program for RootShell {
         // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
         self.report.begins();
-        // What Android's push receiver asks of the root while it runs.
+        // What Android's push receiver asks of the root.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
         #[cfg(target_os = "android")]
@@ -2540,8 +2528,6 @@ impl beui::native::Program for RootShell {
     }
 
     fn exiting(&mut self) {
-        #[cfg(target_os = "android")]
-        crate::android_push::left();
         // Its window went, or its frame panicked, with nobody asking the root.
         #[cfg(not(target_arch = "wasm32"))]
         if !self.core.root_closes {
@@ -2563,7 +2549,10 @@ impl beui::native::Program for RootShell {
         {
             // The root's instances' threads end, and what V8 compiled is kept for the next start.
             be_wasm_guest_host::thread::wait_for_workers(std::time::Duration::from_secs(2));
-            be_wasm_host::persist();
+            // A root without a UI leaves that to who ran it, once another may run.
+            if !self.background {
+                be_wasm_host::persist();
+            }
         }
         self.core.stop_platform();
     }
