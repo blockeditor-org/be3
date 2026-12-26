@@ -3,6 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
+use be_lib_ui_types::effect::HostEffects;
 use be_lib_ui_types::{DisplayConfig, PreferenceLayer, WindowEdge, WindowRequests};
 use be_wasm_schema::Schema;
 
@@ -66,6 +67,8 @@ pub enum Lifecycle {
     Preferences {
         system: PreferenceLayer,
         developer: PreferenceLayer,
+        /// Whether the host draws effects such as glass under its windows.
+        effects: HostEffects,
     },
     /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`, a
     /// test's fault): while it is, what the person changes waits unsaved until it is released.
