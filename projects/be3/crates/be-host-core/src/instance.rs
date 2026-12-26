@@ -3,7 +3,10 @@
 //! accounts in the directory the instance was granted, as be-host answers a root from its own;
 //! and the settings the device itself takes (`instance::Settings`), held as `HeldSettings`.
 
+use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
+use std::time::Duration;
 
 use be_block::DisplaySettings;
 use be_block_content::Root;
@@ -50,7 +53,28 @@ pub struct InstanceCore {
     /// Whether the block stack was connected at the last step, for the endpoint the distributor
     /// gave to be registered again as it connects (`register_kept_push`).
     connected: bool,
+    /// Whether the root's apps put away what they hold before the block stack stops.
+    apps: Apps,
+    /// How many times they were asked to (`Core::leaves`).
+    leaves: u64,
 }
+
+/// The root's apps, whose editors' last edits and view state go to the block stack that is to
+/// stop for another account or organization, or none.
+enum Apps {
+    InUse,
+    /// Asked to put away what they hold. One that does not is waited for no longer than
+    /// `APPS_LIMIT`, which `late` says is over, told through the mailbox held here.
+    Asked {
+        late: Rc<Cell<bool>>,
+        _limit: be_host_base::host::Mailbox,
+    },
+    PutAway,
+}
+
+/// The longest the block stack that is to stop waits for the root's apps, as the host waits for a
+/// root it leaves.
+const APPS_LIMIT: Duration = Duration::from_secs(1);
 
 /// What the view shows of the block stack that it posts no `Changes` for, each cheap to read
 /// again: the unsent edits' part, held so it is never another's, the pairing requests, the
@@ -131,6 +155,8 @@ impl InstanceCore {
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
             connected: false,
+            apps: Apps::InUse,
+            leaves: 0,
             dirty: true,
             marks: None,
         }))
@@ -138,13 +164,66 @@ impl InstanceCore {
 
     /// Does what the stack's state asked of its host since it was last heard, then runs the
     /// block stack for the organization open, until what that asked is heard too.
+    ///
+    /// Before that stops the stack the root's apps put away what they hold, which goes to it
+    /// (`Apps`): until then nothing of what was asked is done, nor shown (`view`).
     fn settle(&mut self) {
         loop {
+            if self.waits_for_apps() {
+                return;
+            }
             self.hear();
             self.run();
             if self.stack.events.is_empty() {
                 self.stack.keep_clean_mark(crate::stack_settled());
                 return;
+            }
+        }
+    }
+
+    /// Whether the block stack that runs is to stop once the root's apps put away what they hold,
+    /// asking them to if they were not.
+    fn waits_for_apps(&mut self) -> bool {
+        let state = &mut self.stack;
+        if self.running
+            && self.hosts.is_none()
+            && state.signed_in
+            && std::mem::take(&mut state.scheduled_organization_list)
+        {
+            let mut account = state.account.clone();
+            account.last_organization_id = None;
+            let _ = state.store.set_last_organization(&account, None);
+            state.switch_account(account);
+        }
+        let opened = |event: &StackEvent| {
+            matches!(
+                event,
+                StackEvent::OrganizationOpened | StackEvent::AccountSwitched
+            )
+        };
+        let stops = self.running
+            && self.hosts.is_none()
+            && (state.events.iter().any(opened)
+                || !state.signed_in
+                || state.organization.is_none()
+                || state.locked());
+        let clock = be_host_stack::running_clock().filter(|_| stops);
+        match (&self.apps, clock) {
+            (Apps::InUse, Some(clock)) => {
+                self.leaves += 1;
+                let late = Rc::new(Cell::new(false));
+                let over = Rc::clone(&late);
+                let limit = clock.sleep(APPS_LIMIT);
+                self.apps = Apps::Asked {
+                    late,
+                    _limit: crate::request(limit, move |_, ()| over.set(true)),
+                };
+                true
+            }
+            (Apps::Asked { late, .. }, Some(_)) if !late.get() => true,
+            _ => {
+                self.apps = Apps::InUse;
+                false
             }
         }
     }
@@ -169,12 +248,6 @@ impl InstanceCore {
         if !state.signed_in {
             be_host_stack::stop();
             return;
-        }
-        if std::mem::take(&mut state.scheduled_organization_list) {
-            let mut account = state.account.clone();
-            account.last_organization_id = None;
-            let _ = state.store.set_last_organization(&account, None);
-            state.switch_account(account);
         }
         if state.organization.is_none() || state.locked() {
             be_host_stack::stop();
@@ -248,6 +321,10 @@ impl InstanceCore {
 
 impl Core for InstanceCore {
     fn view(&mut self) -> Option<CoreView> {
+        // The root would let go of the apps it waits for.
+        if matches!(self.apps, Apps::Asked { .. }) {
+            return None;
+        }
         let marks = Marks::read(&self.stack);
         let moved = !self.marks.as_ref().is_some_and(|last| last.same(&marks));
         if !std::mem::take(&mut self.dirty) && !moved {
@@ -352,6 +429,17 @@ impl Core for InstanceCore {
             self.stack.open_dev_workspace(dev.server, dev.token);
         }
         self.settle();
+    }
+
+    fn leaves(&self) -> u64 {
+        self.leaves
+    }
+
+    fn put_away(&mut self, leaves: u64) {
+        if leaves == self.leaves && matches!(self.apps, Apps::Asked { .. }) {
+            self.apps = Apps::PutAway;
+            self.settle();
+        }
     }
 
     fn stop(&mut self) {

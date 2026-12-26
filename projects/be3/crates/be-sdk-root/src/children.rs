@@ -1108,7 +1108,7 @@ pub(crate) fn leave() -> Leaving {
 
 /// Has every app the root runs take in what it was sent and send now what its editors hold back to
 /// send later (`Embedded::put_away`).
-fn leaving() -> Leaving {
+pub(crate) fn leaving() -> Leaving {
     Leaving(POOL.with_borrow(|pool| {
         let apps = pool.apps.values().map(|pooled| pooled.app.put_away());
         apps.map(|app| Box::pin(app) as _).collect()
