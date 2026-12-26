@@ -57,8 +57,8 @@ released(
         web_download = native_app != None,
     )
     for name, native_app, android in [
-        ("deploy", "//projects/be3/crates/be-host:native", True),
-        ("deploy-without-android", "//projects/be3/crates/be-host:native", False),
+        ("deploy", "//projects/be3/crates/be-host:native-release", True),
+        ("deploy-without-android", "//projects/be3/crates/be-host:native-release", False),
         ("deploy-without-downloads", None, False),
     ]
 ]
