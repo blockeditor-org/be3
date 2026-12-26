@@ -390,6 +390,11 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         self.inner().live.begin_gesture()
     }
 
+    /// Opens an undo group of the block's part of a move (`LiveContent::begin_move`).
+    pub fn begin_move(&self, of: be_block_content::BlockMove) -> ContentGesture {
+        self.inner().live.begin_move(of)
+    }
+
     /// Opens a tentative gesture (`LiveContent::begin_tentative`): its edits show at once in
     /// every view of the block on this device and are sent only when it commits.
     pub fn begin_tentative(&self) -> ContentGesture {

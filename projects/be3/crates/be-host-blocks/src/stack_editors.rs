@@ -1296,18 +1296,6 @@ impl RaisedTargets for Acting<'_> {
         })
     }
 
-    fn may_edit(&self, block: Uuid) -> bool {
-        crate::artifacts::editor_access(block).can_edit()
-    }
-
-    fn undo(&mut self, block: Uuid) {
-        be_host_stack::undo(block);
-    }
-
-    fn redo(&mut self, block: Uuid) {
-        be_host_stack::redo(block);
-    }
-
     fn leave(&mut self, block: Uuid) {
         self.editors.leaving.push(block);
     }

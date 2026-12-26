@@ -1246,3 +1246,14 @@ show version history at that commit (the shell gets `show-request::history`).
 `lost-edits` says edits of the block were lost (its
 journal held some this build cannot replay, or the server marked them lost since
 the last commit); the frame says so.
+
+A move of blocks between two containers (`be_block_content::BlockMove`: its id, its blocks with the
+parent each had, and the containers) is one step to undo, in whichever container the person is. Each
+container keeps its part as a step under the move's id: `Transfers` asks for it with `Change::Move`,
+and an editor that writes both parts itself, as a canvas does for cards dropped on it from another,
+writes each in a group opened by `begin_move`. An undo or redo that comes to such a step edits nothing
+and answers `Changed::Moves`, and `Transfers` (which every `block-command::undo` and `redo` goes
+through) runs the move backwards or again: the container it goes to steps its part first
+(`History::step_move`), then the blocks' parents go, then the other container steps its own. A
+container without a step of it (another replica of it made the move, or it keeps none, as a folder) is
+asked for the child change instead. A block that went elsewhere since stays there.

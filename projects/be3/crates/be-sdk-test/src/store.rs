@@ -1289,8 +1289,8 @@ impl Inner {
         if let FromEditor::Gesture { id, gesture } = &message {
             let open = self.gestures.entry((block, editor)).or_default();
             match gesture {
-                Gesture::Begin | Gesture::BeginTentative => {
-                    open.insert(*id, *gesture);
+                Gesture::Begin | Gesture::BeginMove(_) | Gesture::BeginTentative => {
+                    open.insert(*id, gesture.clone());
                 }
                 Gesture::Commit | Gesture::Cancel => {
                     open.remove(id);

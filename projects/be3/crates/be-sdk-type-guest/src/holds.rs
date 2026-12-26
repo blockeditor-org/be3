@@ -96,7 +96,7 @@ impl Holds {
         took.gesture = Some(gesture);
         let open = self.open.contains(&gesture);
         let phase = match message {
-            FromEditor::Gesture { gesture, .. } => Some(*gesture),
+            FromEditor::Gesture { gesture, .. } => Some(gesture),
             _ => None,
         };
         match phase {
@@ -109,7 +109,7 @@ impl Holds {
                 took.opened = Some(gesture);
                 took.this = This::Held(self.hold(gesture, false));
             }
-            Some(Gesture::Begin) if open => {
+            Some(Gesture::Begin | Gesture::BeginMove(_)) if open => {
                 self.end(gesture, true, &mut took);
             }
             Some(Gesture::Commit) if open => {

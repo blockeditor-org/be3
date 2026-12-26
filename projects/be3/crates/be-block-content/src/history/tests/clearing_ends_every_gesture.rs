@@ -4,7 +4,7 @@ use super::*;
 fn clearing_ends_every_gesture() {
     let mut desk = Desk::default();
     desk.set(1, None, 1, 1);
-    desk.begin(1, 1, GestureKind::Group);
+    desk.begin(1, 1, GestureKind::Group(None));
     desk.begin(1, 2, GestureKind::Tentative);
     desk.set(1, Some(1), 2, 20);
     desk.set(1, Some(2), 3, 30);

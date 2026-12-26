@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use crate::Undo;
+use uuid::Uuid;
+
+use crate::{BlockMove, Undo};
 
 pub const EDIT_BURST: Duration = Duration::from_millis(750);
 pub const HISTORY_STEPS: usize = 200;
@@ -29,10 +31,11 @@ pub struct GestureId {
     pub id: u64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GestureKind {
-    /// Groups its edits into one undo step. They are written as they happen.
-    Group,
+    /// Groups its edits into one undo step, a move's part of this container if one is named. They
+    /// are written as they happen.
+    Group(Option<BlockMove>),
     /// Its edits are held until it commits (projects/be3/decisions/tentative_edits_wait_for_release.md). The
     /// open tentative gestures form one layer, which becomes one undo step when the last of them
     /// ends.
@@ -50,6 +53,9 @@ pub struct Stepped<Op> {
     /// The undo groups the undo or redo committed first, each a step of its own now: their
     /// editors are told they ended.
     pub committed: Vec<GestureId>,
+    /// The step is this container's part of a move: whoever steps has the whole move taken back
+    /// or made again, this part of it by `step_move`.
+    pub moved: Option<BlockMove>,
 }
 
 impl<Op> Default for Stepped<Op> {
@@ -58,6 +64,7 @@ impl<Op> Default for Stepped<Op> {
             operations: Vec::new(),
             cancelled: Vec::new(),
             committed: Vec::new(),
+            moved: None,
         }
     }
 }
@@ -74,11 +81,30 @@ struct Burst<T> {
     origin: Option<u64>,
 }
 
+/// A step, and the move it is this container's part of, if any.
+struct Recorded<S> {
+    step: S,
+    moved: Option<BlockMove>,
+}
+
+impl<S> Recorded<S> {
+    fn is_of(&self, id: Uuid) -> bool {
+        self.moved.as_ref().is_some_and(|moved| moved.id == id)
+    }
+}
+
+/// An open undo group.
+struct Group<S> {
+    gesture: GestureId,
+    step: Option<S>,
+    moved: Option<BlockMove>,
+}
+
 pub struct History<C: Undo, T: Moment = Instant> {
-    undo: Vec<(C::Step, Option<Burst<T>>)>,
-    redo: Vec<C::Step>,
+    undo: Vec<(Recorded<C::Step>, Option<Burst<T>>)>,
+    redo: Vec<Recorded<C::Step>>,
     /// Open undo groups, in the order they began.
-    groups: Vec<(GestureId, Option<C::Step>)>,
+    groups: Vec<Group<C::Step>>,
     /// Open tentative gestures, in the order they began.
     tentative: Vec<GestureId>,
     /// The tentative layer's steps in the order its edits were made, a gesture's consecutive
@@ -128,11 +154,14 @@ impl<C: Undo, T: Moment> History<C, T> {
         }
         self.redo.clear();
         if let Some(gesture) = gesture
-            && let Some((_, held)) = self.groups.iter_mut().find(|(open, _)| *open == gesture)
+            && let Some(group) = self
+                .groups
+                .iter_mut()
+                .find(|group| group.gesture == gesture)
         {
-            match held {
+            match &mut group.step {
                 Some(held) => C::then(held, step),
-                None => *held = Some(step),
+                None => group.step = Some(step),
             }
             return;
         }
@@ -140,7 +169,7 @@ impl<C: Undo, T: Moment> History<C, T> {
             (Some((previous, Some(burst))), Some(now))
                 if burst.origin == origin && now.within(burst.at, EDIT_BURST) =>
             {
-                match C::absorb(previous, step) {
+                match C::absorb(&mut previous.step, step) {
                     Ok(()) => {
                         burst.at = now;
                         return;
@@ -150,7 +179,62 @@ impl<C: Undo, T: Moment> History<C, T> {
             }
             _ => step,
         };
-        self.push((step, at.map(|at| Burst { at, origin })));
+        self.push(step, at.map(|at| Burst { at, origin }));
+    }
+
+    /// Records `operation`, about to be applied to `content`, as part of `moved`: one step with
+    /// what the move edited here before.
+    pub fn record_move(&mut self, content: &C, operation: &C::Op, moved: BlockMove) {
+        let Some(step) = content.step(operation) else {
+            return;
+        };
+        self.redo.clear();
+        let begun = self
+            .undo
+            .iter_mut()
+            .rfind(|(recorded, _)| recorded.is_of(moved.id));
+        match begun {
+            Some((begun, _)) => C::then(&mut begun.step, step),
+            None => self.keep((
+                Recorded {
+                    step,
+                    moved: Some(moved),
+                },
+                None,
+            )),
+        }
+    }
+
+    /// Takes back (`undone`) or makes again what the move `id` edited here, wherever its step
+    /// stands: none if it has no step here (any longer).
+    pub fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
+        let step = |step: &C::Step| match undone {
+            true => content.revert(step),
+            false => content.reapply(step),
+        };
+        let undo = self
+            .undo
+            .iter()
+            .rposition(|(recorded, _)| recorded.is_of(id));
+        let redo = self.redo.iter().rposition(|recorded| recorded.is_of(id));
+        // An undo or a redo here that came to it put it with the others already.
+        match (undo, redo) {
+            (Some(at), _) if undone => {
+                let (recorded, _) = self.undo.remove(at);
+                let operations = step(&recorded.step);
+                self.redo.push(recorded);
+                Some(operations)
+            }
+            (_, Some(at)) if !undone => {
+                let recorded = self.redo.remove(at);
+                let operations = step(&recorded.step);
+                self.keep((recorded, None));
+                Some(operations)
+            }
+            (Some(at), _) => Some(step(&self.undo[at].0.step)),
+            (None, Some(at)) => Some(step(&self.redo[at].step)),
+            (None, None) => None,
+        }
     }
 
     /// Opens `gesture`, which must not be open: a caller given a begin under an open name
@@ -158,12 +242,16 @@ impl<C: Undo, T: Moment> History<C, T> {
     /// gesture stays open.
     pub fn begin(&mut self, gesture: GestureId, kind: GestureKind) {
         debug_assert!(
-            !self.groups.iter().any(|(open, _)| *open == gesture)
+            !self.groups.iter().any(|group| group.gesture == gesture)
                 && !self.tentative.contains(&gesture),
             "{gesture:?} is already open"
         );
         match kind {
-            GestureKind::Group => self.groups.push((gesture, None)),
+            GestureKind::Group(moved) => self.groups.push(Group {
+                gesture,
+                step: None,
+                moved,
+            }),
             GestureKind::Tentative => self.tentative.push(gesture),
         }
     }
@@ -172,11 +260,13 @@ impl<C: Undo, T: Moment> History<C, T> {
     /// gesture's edits wait for the rest of the layer, and the layer becomes one step when its
     /// last gesture ends.
     pub fn commit(&mut self, gesture: GestureId) {
-        if let Some(at) = self.groups.iter().position(|(open, _)| *open == gesture) {
-            let (_, step) = self.groups.remove(at);
-            if let Some(step) = step {
-                self.push((step, None));
-            }
+        if let Some(at) = self
+            .groups
+            .iter()
+            .position(|group| group.gesture == gesture)
+        {
+            let group = self.groups.remove(at);
+            self.keep_group(group);
         } else if let Some(at) = self.tentative.iter().position(|open| *open == gesture) {
             self.tentative.remove(at);
             self.settle_layer();
@@ -187,9 +277,16 @@ impl<C: Undo, T: Moment> History<C, T> {
     /// edits back. A tentative gesture's edits were never written, so the caller drops them from
     /// its layer: nothing is returned for one.
     pub fn cancel(&mut self, content: &C, gesture: GestureId) -> Vec<C::Op> {
-        if let Some(at) = self.groups.iter().position(|(open, _)| *open == gesture) {
-            let (_, step) = self.groups.remove(at);
-            return step.map(|step| content.revert(&step)).unwrap_or_default();
+        if let Some(at) = self
+            .groups
+            .iter()
+            .position(|group| group.gesture == gesture)
+        {
+            let group = self.groups.remove(at);
+            return group
+                .step
+                .map(|step| content.revert(&step))
+                .unwrap_or_default();
         }
         if let Some(at) = self.tentative.iter().position(|open| *open == gesture) {
             self.tentative.remove(at);
@@ -211,12 +308,10 @@ impl<C: Undo, T: Moment> History<C, T> {
     pub fn commit_groups_of(&mut self, editor: u64) {
         let (left, open) = std::mem::take(&mut self.groups)
             .into_iter()
-            .partition::<Vec<_>, _>(|(gesture, _)| gesture.editor == Some(editor));
+            .partition::<Vec<_>, _>(|group| group.gesture.editor == Some(editor));
         self.groups = open;
-        for (_, step) in left {
-            if let Some(step) = step {
-                self.push((step, None));
-            }
+        for group in left {
+            self.keep_group(group);
         }
     }
 
@@ -242,17 +337,22 @@ impl<C: Undo, T: Moment> History<C, T> {
             };
         }
         let committed = self.close_groups();
-        let operations = match self.undo.pop() {
-            Some((step, _)) => {
-                let operations = content.revert(&step);
-                self.redo.push(step);
-                operations
-            }
-            None => Vec::new(),
+        let Some((recorded, _)) = self.undo.pop() else {
+            return Stepped {
+                committed,
+                ..Stepped::default()
+            };
         };
+        let moved = recorded.moved.clone();
+        let operations = match &moved {
+            Some(_) => Vec::new(),
+            None => content.revert(&recorded.step),
+        };
+        self.redo.push(recorded);
         Stepped {
             operations,
             committed,
+            moved,
             ..Stepped::default()
         }
     }
@@ -260,24 +360,26 @@ impl<C: Undo, T: Moment> History<C, T> {
     /// Makes the last step undone again. Refused, doing nothing, while a tentative layer is
     /// held. Open undo groups commit first.
     pub fn redo(&mut self, content: &C) -> Stepped<C::Op> {
-        let mut committed = Vec::new();
-        let operations = match self.holding() {
-            true => Vec::new(),
-            false => {
-                committed = self.close_groups();
-                match self.redo.pop() {
-                    Some(step) => {
-                        let operations = content.reapply(&step);
-                        self.undo.push((step, None));
-                        operations
-                    }
-                    None => Vec::new(),
-                }
-            }
+        if self.holding() {
+            return Stepped::default();
+        }
+        let committed = self.close_groups();
+        let Some(recorded) = self.redo.pop() else {
+            return Stepped {
+                committed,
+                ..Stepped::default()
+            };
         };
+        let moved = recorded.moved.clone();
+        let operations = match &moved {
+            Some(_) => Vec::new(),
+            None => content.reapply(&recorded.step),
+        };
+        self.keep((recorded, None));
         Stepped {
             operations,
             committed,
+            moved,
             ..Stepped::default()
         }
     }
@@ -295,7 +397,7 @@ impl<C: Undo, T: Moment> History<C, T> {
     pub fn can_undo(&self) -> bool {
         self.holding()
             || !self.undo.is_empty()
-            || self.groups.iter().any(|(_, step)| step.is_some())
+            || self.groups.iter().any(|group| group.step.is_some())
     }
 
     pub fn can_redo(&self) -> bool {
@@ -334,11 +436,9 @@ impl<C: Undo, T: Moment> History<C, T> {
     /// Commits every open undo group, returning them.
     fn close_groups(&mut self) -> Vec<GestureId> {
         let mut closed = Vec::new();
-        for (gesture, step) in std::mem::take(&mut self.groups) {
-            if let Some(step) = step {
-                self.push((step, None));
-            }
-            closed.push(gesture);
+        for group in std::mem::take(&mut self.groups) {
+            closed.push(group.gesture);
+            self.keep_group(group);
         }
         closed
     }
@@ -356,11 +456,21 @@ impl<C: Undo, T: Moment> History<C, T> {
             C::then(&mut step, next);
         }
         self.redo.clear();
-        self.push((step, None));
+        self.push(step, None);
     }
 
-    fn push(&mut self, step: (C::Step, Option<Burst<T>>)) {
-        self.undo.push(step);
+    fn keep_group(&mut self, Group { step, moved, .. }: Group<C::Step>) {
+        if let Some(step) = step {
+            self.keep((Recorded { step, moved }, None));
+        }
+    }
+
+    fn push(&mut self, step: C::Step, burst: Option<Burst<T>>) {
+        self.keep((Recorded { step, moved: None }, burst));
+    }
+
+    fn keep(&mut self, recorded: (Recorded<C::Step>, Option<Burst<T>>)) {
+        self.undo.push(recorded);
         if self.undo.len() > HISTORY_STEPS {
             self.undo.remove(0);
         }

@@ -8,6 +8,7 @@ use crate::{BlockContent, ContentError, LiveEdit};
 
 mod a_cancel_ends_only_the_gesture_it_names;
 mod a_gesture_named_again_commits_the_open_one_first;
+mod a_group_of_a_move_steps_with_the_move;
 mod a_restart_keeps_open_gestures_whole;
 mod a_split_leaves_an_open_group_whole;
 mod an_edit_outside_any_open_gesture_is_its_own_step;

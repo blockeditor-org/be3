@@ -5,7 +5,7 @@ use std::{
 };
 
 use be_block_content::be_block_model::{Document, FieldRef, List, Model};
-use be_block_content::{LiveEdit, ObjectId, Root, Touched};
+use be_block_content::{BlockMove, LiveEdit, ObjectId, Root, Touched};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit, ToEditor};
 
 use crate::EditorHost;
@@ -447,6 +447,13 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// and undo as one step.
     pub fn begin_gesture(&self) -> ContentGesture {
         self.begin(Gesture::Begin)
+    }
+
+    /// Opens an undo group of this block's part of the move `of`, whose part in the other
+    /// container is written in a group of its own there: an undo in either takes the whole move
+    /// back, its blocks' parents too.
+    pub fn begin_move(&self, of: BlockMove) -> ContentGesture {
+        self.begin(Gesture::BeginMove(of))
     }
 
     /// Opens a tentative gesture: the edits made in it (`operate_in`) show at once in every

@@ -16,7 +16,7 @@ fn frames_a_drag_sends_after_an_undo_cancelled_it_write_nothing() {
         assert!(sim.change(0, Change::Undo));
         let later = Checklist::set_text(a, "later");
         assert!(sim.operate_in(0, 1, Some(0), later.clone()));
-        if let Some(ending) = ending {
+        if let Some(ending) = ending.clone() {
             sim.gesture(0, 1, ending);
         }
         sim.settle();
