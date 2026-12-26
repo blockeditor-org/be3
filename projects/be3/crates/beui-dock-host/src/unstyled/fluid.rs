@@ -185,7 +185,7 @@ impl State {
         let Some(area) = self.pane_rect(tree) else {
             return;
         };
-        let layout = layout_tree(zones.state, tree, area, self.thickness);
+        let layout = self.layout_tree(zones.state, tree, area);
         let alone = layout.leaves.len() == 1;
         for (leaf, rect) in layout.leaves {
             let body = match whole.filter(|_| alone) {
@@ -357,7 +357,7 @@ impl State {
                 None => return None,
             },
         };
-        layout_tree(after, tree, area, self.thickness).leaf_rect(leaf)
+        self.layout_tree(after, tree, area).leaf_rect(leaf)
     }
 
     /// Whether `point` reaches the places of `surface`, laid out relative to `node`: it is

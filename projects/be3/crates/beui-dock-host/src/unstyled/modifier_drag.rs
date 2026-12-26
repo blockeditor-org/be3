@@ -11,7 +11,7 @@ use beui_view::types::{Modifiers, SecondaryDrag};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::window::WindowHandle;
 
-use super::{DockLayout, Grip, SplitId, SplitSize, State, SurfaceId, layout_tree};
+use super::{DockLayout, Grip, SplitId, SplitSize, State, SurfaceId};
 
 const EDGE_MARGIN: f32 = 4.0;
 
@@ -60,7 +60,7 @@ impl State {
             .into_iter()
             .filter_map(|tree| {
                 let area = self.pane_rect(tree)?;
-                let layout = layout_tree(&state, tree, area, self.thickness);
+                let layout = self.layout_tree(&state, tree, area);
                 layout
                     .leaves
                     .iter()
@@ -105,7 +105,7 @@ impl State {
             } => {
                 let available = direction.main(area.size()) - self.thickness;
                 let next = start.moved(available, direction.main(moved));
-                self.drag_edit(move |state| state.set_split_size(split, next));
+                self.drag_split(split, next);
             }
             Resize::Window {
                 surface,
@@ -144,8 +144,9 @@ pub(super) fn modifier_resize(dock: State, resized: Resized) -> impl Fn(Secondar
         dock.resize(target, moved);
         if drag.ended || drag.cancelled {
             resizing.set(None);
-            if let Resized::Window(surface, _) = resized {
-                dock.drop_window(surface);
+            match target {
+                Resize::Split { split, .. } => dock.drop_split(split, drag.ended),
+                Resize::Window { surface, .. } => dock.drop_window(surface),
             }
         }
     }

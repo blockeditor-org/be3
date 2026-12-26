@@ -2072,6 +2072,31 @@ impl DockShape {
         }
     }
 
+    /// This with its split `split`, if it has it, at the size `to`.
+    pub fn resized(mut self, split: SplitId, to: SplitSize) -> Self {
+        fn resize(shape: &mut DockShape, split: SplitId, to: SplitSize) {
+            let DockShape::Split {
+                id,
+                size,
+                first,
+                second,
+                ..
+            } = shape
+            else {
+                return;
+            };
+            match *id == split {
+                true => *size = to,
+                false => {
+                    resize(first, split, to);
+                    resize(second, split, to);
+                }
+            }
+        }
+        resize(&mut self, split, to);
+        self
+    }
+
     pub fn leaves(&self) -> Vec<LeafId> {
         let mut out = Vec::new();
         self.walk(&mut |shape| {
