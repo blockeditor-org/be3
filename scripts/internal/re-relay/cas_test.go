@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -465,7 +467,7 @@ func TestOnlyWholeUploadsAreRemembered(t *testing.T) {
 		request = appendBytesField(request, 4, []byte(data))
 		answer := appendVarint(appendVarint(nil, 1<<3|0), uint64(committed))
 		w := httptest.NewRecorder()
-		cache.handle(w, httptest.NewRequest("POST", writePath, nil), frame(request), func([]byte) (*http.Response, string) {
+		cache.write(w, httptest.NewRequest("POST", writePath, bytes.NewReader(frame(request))), func(io.ReaderAt, int64) (*http.Response, string) {
 			return grpcResponse(http.Header{}, http.Header{"Grpc-Status": {"0"}}, answer), ""
 		})
 		key, _, _ := writeKey(request)
@@ -499,6 +501,47 @@ func TestOnlyWholeUploadsAreRemembered(t *testing.T) {
 	})
 	if got := strings.Join(askedAfter(t, cache, "a/1", "b/1", "c/1"), ","); got != "b/1,c/1" {
 		t.Fatalf("asked about %s, want b/1,c/1: c/1 left out of the answer must not hold its waiters back either", got)
+	}
+}
+
+// An upload waits outside the relay's memory, and is sent whole again when an attempt fails.
+func TestALargeUploadIsNotHeldInMemory(t *testing.T) {
+	const messages, each = 64, 1 << 20
+	request, sender := io.Pipe()
+	go func() {
+		for i := range messages {
+			message := appendBytesField(nil, 1, []byte("uploads/u/blobs/large/"+strconv.Itoa(messages*each)))
+			sender.Write(frame(appendBytesField(message, 4, bytes.Repeat([]byte{byte(i)}, each))))
+		}
+		sender.Close()
+	}()
+	heap := func() uint64 {
+		runtime.GC()
+		var memory runtime.MemStats
+		runtime.ReadMemStats(&memory)
+		return memory.HeapAlloc
+	}
+	before := heap()
+	var sizes []int64
+	server := answering(func(r *http.Request) *http.Response {
+		if now := heap(); now > before+8*each {
+			t.Errorf("the relay holds %d bytes of a %d byte upload", now-before, messages*each)
+		}
+		size, _ := io.Copy(io.Discard, r.Body)
+		sizes = append(sizes, size)
+		if len(sizes) == 1 {
+			return &http.Response{StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: http.NoBody}
+		}
+		answer := appendVarint(appendVarint(nil, 1<<3|0), messages*each)
+		return grpcResponse(http.Header{}, http.Header{"Grpc-Status": {"0"}}, answer)
+	})
+	cache, w := newCASCache(), httptest.NewRecorder()
+	relay(server, "http", "server", cache, newActionResults(cache), w, httptest.NewRequest("POST", writePath, request))
+	if len(sizes) != 2 || sizes[0] != sizes[1] || sizes[0] <= messages*each {
+		t.Errorf("sent %v bytes, want the whole request twice", sizes)
+	}
+	if asked := askedAfter(t, cache, "large/"+strconv.Itoa(messages*each)); len(asked) != 0 {
+		t.Errorf("asked about %v after the upload", asked)
 	}
 }
 
