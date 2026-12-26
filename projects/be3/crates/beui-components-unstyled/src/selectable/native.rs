@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::actions::Chord;
+use crate::drag_on::{DragOn, WORD_CLICKS};
 use crate::selectable::SelectionMark;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -21,13 +22,12 @@ use beui_view::selection::{
 use beui_view::types::CaretHandle;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
-use beui_view::types::{FingerClaim, HANDLE_RADIUS, handle_center, toolbar_anchor};
+use beui_view::types::{HANDLE_RADIUS, handle_center, toolbar_anchor};
 use beui_view::types::{KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
 
 const HANDLE_HIT_RADIUS: f32 = 24.0;
 const HANDLE_TAP_SLACK: f32 = 4.0;
-const WORD_CLICKS: u32 = 2;
 const END: usize = usize::MAX;
 const AUTOSCROLL_RATE: f32 = 0.5;
 
@@ -858,6 +858,7 @@ fn press(
     state: State,
     focusable: &NodeRef,
     on_toolbar: Callback<Option<Rect>>,
+    drag_on: DragOn,
     press: PointerPress,
 ) {
     if press.touch {
@@ -869,7 +870,9 @@ fn press(
             // Selected as the finger lands, so its slip as it lifts takes nothing back.
             if again {
                 *state.0.value().origin.borrow_mut() = state.word_at(press.pos);
+                state.0.value().unit.set(Unit::Word);
                 state.select_word(press.pos);
+                drag_on.landed(press.pos);
             }
             return;
         };
@@ -921,7 +924,7 @@ fn press(
     }
 }
 
-fn drag(state: State, autoscroll: Signal<bool>, press: PointerPress) {
+fn drag(state: State, autoscroll: Signal<bool>, drag_on: DragOn, press: PointerPress) {
     let grab = state.0.value().grab.borrow().clone();
     if let Some(grab) = grab {
         let caret = state.caret_at(press.pos - grab.offset);
@@ -930,7 +933,7 @@ fn drag(state: State, autoscroll: Signal<bool>, press: PointerPress) {
         }
         return;
     }
-    if press.touch {
+    if press.touch && !drag_on.drags(press.pos) {
         return;
     }
     let pos = match state.0.value().region.try_get() {
@@ -996,6 +999,7 @@ pub(super) fn NativeSelectable(
     state.0.value().region.fill(children);
     let focusable = NodeRef::new();
     let autoscroll = create_signal(false);
+    let drag_on = DragOn::new();
     state.0.value().on_mark.set(on_mark);
     state.paint();
     on_key(
@@ -1014,18 +1018,19 @@ pub(super) fn NativeSelectable(
         },
     );
     let press = crate::Press::new()
-        .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, event))
+        .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, drag_on, event))
         .on_click_at(move |event: PointerPress| tap(state, on_toolbar, event))
         .on_secondary_press(move |event: PointerPress| {
             long_press(state, on_toolbar, event);
             false
         });
     let gesture = crate::Drag::new()
-        .on_drag(move |event: PointerPress| drag(state, autoscroll, event))
+        .on_drag(move |event: PointerPress| drag(state, autoscroll, drag_on, event))
         .repeat(autoscroll)
         .press(press.on_pressed_change(move |active: bool| {
             if !active {
                 autoscroll.set(false);
+                drag_on.lifted();
                 let inner = state.0.value();
                 let selected = inner.origin.borrow_mut().take().is_some() && inner.touch.get();
                 if inner.grab.borrow_mut().take().is_some() || selected {
@@ -1041,7 +1046,7 @@ pub(super) fn NativeSelectable(
             @node_ref=&focusable
             tab_stop=false
             touch_target=false
-            takes={FingerClaim::after_hold().within(Area::CaretHandles)}
+            takes={move || drag_on.claim()}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >
             {children}

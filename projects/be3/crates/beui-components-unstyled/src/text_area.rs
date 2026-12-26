@@ -39,7 +39,9 @@ use beui_view::types::FontId;
 use beui_view::types::PickedFile;
 use beui_view::types::ScrollPosition;
 use beui_view::types::TextLayout;
-use beui_view::types::{Area, Claim, FingerClaim, SoftKeyboard};
+use beui_view::types::{Area, Claim, SoftKeyboard};
+
+use crate::drag_on::{DragOn, WORD_CLICKS};
 use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, PointerPress};
 use beui_view::types::{HANDLE_RADIUS, handle_center, toolbar_anchor};
 use beui_view::types::{Pos2, Rect, Vec2};
@@ -72,7 +74,6 @@ const SHRINK_TO_REVEAL: f32 = 1.0;
 const REVEAL_MARGIN: Vec2 = Vec2::new(8.0, 3.0);
 const REVEAL_ATTEMPTS: u8 = 3;
 const SELECT_ALL_CLICKS: u32 = 4;
-const WORD_CLICKS: u32 = 2;
 const LINE_CLICKS: u32 = 3;
 const HANDLE_SLACK: f32 = 0.5;
 /// How many digits of a line number the gutter has room for.
@@ -206,6 +207,7 @@ struct Surface {
     focused: Signal<bool>,
     keyboard: ReadSignal<bool>,
     autoscroll: Signal<bool>,
+    drag_on: DragOn,
     viewport: NodeRef,
     list: NodeRef,
     anchor: NodeId,
@@ -1014,6 +1016,7 @@ fn press(cx: &Context, press: PointerPress) {
         if press.clicks >= WORD_CLICKS {
             cx.state.set_caret_handle(true);
             select_at(cx, press.pos, press.clicks, false, false);
+            cx.drag_on.landed(press.pos);
         }
         return;
     }
@@ -1155,7 +1158,7 @@ fn extend(cx: &Context, press: PointerPress) {
         drag_handle(cx, press.pos);
         return;
     }
-    if !cx.state.selecting() || press.touch {
+    if !cx.state.selecting() || (press.touch && !cx.drag_on.drags(press.pos)) {
         return;
     }
     let (inside, beyond) = cx.inside(press.pos);
@@ -1194,6 +1197,7 @@ fn release(cx: &Context, active: bool) {
         cx.show_toolbar();
     }
     cx.state.set_selecting(false);
+    cx.drag_on.lifted();
     cx.autoscroll.set(false);
 }
 
@@ -1676,6 +1680,7 @@ pub fn TextArea(
         focused,
         keyboard: use_document_keyboard(),
         autoscroll,
+        drag_on: DragOn::new(),
         viewport,
         list: NodeRef::new(),
         anchor,
@@ -1996,7 +2001,7 @@ fn Editing(field: Field) -> NodeId {
             }}
             cursor
             capture_presses={move || Area::when(!disabled.get())}
-            takes={FingerClaim::after_hold().within(Area::CaretHandles)}
+            takes={move || cx.drag_on.claim()}
             claims={move || match cx.disabled.get() {
                 true => Vec::new(),
                 false => vec![Claim::always(Area::CaretHandles)],
