@@ -514,6 +514,9 @@ pub(crate) struct Running {
     exhausted: Arc<engine::Exhausted>,
     context: ManuallyDrop<v8::Global<v8::Context>>,
     exports: ManuallyDrop<v8::Global<v8::Object>>,
+    /// The exports called so far, by name: an instance's never change, and one is called for each
+    /// step.
+    called: ManuallyDrop<Vec<(&'static str, v8::Global<v8::Function>)>>,
     /// Owned here, freed after the isolate; the isolate's host functions reach it
     /// (state::state_of), so it is never borrowed across a call into the guest.
     state: NonNull<State>,
@@ -573,6 +576,7 @@ impl Running {
                 exhausted,
                 context: ManuallyDrop::new(context),
                 exports: ManuallyDrop::new(exports),
+                called: ManuallyDrop::default(),
                 state,
             }),
             Err(error) => {
@@ -764,7 +768,7 @@ impl Running {
     /// Runs the guest's export `name` to its end: what it returned as an i32 when it returns
     /// one, or, when it did not return, what was thrown (empty when it was terminated). Either
     /// way the memory it holds is measured after.
-    pub(crate) fn call(&mut self, name: &str) -> (Result<Option<i32>, String>, usize) {
+    pub(crate) fn call(&mut self, name: &'static str) -> (Result<Option<i32>, String>, usize) {
         let state = self.state.as_ptr();
         let mut locker = self.isolate.lock();
         engine::limit_stack(&locker);
@@ -772,9 +776,17 @@ impl Running {
         let context = v8::Local::new(scope, &*self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
         v8::tc_scope!(let caught, scope);
-        let exports = v8::Local::new(caught, &*self.exports);
-        let Some(function) = instance::function(caught, exports, name) else {
-            return (Err(format!("the app has no usable {name} export")), 0);
+        let known = self.called.iter().find(|(called, _)| *called == name);
+        let function = match known {
+            Some((_, function)) => v8::Local::new(caught, function),
+            None => {
+                let exports = v8::Local::new(caught, &*self.exports);
+                let Some(function) = instance::function(caught, exports, name) else {
+                    return (Err(format!("the app has no usable {name} export")), 0);
+                };
+                self.called.push((name, v8::Global::new(caught, function)));
+                function
+            }
         };
         let receiver = v8::undefined(caught).into();
         let ran = function.call(caught, receiver, &[]);
@@ -812,6 +824,7 @@ impl Drop for Running {
         // State after it.
         // unsafe(memory)
         unsafe {
+            ManuallyDrop::drop(&mut self.called);
             ManuallyDrop::drop(&mut self.exports);
             ManuallyDrop::drop(&mut self.context);
             ManuallyDrop::drop(&mut self.isolate);
