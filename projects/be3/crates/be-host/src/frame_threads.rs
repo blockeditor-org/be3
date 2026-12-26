@@ -62,6 +62,7 @@ impl FrameThreads {
     }
 
     /// Nobody sees the app: none of its threads is waited on.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rest(&mut self) {
         *self = Self::default();
     }
