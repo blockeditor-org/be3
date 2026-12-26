@@ -1077,7 +1077,7 @@ fn heading_into(state: MenuContentRoot, open: usize, from: Pos2, press: &Pointer
     let Some(content) = content.filter(|content| window_of(*content) == press.window) else {
         return false;
     };
-    let Some(rect) = untrack(|| window_rect(content)) else {
+    let Some(rect) = window_rect(content) else {
         return false;
     };
     let to = press.pos;

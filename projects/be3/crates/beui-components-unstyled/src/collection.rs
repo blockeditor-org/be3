@@ -546,7 +546,7 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
     /// tracked.
     fn rect(&self, key: &K) -> Option<Rect> {
         let (node, part) = self.part(key)?;
-        let whole = window_rect(node)?;
+        let whole = follow_window_rect(node)?;
         let at = |at: Pos2| whole.min + Vec2::new(at.x * whole.width(), at.y * whole.height());
         Some(Rect::from_min_max(at(part.min), at(part.max)))
     }

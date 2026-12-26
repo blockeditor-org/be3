@@ -128,11 +128,7 @@ fn can_drag<K: Clone, P>(state: &State<K, P>, key: &K) -> bool {
 /// Where a row held at `item` is drawn: along the list no further than its ends, as a row
 /// that has nowhere else to go never leaves its list.
 fn clamped<K, P>(state: &State<K, P>, item: Rect) -> Pos2 {
-    let Some(area) = state
-        .area
-        .try_get()
-        .and_then(|area| untrack(|| window_rect(area)))
-    else {
+    let Some(area) = state.area.try_get().and_then(window_rect) else {
         return item.min;
     };
     let direction = state.direction.get_untracked();

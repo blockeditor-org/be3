@@ -174,7 +174,7 @@ pub(crate) fn Stage(
         Func::new(move |Carried(from): Carried| {
             let placed = stage
                 .try_get()
-                .and_then(|node| untrack(|| Some((window_rect(node)?, window_scale(node)))));
+                .and_then(|node| Some((window_rect(node)?, window_scale(node))));
             let (Some((origin, scale)), Some(size)) = (placed, lifted_size(from)) else {
                 return drag::floating();
             };

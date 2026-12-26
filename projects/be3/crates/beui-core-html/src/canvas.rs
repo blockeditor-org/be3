@@ -67,7 +67,8 @@ pub fn reveal_in(viewer: NodeId, node: NodeId) {
     }
 }
 
-/// Set on a canvas's mover: how much larger it shows what it holds.
+/// Set on a canvas's mover: how much larger it shows what it holds. A canvas inside another says it
+/// at 1 too, which it would otherwise take from that one.
 pub(crate) const SCALE: &str = "--beui-scale";
 
 pub fn scale_property(length: f32) -> String {
@@ -141,11 +142,7 @@ impl Canvas {
             (shift != Vec2::ZERO).then(|| format!("translate({}, {})", px(shift.x), px(shift.y))),
         );
         let scale = self.scale();
-        set_style(
-            self.view_node,
-            SCALE,
-            (scale != 1.0).then(|| crate::css::number(scale)),
-        );
+        set_style(self.view_node, SCALE, Some(crate::css::number(scale)));
     }
 
     fn count_unclipped(&self, change: isize) {

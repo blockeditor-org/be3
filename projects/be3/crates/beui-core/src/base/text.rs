@@ -1455,8 +1455,8 @@ impl Document {
     }
 }
 
-/// How a text was last laid out, another at each layout that changed it. Where that is on screen, it
-/// asks of the document each time (`text_geometry`).
+/// How a text was last laid out, another at each layout that changed it. Where that is on screen is
+/// asked for each time (`now`).
 #[derive(Clone)]
 pub struct LaidText {
     node: NodeOf<TextNode>,
@@ -1475,35 +1475,12 @@ impl LaidText {
         self.layout.size
     }
 
-    fn placed(&self) -> Option<TextGeometry> {
+    /// Where it is on screen, `None` while it is not shown.
+    pub fn now(&self) -> Option<TextGeometry> {
         crate::current::with_document(|document| {
             let shown = document.contains(self.node);
             shown.then(|| document.text_geometry(self.node)).flatten()
         })
-    }
-
-    pub fn bounds(&self) -> Rect {
-        self.placed().map_or(Rect::ZERO, |placed| placed.bounds())
-    }
-
-    pub fn scale(&self) -> f32 {
-        self.placed().map_or(1.0, |placed| placed.scale())
-    }
-
-    pub fn caret_rect(&self, index: usize, width: f32) -> Option<Rect> {
-        self.placed()?.caret_rect(index, width)
-    }
-
-    pub fn index_at(&self, pos: Pos2) -> Option<usize> {
-        self.placed()?.index_at(pos)
-    }
-
-    pub fn inline_at(&self, pos: Pos2) -> Option<usize> {
-        self.placed()?.inline_at(pos)
-    }
-
-    pub fn lines(&self) -> Vec<LineBox> {
-        self.placed().map_or_else(Vec::new, |placed| placed.lines())
     }
 }
 

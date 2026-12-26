@@ -12,7 +12,9 @@ pub(crate) mod interactive;
 pub(crate) mod layers;
 pub(crate) mod list;
 pub(crate) mod measure {
-    pub(crate) use beui_core_html::measure::{TextGeometry, measure, measure_text, window_rect};
+    pub(crate) use beui_core_html::measure::{
+        TextGeometry, follow_window_rect, measure, measure_text, window_rect,
+    };
 }
 pub(crate) mod nodes;
 pub(crate) mod offset;
@@ -193,6 +195,10 @@ impl crate::contract::Backend for Html {
 
     fn window_rect(node: NodeId) -> Option<Rect> {
         measure::window_rect(node)
+    }
+
+    fn follow_window_rect(node: NodeId) -> Option<Rect> {
+        measure::follow_window_rect(node)
     }
 
     fn node_exists(node: NodeId) -> bool {

@@ -126,7 +126,7 @@ impl State {
     pub(super) fn display_rect(&self, at: usize) -> Rect {
         if at == 0 {
             let pane = self.dock_pane.try_get();
-            let whole = pane.and_then(window_rect);
+            let whole = pane.and_then(follow_window_rect);
             return whole.unwrap_or_else(|| self.rect.get());
         }
         self.displays.with(|displays| {

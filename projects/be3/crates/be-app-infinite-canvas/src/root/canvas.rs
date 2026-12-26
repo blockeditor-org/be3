@@ -184,7 +184,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         </CanvasMenu>
     };
     create_effect(move || {
-        if let Some(shown) = window_rect(built) {
+        if let Some(shown) = follow_window_rect(built) {
             placed.set(shown);
         }
     });

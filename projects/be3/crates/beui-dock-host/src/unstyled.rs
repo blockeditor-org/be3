@@ -284,7 +284,7 @@ struct State {
     back_shade: Memo<Color>,
     icon_sidebar_width: f32,
     rect: ReadSignal<Rect>,
-    outer: ReadSignal<Rect>,
+    outer: ReadSignal<Vec2>,
     dock_body: NodeRef,
     dock_pane: NodeRef,
     opens: ReadSignal<bool>,
@@ -855,7 +855,12 @@ impl State {
     }
 
     fn pane_rect(&self, tree: Tree) -> Option<Rect> {
-        shown_rect(self.panes.value().borrow().get(&tree)?)
+        self.panes
+            .value()
+            .borrow()
+            .get(&tree)?
+            .try_get()
+            .and_then(window_rect)
     }
 
     fn raise_window(&self, window: NodeRef) {
@@ -909,7 +914,7 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get);
         match window {
-            Some(window) => untrack(|| window_rect(window)),
+            Some(window) => window_rect(window),
             None => self.pane_rect(Tree::Surface(surface)),
         }
     }
@@ -928,7 +933,8 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get)
             .unwrap_or(pane);
-        let mut bar = HitRegion::rect(window_rect(window)?).without(window_rect(pane)?);
+        let mut bar =
+            HitRegion::rect(follow_window_rect(window)?).without(follow_window_rect(pane)?);
         for leaf in self.state.with(|state| state.leaves(surface)) {
             let tabs = self
                 .bars
@@ -937,7 +943,7 @@ impl State {
                 .get(&leaf)
                 .and_then(|bar| bar.tabs.try_get());
             for tab in tabs.map(|tabs| tabs.children()).unwrap_or_default() {
-                if let Some(rect) = window_rect(drawn_child(tab).unwrap_or(tab)) {
+                if let Some(rect) = follow_window_rect(drawn_child(tab).unwrap_or(tab)) {
                     bar = bar.without(rect);
                 }
             }
@@ -959,7 +965,7 @@ impl State {
         // rect, which then shows nothing.
         node.children()
             .into_iter()
-            .filter_map(|tab| untrack(|| window_rect(drawn_child(tab).unwrap_or(tab))))
+            .filter_map(|tab| window_rect(drawn_child(tab).unwrap_or(tab)))
             .collect()
     }
 
@@ -978,7 +984,13 @@ impl State {
     }
 
     fn bar_rect(&self, leaf: LeafId) -> Option<Rect> {
-        shown_rect(&self.bars.value().borrow().get(&leaf)?.strip)
+        self.bars
+            .value()
+            .borrow()
+            .get(&leaf)?
+            .strip
+            .try_get()
+            .and_then(window_rect)
     }
 
     fn toggle_vertical(&self, leaf: LeafId) {
@@ -1789,9 +1801,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
-    let outer = create_signal(Rect::ZERO);
+    let outer = create_signal(Vec2::ZERO);
     let mode = create_memo(move || {
-        let size = outer.get().size();
+        let size = outer.get();
         let short = size.y > 0.0 && size.y < short_below && size.x < short_narrower_than;
         let compact = size.x > 0.0 && (size.x < stack_below || short);
         if !compact {
@@ -2078,15 +2090,10 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             </WithinKeepAlive>
         </KeepAlive>
     };
-    let outer_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = outer_measured.get() {
-            outer.set(measured);
-        }
-    });
+    report_size(built, outer);
     if let Some(body) = dock.dock_body.try_get() {
         create_effect(move || {
-            if let Some(shown) = window_rect(body) {
+            if let Some(shown) = follow_window_rect(body) {
                 dock_rect_held.set(shown);
             }
         });
@@ -2131,7 +2138,7 @@ fn DockFullscreenView(dock: State) -> NodeId {
     let parent = use_window().map_or(WindowId::MAIN, |window| window.id);
     let shown = create_memo(move || {
         area.get()
-            .unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, dock.outer.get().size()))
+            .unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, dock.outer.get()))
     });
     let window_size = create_memo(move || shown.get().size());
     let window_placement = create_memo(move || WindowPlacement::Over {
@@ -4009,7 +4016,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let window_bar = create_signal(Area::Nowhere);
             create_effect(move || {
                 let bar = catcher.try_get().and_then(|catcher| {
-                    let origin = window_rect(catcher)?.min.to_vec2();
+                    let origin = follow_window_rect(catcher)?.min.to_vec2();
                     Some(dock.window_bar(surface)?.translate(-origin))
                 });
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
@@ -4264,14 +4271,13 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
 }
 
 fn grip_reach(frame: &NodeRef, grip: &NodeRef) -> f32 {
-    let reach = || Some(shown_rect(grip)?.bottom() - shown_rect(frame)?.top());
+    let reach = || {
+        Some(
+            grip.try_get().and_then(window_rect)?.bottom()
+                - frame.try_get().and_then(window_rect)?.top(),
+        )
+    };
     reach().unwrap_or(0.0)
-}
-
-/// Where `node` is in the window now.
-fn shown_rect(node: &NodeRef) -> Option<Rect> {
-    let node = node.try_get()?;
-    untrack(|| window_rect(node))
 }
 
 #[derive(Clone, Copy)]

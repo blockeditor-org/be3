@@ -73,7 +73,7 @@ pub(crate) fn HandBar(
         </Layers>
     };
     create_effect(move || {
-        if let Some(shown) = window_rect(built) {
+        if let Some(shown) = follow_window_rect(built) {
             bar.set(shown);
         }
     });

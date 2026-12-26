@@ -14,7 +14,6 @@ use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::window::{WindowHandle, opens_windows};
 
-use super::shown_rect;
 use super::{DockState, State, TabId, handed_claims};
 use beui_dock::DockMode;
 use beui_view::types::Extent;
@@ -392,7 +391,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             dock.focus_dialog(tab);
             return;
         }
-        grabbed.set(shown_rect(&frame).map(|from| (from, at)));
+        grabbed.set(frame.try_get().and_then(window_rect).map(|from| (from, at)));
         dock.focus_dialog(tab);
     });
     // Dragged by its bar, it moves with the pointer and stays inside the window it shows in,

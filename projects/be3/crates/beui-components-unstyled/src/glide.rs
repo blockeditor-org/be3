@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
 use be_lib_motion::SpringMotion;
-use beui_view::measure::{measure, window_rect, window_scale};
+use beui_view::measure::{follow_window_rect, measure, window_scale};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Pos2, Vec2};
@@ -97,7 +97,7 @@ impl GlideApi {
     /// units.
     fn from_rest(self, at: Pos2) -> Option<Vec2> {
         let node = self.node.try_get()?;
-        Some((at - window_rect(node)?.min) / window_scale(node))
+        Some((at - follow_window_rect(node)?.min) / window_scale(node))
     }
 
     /// Holds the child with its resting top-left corner at `hold.at` (window

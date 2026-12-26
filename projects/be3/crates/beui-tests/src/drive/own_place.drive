@@ -2,12 +2,15 @@
 # zooming the canvas under an item tells it nothing, and its place in the window
 # follows each move.
 clock stop
-wait 'Row 216x20 at 12,66, heard 1'
+wait 'Row 277x20 at 12,66, heard 1'
 wait 'Item 20x20 at 20,10, heard 1'
+wait 'Within 8x8 at 4,6, heard 1'
 wait 'Row moved 0,0'
-wheel '#own_place.row' 1
+wheel '#own_place.rows' 1
 wait 'Row moved 0,-40'
-wait 'Row 216x20 at 12,66, heard 1'
+wait 'Row 277x20 at 12,66, heard 1'
 click '#own_place.zoom'
 wait 'Item moved 70,15'
 wait 'Item 20x20 at 20,10, heard 1'
+wait 'Within moved 114,21'
+wait 'Within 8x8 at 4,6, heard 1'

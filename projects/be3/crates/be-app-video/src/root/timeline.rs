@@ -313,12 +313,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             </Canvas>
         </Interactive>
     };
-    let measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            size.set(measured.size());
-        }
-    });
+    report_size(built, size);
     built
 }
 

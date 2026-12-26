@@ -39,7 +39,7 @@ where
         let shown = arrangement.shown.get()?;
         stray_edge(
             arrangement.rect(&shown)?,
-            window_rect(scroll)?,
+            follow_window_rect(scroll)?,
             current.with(|current| current.as_ref() != Some(&shown)),
         )
     });

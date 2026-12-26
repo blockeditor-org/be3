@@ -221,12 +221,7 @@ pub fn TerminalView(
             </Scroll>
         </Frame>
     };
-    let size_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = size_measured.get() {
-            size.set(measured.size());
-        }
-    });
+    report_size(built, size);
     built
 }
 

@@ -20,7 +20,6 @@ use beui_view::types::{CanvasArrangement, Direction, Modifiers, Pos2, Rect, Vec2
 
 use beui_dock_state::*;
 
-use super::shown_rect;
 use super::{
     DockDragged, DockPreviewHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE, State, arranged, leaf_key,
     middle_target, split_key,
@@ -83,7 +82,7 @@ impl State {
                 None if surface == state.main() => (tiles, true),
                 None => continue,
             };
-            let Some(origin) = shown_rect(&node).map(|rect| rect.min) else {
+            let Some(origin) = node.try_get().and_then(window_rect).map(|rect| rect.min) else {
                 continue;
             };
             let mut candidates = Vec::new();
@@ -97,7 +96,7 @@ impl State {
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
             // included, as the pane's own tab bar is the bar's.
-            let whole = window.and_then(|window| shown_rect(&window));
+            let whole = window.and_then(|window| window.try_get().and_then(window_rect));
             self.zones_in(&mut zones, Tree::Surface(surface), split, whole);
             if candidates.is_empty() {
                 continue;
@@ -161,7 +160,7 @@ impl State {
                 };
                 let middle = |entry: Entry| {
                     let tab = *state.entry_tabs(entry).first()?;
-                    let tab = shown_rect(&handles.get(&tab)?.0)?;
+                    let tab = handles.get(&tab)?.0.try_get().and_then(window_rect)?;
                     Some(along.main(tab.translate(local).center().to_vec2()))
                 };
                 let middles = state.entries(leaf).into_iter().filter_map(middle).collect();
@@ -410,7 +409,7 @@ impl State {
             .into_iter()
             .find_map(|stacked| {
                 let (_, surface) = surfaces.iter().find(|(node, _)| *node == stacked)?;
-                untrack(|| window_rect(stacked))
+                window_rect(stacked)
                     .is_some_and(|rect| rect.contains(pos))
                     .then_some(*surface)
             })
@@ -436,15 +435,14 @@ impl State {
     /// those or what the bars leave of one of the dock's displays.
     fn open_at(&self, node: NodeRef, local: Pos2) -> Option<(WindowId, Pos2)> {
         let node = node.try_get()?;
-        let rect = untrack(|| window_rect(node))?;
+        let rect = window_rect(node)?;
         let pos = rect.min + local.to_vec2();
         let window = window_of(node);
         // `ours` may hold nodes of host-opened windows too: `stacked_at` keeps only those
         // in `window`.
         let stacked = stacked_at(&self.ours(node), window, pos);
         // A floating window may reach past the tiles: a point over it counts too.
-        let over =
-            |node: NodeId| untrack(|| window_rect(node)).is_some_and(|rect| rect.contains(pos));
+        let over = |node: NodeId| window_rect(node).is_some_and(|rect| rect.contains(pos));
         let on_dock = pos - self.rect.get_untracked().min.to_vec2();
         let on_display = || {
             untrack(|| self.grounds())
@@ -991,7 +989,7 @@ pub(super) fn DockGhost(
     let rect = create_memo(move || {
         let item = shown.with(|shown| shown.as_ref().map(|(_, item, _)| *item));
         item.zip(canvas.try_get())
-            .and_then(|(item, canvas)| Some((item, window_rect(canvas)?.min)))
+            .and_then(|(item, canvas)| Some((item, follow_window_rect(canvas)?.min)))
             .map_or(Rect::ZERO, |(item, origin)| {
                 item.translate(-origin.to_vec2())
             })
