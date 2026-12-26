@@ -1,4 +1,4 @@
-use crate::Gpu;
+use crate::{Gpu, SharedPipelines};
 
 pub(crate) struct QuerySet {
     pub(crate) set: wgpu::QuerySet,
@@ -55,7 +55,7 @@ pub(crate) struct Coarsening {
 }
 
 impl Coarsening {
-    fn new(device: &wgpu::Device, period: f32) -> Self {
+    fn new(device: &wgpu::Device, pipelines: &SharedPipelines, period: f32) -> Self {
         let fixed = (f64::from(period) * 65536.0)
             .round()
             .clamp(1.0, f64::from(u32::MAX)) as u32;
@@ -67,13 +67,15 @@ impl Coarsening {
             label: Some("timestamp coarsening"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("timestamp coarsening"),
-            layout: None,
-            module: &module,
-            entry_point: Some("coarsen"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            cache: None,
+        let pipeline = pipelines.making(|cache| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("timestamp coarsening"),
+                layout: None,
+                module: &module,
+                entry_point: Some("coarsen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                cache,
+            })
         });
         Self { pipeline }
     }
@@ -118,9 +120,9 @@ impl Coarsening {
 
 impl Gpu {
     pub(crate) fn coarsening(&mut self) -> &Coarsening {
-        let (device, queue) = (&self.device, &self.queue);
+        let (device, queue, shared) = (&self.device, &self.queue, &self.shared);
         self.coarsening
-            .get_or_insert_with(|| Coarsening::new(device, queue.get_timestamp_period()))
+            .get_or_insert_with(|| Coarsening::new(device, shared, queue.get_timestamp_period()))
     }
 
     pub(crate) fn resolvable(&self, usage: wgpu::BufferUsages) -> wgpu::BufferUsages {

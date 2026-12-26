@@ -67,6 +67,7 @@ pub(super) struct Over {
 struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    display: be_wasm_host::Display,
     copier: Copier,
     /// Names the pipelines the quads are drawn with (`Pipelines::of`).
     renderer: u64,
@@ -133,16 +134,27 @@ impl Over {
         Ok(())
     }
 
-    pub(super) fn connect(&mut self, setup: &be_lib_window_system::app::Setup, simulated: bool) {
+    /// Connects it to the window's `setup`, sharing the device `root` drew on first.
+    pub(super) fn connect(
+        &mut self,
+        setup: &be_lib_window_system::app::Setup,
+        root: &be_wasm_host::Display,
+        simulated: bool,
+    ) {
+        if !self.display.connect_beside(root) {
+            window::connect_display(&self.display, setup, simulated);
+        }
         self.gpu = setup
             .get::<beui_renderer_wgpu::present::GpuSetup>()
             .map(|gpu| Gpu {
-                copier: Copier::new(&gpu.device, ENCODED),
+                copier: self
+                    .display
+                    .making(|cache| Copier::new(&gpu.device, ENCODED, cache)),
                 device: gpu.device.clone(),
                 queue: gpu.queue.clone(),
+                display: self.display.clone(),
                 renderer: RENDERERS.fetch_sub(1, Ordering::Relaxed),
             });
-        window::connect_display(&self.display, setup, simulated);
         if let Some(space) = &self.space {
             let waker = setup.waker.clone();
             space.on_wake(move || waker.wake());
@@ -412,7 +424,7 @@ impl Image {
             id,
             mips: gpu.copier.mips(&gpu.device, &texture),
             texture,
-            layers: ShownLayers::new(Rc::clone(drawn), Rc::default()),
+            layers: ShownLayers::new(Rc::clone(drawn), Rc::default(), gpu.display.clone()),
         }
     }
 

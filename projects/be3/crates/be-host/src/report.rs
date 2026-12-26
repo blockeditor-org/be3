@@ -120,6 +120,9 @@ impl Frame {
 }
 
 pub(crate) struct Report {
+    /// What the root and its apps draw on.
+    #[cfg(not(target_arch = "wasm32"))]
+    display: be_wasm_host::Display,
     started: Instant,
     frames: Vec<Frame>,
     /// Where the next frame goes once `frames` is full.
@@ -149,6 +152,8 @@ fn short(count: impl TryInto<u16>) -> u16 {
 impl Report {
     pub(crate) fn new(started: Instant) -> Self {
         Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            display: be_wasm_host::Display::default(),
             started,
             frames: Vec::with_capacity(FRAMES),
             next: 0,
@@ -202,6 +207,12 @@ impl Report {
         if std::mem::replace(&mut self.touched, false) || self.held > 0 {
             self.now.cause = Cause::Held;
         }
+    }
+
+    /// The root and its apps draw on `display`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn draws_on(&mut self, display: be_wasm_host::Display) {
+        self.display = display;
     }
 
     /// A pass of the root's took `took`, of which it waited on its apps for `waited`.
@@ -309,7 +320,13 @@ impl Report {
     /// (`FrameThreads::line`).
     pub(crate) fn text(&self, now: Instant, threads: &str) -> String {
         let running = now.saturating_duration_since(self.started);
-        self.written(now, &(device::head(self.refresh, running) + threads))
+        let mut head = device::head(self.refresh, running);
+        #[cfg(not(target_arch = "wasm32"))]
+        head.push_str(&device::pipelines(
+            self.display.draws(),
+            self.display.pipelines(),
+        ));
+        self.written(now, &(head + threads))
     }
 
     fn written(&self, now: Instant, head: &str) -> String {

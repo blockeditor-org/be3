@@ -3,7 +3,7 @@ use super::web::*;
 
 #[test]
 fn a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own() {
-    let ([(mut gpu, device), _], _shared) = apps();
+    let ([(mut gpu, device), _], shared) = apps();
     let both = group_layout(
         &mut gpu,
         device,
@@ -113,6 +113,12 @@ fn a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own() {
 
     let again = gpu.gpu_device_create_render_pipeline(device, render(twin, both.clone()));
     assert_eq!(wgpu_render(&gpu, again), made[0], "an equal one is shared");
+    let count = u32::try_from(made.len()).unwrap();
+    assert_eq!(
+        shared.made().0,
+        count,
+        "and each other counted, `auto` ones too"
+    );
 
     let compute = compute(shader, both);
     let variants: [&dyn Fn(&mut GpuComputePipelineDescriptor); 5] = [

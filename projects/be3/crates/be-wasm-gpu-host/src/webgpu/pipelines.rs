@@ -194,7 +194,12 @@ impl RenderParts {
             )
         };
         Ok(shared.render().get_or_make(device, key, || {
-            device.create_render_pipeline(&wgpu_descriptor)
+            shared.making(|cache| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    cache,
+                    ..wgpu_descriptor.clone()
+                })
+            })
         }))
     }
 }
@@ -231,7 +236,12 @@ impl ComputeParts {
         };
         let key = || ComputeKey::of(&wgpu_descriptor, self.layout.as_ref(), &self.module);
         Ok(shared.compute().get_or_make(device, key, || {
-            device.create_compute_pipeline(&wgpu_descriptor)
+            shared.making(|cache| {
+                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    cache,
+                    ..wgpu_descriptor.clone()
+                })
+            })
         }))
     }
 }

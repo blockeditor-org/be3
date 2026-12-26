@@ -149,7 +149,10 @@ impl Platform {
         // V8's code cache is the process's: only its own be-host keeps it, not one a test runs
         // beside it (`be_host_base::shell`).
         if be_host_base::shell::current() == be_host_base::shell::PROCESS {
-            be_wasm_host::cache_code_in(data_dir.join("code-cache"));
+            be_wasm_host::cache_code_in(
+                data_dir.join("code-cache"),
+                be_lib_build_id::current().unwrap_or("no build id"),
+            );
         }
         let mut platform = Self::new(HostStateStore::open(
             data_dir.join(host_state::HOST_STATE_FILE),

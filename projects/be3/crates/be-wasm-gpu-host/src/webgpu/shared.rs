@@ -6,7 +6,9 @@
 //! In a browser each app draws on a device of its own worker's, so there is nothing to share.
 
 use std::hash::Hash;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use crate::tables::HashMap;
 
@@ -264,7 +266,7 @@ impl<K: Hash + Eq, P: Clone> Pool<K, P> {
 }
 
 /// What `make` makes, unless it raises an error, which reaches nobody.
-fn without_error<P>(device: &wgpu::Device, make: impl Fn() -> P) -> Option<P> {
+pub fn without_error<P>(device: &wgpu::Device, make: impl FnOnce() -> P) -> Option<P> {
     let scopes = [
         wgpu::ErrorFilter::Validation,
         wgpu::ErrorFilter::OutOfMemory,
@@ -289,9 +291,43 @@ pub struct SharedPipelines(Arc<Shared>);
 struct Shared {
     render: Pool<RenderKey, wgpu::RenderPipeline>,
     compute: Pool<ComputeKey, wgpu::ComputePipeline>,
+    /// What the driver keeps of what it compiled, if the host keeps that between starts.
+    cache: Option<wgpu::PipelineCache>,
+    /// How many were made since the start, and the microseconds that took.
+    made: AtomicU32,
+    took: AtomicU64,
 }
 
 impl SharedPipelines {
+    /// Pipelines the driver makes from what `cache` holds, where it holds them, and adds to it.
+    pub fn cached_in(cache: wgpu::PipelineCache) -> Self {
+        Self(Arc::new(Shared {
+            cache: Some(cache),
+            ..Shared::default()
+        }))
+    }
+
+    /// Makes a pipeline with `make`, given the cache to make it from, and counts it (`made`).
+    /// Every pipeline of an app's is made through this, and the host's own that show what apps drew.
+    pub fn making<P>(&self, make: impl FnOnce(Option<&wgpu::PipelineCache>) -> P) -> P {
+        // A browser has no `Instant`, and nothing asks there.
+        if cfg!(target_arch = "wasm32") {
+            return make(None);
+        }
+        let started = Instant::now();
+        let made = make(self.0.cache.as_ref());
+        let took = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.0.took.fetch_add(took, Ordering::Relaxed);
+        self.0.made.fetch_add(1, Ordering::Relaxed);
+        made
+    }
+
+    /// How many were made since the start, and how long making them took, summed over threads.
+    pub fn made(&self) -> (u32, Duration) {
+        let took = Duration::from_micros(self.0.took.load(Ordering::Relaxed));
+        (self.0.made.load(Ordering::Relaxed), took)
+    }
+
     /// How many pipelines apps hold through it.
     #[cfg(test)]
     pub(crate) fn live(&self) -> usize {

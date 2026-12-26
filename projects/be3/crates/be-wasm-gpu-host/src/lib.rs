@@ -23,7 +23,7 @@ use tables::Table;
 
 pub use pictures::{Pixels, copy_texture, picture_of, read_picture};
 pub use settling::Wake;
-pub use webgpu::SharedPipelines;
+pub use webgpu::{SharedPipelines, without_error};
 
 pub use wgpu;
 
@@ -498,7 +498,7 @@ impl Gpu {
             let last = (target.drawn + 1) % target.textures.len();
             if let Some(shown) = target.shown.get(last) {
                 self.looks
-                    .show(&self.device, &mut encoder, target.look, shown);
+                    .show(&self.device, &self.shared, &mut encoder, target.look, shown);
             }
         }
         self.queue.submit([encoder.finish()]);

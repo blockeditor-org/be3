@@ -280,7 +280,10 @@ device, the build and the apps, never what the person works on: keep it so when 
 - Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
   (Android), the nice values of the threads a frame waits on and whether a performance hint session
   names them (Android, crates/be-host/src/frame_threads.rs) and, for each guest, how many of its modules came from V8's code cache and how much
-  optimised code is kept of them.
+  optimised code is kept of them. The GPU, its driver, the pipelines this start had it make and in
+  how long and, on Android, the bytes of them an earlier start kept, how long reading those took
+  and the bytes there are now: a first start after an install, which found none, against the
+  second says whether keeping them helps.
 - A line for each second that drew frames, the median and longest of each part of a frame, then the
   20 worst frames with every part, the core each step's thread ended on, and each app's steps in
   wall and CPU time with the pixels they painted. A wall time far over its CPU time is a thread the system gave no core to; a
@@ -306,6 +309,12 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   library is compiled once per process and shared by every app that links it. Tests run on
   Liftoff alone (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
+- On Android the pipelines the GPU's driver compiled are kept beside that code (be-wasm-host's
+  `kept_pipelines.rs`), since drivers there leave it to the app; desktop drivers keep their own.
+  Each time it looks at them it logs how many pipelines were made, in how long and from how large a
+  cache (logcat, `RustStdoutStderr`). The driver is handed them moved aside, and they are back once
+  pipelines were made, so one that crashes on them does so once. Lavapipe answers with an empty
+  one, so whether a driver takes pipelines back shows only on a device.
 - be-host starts the root before it opens its window and steps it once (`RootShell::start_before_window`,
   `Root::prepare`, which the in-process test host takes too): the root's `begin` spawns the
   block stack's instance and the apps in use when the host last ran

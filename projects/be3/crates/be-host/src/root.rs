@@ -963,6 +963,7 @@ impl RootShell {
         ) {
             Ok((root, display)) => {
                 self.root = Some(root);
+                self.report.draws_on(display.clone());
                 self.display = display;
                 self.roots_started += 1;
                 self.core.tell_again();
@@ -987,12 +988,12 @@ impl RootShell {
         let simulated = self.sim.is_some();
         // The root's offscreen windows are drawn on the window's device too, and its windows open
         // on the platform's displays.
-        self.surfaces.connect(setup);
+        self.surfaces.connect(setup, &self.display);
         if let Some(root) = &mut self.root {
             window::connect(root, &self.display, setup, simulated);
         }
         if let Some(over) = &mut self.over {
-            over.connect(setup, simulated);
+            over.connect(setup, &self.display, simulated);
         }
     }
 
