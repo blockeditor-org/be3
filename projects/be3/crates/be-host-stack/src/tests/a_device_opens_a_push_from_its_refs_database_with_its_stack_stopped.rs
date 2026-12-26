@@ -146,6 +146,7 @@ fn receive(
     body: &[u8],
     now: i64,
 ) -> Option<Shown> {
-    let message = device_push::unseal(state, body, now)?;
-    Some(device_push::open_offline(state, data_dir, &message))
+    let message = device_push::unseal(state, body)?;
+    let shown = device_push::open_offline(state, data_dir, &message);
+    device_push::first_showing(state, &message, now).then_some(shown)
 }

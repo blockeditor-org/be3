@@ -1163,7 +1163,13 @@ fn read(mut env: EnvUnowned<'_>, text: &JString<'_>) -> String {
 }
 
 // unsafe(ffi)
-fn forward_stdio_to_logcat() {
+/// Has the process's log lines reach logcat, once: the activity's start asks for it, and so does
+/// what runs without one.
+pub fn forward_stdio_to_logcat() {
+    static FORWARDED: AtomicBool = AtomicBool::new(false);
+    if FORWARDED.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let mut pipe = [0; 2];
     let reader = unsafe {
         if libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) != 0 {

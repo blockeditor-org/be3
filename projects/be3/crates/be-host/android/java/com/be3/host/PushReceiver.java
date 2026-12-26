@@ -20,8 +20,17 @@ public final class PushReceiver extends BroadcastReceiver {
 
     static native void nativeUnregistered(AssetManager assets, String files);
 
-    /** The notification's title, body and what pressing it opens (hex), or null to drop the push. */
-    static native String[] nativeMessage(AssetManager assets, String files, byte[] body);
+    /**
+     * Has `opened` told what the push opens as. It returns once it was, or when the broadcast can be
+     * held no longer: `opened` is told later then, as long as the process lives.
+     */
+    static native void nativeMessage(AssetManager assets, String files, byte[] body, Opened opened);
+
+    /** Told once by be-host's library, on a thread of its own. */
+    interface Opened {
+        /** The notification's title, body and what pressing it opens (hex), or nulls to drop the push. */
+        void opened(String title, String body, String opens);
+    }
 
     /** Waits a little for what a push started to end, as the process may stop once it is finished. */
     static native void nativeSettle();
@@ -30,6 +39,8 @@ public final class PushReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (action == null || !Push.ours(context, intent)) return;
+        // A receiver's own context is not to be used once its broadcast is done.
+        Context app = context.getApplicationContext();
         String files = context.getFilesDir().getAbsolutePath();
         AssetManager assets = context.getAssets();
         PendingResult pending = goAsync();
@@ -43,8 +54,14 @@ public final class PushReceiver extends BroadcastReceiver {
                     }
                     case Push.MESSAGE: {
                         byte[] body = intent.getByteArrayExtra("bytesMessage");
-                        if (body != null) show(context, nativeMessage(assets, files, body));
-                        Push.acknowledge(context, intent);
+                        // Acknowledged only once it is dealt with: the distributor may send one
+                        // that never was again (UnifiedPush's MESSAGE_ACK).
+                        Opened opened = (title, text, opens) -> {
+                            if (title != null) Push.show(app, title, text, opens);
+                            Push.acknowledge(app, intent);
+                        };
+                        if (body != null) nativeMessage(assets, files, body, opened);
+                        else opened.opened(null, null, null);
                         break;
                     }
                     case Push.UNREGISTERED:
@@ -60,10 +77,5 @@ public final class PushReceiver extends BroadcastReceiver {
                 pending.finish();
             }
         }, "be-push").start();
-    }
-
-    private static void show(Context context, String[] opened) {
-        if (opened == null || opened.length != 3) return;
-        Push.show(context, opened[0], opened[1], opened[2]);
     }
 }

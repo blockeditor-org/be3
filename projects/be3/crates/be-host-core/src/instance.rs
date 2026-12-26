@@ -448,8 +448,12 @@ impl Core for InstanceCore {
         self.stack.ended_cleanly();
     }
 
-    fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage> {
-        be_host_stack::device_push::unseal(&self.stack.store, sealed, now)
+    fn unseal_push(&mut self, sealed: &[u8]) -> Option<be_block_protocol::PushMessage> {
+        be_host_stack::device_push::unseal(&self.stack.store, sealed)
+    }
+
+    fn first_showing(&mut self, message: &be_block_protocol::PushMessage, now: i64) -> bool {
+        be_host_stack::device_push::first_showing(&self.stack.store, message, now)
     }
 
     fn open_offline(

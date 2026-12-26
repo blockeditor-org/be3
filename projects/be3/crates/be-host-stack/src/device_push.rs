@@ -150,25 +150,24 @@ mod receiving {
     }
 
     /// The message a push the distributor handed this device holds, decrypted with this
-    /// device's keys, or `None` for a push to drop: one that does not decrypt to a `PushMessage`,
-    /// as a browser drops it, or one already shown, which the server can send again within
-    /// `MAX_NOTIFICATION_AGE_MILLISECONDS`. `now`, in Unix milliseconds, is for the store of
-    /// pushes shown once (`first_showing`).
-    pub fn unseal(state: &AccountStore, body: &[u8], now: i64) -> Option<PushMessage> {
+    /// device's keys, or `None` for one that does not decrypt to a `PushMessage`, which is
+    /// dropped, as a browser drops it.
+    pub fn unseal(state: &AccountStore, body: &[u8]) -> Option<PushMessage> {
         let mut kept = state.push_keys().ok().flatten()?;
         let keys = DeviceKeys::from_bytes(&kept);
         be_lib_web_push::forget(&mut kept);
-        let message = PushMessage::decode(&keys?.open(body)?)?;
+        PushMessage::decode(&keys?.open(body)?)
+    }
+
+    /// Whether `message` was not shown here before, and is now: the server can send one again within
+    /// `MAX_NOTIFICATION_AGE_MILLISECONDS`. Asked as its notification is handed out and no sooner:
+    /// one whose instance ends before that is opened anew by the next. `now` is in Unix
+    /// milliseconds.
+    pub fn first_showing(state: &AccountStore, message: &PushMessage, now: i64) -> bool {
         let digest: [u8; 32] = <sha2::Sha256 as sha2::Digest>::digest(&message.sealed).into();
         let forget_before = now.saturating_sub(be_block_client::MAX_NOTIFICATION_AGE_MILLISECONDS);
         // A store that cannot be read shows it: it may show twice.
-        if !state
-            .first_showing(&digest, now, forget_before)
-            .unwrap_or(true)
-        {
-            return None;
-        }
-        Some(message)
+        (state.first_showing(&digest, now, forget_before)).unwrap_or(true)
     }
 
     /// Opens the push with no stack and no network: a peer built from the refs database for

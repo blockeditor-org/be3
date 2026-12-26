@@ -30,16 +30,15 @@ Deferred: it needs an Android device or an emulator with KVM, which the cloud
 machines that build this lack.
 
 
-1. Android on a device. Written without an emulator to run it (no KVM where it
-   was built), so only its compiling is checked. Done when: on the emulator, with a
+1. Android on a device. Checked on CI's emulator with a stand-in distributor: a
+   push shows one notification with the app closed, starting or opened while the
+   push's root runs, and the same push again shows none. Done when: on the emulator, with a
    test distributor app (ntfy, with the server's `--push-host`) and the app
    closed:
    - turning notifications on asks for the permission and registers an
      endpoint; with two distributors installed it asks which, once;
-   - a push shows the decrypted notification once, a garbled one shows nothing,
-     and pressing one opens the block;
-   - opening the app while a push's root runs, and a push while the app starts,
-     each leave one root running, and the notification still shows;
+   - a push shows what the message says, a garbled one shows nothing, and
+     pressing one opens the block;
    - `adb shell am start -n com.be3.host.dev/com.be3.host.MainActivity --es
      com.be3.host.organization ORG --es com.be3.host.block BLOCK` opens
      nothing (only the unexported alias carries a block);

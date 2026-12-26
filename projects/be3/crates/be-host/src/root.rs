@@ -154,7 +154,8 @@ pub(crate) fn run_background(
         scale: 1.0,
     };
     let mut stepped = headless(shell, window, None, None, None);
-    loop {
+    // Starting the root took a while.
+    while stopped.borrow().is_none() && goes_on() {
         let rung = be_wasm_guest_host::bell::rung();
         stepped.frame(Vec::new());
         if stopped.borrow().is_some() || !goes_on() {
@@ -2528,9 +2529,10 @@ impl beui::native::Program for RootShell {
     }
 
     fn exiting(&mut self) {
-        // Its window went, or its frame panicked, with nobody asking the root.
+        // Its window went, or its frame panicked, with nobody asking the root. One that ran no
+        // frame yet holds nothing to save: a push's root ends so for the activity, which waits.
         #[cfg(not(target_arch = "wasm32"))]
-        if !self.core.root_closes {
+        if !self.core.root_closes && self.time_origin.is_some() {
             self.leave();
         }
         // Stops the root and every instance it spawned first, which draw on the window's device

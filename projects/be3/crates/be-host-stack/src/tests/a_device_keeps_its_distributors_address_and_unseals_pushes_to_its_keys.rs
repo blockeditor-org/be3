@@ -34,17 +34,22 @@ fn a_device_keeps_its_distributors_address_and_unseals_pushes_to_its_keys() {
         .expect("a push is sealed to the keys");
     let now = 1_700_000_000_000;
     assert_eq!(
-        device_push::unseal(&state, &body, now),
-        Some(message),
+        device_push::unseal(&state, &body),
+        Some(message.clone()),
         "a push sealed to its keys opens"
     );
     assert_eq!(
-        device_push::unseal(&state, &body, now + 1),
-        None,
-        "one shown already is dropped"
+        device_push::unseal(&state, &body),
+        Some(message.clone()),
+        "and again where what opened it ended before it was shown"
+    );
+    assert!(device_push::first_showing(&state, &message, now));
+    assert!(
+        !device_push::first_showing(&state, &message, now + 1),
+        "one shown already is not shown again"
     );
     assert_eq!(
-        device_push::unseal(&state, b"not a push", now),
+        device_push::unseal(&state, b"not a push"),
         None,
         "one that does not decrypt is dropped"
     );

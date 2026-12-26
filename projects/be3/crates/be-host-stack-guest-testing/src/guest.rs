@@ -93,8 +93,12 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn stop(&mut self) {}
 
-    fn unseal_push(&mut self, _: &[u8], _: i64) -> Option<be_host_stack::device_push::PushMessage> {
+    fn unseal_push(&mut self, _: &[u8]) -> Option<be_host_stack::device_push::PushMessage> {
         None
+    }
+
+    fn first_showing(&mut self, _: &be_host_stack::device_push::PushMessage, _: i64) -> bool {
+        true
     }
 
     fn open_offline(

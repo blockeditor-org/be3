@@ -3,8 +3,32 @@
 //! origin. The activity has a push's root end and waits for it; a push asks the activity's root
 //! once there is an activity, and else whichever push's root runs already.
 
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
+
+/// `kind`, asked of a root that answers with an `A`.
+pub(crate) struct Ask<K, A> {
+    pub(crate) kind: K,
+    /// Does what the answer says, on the thread of the root that answered: whichever root that is
+    /// and however late, so nobody has to wait for it.
+    pub(crate) answering: Box<dyn FnOnce(A) + Send>,
+}
+
+impl<K, A: 'static> Ask<K, A> {
+    /// An ask, and what hears once `answering` did what the answer says.
+    pub(crate) fn heard(
+        kind: K,
+        answering: impl FnOnce(A) + Send + 'static,
+    ) -> (Self, mpsc::Receiver<()>) {
+        let (answered, hears) = mpsc::channel();
+        let answering = Box::new(move |answer| {
+            answering(answer);
+            // Whoever waited may have given up.
+            let _ = answered.send(());
+        });
+        (Self { kind, answering }, hears)
+    }
+}
 
 /// The turns, and the asks `T` that wait for a root.
 pub(crate) struct RootTurns<T> {

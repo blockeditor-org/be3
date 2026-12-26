@@ -49,7 +49,7 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
         .expect("the push encrypts");
     // Unsealed with this device's keys and opened through the stack, as the stack's instance
     // opens a push the distributor handed over (`open-push`).
-    let unsealed = device_push::unseal(&state, &body, now).expect("the push unseals");
+    let unsealed = device_push::unseal(&state, &body).expect("the push unseals");
     assert_eq!(unsealed, message);
     assert_eq!(crate::running_organization(), Some(personal));
     let (reply, answer) = std::sync::mpsc::channel();

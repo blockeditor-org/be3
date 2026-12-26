@@ -138,9 +138,10 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   (`android_push::ask`, `host.push-asks`): through the activity's root while there is an
   activity (`serve`, each frame), else through be-root run without a UI (`host.background`),
   which starts the instance on the app's files and stops once it answered. Only one root runs
-  in the process (`root_turns`): the activity ends a push's before it starts its own. An answer
-  has 7 seconds, and the root 2 more to end once its notification shows, as Android gives a
-  foreground broadcast 10.
+  in the process (`root_turns`): the activity ends a push's before it starts its own. Whichever root
+  answers posts the notification, however late (`Ask::heard`). The receiver only holds its
+  broadcast for that: 7 seconds for the answer and 2 more for a push's root to end, as Android
+  gives a foreground broadcast 10.
 - *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which hands the
   endpoint to the instance (`PushAskKind::Address`): it keeps it in its own `accounts.sqlite3`
   beside this device's RFC 8291 keys (`push_receiver`, made once,
@@ -155,8 +156,8 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   organization through a `Peer::cached` built from the refs database in its directory
   (`device_push::open_offline`) for each saved account that kept that organization, naming the
   sender from the contact names and the block from the summaries kept there. A push that
-  decrypts but that nothing here can open or name shows "New message", opening its block. It shows on the "Messages" channel, tagged by block, and acknowledges the message
-  (`MESSAGE_ACK`).
+  decrypts but that nothing here can open or name shows "New message", opening its block. It shows on the "Messages" channel, tagged by block, and only then acknowledges the message
+  (`MESSAGE_ACK`): the distributor may send one never acknowledged again.
 - *Pressing* starts `MainActivity` (or brings it back, `onNewIntent`) through the activity-alias
   `com.be3.host.OpenNotification`, with what the notification opens (the root's
   `ShownNotification.opens`, in hex), which `nativePressed` hands the root
@@ -170,10 +171,9 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
 - *Signing out* the last saved account sends `UNREGISTER`; every sign-out names the endpoint to
   `logout`, so the server forgets it (`android_push::sign_out`).
 
-Nothing of this has run on a device or the emulator yet; projects/be3/plans/deferred/notifications_on_a_device.md lists what to
-check there, including that
-`adb shell am start -n com.be3.host.dev/com.be3.host.MainActivity --es com.be3.host.organization ORG --es com.be3.host.block BLOCK`
-opens nothing.
+Pushes with the app closed, starting and just opened ran on the emulator, with a stand-in for the
+distributor and an account on the device; the rest has run on no device, and
+projects/be3/plans/deferred/notifications_on_a_device.md lists what to check there.
 
 ## Signing the APK
 

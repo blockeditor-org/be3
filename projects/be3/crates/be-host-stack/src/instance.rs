@@ -206,8 +206,10 @@ pub trait Core {
     /// its profile does. Asked until it does, it makes one.
     fn make_display_layer(&mut self);
     /// The message a push sealed to this device's keys holds, or none for one to drop
-    /// (`device_push::unseal`): the keys and the pushes shown are the core's account store's.
-    fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage>;
+    /// (`device_push::unseal`): the keys are the core's account store's, as are the pushes shown.
+    fn unseal_push(&mut self, sealed: &[u8]) -> Option<be_block_protocol::PushMessage>;
+    /// Whether `message` is shown for the first time (`device_push::first_showing`).
+    fn first_showing(&mut self, message: &be_block_protocol::PushMessage, now: i64) -> bool;
     /// The notification for a push its stack could not open, from the refs database in the
     /// instance's directory (`device_push::open_offline`).
     fn open_offline(
@@ -1320,10 +1322,7 @@ impl stack::Guest for Stack {
                 (be_block_protocol::PushMessage::decode(&message), false)
             }
             ReceivedPush::Sealed(sealed) => (
-                self.with_core(|core| {
-                    core.unseal_push(&sealed, be_block_commit::now_milliseconds())
-                })
-                .flatten(),
+                self.with_core(|core| core.unseal_push(&sealed)).flatten(),
                 true,
             ),
         };
@@ -1340,6 +1339,11 @@ impl stack::Guest for Stack {
                     .unwrap_or_else(crate::device_push::Shown::generic),
                 Err(_) => return None,
             };
+            let now = be_block_commit::now_milliseconds();
+            let first = |core: &mut dyn Core| core.first_showing(&message, now);
+            if sealed && !stack.with_core(first).unwrap_or(true) {
+                return None;
+            }
             let (organization, block) =
                 shown.opens.unwrap_or((message.organization, message.block));
             Some(be_wasm_stack_api::types::PushedNotification {
