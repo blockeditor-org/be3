@@ -35,8 +35,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
   installed programs and icons) only beui's types; `be-host-root` starts the
   root for whatever runs one (be-host, the test host, and `be`, which hosts a block with no
-  display), `be-host-space` runs the root that shows another's windows on a thread of its own
-  (projects/be3/guides/beui/space.md), and `be-host-audio` is the device's sound output the root grants its
+  display) and runs another beside it on a thread of its own (`aside`), `be-host-space` hands the one
+  that shows another's windows their pictures (projects/be3/guides/beui/space.md), and `be-host-audio` is the device's sound output the root grants its
   apps (`be3:capabilities`' `audio`), playing the PCM they decoded themselves
   (be-lib-audio-play);
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
