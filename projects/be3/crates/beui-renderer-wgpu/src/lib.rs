@@ -1619,43 +1619,62 @@ impl Renderer {
         self.views.0.clear();
     }
 
-    /// The `pixels` of what the scene that draws `runs` and then `steps` comes to, in order,
+    /// What the scene that draws `runs` and then `steps` draws straight on its target, in order,
     /// before something that isn't drawn in it.
-    fn punched(
-        &self,
-        runs: &[Run],
-        steps: &[Step],
-        pixels: impl Fn(&Space, &Item) -> Vec<[u32; 4]>,
-    ) -> Vec<[u32; 4]> {
-        let mut punched = Vec::new();
-        let runs = std::iter::once(runs).chain(steps.iter().map_while(|step| match step {
-            Step::Runs(runs) => Some(&runs[..]),
-            // Drawn in the scene, on a layer of its own that its holes stay in.
-            Step::Group { steps, .. } if !Step::splits(steps) => Some(&[][..]),
-            Step::Group { .. } | Step::Filter { .. } => None,
-        }));
-        for run in runs.flatten() {
-            let Run::Items { space, items } = run else {
-                break;
-            };
-            let space = &self.spaces[*space as usize];
-            punched.extend(items.iter().flat_map(|item| pixels(space, item)));
-        }
-        punched
+    fn straight<'a>(
+        &'a self,
+        runs: &'a [Run],
+        steps: &'a [Step],
+    ) -> impl Iterator<Item = (&'a Space, &'a Item)> {
+        std::iter::once(runs)
+            .chain(steps.iter().map_while(|step| match step {
+                Step::Runs(runs) => Some(&runs[..]),
+                // Drawn in the scene, on a layer of its own that its holes stay in.
+                Step::Group { steps, .. } if !Step::splits(steps) => Some(&[][..]),
+                Step::Group { .. } | Step::Filter { .. } => None,
+            }))
+            .flatten()
+            .map_while(|run| match run {
+                Run::Items { space, items } => Some((*space, items)),
+                Run::Drawing(..) => None,
+            })
+            .flat_map(|(space, items)| {
+                let space = &self.spaces[space as usize];
+                items.iter().map(move |item| (space, item))
+            })
     }
 
     /// Starts the scene for `onto`, which draws `runs` and then `steps`: clipped to what it draws,
     /// and over its background when it is cleared whole.
+    /// Whether the scene that draws `runs` and then `steps` lays an opaque colour over all that is
+    /// drawn, so that what was there shows nowhere but in its square holes. A hole on a layer
+    /// leaves some of it at the hole's edge.
+    fn covers(&self, onto: &Onto<'_>, runs: &[Run], steps: &[Step]) -> bool {
+        let origin = [self.origin.x, self.origin.y];
+        onto.pixels().iter().all(|[left, top, width, height]| {
+            let area = [*left, *top, left + width, top + height].map(|edge| edge as f32);
+            onto.base().is_some()
+                || self
+                    .straight(runs, steps)
+                    .any(|(space, item)| scene::lays(space, item, origin, area).flatten().is_some())
+        }) && !self
+            .straight(runs, steps)
+            .any(|(space, item)| scene::ragged(space, item, self.origin, onto.size))
+    }
+
     fn begin_scene(&mut self, onto: &mut Onto<'_>, runs: &[Run], steps: &[Step]) {
         let (origin, size) = (self.origin, onto.size);
-        onto.holes = self.punched(runs, steps, |space, item| {
-            Vec::from_iter(scene::hole(space, item, origin, size))
-        });
+        onto.holes = self
+            .straight(runs, steps)
+            .filter_map(|(space, item)| scene::hole(space, item, origin, size))
+            .collect();
         onto.erased = match onto.first {
-            true => Vec::new(),
-            false => self.punched(runs, steps, |space, item| {
-                scene::erased(space, item, origin, size)
-            }),
+            true if self.covers(onto, runs, steps) => onto.holes.clone(),
+            true => onto.whole.to_vec(),
+            false => self
+                .straight(runs, steps)
+                .flat_map(|(space, item)| scene::erased(space, item, origin, size))
+                .collect(),
         };
         let (width, height) = onto.size;
         let (width, height) = (
@@ -1709,40 +1728,30 @@ impl Renderer {
                 );
                 queue.submit([done.finish()]);
             }
-            let cleared = match (onto.first, &onto.clip) {
-                (true, Some(clip)) => clip.clone(),
-                (true, None) => Vec::new(),
-                // What earlier scenes and drawings left in this one's holes.
-                (false, _) => onto
-                    .erased
-                    .iter()
-                    .flat_map(|hole| onto.pixels().iter().map(|rect| intersected(*hole, *rect)))
-                    .filter(|[_, _, width, height]| *width > 0 && *height > 0)
-                    .collect(),
-            };
-            let rects: Vec<vello_gpu::geometry::RectU16> = cleared
+            let rects: Vec<vello_gpu::geometry::RectU16> = onto
+                .erased
                 .iter()
+                .flat_map(|erased| onto.pixels().iter().map(|rect| intersected(*erased, *rect)))
+                .filter(|[_, _, width, height]| *width > 0 && *height > 0)
                 .map(|[left, top, width, height]| {
                     vello_gpu::geometry::RectU16::new(
-                        *left as u16,
-                        *top as u16,
-                        (*left + *width).min(u32::from(u16::MAX)) as u16,
-                        (*top + *height).min(u32::from(u16::MAX)) as u16,
+                        left as u16,
+                        top as u16,
+                        (left + width).min(u32::from(u16::MAX)) as u16,
+                        (top + height).min(u32::from(u16::MAX)) as u16,
                     )
                 })
                 .collect();
             let target_init = match (onto.first, &onto.clip) {
-                (false, _) if rects.is_empty() => vello_gpu::TargetInit::SrcOver,
-                (false, _) | (true, Some(_)) => {
-                    vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::Rects {
-                        color: beui_vello::vello_common::peniko::Color::TRANSPARENT,
-                        rects: &rects,
-                    })
-                }
                 (true, None) if onto.clear.is_some() => {
                     vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::default())
                 }
                 (true, None) => vello_gpu::TargetInit::SrcOver,
+                _ if rects.is_empty() => vello_gpu::TargetInit::SrcOver,
+                _ => vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::Rects {
+                    color: beui_vello::vello_common::peniko::Color::TRANSPARENT,
+                    rects: &rects,
+                }),
             };
             let drawn = self.views.of(onto.view);
             let mut options = vello_gpu::RenderOptions::default();
@@ -2229,8 +2238,8 @@ struct Onto<'a> {
     /// The pixels of the square holes the scene has yet to come to, in order. What is drawn
     /// before a hole is drawn around it, rather than on a layer and erased again.
     holes: Vec<[u32; 4]>,
-    /// The pixels a scene that isn't the first punches, whatever the shape, which it clears of
-    /// what was there before.
+    /// The pixels of the damage a scene clears of what was there before: what it punches,
+    /// whatever the shape, and all of them where the first covers them with no opaque colour.
     erased: Vec<[u32; 4]>,
     /// Whether what is drawn goes on a layer over the target rather than on it.
     layered: bool,

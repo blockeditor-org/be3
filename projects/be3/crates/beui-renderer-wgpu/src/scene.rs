@@ -300,6 +300,11 @@ pub(crate) fn hole(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -
     })
 }
 
+/// Whether `item` is a punch that needs a layer.
+pub(crate) fn ragged(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -> bool {
+    matches!(item, Item::Punch { .. }) && hole(space, item, origin, size).is_none()
+}
+
 /// Whether a punch in `space` erases all of what it covers.
 fn erases(space: &Space) -> bool {
     space.opacity >= 1.0 && space.widths.iter().all(|width| *width <= 0.0)
