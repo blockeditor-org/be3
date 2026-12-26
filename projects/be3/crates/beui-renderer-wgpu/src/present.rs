@@ -181,6 +181,9 @@ async fn open(
     Ok(Opened::new(adapter, device, queue))
 }
 
+/// The memory the device takes at a time for what is smaller.
+const BLOCK: u64 = 8 << 20;
+
 fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor {
         label: Some("beui device"),
@@ -189,9 +192,12 @@ fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
             | (adapter.features() & wgpu::Features::PIPELINE_CACHE),
         required_limits: adapter.limits(),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        // Blocks that start at 8 MB and grow with what is allocated, where `Performance` takes
-        // 128 MB for the first texture.
-        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        // Blocks of 8 MB, and one of its own for what is larger, as a phone's screenful is: its
+        // memory goes back as it is dropped. `MemoryUsage` grows its blocks to 64 MB, and one
+        // small buffer keeps a whole one.
+        memory_hints: wgpu::MemoryHints::Manual {
+            suballocated_device_memory_block_size: BLOCK..BLOCK,
+        },
         trace: wgpu::Trace::Off,
     }
 }
