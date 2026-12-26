@@ -14,6 +14,7 @@ winit.workspace = true
 
 [target.'cfg(all(unix, not(any(target_os = "android", target_os = "macos", target_os = "ios"))))'.dependencies]
 accesskit_unix.workspace = true
+libloading.workspace = true
 x11rb.workspace = true
 
 [target.'cfg(all(unix, not(any(target_os = "android", target_os = "macos", target_os = "ios"))))'.dev-dependencies]
