@@ -177,3 +177,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   and the first request drive made of it unanswered. It did not come back in 40 runs of the same, 15
   of them with the processors loaded. The cause is not known, nor whether it is old. If it comes again,
   take every thread's stack before ending it. Done when: the cause is found and fixed.
+
+## 87. A layout kept without its files pane
+
+- **What kept such a layout is not known.** Once in December 2026, in one emulator run, the app was
+  put behind 1.4 s after its first start since signing in, and every later start of that run opened
+  on History rather than Files: the layout kept had none of the files pane's tabs, and those put
+  back came in as the one shown. The last part is fixed (a restored layout's missing tabs are placed
+  behind). It did not come back in 15 more emulator rounds, put behind before the first frame to
+  6 s after it, nor in some 60 kills and restarts on Linux, and a layout kept after any of the first
+  eight frames is whole. If one turns up, keep the app's files before starting it again. Done when:
+  what writes a layout before the workspace's panels are in it is found and fixed.

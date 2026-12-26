@@ -7,8 +7,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
     Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState,
-    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Side, Split,
-    SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
+    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored, Side,
+    Split, SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
     names::{is_made, made_key},
 };
 
@@ -367,7 +367,18 @@ impl DockState {
         self.seeded = true;
     }
 
+    /// Says it is a layout kept from before, as each host does on being asked to restore one. A tab
+    /// declared that it lacks is then one it was kept without, not one just opened, so it doesn't
+    /// come to the front as that does. One that is anew (`seeded` by what is declared) lacks none,
+    /// and one marked in a joined dock's group (`graft`) stays marked there alone.
+    pub fn mark_restored(&mut self) {
+        if self.seeded && self.restored == Restored::None {
+            self.restored = Restored::Whole;
+        }
+    }
+
     pub fn reconcile(&mut self, spec: &DockSpec) {
+        let restored = std::mem::take(&mut self.restored);
         self.root = spec.root;
         self.see_through.clone_from(&spec.see_through);
         self.declared_in = spec.pinned_tabs();
@@ -386,7 +397,10 @@ impl DockState {
         self.forget_keys(&spec.keys());
         self.sync(spec, &sites);
         self.restore_kept(&sites);
-        self.place_missing(&sites);
+        match restored {
+            Restored::None => self.place_missing(&sites),
+            restored => self.place_behind(&sites, spec.focus, &restored),
+        }
         self.settle_areas(&sites);
         self.normalize();
         self.settle_focus();
@@ -823,6 +837,77 @@ impl DockState {
                 .or_else(|| self.first_present(second)),
             DockSpecNode::Pane(pane) => self.leaf_by_key(&pane.key),
         }
+    }
+
+    /// Places the tabs missing without showing those that belong in what was `restored`: each pane
+    /// there goes on showing what it did, and one that showed nothing what is declared for it.
+    fn place_behind(&mut self, sites: &[Site<'_>], focus: Option<TabId>, restored: &Restored) {
+        let mut shown: BTreeMap<LeafId, Entry> = BTreeMap::new();
+        for root in self.roots_mut() {
+            visit_leaves(root, &mut |leaf| {
+                if let Some(entry) = leaf.entries.get(leaf.active) {
+                    shown.insert(leaf.id, *entry);
+                }
+            });
+        }
+        let focused = self.focused_tab();
+        let recent = self.recent.clone();
+        let history = self.history.clone();
+        self.place_missing(sites);
+        let declared: BTreeMap<LeafId, Entry> = sites
+            .iter()
+            .filter_map(|site| {
+                let leaf = self.leaf_by_key(&site.pane.key)?;
+                let entry = match site.pane.entries.get(site.pane.active)? {
+                    DockSpecEntry::Tab(tab) => Entry::Tab(*tab),
+                    DockSpecEntry::Group { key, .. } => Entry::Group(self.group_by_key(key)?),
+                };
+                Some((leaf, entry))
+            })
+            .collect();
+        let mut kept: HashSet<LeafId> = HashSet::default();
+        for root in self.roots() {
+            let mut leaves = Vec::new();
+            root.walk(&mut leaves);
+            kept.extend(
+                leaves
+                    .into_iter()
+                    .map(|leaf| leaf.id)
+                    .filter(|leaf| match restored {
+                        Restored::None => false,
+                        Restored::Whole => true,
+                        Restored::Groups(groups) => {
+                            let mut groups = groups.iter();
+                            groups.any(|group| self.within(*leaf, Tree::Group(*group)))
+                        }
+                    }),
+            );
+        }
+        for root in self.roots_mut() {
+            visit_leaves(root, &mut |leaf| {
+                if !kept.contains(&leaf.id) {
+                    return;
+                }
+                let entry = shown.get(&leaf.id).or_else(|| declared.get(&leaf.id));
+                leaf.active = entry
+                    .and_then(|entry| leaf.entries.iter().position(|held| held == entry))
+                    .unwrap_or(0);
+            });
+        }
+        if self.focus.is_some_and(|focus| !kept.contains(&focus)) {
+            // A tab opened beside what was restored.
+            return;
+        }
+        self.recent = recent;
+        self.history = history;
+        let front = focused.or(focus).and_then(|tab| self.find(tab));
+        self.focus = front.map(|found| found.leaf).or_else(|| {
+            let leaves = self.leaves(self.main());
+            let mut held = leaves.into_iter();
+            held.find(|leaf| !self.entries(*leaf).is_empty())
+        });
+        self.settle_focus();
+        self.remember_focus();
     }
 
     fn place_missing(&mut self, sites: &[Site<'_>]) {

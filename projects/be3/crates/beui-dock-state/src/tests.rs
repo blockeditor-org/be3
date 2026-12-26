@@ -29,6 +29,7 @@ mod a_locked_tab_dropped_outside_its_area_stays_put;
 mod a_locked_tab_split_off_inside_its_area_takes_the_area_with_it;
 mod a_new_displays_bar_docks_along_the_edge_the_first_ones_window_is_of;
 mod a_pane_holding_only_a_group_takes_the_tabs_of_the_group;
+mod a_pane_whose_tabs_were_all_missing_shows_the_one_declared_first;
 mod a_pane_with_an_empty_view_stays_when_its_last_tab_leaves;
 mod a_part_the_user_made_keeps_its_key_in_a_joined_dock_and_across_runs;
 mod a_pinned_group_carries_its_pinned_tabs_wherever_it_goes;
@@ -44,6 +45,7 @@ mod a_split_follows_the_code_until_the_user_moves_it;
 mod a_split_leaves_each_pane_room_for_its_tab_bar;
 mod a_stage_stands_in_for_the_tab_of_every_joined_dock_around_it;
 mod a_subtree_names_where_its_moved_out_tabs_went_and_grafting_puts_them_back;
+mod a_tab_a_kept_layout_lacks_stays_behind_the_one_shown;
 mod a_tab_closed_out_of_the_way_hands_its_visits_to_the_tab_it_was_reached_from;
 mod a_tab_closed_outside_its_area_comes_back_in_it;
 mod a_tab_closed_while_switching_leaves_the_switch;
@@ -54,6 +56,7 @@ mod a_tab_dropped_on_another_tab_bar_lands_at_the_place_it_was_dropped;
 mod a_tab_hosting_a_dock_becomes_a_pinned_group_in_its_place;
 mod a_tab_hosting_one_bare_pane_stays_locked_in_its_area;
 mod a_tab_of_an_unlocked_area_lands_where_it_is_dropped_and_is_held_where_it_locks;
+mod a_tab_opened_beside_a_joined_dock_just_restored_is_shown;
 mod a_tab_whose_pane_is_gone_joins_the_nearest_open_tab;
 mod a_tab_with_no_open_neighbour_floats_in_a_window;
 mod a_window_declared_hidden_opens_hidden_and_unfocused_until_shown;
@@ -111,6 +114,17 @@ fn kept(key: &str, tabs: &[u64]) -> DockSpecNode {
         pane.keep = true;
     }
     node
+}
+
+/// The files' three tabs beside a pane of `editors`, as the workspace declares them.
+fn files_and_editors(editors: &[u64]) -> DockSpec {
+    spec(split(
+        "root",
+        Direction::Horizontal,
+        0.5,
+        pane("files", &[1, 2, 3]),
+        kept("editors", editors),
+    ))
 }
 
 fn split(

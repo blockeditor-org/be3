@@ -842,7 +842,8 @@ impl DockHostLink for ProtocolLink {
     }
 
     fn request(&self, request: DockRequest) {
-        if let DockRequest::Restore(state) = request {
+        if let DockRequest::Restore(mut state) = request {
+            state.mark_restored();
             self.restoring.replace(Some(state));
             self.work();
             return;

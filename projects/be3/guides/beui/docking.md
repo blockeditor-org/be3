@@ -83,8 +83,11 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
 
 **Reconciling.** The declared tabs are the whole set: a tab the code stops declaring is closed, one
 it starts declaring is placed (beside the tab declared before it, else the nearest open declared
-tab, else a declared window, else a window of its own). Closing is a request: `on_close` gives the
-tab a close button (the tab's only pointing-hand cursor), a pane or window whose every tab has one
+tab, else a declared window, else a window of its own) and shown, since it was just opened. Tabs a
+restored layout lacks are placed behind instead: a pane goes on showing what it did, and one that
+showed nothing shows its first declared tab (or `active`). `DockingLayout::show` of a tab not
+declared yet waits for it, until the person goes to another. Closing is a request:
+`on_close` gives the tab a close button (the tab's only pointing-hand cursor), a pane or window whose every tab has one
 gets a close button on its bar too, even with a single tab, and the tab goes only when the caller
 stops declaring it. A tab's `unread` shows beside its title as a `CountBadge`, labelled "N unread",
 when it is not zero (what is unread in a block tab's block), and `notice` stands in for the title

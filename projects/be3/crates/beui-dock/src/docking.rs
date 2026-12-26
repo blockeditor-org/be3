@@ -87,6 +87,10 @@ struct LayoutInner {
     arranged: RefCell<Option<(u64, DockState)>>,
     dialogs: RefCell<HashMap<TabId, ForeignDialog>>,
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
+    /// The tab asked for before it was declared (`DockingLayout::show`).
+    awaited: RefCell<Option<DockId>>,
+    /// Whether a layout was restored since the host's was last heard.
+    restoring: Cell<bool>,
 }
 
 /// The caller's handle on a dock: where everything is, keyed by the caller's `DockKey`. `Copy`, and
@@ -245,10 +249,11 @@ impl<K: DockKey> DockingLayout<K> {
         keys
     }
 
+    /// Brings its tab to the front: at once, or as it is declared, unless the person goes to another
+    /// tab first. A tab whose declaration appears in an open dock comes to the front by itself, so
+    /// this is for one the dock has, and for one declared together with a layout restored.
     pub fn show(&self, key: &K) {
-        if let Some(tab) = self.tab_of(key) {
-            self.any.ask(DockRequest::Show(tab));
-        }
+        self.any.show_id(DockId::of(key));
     }
 
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
@@ -357,6 +362,8 @@ impl AnyDockingLayout {
             arranged: RefCell::default(),
             dialogs: RefCell::default(),
             place: Cell::new(None),
+            awaited: RefCell::default(),
+            restoring: Cell::new(false),
         };
         let layout = move |inner| Self {
             state,
@@ -378,6 +385,31 @@ impl AnyDockingLayout {
     fn ask(&self, request: DockRequest) {
         if let Some(host) = self.host() {
             host.request(request);
+        }
+    }
+
+    fn show_id(&self, id: DockId) {
+        let tab = self.tab_of_id(&id);
+        let held = tab.filter(|tab| untrack(|| self.contains_tab(Some(*tab))));
+        self.inner().awaited.replace(match held {
+            Some(_) => None,
+            None => Some(id),
+        });
+        if let Some(tab) = held {
+            self.ask(DockRequest::Show(tab));
+        }
+    }
+
+    /// Forgets the tab asked for before it was declared once the person goes to another of the tabs
+    /// in `hosted`, which changes nothing else there, unlike a restore or a declaration.
+    fn forget_awaited(&self, hosted: &DockState) {
+        let inner = self.inner();
+        let restored = inner.restoring.replace(false);
+        let moved = self.state.with_untracked(|state| {
+            state.focused_tab() != hosted.focused_tab() && state.all_tabs() == hosted.all_tabs()
+        });
+        if moved && !restored {
+            inner.awaited.take();
         }
     }
 
@@ -405,6 +437,7 @@ impl AnyDockingLayout {
 
     fn keep_state(&self, mut state: DockState) {
         state.mark_seeded();
+        self.inner().restoring.set(true);
         self.inner().registry.keep_joined();
         match self.host() {
             Some(host) => host.request(DockRequest::Restore(state)),
@@ -511,16 +544,15 @@ impl AnyDockingLayout {
         }
     }
 
+    /// Whether the dock has `tab`, or in its place the group of a dock joined in it.
     fn contains_tab(&self, tab: Option<TabId>) -> bool {
-        if let Some(held) = self.hosted(|hosted| tab.is_some_and(|tab| hosted.tabs.contains(&tab)))
-        {
-            return held;
-        }
-        self.state.with(|state| {
-            tab.is_some_and(|tab| {
-                state.contains(tab) || state.find_group(&joined_key(tab)).is_some()
-            })
-        })
+        let Some(tab) = tab else {
+            return false;
+        };
+        let holds =
+            |state: &DockState| state.contains(tab) || state.find_group(&joined_key(tab)).is_some();
+        self.hosted(|hosted| hosted.tabs.contains(&tab) || holds(&hosted.state))
+            .unwrap_or_else(|| self.state.with(holds))
     }
 
     fn focused_tab(&self) -> Option<TabId> {
@@ -873,6 +905,7 @@ impl AnyDockingLayout {
     fn mirror(&self, hosted: Option<DockHosted>) {
         let inner = self.inner();
         if let Some(hosted) = &hosted {
+            self.forget_awaited(&hosted.state);
             self.state.set(hosted.state.clone());
             self.mode.set(hosted.mode);
         }
@@ -884,6 +917,10 @@ impl AnyDockingLayout {
         });
         if let Some(grafted) = grafted {
             self.ask(DockRequest::Restore(grafted));
+        }
+        let awaited = inner.awaited.take();
+        if let Some(awaited) = awaited {
+            self.show_id(awaited);
         }
     }
 

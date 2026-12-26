@@ -388,7 +388,8 @@ impl DockHostLayout {
         }
         match request {
             DockRequest::Show(tab) => self.show(tab),
-            DockRequest::Restore(state) => {
+            DockRequest::Restore(mut state) => {
+                state.mark_restored();
                 self.opening.set(Vec::new());
                 self.state.set(state);
                 let structure = self.inner().structure.borrow().clone();

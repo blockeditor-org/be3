@@ -21,7 +21,8 @@ fn dock(layout: DockingLayout<&'static str>) -> Document {
 }
 
 /// A typed snapshot holds only the keyed tabs, and leaves the derived ones out of its state too,
-/// so a restore never meets a tab id it holds no key for; the derived tab is declared again.
+/// so a restore never meets a tab id it holds no key for; the derived tab is declared again, behind
+/// the one the snapshot shows.
 #[test]
 fn a_typed_snapshot_of_keyed_and_derived_tabs_restores_both() {
     let _root = crate::reactive::RootScope::new();
@@ -45,5 +46,5 @@ fn a_typed_snapshot_of_keyed_and_derived_tabs_restores_both() {
     let tabs = second.state().get_untracked().all_tabs();
     assert_eq!(tabs.len(), 2, "both tabs are open again: {tabs:?}");
     assert_eq!(second.tab_of(&"files"), first.tab_of(&"files"));
-    restored.find("content.notes");
+    restored.find("content.files");
 }

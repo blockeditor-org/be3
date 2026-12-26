@@ -4,7 +4,7 @@ use be_lib_geometry::Rect;
 
 use super::{
     Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, DockVisit, Entry, Group,
-    GroupId, LeafId, Node, Split, SplitId, TabId, Tree, names::is_made,
+    GroupId, LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -432,6 +432,11 @@ impl DockState {
             })
             .collect();
         out.seeded = true;
+        out.restored = match &self.restored {
+            Restored::Whole => Restored::Whole,
+            Restored::Groups(groups) if groups.contains(&group) => Restored::Whole,
+            Restored::None | Restored::Groups(_) => Restored::None,
+        };
         out
     }
 
@@ -468,6 +473,13 @@ impl DockState {
                         .any(|kept| self.nested_groups(Tree::Group(*kept)).contains(nested))
             })
             .collect();
+        if from.restored != Restored::None {
+            match &mut self.restored {
+                Restored::None => self.restored = Restored::Groups(vec![group]),
+                Restored::Whole => {}
+                Restored::Groups(groups) => groups.push(group),
+            }
+        }
         self.invalidate();
         self.groups
             .retain(|candidate| !dropped.contains(&candidate.id));

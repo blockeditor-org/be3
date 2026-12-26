@@ -471,6 +471,16 @@ impl fmt::Debug for Lookup {
     }
 }
 
+/// Which of a layout is as it was kept, and not yet held against what is declared.
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Restored {
+    #[default]
+    None,
+    Whole,
+    /// Only what lies in these groups, of docks joined in this one.
+    Groups(Vec<GroupId>),
+}
+
 /// Everything about a dock's layout as plain data, with no reactivity: surfaces (the main one, then
 /// floating windows bottom to top, the focused one topmost), their trees, groups and locks,
 /// history, bars and compact sizes. The tree tidies itself after every change: a group left with
@@ -487,6 +497,7 @@ pub struct DockState {
     history: Vec<DockVisit>,
     next: u64,
     seeded: bool,
+    restored: Restored,
     bars: Vec<Bar>,
     outside: Vec<DockOutside>,
     fullscreen: Option<TabId>,
@@ -520,6 +531,7 @@ impl DockState {
             history: Vec::new(),
             next: 0,
             seeded: false,
+            restored: Restored::None,
             bars: Vec::new(),
             outside: Vec::new(),
             fullscreen: None,

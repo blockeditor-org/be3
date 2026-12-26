@@ -796,7 +796,8 @@ impl JoinedLink {
             DockRequest::PlaceWindow(tab, place) => {
                 DockRequest::PlaceWindow(self.outer(tab)?, place)
             }
-            DockRequest::Restore(from) => {
+            DockRequest::Restore(mut from) => {
+                from.mark_restored();
                 let registry = &self.registry;
                 let mut state = registry.state.get_untracked();
                 if !registry.graft(&mut state, self.host, &from) {

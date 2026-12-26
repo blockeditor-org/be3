@@ -982,12 +982,15 @@ impl Workspace {
                         .max()
                         .unwrap_or(0),
                 );
-            let opened = self.tabs.get_untracked();
+            let mut opened: Vec<(TabId, TabItem)> = self.tabs.get_untracked().into_iter().collect();
+            opened.sort_by_key(|(tab, _)| *tab);
             let mut opened_views = self.views.get_untracked();
+            let mut latest = None;
             for (tab, item) in opened {
                 let moved = TabId::new(next);
                 next += 1;
                 tabs.insert(moved, item);
+                latest = Some(moved);
                 if let Some(view) = opened_views.remove(&tab) {
                     views.insert(moved, view);
                 }
@@ -1004,6 +1007,10 @@ impl Workspace {
             self.bar_homes.set(restored.dock.state().bar_homes());
             self.programs.set(programs);
             inner.layout.restore(restored.dock);
+            // Opened before the layout was back, over what it showed.
+            if let Some(latest) = latest {
+                inner.layout.show(&latest);
+            }
         }
     }
 
