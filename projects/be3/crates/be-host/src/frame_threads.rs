@@ -4,18 +4,18 @@
 //! takes: bursts of a few milliseconds would else run on small cores at low ones. It never asks for
 //! a refresh rate. Any other system is told nothing.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use beui::native::FrameTiming;
 
-/// How long after it last painted an app's thread is still one a frame waits on: Android takes the
-/// threads as a session starts (more only from Android 14 on), so one that pauses isn't dropped.
-const PAUSES: Duration = Duration::from_secs(5);
-
 #[derive(Default)]
 pub(crate) struct FrameThreads {
-    /// The apps' threads that painted, by the system's id, and when each last did.
-    painters: Vec<(i32, Instant)>,
+    /// The apps' threads that painted, by the system's id, in the order they first did. Android takes
+    /// the threads as a session starts (more only from Android 14 on), so one that paints seldom
+    /// stays: it costs nothing while it rests.
+    painters: Vec<i32>,
+    /// The longest step an app took for a picture since a frame was told of.
+    longest: Duration,
     /// Those a frame waited on last, and the session that names them to Android, if one does.
     named: Vec<i32>,
     session: Option<session::Session>,
@@ -23,21 +23,21 @@ pub(crate) struct FrameThreads {
 
 impl FrameThreads {
     /// An app took `steps` since the last frame.
-    pub(crate) fn stepped(&mut self, steps: &be_wasm_guest_host::Steps, now: Instant) {
+    pub(crate) fn stepped(&mut self, steps: &be_wasm_guest_host::Steps) {
         let Some(thread) = steps.thread.filter(|_| steps.painted > 0) else {
             return;
         };
-        match self.painters.iter_mut().find(|(held, _)| *held == thread) {
-            Some((_, last)) => *last = now,
-            None => self.painters.push((thread, now)),
+        self.longest = self.longest.max(steps.longest);
+        if !self.painters.contains(&thread) {
+            self.painters.push(thread);
         }
     }
 
-    /// The apps' threads a frame at `now` waits on, in the order they first painted.
-    fn painting(&mut self, now: Instant) -> impl Iterator<Item = i32> {
-        self.painters
-            .retain(|(_, last)| now.saturating_duration_since(*last) < PAUSES);
-        self.painters.iter().map(|(thread, _)| *thread)
+    /// How long the frame that `timing` tells of worked, without the wait for the display, which
+    /// `presented` is for the most part. The window's thread waits for the apps only as long as the
+    /// display leaves it, so the step of one that took longer says by how much.
+    fn worked(&mut self, timing: &FrameTiming) -> Duration {
+        (timing.updated + timing.prepared).max(std::mem::take(&mut self.longest))
     }
 
     /// The window's frame, on whose thread this is, took what `timing` says, on a display that
@@ -46,16 +46,18 @@ impl FrameThreads {
         let Some(refresh) = refresh.filter(|_| !timing.presented.is_zero()) else {
             return;
         };
-        let mut threads: Vec<i32> = be_wasm_thread_priority::thread().into_iter().collect();
-        threads.extend(self.painting(Instant::now()));
-        if threads != self.named {
+        let worked = self.worked(timing);
+        let own = be_wasm_thread_priority::thread();
+        if own.iter().chain(&self.painters).ne(&self.named) {
+            // One that ended would have the others refused.
+            self.painters
+                .retain(|thread| be_wasm_thread_priority::runs(*thread));
+            self.named = own.iter().chain(&self.painters).copied().collect();
             self.session = None;
-            self.session = session::Session::start(&threads, refresh);
-            self.named = threads;
+            self.session = session::Session::start(&self.named, refresh);
         }
         if let Some(session) = &mut self.session {
-            // Without the wait for the display, which `presented` is for the most part.
-            session.worked(timing.updated + timing.prepared, refresh);
+            session.worked(worked, refresh);
         }
     }
 
@@ -115,13 +117,8 @@ mod session {
                 if manager.is_null() {
                     return Ok(None);
                 }
-                // One that ended meanwhile would have the others refused.
-                let mut running = threads.to_vec();
-                running.retain(|thread| {
-                    std::path::Path::new(&format!("/proc/self/task/{thread}")).exists()
-                });
-                let named = env.new_int_array(running.len())?;
-                named.set_region(env, 0, &running)?;
+                let named = env.new_int_array(threads.len())?;
+                named.set_region(env, 0, threads)?;
                 let session = env
                     .call_method(
                         &manager,

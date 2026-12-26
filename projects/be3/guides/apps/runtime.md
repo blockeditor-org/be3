@@ -671,7 +671,7 @@ What a frame waits on runs before the rest (be-wasm-thread-priority): the window
 the root, and the threads of guests that draw keep what the system gave the app, and each other
 thread says as it starts that it is `normal`, or `background` where nobody waits for it. A new
 thread takes after the one that starts it, so one that says nothing runs beside the frames. Android
-is told of the first as they come and go (crates/be-host/src/frame_threads.rs).
+is told which the first are and how long each frame worked (crates/be-host/src/frame_threads.rs).
 
 ### When the host asks
 

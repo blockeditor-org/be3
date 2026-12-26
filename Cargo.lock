@@ -1963,6 +1963,7 @@ dependencies = [
  "be-wasm-sandbox-host",
  "be-wasm-schema",
  "be-wasm-stack-api",
+ "be-wasm-thread-priority",
  "futures-util",
  "imbl",
  "rusqlite",
@@ -2231,6 +2232,7 @@ name = "be-lib-net"
 version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
+ "be-wasm-thread-priority",
  "flate2",
  "futures-util",
  "httparse",

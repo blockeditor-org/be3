@@ -18,6 +18,7 @@ static RUNTIME: LazyLock<Result<tokio::runtime::Runtime, String>> = LazyLock::ne
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .thread_name("be-net")
+        .on_thread_start(be_wasm_thread_priority::normal)
         .enable_all()
         .build()
         .map_err(|error| format!("the network's runtime could not start: {error}"))

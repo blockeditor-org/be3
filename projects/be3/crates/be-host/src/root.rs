@@ -1420,10 +1420,9 @@ impl RootShell {
         else {
             return;
         };
-        let now = Instant::now();
         root.each_app_steps(|app, steps| {
             report.stepped(app, &steps);
-            threads.stepped(&steps, now);
+            threads.stepped(&steps);
             let times = beui::native::FrameTimes {
                 count: steps.count,
                 longest: steps.longest,

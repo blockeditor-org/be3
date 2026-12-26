@@ -305,8 +305,8 @@ impl Report {
         self.next = (self.next + 1) % FRAMES;
     }
 
-    /// The report, as asked for at `now`.
-    /// `threads` says how those a frame waits on stand (`FrameThreads::line`).
+    /// The report, as asked for at `now`, where `threads` says how those a frame waits on stand
+    /// (`FrameThreads::line`).
     pub(crate) fn text(&self, now: Instant, threads: &str) -> String {
         let running = now.saturating_duration_since(self.started);
         self.written(now, &(device::head(self.refresh, running) + threads))

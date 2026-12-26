@@ -1,1 +1,1 @@
-mod an_apps_thread_is_a_frames_from_its_first_picture_until_a_while_after_its_last;
+mod an_app_that_paints_is_named_once_and_its_longest_step_told;
