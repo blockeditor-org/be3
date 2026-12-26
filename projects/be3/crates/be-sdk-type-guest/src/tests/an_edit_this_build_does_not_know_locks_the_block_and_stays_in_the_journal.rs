@@ -13,6 +13,7 @@ fn an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal() {
     sim.settle();
     sim.advance(crate::QUIET_INTERVAL);
     let unknown = Submitted {
+        first: 1,
         through: 1,
         entry: Entry::Operation(be_block_session::Payload::Inline(vec![0xff; 4])),
     }

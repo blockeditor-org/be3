@@ -160,7 +160,12 @@ pub(super) fn number_as(
         counter: 1_000_000 + sim.numbered as u64,
         base,
         barrier,
-        payload: Submitted { through, entry }.encode(),
+        payload: Submitted {
+            first: through,
+            through,
+            entry,
+        }
+        .encode(),
     };
     sim.deaf.insert(from);
     sim.number(from, submission);

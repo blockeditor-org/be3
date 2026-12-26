@@ -91,13 +91,13 @@ pub(crate) enum Effect {
         epoch: u64,
         submission: be_block_session::Submission,
     },
-    /// Keeps the submissions of edits carried over a restart, not sent yet (`host.keep-carried`).
+    /// Keeps what local edits became as they were carried over a restart (`host.keep-carried`).
     KeepCarried {
         replica: ReplicaId,
         /// The opening that carried them (`Opened::epoch`).
         epoch: u64,
         restarts: u64,
-        submissions: Vec<be_sdk_type_api::KeptSubmission>,
+        carried: Vec<be_sdk_type_api::CarriedEdit>,
     },
     Rebase {
         replica: ReplicaId,

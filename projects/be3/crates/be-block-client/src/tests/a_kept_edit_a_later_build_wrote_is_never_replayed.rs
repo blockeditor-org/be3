@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::{KeptChange, KeptEdit, KeptSubmission, OpenEdits};
+use crate::{KeptCarried, KeptChange, KeptEdit, OpenEdits};
 
 /// Kept edits are be-wasm-schema's bytes, sealed: they open as they were kept. One a later
 /// build kept (an edit, or a change in one), which this build cannot replay, makes the block's
@@ -22,10 +22,9 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
             after: None,
         }),
     ];
-    let submissions = vec![KeptSubmission {
-        counter: 3,
+    let carried = vec![KeptCarried {
         through: 2,
-        payload: vec![4],
+        operation: Some(vec![4]),
     }];
     owner
         .keep_open_edits(
@@ -34,12 +33,12 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
             (1..).zip(edits.clone()).collect(),
             Vec::new(),
             true,
-            submissions.clone(),
+            carried.clone(),
         )
         .await
         .unwrap();
     let (_, opened) = owner.open_edits(block).expect("kept");
-    assert_eq!(opened.unwrap(), (edits.clone(), submissions));
+    assert_eq!(opened.unwrap(), (edits.clone(), carried));
 
     // Variant 9 of a kept edit, which this build does not know.
     let mut w = be_wasm_schema::Writer::new();

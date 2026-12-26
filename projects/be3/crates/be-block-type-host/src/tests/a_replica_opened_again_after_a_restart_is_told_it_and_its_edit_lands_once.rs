@@ -2,7 +2,7 @@ use super::*;
 
 /// The order restarts with an edit on its way, and its replica submits it again carried over;
 /// before the host hears that submission ordered, the type's module stops and starts again. The
-/// replica opened in its place is told the restart its edits and kept submissions were made
+/// replica opened in its place is told the restart its edits and those carried over were made
 /// under (`opening.kept-restart`), not the one the block was first opened with, so it takes none
 /// of them as made before a restart, and the edit lands once.
 #[test]

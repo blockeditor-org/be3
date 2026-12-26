@@ -2,13 +2,12 @@ use super::*;
 
 /// An edit is on its way when the session restarts: the server numbers it after the restart,
 /// every replica passes it over, and its replica submits it again carried over, which rewrites
-/// where it goes. That submission is kept, and the replica is opened again (as after a crash)
-/// before the server numbers it. The host gives the edit again as typed, which does not encode
-/// as the carried one: matched by the edits it was carried from, the kept submission goes again
-/// as it was, under its id, so when the first copy reaches the server after it, the edit lands
-/// once.
+/// where it goes. What it was carried to is kept, and the replica is opened again (as after a
+/// crash) before the server numbers it. The host gives the edit again as typed, on content the
+/// restart replaced: what it was carried to goes in its place, and the copies that reach the
+/// server after it land nothing more.
 #[test]
-fn an_edit_carried_over_a_restart_given_again_as_typed_goes_under_its_kept_id() {
+fn an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried() {
     crate::replica::RESTART_LIMIT.with(|limit| limit.set(8));
     let mut sim = Sim::<ProseContent>::new(2, prose_with_undo_module);
     sim.publish_elsewhere(&prose_of("start\n"));
@@ -68,11 +67,7 @@ fn an_edit_carried_over_a_restart_given_again_as_typed_goes_under_its_kept_id() 
 
     sim.kept_opening = Some((restarts, 0));
     sim.kept_submitted = held.through;
-    sim.kept_submissions = vec![be_sdk_type_api::KeptSubmission {
-        counter: carried.counter,
-        through: held.through,
-        payload: carried.payload.clone(),
-    }];
+    sim.carried = sim.kept_carried[&1].clone();
     // The submissions taken on their way are never answered: the replica they went from is
     // opened again.
     sim.given_again = vec![(1, typed)];

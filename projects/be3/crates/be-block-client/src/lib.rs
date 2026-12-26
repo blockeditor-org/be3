@@ -33,7 +33,7 @@ pub use peer::{
     Resolver, Saved, Sealed, SealsJournal, SentSince, UPDATE_ATTEMPTS, Write, by_app,
 };
 pub use refs::{
-    Aside, ForkKind, HeadFrom, KeptChange, KeptEdit, KeptLogHead, KeptSubmission, ListedBlock,
+    Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,
     LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside, UnsentBlock,
 };
 pub use share_links::ScopeOffer;

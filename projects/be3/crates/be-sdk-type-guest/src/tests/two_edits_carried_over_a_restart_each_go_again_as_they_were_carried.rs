@@ -3,11 +3,11 @@ use super::*;
 /// An edit is on its way when the session restarts, and a second is typed behind it, waiting
 /// for the first to come back. Carried over, each goes again holding the local edits it held
 /// (`Submitted::through`): the first its own alone, though the second was typed when it was
-/// carried. The carried first is kept, and the replica is opened again before it is numbered:
-/// given again, the first goes under the kept submission's id and the second anew, so each
-/// lands, the first once though its first copy reaches the server late.
+/// carried. What both were carried to is kept, and the replica is opened again before the first
+/// is numbered: given again, each goes as it was carried and lands, the first once though its
+/// first copy reaches the server late.
 #[test]
-fn two_edits_carried_over_a_restart_each_go_again_with_the_edits_they_hold() {
+fn two_edits_carried_over_a_restart_each_go_again_as_they_were_carried() {
     crate::replica::RESTART_LIMIT.with(|limit| limit.set(8));
     let mut sim = Sim::<ChecklistContent>::new(2, checklist_module);
     let mut base = ChecklistContent::default();
@@ -67,11 +67,7 @@ fn two_edits_carried_over_a_restart_each_go_again_with_the_edits_they_hold() {
 
     sim.kept_opening = Some((restarts, 0));
     sim.kept_submitted = held.through;
-    sim.kept_submissions = vec![be_sdk_type_api::KeptSubmission {
-        counter: carried.counter,
-        through: held.through,
-        payload: carried.payload.clone(),
-    }];
+    sim.carried = sim.kept_carried[&1].clone();
     sim.given_again = vec![(1, on_its_way), (1, behind)];
     // The submissions taken on their way are never answered: the replica they went from is
     // opened again.

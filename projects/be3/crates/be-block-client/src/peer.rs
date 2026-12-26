@@ -1168,6 +1168,27 @@ impl<S: ObjectStore> Peer<S> {
         self.listed_histories.lock().unwrap().blocks.clear();
     }
 
+    /// Writes what this device keeps and has yet to write (`Refs::write_waiting`).
+    pub fn write_waiting(&self) -> Result<(), ClientError> {
+        Ok(self.refs.write_waiting()?)
+    }
+
+    /// Whether this device has something to write (`write_waiting`).
+    pub fn any_waits(&self) -> bool {
+        self.refs.any_waits()
+    }
+
+    /// Returns once this device has something to write.
+    pub async fn until_any_waits(&self) {
+        self.refs.until_any_waits().await;
+    }
+
+    /// Whether this device has yet to write some of what it keeps of `block`'s local edits
+    /// (`write_waiting`).
+    pub fn edits_wait(&self, block: Uuid) -> bool {
+        self.refs.edits_wait(block)
+    }
+
     /// Whether the peer goes on at the server (`attach`).
     pub fn is_attached(&self) -> bool {
         !self.connection().is_closed()

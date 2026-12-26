@@ -43,7 +43,7 @@ async fn sealed_past(
         while laptops.ordering()
             || laptops
                 .submissions_of(block)
-                .is_none_or(|(submitting, _, kept)| submitting > 0 || kept.is_empty())
+                .is_none_or(|(submitting, _, submitted)| submitting > 0 || submitted == 0)
         {
             step_laptop(laptop, shared, laptops, heard).await;
         }

@@ -305,62 +305,51 @@ the connection a stopping stack closed.
   (projects/be3/guides/type_modules.md, Tentative gestures): every status cuts `replay` at
   `status.sealed-taken` (what its head holds, a replacement on its way not
   included), and a reopen at `status.journaled-taken` too. The replica keeps its
-  `origin` (`Open::origin`) and is told how many local edits it is no longer
-  given (`Open::given_up`, `opening.taken-before`), so it numbers what it is given
+  `origin` (`Open::origin`) and is told how the edits it is given are numbered
+  (`Open::numbering`, `opening.numbering`), so it numbers what it is given
   again as before and skips what the order holds already: an edit whose answer
   was lost is never made twice. The same holds across a stop or crash: the host
-  keeps each open block's origin, `given_up`, the last edit it submitted online
-  (`Open::submitted_through`), the editors' frames in `replay`, and each
-  operation submitted online, or carried over a restart to be, that holds some of them, with its
-  counter, `through` and payload (`Open::submissions`) (`refs::OpenEdits`, sealed, written as they
-  change by `Replicas::keep_edits`, and before any submission that holds an edit
-  past the `submitted_through` last written, or names a submission not kept yet
-  (`Open::unkept_submissions`), goes out; a write that fails fails the
-  submission, which its replica sends again (`Submitted::NotTaken`), except for a block's key
-  not on the device yet, when the submission waits and is written ahead when it goes again), and a replica
-  opened later is given them under that origin.
+  keeps each open block's origin, its numbering, the last edit the server may
+  hold (`Open::submitted_through`), the editors' frames in `replay` and what
+  those carried over a restart became (`Open::carried`) (`refs::OpenEdits`,
+  sealed, kept as they change by `Replicas::keep_edits`), and a replica opened
+  later is given them under that origin.
 
-  Once joined, a replica submits the edits a kept submission holds as exactly
-  that submission (`opening.kept-submissions`, the replica's
-  `kept_submissions`): the same id and payload, so if the first copy reaches the
-  server too, late, from a connection of the process that crashed, the server's
-  id check (`journal::submit`) answers it held rather than number the edit
-  twice (be-block-type-host's
-  `an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded`
-  holds the first copy at a relay, `with_relayed_test_types`, and types into a
-  reopened replica before it loads, `Replicas::loads_held`). It waits until every edit the kept submission holds is given again,
-  and goes under its id when its payload holds those edits inline under the
-  same `through`, shown from then on as the operation it holds: one carried
-  over a restart (`carry_pending`, each carried edit keeping the `through` it
-  had) holds them rewritten, which the edits given again as typed would not
-  encode to. The replica makes the submission of every edit it carries as it
-  carries it, not only of the first, which goes at once, and has the host keep
-  them (`host.keep-carried`, `Replica::keep_carried`, after reporting the
-  restart, and under it, which the host takes as it would from a status), not
-  as sent: one waiting behind it was made on content the restart replaced, so
-  given again as typed it would apply nowhere. Carried live, what waits is the
-  carried edit already, so what editors are shown stays; given again as typed,
-  the replica rebuilds what it shows. A carried edit too large to go inline is kept
-  holding its bytes inline all the same, and goes as the part they are put as
-  (`kept_payload`), which the same bytes under the same key make again, so a
-  copy sent before a crash and the one sent after it are one submission. A kept submission by a part goes under its
-  id only if they encode to its payload again; otherwise they go as a new
-  submission. One the order numbers meanwhile takes the edits it holds out of
-  what waits; one it passes
-  over, based before the order's floor (`below_floor`: a copy made before a
-  restart, numbered after it), puts none of its edits in the order, counts
-  nothing in `own_through`, journaled_taken or the origin's `through`, and
-  leaves the kept submission in place. When the order
-  restarts, the submissions made before it are passed over: the replica drops
-  its kept submissions as it carries its edits over, and reports the restart
-  before it submits them again (`Replica::flush`), so the host drops those it
-  keeps of before the restart (`Replicas::take_status`) and keeps the new ones.
-  It drops them only on a restart past the most it has seen (`Open::restarts`,
-  which the edits are kept under too): a replica reports none before it loads.
-  Every opening, after a stop or in the same process, is told that count as
-  the restart its edits and kept submissions were made under
+  What is kept is written within two seconds ("Edits reach the disk in groups"
+  below), so a crash may take edits the server's order holds already. Hence
+  runs (`be_block_session::Numbering`): a block opened from what the device
+  kept numbers what is typed next in a run of its own, above any number the
+  process before it can have used, so the order never takes it for one it holds. The run is written
+  before the first edit of it goes anywhere, and so is that the server may hold edits
+  made offline, before those go (`Open::owes_keep`); a write that fails fails the
+  submission, which its replica sends again (`Submitted::NotTaken`), except for a block's key
+  not on the device yet, when the submission waits and is written ahead when it
+  goes again. Nothing else waits for the disk to be sent.
+
+  An operation says the first and the last local edit it holds (`first`,
+  `through`). Edits given again after a crash go as new operations, and the
+  first copy may still reach the server, late, from the connection of the
+  process that crashed: every replica passes over whole an operation whose
+  `first` is at or below what the order holds of its origin
+  (`Replica::holds_already`). It keeps its number in the order, and counts
+  nothing in its origin's `through`; its sender, if some of its edits are not in
+  the order, sends those again. The host's
+  `each_edit_counts_once_wherever_a_network_or_a_process_stops` runs seeded
+  crashes, before and after such writes.
+
+  A replica that carries its edits over a restart of the order (`carry_pending`,
+  each carried edit keeping the `through` it had) has the host keep what each
+  became (`host.keep-carried`, `Replica::keep_carried`, after reporting the
+  restart, and under it, which the host takes as it would from a status): one
+  given again as typed was made on content the restart replaced, so it would
+  apply nowhere. A replica opened again is given those with the edits
+  (`opening.carried`) and submits them in their place. A carried edit too large
+  to go inline is kept holding its bytes inline all the same, and goes as the
+  part they are put as. Every opening, after a stop or in the same process, is
+  told the most restarts the host saw (`Open::restarts`, which the edits are kept under too)
+  as the restart its edits were made or carried under
   (`opening.kept-restart`); a replica opened on an order that restarted since
-  drops those edits as stale and the kept submissions with them.
+  drops those edits as stale.
   A reload or a stash names as its `through` only what the order holds already
   (`Replica::entry_through`), never edits still unsent, which a replica opened
   again would take as ordered, except those a replacement from elsewhere
@@ -537,16 +526,17 @@ the connection a stopping stack closed.
   and reclamation"). One that does not open keeps its edits and is tried again
   as its key arrives, as the connection comes back and at the next start.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
-  would with `crash`: the worker ends without keeping the open blocks, so only
-  what the device had written survives.
+  would with `crash`: the worker ends without keeping the open blocks. The refs database stays
+  open in the process, so what waited to be written survives there; a test that must
+  lose it opens the file again (be-block-type-host's `fleet`).
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
 `unsaved` (edits this device does not keep yet, `Replicas::counts`' third
-number: neither a journal holds them nor its kept edits, which are written
-ahead of each submission; plus every command sent and not yet carried out
+number: neither a journal holds them nor its kept edits; plus every command sent and not yet carried out
 that may change what the person made, not a held clock, a flush or a seal
-(`Command::changes_nothing`), and imports; a kept edit survives a restart, so one the
+(`Command::changes_nothing`), and imports; an edit kept and yet to be written
+counts only while the device cannot write it, `write_error`; one the
 server does not hold yet, or no commit, is not counted, and nothing settled
 waits on a server that does not answer). The "Saving changes" toast follows `unsaved`.
 
@@ -559,7 +549,27 @@ close still closes. On a timeout, and on the web, which cannot wait, it returns
 `unsaved` as read before the flush.
 
 Not built yet: a closing web tab cannot wait for `flush()`, so it asks first
-(`beforeunload`) while anything is unsaved (`Replicas::counts`).
+(`beforeunload`) while anything is unsaved (`Replicas::counts`) or yet to be
+written (`Replicas::unwritten`).
+
+**Edits reach the disk in groups**
+(projects/be3/decisions/edits_reach_the_disk_in_groups.md). A write to the refs database of
+rows that may wait (`refs::Table::waits`: local edits, journals, and what the
+device remembers of the server) goes into a map in memory, which every read of
+the database sees. The worker writes the map in one commit two seconds
+(`WRITTEN_AFTER`) after its first row, and does not wake for it while it is
+empty. A row that may not wait (a seal, a key, a creation, the outbox) is
+written at once, and the map with it, so the disk always holds a state the
+device was in. The map is written at once too at a flush, on going to the
+background (which a closing lid and Android's `onStop` are told as) and as the
+stack stops. `Peer::write_waiting` asks for it; nothing else chooses.
+
+A commit that fails leaves the rows in the map. They are tried again every two
+seconds, the sync state shows why, and the edits count as unsaved until it
+succeeds. Edits still go to the server meanwhile, except the first of a block just
+opened from the disk and those made offline before. Nothing bounds the map but the person, who is told: it
+holds the last value of each row, so it grows with the edits typed, not with
+how often each is kept.
 
 **One process per data directory.** The refs database keeps one origin per block for this
 device (`refs::OpenEdits`), so two processes on one data directory would number edits under

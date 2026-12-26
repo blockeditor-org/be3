@@ -606,12 +606,12 @@ impl Module {
                 client: opening.client,
                 tag: opening.tag,
                 origin: opening.origin,
-                taken_before: opening.taken_before,
+                numbering: opening.numbering.clone(),
                 doubtful_through: opening.doubtful_through,
                 kept_restart: opening.kept_restart,
                 kept_through: opening.kept_through,
                 kept_submitted: opening.kept_submitted,
-                kept_submissions: opening.kept_submissions.clone(),
+                carried: opening.carried.clone(),
                 head: opening.head,
                 session: opening.session.clone(),
                 journal: opening.journal.clone(),
@@ -1056,9 +1056,10 @@ impl Module {
                 replica,
                 epoch,
                 restarts,
-                submissions,
-            } => ops::with_parent(replica, || host::keep_carried(epoch, restarts, submissions))
-                .detach(),
+                carried,
+            } => {
+                ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried)).detach()
+            }
             Effect::Rebase {
                 replica,
                 epoch,

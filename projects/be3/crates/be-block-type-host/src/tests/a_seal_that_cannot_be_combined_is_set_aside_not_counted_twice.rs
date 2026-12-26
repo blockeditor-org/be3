@@ -21,7 +21,7 @@ fn a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice() {
             let seal_waits = fleet.devices[device].shown.lock().unwrap().seal_waits;
             waited += usize::from(seal_waits);
             if fleet.runs(device) {
-                fleet.crash(device);
+                fleet.stop(device);
             }
             fleet.devices[device].formats = Some("a later build's");
             bring_back(&mut fleet);
@@ -31,7 +31,7 @@ fn a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice() {
             set_aside += fleet.set_aside();
             // No session is of two builds: every device starts again on the later one.
             for device in 0..DEVICES {
-                fleet.crash(device);
+                fleet.stop(device);
                 fleet.devices[device].formats = Some("a later build's");
             }
             bring_back(&mut fleet);
@@ -42,7 +42,7 @@ fn a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice() {
             for _ in 0..4 {
                 round(&mut fleet);
             }
-            let server = times(fleet.on_the_server(), edits.0);
+            let server = times(fleet.on_the_server(), edits.made);
             let twice = server.iter().any(|count| *count > 1);
             let lost = seal_waits && server.contains(&0) && fleet.set_aside() == 0;
             let saved = server.last() == Some(&1);

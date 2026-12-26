@@ -53,6 +53,7 @@ async fn a_part_only_journal_entries_name_survives_collections_until_they_seal()
     };
     laptop.keep_journal(block, &journal).unwrap();
     drop(written);
+    laptop.write_waiting().unwrap();
     drop(laptop);
     // The host stops: the database is opened again, its unnamed parts' notes read from it.
     drop(refs);
