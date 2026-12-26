@@ -9,10 +9,20 @@ fn an_idle_peer_never_wakes_its_worker() {
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     flush();
-    let (settled, armed) = crate::wait_until("parked the worker", |shared| {
-        shared.parked.map(|armed| (shared.wakes, armed))
-    });
-    assert_eq!(armed, None, "the idle worker set a timer to wake itself");
+    // What it heard as it connected is written, and then nothing is left to wake for.
+    let settled =
+        crate::wait_until(
+            "parked the worker with no timer to wake itself",
+            |shared| match shared.parked? {
+                Some(at) => {
+                    harness
+                        .clock
+                        .advance(at.saturating_sub(harness.clock.now()));
+                    None
+                }
+                None => Some(shared.wakes),
+            },
+        );
 
     let mut due = crate::wait_until("connected, with a ping due", |shared| {
         shared

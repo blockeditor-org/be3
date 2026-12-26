@@ -210,6 +210,27 @@ impl Table {
         }
     }
 
+    /// Whether its rows may wait for the next commit (`SqliteRefs`): losing the last of them as the
+    /// device stops loses nothing the server has, and no number, name or nonce made since is
+    /// used again for something else. Every other table's are written at once, and those that
+    /// wait with them.
+    pub fn waits(self) -> bool {
+        matches!(
+            self,
+            Self::OpenEdits
+                | Self::OpenEdit
+                | Self::JournalBase
+                | Self::JournalEntry
+                | Self::Summary
+                | Self::Listing
+                | Self::ListingEntry
+                | Self::ContactNames
+                | Self::Announcement
+                | Self::LocalThumbnail
+                | Self::LocalThumbnailPicture
+        )
+    }
+
     pub fn from_code(code: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|table| table.code() == code)
     }
@@ -336,7 +357,7 @@ impl RefsDb {
     ) -> Result<(), StoreError> {
         self.backend.write(
             &Self::account_scope(server, account),
-            &[Row {
+            vec![Row {
                 table: Table::Workspaces,
                 key: Vec::new(),
                 value: Some(encode(&workspaces.to_vec())),
@@ -422,7 +443,7 @@ impl be_block_store::Ledger for DeviceLedger {
                 value: None,
             })
             .collect();
-        self.backend.write(&RefsDb::DEVICE, &rows)
+        self.backend.write(&RefsDb::DEVICE, rows)
     }
 }
 
@@ -1231,9 +1252,6 @@ pub enum KeptChange {
 struct Journaled {
     head: JournalHead,
     entries: BTreeMap<u64, JournalEntry>,
-    /// Its rows the database does not have as they stand here, by key: those a write that failed
-    /// left, which go with the next (`Refs::write_journal`).
-    unwritten: BTreeMap<Vec<u8>, Row>,
 }
 
 impl Journaled {
@@ -1254,14 +1272,7 @@ impl Journaled {
                 order: be_block_session::Sequencer::starting(0),
             },
             entries: BTreeMap::new(),
-            unwritten: BTreeMap::new(),
         }
-    }
-
-    /// The rows it let go that the database still has.
-    fn gone_unwritten(&self) -> impl Iterator<Item = Row> + '_ {
-        let gone = |row: &&Row| row.value.is_none();
-        self.unwritten.values().filter(gone).cloned()
     }
 }
 
@@ -1661,14 +1672,7 @@ impl State {
                     .remove(&block)
                     .map(|journal| journal.entries)
                     .unwrap_or_default();
-                self.journals.insert(
-                    block,
-                    Journaled {
-                        head,
-                        entries,
-                        unwritten: BTreeMap::new(),
-                    },
-                );
+                self.journals.insert(block, Journaled { head, entries });
             }
             Table::JournalEntry => {
                 let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1721,7 +1725,34 @@ impl Refs {
         if rows.is_empty() {
             return Ok(());
         }
-        self.backend.write(&self.scope, &rows)
+        self.backend.write(&self.scope, rows)
+    }
+
+    /// Writes the rows that wait to be written in one commit (`Table::waits`).
+    pub fn write_waiting(&self) -> Result<(), StoreError> {
+        self.backend.write_waiting()
+    }
+
+    /// Whether any row waits to be written (`write_waiting`), another scope's too.
+    pub fn any_waits(&self) -> bool {
+        self.backend.any_waits()
+    }
+
+    /// Returns once any row waits to be written.
+    pub async fn until_any_waits(&self) {
+        self.backend.until_any_waits().await;
+    }
+
+    /// Whether what this device keeps of `block`'s local edits, or of the order it numbers them
+    /// in, waits to be written (`write_waiting`).
+    pub fn edits_wait(&self, block: Uuid) -> bool {
+        let tables = [
+            Table::OpenEdits,
+            Table::OpenEdit,
+            Table::JournalBase,
+            Table::JournalEntry,
+        ];
+        self.backend.waits(&self.scope, &tables, block.as_bytes())
     }
 
     pub fn session(&self) -> Option<Session> {
@@ -3618,9 +3649,7 @@ impl Refs {
             .or_insert_with(|| Journaled::empty(tag, run))
     }
 
-    /// Makes `change` to `block`'s journal and writes the rows it answers, with those an earlier
-    /// write failed to: the database holds the journal as it stood at some time, never an entry
-    /// past one it lacks. A change that fails to be written stands here all the same.
+    /// Makes `change` to `block`'s journal and writes the rows it answers.
     fn write_journal(
         &self,
         block: Uuid,
@@ -3705,19 +3734,8 @@ impl Refs {
         tag: Hash,
         change: impl FnOnce(&mut Journaled) -> Vec<Row>,
     ) -> Result<(), StoreError> {
-        let rows = {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
-            for row in change(journal) {
-                journal.unwritten.insert(row.key.clone(), row);
-            }
-            journal.unwritten.values().cloned().collect()
-        };
-        self.write(rows)?;
-        if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
-            journal.unwritten.clear();
-        }
-        Ok(())
+        let rows = change(Self::journaled(&mut self.state.lock().unwrap(), block, tag));
+        self.write(rows)
     }
 
     /// Keeps entries the order numbered (sealed) past the journal's last, starting the journal
@@ -3790,7 +3808,7 @@ impl Refs {
             self.rebase_journal(block, tag, self.first_run(), base)?;
         }
         let _writing = self.writing_journal.lock().unwrap();
-        let (entry, order) = {
+        let entry = {
             let mut state = self.state.lock().unwrap();
             let journal = Self::journaled(&mut state, block, tag);
             let be_block_session::OpId { origin, counter } = submission.id;
@@ -3805,7 +3823,7 @@ impl Refs {
             // Numbered on a copy: `appended` keeps the entry and moves the order past it.
             let mut order = journal.head.order;
             let op = order.number(submission, None);
-            let entry = JournalEntry {
+            JournalEntry {
                 sequence: op.sequence,
                 origin,
                 counter,
@@ -3813,23 +3831,12 @@ impl Refs {
                 floor: op.floor,
                 received: None,
                 payload: op.payload,
-            };
-            (entry, journal.head.order)
+            }
         };
         let numbered = vec![entry.clone()];
-        let written = self.write_journal_held(block, tag, |journal| {
+        self.write_journal_held(block, tag, |journal| {
             Self::appended(journal, block, tag, numbered)
-        });
-        if let Err(error) = written {
-            if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
-                journal.entries.remove(&entry.sequence);
-                journal
-                    .unwritten
-                    .remove(&journal_entry_key(block, entry.sequence));
-                journal.head.order = order;
-            }
-            return Err(error);
-        }
+        })?;
         Ok(entry)
     }
 
@@ -4226,8 +4233,7 @@ impl Refs {
             for block in &gone {
                 announcements::forget(state, *block, &mut rows);
                 Self::forget_replaced(state, *block, &mut rows);
-                if let Some(journal) = state.journals.remove(block) {
-                    rows.extend(journal.gone_unwritten());
+                if state.journals.remove(block).is_some() {
                     rows.push(Row {
                         table: Table::JournalBase,
                         key: block.as_bytes().to_vec(),
@@ -4723,7 +4729,6 @@ impl Refs {
             });
         }
         if let Some(journal) = state.journals.remove(&block) {
-            rows.extend(journal.gone_unwritten());
             for sequence in journal.entries.into_keys() {
                 rows.push(Row {
                     table: Table::JournalEntry,

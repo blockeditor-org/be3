@@ -20,6 +20,8 @@ fn a_chat_with_kept_messages_says_that_newer_ones_keep_failing_to_load() {
     editor.until("shows what the device kept", |editor| {
         editor.messages() == ["before"]
     });
+    // Written now, what the device keeps sets no timer below.
+    assert_eq!(flush(), 0);
     let mut wait = Duration::from_secs(5);
     let due = harness.clock.now() + wait;
     wait_until("the read is to be made again", |shared| {

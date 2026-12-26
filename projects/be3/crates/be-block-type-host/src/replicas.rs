@@ -1643,11 +1643,15 @@ impl Open {
             carried,
             now,
         } = self.keeping(!self.made_up && peer.is_attached());
+        let owed = self.owes_keep(u64::MAX);
         let through = kept.submitted_through;
         let last = kept.numbering.number(now.len() as u64);
         let written = added.len();
         peer.keep_open_edits(self.block, kept, added, gone, replace, carried)
             .await?;
+        if owed {
+            peer.write_waiting()?;
+        }
         self.kept_seqs = Some(now);
         self.kept_last = last;
         self.kept_submitted_through = through;
@@ -1655,8 +1659,9 @@ impl Open {
         Ok(written)
     }
 
-    /// Whether its edits are to be kept before one through `through` goes to the server: this
-    /// device keeps some of them as edits the server cannot hold, or not the run they are of.
+    /// Whether its edits are to be kept, and written at once, before one through `through` goes
+    /// anywhere: this device keeps some of them as edits the server cannot hold, or not the run
+    /// they are of.
     fn owes_keep(&self, through: u64) -> bool {
         !self.run_kept || self.kept_submitted_through < self.kept_last.min(through)
     }
@@ -2712,11 +2717,11 @@ impl<H: Host> Replicas<H> {
                 self.release_held(ctx);
                 #[cfg(test)]
                 if self.hold_kept_edits {
-                    return self.counted(ctx.1);
+                    return self.counted(ctx);
                 }
                 self.keep_edits(ctx.0).await;
                 // What is not yet kept, and why, as keeping left it.
-                self.counted(ctx.1);
+                self.counted(ctx);
                 return;
             }
             self.handled += (answers.len() + heard.len()) as u64;
@@ -5010,7 +5015,7 @@ impl<H: Host> Replicas<H> {
             open.drained.push((refused, commits));
             self.told_once_published(replica);
             self.leave_refused(ctx, replica);
-            self.counted(ctx.1);
+            self.counted(ctx);
         }
     }
 
@@ -7618,7 +7623,7 @@ impl<H: Host> Replicas<H> {
         self.seal_flushed(replica);
         self.leave_refused((peer, shared), replica);
         H::status(shared, block, &status);
-        self.counted(shared);
+        self.counted((peer, shared));
         true
     }
 
@@ -7856,11 +7861,11 @@ impl<H: Host> Replicas<H> {
             if !self.blocks.contains_key(&block) {
                 H::released(shared, block);
             }
-            self.counted(shared);
+            self.counted((peer, shared));
             return true;
         }
         H::released(shared, open.block);
-        self.counted(shared);
+        self.counted((peer, shared));
         true
     }
 
@@ -9055,9 +9060,20 @@ impl<H: Host> Replicas<H> {
         (unsealed, owing, undurable)
     }
 
-    fn counted(&self, shared: &Arc<Mutex<H>>) {
+    /// How many open replicas hold edits this device keeps and has yet to write
+    /// (`Peer::write_waiting`), and the server does not hold: a crash now would lose them.
+    pub fn unwritten(&self, peer: &Peer<H::Store>) -> usize {
+        let edits = self.open.values().filter(|open| {
+            let ordered = open.status.journaled && !open.made_up && peer.is_attached();
+            open.unreported() || (!open.status.clean && !ordered)
+        });
+        edits.filter(|open| peer.edits_wait(open.block)).count()
+    }
+
+    /// Tells the host how many replicas hold what (`counts`, `unwritten`).
+    pub fn counted(&self, (peer, shared): Ctx<'_, H>) {
         let (unsealed, owing, undurable) = self.counts();
-        H::counted(shared, unsealed, owing, undurable);
+        H::counted(shared, unsealed, owing, undurable, self.unwritten(peer));
     }
 }
 
