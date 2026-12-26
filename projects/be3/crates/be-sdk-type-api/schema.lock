@@ -14,6 +14,10 @@ struct ByteRange
   1 offset
   2 length
 
+struct CarriedEdit
+  1 through
+  2 operation
+
 enum Change
   1 Child
   2 FromFile
@@ -63,7 +67,8 @@ struct HostInStepAtArgs
 struct HostKeepCarriedArgs
   1 epoch
   2 restarts
-  3 submissions
+  3 retired submissions
+  4 carried
 
 struct HostLetGoRefusedArgs
   1 id
@@ -147,11 +152,6 @@ enum KeptCommits
   1 None
   2 Outbox
 
-struct KeptSubmission
-  1 counter
-  2 through
-  3 payload
-
 enum LoadError
   1 NotYet
   2 Unreadable
@@ -197,12 +197,12 @@ struct Opening
   5 client
   6 tag
   7 origin
-  8 taken_before
+  8 retired taken_before
   9 doubtful_through
   10 kept_restart
   11 kept_through
   12 kept_submitted
-  13 kept_submissions
+  13 retired kept_submissions
   14 head
   15 session
   16 journal
@@ -216,6 +216,8 @@ struct Opening
   24 restart_limit
   25 starts_over
   26 first_run
+  27 numbering
+  28 carried
 
 enum Plain
   1 None
@@ -444,7 +446,7 @@ struct Unjournaled
   7 merge_retry_at
   8 seal_retry_at
   9 merge_failures
-  10 resubmits_through
+  10 retired resubmits_through
   11 recent
 
 struct Written

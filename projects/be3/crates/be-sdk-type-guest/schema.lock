@@ -152,6 +152,7 @@ struct Snapshot
 struct Submitted
   1 through
   2 entry
+  3 first
 
 enum ToEditor
   1 Snapshot
