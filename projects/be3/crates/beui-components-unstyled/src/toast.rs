@@ -83,6 +83,8 @@ struct ToastsRoot {
     toasts: Memo<Vec<Toast>>,
     shown: Signal<Vec<Toast>>,
     off: Stored<RefCell<Vec<u64>>>,
+    /// Those on their way off, which take no presses.
+    leaving: Signal<Vec<u64>>,
     swipe: Swipe,
     label: Memo<String>,
     on_dismiss: Callback<u64>,
@@ -150,6 +152,12 @@ pub fn Toasts(
         shown.set(next);
     });
     let open = create_memo(move || shown.with(|shown| !shown.is_empty()));
+    let leaving = create_signal(Vec::<u64>::new());
+    let stays = create_memo(move || {
+        shown.with(|shown| {
+            leaving.with(|leaving| shown.iter().any(|toast| !leaving.contains(&toast.id)))
+        })
+    });
     let from_bottom = create_memo(move || {
         matches!(
             edge.get(),
@@ -173,6 +181,7 @@ pub fn Toasts(
         toasts,
         shown,
         off,
+        leaving,
         swipe: Swipe {
             settle: use_settle(),
             side,
@@ -186,7 +195,10 @@ pub fn Toasts(
         <Overlay
             anchor
             placement={placement}
-            policy=LayerPolicy::Pass
+            policy={move || match stays.get() {
+                true => LayerPolicy::Pass,
+                false => LayerPolicy::Inert,
+            }}
             level=LayerLevel::Top
             contains_focus=false
             open={open}
@@ -285,6 +297,7 @@ struct Motion {
     held: RefCell<Held>,
     animation: Cell<Option<Animation>>,
     gone: Signal<bool>,
+    on_leaving: Callback<bool>,
     on_off: Callback<()>,
 }
 
@@ -324,6 +337,7 @@ impl Motion {
                 return;
             }
         }
+        self.on_leaving.call(heading != Heading::Rest);
         if let Some(animation) = self.animation.get() {
             animation.stop();
             animation.start();
@@ -522,6 +536,7 @@ pub fn ToastEntry(
         toasts,
         shown,
         off,
+        leaving,
         swipe,
         on_dismiss,
         on_action,
@@ -539,6 +554,19 @@ pub fn ToastEntry(
         false => {
             off.with(|off| off.borrow_mut().push(id));
             on_dismiss.call(id);
+        }
+    });
+    let leave = move |leaves: bool| {
+        if leaving.with_untracked(|leaving| leaving.contains(&id)) != leaves {
+            leaving.update(|leaving| match leaves {
+                true => leaving.push(id),
+                false => leaving.retain(|other| *other != id),
+            });
+        }
+    };
+    on_cleanup(move || {
+        if leaving.is_alive() {
+            leave(false);
         }
     });
     let offset = create_signal(0.0_f32);
@@ -559,6 +587,7 @@ pub fn ToastEntry(
         }),
         animation: Cell::new(None),
         gone,
+        on_leaving: Callback::new(leave),
         on_off,
     });
     let animation = create_animation(
@@ -641,8 +670,9 @@ pub fn ToastEntry(
             untrack(|| motion.value().laid_out(measured.width()));
         }
     });
+    let leaves = create_memo(move || leaving.with(|leaving| leaving.contains(&id)));
     view! {
-        <Frame collapsed={gone}>{item}</Frame>
+        <Frame collapsed={gone} inert={leaves}>{item}</Frame>
     }
 }
 
