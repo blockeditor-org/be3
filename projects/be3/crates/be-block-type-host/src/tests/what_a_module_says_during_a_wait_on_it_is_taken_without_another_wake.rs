@@ -50,9 +50,11 @@ impl Guest for Talker {
                     None,
                     be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_ERROR)
                         .unwrap(),
-                    be_sdk_type_api::ops::encode(&be_sdk_type_api::host::__args::HostErrorArgs {
-                        message: "said while the host waited".to_owned(),
-                    }),
+                    be_sdk_type_api::ops::Carried::of(
+                        &be_sdk_type_api::host::__args::HostErrorArgs {
+                            message: "said while the host waited".to_owned(),
+                        },
+                    ),
                 );
             }
         }

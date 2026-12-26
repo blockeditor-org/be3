@@ -1,6 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
 
-use be_wasm_ops::{Connection, Incoming, OpError, Outcome, STREAM_WINDOW, Side, guest, net::Peer};
+use be_wasm_ops::{
+    Carried, Connection, Incoming, OpError, Outcome, STREAM_WINDOW, Side, guest, net::Peer,
+};
 
 use super::{
     desk,
@@ -38,7 +40,7 @@ fn guest_running(task: impl FnOnce() + 'static) -> (guest::Executor, Connection,
             name: "test#run",
             op: be_wasm_ops::OpKind::Awaited,
         },
-        be_wasm_ops::encode(&()),
+        Carried::of(&()),
     );
     (executor, host, Vec::new())
 }

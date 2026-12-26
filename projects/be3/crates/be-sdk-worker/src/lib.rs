@@ -21,7 +21,7 @@ use std::{
     rc::Rc,
 };
 
-use be_wasm_ops::{OpError, guest};
+use be_wasm_ops::{Carried, Frames, OpError, carried_alone, guest};
 use be_wasm_sandbox_api::sandbox::{Config, Module, guest::Instance};
 use be_wasm_schema::{Decode, Encode};
 
@@ -38,12 +38,13 @@ const MEMORY_LIMIT: u64 = 1 << 30;
 pub const NO_WORKERS: &str = "this host runs no workers";
 
 fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(value).expect("a job or an answer always encodes")
+    Carried::of(value).alone()
 }
 
 fn decode<T: for<'de> Decode<'de>>(bytes: &[u8]) -> Result<T, String> {
-    be_wasm_schema::decode(bytes)
-        .map_err(|error| format!("a {} did not decode: {error}", type_name::<T>()))
+    let failed = |why: String| format!("a {} did not decode: {why}", type_name::<T>());
+    let carried = carried_alone(bytes).map_err(|error| failed(error.to_string()))?;
+    be_wasm_schema::decode(carried).map_err(|error| failed(error.to_string()))
 }
 
 /// One of the app's worker modules, which answers each `Job` with an `Answer` (`Work`).
@@ -137,7 +138,7 @@ impl Running {
 
     fn call(&self, job: Vec<u8>, answered: guest::Sender<Answered>) {
         self.waiting.borrow_mut().push_back(answered);
-        self.instance.send(vec![job]);
+        self.instance.send(Frames(vec![job]));
     }
 
     /// Hands each answer to the call it answers, until the instance stops, which fails the rest.
@@ -145,7 +146,7 @@ impl Running {
         let why = loop {
             match self.instance.next().await {
                 Ok(Ok(answers)) => {
-                    for answer in answers {
+                    for answer in answers.0 {
                         let answered = self.waiting.borrow_mut().pop_front();
                         if let Some(answered) = answered {
                             answered.send(Ok(answer));

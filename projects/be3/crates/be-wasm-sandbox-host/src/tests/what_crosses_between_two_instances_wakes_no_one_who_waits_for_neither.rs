@@ -20,7 +20,7 @@ fn what_crosses_between_two_instances_wakes_no_one_who_waits_for_neither() {
         });
         holder.grant(grant).await.unwrap().unwrap();
         let told = be_wasm_capabilities_testing::command("serve shelf");
-        server.send(vec![told]);
+        server.send(Frames(vec![told]));
         for instance in [&holder, &server] {
             instance.started().await.unwrap().unwrap();
             instance.settled().await.unwrap();
@@ -36,9 +36,9 @@ fn what_crosses_between_two_instances_wakes_no_one_who_waits_for_neither() {
     let hears = Rc::clone(&heard);
     pump.executor.enter(|| {
         let asked = be_wasm_capabilities_testing::command("cover shelf Emma");
-        holder.send(vec![asked]);
+        holder.send(Frames(vec![asked]));
         be_wasm_ops::guest::spawn(async move {
-            let next = holder.next().await.unwrap().expect("the guest runs");
+            let next = holder.next().await.unwrap().expect("the guest runs").0;
             *hears.borrow_mut() = Some(next);
             drop((holder, server));
         });

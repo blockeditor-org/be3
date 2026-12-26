@@ -74,7 +74,7 @@ use be_wasm_capabilities_api::{
 };
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
-    OpError, Outcome,
+    Frames, OpError, Outcome,
     guest::{Executor, Serve},
 };
 use be_wasm_sandbox_api::{
@@ -187,7 +187,7 @@ fn header() -> Vec<Header> {
 
 /// What `instance`, one of this guest, reports of the command `frame`.
 pub async fn reported(instance: &Instance, frame: Vec<u8>) -> Result<String, String> {
-    instance.send(vec![frame]);
+    instance.send(Frames(vec![frame]));
     heard(instance).await
 }
 
@@ -198,7 +198,7 @@ pub(crate) async fn heard(instance: &Instance) -> Result<String, String> {
             .next()
             .await
             .map_err(|error| format!("{error:?}"))??;
-        if let Some(frame) = frames.first() {
+        if let Some(frame) = frames.0.first() {
             return Ok(String::from_utf8_lossy(frame).into_owned());
         }
     }
@@ -356,7 +356,7 @@ async fn run(command: &str) -> Result<String, String> {
                 .started()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
-            instance.send(vec![b"hang".to_vec()]);
+            instance.send(Frames(vec![b"hang".to_vec()]));
             HANGING.set(Some(instance));
             Ok("hanging".to_owned())
         }

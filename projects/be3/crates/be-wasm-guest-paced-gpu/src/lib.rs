@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use be_wasm_guest_abi::{Flow, Guest};
-use be_wasm_ops::{Connection, Method, OpKind, Side};
+use be_wasm_ops::{Carried, Connection, Method, OpKind, Side};
 
 /// The method each step reports through to its spawner, with what it found as its arguments.
 pub const REPORT: Method = Method {
@@ -68,7 +68,8 @@ pub struct PacedGpu {
 
 impl PacedGpu {
     fn report(&mut self, report: Vec<u8>, outbound: &mut Vec<Vec<u8>>) {
-        self.connection.start(None, REPORT, report);
+        self.connection
+            .start(None, REPORT, Carried::encoded(report));
         outbound.extend(self.connection.take_outbound());
     }
 
