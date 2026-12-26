@@ -58,11 +58,25 @@ fn change_child(
     let block_type = host.block_type_of(container)?;
     match of {
         Some((of, step)) => {
-            let into = matches!(change, ChildChange::Add(_));
-            be_host_stack::change_for_move(container, block_type, of.clone(), *step, into)
+            be_host_stack::change_for_move(container, block_type, of.clone(), *step)
         }
         None => be_host_stack::change_child(container, block_type, change),
     }
+}
+
+/// Takes the move `of` back in `container` (`undone`), or makes it again there, as `change_child`.
+fn step_move(
+    host: &impl TransferHost,
+    container: Uuid,
+    of: &BlockMove,
+    undone: bool,
+) -> Option<ChildChanged> {
+    let step = match undone {
+        true => MoveStep::Undone,
+        false => MoveStep::Redone,
+    };
+    let block_type = host.block_type_of(container)?;
+    be_host_stack::change_for_move(container, block_type, of.clone(), step)
 }
 
 /// What `container`'s type's manifest says of its children, none while it is not known yet.
@@ -175,10 +189,10 @@ impl Transfers {
             ),
             BlockCommand::Restore => self.restore(host, block),
             BlockCommand::Undo if editor_access(block).can_edit() => {
-                self.queue_step(host, block, MoveStep::Undone);
+                self.queue_step(host, block, true);
             }
             BlockCommand::Redo if editor_access(block).can_edit() => {
-                self.queue_step(host, block, MoveStep::Redone);
+                self.queue_step(host, block, false);
             }
             BlockCommand::Place {
                 block_type,
@@ -480,11 +494,11 @@ impl Transfers {
         });
     }
 
-    /// Queues an undo or a redo (`step`) in `container`.
-    fn queue_step(&mut self, host: &mut impl TransferHost, container: Uuid, step: MoveStep) {
+    /// Queues an undo, or a redo unless `undone`, in `container`.
+    fn queue_step(&mut self, host: &mut impl TransferHost, container: Uuid, undone: bool) {
         let pending = PendingStep {
             container,
-            step,
+            undone,
             moved: None,
             stage: StepStage::Held,
             stalled_since: None,
@@ -524,9 +538,9 @@ impl Transfers {
                 self.steps.push(pending);
                 return;
             }
-            pending.stage = StepStage::Asked(match pending.step {
-                MoveStep::Undone => be_host_stack::undo(pending.container),
-                MoveStep::Made | MoveStep::Redone => be_host_stack::redo(pending.container),
+            pending.stage = StepStage::Asked(match pending.undone {
+                true => be_host_stack::undo(pending.container),
+                false => be_host_stack::redo(pending.container),
             });
         }
         if let StepStage::Asked(stepped) = &pending.stage {
@@ -545,8 +559,7 @@ impl Transfers {
         let Some(moved) = pending.moved.clone() else {
             return;
         };
-        let of = (moved.clone(), pending.step);
-        let going = Going::of(&moved, pending.step);
+        let going = Going::of(&moved, pending.undone);
         // Named for all of them, which go in one change, in a refusal.
         let Some(first) = moved.blocks.first().map(|moved| moved.block) else {
             return;
@@ -566,12 +579,12 @@ impl Transfers {
                 self.steps.push(pending);
                 return;
             }
-            if going.refused(pending.step) {
+            if going.refused(pending.undone) {
                 return;
             }
             pending.stage = match going.into {
                 None => StepStage::Take,
-                Some(into) => match change_child(host, into, ChildChange::Add(first), Some(&of)) {
+                Some(into) => match step_move(host, into, &moved, pending.undone) {
                     Some(answer) => StepStage::Adding(answer),
                     None if stalled(&mut pending.stalled_since, now) => {
                         refuse_transfer(into, &name, true);
@@ -605,7 +618,7 @@ impl Transfers {
                 self.arrived(&moved, &going);
                 return;
             };
-            match change_child(host, out_of, ChildChange::Delete(first), Some(&of)) {
+            match step_move(host, out_of, &moved, pending.undone) {
                 Some(answer) => {
                     pending.stage = StepStage::Taking(answer);
                     pending.stalled_since = None;
@@ -650,15 +663,7 @@ impl Transfers {
         let (Some(into), Some(moved)) = (going.into, &pending.moved) else {
             return;
         };
-        let back = match pending.step {
-            MoveStep::Undone => MoveStep::Redone,
-            MoveStep::Made | MoveStep::Redone => MoveStep::Undone,
-        };
-        let of = (moved.clone(), back);
-        if let Some(block) = moved.blocks.first()
-            && let Some(answer) =
-                change_child(host, into, ChildChange::Delete(block.block), Some(&of))
-        {
+        if let Some(answer) = step_move(host, into, moved, !pending.undone) {
             pending.stage = StepStage::Returning(answer);
             self.steps.push(pending);
         }
@@ -1475,7 +1480,7 @@ fn went<'a>(
 /// then takes them out of the other.
 struct PendingStep {
     container: Uuid,
-    step: MoveStep,
+    undone: bool,
     moved: Option<BlockMove>,
     stage: StepStage,
     /// When, by the frame clock, it first could not go on (`stalled`).
@@ -1539,8 +1544,7 @@ struct GoingBlock {
 }
 
 impl Going {
-    fn of(moved: &BlockMove, step: MoveStep) -> Self {
-        let undone = step == MoveStep::Undone;
+    fn of(moved: &BlockMove, undone: bool) -> Self {
         let there = BlockParent::Block(moved.to);
         let blocks = moved
             .blocks
@@ -1574,9 +1578,30 @@ impl Going {
         }
     }
 
+    /// Whether each of its blocks is where it goes.
+    fn stands(&self) -> bool {
+        self.blocks.iter().all(|GoingBlock { block, parents }| {
+            let refers = |container: Option<Uuid>| {
+                container
+                    .and_then(be_host_stack::node)
+                    .and_then(|node| node.refers_to(*block))
+            };
+            match parents {
+                Some((_, after)) => {
+                    be_host_stack::node(*block).and_then(|node| node.parent) == Some(*after)
+                }
+                None => refers(self.into) == Some(true) && refers(self.out_of) != Some(true),
+            }
+        })
+    }
+
     /// Refuses the whole of it, saying why, when a container cannot change now, is deleted, or
-    /// one of its blocks is no longer where the move left it or may not go.
-    fn refused(&self, step: MoveStep) -> bool {
+    /// one of its blocks is no longer where the move left it or may not go. Where it stands
+    /// already (its undo, stepped in the history, was refused), there is nothing to say.
+    fn refused(&self, undone: bool) -> bool {
+        if self.stands() {
+            return true;
+        }
         let Some(first) = self.blocks.first() else {
             return true;
         };
@@ -1615,9 +1640,9 @@ impl Going {
             };
             if gone {
                 let name = capitalized(&name_of(*block, "that block"));
-                let again = match step {
-                    MoveStep::Undone => "undone",
-                    MoveStep::Made | MoveStep::Redone => "made again",
+                let again = match undone {
+                    true => "undone",
+                    false => "made again",
                 };
                 be_host_base::notices::refuse(format!(
                     "{name} has been moved since, so that move can't be {again}."
