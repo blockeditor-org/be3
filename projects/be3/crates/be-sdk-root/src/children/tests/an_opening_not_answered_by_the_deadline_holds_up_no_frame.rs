@@ -37,7 +37,7 @@ fn an_opening_not_answered_by_the_deadline_holds_up_no_frame() {
         passed.set(true);
         assert_eq!(
             frame.as_mut().poll(&mut context),
-            Poll::Ready(false),
+            Poll::Ready(Answers::Late { picture: false }),
             "it goes out without the editor"
         );
     }
@@ -48,5 +48,8 @@ fn an_opening_not_answered_by_the_deadline_holds_up_no_frame() {
     assert!(!woken.0.load(Ordering::Relaxed));
     drop(opening);
     assert!(woken.0.load(Ordering::Relaxed), "the frame hears of it");
-    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(true));
+    assert_eq!(
+        frame.as_mut().poll(&mut context),
+        Poll::Ready(Answers::InTime)
+    );
 }

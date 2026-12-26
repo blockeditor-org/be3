@@ -25,7 +25,10 @@ fn a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app() {
     assert_eq!(frame.as_mut().poll(&mut context), Poll::Pending);
     assert_eq!(settled.get(), 1);
     opening.borrow_mut().take();
-    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(true));
+    assert_eq!(
+        frame.as_mut().poll(&mut context),
+        Poll::Ready(Answers::InTime)
+    );
     assert_eq!(settled.get(), 2, "what opened is settled too");
 
     let mut left = FRAME_ROUNDS;
@@ -38,6 +41,9 @@ fn a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app() {
         &mut left,
         deadline
     ));
-    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(true));
+    assert_eq!(
+        frame.as_mut().poll(&mut context),
+        Poll::Ready(Answers::InTime)
+    );
     assert_eq!(settled.get(), 3);
 }

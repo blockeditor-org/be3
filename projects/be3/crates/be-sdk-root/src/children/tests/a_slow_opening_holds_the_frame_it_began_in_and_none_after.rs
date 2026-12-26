@@ -22,7 +22,7 @@ fn a_slow_opening_holds_the_frame_it_began_in_and_none_after() {
     let frame = frame_rounds(Vec::new, || {}, Duration::ZERO, rounds, deadline);
     assert_eq!(
         std::pin::pin!(frame).poll(&mut context),
-        Poll::Ready(false),
+        Poll::Ready(Answers::Late { picture: false }),
         "no time is left to draw again"
     );
     assert!(ends() && ends(), "none after its deadline does");

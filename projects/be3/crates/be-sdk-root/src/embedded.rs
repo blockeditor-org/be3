@@ -1618,10 +1618,13 @@ impl Embedded {
         .await;
     }
 
-    /// A frame of the root went out at its deadline, without what it waited for.
-    pub(crate) fn missed(&self) {
+    /// A frame of the root went out at its deadline, without what it waited for. Answers whether the
+    /// app shows something.
+    pub(crate) fn missed(&self) -> bool {
         let mut state = self.state.quietly();
-        state.missed = !state.shows();
+        let shows = state.shows();
+        state.missed = !shows;
+        shows
     }
 
     /// Whether the root told it something its last frame was laid out without: another frame asked

@@ -611,6 +611,7 @@ impl Frames {
             locked: false,
             loading: false,
             unsaved: false,
+            went_without: false,
         }
     }
 

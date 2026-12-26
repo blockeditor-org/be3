@@ -158,6 +158,7 @@ impl Root {
             locked: false,
             loading: false,
             unsaved: false,
+            went_without: false,
         })
     }
 }
