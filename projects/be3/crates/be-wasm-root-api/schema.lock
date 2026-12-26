@@ -105,6 +105,7 @@ struct FrameDone
   16 window_requests
   17 loading
   18 unsaved
+  19 went_without
 
 struct FrameRequest
   1 time

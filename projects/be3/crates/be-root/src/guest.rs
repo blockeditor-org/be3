@@ -17,7 +17,7 @@ use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
-use be_sdk_root::{Delivery, Embedding, Wants};
+use be_sdk_root::{Answers, Delivery, Embedding, Wants};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
@@ -2612,6 +2612,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         locked: false,
         loading: false,
         unsaved: false,
+        went_without: false,
     }
 }
 
@@ -2850,8 +2851,8 @@ impl frames::exports::Guest for Root {
             // The layer list only when it changed: a frame that changes none (a key settling)
             // sends none.
             let mut layers = None;
-            loop {
-                let (session, in_time) = root
+            let went_without = loop {
+                let (session, answers) = root
                     .session_frame(time, &mut rounds, deadline.as_mut())
                     .await;
                 root.tab_on();
@@ -2909,10 +2910,10 @@ impl frames::exports::Guest for Root {
                 let presented = root.settle_presenting();
                 root.heard(&presented);
                 root.follow_focus();
-                if !in_time || rounds == 0 || !root.session_told() {
-                    break;
+                if answers != Answers::InTime || rounds == 0 || !root.session_told() {
+                    break answers == Answers::Late { picture: true };
                 }
-            }
+            };
             let again = root.redraw.end();
             root.settle_apps();
             let mut embedding = root.embedding.borrow_mut();
@@ -3097,6 +3098,7 @@ impl frames::exports::Guest for Root {
                 locked: root.lock.borrow().is_some(),
                 loading: root.shows_loading(),
                 unsaved: root.unsaved.get() || be_sdk_root::closing_app().is_some(),
+                went_without,
             }
         })
     }

@@ -302,6 +302,10 @@ device, the build and the apps, never what the person works on: keep it so when 
   told the app, long where its main thread was busy (its touches come first) or resting; `heard`, until the
   frame's thread took that in, long where the frame before still ran or the system was slow to wake
   it; `begun`, from there to the start, the host's own.
+- `miss` counts the refreshes missed before a frame, and after a `+` the frames that went out by
+  their deadline without the next picture of an app that shows something
+  (`FrameDone::went_without`): that app shows one frame late, which a person sees as a stutter though
+  no refresh was missed. An app that starts, or has yet to show a picture, doesn't count.
 - The block stack's writes and syncs of its files are those the host does for it (`fd_write`,
   `fd_pwrite`, `fd_sync`); what a commit costs beside them is in the stack's own steps.
 
