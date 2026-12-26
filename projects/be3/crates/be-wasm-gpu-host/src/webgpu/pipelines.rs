@@ -9,15 +9,16 @@ use crate::canonical::{tickets, webgpu as web};
 use be_wasm_gpu_convert::Convert;
 use be_wasm_gpu_convert::allowed::Allowed;
 
-use super::{Failure, Kind, limits};
+use super::shared::{ComputeKey, RenderKey};
+use super::{Failure, Held, Kind, Module, PipelineLayout, SharedPipelines, limits};
 use crate::Gpu;
 
 /// What a render pipeline is made of, owned, so that it can be made on another thread.
 pub(crate) struct RenderParts {
     pub(super) descriptor: web::GpuRenderPipelineDescriptor,
-    pub(super) layout: Option<wgpu::PipelineLayout>,
-    pub(super) vertex_module: wgpu::ShaderModule,
-    pub(super) fragment_module: Option<wgpu::ShaderModule>,
+    pub(super) layout: Option<PipelineLayout>,
+    pub(super) vertex_module: Module,
+    pub(super) fragment_module: Option<Module>,
     pub(super) vertex_constants: Vec<(String, f64)>,
     pub(super) fragment_constants: Vec<(String, f64)>,
     pub(super) allowed: Allowed,
@@ -25,7 +26,11 @@ pub(crate) struct RenderParts {
 }
 
 impl RenderParts {
-    pub(super) fn make(self, device: &wgpu::Device) -> Result<wgpu::RenderPipeline, Failure> {
+    pub(super) fn make(
+        self,
+        device: &wgpu::Device,
+        shared: &SharedPipelines,
+    ) -> Result<Held<wgpu::RenderPipeline>, Failure> {
         let layouts = self.descriptor.vertex.buffers.clone().unwrap_or_default();
         let attributes: Vec<Vec<wgpu::VertexAttribute>> = layouts
             .iter()
@@ -107,9 +112,9 @@ impl RenderParts {
             .collect();
         let wgpu_descriptor = wgpu::RenderPipelineDescriptor {
             label: self.descriptor.label.as_deref(),
-            layout: self.layout.as_ref(),
+            layout: self.layout.as_ref().map(|layout| &layout.layout),
             vertex: wgpu::VertexState {
-                module: &self.vertex_module,
+                module: &self.vertex_module.module,
                 entry_point: self.descriptor.vertex.entry_point.as_deref(),
                 compilation_options: wgpu::PipelineCompilationOptions {
                     constants: &vertex_constants,
@@ -162,7 +167,7 @@ impl RenderParts {
                 .fragment_module
                 .as_ref()
                 .map(|module| wgpu::FragmentState {
-                    module,
+                    module: &module.module,
                     entry_point: self
                         .descriptor
                         .fragment
@@ -180,38 +185,52 @@ impl RenderParts {
         self.allowed
             .render_pipeline(&wgpu_descriptor)
             .map_err(Failure::validation)?;
-        Ok(device.create_render_pipeline(&wgpu_descriptor))
+        let key = RenderKey::of(
+            &wgpu_descriptor,
+            self.layout.as_ref(),
+            &self.vertex_module,
+            self.fragment_module.as_ref(),
+        );
+        Ok(shared.render().held(device, key, || {
+            device.create_render_pipeline(&wgpu_descriptor)
+        }))
     }
 }
 
 /// What a compute pipeline is made of, as `RenderParts`.
 pub(crate) struct ComputeParts {
     pub(super) descriptor: web::GpuComputePipelineDescriptor,
-    pub(super) layout: Option<wgpu::PipelineLayout>,
-    pub(super) module: wgpu::ShaderModule,
+    pub(super) layout: Option<PipelineLayout>,
+    pub(super) module: Module,
     pub(super) constants: Vec<(String, f64)>,
 }
 
 impl ComputeParts {
-    pub(super) fn make(self, device: &wgpu::Device) -> Result<wgpu::ComputePipeline, Failure> {
+    pub(super) fn make(
+        self,
+        device: &wgpu::Device,
+        shared: &SharedPipelines,
+    ) -> Result<Held<wgpu::ComputePipeline>, Failure> {
         let constants: Vec<(&str, f64)> = self
             .constants
             .iter()
             .map(|(key, value)| (key.as_str(), *value))
             .collect();
-        Ok(
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: self.descriptor.label.as_deref(),
-                layout: self.layout.as_ref(),
-                module: &self.module,
-                entry_point: self.descriptor.compute.entry_point.as_deref(),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &constants,
-                    ..Default::default()
-                },
-                cache: None,
-            }),
-        )
+        let wgpu_descriptor = wgpu::ComputePipelineDescriptor {
+            label: self.descriptor.label.as_deref(),
+            layout: self.layout.as_ref().map(|layout| &layout.layout),
+            module: &self.module.module,
+            entry_point: self.descriptor.compute.entry_point.as_deref(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &constants,
+                ..Default::default()
+            },
+            cache: None,
+        };
+        let key = ComputeKey::of(&wgpu_descriptor, self.layout.as_ref(), &self.module);
+        Ok(shared.compute().held(device, key, || {
+            device.create_compute_pipeline(&wgpu_descriptor)
+        }))
     }
 }
 
@@ -222,8 +241,8 @@ pub(crate) enum Job {
 }
 
 enum Made {
-    Render(wgpu::RenderPipeline),
-    Compute(wgpu::ComputePipeline),
+    Render(Held<wgpu::RenderPipeline>),
+    Compute(Held<wgpu::ComputePipeline>),
 }
 
 type Answer = Result<Made, (web::GpuPipelineErrorReason, String)>;
@@ -336,8 +355,8 @@ impl Job {
     /// thread's alone, so they catch only what this pipeline got wrong, and nothing it gets
     /// wrong reaches the device's uncaptured errors. A panic in making it is contained, and
     /// answered as an internal error.
-    fn made(self, device: &wgpu::Device) -> Answer {
-        be_wasm_panic::contain(|| self.made_in_scopes(device)).unwrap_or_else(|panic| {
+    fn made(self, device: &wgpu::Device, shared: &SharedPipelines) -> Answer {
+        be_wasm_panic::contain(|| self.made_in_scopes(device, shared)).unwrap_or_else(|panic| {
             Err((
                 web::GpuPipelineErrorReason::Internal,
                 format!("making the pipeline panicked: {panic}"),
@@ -345,7 +364,7 @@ impl Job {
         })
     }
 
-    fn made_in_scopes(self, device: &wgpu::Device) -> Answer {
+    fn made_in_scopes(self, device: &wgpu::Device, shared: &SharedPipelines) -> Answer {
         let filters = [
             (
                 wgpu::ErrorFilter::Validation,
@@ -365,8 +384,8 @@ impl Job {
             .map(|(filter, reason)| (device.push_error_scope(filter), reason))
             .collect();
         let made = match self {
-            Job::Render(parts) => parts.make(device).map(Made::Render),
-            Job::Compute(parts) => parts.make(device).map(Made::Compute),
+            Job::Render(parts) => parts.make(device, shared).map(Made::Render),
+            Job::Compute(parts) => parts.make(device, shared).map(Made::Compute),
         };
         // Popped innermost first; an internal error is told before a validation one.
         let mut caught = None;
@@ -424,14 +443,15 @@ impl Gpu {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let gpu = self.device.clone();
+            let shared = self.shared.clone();
             let waker = self.settling.waker();
             let alive = Arc::downgrade(&waiting);
             let run = pipelines.workers.run(Box::new(move || {
                 if alive.strong_count() == 0 {
                     return;
                 }
-                let answer = job.made(&gpu);
-                drop(gpu);
+                let answer = job.made(&gpu, &shared);
+                drop((gpu, shared));
                 if alive.strong_count() > 0 && answered.send((id, answer)).is_ok() {
                     waker.wake();
                 }
@@ -444,7 +464,7 @@ impl Gpu {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = answered.send((id, job.made(&self.device)));
+            let _ = answered.send((id, job.made(&self.device, &self.shared)));
             self.settling.wake();
         }
         self.web.pipelines.making.push(Making {

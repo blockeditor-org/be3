@@ -3,6 +3,34 @@
 
 use std::sync::{Arc, Condvar, Mutex};
 
+use be_wasm_gpu_host::{Gpu, Imports, SharedPipelines};
+
+/// A device, and the pipelines the apps that draw on it share.
+#[derive(Clone)]
+pub(crate) struct Drawn {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipelines: SharedPipelines,
+}
+
+impl Drawn {
+    pub(crate) fn on(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        Self {
+            device,
+            queue,
+            pipelines: SharedPipelines::default(),
+        }
+    }
+
+    /// An app's gpu on it.
+    pub(crate) fn gpu(self, imports: &Imports) -> Gpu {
+        Gpu::new(self.device, self.queue)
+            .sharing(Arc::clone(imports))
+            .sharing_pipelines(self.pipelines)
+            .growing()
+    }
+}
+
 /// The host's device as the apps it loads draw on it (`Host::drawing`): given now
 /// (`Display::ready`), or once the window that has it exists (`Display::pending`, `connect`).
 /// An app that reaches the gpu before then waits on its own thread until it is connected, or
@@ -12,7 +40,7 @@ pub struct Display(Arc<Shared>);
 
 #[derive(Default)]
 struct Shared {
-    device: Mutex<Option<Result<(wgpu::Device, wgpu::Queue), String>>>,
+    device: Mutex<Option<Result<Drawn, String>>>,
     connected: Condvar,
 }
 
@@ -39,7 +67,7 @@ impl Display {
     /// Gives it `device`, which the apps waiting on it then draw on. A display already
     /// connected, or failed, keeps what it had.
     pub fn connect(&self, device: wgpu::Device, queue: wgpu::Queue) {
-        self.settle(Ok((device, queue)));
+        self.settle(Ok(Drawn::on(device, queue)));
     }
 
     /// Says it has no device, for `why`: each app that reaches the gpu is told so.
@@ -47,7 +75,7 @@ impl Display {
         self.settle(Err(why));
     }
 
-    fn settle(&self, device: Result<(wgpu::Device, wgpu::Queue), String>) {
+    fn settle(&self, device: Result<Drawn, String>) {
         let mut held = self
             .0
             .device
@@ -71,6 +99,10 @@ impl Display {
 
     /// Its device, if it was connected yet.
     pub fn device(&self) -> Option<(wgpu::Device, wgpu::Queue)> {
+        self.drawn().map(|drawn| (drawn.device, drawn.queue))
+    }
+
+    pub(crate) fn drawn(&self) -> Option<Drawn> {
         let held = self
             .0
             .device
@@ -81,7 +113,7 @@ impl Display {
     }
 
     /// Its device, waiting until it is connected, or why it has none.
-    pub(crate) fn wait(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
+    pub(crate) fn wait(&self) -> Result<Drawn, String> {
         let held = self
             .0
             .device

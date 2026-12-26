@@ -23,6 +23,7 @@ use tables::Table;
 
 pub use pictures::{Pixels, copy_texture, picture_of, read_picture};
 pub use settling::Wake;
+pub use webgpu::SharedPipelines;
 
 pub use wgpu;
 
@@ -62,16 +63,17 @@ pub struct Gpu {
     made_textures: HashSet<u32>,
     views: Table<wgpu::TextureView>,
     samplers: Table<wgpu::Sampler>,
-    group_layouts: Table<wgpu::BindGroupLayout>,
+    group_layouts: Table<webgpu::GroupLayout>,
     groups: Table<wgpu::BindGroup>,
-    pipeline_layouts: Table<wgpu::PipelineLayout>,
-    modules: Table<wgpu::ShaderModule>,
-    pipelines: Table<wgpu::RenderPipeline>,
+    pipeline_layouts: Table<webgpu::PipelineLayout>,
+    modules: Table<webgpu::Module>,
+    pipelines: Table<webgpu::Held<wgpu::RenderPipeline>>,
     settling: Settling,
     encoders: Table<wgpu::CommandEncoder>,
     command_buffers: Table<wgpu::CommandBuffer>,
     passes: Table<webgpu::Recording<wgpu::RenderPass<'static>>>,
-    compute_pipelines: Table<wgpu::ComputePipeline>,
+    compute_pipelines: Table<webgpu::Held<wgpu::ComputePipeline>>,
+    shared: SharedPipelines,
     compute_passes: Table<webgpu::Recording<wgpu::ComputePass<'static>>>,
     query_sets: Table<queries::QuerySet>,
     coarsening: Option<queries::Coarsening>,
@@ -275,6 +277,7 @@ impl Gpu {
             command_buffers: Table::new(),
             passes: Table::new(),
             compute_pipelines: Table::new(),
+            shared: SharedPipelines::default(),
             compute_passes: Table::new(),
             query_sets: Table::new(),
             coarsening: None,
@@ -301,6 +304,13 @@ impl Gpu {
 
     pub fn sharing(mut self, imports: Imports) -> Self {
         self.imports = imports;
+        self
+    }
+
+    /// Shares its pipelines with the other apps `pipelines` was given to, which must all draw on
+    /// its device.
+    pub fn sharing_pipelines(mut self, pipelines: SharedPipelines) -> Self {
+        self.shared = pipelines;
         self
     }
 

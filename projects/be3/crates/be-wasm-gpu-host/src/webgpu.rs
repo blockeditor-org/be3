@@ -14,9 +14,14 @@ mod limits;
 mod objects;
 mod passes;
 mod pipelines;
+mod shared;
 mod surfaces;
 
 pub(crate) use passes::Recording;
+#[cfg(test)]
+pub(crate) use shared::Kinds;
+pub use shared::SharedPipelines;
+pub(crate) use shared::{GroupLayout, Held, Module, PipelineLayout};
 
 use std::collections::BTreeMap;
 
