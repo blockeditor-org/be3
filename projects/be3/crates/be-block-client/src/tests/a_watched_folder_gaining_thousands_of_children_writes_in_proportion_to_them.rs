@@ -21,6 +21,7 @@ fn a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them()
         children.push(placed(id, folder, sequence));
         let before = db.written();
         refs.listed(listing, &children, sequence).unwrap();
+        refs.write_waiting().unwrap();
         written.push(db.written() - before);
     }
     let first: u64 = written[..written.len() / 2].iter().sum();
@@ -42,6 +43,7 @@ fn a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them()
         );
         let one = db.written();
         refs.add_to_listing(listing, &made).unwrap();
+        refs.write_waiting().unwrap();
         assert!(db.written() - one < 1024, "adding one child wrote too much");
     }
     let added = db.written() - before;

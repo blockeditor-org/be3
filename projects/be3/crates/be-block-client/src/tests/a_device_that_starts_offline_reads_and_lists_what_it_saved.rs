@@ -31,6 +31,7 @@ async fn a_device_that_starts_offline_reads_and_lists_what_it_saved() {
                 .len(),
             1
         );
+        laptop.write_waiting().unwrap();
         (team, note, head)
     };
 

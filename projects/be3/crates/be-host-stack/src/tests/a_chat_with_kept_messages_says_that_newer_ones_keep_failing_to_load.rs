@@ -20,25 +20,25 @@ fn a_chat_with_kept_messages_says_that_newer_ones_keep_failing_to_load() {
     editor.until("shows what the device kept", |editor| {
         editor.messages() == ["before"]
     });
-    let mut wait = Duration::from_secs(5);
-    let due = harness.clock.now() + wait;
-    wait_until("the read is to be made again", |shared| {
-        shared.parked == Some(Some(due))
-    });
+    let due = until_tried_again(
+        &harness,
+        "the read is to be made again",
+        Duration::from_secs(5),
+    );
     assert!(!editor.mirror.log_unread(), "it may have failed in passing");
-    harness.clock.advance(wait);
+    harness.clock.advance(due);
     editor.until("heard that newer ones cannot be read", |editor| {
         editor.mirror.log_unread()
     });
     assert_eq!(editor.messages(), ["before"]);
 
     harness.rename_table("lost_logs", "block_logs");
-    wait *= 2;
-    let due = harness.clock.now() + wait;
-    wait_until("the read is to be made once more", |shared| {
-        shared.parked == Some(Some(due))
-    });
-    harness.clock.advance(wait);
+    let due = until_tried_again(
+        &harness,
+        "the read is to be made once more",
+        Duration::from_secs(10),
+    );
+    harness.clock.advance(due);
     editor.until("heard that they were read", |editor| {
         !editor.mirror.log_unread()
     });

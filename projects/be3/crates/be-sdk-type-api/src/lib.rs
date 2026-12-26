@@ -151,15 +151,14 @@ pub mod types {
         pub content: Loaded,
     }
 
-    /// A submission a replica made of its local edits: its counter under the
-    /// replica's origin, the last local edit it holds (`through`), and its
-    /// payload as the module wrote it.
+    /// What a replica's local edits through `through`, from the last one
+    /// carried before them, became as it carried them over a restart of the
+    /// order: an operation of the block's type, or nothing.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct KeptSubmission {
-        pub counter: u64,
+    pub struct CarriedEdit {
         pub through: u64,
-        pub payload: Vec<u8>,
+        pub operation: Option<Vec<u8>>,
     }
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -277,10 +276,6 @@ pub mod types {
         pub merge_retry_at: Option<u64>,
         pub seal_retry_at: Option<u64>,
         pub merge_failures: u8,
-        /// The next edit to submit holds what an earlier opening submitted,
-        /// which goes again once the replica has taken the local edits through
-        /// this number.
-        pub resubmits_through: Option<u64>,
         /// Once an edit it submitted has waited long for its number, the replica's last events
         /// and where its order stands, for drive's busy reason to say; empty otherwise.
         pub recent: Vec<String>,
@@ -349,9 +344,9 @@ pub mod types {
 #[be_wasm_ops::interface(package = "be3:block-type")]
 pub mod host {
     use super::types::ByteRange;
+    use super::types::CarriedEdit;
     use super::types::Description;
     use super::types::JournalStart;
-    use super::types::KeptSubmission;
     use super::types::LoadError;
     use super::types::Loaded;
     use super::types::Merging;
@@ -568,16 +563,15 @@ pub mod host {
         /// it (`opening.epoch`): one made by a replica of the block before it opened
         /// again is let go unanswered, as that opening gives its edits again.
         async fn submit(epoch: u64, submission: Submission) -> Submitted;
-        /// The submissions of the local edits this replica carried over
-        /// `restarts` restarts of the order (`status.restarts`), made as it
-        /// carried them and submitted in turn: the host keeps them with those
-        /// submitted (`opening.kept-submissions`), not as sent, and drops those
-        /// kept under fewer restarts. Opened again after a stop, a replica sends
+        /// The local edits this replica carried over `restarts` restarts of the
+        /// order (`status.restarts`), as it submits them in turn: the host keeps
+        /// them (`opening.carried`), and drops those kept under fewer
+        /// restarts. Opened again after a stop, a replica sends
         /// each carried edit as it holds it, since the edits given again as
         /// typed were made on content the restart replaced. `epoch` is the opening
         /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
         /// as the opening after it carries what it holds itself.
-        async fn keep_carried(epoch: u64, restarts: u64, submissions: Vec<KeptSubmission>);
+        async fn keep_carried(epoch: u64, restarts: u64, carried: Vec<CarriedEdit>);
         /// The journal starts from `journal` with no new commit: the last one out
         /// restarting it, or a new build starting it over. The server takes it only
         /// from the lease holder while its `commit` is the head; this device's
@@ -611,13 +605,13 @@ pub mod host {
 #[be_wasm_ops::interface(package = "be3:block-type", export)]
 pub mod replicas {
     use super::types::BlockPlace;
+    use super::types::CarriedEdit;
     use super::types::Change;
     use super::types::ClientId;
     use super::types::Description;
     use super::types::EditorId;
     use super::types::Endpoint;
     use super::types::Failure;
-    use super::types::KeptSubmission;
     use super::types::Loaded;
     use super::types::LoadedCommit;
     use super::types::Merged;
@@ -641,9 +635,8 @@ pub mod replicas {
         /// The replica's submissions name it, kept across its reopenings, so a
         /// reopened replica knows its own in the journal.
         pub origin: u64,
-        /// How many local edits the host gave earlier openings of this replica
-        /// and gives this one no more: the first edit it is given is the next.
-        pub taken_before: u64,
+        /// How the local edits this opening is given are numbered.
+        pub numbering: be_block_session::Numbering,
         /// The last of the local edits it is given again that an earlier
         /// opening submitted to the server without hearing it ordered, when it
         /// opens before joining its session (after the host stopped): it shows
@@ -652,10 +645,10 @@ pub mod replicas {
         pub doubtful_through: u64,
         /// For local edits the host kept across a stop: the most times the
         /// session had started over that the host saw of its replicas
-        /// (`status.restarts`), under which they and `kept-submissions` were
+        /// (`status.restarts`), under which they and `carried` were
         /// made, and the number of the last of them. Opened on an order
         /// restarted since, those edits are dropped, each told to its editor
-        /// as not sent, and the kept submissions with them.
+        /// as not sent, and those carried with them.
         pub kept_restart: u64,
         pub kept_through: u64,
         /// The last local edit the host submitted to the server for this
@@ -663,13 +656,10 @@ pub mod replicas {
         /// longer names the origin (only the most recent are kept), those not
         /// seen in the order fail as possibly sent rather than be sent again.
         pub kept_submitted: u64,
-        /// The submissions earlier openings made online of the local edits it
-        /// is given again, oldest first, sent or made of edits carried over a
-        /// restart to go in turn (`host.keep-carried`). Once joined, the
-        /// replica submits the edits each holds as exactly that submission,
-        /// under its id, so a server that holds it already answers it held
-        /// rather than number those edits a second time.
-        pub kept_submissions: Vec<KeptSubmission>,
+        /// What earlier openings carried over a restart of the local edits it
+        /// is given again, oldest first (`host.keep-carried`): given as typed,
+        /// those go as this.
+        pub carried: Vec<CarriedEdit>,
         /// The head the host just read; the replica reads it itself.
         pub head: Option<be_block_commit::CommitId>,
         pub session: be_block_protocol::SessionState,

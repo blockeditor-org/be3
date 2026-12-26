@@ -5,13 +5,17 @@ use be_lib_parts::Hash;
 use be_sdk_type_api::SessionTag;
 use be_wasm_schema::{Descriptor, Schema};
 
-/// What a replica puts in the order, sealed as a submission's payload: the entry, and `through`,
-/// how many local edits of its replica (counted across the replica's reopenings) the entry
-/// holds with those before it, so a reopened replica skips the edits it is given again that
-/// the order holds already.
+/// What a replica puts in the order, sealed as a submission's payload: the entry, and the local
+/// edits of its replica it holds, by their numbers (`Numbering`): from `first` through `through`.
+/// The order holds those through `through` from then on, so a reopened replica skips the edits
+/// it is given again that are among them, and every replica passes over an operation holding any
+/// the order holds already (`Replica::holds_already`): a copy sent before its device stopped, that came
+/// late.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Submitted {
+    /// Past `through` for an entry that holds none.
+    pub first: u64,
     pub through: u64,
     pub entry: Entry,
 }

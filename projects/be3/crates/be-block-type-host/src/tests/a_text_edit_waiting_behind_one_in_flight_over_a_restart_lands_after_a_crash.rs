@@ -32,7 +32,7 @@ fn a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash()
         let editor = 7;
         let mut mirror =
             attach_mirror::<TextContent>(&peer, &shared, &mut replicas, block, editor).await;
-        // Only what is written ahead of a submission is kept: no idle pass writes over it.
+        // Kept once the edit was carried over, not by an idle pass before.
         replicas.hold_kept_edits = true;
         let type_at = |replicas: &mut Replicas<Quiet>,
                        mirror: &mut be_sdk_type_guest::editor::EditorMirror<TextContent>,
@@ -112,10 +112,10 @@ fn a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash()
             },
         )
         .await;
-        let before = last_kept(&replicas, block);
+        let before = last_submitted(&replicas, block);
         type_at(&mut replicas, &mut mirror, 0, b"a");
         pump_until(&peer, &shared, &mut replicas, "submitted a", |replicas| {
-            last_kept(replicas, block) > before
+            last_submitted(replicas, block) > before
         })
         .await;
         type_at(&mut replicas, &mut mirror, 1, b"b");
@@ -128,12 +128,14 @@ fn a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash()
             |replicas, _| {
                 replicas
                     .submissions_of(block)
-                    .is_some_and(|(submitting, restarts, kept)| {
-                        restarts >= 1 && submitting >= 1 && !kept.is_empty()
-                    })
+                    .is_some_and(|(submitting, ..)| submitting >= 1)
+                    && replicas
+                        .carried_of(block)
+                        .is_some_and(|(restarts, carried)| restarts >= 1 && !carried.is_empty())
             },
         )
         .await;
+        replicas.keep_edits(&peer).await;
 
         // A crash: only what the device wrote survives.
         drop(replicas);

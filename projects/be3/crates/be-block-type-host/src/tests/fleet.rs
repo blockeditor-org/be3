@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use be_block_client::{Clock, Connection, Drained, Event, RefsDb, Saved};
+use be_block_client::{Clock, Connection, Drained, Event, Saved};
 use be_host_server::testing::{Options, Server, Transport};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
 use be_sdk_type_testing::tally::{Tally, TallyOp};
@@ -119,6 +119,8 @@ pub(super) enum Told {
     Head,
     Connect,
     Drain,
+    /// It writes what it keeps (`Peer::write_waiting`), as the worker does within a moment.
+    Write,
     /// From now on its journal loses the entries it holds, wherever it has them from.
     Forget,
 }
@@ -154,6 +156,18 @@ pub(super) struct Device {
     pub(super) formats: Option<&'static str>,
     store: MemoryStore,
     refs: RefsDb,
+    /// Where `refs` is written.
+    file: std::path::PathBuf,
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        for end in ["", "-wal", "-shm"] {
+            let mut file = self.file.clone().into_os_string();
+            file.push(end);
+            let _ = std::fs::remove_file(file);
+        }
+    }
 }
 
 pub(super) struct Fleet {
@@ -237,6 +251,7 @@ impl Fleet {
             rounds,
         };
         for _ in 0..devices {
+            let file = std::env::temp_dir().join(format!("be-fleet-{}.sqlite3", Uuid::new_v4()));
             fleet.devices.push(Device {
                 process: None,
                 wire: Wire::new(),
@@ -245,7 +260,8 @@ impl Fleet {
                 clock: Clock::manual(),
                 formats: None,
                 store: MemoryStore::new(),
-                refs: RefsDb::memory(),
+                refs: RefsDb::open(&file).expect("the device's refs open"),
+                file,
             });
             let device = fleet.devices.len() - 1;
             fleet.start(device, true);
@@ -323,12 +339,20 @@ impl Fleet {
         held.process = Some((local, tell));
     }
 
-    /// Ends `device`'s process where it stands, as a crash does: what it kept stays.
+    /// Ends `device`'s process once it did what it was told and wrote what it kept.
+    pub(super) fn stop(&mut self, device: usize) {
+        self.tell(device, Told::Write);
+        self.settle();
+        self.crash(device);
+    }
+
+    /// Ends `device`'s process where it stands, as a crash does: what it wrote stays.
     pub(super) fn crash(&mut self, device: usize) {
         let held = &mut self.devices[device];
         // Its connection goes with it; what it had sent already still reaches the server.
         drop(held.process.take());
         held.wire.cuts.send_modify(|cuts| *cuts += 1);
+        held.refs = RefsDb::open(&held.file).expect("the device's refs open again");
     }
 
     pub(super) fn runs(&self, device: usize) -> bool {
@@ -692,6 +716,7 @@ impl Process {
             }
             Told::Connect => {}
             Told::Drain => self.drain(),
+            Told::Write => self.peer.write_waiting().expect("the device writes"),
             Told::Forget => self.forgets = true,
         }
     }
@@ -866,8 +891,11 @@ pub(super) enum Step {
     Away(usize, bool),
     /// Its network carries this to the server, and from it.
     Carries(usize, Carries, Carries),
-    /// Its process stops, or starts again.
+    /// Its process stops, having written what it kept, or starts again.
     Stop(usize),
+    /// Its process ends having written nothing since it last did (`Told::Write`): an edit of
+    /// its the server does not hold may be gone.
+    Crash(usize),
     Start(usize),
     Wait(Duration),
     /// Everything runs until nothing is ready.
@@ -898,22 +926,32 @@ pub(super) fn run(steps: &[Step]) -> Result<(), String> {
     edits.end(&mut fleet)
 }
 
-/// How many edits a run made so far.
+/// The edits a run made so far.
 #[derive(Default)]
-pub(super) struct Edits(pub(super) u32);
+pub(super) struct Edits {
+    pub(super) made: u32,
+    /// Those the server is not known to hold, with the device that made each and has not written
+    /// it for sure.
+    waiting: Vec<(u32, usize)>,
+    /// Those a crash may have taken: each counts once everywhere, or nowhere.
+    may_be_gone: Vec<u32>,
+}
 
 impl Edits {
     /// Brings every device back, and answers how the edits count unless each does once everywhere.
     pub(super) fn end(&self, fleet: &mut Fleet) -> Result<(), String> {
-        let edits = self.0;
+        let edits = self.made;
         bring_back(fleet);
-        let once = vec![1; edits as usize];
         let mut ended = String::new();
         for _ in 0..12 {
             round(fleet);
             let counts = fleet.counts(edits);
             let server = times(fleet.on_the_server(), edits);
-            if server == once && counts.iter().all(|count| count.as_ref() == Some(&once)) {
+            let once = (0..).zip(&server).all(|(edit, times)| match times {
+                0 => self.may_be_gone.contains(&edit),
+                times => *times == 1,
+            });
+            if once && counts.iter().all(|count| count.as_ref() == Some(&server)) {
                 return Ok(());
             }
             ended = format!(
@@ -924,23 +962,35 @@ impl Edits {
         Err(ended)
     }
 
+    /// Nothing is ready: the server holds what each device in its session made, if its network
+    /// carries everything.
+    fn held(&mut self, fleet: &Fleet) {
+        self.waiting.retain(|(_, device)| {
+            let device = &fleet.devices[*device];
+            let wire = &device.wire;
+            let carries = [&wire.up, &wire.down].map(|carries| *carries.borrow());
+            !(device.shown.lock().unwrap().joined && carries == [Carries::Everything; 2])
+        });
+    }
+
     /// Takes `steps` in `fleet`.
     pub(super) fn take(&mut self, fleet: &mut Fleet, steps: &[Step]) {
-        let edits = &mut self.0;
         for step in steps {
-            let next = 16_i64.pow(*edits);
+            let next = 16_i64.pow(self.made);
             match *step {
-                Step::Add(device) if *edits < EDITS && fleet.shows(device) => {
+                Step::Add(device) if self.made < EDITS && fleet.shows(device) => {
                     fleet.tell(device, Told::Add(next));
-                    *edits += 1;
+                    self.waiting.push((self.made, device));
+                    self.made += 1;
                 }
-                Step::Keep(device) if *edits < EDITS && fleet.shows(device) => {
+                Step::Keep(device) if self.made < EDITS && fleet.shows(device) => {
                     fleet.tell(device, Told::Keep(next));
-                    *edits += 1;
+                    self.waiting.push((self.made, device));
+                    self.made += 1;
                 }
-                Step::PublishElsewhere if *edits < EDITS => {
+                Step::PublishElsewhere if self.made < EDITS => {
                     if fleet.publish_elsewhere(next) {
-                        *edits += 1;
+                        self.made += 1;
                     }
                 }
                 Step::Add(_) | Step::Keep(_) | Step::PublishElsewhere => {}
@@ -952,15 +1002,24 @@ impl Edits {
                     }
                 }
                 Step::Carries(device, up, down) => fleet.carries(device, up, down),
-                // What it was told, it did: an edit made as it stops is kept or it is not.
                 Step::Stop(device) if fleet.runs(device) => {
+                    fleet.stop(device);
+                    self.waiting.retain(|(_, of)| *of != device);
+                }
+                Step::Crash(device) if fleet.runs(device) => {
                     fleet.settle();
+                    self.held(fleet);
                     fleet.crash(device);
+                    let gone = self.waiting.extract_if(.., |(_, of)| *of == device);
+                    self.may_be_gone.extend(gone.map(|(edit, _)| edit));
                 }
                 Step::Start(device) if !fleet.runs(device) => fleet.start(device, false),
-                Step::Stop(_) | Step::Start(_) => {}
+                Step::Stop(_) | Step::Crash(_) | Step::Start(_) => {}
                 Step::Wait(by) => fleet.advance(by),
-                Step::Settle => fleet.settle(),
+                Step::Settle => {
+                    fleet.settle();
+                    self.held(fleet);
+                }
             }
         }
     }

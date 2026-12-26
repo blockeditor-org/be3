@@ -3,13 +3,14 @@ use be_lib_parts::Hash;
 
 use super::*;
 
-/// The server numbered an entry this device failed to write (its disk was full, say), and the
-/// replica applied it all the same. Offline from there, the device numbers on after it, and what
+/// This device could not write an entry the server numbered (its disk was full, say), which its
+/// replica applied all the same. Offline from there, the device numbers on after it, and what
 /// reaches the disk next takes the entry along: opened again, the journal holds every edit, and
 /// never one past another it lacks.
 #[test]
 fn a_journal_entry_whose_write_failed_is_written_with_the_next() {
-    let database = refs::RefsDb::memory();
+    let file = RefsFile::new();
+    let database = file.open();
     let scope = refs::Scope {
         server: "server".to_owned(),
         account: Uuid::new_v4(),
@@ -40,7 +41,7 @@ fn a_journal_entry_whose_write_failed_is_written_with_the_next() {
         refs.number_offline(block, tag, submission)
     };
     let written = || {
-        let journal = database.scope(scope.clone()).unwrap().journal(block);
+        let journal = file.open().scope(scope.clone()).unwrap().journal(block);
         let entries = journal.expect("the journal is kept").entries;
         entries
             .iter()
@@ -49,13 +50,16 @@ fn a_journal_entry_whose_write_failed_is_written_with_the_next() {
     };
 
     heard(1).unwrap();
+    refs.write_waiting().unwrap();
     database.refuse(refs::Table::JournalEntry, true);
-    heard(2).unwrap_err();
-    heard(3).unwrap_err();
-    number(4).unwrap_err();
+    heard(2).unwrap();
+    refs.write_waiting().unwrap_err();
+    heard(3).unwrap();
+    assert_eq!(number(4).unwrap().sequence, 4);
+    refs.write_waiting().unwrap_err();
     assert_eq!(written(), [1]);
 
     database.refuse(refs::Table::JournalEntry, false);
-    assert_eq!(number(4).unwrap().sequence, 4);
+    refs.write_waiting().unwrap();
     assert_eq!(written(), [1, 2, 3, 4]);
 }

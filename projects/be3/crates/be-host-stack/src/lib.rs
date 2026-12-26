@@ -198,8 +198,14 @@ pub struct Status {
     /// its kept edits, `refs::OpenEdits`), plus commands sent and not yet carried out that may
     /// change what the person made (not a held clock or a flush, `Command::changes_nothing`), and
     /// unfinished imports. A kept edit survives a restart and is not counted, though the server
-    /// may not hold it yet (projects/be3/guides/blocks/host.md).
+    /// may not hold it yet (projects/be3/guides/blocks/host.md). Those `unwritten` count while
+    /// `write_error` keeps them so.
     pub unsaved: usize,
+    /// Open blocks with edits this device writes within a moment, which the server does not hold
+    /// (`Seen::unwritten`).
+    pub unwritten: usize,
+    /// Why this device could not write what it keeps, until it can.
+    pub write_error: Option<String>,
     pub kept: usize,
     pub saves: u64,
     pub conflicts: usize,
@@ -217,6 +223,9 @@ impl Status {
     /// is saved once saved on this device, and never offline.
     pub fn sync_state(&self) -> be_wasm_stack_api::SyncState {
         use be_wasm_stack_api::SyncState;
+        if let Some(error) = &self.write_error {
+            return SyncState::Failed(error.clone());
+        }
         match (&self.error, self.connected || self.local) {
             (_, false) if self.connecting => SyncState::Connecting,
             (_, false) => SyncState::Offline(u32::try_from(self.waiting).unwrap_or(u32::MAX)),
@@ -1097,7 +1106,7 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
     // As the worker left them once it ended.
     let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     be_wasm_stack_api::StackStopped {
-        lost: u32::try_from(held.undurable + held.importing).unwrap_or(u32::MAX),
+        lost: u32::try_from(held.undurable + held.unwritten + held.importing).unwrap_or(u32::MAX),
         unsent,
     }
 }
@@ -1946,6 +1955,10 @@ pub fn status() -> Status {
         true => 0,
         false => shared.unsealed(),
     };
+    let unwritten = match shared.write_error {
+        Some(_) => shared.unwritten,
+        None => 0,
+    };
     Status {
         running: true,
         connected: shared.connected,
@@ -1953,11 +1966,13 @@ pub fn status() -> Status {
         connecting: !shared.connected && !shared.reached,
         blocks: shared.blocks.len(),
         wakes: shared.wakes,
-        unsaved: shared.undurable + pending + shared.importing,
+        unsaved: shared.undurable + unwritten + pending + shared.importing,
         kept: shared.waiting,
         saves: shared.saves,
         conflicts: shared.conflicts.values().map(Vec::len).sum(),
         conflicted: shared.conflicts.keys().copied().collect(),
+        unwritten: shared.unwritten,
+        write_error: shared.write_error.clone(),
         error: shared.error.clone().or_else(|| shared.sync_error.clone()),
         waiting: unsealed + shared.waiting,
         syncing: shared.draining || (shared.connected && unsealed + shared.waiting > 0),
@@ -2159,6 +2174,7 @@ pub fn could_end_now() -> bool {
             && view.uploading == 0
             && !view.graph.loading()
             && view.undurable == 0
+            && view.unwritten == 0
     })
     .unwrap_or(true)
         && status().unsaved == 0
