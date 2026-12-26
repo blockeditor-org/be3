@@ -11,7 +11,9 @@ use beui::icons::ICON_COPY;
 pub(super) fn StatisticsPanel(
     statistics: Signal<HostStatistics>,
     history: Signal<MemoryMinutes>,
+    recording: Signal<Option<Recording>>,
     on_copy: Callback<()>,
+    on_quit: Callback<()>,
 ) -> NodeId {
     let rows = create_memo(move || {
         statistics.with(|statistics| {
@@ -41,6 +43,7 @@ pub(super) fn StatisticsPanel(
                         on_click={move || on_copy.call(())}
                     />
                 </Toolbar>
+                <Records recording={recording} on_quit={on_quit} />
                 <MemoryGraph history={history} />
                 <StatisticLine
                     row={create_memo(|| Some(StatisticRow {
@@ -60,6 +63,58 @@ pub(super) fn StatisticsPanel(
                 <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
             </List>
         </Page>
+    }
+}
+
+/// Whether the host records for bug reports, and the reports there are: nothing under a host that
+/// cannot record.
+#[component]
+fn Records(recording: Signal<Option<Recording>>, on_quit: Callback<()>) -> NodeId {
+    let can = create_memo(move || recording.with(Option::is_some));
+    let on = create_memo(move || recording.get().is_some_and(|recording| recording.next));
+    let starts = create_memo(move || {
+        recording
+            .get()
+            .is_some_and(|recording| recording.next && !recording.now)
+    });
+    let record = Callback::new(move |on: bool| {
+        recording.set(recording.get_untracked().map(|recording| Recording {
+            now: recording.now && on,
+            next: on,
+        }));
+        be_wasm_ops::guest::spawn(async move {
+            // A host that cannot hear it has stopped, which the root hears from its frames.
+            let _ = host::record(on).await;
+        });
+    });
+    let show = || {
+        be_wasm_ops::guest::spawn(async {
+            let _ = host::show_reports().await;
+        });
+    };
+    view! {
+        <List spacing=Space::Sm>
+            <Show value={can}>
+                <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
+                    <Frame @test_id="performance.record">
+                        <Switch label="Record for bug reports" on={Binding::new(on, record)} />
+                    </Frame>
+                    <Button label="Reports" @test_id="performance.reports" on_click={show} />
+                </List>
+            </Show>
+            <Show value={starts}>
+                <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
+                    <Text style=TextStyle::CAPTION>
+                        "Recording begins when the app next starts."
+                    </Text>
+                    <Button
+                        label="Quit now"
+                        @test_id="performance.quit"
+                        on_click={move || on_quit.call(())}
+                    />
+                </List>
+            </Show>
+        </List>
     }
 }
 
