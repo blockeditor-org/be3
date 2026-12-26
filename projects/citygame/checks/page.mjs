@@ -42,9 +42,11 @@ await page.route("**/*", (route) => {
     if (url.endsWith("/three.min.js")) return route.fulfill({ path: resolve(flag("three")), contentType: "text/javascript" });
     return url.startsWith("http://127.0.0.1") ? route.continue() : route.abort();
 });
-// Nothing here looks at the picture, and drawing the city without a graphics card takes most of a machine: draw nothing,
-// bake no light, and keep the meshes from the graphics process, which would hold gigabytes of copies.
-await page.addInitScript(() => {
+// Drawing the city without a graphics card takes most of a machine, so nothing is drawn, no light baked, and the meshes are kept from
+// the graphics process, which would hold gigabytes of copies. Only a check that looks at the picture says so, and how large it is: `export const draws = [width, height]`.
+const check = await import(pathToFileURL(resolve(rest[0])).href);
+if (check.draws) { await page.setViewportSize({ width: check.draws[0], height: check.draws[1] }); await page.addInitScript(() => { window.GI_PASSES = 1; const ask = window.matchMedia.bind(window); window.matchMedia = (q) => (q === "(pointer:coarse)" ? { matches: true } : ask(q)); }); } // as on a phone: that is much less to draw
+else await page.addInitScript(() => {
     window.GI_PASSES = 0;
     for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "bufferData", "bufferSubData"]) WebGL2RenderingContext.prototype[k] = () => {};
     const ext = WebGL2RenderingContext.prototype.getExtension;
@@ -55,7 +57,7 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { timeout: 120000 });
     await page.waitForFunction(() => !document.querySelector("#go").disabled, null, { timeout: 120000 });
     console.log(`city built in ${((performance.now() - started) / 1000).toFixed(1)} s`);
-    await (await import(pathToFileURL(resolve(rest[0])).href)).default(page, ok, values);
+    await check.default(page, ok, values);
 } catch (e) {
     ok("the check ran to its end", false, e.stack.slice(0, 900));
 }

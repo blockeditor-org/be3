@@ -1,47 +1,62 @@
 // The city in a few big pieces for the graphics card. Every house, storey and pane is a mesh of its own for whoever builds, tests or
 // points at it, but having hundreds of them drawn one by one costs a processor more than anything else in a frame. So their
-// triangles lie one behind another in shared buffers, and one order a material names the stretches that are in view.
+// corners lie one behind another in shared buffers, and what is in view is written into one list of triangles a material, drawn by one order.
 /** What a vertex is made of: [name, numbers, bytes, GL type, normalized]. It stands where it is in the city, and `up` says what it rises by (game/city/rise.js)
  *  and what the band there takes up, so that the graphics card need not work it out again for a million of them in every picture. */
 const BATCHED = { solid: [['position', 3, 12, 'FLOAT', false], ['up', 2, 4, 'SHORT', true], ['anrm', 4, 4, 'BYTE', true], ['acol', 4, 4, 'UNSIGNED_BYTE', true], ['room', 1, 4, 'FLOAT', false]], sign: [['position', 3, 12, 'FLOAT', false], ['up', 2, 4, 'SHORT', true], ['auv', 2, 8, 'FLOAT', false], ['em', 1, 4, 'FLOAT', false], ['room', 1, 4, 'FLOAT', false]] };
 /** How everything stands: where its middle is and which way it is turned. The number of the frame travels in `room`, above the 8192 rooms. */
 const FRAMES9 = { n: 512, at: new Map(), data: null, tex: null, ROOMS: 8192 }, batches = [];
 class Batch {
-  /** room for nv vertices and ni indices; `spare` says that things come and go. */
-  constructor(name, mat, kind, nv, ni) {
-    const gl = this.gl = renderer.getContext(); Object.assign(this, { name, kind, nv, ni, near: [], far: [], freeV: [[0, nv]], freeI: [[0, ni]] }); const g = this.g = new THREE.BufferGeometry(), size = { FLOAT: 4, SHORT: 2, BYTE: 1, UNSIGNED_BYTE: 1, UNSIGNED_INT: 4 };
+  /** room for nv vertices; `spare` says that things come and go. */
+  constructor(name, mat, kind, nv) {
+    const gl = this.gl = renderer.getContext(); Object.assign(this, { name, kind, nv, near: [], far: [], gone: [], going: [], freeV: [[0, nv]] }); const g = this.g = new THREE.BufferGeometry(), size = { FLOAT: 4, SHORT: 2, BYTE: 1, UNSIGNED_BYTE: 1, UNSIGNED_INT: 4 };
     const make = (bytes, type, k, count, norm) => { const b = gl.createBuffer(); if (type === 'UNSIGNED_INT') { /* what a buffer is first bound as is what it is for good */ const was = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(was); } gl.bindBuffer(gl.COPY_WRITE_BUFFER, b); gl.bufferData(gl.COPY_WRITE_BUFFER, bytes, gl.STATIC_DRAW); const A = new THREE.GLBufferAttribute(b, gl[type], k, size[type], count); A.normalized = norm; A.gpuType = THREE.FloatType; return A; };
-    for (const [k, n, bytes, type, norm] of BATCHED[kind]) g.setAttribute(k, make(bytes * nv, type, n, nv, norm)); g.setIndex(make(4 * ni, 'UNSIGNED_INT', 1, ni, false)); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    this.sides = [[FAR, this.far], [NEAR, this.near]].map(([mask, L]) => { const m = new THREE.Mesh(g, mat); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.layers.mask = mask; m.isBatchedMesh = true; m.L = L; m._multiDrawStarts = new Int32Array(64); m._multiDrawCounts = new Int32Array(64); m._multiDrawCount = 0; scene.add(m); return m; }); batches.push(this);
+    for (const [k, n, bytes, type, norm] of BATCHED[kind]) g.setAttribute(k, make(bytes * nv, type, n, nv, norm)); this.lists = [0, 1].map(() => make(4, 'UNSIGNED_INT', 1, 0, false)); this.has = [NaN, NaN]; this.on = this.next = 0; /* two: one is being drawn while the other is drawn up */ gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    this.sides = [[FAR, this.far], [NEAR, this.near]].map(([mask, L]) => { const both = this.lists.map(q => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(q); o.setDrawRange(0, 0); o.boundingSphere = g.boundingSphere; return o; }), m = new THREE.Mesh(both[0], mat); m.both = both; m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.layers.mask = mask; m.isCity = true; m.L = L; scene.add(m); return m; }); batches.push(this);
   }
   /** The first gap of that length, or null. */
   static take(L, n) { for (let i = 0; i < L.length; i++) if (L[i][1] >= n) { const a = L[i][0]; L[i][0] += n; L[i][1] -= n; if (!L[i][1]) L.splice(i, 1); return a; } return null; }
   static give(L, a, n) { let i = 0; while (i < L.length && L[i][0] < a) i++; L.splice(i, 0, [a, n]); if (L[i + 1] && a + n === L[i + 1][0]) { L[i][1] += L[i + 1][1]; L.splice(i + 1, 1); } if (i && L[i - 1][0] + L[i - 1][1] === a) { L[i - 1][1] += L[i][1]; L.splice(i, 1); } }
   /** Puts what `geo` holds from vertex a to b into the buffers. False if there is no room. */
   put(m, geo = m.geometry, cover = false) {
-    const A = geo.attributes, I = geo.index?.array, n = A.position.count, Q = this.patches(geo), nw = I ? I.length : n, ni = nw + (Q ? Q.more.length : 0), f = frameNo(m); if (f < 0) return false; const v0 = Batch.take(this.freeV, n); if (v0 === null) return false; const i0 = Batch.take(this.freeI, ni); if (i0 === null) { Batch.give(this.freeV, v0, n); return false; }
+    const A = geo.attributes, I = geo.index?.array, n = A.position.count, Q = this.patches(geo), nw = I ? I.length : n, ni = nw + (Q ? Q.more.length : 0), f = frameNo(m); if (f < 0) return false; const v0 = Batch.take(this.freeV, n); if (v0 === null) { if (!this.gone.length && !this.going.length) return false; this.clear(this.gone); this.clear(this.going); if (post.kept9) post.kept9.on = false; ORDER.busy = false; return this.put(m, geo, cover); }
     const gl = this.gl, send = (attr, bytes, at, d) => { gl.bindBuffer(gl.COPY_WRITE_BUFFER, attr.buffer); gl.bufferSubData(gl.COPY_WRITE_BUFFER, at * bytes, d); }; const O = Q && (Q.order || usedFirst(Q, n)), Y9 = geo.lie9, P9 = Y9 ? Y9.P9 : inCity(A.position.array, m.matrixWorld.elements, O?.from, n); geo.lie9 = null; let U9 = null;
-    for (const [k, , bytes] of BATCHED[this.kind]) { let d = A[k]?.array; if (k === 'position') d = P9; else if (k === 'up') d = U9 = Y9 ? Y9.up : riseUp(P9, A.acol && this.kind === 'solid' ? A.acol.array : null, O?.from, n); else if (k === 'room') { const q = new Float32Array(n), add = f * FRAMES9.ROOMS; if (d) for (let i = 0; i < n; i++) q[i] = d[O ? O.from[i] : i] + add; else q.fill(add); d = q; } else if (O && d) d = new d.constructor(byFour(d, O.from, n).buffer) /* normals and colours: four bytes each */; send(this.g.attributes[k], bytes, v0, d); }
-    geo.patches = null; const D = Q ? Q.index : I, J = new Uint32Array(ni); if (I) { for (let i = 0; i < nw; i++) J[i] = (O ? O.to[D[i]] : D[i]) + v0; for (let i = nw; i < ni; i++) J[i] = O.to[Q.more[i - nw]] + v0; } else for (let i = 0; i < ni; i++) J[i] = i + v0; if (cover) coverFrom(P9, U9, J, v0, nw, Q, cover === 2); send(this.g.index, 4, i0, J); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); m.lies = { b: this, v0, n, i0, ni, nw, rows: Q && raisedRows(Q.rows, m), groups: null, runs: null }; if (Q) Object.assign(m.lies, groupRows(m.lies.rows, Q.cells)); return true;
+    for (const [k, , bytes] of BATCHED[this.kind]) { let d = A[k]?.array; if (k === 'position') d = P9; else if (k === 'up') d = U9 = Y9 ? Y9.up : riseUp(P9, A.acol && this.kind === 'solid' ? A.acol.array : null, O?.from, n); else if (k === 'room') { const q = new Float32Array(n), add = f * FRAMES9.ROOMS; if (d) for (let i = 0; i < n; i++) q[i] = d[O ? O.from[i] : i] + add; else q.fill(add); d = q; } else if (O && d) d = Y9?.[k] || new d.constructor(byFour(d, O.from, n).buffer) /* normals and colours: four bytes each */; send(this.g.attributes[k], bytes, v0, d); }
+    if (Q || !this.name.startsWith('glass ')) geo.patches = null; const D = Q ? Q.index : I, J = Y9?.J || (Q ? Batch.ownIndex(Q, O, n) : I && (n < 65536 ? Uint16Array : Uint32Array).from(D)); if (cover) coverFrom(P9, U9, J, 0, nw, Q, cover === 2); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); const e = m.matrixWorld.elements, lies = { id: Batch.last = (Batch.last || 0) + 1, v0, n, nw, J /* its triangles, counted from v0 */, p: m.ball?.radius > 135 ? -1 : platAt(m.ball?.center.x ?? m.position.x) /* the tracks belong to none */, trim: !!m.trim || this.name === 'rooms' /* it lies on something else, so that the smallest of it may be left out */, rows: Q && (Y9?.rows || raisedRows(Q.rows, m, P9, U9, J)), groups: null, runs: null, c: e[0], s: e[8], x: e[12], z: e[14] }; if (Q && this.name.startsWith('glassFar')) { const A = lies.rows = lies.rows.slice(); for (let i = 0; i < A.length; i += PATCH.row) { A[i + 10] = 9; A[i + 11] = 0; } } /* a pane is seen from both sides */ if (Q) Object.assign(lies, groupRows(lies.rows, Q.cells)); helper9()?.postMessage({ lies }); lies.b = this; m.lies = lies; return true;
   }
   /** Has the patches of a new storey worked out beside the page, which takes a picture or two. False if there is no need or no way to. */
   static soon(m) {
     const g = m.geometry, I = g.index?.array; if (m.material !== MAT.main || !(I?.length > 3000) || g.patches) return false; let w = Batch.helper; if (w === undefined) { try { w = new Worker('page/unpack.js'); w.asked = new Map(); w.onmessage = e => { const q = w.asked.get(e.data.id); w.asked.delete(e.data.id); if (q?.waiting) { if (e.data.q) q.patches = e.data.q; q.waiting = 0; } }; w.onerror = () => { Batch.helper = null; for (const q of w.asked.values()) q.waiting = 0; }; } catch (e) { w = null; } Batch.helper = w; } if (!w) return false;
-    const P9 = g.attributes.position.array.slice(), I9 = I.slice(), id = Batch.asked = (Batch.asked || 0) + 1; g.waiting = 1 /* pictures so far */; w.asked.set(id, g); w.postMessage({ id, P: P9, I: I9 }, [P9.buffer, I9.buffer]); return true;
+    const P9 = g.attributes.position.array.slice(), I9 = I.slice(), id = Batch.asked = (Batch.asked || 0) + 1; g.waiting = performance.now() /* since when */; w.asked.set(id, g); w.postMessage({ id, P: P9, I: I9 }, [P9.buffer, I9.buffer]); return true;
   }
-  /** Works out where the points of a large storey lie, a picture before it is put() into the buffers. False if there is no need. */
-  static ready(m) { const g = m.geometry, A = g.attributes, n = A.position.count, O = g.patches?.order; if (!O || g.lie9 || n < 6000 || !A.acol) return false; m.updateMatrix(); m.updateWorldMatrix(true, false); const P9 = inCity(A.position.array, m.matrixWorld.elements, O.from, n); g.lie9 = { P9, up: riseUp(P9, A.acol.array, O.from, n) }; return true; }
+  static ownIndex(Q, O, n) { const nw = Q.index.length, ni = nw + Q.more.length, J = n < 65536 ? new Uint16Array(ni) : new Uint32Array(ni), { to } = O; for (let i = 0; i < nw; i++) J[i] = to[Q.index[i]]; for (let i = nw; i < ni; i++) J[i] = to[Q.more[i - nw]]; return J; }
+  /** Works out what a large storey needs to be put() into the buffers, a bit in each of the pictures before. False once there is nothing left to do. */
+  static ready(m) { const g = m.geometry, A = g.attributes, n = A.position.count, O = g.patches?.order; if (!O || n < 3000 || !A.acol) return false; const Y = g.lie9; if (Y) { if (!Y.J) { Y.J = Batch.ownIndex(g.patches, O, n); for (const k of ['anrm', 'acol']) { const d = A[k].array; Y[k] = new d.constructor(byFour(d, O.from, n).buffer); } return true; } if (!Y.rows) { m.ball ??= g.boundingSphere?.clone().applyMatrix4(m.matrixWorld); if (!m.ball) return false; const part = Y.part ??= { i: 0, A: null }, A = raisedRows(g.patches.rows, m, Y.P9, Y.up, Y.J, part); if (part.i >= A.length) Y.rows = A; return true; } return false; } m.updateMatrix(); m.updateWorldMatrix(true, false); const P9 = inCity(A.position.array, m.matrixWorld.elements, O.from, n); g.lie9 = { P9, up: riseUp(P9, A.acol.array, O.from, n) }; return true; }
   /** page/patch.js, unless there is too little of it or it is seen through. */
-  patches(geo) { return this.kind === 'solid' && !this.name.startsWith('glass') && geo.index?.array.length > 300 ? geo.patches ||= patchUp(geo.attributes.position.array, geo.index.array) : null; }
-  drop(m) { const q = m.lies; Batch.give(this.freeV, q.v0, q.n); Batch.give(this.freeI, q.i0, q.ni); m.lies = null; }
-  /** Names the stretches for this frame: nearest first, panes from behind. */
-  order(whole) {
-    for (const m of this.sides) {
-      const L = m.L, n = L.length, far = m.layers.mask === FAR; L.sort(this.name.startsWith('glass ') ? farFirst : nearFirst); PIECES.n = 0;
-      for (let i = 0; i < n; i++) { const q = L[i].lies; if (q.rows && !whole) seenPatches(L[i], far); else { PIECES.mesh = PIECES.n; PIECES.add(q.i0, q.nw); } }
-      if (m._multiDrawStarts.length < PIECES.n) { m._multiDrawStarts = new Int32Array(PIECES.n * 2); m._multiDrawCounts = new Int32Array(PIECES.n * 2); } for (let i = 0; i < PIECES.n; i++) { m._multiDrawStarts[i] = PIECES.a[i] * 4; m._multiDrawCounts[i] = PIECES.c[i]; } m._multiDrawCount = PIECES.n; PIECES.all += PIECES.n; for (let i = 0; i < PIECES.n; i++) PIECES.tris += PIECES.c[i] / 3; m.visible = PIECES.n > 0; if (n) m.matrixWorld.elements[14] = 0;
-    }
+  patches(geo) { return this.kind === 'solid' && !this.name.startsWith('glass ') && geo.index?.array.length > 300 ? geo.patches ||= patchUp(geo.attributes.position.array, geo.index.array, geo.userData.afar && farOf(geo.userData.afar, geo.index.array.length / 3)) : null; }
+  /** Its place is free for others once a list without it is being drawn: until then the last one still has it. */
+  drop(m) { HIDDEN.worker?.postMessage({ drop: m.lies.id }); this.gone.push(m.lies); m.lies = null; }
+  clear(L) { for (const q of L) Batch.give(this.freeV, q.v0, q.n); L.length = 0; }
+  /** The list that has been drawn up is drawn from now on. */
+  swap() { this.on = this.next; this.clear(this.going); for (const m of this.sides) { m.geometry = m.both[this.on]; const c = m.geometry.drawRange.count; m.visible = c > 0; if (c) m.matrixWorld.elements[14] = 0; } }
+}
+/** After cull(): has lists drawn up of everything in view, batch by batch, nearest first, panes from behind; in the worker, or here and at once. */
+function orderStart(here = false, whole = false) {
+  const o = ORDER, w = here ? null : HIDDEN.worker, plan = []; for (const b of batches) { b.going.push(...b.gone); b.gone.length = 0; plan.push(b.sides.map(m => { const L = m.L; L.sort(b.name.startsWith('glass ') ? farFirst : nearFirst); return L.map(w ? q => q.lies.id : q => q.lies); })); }
+  o.busy = true; o.n++; o.got = null; o.b = o.sent = 0; o.made = false; o.asked = w ? performance.now() : 0; if (!w) return orderPlan(plan, whole);
+  const spare = o.spare; o.spare = null; w.postMessage({ n: o.n, plan, view: { ...VIEW9, e: Float32Array.from(VIEW9.e) }, fine: FINE9, hide: HIDDEN.at !== null, now: o.asked, spare }, spare ? [spare.buffer] : []);
+}
+/** Gets on with it, one picture's worth. True when all is ready and drawn from now on. turn: see stepCity(), only for when it is done here. */
+function orderGo(turn) {
+  const o = ORDER; if (o.asked) { if (!o.got) { if (performance.now() - o.asked > 500) o.busy = false; return false; } } else if (!o.made && !(o.made = orderStep([1, .1, .4, .7][turn]))) return false; const all = turn === 0 && !o.asked; return orderSend(all ? 1 : .5);
+}
+/** Hands the graphics card so much of the lists, leaving out those it has, and once it has them all, draws from them. */
+function orderSend(part = 1) {
+  const o = ORDER, { list, table, k, tris, bits } = o.got || o, to = o.sent + k * part; for (; o.b < table.length && (part >= 1 || o.sent < to || !k); o.b++) {
+    const b = batches[o.b], [at, far, near, sum] = table[o.b], x = sum === b.has[b.on] ? b.on : 1 - b.on; b.next = x; if (sum === b.has[x]) continue; b.has[x] = sum; const n = b.lists[x].count = far + near; b.sides.forEach((m, s) => m.both[x].setDrawRange(s ? far : 0, s ? near : far)); if (!n) continue; o.sent += n;
+    const gl = b.gl; gl.bindBuffer(gl.COPY_WRITE_BUFFER, b.lists[x].buffer); gl.bufferData(gl.COPY_WRITE_BUFFER, list, gl.DYNAMIC_DRAW, at, n); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
   }
+  if (o.b < table.length) return false; PIECES.tris = tris; PIECES.all = bits; AFAR.shown = o.shots; if (!o.whole) fitFine(tris); o.busy = false; if (o.got) { o.spare = list; o.got = null; } for (let i = 0; i < table.length; i++) batches[i].swap(); return true;
 }
 /** The bytes of normals or colours in another order. */
 function byFour(d, from, n) { const a = new Uint32Array(d.buffer, d.byteOffset, n), o = new Uint32Array(n); for (let i = 0; i < n; i++) o[i] = a[from[i]]; return o; }
@@ -57,61 +72,34 @@ function riseUp(P9, C, from, n) {
     const h = at(RISE.at[p][k]), t = (y - L[k] * FH) / d + 1; if (t > 1.02) { o[i * 2] = Math.round(h * 4095.875); continue; } const l = k ? at(RISE.at[p][k - 1]) : 0, w = t < 0 ? 0 : t > 1 ? 1 : t; o[i * 2] = Math.round((l + (h - l) * w) * 4095.875); o[i * 2 + 1] = Math.round((h - l) * 4095.875);
   } return o;
 }
-/** Stretches of an index buffer: where each starts and how long it is. A phone makes an order of its own of each, and that costs it as
- *  much as hundreds of triangles do, so what lies less than `gap` further on in the same mesh is drawn along with it. Nothing is
- *  joined across what begins at one of the `walls`: the kind of leaves that is not to be seen now, fine or plain. */
-const PIECES = {
-  a: new Int32Array(4096), c: new Int32Array(4096), n: 0, gap: 2400 /* more where they cannot be ordered all in one call, see orderBatches() */, all: 0, tris: 0, mesh: 0 /* the first that belongs to this mesh */, walls: [-1, -1],
-  add(a, c) {
-    const i = this.n - 1; if (i >= 0) { const e = this.a[i] + this.c[i]; const [f, p] = this.walls; if (a === e || a > e && a - e <= this.gap && i >= this.mesh && !(f >= e && f < a) && !(p >= e && p < a)) { if (i < this.mesh) this.mesh = i; this.c[i] = a + c - this.a[i]; return; } }
-    if (this.n === this.a.length) for (const k of ['a', 'c']) { const o = new Int32Array(this.n * 2); o.set(this[k]); this[k] = o; } this.a[this.n] = a; this.c[this.n++] = c;
-  }
-};
-/** What is seen from where, for seenPatches(): see cull(). `points` is how many points of the picture a metre covers a metre away. */
-const VIEW9 = { x: 0, y: 0, z: 0, e: null, tw: 1, th: 1, tw0: 1, th0: 1, lw: 1, lh: 1, points: 800 };
-/** How many points of the picture something has to take up to be drawn: on a small screen three of them are a hair's breadth. */
-let FINE9 = TOUCH ? 2.5 : 1; // and where the graphics card is slow, see thrift() in page/pace.js
-/** How many points of the picture a metre of leaves takes up where its plain kind will do (page/patch.js, TUFT): the large and the small. */
-const TUFTS = { large: 55, small: 130 };
-/** Adds what of a mesh is worth drawing: it faces the eye, is in the picture, and is not finer than a point of it. */
-function seenPatches(m, far) {
-  const { rows: A, i0, groups: B2, runs: R9 } = m.lies, M = m.matrixWorld.elements, V = VIEW9, c = M[0], s = M[8], X = V.x - M[12], Z = V.z - M[14], ex = c * X - s * Z, ey = V.y, ez = s * X + c * Z, e = V.e; // the eye and the view as the mesh has them
-  const rx = c * e[0] - s * e[2], ry = e[1], rz = s * e[0] + c * e[2], ux = c * e[4] - s * e[6], uy = e[5], uz = s * e[4] + c * e[6], bx = c * e[8] - s * e[10], by = e[9], bz = s * e[8] + c * e[10], { tw, th, lw, lh, points } = V, hide = HIDDEN.at !== null, wx = M[12], wz = M[14];
-  PIECES.mesh = PIECES.n; const W = PIECES.walls; W[0] = W[1] = -1; const near1 = points / TUFTS.large, near2 = points / TUFTS.small; let big = 0, small = 0;
-  for (let g = 0, i = 0, q = 0, n = A.length; i < n; g += 6) {
-    const end = B2[g + 4], last = B2[g + 5]; { // all patches of one place at once
-      const x = B2[g] - ex, y = B2[g + 1] - ey, z = B2[g + 2] - ez, r = B2[g + 3], k = -(x * bx + y * by + z * bz); if (far ? k + r < 40 : k - r > 42 || k + r < 0) { i = end; q = last; continue; }
-      const u = x * rx + y * ry + z * rz, v = x * ux + y * uy + z * uz; if ((u < 0 ? -u : u) - k * tw > r * lw || (v < 0 ? -v : v) - k * th > r * lh || hide && hiddenBall(wx + c * B2[g] + s * B2[g + 2], B2[g + 1], wz - s * B2[g] + c * B2[g + 2], r)) { i = end; q = last; continue; }
-      const d = Math.sqrt(x * x + y * y + z * z) - r; big = d < near1 ? -1 : 1; small = d < near2 ? -2 : 2;
-    }
-    for (; q < last; q += 6) { // and all that face one way
-      const stop = R9[q], t = R9[q + 1]; if (t !== 0 && (t === big || t === small)) { W[t < 0 ? 1 : 0] = i0 + A[i]; i = stop; continue; } if (ex * R9[q + 2] + ey * R9[q + 3] + ez * R9[q + 4] < R9[q + 5]) { i = stop; continue; }
-      for (; i < stop; i += PATCH.row) {
-        const x = A[i + 2] - ex, y = A[i + 3] - ey, z = A[i + 4] - ez, r = A[i + 5], k = -(x * bx + y * by + z * bz); if (far ? k + r < 40 : k - r > 42 || k + r < 0) continue;
-        const way = A[i + 11]; if (way < 0 && ex * A[i + 7] + ey * A[i + 8] + ez * A[i + 9] < A[i + 10]) continue;
-        const u = x * rx + y * ry + z * rz, v = x * ux + y * uy + z * uz; if ((u < 0 ? -u : u) - k * tw > r * lw || (v < 0 ? -v : v) - k * th > r * lh) continue;
-        const d2 = x * x + y * y + z * z; if (d2 > r * r * 4) { if (A[i + 6] * points < (k - r) * FINE9) continue; /* k, not the distance: towards the edges of the picture things look larger */ if (way === 0 && A[i + 10] < 1 && x * A[i + 7] + y * A[i + 8] + z * A[i + 9] > A[i + 10] * Math.sqrt(d2) + r * 2) continue; }
-        if (hide && A[i + 1] > 30 && hiddenBall(wx + c * A[i + 2] + s * A[i + 4], A[i + 3], wz - s * A[i + 2] + c * A[i + 4], r)) continue; PIECES.add(i0 + A[i], A[i + 1]);
-      }
-    }
-  }
-}
 /** A ball round all patches of a place, and where the next place begins; and the stretches in each that are of one kind and lie in planes that face
- *  one way, with that way and how far along it the hindmost plane lies. Anything else is a stretch that faces no way in particular. */
+ *  one way, with that way, how far along it the hindmost plane lies, and whether they are seen from other platforms. Anything else is a stretch that faces no way in particular. */
 function groupRows(A, cells) {
   const o = new Float32Array(cells.length * 6), R = []; for (let q = 0; q < cells.length; q++) {
     const g = q * 6, i = cells[q], e = o[g + 4] = q + 1 < cells.length ? cells[q + 1] : A.length; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let k = i; k < e; k += PATCH.row) { const x = A[k + 2], y = A[k + 3], z = A[k + 4], r = A[k + 5]; x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); }
     const x = o[g] = (x0 + x1) / 2, y = o[g + 1] = (y0 + y1) / 2, z = o[g + 2] = (z0 + z1) / 2; let r = 0; for (let k = i; k < e; k += PATCH.row) r = Math.max(r, Math.hypot(A[k + 2] - x, A[k + 3] - y, A[k + 4] - z) + A[k + 5]); o[g + 3] = r * 1.0001;
-    for (let k = i; k < e;) { const lod = A[k + 13], flat = A[k + 11] < 0, nx = A[k + 7], ny = A[k + 8], nz = A[k + 9]; let back = flat ? A[k + 10] : -1e9, j = k + PATCH.row; for (; j < e && A[j + 13] === lod && A[j + 11] < 0 === flat && (!flat || A[j + 7] === nx && A[j + 8] === ny && A[j + 9] === nz); j += PATCH.row) if (flat) back = Math.min(back, A[j + 10]); R.push(j, lod, flat ? nx : 0, flat ? ny : 0, flat ? nz : 0, flat ? back - 1e-3 : -1); k = j; }
+    for (let k = i; k < e;) { const lod = A[k + 13], far = A[k + 14], flat = A[k + 11] < 0, nx = A[k + 7], ny = A[k + 8], nz = A[k + 9]; let back = flat ? A[k + 10] : -1e9, j = k + PATCH.row; for (; j < e && A[j + 13] === lod && A[j + 14] === far && A[j + 11] < 0 === flat && (!flat || A[j + 7] === nx && A[j + 8] === ny && A[j + 9] === nz); j += PATCH.row) if (flat) back = Math.min(back, A[j + 10]); R.push(j, lod, flat ? nx : 0, flat ? ny : 0, flat ? nz : 0, flat ? back - 1e-3 : -1, far); k = j; }
     o[g + 5] = R.length;
   } return { groups: o, runs: Float32Array.from(R) };
 }
-/** Patches as they are drawn: raised with the ground they stand on (game/city/rise.js). What is on a slope may face any way. */
-function raisedRows(A, m) {
-  const e = m.matrixWorld.elements, p = platAt(m.ball.center.x); if (!RISE.at[p]?.length) return A; A = A.slice(); for (let i = 0; i < A.length; i += PATCH.row) {
-    const x = A[i + 2], z = A[i + 4], r = A[i + 5], [a, b] = riseRange(p, e[0] * x + e[8] * z + e[12], e[2] * x + e[10] * z + e[14], A[i + 3], r); const y = A[i + 3], v = A[i + 12]; A[i + 6] *= 1 + (b - a) / FH; if (LEVELS[p].some(f => y - v < f * FH + .01 && y + v > f * FH - RISE.band - .01)) A[i + 6] += b - a; /* what lies in a band is drawn out */ A[i + 3] += (a + b) / 2; A[i + 5] += (b - a) / 2; if (b - a < .01) { if (A[i + 11] < 0) A[i + 10] += A[i + 8] * a; } else if (Math.abs(A[i + 8]) > .002 || A[i + 11] === 0) { A[i + 10] = 9; A[i + 11] = 0; }
+/** Patches as they are drawn: raised with the ground they stand on (game/city/rise.js). What is on a slope has its directions worked out anew from where its corners lie: P9, risen by U, and J, its triangles.
+ *  `part`: only for half a thousandth of a second, from row `i` on; the next call goes on there. */
+function raisedRows(A, m, P9, U, J, part = null) {
+  const e = m.matrixWorld.elements, c = e[0], s = e[8], p = platAt(m.ball.center.x); if (!RISE.at[p]?.length) { if (part) part.i = A.length; return A; } A = part?.A || A.slice(); const t0 = performance.now(); for (let i = part ? part.i : 0; i < A.length; i += PATCH.row) {
+    if (part) { if (i % (PATCH.row * 16) === 0 && i > part.i && performance.now() - t0 > .5) { part.A = A; part.i = i; return A; } if (i + PATCH.row >= A.length) part.i = A.length; }
+    const x = A[i + 2], z = A[i + 4], r = A[i + 5], [a, b] = riseRange(p, c * x + s * z + e[12], c * z - s * x + e[14], A[i + 3], r); const y = A[i + 3], v = A[i + 12]; A[i + 6] *= 1 + (b - a) / FH; if (LEVELS[p].some(f => y - v < f * FH + .01 && y + v > f * FH - RISE.band - .01)) A[i + 6] += b - a; /* what lies in a band is drawn out */
+    if (b - a < .01) { A[i + 3] += (a + b) / 2; A[i + 5] += (b - a) / 2; if (A[i + 11] < 0) A[i + 10] += A[i + 8] * a; continue; }
+    const from = A[i], to = from + A[i + 1]; let X = 0, Y = 0, Z = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; if (NORM9.length < A[i + 1]) NORM9 = new Float64Array(A[i + 1] * 2);
+    for (let t = from, n = 0; t < to; t += 3, n += 3) {
+      const g = J[t], h = J[t + 1], k = J[t + 2], ax = P9[g * 3], ay = P9[g * 3 + 1] + U[g * 2] / 4095.875, az = P9[g * 3 + 2], bx = P9[h * 3], by = P9[h * 3 + 1] + U[h * 2] / 4095.875, bz = P9[h * 3 + 2], cx = P9[k * 3], cy = P9[k * 3 + 1] + U[k * 2] / 4095.875, cz = P9[k * 3 + 2];
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz); if (l > 1e-9) { nx /= l; ny /= l; nz /= l; } else nx = ny = nz = 0; NORM9[n] = nx; NORM9[n + 1] = ny; NORM9[n + 2] = nz; X += nx; Y += ny; Z += nz;
+      x0 = Math.min(x0, ax, bx, cx); x1 = Math.max(x1, ax, bx, cx); y0 = Math.min(y0, ay, by, cy); y1 = Math.max(y1, ay, by, cy); z0 = Math.min(z0, az, bz, cz); z1 = Math.max(z1, az, bz, cz);
+    }
+    const l = Math.sqrt(X * X + Y * Y + Z * Z) || 1; X /= l; Y /= l; Z /= l; let w = 1, back = 1e9; for (let t = from, n = 0; t < to; t += 3, n += 3) { const nx = NORM9[n], ny = NORM9[n + 1], nz = NORM9[n + 2]; if (nx || ny || nz) w = Math.min(w, nx * X + ny * Y + nz * Z); for (let q = 0; q < 3; q++) { const g = J[t + q]; back = Math.min(back, (P9[g * 3] - e[12]) * X + (P9[g * 3 + 1] + U[g * 2] / 4095.875) * Y + (P9[g * 3 + 2] - e[14]) * Z); } }
+    const mx = (x0 + x1) / 2 - e[12], mz = (z0 + z1) / 2 - e[14], flat = w > .999999; A[i + 2] = c * mx - s * mz; A[i + 3] = (y0 + y1) / 2; A[i + 4] = s * mx + c * mz; A[i + 5] = Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2) / 2 + .001; A[i + 7] = c * X - s * Z; A[i + 8] = Y; A[i + 9] = s * X + c * Z; A[i + 10] = flat ? back - .01 : w > 0 ? Math.sqrt(1 - w * w) : 9; A[i + 11] = flat ? -1 : 0; A[i + 12] = (y1 - y0) / 2;
   } return A;
 }
+let NORM9 = new Float64Array(3000);
 /** The least and the most that anything rises by within r of a place, in tiles of four metres. */
 function riseRange(p, x, z, y, r) {
   const n = RISE.n, w = 8, N = Math.ceil(n / w), T = RISE.tiles ??= []; T[p] ??= RISE.at[p].map(H => { const o = new Float32Array(N * N * 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 9, b = 0; for (let v = j * w; v <= Math.min(n - 1, j * w + w); v++) for (let u = i * w; u <= Math.min(n - 1, i * w + w); u++) { const h = H[v * n + u]; if (h < a) a = h; if (h > b) b = h; } o[(j * N + i) * 2] = a; o[(j * N + i) * 2 + 1] = b; } return o; });
@@ -135,10 +123,11 @@ function makeBatches() {
   const as = m => new THREE.ShaderMaterial({ glslVersion: m.glslVersion, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: U, defines: { ...m.defines, BATCH: 1 }, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendSrcAlpha: m.blendSrcAlpha, blendDstAlpha: m.blendDstAlpha });
   const thin = new Set([...HOUSES.map(h => h.mesh), ...UNDER.map(d => d.mesh), ...game.detail.filter(e => e[3]).map(e => e[0])]) /* not always there, so nothing is hidden by it */, M9 = { main: as(MAT.main), glass: as(MAT.glass), glassFar: as(MAT.glassFar), sign: as(MAT.sign) }, sets = new Map(), add = (k, m) => { let L = sets.get(k); if (!L) sets.set(k, L = []); L.push(m); }, all = scene.children.filter(m => m.isMesh && m.material === MAT.sign && !m.ball);
   for (const m of all) { m.updateMatrixWorld(); for (const q of signParts(m)) { fix(q); add('sign', q); } }
+  for (const m of game.trim) m.trim = true;
   for (const m of FIXED) { const k = m.material === MAT.main ? 'main ' + platAt(m.ball.center.x) : m.material === MAT.glass ? 'glass ' + platAt(m.ball.center.x) : m.material === MAT.glassFar ? 'glassFar ' + platAt(m.ball.center.x) : 0; if (k && !m.isInstancedMesh && m.geometry.attributes.position.count) add(k, m); }
   FLAT9.push(...all); for (const m of all) scene.remove(m);
-  for (const [k, L] of [...sets].sort((a, b) => a[0] < b[0] ? -1 : 1)) { let nv = 0, ni = 0; for (const m of L) { const g = m.geometry, n = g.attributes.position.count; nv += n; ni += (g.index ? g.index.count : n) + (k.startsWith('main') ? Batch.prototype.patches.call({ kind: 'solid', name: k }, g)?.more.length || 0 : 0); } const b = new Batch(k, M9[k.split(' ')[0]], k === 'sign' ? 'sign' : 'solid', nv, ni); for (const m of L) if (b.put(m, m.geometry, thin.has(m) ? false : k.startsWith('main') ? 1 : k.startsWith('glassFar') ? 2 : false)) m.removeFromParent(); } hiddenStart();
-  shutParts(); batches.rooms = new Batch('rooms', M9.main, 'solid', 1500000, 3600000); batches.names = new Batch('names', M9.sign, 'sign', 160000, 160000);
+  for (const [k, L] of [...sets].sort((a, b) => a[0] < b[0] ? -1 : 1)) { let nv = 0; for (const m of L) nv += m.geometry.attributes.position.count; const b = new Batch(k, M9[k.split(' ')[0]], k === 'sign' ? 'sign' : 'solid', nv); for (const m of L) if (b.put(m, m.geometry, thin.has(m) ? false : k.startsWith('main') ? 1 : k.startsWith('glassFar') ? 2 : false)) m.removeFromParent(); } hiddenStart();
+  shutParts(); batches.rooms = new Batch('rooms', M9.main, 'solid', 1500000); batches.names = new Batch('names', M9.sign, 'sign', 160000);
 }
 /** What stands on a storey that has just been furnished. False if it has to be drawn by itself. */
 const batchUp = m => { const q = batchTry(m); if (!q) game.crammed = game.time; return q; };
@@ -157,12 +146,12 @@ function shutSeen(test) {
     m.count = n; if (n) for (const [a, s] of [[m.instanceMatrix, 16], [G9.acol, 4], [G9.room, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } });
 }
 /** Every mesh of the city that is a thing by itself, drawn from a batch or not. */
-function eachMesh(fn) { for (const m of FIXED) if (m.lies && m.visible && m.material !== MAT.sign) fn(m); for (const m of FLAT9) fn(m); scene.traverseVisible(m => { if (m.isMesh && !m.isBatchedMesh) fn(m); }); }
+function eachMesh(fn) { for (const m of FIXED) if (m.lies && m.visible && m.material !== MAT.sign) fn(m); for (const m of FLAT9) fn(m); scene.traverseVisible(m => { if (m.isMesh && !m.isCity) fn(m); }); }
 /** The city as the sun sees it: all of it, whatever is in view. */
-function allBatches(which) { for (const b of batches) { b.near.length = b.far.length = 0; } for (const m of FIXED) if (m.lies && which(m)) { m.deep = 0; m.lies.b.far.push(m); } for (const b of batches) b.order(true); }
+function allBatches(which) { for (const b of batches) { b.near.length = b.far.length = 0; } for (const m of FIXED) if (m.lies && which(m)) { m.deep = 0; m.lies.b.far.push(m); } orderStart(true, true); orderStep(); orderSend(); ORDER.list = new Uint32Array(3e5); }
 /** After cull(): hands each batch what is to be drawn of it. */
-function orderBatches() { PIECES.all = PIECES.tris = 0; if (PIECES.gl !== renderer) { PIECES.gl = renderer; if (!renderer.extensions.get('WEBGL_multi_draw')) PIECES.gap = 7200; } for (const b of batches) b.near.length = b.far.length = 0; for (let i = 0; i < inView.length; i++) { const m = inView[i], q = m.lies, k = m.layers.mask; if (!q || !k) continue; if (k & (FAR | BOTH)) q.b.far.push(m); if (k & (NEAR | BOTH)) q.b.near.push(m); } for (const b of batches) b.order(); }
+function orderBatches(here) { for (const b of batches) b.near.length = b.far.length = 0; const shots = ORDER.shots = here && !started ? 0 : afarReady(); let want = 0; for (let i = 0; i < inView.length; i++) { const m = inView[i], q = m.lies, k = m.layers.mask; if (!q || !k) continue; if (q.p >= 0) { const p = 1 << q.p; if (VIEW9.afar & p) want |= p; if (shots & p) continue; } if (k & (FAR | BOTH)) q.b.far.push(m); if (k & (NEAR | BOTH)) q.b.near.push(m); } AFAR.want = want; orderStart(here); }
 /** What moves or hangs by itself is drawn near or far as well, not twice, and not at all behind the eye. */
 function cullLoose(c, test) {
-  for (const o of scene.children) { if (o.isInstancedMesh || o.isBatchedMesh || o === sky || o === shellGroup || o.ball || !o.visible || o.geometry?.isInstancedBufferGeometry) continue; let r = o.r9; if (r === undefined) { const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()); r = o.r9 = o.isMesh && !o.frustumCulled && !o.leaves || !(s.radius < 60) ? 0 : s.center.distanceTo(o.position) + s.radius + RISE.most + 1; } if (!r) { for (const m of o.many9 ??= o.isGroup ? (L => { o.traverse(m => m.isMesh && m.frustumCulled && L.push(m)); return L; })([]) : []) { const e = m.matrixWorld.elements, g = m.geometry, s = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere), c9 = s.center; m.layers.mask = test(e[0] * c9.x + e[4] * c9.y + e[8] * c9.z + e[12], e[1] * c9.x + e[5] * c9.y + e[9] * c9.z + e[13], e[2] * c9.x + e[6] * c9.y + e[10] * c9.z + e[14], s.radius * m.matrixWorld.getMaxScaleOnAxis()); } continue; } const k = test(o.position.x, o.position.y, o.position.z, r); if (o.k9 !== k) { o.k9 = k; o.traverse(q => { q.layers.mask = k; }); } }
+  for (const o of scene.children) { if (o.isInstancedMesh || o.isCity || o === sky || o === shellGroup || o.ball || !o.visible || o.geometry?.isInstancedBufferGeometry) continue; let r = o.r9; if (r === undefined) { const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()); r = o.r9 = o.isMesh && !o.frustumCulled && !o.leaves || !(s.radius < 60) ? 0 : s.center.distanceTo(o.position) + s.radius + RISE.most + 1; } if (!r) { for (const m of o.many9 ??= o.isGroup ? (L => { o.traverse(m => m.isMesh && m.frustumCulled && L.push(m)); return L; })([]) : []) { const e = m.matrixWorld.elements, g = m.geometry, s = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere), c9 = s.center; m.layers.mask = test(e[0] * c9.x + e[4] * c9.y + e[8] * c9.z + e[12], e[1] * c9.x + e[5] * c9.y + e[9] * c9.z + e[13], e[2] * c9.x + e[6] * c9.y + e[10] * c9.z + e[14], s.radius * m.matrixWorld.getMaxScaleOnAxis()); } continue; } const k = test(o.position.x, o.position.y, o.position.z, r); if (o.k9 !== k) { o.k9 = k; o.traverse(q => { q.layers.mask = k; }); } }
 }

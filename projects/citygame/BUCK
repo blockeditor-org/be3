@@ -45,6 +45,7 @@ city_stored(
     game = ":player",
     tools = [
         "checks/layers.mjs",
+        "tools/afar.mjs",
         "tools/bake.mjs",
         "tools/graph.mjs",
         "tools/settle.js",

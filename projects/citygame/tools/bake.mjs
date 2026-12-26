@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { LAYERS, STUBS } from "../checks/layers.mjs";
-import { packShapes } from "./shapes.mjs";
+import { seenFromAfar } from "./afar.mjs";
+import { packShapes, shapesOf } from "./shapes.mjs";
 import { packWorld } from "./graph.mjs";
 
 const flag = (name) => resolve(process.argv.find((a) => a.startsWith(`--${name}=`)).slice(name.length + 3));
@@ -45,9 +46,10 @@ if (from) {
     run("stored.parts = unpackShapes(stored.shapes)", "check"); said("shapes unpacked"); run("stored.meshes = meshesOf(stored.parts, addMesh); openWorld(stored.world, i => stored.meshes.mesh[i], i => stored.meshes.geo[i]); PLANS.clear(); HOME.U = null;", "check");
 } else run(readFileSync(join(here, "settle.js"), "utf8"), "settle");
 said("the city stands");
-const shapes = packShapes(meshes, run("[game.TR.geo, game.TR.glass]").filter(Boolean));
+const more = run("[game.TR.geo, game.TR.glass]").filter(Boolean), afar = from && !process.argv.includes("--afar") ? stored.parts.afar : await seenFromAfar(run, meshes, shapesOf(meshes, more)); said("what is seen from afar");
+const shapes = packShapes(meshes, more, afar);
 const { data, script, report } = packWorld.after(fresh, roots, run, shapes);
-if (from) {
+if (from && !process.argv.includes("--afar")) {
     let bad = 0;
     for (const [name, now] of [["world.bin", data], ["shapes.bin", shapes.data], ["world.js", Buffer.from(script)]]) { const was = name.endsWith(".js") ? Buffer.from(readFileSync(join(from, name), "utf8").replace(/\n    bytes: .*/, "")) : inflateRawSync(readFileSync(join(from, name))), same = Buffer.compare(was, now) === 0; if (!same) { bad++; let i = 0; while (was[i] === now[i]) i++; said(`${name} differs from byte ${i} of ${was.length}, ${now.length}: ${was.subarray(i - 60, i + 60).toString().replace(/[^ -~]/g, "·")} | ${now.subarray(i - 60, i + 60).toString().replace(/[^ -~]/g, "·")}`); } }
     said(bad ? `FAIL: ${bad} came out differently` : "read back and written again, all is the same"); process.exit(bad ? 1 : 0);

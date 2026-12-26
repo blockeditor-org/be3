@@ -1,8 +1,10 @@
 // The meshes of the city as bytes that pack well: every column of numbers on its own, as differences from one vertex to the
 // next, low bytes apart from high ones. Places are kept to a millimetre. page/store.js puts them together again.
 export const STEP = 1024;
-export function packShapes(meshes, more) {
-    const geos = [...new Set([...meshes.map((m) => m.geometry), ...more])], of = new Map(geos.map((g, i) => [g, i])), L = [], names = [], known = new Map(), marks = [];
+export const shapesOf = (meshes, more) => [...new Set([...meshes.map((m) => m.geometry), ...more])];
+/** `afar`: a bit for each triangle, see afar.mjs. */
+export function packShapes(meshes, more, afar) {
+    const geos = shapesOf(meshes, more), of = new Map(geos.map((g, i) => [g, i])), L = [], names = [], known = new Map(), marks = [];
     let nv = 0, ni = 0;
     for (const g of geos) { const P = g.attributes.position; L.push([P?.count || 0, g.index?.count || 0, g.index?.array.BYTES_PER_ELEMENT === 4 ? 1 : 0, g.userData.marks?.length / 3 || 0, ...(({ center: c, radius }) => [c.x, c.y, c.z, radius].map((v) => +v.toFixed(3)))(P ? g.boundingSphere : { center: { x: 0, y: 0, z: 0 }, radius: -1 })]); if (P && !g.boundingSphere) throw new Error("no bounding sphere"); nv += L.at(-1)[0]; ni += L.at(-1)[1]; }
     // columns: x y z in three bytes each, normal, colour and matter, room in two bytes, index in three
@@ -29,5 +31,5 @@ export function packShapes(meshes, more) {
     const list = meshes.map((m) => [of.get(m.geometry), m.userData.material, m.userData.loose ? 1 : 0, m.visible ? 1 : 0, ...[m.position.x, m.position.y, m.position.z, m.rotation.y]]);
     for (const m of meshes) if (m.rotation.x || m.rotation.z || m.children.length || m.scale.x !== 1) throw new Error("a mesh that cannot be written down");
     const head = Buffer.from(JSON.stringify({ step: STEP, geos: L, meshes: list, names, marks: mk.length })), pad = (n) => Buffer.alloc((4 - (n % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad(head.length).length);
-    return { data: Buffer.concat([len, head, pad(head.length), Buffer.from(mk.buffer), ...V, ...I]), geo: of, mesh: new Map(meshes.map((m, i) => [m, i])) };
+    return { data: Buffer.concat([len, head, pad(head.length), Buffer.from(mk.buffer), ...V, ...I, afar]), geo: of, mesh: new Map(meshes.map((m, i) => [m, i])) };
 }

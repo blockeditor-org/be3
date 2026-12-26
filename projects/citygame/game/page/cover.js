@@ -44,4 +44,11 @@ function coverMap({ x: ex, y: ey, z: ez, e, tw, th, w, h, near }, D) {
   for (let from = 0, a = w, b = h; a > 1 || b > 1;) { const to = from + a * b, c = a + 1 >> 1, d = b + 1 >> 1; for (let y = 0; y < d; y++) for (let x = 0; x < c; x++) { let m = 0; for (let j = y * 2; j < y * 2 + 2 && j < b; j++) for (let i = x * 2; i < x * 2 + 2 && i < a; i++) if (D[from + j * a + i] > m) m = D[from + j * a + i]; D[to + y * c + x] = m; } from = to; a = c; b = d; }
   return D;
 }
-if (typeof document === 'undefined' && typeof postMessage === 'function') onmessage = ({ data: q }) => { if (q.L) return WALLS9.got.push(q.L); if (q.all) return coverSet(); const t = performance.now(), D = coverMap(q, q.D); q.took = performance.now() - t; postMessage(q, [D.buffer]); };
+if (typeof document === 'undefined' && typeof postMessage === 'function') {
+  importScripts('patch.js', 'choose.js'); const lie = new Map();
+  onmessage = ({ data: q }) => {
+    if (q.back) { if (!ORDER.list.length) ORDER.list = q.back; return; } if (q.plan) { const o = ORDER, t = performance.now(); Object.assign(VIEW9, q.view); FINE9 = q.fine; hiddenTake(q.now); const at = HIDDEN.at; if (!q.hide) HIDDEN.at = null; if (q.spare) o.list = q.spare; orderPlan(q.plan.map(s => s.map(L => L.map(id => lie.get(id))))); orderStep(); HIDDEN.at = at; const list = o.list; o.list = new Uint32Array(0); return postMessage({ n: q.n, shot: q.shot, list, table: o.table, k: o.k, tris: o.tris, bits: o.bits, took: performance.now() - t }, [list.buffer]); }
+    if (q.lies) return lie.set(q.lies.id, q.lies); if (q.drop) return lie.delete(q.drop); if (q.L) return WALLS9.got.push(q.L); if (q.all) return coverSet();
+    const t = performance.now(), D = coverMap(q, q.D); HIDDEN.got = { ...q, D: D.slice() }; q.took = performance.now() - t; postMessage(q, [D.buffer]);
+  };
+}

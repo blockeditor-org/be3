@@ -1,5 +1,6 @@
 // What stands behind something else is not sent to the graphics card (game/page/hidden.js), going by depths that a worker finds and that are a picture or two
 // old. So pictures drawn with and without it have to be the same, also while walking and turning.
+export const draws = [320, 240];
 export default async (p, ok) => {
     await p.evaluate(() => { document.querySelector("#go").click(); window.requestAnimationFrame = () => 0; paused = false; PACE.given = 9; post.q = 0.6; game.eager = 1; resize(); });
     const sum = { off: 0, left: 0, skipped: 0, saved: 0, none: 0 }, worst = [];
@@ -12,11 +13,12 @@ export default async (p, ok) => {
             H.at = null; H.use = false; const A = shot(), t0 = game.info.triangles; H.use = true; H.got = map; if (map) map.t = performance.now(); H.left = 0; const B9 = shot(), used = !!map && H.at === map; hiddenAsk = ask;
             let off = 0; for (let k = 0; k < A.length; k += 4) if (Math.max(Math.abs(A[k] - B9[k]), Math.abs(A[k + 1] - B9[k + 1]), Math.abs(A[k + 2] - B9[k + 2])) > 24) off++;
             // a tuft of leaves is drawn in one of two kinds, so a place that has one has to have the other
-            let none = 0; for (const m of inView) { const R = m.lies?.runs, G = m.lies?.groups; if (!R) continue; for (let g = 0, q = 0; g < G.length; g += 6) { const kinds = new Set(); for (; q < G[g + 5]; q += 6) kinds.add(R[q + 1]); for (const t of [1, 2]) if (kinds.has(t) !== kinds.has(-t)) none++; } }
-            return { name: v[0], off: (off / A.length) * 400, left: H.left, used, saved: t0 - game.info.triangles, none };
+            let none = 0; for (const m of inView) { const R = m.lies?.runs, G = m.lies?.groups; if (!R) continue; for (let g = 0, q = 0; g < G.length; g += 6) { const kinds = new Set(); for (; q < G[g + 5]; q += 7) kinds.add(R[q + 1]); for (const t of [1, 2]) if (kinds.has(t) !== kinds.has(-t)) none++; } }
+            return { name: v[0], off: (off / A.length) * 400, blank: A.every((v, k) => k % 4 === 3 || v === A[k % 4]), left: H.left, used, saved: t0 - game.info.triangles, none };
         }, [i, yaw, move, turn]);
-        sum.left += r.left; sum.none += r.none; if (!r.used) sum.skipped++; if (r.off > 0.02) worst.push(`${r.name}: ${r.off.toFixed(3)} % of the picture`); sum.off = Math.max(sum.off, r.off); sum.saved += r.saved;
+        sum.left += r.left; sum.none += r.none; if (r.blank) sum.blank = true; if (!r.used) sum.skipped++; if (r.off > 0.02) worst.push(`${r.name}: ${r.off.toFixed(3)} % of the picture`); sum.off = Math.max(sum.off, r.off); sum.saved += r.saved;
     }
+    ok("there is something in the pictures", !sum.blank);
     ok("the depths were used in every view", !sum.skipped);
     ok("pictures are the same without what is hidden", !worst.length, worst.length ? worst : `at most ${sum.off.toFixed(4)} % differs`);
     ok("a good deal is left out", sum.saved > 3e5, `${sum.saved} triangles in four views`);

@@ -8,8 +8,8 @@ export default async (p, ok) => {
             const v = benchViews()[i], yaw = i * 1.7, out = { bad: [], whole: [], all: 0, left: 0, tested: 0 }; for (let k = 0; k < 3; k++) { Object.assign(P, { x: v[1], y: v[2] + 0.02, z: v[3], pitch: v[4], yaw, vx: 0, vy: 0, vz: 0 }); frame(1 / 60); }
             const V = VIEW9, e = V.e, h = V.points * V.th, add = PIECES.add; let got = null; PIECES.add = (a, c) => got.push([a, c]);
             for (const m of inView) {
-                const q = m.lies; if (!q?.rows || q.rows.length < 24 || m.material !== MAT.main) continue; const I = m.geometry.index.array, A = m.geometry.attributes.position.array, C = m.geometry.attributes.acol.array, Q = patchUp(A, I), M = m.matrixWorld.elements, seen = new Uint8Array(q.nw);
-                got = []; const at9 = HIDDEN.at, T9 = { ...TUFTS }; HIDDEN.at = null; TUFTS.large = TUFTS.small = 1e-6; seenPatches(m, true); seenPatches(m, false); HIDDEN.at = at9; Object.assign(TUFTS, T9); for (const [a, c] of got) if (a - q.i0 < q.nw) seen.fill(1, a - q.i0, a - q.i0 + c);
+                const q = m.lies; if (!q?.rows || q.rows.length < 24 || m.material !== MAT.main) continue; const I = m.geometry.index.array, far = m.geometry.userData.afar, A = m.geometry.attributes.position.array, C = m.geometry.attributes.acol.array, Q = patchUp(A, I, far && farOf(far, I.length / 3)), M = m.matrixWorld.elements, seen = new Uint8Array(q.nw);
+                got = []; const at9 = HIDDEN.at, T9 = { ...TUFTS }; HIDDEN.at = null; const far9 = V.afar; V.afar = 0; TUFTS.large = TUFTS.small = 1e-6; seenPatches(q, true); seenPatches(q, false); HIDDEN.at = at9; V.afar = far9; Object.assign(TUFTS, T9); for (const [a, c] of got) if (a < q.nw) seen.fill(1, a, a + c);
                 { const sum9 = (L) => { let a = 0, b = 0; for (let t = 0; t < L.length; t += 3) { const k = L[t] * 7 + L[t + 1] * 13 + L[t + 2] * 31; a += k; b = (b ^ Math.imul(k, 2654435761)) >>> 0; } return a + " " + b; }; if (Q.index.length !== I.length || sum9(I) !== sum9(Q.index)) out.whole.push(i); }
                 const pl = platAt(m.ball.center.x);
                 for (let t = 0; t < q.nw; t += 3) {
