@@ -56,6 +56,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         padding,
         align,
         fill,
+        effect,
         radius,
         outline,
         translate,
@@ -70,6 +71,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         surface,
         children,
     } = props;
+    // A page draws no effects.
+    drop(effect);
     let reaches = !matches!(takes_insets, Prop::Static(InsetSides::NONE));
     let frame = match reaches {
         true => create_reaching("Frame", "div"),
