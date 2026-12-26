@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Temporary: asks Android what keyboard an ordinary and a password field are given. Connects to nothing.
+adb="timeout 40 $ANDROID_HOME/platform-tools/adb"
+pkg=com.be3.host.ci
+app=$pkg/com.be3.host.MainActivity
+mark() { $adb shell log -t STEP "$1"; echo "STEP $1 $(date +%T)"; }
+shot() { $adb exec-out screencap -p > "$1.png"; }
+dump() { $adb shell uiautomator dump /sdcard/$1.xml; $adb shell cat /sdcard/$1.xml > "$1.xml"; }
+tap() {
+  for try in $(seq ${3:-6}); do
+  [ $try = 1 ] || sleep 3
+  dump tap
+  at="$(python3 -I - "$1" <<'P'
+import re, sys
+for node in re.findall(r'<node[^>]*>', open('tap.xml', errors='replace').read()):
+    if re.search(sys.argv[1], node):
+        a, b, c, d = map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', node).groups())
+        print((a + c) // 2, (b + d) // 2)
+        break
+P
+)"
+  [ -n "$at" ] && break
+  done
+  echo "tap $1: $at"
+  at="${at:-$2}"; [ -z "$at" ] || $adb shell input tap $at
+}
+until_shown() { for try in $(seq 25); do dump tap >/dev/null; grep -q "$1" tap.xml && break; sleep 3; done; echo "shown $1 after $try"; }
+start="am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $app"
+home="am start -a android.intent.action.MAIN -c android.intent.category.HOME"
+timeout 2400 $ANDROID_HOME/platform-tools/adb logcat -b main,system -v threadtime > all.txt & logs=$!
+$adb shell pm clear $pkg; $adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS; sleep 2
+$adb shell "$start"; sleep 40
+
+types() { # this step's name: what the input method was told of the field
+  sleep 5; shot "$1"; dump "$1" >/dev/null
+  $adb shell dumpsys input_method > "$1-ime.txt"
+  echo "FIELD $1 $(grep -oE 'inputType=0x[0-9a-f]+ imeOptions=0x[0-9a-f]+|inputType=0x[0-9a-f]+' "$1-ime.txt" | sort | uniq -c | tr '\n' ' ')" | tee -a fields.txt
+}
+tap 'content-desc="Add account"'; sleep 4; tap 'content-desc="Another server'; types address
+tap 'content-desc="Gateway token'; types password
+$adb shell input text s3cret; sleep 3; shot password-typed
+tap 'content-desc="Server address'; types address-again
+kill $logs
+grep -E "RustStdoutStderr|am_crash|FATAL" all.txt | tail -30 | cut -c1-220 > probes.txt
+cat fields.txt
+grep "FIELD password " fields.txt | grep -q "inputType=0x80081" && grep "FIELD address-again " fields.txt | grep -q "inputType=0x28001" || { echo "NOT TOLD APART"; exit 1; }

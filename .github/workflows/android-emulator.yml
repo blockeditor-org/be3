@@ -1,0 +1,86 @@
+name: Android emulator
+
+on:
+  push:
+    branches: [claude/jolly-newton-m79pa1]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  android:
+    name: build the Android app
+    runs-on: ubuntu-24.04
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - { apk: mask, ref: "${{ github.sha }}" }
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      - name: Build the APK
+        run: ./scripts/buck run -m release //projects/be3/crates/be-host:android-dist -- --signing dev
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-to-sign-${{ matrix.apk }}
+          path: target/android/be-host.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Starts the app android built in an emulator and fails if it stops. It runs on
+  # GitHub's machines because the emulator needs KVM, which neither the build server's
+  # actions nor an agent's container has. Its logs and a screenshot are the
+  # android-emulator artifact. It is no part of the gate.
+  run-android:
+    name: run the Android app
+    needs: [android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [mask]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-to-sign-${{ matrix.trial }}
+          path: ${{ runner.temp }}/apk
+
+      - name: Run the app
+        run: |
+          sudo chmod 666 /dev/kvm
+          export OUT_DIR="$RUNNER_TEMP/out"
+          code=0
+          sed -i 's/-memory 4096/-memory 8192/' scripts/android-emulator
+          ./scripts/android-emulator --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci || code=$?
+          repo="$PWD"; cd "$OUT_DIR"; set -o pipefail; "$repo/scripts/android-trial" 2>&1 | tee trial.txt || code=1
+          exit $code
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-trial-${{ matrix.trial }}
+          path: |
+            ${{ runner.temp }}/out
+            !${{ runner.temp }}/out/old
+            !${{ runner.temp }}/out/accounts*
+            !${{ runner.temp }}/out/held
+          retention-days: 7
+
