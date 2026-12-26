@@ -630,7 +630,9 @@ impl Editor {
                 let space = ask.space.filter(|own| own.bounds == space.bounds)?;
                 Some(space.to_host.rect(ask.placement.rect))
             };
-            let together = shown.filter_map(on_host).reduce(|one, other| one.union(other));
+            let together = shown
+                .filter_map(on_host)
+                .reduce(|one, other| one.union(other));
             whole.rect = space.to_host.inverse_rect(together?);
         }
         Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
@@ -1483,12 +1485,10 @@ impl Child {
     ) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
             && !frame_revoked.contains(&(self.placer, self.view, self.child))
-            && self
-                .hosted()
-                .is_some_and(|(app, editor)| {
-                    let loads = || docks.docked(editor) && app.loading(main_screen(editor));
-                    !self.placement.own_frame || !(docks.joined(editor) || loads())
-                });
+            && self.hosted().is_some_and(|(app, editor)| {
+                let loads = || docks.docked(editor) && app.loading(main_screen(editor));
+                !self.placement.own_frame || !(docks.joined(editor) || loads())
+            });
         if !owns_frame {
             return Vec::new();
         }
