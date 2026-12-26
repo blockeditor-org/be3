@@ -11,6 +11,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
+use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -44,8 +45,8 @@ use beui_view::types::{Pos2, Rect, Vec2};
 
 use beui_text_editor_core::TextFragment;
 use completion::{Completions, Query, query};
-use lines::{Lines, SingleLine};
-use rows::{BODY_SIZE, Composition, Inline, InlineItem, Row, line_of};
+use lines::{Lines, RowModel, SingleLine};
+use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow, line_of};
 use state::{AreaGeometry, Grab};
 
 use beui_view::types::{Extent, Sides};
@@ -140,14 +141,14 @@ struct RowEntry {
     id: u64,
     row: NodeRef,
     geometry: GeometryCell,
-    model: Memo<Rc<Row>>,
+    model: RowModel,
     block: NodeRef,
     fold: NodeRef,
 }
 
 impl RowEntry {
-    fn row(&self) -> Rc<Row> {
-        self.model.get_untracked()
+    fn row(&self) -> PlacedRow {
+        untrack(|| self.model.placed())
     }
 
     fn rect(&self) -> Option<Rect> {
@@ -179,6 +180,12 @@ struct Surface {
     held: Stored<Held>,
     starts: Memo<Rc<Vec<usize>>>,
     visible: Memo<Vec<usize>>,
+    /// The lines with a caret on them, and whether anything is selected: a line with neither has
+    /// no cursor to follow.
+    caret_lines: Selector<usize, HashSet<usize>>,
+    selects: Memo<bool>,
+    /// The lines a section starts on, by whether it is folded.
+    folds: Memo<HashMap<usize, bool>>,
     widgets: Memo<Vec<TextWidget>>,
     geometry: Memo<TextAreaGeometry>,
     document: Memo<DocumentGeometry>,
@@ -429,7 +436,7 @@ impl Surface {
         let entry = self.row_at(pos)?;
         let text = entry.text()?;
         let flow = text.inline_at(self.shifted(&entry, pos))?;
-        let row = entry.row();
+        let row = entry.row().row;
         let index = row.flow_item(flow)?;
         let item = row.inline.get(index)?.clone();
         Some((entry, index, item))
@@ -451,7 +458,7 @@ impl Surface {
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values().find_map(|entry| {
-            let (index, _) = entry.row().block?;
+            let (index, _) = entry.row().row.block?;
             let rect = self.node_rect(&entry.block)?;
             rect.contains(pos).then_some(index)
         })
@@ -1491,6 +1498,30 @@ pub fn TextArea(
                 .collect::<Vec<usize>>()
         })
     });
+    let caret_lines = create_set_selector(move || {
+        state.cursors().track();
+        let starts = starts.get();
+        let carets = state.caret_indices().into_iter();
+        carets.map(|caret| line_of(&starts, caret)).collect()
+    });
+    let selects = create_memo(move || {
+        state.cursors().track();
+        let ranges = state.selection_ranges();
+        ranges.iter().any(|range| range.start < range.end)
+    });
+    let folds = create_memo(move || {
+        content.track();
+        let starts = starts.get();
+        let sections = state.sections().into_iter();
+        // Of several starting on one line, the first is the one its gutter folds.
+        sections
+            .rev()
+            .map(|section| {
+                let folded = section.collapsed || section.revealed;
+                (line_of(&starts, section.line_start), folded)
+            })
+            .collect::<HashMap<usize, bool>>()
+    });
     let line_numbers = create_memo(move || line_numbers.get());
     let gutter = create_memo(move || {
         let pixels_per_point = scale.get();
@@ -1575,6 +1606,9 @@ pub fn TextArea(
         held,
         starts,
         visible,
+        caret_lines,
+        selects,
+        folds,
         widgets,
         geometry,
         document,
