@@ -28,27 +28,20 @@ pub(super) struct Telling {
     /// Since when changes are unsaved with no save finished, and how many had by then.
     unsaved: Cell<Option<(Duration, u64)>>,
     slow: Cell<bool>,
-    /// Whether that less is left is told at once (`Self::at_once`).
-    at_once: Cell<bool>,
     /// When a step is asked for to look again (`Self::wait`).
     waits: Rc<Cell<Option<Duration>>>,
 }
 
 impl Telling {
-    /// Has the changes under way told as saved as soon as they are: whoever asked waits for that
-    /// (the host closing).
-    pub(super) fn at_once(&self) {
-        self.at_once.set(true);
-    }
-
     /// What is told of `now` after `last`, with `saves` finished by `at`, and when to look again
-    /// though nothing changes.
+    /// though nothing changes: that less is left `at_once` where whoever asked waits for it.
     pub(super) fn told(
         &self,
         now: SavingState,
         saves: u64,
         last: Option<&SavingState>,
         at: Duration,
+        at_once: bool,
     ) -> (SavingState, Option<Duration>) {
         let slow_at = self.slow_at(&now, saves, at);
         let now = SavingState {
@@ -61,7 +54,7 @@ impl Telling {
         };
         let Some(last) = last.filter(|last| {
             let less = left(&now) < left(last) && syncs(&now) && syncs(last);
-            less && !last.slow && !self.at_once.get()
+            less && !last.slow && !at_once
         }) else {
             self.settled.set(None);
             return (now, slow_at);
@@ -87,12 +80,7 @@ impl Telling {
         }
         let since = match self.unsaved.get() {
             Some((since, counted)) if counted == saves => since,
-            began => {
-                if began.is_none() {
-                    self.at_once.set(false);
-                }
-                at
-            }
+            _ => at,
         };
         self.unsaved.set(Some((since, saves)));
         if at >= since + SLOW {
