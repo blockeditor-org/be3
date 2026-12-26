@@ -34,7 +34,7 @@ use be_lib_ui_types::{
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
 use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
-use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_ui_types::{Motion, PreferenceLayer, TextScale, ThemeKind};
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -1421,6 +1421,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
     dark: jboolean,
     light: jboolean,
     reduce_motion: jboolean,
+    font_scale: jfloat,
 ) {
     send(Message::Preferences(PreferenceLayer {
         theme: match (dark, light) {
@@ -1430,6 +1431,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
         },
         motion: reduce_motion.then_some(Motion::Instant),
         canvas_touch: None,
+        text_scale: Some(TextScale::new(font_scale)),
     }));
 }
 

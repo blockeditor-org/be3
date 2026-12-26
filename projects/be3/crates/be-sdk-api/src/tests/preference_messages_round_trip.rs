@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_ui_types::TextScale;
 
 #[test]
 fn preference_messages_round_trip() {
@@ -9,6 +10,7 @@ fn preference_messages_round_trip() {
                     theme,
                     motion,
                     canvas_touch,
+                    text_scale: TextScale::new(1.3),
                 };
                 round_trips(&message);
             }

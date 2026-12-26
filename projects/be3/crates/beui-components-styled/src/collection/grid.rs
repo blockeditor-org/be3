@@ -5,6 +5,7 @@ use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
+use crate::text::use_text_room;
 use crate::tokens::{Length, Padding, Size, Space, TileSize};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{CollectionEntriesHandle, CollectionEntryHandle};
@@ -96,7 +97,7 @@ where
                                 <Frame width=Length::FILL>
                                     <RenameField
                                         @test_id={renaming.with(String::clone)}
-                                        height=RENAME_HEIGHT
+                                        height={use_text_room(RENAME_HEIGHT)}
                                         padding=Space::Xs
                                     />
                                 </Frame>

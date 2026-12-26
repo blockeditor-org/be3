@@ -1,13 +1,14 @@
 use beui_reactive::{Get, Memo, ReadSignal, Signal, Trigger, create_memo};
 use beui_types::Vec2;
 use beui_types::{
-    Motion, PreferenceLayer, PreferenceLayers, PreferenceSource, Preferences, ThemeKind,
+    Motion, PreferenceLayer, PreferenceLayers, PreferenceSource, Preferences, TextScale, ThemeKind,
 };
 
 #[derive(Clone, Copy)]
 struct PageSignals {
     theme: Signal<Option<ThemeKind>>,
     layers: Signal<PreferenceLayers>,
+    text_scale: Signal<TextScale>,
     motion: Signal<Option<Motion>>,
     viewport: Signal<Vec2>,
     pixels_per_point: Signal<f32>,
@@ -20,6 +21,7 @@ thread_local! {
     static SIGNALS: PageSignals = PageSignals {
         theme: crate::global_signal(None),
         layers: crate::global_signal(PreferenceLayers::default()),
+        text_scale: crate::global_signal(TextScale::default()),
         motion: crate::global_signal(None),
         viewport: crate::global_signal(Vec2::ZERO),
         pixels_per_point: crate::global_signal(1.0),
@@ -83,6 +85,11 @@ pub fn set_preference_layer(source: PreferenceSource, layer: PreferenceLayer) {
     let mut changed = layers.get_untracked();
     *changed.layer_mut(source) = layer;
     layers.set(changed);
+    signals().text_scale.set(changed.resolve().text_scale);
+}
+
+pub fn watch_text_scale() -> ReadSignal<TextScale> {
+    signals().text_scale.read_only()
 }
 
 pub fn chosen_theme() -> Memo<Option<ThemeKind>> {
@@ -101,6 +108,7 @@ fn browser_layer(signals: PageSignals) -> PreferenceLayer {
         theme: signals.theme.get(),
         motion: signals.motion.get(),
         canvas_touch: None,
+        text_scale: None,
     }
 }
 
