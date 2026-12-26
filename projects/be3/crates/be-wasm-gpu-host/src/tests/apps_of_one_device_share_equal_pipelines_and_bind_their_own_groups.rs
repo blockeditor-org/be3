@@ -3,7 +3,7 @@ use super::web::*;
 
 #[test]
 fn apps_of_one_device_share_equal_pipelines_and_bind_their_own_groups() {
-    let (apps, _shared) = apps();
+    let (apps, shared) = apps();
     let mut drawn = Vec::new();
     let mut computed = Vec::new();
     let mut apps = apps.map(|(mut gpu, device)| {
@@ -20,6 +20,7 @@ fn apps_of_one_device_share_equal_pipelines_and_bind_their_own_groups() {
     });
     assert_eq!(drawn[0], drawn[1], "the apps draw with one pipeline");
     assert_eq!(computed[0], computed[1], "and compute with one");
+    assert_eq!(shared.made().0, 2, "each made once");
 
     for (gpu, device, group_layout, render, compute) in &mut apps {
         let uniform = gpu.gpu_device_create_buffer(*device, buffer(GpuBufferUsage::UNIFORM));

@@ -59,6 +59,8 @@ pub(super) struct Surfaces {
     hovered: WindowId,
     /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+    /// What the root draws on, whose driver's cache the windows' own pipeline is made from.
+    display: be_wasm_host::Display,
 }
 
 /// One window's drawing of the root's layers for it.
@@ -147,6 +149,7 @@ impl Surfaces {
             hovered: WindowId::MAIN,
             reports: Rc::default(),
             paintings: Rc::default(),
+            display: Default::default(),
         };
         (document, surfaces)
     }
@@ -572,8 +575,13 @@ impl Surfaces {
         windows
     }
 
-    /// Shows the root's windows on the platform's displays.
-    pub(super) fn connect(&mut self, setup: &be_lib_window_system::app::Setup) {
+    /// Shows the root's windows on the platform's displays, drawn on the root's `display`.
+    pub(super) fn connect(
+        &mut self,
+        setup: &be_lib_window_system::app::Setup,
+        display: &be_wasm_host::Display,
+    ) {
+        self.display = display.clone();
         self.displays = setup.get::<Displays>().cloned();
     }
 
@@ -608,13 +616,14 @@ impl Surfaces {
             opened => self.origin(opened),
         });
         let main = shown.remove(&WindowId::MAIN).unwrap_or_default();
-        self.main.show(main, &self.paintings, document);
+        self.main
+            .show(main, &self.paintings, &self.display, document);
         for opened in self.opened.get_untracked() {
             let layers = shown.remove(&opened.id).unwrap_or_default();
             opened
                 .composited
                 .borrow_mut()
-                .show(layers, &self.paintings, document);
+                .show(layers, &self.paintings, &self.display, document);
         }
     }
 }
@@ -803,6 +812,7 @@ impl Composited {
         &mut self,
         layers: Vec<(Layer, Shown)>,
         paintings: &Rc<RefCell<BTreeMap<u64, Painting>>>,
+        display: &be_wasm_host::Display,
         document: &mut beui::native::Document,
     ) {
         // Where the frame changed what the window shows: each layer whose place or texture
@@ -822,6 +832,7 @@ impl Composited {
                 beui::native::painted_drawing(ShownLayers::new(
                     Rc::clone(&self.drawn),
                     Rc::clone(paintings),
+                    display.clone(),
                 ))
             }),
         };
@@ -1223,18 +1234,22 @@ pub(super) struct ShownLayers {
     /// A pixel of each fill color drawn so far, for the renderer that made it, which a fill's
     /// quad stretches over the layer's clip.
     fills: RefCell<Vec<(u64, [u8; 4], wgpu::Texture)>>,
+    /// What its pipeline is made through (`Display::making`).
+    display: be_wasm_host::Display,
 }
 
 impl ShownLayers {
     pub(super) fn new(
         layers: Rc<RefCell<Vec<(Layer, Shown)>>>,
         paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+        display: be_wasm_host::Display,
     ) -> Self {
         Self {
             layers,
             quads: Quads::default(),
             paintings,
             fills: RefCell::default(),
+            display,
         }
     }
 
@@ -1392,6 +1407,7 @@ impl Draw for ShownLayers {
         at: DrawAt,
     ) {
         let pipelines = Pipelines::of(device, at.renderer);
+        pipelines.pipeline_by(at.format, |make| self.display.making(make));
         let mut bound = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
             // Its fill first, over its whole clip, under its surface.

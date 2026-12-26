@@ -26,7 +26,12 @@ pub fn level(texture: &wgpu::Texture, level: u32) -> wgpu::TextureView {
 }
 
 impl Copier {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    /// Copies onto `format`, its pipeline made from what `cache` holds if its host keeps one.
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        cache: Option<&wgpu::PipelineCache>,
+    ) -> Self {
         let label = Some("copy");
         let shader = device.create_shader_module(wgpu::include_wgsl!("mips.wgsl"));
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
@@ -80,7 +85,7 @@ impl Copier {
                 targets: &[Some(format.into())],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         Self {
             layout,

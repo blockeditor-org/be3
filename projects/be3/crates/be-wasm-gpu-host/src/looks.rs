@@ -5,6 +5,7 @@
 //! none of them needs to know. Every present's drawing waits for the host to take what was
 //! presented (`Gpu::take_presented`), and goes in one submit.
 
+use crate::SharedPipelines;
 use crate::tables::HashMap;
 
 /// What a canvas's configuration asks of its pixels beyond what the compositors assume.
@@ -168,6 +169,7 @@ impl Looks {
     pub(crate) fn show(
         &mut self,
         device: &wgpu::Device,
+        pipelines: &SharedPipelines,
         encoder: &mut wgpu::CommandEncoder,
         look: Look,
         shown: &Shown,
@@ -184,26 +186,28 @@ impl Looks {
                 constants: &constants,
                 ..Default::default()
             };
-            let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("canvas look"),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module,
-                    entry_point: Some("vertex"),
-                    compilation_options: options.clone(),
-                    buffers: &[],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some("fragment"),
-                    compilation_options: options,
-                    targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
+            let pipeline = pipelines.making(|cache| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("canvas look"),
+                    layout: Some(layout),
+                    vertex: wgpu::VertexState {
+                        module,
+                        entry_point: Some("vertex"),
+                        compilation_options: options.clone(),
+                        buffers: &[],
+                    },
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module,
+                        entry_point: Some("fragment"),
+                        compilation_options: options,
+                        targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+                    }),
+                    multiview_mask: None,
+                    cache,
+                })
             });
             self.pipelines.insert(look, pipeline);
         }

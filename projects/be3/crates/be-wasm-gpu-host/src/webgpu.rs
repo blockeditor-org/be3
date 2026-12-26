@@ -20,8 +20,8 @@ mod surfaces;
 pub(crate) use passes::Recording;
 #[cfg(test)]
 pub(crate) use shared::Pool;
-pub use shared::SharedPipelines;
 pub(crate) use shared::{AppPipeline, GroupLayout, Module, PipelineLayout};
+pub use shared::{SharedPipelines, without_error};
 
 use std::collections::BTreeMap;
 

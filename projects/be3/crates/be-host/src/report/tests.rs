@@ -4,6 +4,7 @@ use beui::TouchId;
 
 mod a_full_report_of_the_busiest_minute_fits_a_chat;
 mod a_report_says_what_each_second_and_the_worst_frames_spent_on_what;
+mod a_report_says_what_the_gpus_driver_made_and_kept;
 mod frames_past_the_ring_replace_the_oldest;
 
 const REFRESH: Duration = Duration::from_micros(8_333);

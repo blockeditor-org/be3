@@ -189,6 +189,7 @@ fn echo_frames(
 
 mod a_code_cache_entry_that_is_not_whole_or_not_the_modules_is_refused;
 mod a_code_cache_entry_v8_refuses_costs_only_the_compile;
+mod a_display_beside_another_shares_its_pipelines;
 mod a_guest_asks_for_an_adapter_and_reports_its_ticket;
 mod a_guest_drives_wasi_webgpu_through_its_generated_bindings;
 mod a_guest_entered_deep_in_its_threads_stack_runs;
@@ -230,10 +231,18 @@ mod an_app_runs_on_a_thread_of_its_own;
 mod an_app_runs_on_when_another_is_interrupted;
 mod an_app_that_names_libraries_without_a_plan_is_refused;
 mod an_app_that_panics_reports_its_panic_message;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod an_entry_a_start_died_with_is_not_handed_to_the_driver_again;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod an_entry_the_driver_does_not_take_is_replaced;
 mod an_interrupted_app_stops_while_it_runs;
 mod an_interrupted_host_loads_no_app;
 mod each_app_numbers_its_generations_apart;
 mod every_wasi_call_a_pure_guest_is_answered_is_defined;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod kept_on_lavapipe;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod the_pipelines_a_driver_compiled_are_kept_for_the_next_start;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod the_words_an_app_relocates_are_listed_as_data;
 mod what_malloc_holds_of_freed_memory_is_given_back;

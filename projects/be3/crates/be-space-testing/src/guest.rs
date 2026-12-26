@@ -122,7 +122,7 @@ impl Root {
                 required_limits: be_wasm_gpu_guest::limits(),
                 ..Default::default()
             })?;
-            let copier = Copier::new(&device, FORMAT);
+            let copier = Copier::new(&device, FORMAT, None);
             *self.0.gpu.borrow_mut() = Some((device, queue, copier));
             self.0.size.set(Some(size));
             self.place(0.8);

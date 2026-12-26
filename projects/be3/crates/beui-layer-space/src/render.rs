@@ -619,7 +619,7 @@ impl Gpu {
             ..wgpu::SamplerDescriptor::default()
         });
         let blit_uniform = uniform_buffer(&device, "space blit", size_of::<BlitUniform>());
-        let copier = Copier::new(&device, setup.format);
+        let copier = Copier::new(&device, setup.format, None);
         let resources = beui_renderer_wgpu::Resources::new(&device, setup.format, &setup.lost);
         Self {
             device,
@@ -1024,7 +1024,7 @@ impl Gpu {
         let fill = self
             .fills
             .entry(format)
-            .or_insert_with(|| Copier::new(&self.device, format));
+            .or_insert_with(|| Copier::new(&self.device, format, None));
         let source = fill.source(&self.device, &panel.level);
         fill.draw(encoder, &source, texture);
     }
