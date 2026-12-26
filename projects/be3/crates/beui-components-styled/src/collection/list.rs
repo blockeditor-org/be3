@@ -7,7 +7,7 @@ use crate::Length;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::row::{RowLabel, RowSize};
-use crate::text::TextColor;
+use crate::text::{TextColor, use_text_room};
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{CollectionEntriesHandle, CollectionEntryHandle};
@@ -246,7 +246,7 @@ where
                         >
                             <RenameField
                                 @test_id={renaming.with(String::clone)}
-                                height=Size::Row
+                                height={use_text_room(Size::Row)}
                                 padding=Space::Xs
                             />
                         </Show>

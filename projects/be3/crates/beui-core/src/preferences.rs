@@ -1,11 +1,12 @@
-//! A document's preferences as resolved from their layers (theme, motion, canvas touch), and the
-//! colour definitions it resolves named colours in.
+//! A document's preferences as resolved from their layers (theme, motion, canvas touch, text
+//! scale), and the colour definitions it resolves named colours in.
 
 use crate::document::Document;
 use beui_reactive::{Get, Set};
 use beui_types::color::ColorScheme;
 use beui_types::{
-    CanvasTouch, Color, Color32, ColorDefinitions, Motion, PreferenceLayers, Preferences, ThemeKind,
+    CanvasTouch, Color, Color32, ColorDefinitions, Motion, PreferenceLayers, Preferences,
+    TextScale, ThemeKind,
 };
 use std::rc::Rc;
 
@@ -15,6 +16,7 @@ pub struct DocumentPreferences {
     motion: ::beui_reactive::OwnedSignal<Motion>,
     theme: ::beui_reactive::OwnedSignal<ThemeKind>,
     canvas_touch: ::beui_reactive::OwnedSignal<CanvasTouch>,
+    text_scale: ::beui_reactive::OwnedSignal<TextScale>,
     layers: ::beui_reactive::OwnedSignal<PreferenceLayers>,
     colors: Rc<ColorDefinitions>,
 }
@@ -25,6 +27,7 @@ impl DocumentPreferences {
             motion: ::beui_reactive::OwnedSignal::new(Motion::default()),
             theme: ::beui_reactive::OwnedSignal::new(ThemeKind::default()),
             canvas_touch: ::beui_reactive::OwnedSignal::new(Default::default()),
+            text_scale: ::beui_reactive::OwnedSignal::new(Default::default()),
             layers: ::beui_reactive::OwnedSignal::new(Default::default()),
             colors: Rc::default(),
         }
@@ -46,12 +49,18 @@ impl DocumentPreferences {
             theme: self.theme.get_untracked(),
             motion: self.motion.get_untracked(),
             canvas_touch: self.canvas_touch.get_untracked(),
+            text_scale: self.text_scale.get_untracked(),
         }
     }
 
     /// What a touch on a canvas does (draw or pan), as it changes.
     pub fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<CanvasTouch> {
         self.canvas_touch.read_only()
+    }
+
+    /// How much larger than drawn the person has text shown, as it changes.
+    pub fn watch_text_scale(&self) -> ::beui_reactive::ReadSignal<TextScale> {
+        self.text_scale.read_only()
     }
 
     pub(crate) fn color_scheme(&self) -> ColorScheme {
@@ -99,6 +108,7 @@ impl DocumentPreferences {
         let held = &document.preferences;
         let (motion, theme) = (held.motion.handle(), held.theme.handle());
         let (canvas_touch, held_layers) = (held.canvas_touch.handle(), held.layers.handle());
+        let text_scale = held.text_scale.handle();
         let preferences = layers.resolve();
         document.lend(|| {
             held_layers.set(layers);
@@ -113,6 +123,7 @@ impl DocumentPreferences {
                 theme.set(preferences.theme);
             }
             canvas_touch.set(preferences.canvas_touch);
+            text_scale.set(preferences.text_scale);
             repaints
         })
     }

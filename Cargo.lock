@@ -4745,6 +4745,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pollster",
  "rfd",
+ "windows-sys 0.61.2",
  "winit",
  "x11rb",
 ]

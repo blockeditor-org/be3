@@ -15,7 +15,7 @@ use beui_view::types::{
 use super::DocumentMarker;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::text::{TextColor, TextSize};
+use crate::text::{TextColor, TextSize, use_text_room};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
 
@@ -217,16 +217,14 @@ fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
     });
     let color = create_memo(move || ink.tone(style.get().tone));
     let font = create_memo(move || style.get().font);
+    let scale = use_text_scale();
+    let icon_font = create_memo(move || FontId::proportional(TextSize::Lg.at(scale.get())));
     view! {
-        <Frame height=WIDGET_HEIGHT fill radius=WIDGET_RADIUS>
+        <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=WIDGET_RADIUS>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Show value={move || icon.with(Option::is_some)}>
                     <Frame width=WIDGET_ICON_WIDTH>
-                        <primitives::Text
-                            font={FontId::proportional(TextSize::Lg.px())}
-                            color
-                            align=TextAlign::Center
-                        >
+                        <primitives::Text font={icon_font} color align=TextAlign::Center>
                             <primitives::Icon glyph={icon} />
                         </primitives::Text>
                     </Frame>

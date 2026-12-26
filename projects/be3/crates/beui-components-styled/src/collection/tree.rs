@@ -8,7 +8,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
 use crate::scroll::Scroll;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::{Density, use_density};
 use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
@@ -34,7 +34,7 @@ const REVEAL_PADDING: Space = Space::Md;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Metrics {
-    row: f32,
+    row: Size,
     indent: f32,
     spacing: f32,
     chevron: f32,
@@ -46,20 +46,24 @@ struct Metrics {
 fn metrics(density: Density) -> Metrics {
     match density {
         Density::Compact => Metrics {
-            row: Size::Row.px(),
+            row: Size::Row,
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
             glyph: TextSize::Xs,
         },
         Density::Comfortable => Metrics {
-            row: Size::TouchRow.px(),
+            row: Size::TouchRow,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
             glyph: TextSize::Lg,
         },
     }
+}
+
+fn row_height(sized: Memo<Metrics>) -> Memo<Size> {
+    use_text_room(create_memo(move || sized.get().row))
 }
 
 /// The [`Collection`](super::Collection) it is placed in as a tree: the face of unstyled's
@@ -88,8 +92,10 @@ where
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let viewport = NodeRef::new();
     let density = use_density();
+    let sized = create_memo(move || metrics(density.get()));
     let spacing = create_memo(move || spacing.get());
-    let row_size = create_memo(move || metrics(density.get()).row + spacing.get().px());
+    let height = row_height(sized);
+    let row_size = create_memo(move || height.get().px() + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.
     let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));
     let row = RenderFn::new(move |key: Prop<K>| {
@@ -173,7 +179,7 @@ where
     } = handle.clone();
     let density = use_density();
     let sized = create_memo(move || metrics(density.get()));
-    let height = create_memo(move || Size::Custom(sized.get().row));
+    let height = row_height(sized);
     let (fill, border) = highlight(&handle);
     let renaming = store(part_id(&named, "rename"));
     let lead = {
@@ -186,7 +192,7 @@ where
         <LeadingAnd leading>{shown}</LeadingAnd>
     };
     let field_height =
-        create_memo(move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px()));
+        create_memo(move || Size::Custom(height.get().px() - 2.0 * OUTLINE_WIDTH.px()));
     let field = move || {
         view! {
             <LeadingAnd leading={lead()}>
@@ -322,7 +328,7 @@ fn ChevronFace(
     });
     let indent = create_memo(move || Space::Custom(item.get().depth as f32 * sized.get().indent));
     let width = create_memo(move || Size::Custom(sized.get().chevron));
-    let height = create_memo(move || Size::Custom(sized.get().row));
+    let height = row_height(sized);
     let glyph_size = create_memo(move || sized.get().glyph);
     view! {
         <Tooltip label={label}>

@@ -24,6 +24,7 @@ x11rb = { workspace = true, features = ["xtest"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 accesskit_windows.workspace = true
 clipboard-win.workspace = true
+windows-sys = { workspace = true, features = ["Win32_System_Registry"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos.workspace = true
