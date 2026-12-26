@@ -161,8 +161,8 @@ impl State {
                 };
                 let middle = |entry: Entry| {
                     let tab = *state.entry_tabs(entry).first()?;
-                    let tab = measure(handles.get(&tab)?.0.try_get()?).get_untracked()?;
-                    Some(along.main(tab.rect.translate(local).center().to_vec2()))
+                    let tab = shown_rect(&handles.get(&tab)?.0)?;
+                    Some(along.main(tab.translate(local).center().to_vec2()))
                 };
                 let middles = state.entries(leaf).into_iter().filter_map(middle).collect();
                 Some((leaf, rect, along, middles))

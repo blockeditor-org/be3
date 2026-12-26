@@ -1744,13 +1744,13 @@ fn OwnPlaceFixture() -> NodeId {
         })
     });
     let row = view! {
-        <Frame width=200.0 height=20.0 fill={AMBER} @test_id="own_place.row" />
+        <Frame height=20.0 fill={AMBER} @test_id="own_place.row" />
     };
     let item = view! {
         <Frame width=20.0 height=20.0 fill={AMBER} @test_id="own_place.item" />
     };
     let rows = view! {
-        <Frame width=240.0 height=80.0 fill={PAPER}>
+        <Frame width=240.0 height=100.0 fill={PAPER}>
             <styled::Scroll>
                 <List spacing=0.0>
                     <Frame width=240.0 height=60.0 fill={GREEN} />

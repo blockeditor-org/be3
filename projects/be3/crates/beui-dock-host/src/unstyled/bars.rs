@@ -1253,7 +1253,7 @@ fn held_size(dock: State, slot: NodeRef) -> Signal<Option<Vec2>> {
         move |&moving, _| {
             let laid = moving.then(|| slot.try_get()).flatten();
             let laid = laid.and_then(|slot| measure(slot).get_untracked());
-            held.set(laid.map(|laid| laid.rect.size()));
+            held.set(laid.map(|laid| laid.size()));
         },
     );
     held

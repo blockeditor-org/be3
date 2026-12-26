@@ -3,10 +3,9 @@
 
 use be_lib_stable_hash::HashSet;
 use beui_reactive::{OwnedSignal, OwnedTrigger, ReadSignal, Set, Trigger};
-use beui_types::{NodeId, Rect, Vec2};
+use beui_types::{NodeId, Pos2, Rect, Vec2};
 
 use super::Document;
-use crate::base::frame::FrameNode;
 use crate::base::text::{LaidText, TextNode};
 use crate::node::{NodeMap, Placed, SpaceId};
 
@@ -16,6 +15,9 @@ pub(super) struct Measures {
     texts: NodeMap<OwnedSignal<Option<LaidText>>>,
     /// Woken when a node, or what is inside one, moves in the space it is in.
     follows: NodeMap<OwnedTrigger>,
+    /// The children of the frames that move them, each with its frame and where that holds it before
+    /// moving it.
+    held: NodeMap<(NodeId, Pos2)>,
     /// The nodes above and every one above those: a node placed anew is looked through only
     /// where one of them is.
     asked: HashSet<NodeId>,
@@ -30,6 +32,7 @@ impl Measures {
         self.rects.remove(&id);
         self.texts.remove(&id);
         self.follows.remove(&id);
+        self.held.remove(&id);
         self.asked.remove(&id);
     }
 
@@ -67,12 +70,14 @@ impl Document {
     /// it that moves what it holds.
     pub fn follow(&mut self, id: NodeId) -> Vec<Trigger> {
         let mut hosts = vec![id];
+        let mut child = id;
         let mut space = self.rects.placed(&id).and_then(|placed| placed.space);
-        while let Some(held) = space {
-            if held.slot() > 0 {
-                hosts.push(held.node());
+        while let Some(within) = space {
+            if within.slot() > 0 || self.held_by(child, within).is_some() {
+                hosts.push(within.node());
             }
-            space = self.rects.space_above(held);
+            child = within.node();
+            space = self.rects.space_above(within);
         }
         hosts
             .into_iter()
@@ -106,8 +111,24 @@ impl Document {
         }
     }
 
-    /// Layout placed `id` in its parent, `moved` if not as before.
-    pub(super) fn tell_placed(&mut self, id: NodeId, moved: bool) {
+    /// The frame being laid out, which moves its child `id`, holds it at `at` before that.
+    pub(crate) fn hold_child(&mut self, id: NodeId, at: Pos2) {
+        let Some(frame) = self.layout_parent else {
+            return;
+        };
+        if self.measures.held.insert(id, (frame, at)) != Some((frame, at)) {
+            self.tell_anew(id);
+        }
+    }
+
+    /// Where a frame that moves `id` holds it, `id` being placed in that frame's space `within`.
+    fn held_by(&self, id: NodeId, within: SpaceId) -> Option<Pos2> {
+        let (frame, at) = self.measures.held.get(&id)?;
+        (within == SpaceId::of(*frame)).then_some(*at)
+    }
+
+    /// Layout placed `id` at `placed`, where it was at `previous`.
+    pub(super) fn tell_placed(&mut self, id: NodeId, previous: Option<Placed>, placed: Placed) {
         if !self.measures.asked.contains(&id) {
             return;
         }
@@ -115,12 +136,22 @@ impl Document {
         if let Some(parent) = self.layout_parent.or_else(|| self.arena.parent(id)) {
             self.note_asked(parent);
         }
+        let mut moved = previous != Some(placed);
+        if moved
+            && let Some(frame) = placed.space
+            && self.held_by(id, frame).is_some()
+        {
+            self.tell_carried(frame.node());
+            moved = previous.is_none_or(|previous| {
+                previous.space != placed.space || previous.rect.size() != placed.rect.size()
+            });
+        }
         if moved || self.measures.texts.contains_key(&id) {
             self.measures.placed.push(id);
         }
     }
 
-    pub(super) fn tell_unplaced(&mut self, id: NodeId) {
+    pub(super) fn tell_anew(&mut self, id: NodeId) {
         if self.measures.asked.contains(&id) {
             self.measures.placed.push(id);
         }
@@ -137,25 +168,20 @@ impl Document {
         let mut placed = self.rects.placed(&id)?;
         let size = placed.rect.size();
         let mut at = Vec2::ZERO;
+        let mut child = id;
         loop {
             let within = placed.space.filter(|space| space.slot() == 0);
-            let held = within.and_then(|space| self.held_by_frame(space.node()));
-            at += held.unwrap_or(placed.rect.min.to_vec2());
-            match within
-                .filter(|_| held.is_none())
-                .and_then(|space| self.rects.placed(&space.node()))
-            {
-                Some(above) => placed = above,
-                None => break,
-            }
+            let held = within.and_then(|space| self.held_by(child, space));
+            at += held.unwrap_or(placed.rect.min).to_vec2();
+            let above = within.filter(|_| held.is_none()).map(|space| space.node());
+            let Some((above, at_above)) =
+                above.and_then(|above| Some((above, self.rects.placed(&above)?)))
+            else {
+                break;
+            };
+            (child, placed) = (above, at_above);
         }
-        Some(Rect::from_min_size(beui_types::Pos2::ZERO + at, size))
-    }
-
-    /// Where a frame that moves its child holds it before moving it.
-    fn held_by_frame(&self, id: NodeId) -> Option<Vec2> {
-        let frame = self.arena.kind_of::<FrameNode>(id)?;
-        self.arena.get_as::<FrameNode>(frame).holds_at()
+        Some(Rect::from_min_size(Pos2::ZERO + at, size))
     }
 
     fn laid_text(&self, id: NodeId) -> Option<LaidText> {
@@ -189,10 +215,12 @@ impl Document {
                 texts.push((watched.handle(), self.laid_text(id)));
             }
             woken.extend(self.measures.follows.get(&id).map(OwnedTrigger::handle));
+            let within = SpaceId::of(id);
             let inside = |child: &NodeId| {
                 self.rects
                     .placed(child)
-                    .is_some_and(|placed: Placed| placed.space == Some(SpaceId::of(id)))
+                    .is_some_and(|placed| placed.space == Some(within))
+                    && self.held_by(*child, within).is_none()
             };
             moved.extend(self.placements.children(id).iter().copied().filter(inside));
         }

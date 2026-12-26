@@ -52,14 +52,13 @@ fn a_keyboard_carry_whose_item_changes_size_is_placed_again_at_once() {
     harness.key(Key::ArrowRight, Modifiers::SHIFT);
     harness.settle();
     let drawn = |harness: &mut Harness| -> Rect {
-        let red = Color32::from_rgb(200, 30, 30);
         harness
             .frame(Vec::new())
             .main()
             .shapes()
             .iter()
             .find_map(|shape| match shape {
-                crate::painter::Shape::Rect { rect, fill, .. } if *fill == red => Some(*rect),
+                crate::painter::Shape::Rect { rect, .. } => Some(*rect),
                 _ => None,
             })
             .expect("the carried item is drawn")

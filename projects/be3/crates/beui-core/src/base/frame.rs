@@ -9,7 +9,7 @@ use beui_types::Corners;
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::PixelGrid;
-use beui_types::{Pos2, Rect, Vec2, vec2};
+use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
@@ -42,8 +42,6 @@ pub struct FrameNode {
     pub translate: Vec2,
     /// Whether it was given a translation, so that it moves its child, by none too.
     moves: bool,
-    /// Where its child was last laid out, before the translation.
-    laid_at: Pos2,
     /// The translation its child was last laid out by.
     laid_by: Vec2,
     /// How far in its padding put its child when it was laid out.
@@ -100,11 +98,6 @@ impl FrameNode {
 
     pub(crate) fn moved(&self, grid: PixelGrid) -> Vec2 {
         grid.snap_vec(self.translate)
-    }
-
-    /// Where it holds its child before moving it, for one that moves its child.
-    pub(crate) fn holds_at(&self) -> Option<Vec2> {
-        self.moves.then_some(self.laid_at.to_vec2())
     }
 
     fn off_screen(&self, painter: &Painter, rects: &Rects, rect: Rect) -> bool {
@@ -230,7 +223,6 @@ impl Default for FrameNode {
             style: FrameStyle::default(),
             translate: Vec2::ZERO,
             moves: false,
-            laid_at: Pos2::ZERO,
             laid_by: Vec2::ZERO,
             laid_inset: Vec2::ZERO,
             rotate: 0.0,
@@ -375,7 +367,9 @@ impl Element for FrameNode {
                 outer.max - vec2(padding.right, padding.bottom),
             );
             let content = self.content_rect(doc, painter, child, inner);
-            self.laid_at = content.min;
+            if self.moves {
+                doc.hold_child(child, content.min);
+            }
             crate::layout::layout(doc, painter, child, content.translate(self.laid_by), out);
         }
     }

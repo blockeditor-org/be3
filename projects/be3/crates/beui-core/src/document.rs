@@ -1292,7 +1292,7 @@ impl Document {
         let children = self.placements.drop(id);
         if out.remove(&id).is_some() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
-            self.tell_unplaced(id);
+            self.tell_anew(id);
         }
         dropped.push(id);
         for child in children {
@@ -1390,7 +1390,8 @@ impl Document {
             rect,
             space: given.space,
         };
-        let moved = out.insert(id, placed) != Some(placed);
+        let previous = out.insert(id, placed);
+        let moved = previous != Some(placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
         if moved {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
@@ -1398,7 +1399,7 @@ impl Document {
         if moved {
             self.repaint_painter_of(id);
         }
-        self.tell_placed(id, moved);
+        self.tell_placed(id, previous, placed);
         true
     }
 
@@ -1423,7 +1424,7 @@ impl Document {
         };
         let previous = out.insert(id, placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
-        self.tell_placed(id, previous != Some(placed));
+        self.tell_placed(id, previous, placed);
         self.arena.clear_unplaced(id);
         if self.arena.get(id).paints_from_layout() {
             self.arena.note_relaid(id);
