@@ -251,7 +251,7 @@ pub(super) struct MenuParts {
     close_wanted: Rc<Cell<bool>>,
     panel_asked: Rc<Cell<Option<HostPanel>>>,
     menu_shows: MenuShows,
-    waker: Waker,
+    redraw: Redraw,
 }
 
 impl MenuParts {
@@ -266,21 +266,21 @@ impl MenuParts {
             close_wanted,
             panel_asked,
             menu_shows,
-            waker,
+            redraw,
         } = self;
-        let wakes = waker.clone();
+        let wakes = redraw.clone();
         let want = Callback::new(move |asking: Asking| {
             *wanted.borrow_mut() = Some(asking);
-            wakes.wake();
+            wakes.ask();
         });
-        let closes = waker.clone();
+        let closes = redraw.clone();
         let close = Callback::new(move |()| {
             close_wanted.set(true);
-            closes.wake();
+            closes.ask();
         });
         let panel = Callback::new(move |shown: HostPanel| {
             panel_asked.set(Some(shown));
-            waker.wake();
+            redraw.ask();
         });
         let core = create_signal(core);
         let saving = create_signal(saving);
@@ -310,7 +310,7 @@ impl Root {
             close_wanted: Rc::clone(&self.close_wanted),
             panel_asked: Rc::clone(&self.panel_asked),
             menu_shows: Rc::clone(&self.menu_shows),
-            waker: self.waker.clone(),
+            redraw: self.redraw.clone(),
         }
     }
 
@@ -481,7 +481,6 @@ impl Root {
         let beui = self.beui.borrow().clone()?;
         let id = PANEL_SURFACES + self.panels_made.get();
         self.panels_made.set(self.panels_made.get() + 1);
-        let waker = self.waker.clone();
         let statistics: Rc<Cell<Option<Shown>>> = Rc::default();
         let shown = Rc::clone(&statistics);
         let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
@@ -493,19 +492,19 @@ impl Root {
             state: None,
             saving: self.saving_now.borrow().clone(),
         };
-        let (asked, wakes_stop) = (Rc::clone(&self.apps_asked), self.waker.clone());
+        let (asked, wakes_stop) = (Rc::clone(&self.apps_asked), self.redraw.clone());
         let (toasts, own) = (Rc::clone(&self.toasts), Rc::clone(&self.own_toasts));
-        let wakes_copied = self.waker.clone();
+        let wakes_copied = self.redraw.clone();
         let copies = move |()| {
             let wake = wakes_copied.clone();
-            copy_performance_report(Rc::clone(&toasts), Rc::clone(&own), move || wake.wake());
+            copy_performance_report(Rc::clone(&toasts), Rc::clone(&own), move || wake.ask());
         };
         let panel = place.panel;
         let menu = self.menu_parts(id);
         let report: Rc<Cell<PanelReport>> = Rc::default();
         // What the menu says of itself reaches its placer with the next settle, which a frame
         // brings.
-        let (said, wakes, sheet) = (Rc::clone(&report), self.waker.clone(), place.sheet);
+        let (said, wakes, sheet) = (Rc::clone(&report), self.redraw.clone(), place.sheet);
         let shape = move || {
             let (sized, wakes_sized) = (Rc::clone(&said), wakes.clone());
             let wants = Callback::new(move |size: Vec2| {
@@ -513,7 +512,7 @@ impl Root {
                 if now.size != Some(size) {
                     now.size = Some(size);
                     sized.set(now);
-                    wakes_sized.wake();
+                    wakes_sized.ask();
                 }
             });
             let (said, wakes) = (Rc::clone(&said), wakes.clone());
@@ -522,7 +521,7 @@ impl Root {
                 if !now.done {
                     now.done = true;
                     said.set(now);
-                    wakes.wake();
+                    wakes.ask();
                 }
             });
             match sheet {
@@ -539,7 +538,7 @@ impl Root {
             id,
             pixels,
             place.raster,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || match panel {
                 HostPanel::Performance => {
                     let statistics = create_signal(HostStatistics {
@@ -572,7 +571,7 @@ impl Root {
                     listed.set(Some(apps));
                     let stop = Callback::new(move |(app, crash): (String, bool)| {
                         asked.borrow_mut().push((app, crash));
-                        wakes_stop.wake();
+                        wakes_stop.ask();
                     });
                     view! {
                         <Root>

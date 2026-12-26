@@ -1,15 +1,5 @@
 use super::*;
 
-/// The count drive's `frames` gives for `name` (`window`, or a program's own line).
-pub(super) fn counted(frames: &str, name: &str) -> u64 {
-    frames
-        .lines()
-        .find_map(|line| line.strip_prefix(&format!("{name}: ")))
-        .and_then(|rest| rest.split(' ').next())
-        .and_then(|count| count.parse().ok())
-        .unwrap_or_else(|| panic!("drive counts {name}'s frames:\n{frames}"))
-}
-
 #[test]
 fn an_idle_text_steps_the_root_once_a_frame() {
     let mut host = HostTest::start(Options::default());

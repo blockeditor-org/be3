@@ -1,4 +1,4 @@
-use super::{an_idle_text_steps_the_root_once_a_frame::counted, *};
+use super::*;
 
 /// The texts beside each other are laid out at their new widths and the workspace that holds them
 /// at the splitter's new place, each in one step, and painted in the next, in one frame of the

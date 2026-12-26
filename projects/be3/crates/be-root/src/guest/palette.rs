@@ -191,7 +191,7 @@ impl Root {
         if !named.is_empty() {
             let asked = be_sdk_root::stack::reached(|stack| stack.block_names(named.clone()));
             let names = Rc::clone(&names);
-            let waker = self.waker.clone();
+            let redraw = self.redraw.clone();
             be_wasm_ops::guest::spawn(async move {
                 // A stack that stopped answering names none.
                 if let Ok(answer) = asked.await {
@@ -202,7 +202,7 @@ impl Root {
                             .filter_map(|(block, name)| Some((block, name?)))
                             .collect(),
                     );
-                    waker.wake();
+                    redraw.ask();
                 }
             });
         }
@@ -213,15 +213,14 @@ impl Root {
         let chosen: Rc<RefCell<Option<String>>> = Rc::default();
         let closed: Rc<Cell<bool>> = Rc::default();
         let (picks, closes) = (Rc::clone(&chosen), Rc::clone(&closed));
-        let waker = self.waker.clone();
-        let wakes = self.waker.clone();
+        let wakes = self.redraw.clone();
         let window = self.window.get();
         let surface = BeuiSurface::new(
             &beui,
             PALETTE_SURFACE,
             window.whole(),
             window.pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let open = create_signal(true);
                 let query = create_signal(String::new());
@@ -232,13 +231,13 @@ impl Root {
                 shown_out.set(Some(shown));
                 if let Some(typed_out) = typed_out.clone() {
                     // Quick open asks the host again as what is typed changes.
-                    let asks = wakes.clone();
+                    let wakes_typed = wakes.clone();
                     create_effect_on(
                         move || query.get(),
                         move |typed, _| {
                             *typed_out.borrow_mut() = Some(typed.clone());
                             shown.pending.set(true);
-                            asks.wake();
+                            wakes_typed.ask();
                         },
                     );
                 }
@@ -247,7 +246,7 @@ impl Root {
                 create_effect(move || {
                     if !open.get() {
                         closes.set(true);
-                        wakes_too.wake();
+                        wakes_too.ask();
                     }
                 });
                 view! {
@@ -262,7 +261,7 @@ impl Root {
                             id="root.palette"
                             on_select={move |key: String| {
                                 *picks.borrow_mut() = Some(key);
-                                wakes.wake();
+                                wakes.ask();
                             }}
                         />
                     </Root>
@@ -564,7 +563,7 @@ impl Root {
             blocks.finding = Some(Rc::clone(&stop));
             let finding = be_sdk_root::stack::reached(|stack| stack.find_blocks(typed));
             let found = Rc::clone(&blocks.found);
-            let waker = self.waker.clone();
+            let redraw = self.redraw.clone();
             be_wasm_ops::guest::spawn(async move {
                 let mut finding = std::pin::pin!(finding);
                 let answer = std::future::poll_fn(|context| {
@@ -579,7 +578,7 @@ impl Root {
                 // stops the root too.
                 if let Some(Ok(answer)) = answer {
                     *found.borrow_mut() = Some(answer);
-                    waker.wake();
+                    redraw.ask();
                 }
             });
         }

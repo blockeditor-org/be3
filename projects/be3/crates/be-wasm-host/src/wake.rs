@@ -11,18 +11,18 @@ pub(crate) struct Wake {
 
 impl Wake {
     pub(crate) fn wake(&self) {
-        self.woken.store(true, Ordering::Release);
+        self.woken.store(true, Ordering::SeqCst);
         if let Some(notify) = self.notify.get() {
             notify();
         }
     }
 
     pub(crate) fn take(&self) -> bool {
-        self.woken.swap(false, Ordering::AcqRel)
+        self.woken.swap(false, Ordering::SeqCst)
     }
 
     pub(crate) fn woken(&self) -> bool {
-        self.woken.load(Ordering::Acquire)
+        self.woken.load(Ordering::SeqCst)
     }
 
     pub(crate) fn notify(&self, notify: impl Fn() + Send + Sync + 'static) {
