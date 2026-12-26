@@ -282,7 +282,7 @@ pub struct DockTabMenu {
 }
 
 thread_local! {
-    static NEXT_MENU: Cell<u64> = const { Cell::new(1) };
+    static NEXT_KEY: Cell<u64> = const { Cell::new(1) };
 }
 
 /// Hands the enclosing tab's menu to the dock: shown behind More, with `.pin(..)` actions moved into
@@ -291,7 +291,7 @@ pub fn dock_menu(items: Memo<Vec<MenuNode>>) {
     let Some(DockTabMenu { tab, menu }) = use_context::<DockTabMenu>() else {
         return;
     };
-    let key = NEXT_MENU.with(|next| next.replace(next.get() + 1));
+    let key = NEXT_KEY.with(|next| next.replace(next.get() + 1));
     menu.update(|all| {
         all.insert(tab, (key, items));
     });
@@ -312,6 +312,38 @@ pub fn dock_menu_items(menus: ReadSignal<DockMenus>, tab: Option<TabId>) -> Vec<
         .with(|menus| menus.get(&tab).map(|(_, items)| *items))
         .map(|items| items.get())
         .unwrap_or_default()
+}
+
+/// The tabs whose panels hold something yet to open, by what does (`dock_opening`).
+pub type DockOpenings = Vec<(TabId, u64)>;
+
+#[derive(Clone, Copy)]
+pub struct DockTabOpening {
+    pub tab: TabId,
+    pub openings: Signal<DockOpenings>,
+}
+
+/// Tells the dock that the enclosing tab's panel holds something that opens only while it is shown (a
+/// child block's editor), while `opens`: a page that back leads to is shown until it opened.
+pub fn dock_opening(opens: Memo<bool>) {
+    let Some(DockTabOpening { tab, openings }) = use_context::<DockTabOpening>() else {
+        return;
+    };
+    let key = NEXT_KEY.with(|next| next.replace(next.get() + 1));
+    create_effect(move || {
+        let opens = opens.get();
+        openings.update(|all| {
+            all.retain(|(_, held)| *held != key);
+            if opens {
+                all.push((tab, key));
+            }
+        });
+    });
+    on_cleanup(move || {
+        if openings.is_alive() {
+            openings.update(|all| all.retain(|(_, held)| *held != key));
+        }
+    });
 }
 
 pub trait DockBarDriver {

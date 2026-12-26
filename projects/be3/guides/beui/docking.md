@@ -212,7 +212,10 @@ joined in, that document (`DockState::left_going_back`), unless its tab says `ba
 program's window, whose close ends the program). `Docking`'s `root` names the tab under every other
 where the dock is too narrow for panes and stacks its tabs (a workspace's files): back goes there from
 a tab no visit led to, as in a saved layout, and ends there, however it was reached. A dock joined into
-another gives it no root. The switcher walks
+another gives it no root. A stacked dock builds the page back leads to beneath the one shown, and
+shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
+it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
+it at once, also in a dock restored on another page. The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.

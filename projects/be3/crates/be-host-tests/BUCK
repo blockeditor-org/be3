@@ -237,6 +237,7 @@ APPS = {
     "on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet": ["text"],
     "on_a_phone_the_files_are_under_whatever_the_app_opens_on": ["text"],
     "on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops": ["text"],
+    "on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read": ["text"],
     "on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames": [],
     "on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it": ["chat"],
     "on_e_paper_a_line_parts_the_files_from_the_editors": ["desktop", "settings"],

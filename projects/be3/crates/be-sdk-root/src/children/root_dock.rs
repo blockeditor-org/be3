@@ -153,6 +153,37 @@ impl Children {
         std::mem::take(&mut self.root_dock.updates)
     }
 
+    /// The bodies of the root's dock that opened: laid out, and each child placed in one drawn once,
+    /// or failed.
+    pub fn opened_docked(&self) -> Vec<ChildId> {
+        let Some((app, _)) = &self.root_dock.session else {
+            return Vec::new();
+        };
+        let opens = |body: &&TabAsk| {
+            self.shown.iter().any(|child| {
+                child.placed
+                    && (child.placer, child.view) == (body.editor, ViewId(body.tab))
+                    && match &*child.editor.showing.borrow() {
+                        Showing::Opening => true,
+                        Showing::Shown { .. } => !child.shows_frame(),
+                        Showing::Label | Showing::Failed(_) => false,
+                    }
+            })
+        };
+        // A view that placed something was laid out before it is painted.
+        let laid = |body: &&TabAsk| {
+            self.placing.contains(&(body.editor, ViewId(body.tab)))
+                || (self.root_dock.screen(body))
+                    .is_some_and(|screen| app.painted_size(screen).is_some())
+        };
+        let bodies = self.root_dock.bodies.iter();
+        bodies
+            .filter(laid)
+            .filter(|body| !opens(body))
+            .map(|body| body.body)
+            .collect()
+    }
+
     /// What the windows in the root's dock's bodies asked of it since this was last asked.
     pub fn take_dock_asks(&mut self) -> Vec<DockAsk> {
         std::mem::take(&mut self.root_dock.asks)

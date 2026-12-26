@@ -30,6 +30,11 @@ const WINDOW: WindowSize = WindowSize {
     size: beui::vec2(1100.0, 720.0),
     scale: 1.0,
 };
+/// A phone's, which fills its screen.
+const PHONE: WindowSize = WindowSize {
+    size: beui::vec2(390.0, 844.0),
+    scale: 1.0,
+};
 /// An e-paper tablet's window, as `EPAPER_SIZE` gives it, which fills its screen.
 const EPAPER: WindowSize = WindowSize {
     size: beui::vec2(936.0, 1248.0),
@@ -202,6 +207,7 @@ impl InProcess {
             epaper: options.epaper,
             over: options.space.map(str::to_owned),
             share_sheet: false,
+            phone: false,
             others: Arc::clone(&world.hosts),
         };
         let worker = Worker::start(opening)?;
@@ -307,6 +313,11 @@ impl InProcess {
         self.done(Job::GiveShareSheet)
     }
 
+    /// Gives it a phone's window from its next start on.
+    pub(crate) fn put_on_phone(&mut self) -> Result<(), String> {
+        self.done(Job::PutOnPhone)
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -369,6 +380,8 @@ struct Opening {
     epaper: bool,
     /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
     share_sheet: bool,
+    /// Whether its window is a phone's (`InProcess::put_on_phone`).
+    phone: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
@@ -389,9 +402,10 @@ impl Opening {
                 (advance.lock().unwrap_or_else(PoisonError::into_inner))(to);
             }),
             wall: be_sim_host::WALL,
-            window: match self.epaper {
-                true => EPAPER,
-                false => WINDOW,
+            window: match (self.epaper, self.phone) {
+                (true, _) => EPAPER,
+                (false, true) => PHONE,
+                (false, false) => WINDOW,
             },
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
             epaper: self.epaper,
@@ -432,6 +446,8 @@ enum Job {
     StartAgain(usize),
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
+    /// Opens in a phone's window from its next start on.
+    PutOnPhone,
     Close(usize),
     Exits(usize),
 }
@@ -553,6 +569,10 @@ fn run(
             }),
             Job::GiveShareSheet => {
                 opening.share_sheet = true;
+                Answer::Done(Ok(()))
+            }
+            Job::PutOnPhone => {
+                opening.phone = true;
                 Answer::Done(Ok(()))
             }
             Job::Restart(frames) => Answer::Done(match host.take() {

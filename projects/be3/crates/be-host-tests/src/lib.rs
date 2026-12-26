@@ -200,6 +200,13 @@ impl Host {
         }
     }
 
+    fn put_on_phone(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own has its own window".to_owned()),
+            Self::InProcess(host) => host.put_on_phone(),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -326,6 +333,28 @@ impl HostTest {
     /// kept, as a person quitting it and opening it again. A device keeps its network: one
     /// [`HostTest::offline`] starts offline.
     pub fn restart(&mut self) {
+        self.restart_to(match self.desktop {
+            true => DESKTOP,
+            false => FILES,
+        });
+    }
+
+    /// Closes the host and starts it again as [`HostTest::restart`] does, its window now a phone's,
+    /// which shows `shown`: a host run in process only.
+    pub fn restart_on_a_phone(&mut self, shown: &str) {
+        self.steps.push("# on a phone".to_owned());
+        let put = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .put_on_phone();
+        if let Err(error) = put {
+            self.fail(&format!("the host was not put on a phone: {error}"));
+        }
+        self.restart_to(shown);
+    }
+
+    fn restart_to(&mut self, shown: &str) {
         self.run(&["settle"]);
         self.check_stopped();
         self.steps.push("restart".to_owned());
@@ -337,10 +366,7 @@ impl HostTest {
         if let Err(error) = restarted {
             self.fail(&format!("the host did not restart: {error}"));
         }
-        self.wait(match self.desktop {
-            true => DESKTOP,
-            false => FILES,
-        });
+        self.wait(shown);
         self.run(&["clock", "stop"]);
     }
 

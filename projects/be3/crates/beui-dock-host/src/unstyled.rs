@@ -78,8 +78,8 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockMenus, DockPaneControl, DockRequest, DockTabControl, DockTabDriver, DockTabMenu,
-    dock_menu_items,
+    DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
+    DockTabMenu, DockTabOpening, dock_menu_items,
 };
 use beui_dock_state::*;
 
@@ -274,6 +274,7 @@ struct State {
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
+    openings: Signal<DockOpenings>,
     notice: Func<TabId, Option<String>>,
     may_fullscreen: Func<TabId, bool>,
     may_hide: Func<TabId, bool>,
@@ -825,6 +826,10 @@ impl State {
             tab,
             menu: self.menus,
         });
+        provide_context(DockTabOpening {
+            tab,
+            openings: self.openings,
+        });
         provide_context(control);
         provide_kept_shown(self.shown);
         beui_components_unstyled::provide_frame_anchor(create_memo(move || control.anchor()));
@@ -846,6 +851,16 @@ impl State {
             }
         });
         panel
+    }
+
+    /// Whether `tab`'s panel is yet to be built, or holds something yet to open (`dock_opening`).
+    fn unopened(&self, tab: TabId) -> bool {
+        self.panels.with(|panels| !panels.contains_key(&tab)) || self.opening(tab)
+    }
+
+    fn opening(&self, tab: TabId) -> bool {
+        self.openings
+            .with(|openings| openings.iter().any(|(held, _)| *held == tab))
     }
 
     fn open_scope(&self) -> Scope {
@@ -1824,6 +1839,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     let given = create_signal((0, None));
     let forward = create_signal((0, None));
     let menus = create_signal(DockMenus::default());
+    let openings = create_signal(DockOpenings::default());
     let id = NEXT_DOCK.with(|next| next.replace(next.get() + 1));
     let carried_bar = create_memo(move || {
         carrying::<DockCarry>()
@@ -1873,6 +1889,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
+        openings,
         notice,
         may_fullscreen,
         may_hide,
@@ -2258,7 +2275,16 @@ fn DockStack(dock: State) -> NodeId {
         occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
     });
     give_keyboard_once_shown(dock, panel, given);
-    view! {
+    // The page that back leads to is opened beneath the one shown, once that one opened, however
+    // the dock came to show it: a page kept (`DockState::all_tabs`) then stays open, unseen, so going
+    // back shows it at once.
+    let ahead = create_memo(move || {
+        let tab = state.with(DockState::back)?.from;
+        let kept = state.with(|state| state.all_tabs().contains(&tab));
+        let over = shown.get().is_some_and(|shown| dock.unopened(shown));
+        (kept && !over && leaving.with(Option::is_none) && dock.unopened(tab)).then_some(tab)
+    });
+    let slide = view! {
         <BackSlide
             enabled={sliding}
             behind={move |cover: ReadSignal<f32>| {
@@ -2309,6 +2335,17 @@ fn DockStack(dock: State) -> NodeId {
                 {switcher}
             </List>
         </BackSlide>
+    };
+    view! {
+        <Layers>
+            <Dynamic value={ahead} fallback=()>|_: TabId| {
+                let dock = dock;
+                view! {
+                    <BackPreview dock switching />
+                }
+            }</Dynamic>
+            {slide}
+        </Layers>
     }
 }
 
