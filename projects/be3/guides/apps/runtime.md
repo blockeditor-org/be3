@@ -1120,10 +1120,25 @@ hears, and its `Replay` steps the same module through that with no gpu.
 
 A host test records its guests with `Options::recording` (be-host-tests).
 
-## Reports
+**A frame says whether it carries a secret** (`be_wasm_ops::is_secret`, a bit of its first byte), so
+whoever keeps frames can tell which without decoding them. What it carries says so by its type, as it
+is encoded, however deep: be-wasm-password's `Password` always, and its `Masked` while it is true.
+Every secret on a protocol is therefore a `Password`, never a `String`.
 
-A development build's be-host keeps what a person says went wrong, for whoever looks into it. A
-deployed one holds none of it: be-host knows only `be_host_root::keeper`'s `Keeper`, and
+- A view that shows a masked field says so in each of its window's asks from the frame the field
+  appears in (`window-requests.masked`), before anything is typed there: beui counts them
+  (`shows_masked`, which its text area calls), an app with another framework sets it itself. The root
+  passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
+- Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
+  which is a secret when one of them is. What instances send each other that is no call, a worker's
+  jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
+- A host test hears which frames say so with `Options::secrets` (`HostTest::secrets`).
+
+## Reports
+- A view that shows a field a secret is typed in says so in each of its window's asks from the frame
+  the field appears in (`window-requests.masked`), before anything is typed there: beui counts them
+  (`takes_secret`, which its text area calls where it masks what is typed, and a view whose field
+  shows a secret as typed calls itself), an app with another framework sets it itself. The root
 be-host-recording runs be-host with be-host-recorder's `Reports` as that. `be-host:native`, `:dev`,
 `:android` and `:android-dist` are of be-host-recording; `:native-release` and `:android-release`,
 which a deploy ships, are be-host alone (`LAYER_USERS` in projects/be3/buck/layers.bzl), and a deploy
