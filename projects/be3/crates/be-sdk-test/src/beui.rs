@@ -1675,7 +1675,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
         self.answer_wire();
         let mut frames = self.outbound();
-        frames.extend(self.serving.take_answers());
+        frames.extend(self.serving.take_answers(!frames.is_empty()));
         if !frames.is_empty() {
             self.inbox.push(Inbound::Frames(frames));
         }

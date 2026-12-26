@@ -1,7 +1,7 @@
 use super::*;
 
-/// Letters typed one after another, each with the server a few milliseconds later, change once
-/// what `saving` tells, and once more when they stop. A host that closes is told at once.
+/// Letters typed one after another, each kept by this device and then with the server a few
+/// milliseconds later, change once what `saving` tells, and once more when they stop. A host that closes is told at once.
 #[test]
 fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
     let telling = Telling::default();
@@ -15,11 +15,13 @@ fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
     for letter in 0..100 {
         let time = at(letter * 100);
         assert_eq!(told(typed(), time).0, letter == 0, "letter {letter}");
-        let (changed, due) = told(saved(), time + at(5));
-        assert!(!changed, "letter {letter}");
-        assert_eq!(due, Some(time + at(5) + SETTLED));
+        for (now, after) in [(kept(), 3), (saved(), 5)] {
+            let (changed, due) = told(now, time + at(after));
+            assert!(!changed, "letter {letter}");
+            assert_eq!(due, Some(time + at(3) + SETTLED));
+        }
     }
-    let settled = at(9_905) + SETTLED;
+    let settled = at(9_903) + SETTLED;
     assert!(!told(saved(), settled - at(1)).0);
     assert_eq!(told(saved(), settled), (true, None));
 

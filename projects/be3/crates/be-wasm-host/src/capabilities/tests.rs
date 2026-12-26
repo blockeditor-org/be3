@@ -5,6 +5,7 @@ use be_wasm_ops::{Connection, OpId, Started};
 use super::*;
 
 mod a_call_dropped_in_the_step_it_is_answered_reaches_no_spawner;
+mod a_call_dropped_runs_no_step_of_its_own;
 mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner_that_waits;
 mod a_step_with_nothing_for_the_guest_runs_none_of_it;
 
