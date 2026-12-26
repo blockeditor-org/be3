@@ -22,6 +22,11 @@ pub fn use_settle() -> Settle {
 }
 
 impl Settle {
+    /// Whether anything moves at all, rather than being where it goes at once.
+    pub fn moves(self) -> bool {
+        self.0.is_some()
+    }
+
     /// Moves `motion` on by `seconds`; whether it still moves.
     pub fn advance(self, motion: &mut SpringMotion, seconds: f32) -> bool {
         match self.0 {

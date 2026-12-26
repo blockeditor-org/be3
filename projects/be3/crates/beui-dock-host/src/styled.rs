@@ -143,9 +143,15 @@ pub fn DockHost(
             away={move |handle: DockAwayHandle| view! {
                 <DockAwayFace handle />
             }}
-            loading={move || view! {
+            loading={move |late: ReadSignal<bool>| view! {
                 <Frame fill=ColorRole::Background>
-                    <LoadingLate label="Opening" />
+                    <List spacing=Space::None>
+                        <Show value={late}>
+                            <ListItem grow=1.0>
+                                <LoadingLate label="Opening" />
+                            </ListItem>
+                        </Show>
+                    </List>
                 </Frame>
             }}
             stack={move |handle: DockStackHandle| view! {

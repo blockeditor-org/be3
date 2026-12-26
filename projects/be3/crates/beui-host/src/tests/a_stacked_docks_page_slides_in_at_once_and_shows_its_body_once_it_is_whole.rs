@@ -4,9 +4,6 @@ use crate::reactive::*;
 use beui::input::{BackEdge, BackGesture};
 
 const FILES: u64 = 1;
-/// More frames than a page is waited for.
-const LONG: usize = 20;
-
 struct Stack {
     harness: Harness,
     open: Signal<Vec<u64>>,
@@ -83,44 +80,69 @@ impl Stack {
         document.node_rect(node).map(|rect| rect.left())
     }
 
-    /// Whether the page `id` is the one the accessibility tree and the keyboard have.
-    fn reaches(&self, id: u64) -> bool {
-        let page = format!("content.{id}");
-        let nodes = self.harness.accessible();
-        nodes.iter().any(|node| node.author_id() == Some(&*page))
-    }
-
+    /// Whether the page shown says that it loads.
     fn loads(&self) -> bool {
         let nodes = self.harness.accessible();
         nodes.iter().any(|node| node.label() == Some("Opening"))
     }
+
+    /// Where the page 2 starts in each frame until it is at rest.
+    fn slides(&mut self) -> Vec<f32> {
+        let mut lefts = Vec::new();
+        while let Some(left) = self.left(2).filter(|left| *left > 0.0) {
+            assert!(!self.loads(), "a page that slides says nothing of it");
+            lefts.push(left);
+            assert!(lefts.len() < 100, "it comes to rest: {lefts:?}");
+            self.harness.frame(Vec::new());
+        }
+        assert!(lefts.is_sorted_by(|before, after| before >= after), "{lefts:?}");
+        lefts
+    }
 }
 
 #[test]
-fn a_stacked_docks_page_slides_in_once_it_is_whole() {
-    let mut stack = stack();
-    stack.change(|stack| stack.open.update(|open| open.push(2)));
-    for _ in 0..3 {
-        assert_eq!(stack.left(1), Some(0.0), "the page tapped stays");
-        assert!(stack.reaches(1) && !stack.reaches(2) && !stack.loads());
-        stack.harness.frame(Vec::new());
-    }
-    stack.change(|stack| stack.whole.update(|whole| whole.push(2)));
-    let mut lefts = Vec::new();
-    while stack.left(2).is_some_and(|left| left > 0.0) || lefts.is_empty() {
-        assert!(stack.reaches(2) && !stack.loads());
-        lefts.push(stack.left(2).expect("it slides in"));
-        stack.harness.frame(Vec::new());
-        assert!(lefts.len() < 100, "it comes to rest: {lefts:?}");
-    }
-    assert!(lefts.len() > 5 && lefts[0] > VIEWPORT.x * 0.5, "{lefts:?}");
-    assert!(lefts.is_sorted_by(|before, after| before >= after), "{lefts:?}");
-}
-
-#[test]
-fn a_back_gesture_catches_a_page_that_slides_in() {
+fn a_stacked_docks_page_slides_in_from_the_frame_that_opens_it() {
     let mut stack = stack();
     stack.whole.update(|whole| whole.push(2));
+    stack.change(|stack| stack.open.update(|open| open.push(2)));
+    assert_eq!(stack.left(2), Some(VIEWPORT.x));
+    let lefts = stack.slides();
+    assert!(lefts.len() > 5, "{lefts:?}");
+}
+
+#[test]
+fn a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on() {
+    let mut stack = stack();
+    stack.change(|stack| stack.open.update(|open| open.push(2)));
+    for _ in 0..4 {
+        stack.harness.frame(Vec::new());
+    }
+    let before = stack.left(2).expect("it slides in");
+    stack.change(|stack| stack.whole.update(|whole| whole.push(2)));
+    let after = stack.left(2).expect("it slides on");
+    assert!(after > 0.0 && after <= before, "{before} then {after}");
+    stack.slides();
+    stack.harness.settle();
+    assert!(!stack.loads());
+}
+
+#[test]
+fn a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is() {
+    let mut stack = stack();
+    stack.change(|stack| stack.open.update(|open| open.push(2)));
+    stack.slides();
+    stack.harness.frame(Vec::new());
+    assert!(stack.loads(), "it says so from the slide's end on");
+    stack.change(|stack| stack.whole.update(|whole| whole.push(2)));
+    assert!(!stack.loads());
+    stack.change(|stack| stack.whole.update(Vec::clear));
+    stack.harness.settle();
+    assert!(!stack.loads(), "a page that was whole stays");
+}
+
+#[test]
+fn a_back_gesture_catches_a_page_that_slides_in_and_drops_it() {
+    let mut stack = stack();
     stack.change(|stack| stack.open.update(|open| open.push(2)));
     for _ in 0..4 {
         stack.harness.frame(Vec::new());
@@ -128,66 +150,31 @@ fn a_back_gesture_catches_a_page_that_slides_in() {
     let caught = stack.left(2).expect("it slides in");
     assert!(caught > 0.0);
     let edge = BackEdge::Left;
-    stack
-        .harness
-        .frame(vec![Input::Back(BackGesture::Started { edge })]);
+    let back = |gesture| vec![Input::Back(gesture)];
+    stack.harness.frame(back(BackGesture::Started { edge }));
     let held = stack.left(2).expect("it is held");
     assert!(held > 0.0 && held <= caught, "{caught} then {held}");
-    stack
-        .harness
-        .frame(vec![Input::Back(BackGesture::Progressed(0.5))]);
+    stack.harness.frame(back(BackGesture::Progressed(0.5)));
     assert!(stack.left(2).expect("it is held") > held);
-    stack.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
+    stack.harness.frame(back(BackGesture::Invoked));
     stack.harness.settle();
     assert_eq!(stack.left(1), Some(0.0));
     assert_eq!(stack.closed.get_untracked(), vec![TabId::new(2)]);
 }
 
 #[test]
-fn a_page_that_takes_long_slides_in_loading_and_is_there_at_once_when_whole() {
+fn back_as_a_page_slides_in_takes_it_away_from_where_it_is() {
     let mut stack = stack();
     stack.change(|stack| stack.open.update(|open| open.push(2)));
-    let mut waited = 0;
-    while !stack.loads() {
-        assert!(stack.reaches(1));
-        stack.harness.frame(Vec::new());
-        waited += 1;
-        assert!(waited < LONG, "it loads by now");
-    }
-    assert!(stack.reaches(2));
-    for _ in 0..3 {
+    for _ in 0..4 {
         stack.harness.frame(Vec::new());
     }
-    let before = stack.left(2).expect("it slides in");
-    stack.change(|stack| stack.whole.update(|whole| whole.push(2)));
-    let after = stack.left(2).expect("it slides on");
-    assert!(!stack.loads());
-    assert!(after > 0.0 && after <= before, "{before} then {after}");
-}
-
-#[test]
-fn a_page_opened_over_one_waited_for_takes_its_place() {
-    let mut stack = stack();
-    stack.change(|stack| stack.open.update(|open| open.push(2)));
-    stack.whole.update(|whole| whole.push(3));
-    stack.change(|stack| stack.open.update(|open| open.push(3)));
-    stack.harness.settle();
-    assert_eq!(stack.closed.get_untracked(), vec![TabId::new(2)]);
-    assert_eq!(stack.left(3), Some(0.0));
     stack.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
+    let caught = stack.left(2).expect("it slides in");
+    assert!(caught > 0.0 && caught < VIEWPORT.x);
+    stack.harness.frame(Vec::new());
+    assert!(stack.left(2).expect("it slides out") > caught);
     stack.harness.settle();
-    assert_eq!(stack.left(1), Some(0.0), "back goes to the page it left");
-}
-
-#[test]
-fn back_leaves_a_page_waited_for_at_once() {
-    let mut stack = stack();
-    stack.change(|stack| stack.open.update(|open| open.push(2)));
-    stack.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
+    assert_eq!(stack.left(1), Some(0.0));
     assert_eq!(stack.closed.get_untracked(), vec![TabId::new(2)]);
-    for _ in 0..LONG {
-        stack.harness.frame(Vec::new());
-        assert_eq!(stack.left(1), Some(0.0));
-        assert!(stack.reaches(1) && !stack.loads());
-    }
 }

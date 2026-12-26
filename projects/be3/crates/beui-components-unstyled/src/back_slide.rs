@@ -188,6 +188,9 @@ impl Slide {
 
     /// Brings the page in the way going back takes it away.
     fn arrive(&self) {
+        if !self.settle.moves() {
+            return;
+        }
         {
             let mut state = self.state.borrow_mut();
             state.direction = 1.0;
