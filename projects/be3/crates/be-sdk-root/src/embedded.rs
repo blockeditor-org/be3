@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use crate::changes::{self, Marked, changed};
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -212,7 +213,7 @@ impl GrantsHeld {
 /// last clone goes (`Embedding::remove` lets go of the embedding's), or with the root.
 #[derive(Clone)]
 pub struct Embedded {
-    state: Rc<RefCell<State>>,
+    state: Rc<Marked<State>>,
     /// The instance's `instance` resource's op: the handle the root and its host both know it by.
     instance: u64,
 }
@@ -340,7 +341,7 @@ struct State {
     keyboard: HashSet<ScreenId>,
     /// Itself, for what the root's host answers after (a paste read for one of its screens,
     /// `ask_paste`) to reach it while it runs.
-    this: Weak<RefCell<State>>,
+    this: Weak<Marked<State>>,
     /// Each screen's accessibility tree, as its reports described it, grafted into the root's
     /// in a document of its own.
     described: HashMap<ScreenId, Graft>,
@@ -561,7 +562,7 @@ impl Embedded {
         run.pacing.need();
         let handle = instance.op();
         let stop = Rc::new(Stop::default());
-        let state = Rc::new(RefCell::new(State {
+        let state = Rc::new(Marked::new(State {
             instance: Rc::clone(&instance),
             app,
             extensions,
@@ -754,7 +755,7 @@ impl Embedded {
     /// was granted at spawn.
     fn regrant(&self) {
         let (instance, changes) = {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             let kinds = state.kinds.values();
             let wanted = GrantsHeld::of(kinds);
             let held = std::mem::replace(&mut state.grants, wanted);
@@ -838,7 +839,7 @@ impl Embedded {
     /// hello.
     /// The windows the app opened that the root floats are asked for besides them.
     pub fn show(&self, screens: Vec<ScreenRequest>) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         if state.failure.is_some() {
             return;
         }
@@ -861,8 +862,11 @@ impl Embedded {
         view: be_sdk_api::ViewFrame,
         now: bool,
     ) {
-        let mut state = self.state.borrow_mut();
-        state.shown.entry(editor).or_default().view_frame = Some(view);
+        let mut state = self.state.quietly();
+        let held = &mut state.shown.entry(editor).or_default().view_frame;
+        if held.replace(view) != Some(view) {
+            changed();
+        }
         if now {
             state.ask_moved();
         }
@@ -883,11 +887,15 @@ impl Embedded {
         size: Option<be_lib_geometry::Vec2>,
         hidden: bool,
     ) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         let shown = state.shown.entry(editor).or_default();
+        let before = *shown;
         shown.presenting = within;
         shown.size = size.or(shown.size);
         shown.hidden = hidden;
+        if *shown != before {
+            changed();
+        }
     }
 
     /// Whether its editor `editor` is presented, itself or within an editor that is.
@@ -905,7 +913,7 @@ impl Embedded {
 
     /// Notes where the pointer is, in the root's points.
     pub(crate) fn note_pointer(&self, at: Pos2) {
-        self.state.borrow_mut().pointer = at;
+        self.state.quietly().pointer = at;
     }
 
     /// Whether one of the windows it opened that the root floats is being moved or resized.
@@ -917,8 +925,7 @@ impl Embedded {
     /// be-host's desktop does: the window follows the pointer, which nothing else hears meanwhile,
     /// until it is released, which the app hears. Answers whether the root takes `input` itself.
     pub(crate) fn follow_held(&self, input: &Input) -> bool {
-        let mut state = self.state.borrow_mut();
-        let Some(held) = state.held else {
+        let Some(held) = self.state.borrow().held else {
             return false;
         };
         // Only the pointer that pressed it, a mouse, a finger or a pen, as be-host's desktop
@@ -926,6 +933,7 @@ impl Embedded {
         if !held.follows(input) {
             return false;
         }
+        let mut state = self.state.borrow_mut();
         match input {
             Input::PointerMoved(at)
             | Input::Touch {
@@ -993,7 +1001,7 @@ impl Embedded {
     /// that the root let go of, even while it waits for the answer (`let_go`).
     pub async fn paintings(&self) -> Option<Vec<u8>> {
         {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             if state.failure.is_some() || state.let_go || !state.run.session.running() {
                 return None;
             }
@@ -1002,7 +1010,7 @@ impl Embedded {
             state.flush();
         }
         std::future::poll_fn(|context| {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             if let Some(painted) = state.painted_answer.take() {
                 return Poll::Ready(Some(painted));
             }
@@ -1049,7 +1057,7 @@ impl Embedded {
         let state = Rc::clone(&self.state);
         let given_up = state.borrow().given_up;
         std::future::poll_fn(move |context| {
-            let mut state = state.borrow_mut();
+            let mut state = state.quietly();
             if state.failure.is_some() || state.closing.is_empty() {
                 return Poll::Ready(state.closing.is_empty() && state.given_up == given_up);
             }
@@ -1077,7 +1085,7 @@ impl Embedded {
         // it was sent before.
         let mut asked = None;
         std::future::poll_fn(move |context| {
-            let mut state = state.borrow_mut();
+            let mut state = state.quietly();
             if state.failure.is_some() || state.idle || !state.run.session.running() {
                 return Poll::Ready(());
             }
@@ -1104,7 +1112,7 @@ impl Embedded {
         // What it was sent, once the pastes landed.
         let mut sent = None;
         std::future::poll_fn(move |context| {
-            let mut state = state.borrow_mut();
+            let mut state = state.quietly();
             if sent.is_none() && state.pasting == 0 {
                 sent = Some(state.run.last_sent());
             }
@@ -1121,7 +1129,7 @@ impl Embedded {
     /// asked, by the frame clock's `now`, as if it had: whether there was any, and when the next
     /// is due.
     pub(crate) fn give_up_closes(&self, now: Duration) -> (bool, Option<Duration>) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         if state.failure.is_some() {
             return (false, None);
         }
@@ -1131,6 +1139,9 @@ impl Embedded {
             .map(|(editor, _)| *editor)
             .collect();
         state.given_up += late.len();
+        if !late.is_empty() {
+            changed();
+        }
         for editor in &late {
             state.closed(*editor);
         }
@@ -1161,7 +1172,7 @@ impl Embedded {
     /// The children its editors' views placed, each view's as its last layout applied said:
     /// what a root shows of them is its own (`Children`).
     pub fn placed(&self) -> Vec<ChildPlacements> {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         state.placing = false;
         state.placed.clone()
     }
@@ -1170,13 +1181,13 @@ impl Embedded {
     /// what a root's docks hear of the app (`Children`), once it took in what it placed with
     /// them.
     pub fn take_docks(&self) -> Vec<DockMessage> {
-        std::mem::take(&mut self.state.borrow_mut().docks)
+        taken(&mut self.state.quietly().docks)
     }
 
     /// Tells its editors what changed of their docks, `updates`: at once, or while it has yet to
     /// take in what it was told of them before, once it did, the latest of each alone.
     pub(crate) fn tell_docks(&self, updates: Vec<(EditorInstanceId, DockUpdate)>) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         if state.failure.is_some() || !state.run.session.running() {
             return;
         }
@@ -1188,8 +1199,8 @@ impl Embedded {
 
     /// Those of `take_docks` that `editors` said.
     pub fn take_docks_of(&self, editors: &[EditorInstanceId]) -> Vec<DockMessage> {
-        let mut state = self.state.borrow_mut();
-        let docks = std::mem::take(&mut state.docks);
+        let mut state = self.state.quietly();
+        let docks = taken(&mut state.docks);
         let (said, others) = docks.into_iter().partition(|message| {
             let editor = match message {
                 DockMessage::Declare(declare) => declare.instance,
@@ -1207,7 +1218,7 @@ impl Embedded {
 
     /// What its editors began to drag out of themselves since the last call, or took back.
     pub(crate) fn take_drags(&self) -> Vec<(EditorInstanceId, Option<DragStart>)> {
-        std::mem::take(&mut self.state.borrow_mut().drags)
+        std::mem::take(&mut self.state.quietly().drags)
     }
 
     /// What its editor `editor` last said of itself, nothing of one that has yet to.
@@ -1221,15 +1232,14 @@ impl Embedded {
     /// Where its editors put what was dropped on them, in the points of the view it was dropped
     /// on, or that one did not take it (none), as they said since the last call.
     pub(crate) fn take_dropped(&self) -> Vec<(EditorInstanceId, Option<be_lib_geometry::Rect>)> {
-        std::mem::take(&mut self.state.borrow_mut().dropped)
+        std::mem::take(&mut self.state.quietly().dropped)
     }
 
     /// The views its editors said something of since the last call, with what they say now.
     pub(crate) fn take_views_said(&self) -> Vec<(ViewRef, ViewState)> {
-        let mut state = self.state.borrow_mut();
-        let changed = std::mem::take(&mut state.views_said);
-        changed
-            .into_iter()
+        let mut state = self.state.quietly();
+        let said = taken(&mut state.views_said);
+        said.into_iter()
             .map(|view| {
                 (
                     view,
@@ -1322,13 +1332,13 @@ impl Embedded {
     /// order: each editor's asks for its details, picks from its children's menus, closes
     /// of their children, and asks to leave the frame it takes.
     pub fn take_told(&self) -> Vec<(EditorInstanceId, ShellMessage)> {
-        std::mem::take(&mut self.state.borrow_mut().told)
+        taken(&mut self.state.quietly().told)
     }
 
     /// The creations its editors committed (`commit-child`) since the last call, in order, taken
     /// from what they told (`take_told`) ahead of the rest.
     pub fn take_commits(&self) -> Vec<(EditorInstanceId, ChildCreation)> {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         let mut commits = Vec::new();
         state.told.retain(|(editor, message)| match message {
             ShellMessage::CommitChild(creation) => {
@@ -1337,6 +1347,9 @@ impl Embedded {
             }
             _ => true,
         });
+        if !commits.is_empty() {
+            changed();
+        }
         commits
     }
 
@@ -1468,7 +1481,7 @@ impl Embedded {
     /// What its editors said last the stack has once it settled (`Stack::settled`).
     pub async fn shut_down(&self) {
         {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             if state.failure.is_some() || !state.run.session.running() {
                 return;
             }
@@ -1478,7 +1491,7 @@ impl Embedded {
             state.flush();
         }
         std::future::poll_fn(|context| {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             if state.failure.is_some() || *state.run.session.state() != SessionState::ShuttingDown {
                 return Poll::Ready(());
             }
@@ -1537,7 +1550,7 @@ impl Embedded {
     /// when the app presents it.
     pub async fn frame(&self, now: Duration) {
         {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             state.now = now;
             state.pass += 1;
             state.retold = false;
@@ -1572,7 +1585,7 @@ impl Embedded {
         // Asked once the session runs, and again while the app has yet to take in its input.
         let mut asked = None;
         std::future::poll_fn(|context| {
-            let mut state = self.state.borrow_mut();
+            let mut state = self.state.quietly();
             if state.failure.is_some() {
                 return Poll::Ready(());
             }
@@ -1746,7 +1759,7 @@ impl Embedded {
 
     /// Whether it hears of its screens' places only once let go (`Embedding::place_carried`).
     pub(crate) fn hold_places(&self, held: bool) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         let follows = !state.anchored.is_empty();
         let State { places, run, .. } = &mut *state;
         if places.hold(held, follows, &run.screens) {
@@ -2112,7 +2125,7 @@ impl Embedded {
         placing: Placing,
         whole: bool,
     ) -> Option<be_sdk_app_host::accessibility::Grafted> {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         let placement = state.surfaces.get(&surface)?;
         let (screen, raster) = (placement.screen, raster(placement));
         let focused = state.has_keyboard(screen);
@@ -2165,33 +2178,38 @@ impl Embedded {
 
     /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
     pub(crate) fn take_view_changes(&self) -> Vec<(EditorInstanceId, be_sdk_api::ViewChange)> {
-        std::mem::take(&mut self.state.borrow_mut().view_changes)
+        std::mem::take(&mut self.state.quietly().view_changes)
     }
 
     /// Lets go of the last frames it keeps (`State::keeps`) of the screens `closed` says showed
     /// views that closed: nothing shows them again.
     pub(crate) fn let_go_closed(&self, closed: impl Fn(ScreenId) -> bool) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         let kept = state.run.shown.kept_placements();
         for kept in kept.iter().filter(|kept| closed(kept.screen)) {
-            state.run.shown.let_go(kept.screen);
-            state.forget_left_out();
+            if state.run.shown.let_go(kept.screen) {
+                state.forget_left_out();
+                changed();
+            }
         }
     }
 
     /// Notes whether its screen `screen` shows a bar of a joined dock (`Docks::is_bar`), as be-host
     /// tells a bar from a tab's body: its tree is named no pane.
     pub(crate) fn note_bar(&self, screen: ScreenId, bar: bool) {
-        let mut state = self.state.borrow_mut();
-        match bar {
+        let mut state = self.state.quietly();
+        let noted = match bar {
             true => state.bars.insert(screen),
             false => state.bars.remove(&screen),
         };
+        if noted {
+            changed();
+        }
     }
 
     /// The palette one of its editors asked the root to open, once.
     pub(crate) fn take_palette_ask(&self) -> Option<(EditorInstanceId, be_sdk_api::PaletteMode)> {
-        self.state.borrow_mut().palette_asked.take()
+        self.state.quietly().palette_asked.take()
     }
 
     /// Tells the app that a press outside them closed its anchored views `views`, which all hang
@@ -2278,7 +2296,7 @@ impl Embedded {
     /// over while a press made on `surface` holds it, whose pixels `input`'s position is in:
     /// the screen showing it is named as the input's `over`, in whose points it is then.
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
-        let mut state = self.state.borrow_mut();
+        let mut state = self.state.quietly();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
         // runs: every key, press and move is dropped, never held for when it runs
         // (projects/be3/decisions/keys_are_never_held.md).
@@ -2322,6 +2340,7 @@ impl Embedded {
             )
         {
             state.pressed = Some(pressed);
+            changed();
         }
         let at = state.pointer;
         if let Some(pressed) = &mut state.pressed {
@@ -2330,6 +2349,8 @@ impl Embedded {
         // Which of its screens has the keyboard, which lets its editor open the palette.
         state.retold |= retells(&mut state.under_mouse, screen, &input) && running;
         if let Input::Focus(focused) = input {
+            // The tree it is described in names the focus of the screen that has it.
+            changed();
             match focused {
                 true => state.keyboard.insert(screen),
                 false => state.keyboard.remove(&screen),
@@ -2371,13 +2392,29 @@ fn retells(under_mouse: &mut Option<ScreenId>, screen: ScreenId, input: &Input) 
     }
 }
 
+/// Keeps in `held` that `screen` last said `said`, marking that it did not say so before.
+fn keep<T: PartialEq>(held: &mut HashMap<ScreenId, T>, screen: ScreenId, said: T) {
+    if held.get(&screen) != Some(&said) {
+        held.insert(screen, said);
+        changed();
+    }
+}
+
+/// What `said` holds, now taken: what hears it may go by it from now on (`changes`).
+fn taken<T>(said: &mut Vec<T>) -> Vec<T> {
+    if !said.is_empty() {
+        changed();
+    }
+    std::mem::take(said)
+}
+
 /// Tells the editor `editor` of the app whose handle is `instance` what happened to it where
 /// the root shows it (`app.surface-event`), if that app still runs.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent) {
     let Some(state) = running(instance) else {
         return;
     };
-    let mut state = state.borrow_mut();
+    let mut state = state.quietly();
     if state.failure.is_some() || !state.run.session.running() {
         return;
     }
@@ -2448,6 +2485,7 @@ pub struct AnchoredView {
 }
 
 /// How a view an app anchored hangs, as its last layout said.
+#[derive(PartialEq)]
 struct Hanging {
     placement: AnchoredPlacement,
     /// Where its overlays take input, in its points (`frame-report.floating`).
@@ -2678,7 +2716,9 @@ impl State {
     /// Lets go of each kept frame whose editor the root no longer asks a screen of or whose
     /// view's new frame it has taken in (`release_frames_kept`).
     fn release_kept(&mut self) {
-        release_frames_kept(&mut self.run, &mut self.painted);
+        if release_frames_kept(&mut self.run, &mut self.painted) {
+            changed();
+        }
     }
 
     /// Forgets what the views its layout left out placed, once their last frames are kept no more.
@@ -2713,6 +2753,7 @@ impl State {
         }
         let areas = self.window_areas();
         let moved = self.spring.step(&mut self.floating, &areas, self.now);
+        changed();
         match self.spring.settling() {
             Some(_) if moved => self.ask_moved(),
             Some(_) => {}
@@ -2768,6 +2809,7 @@ impl State {
         if self.run.screens == screens {
             return;
         }
+        changed();
         let only_moved = only_moved(&self.run.screens, &screens);
         let before = std::mem::replace(&mut self.run.screens, screens);
         self.show_left_out();
@@ -2823,13 +2865,14 @@ impl State {
                 .placed
                 .iter()
                 .position(|placed| (placed.instance, placed.view) == view);
-            let changed = match before {
+            let moved = match before {
                 Some(at) => self.placed[at] != placements,
                 None => !placements.children.is_empty(),
             };
-            if !changed {
+            if !moved {
                 continue;
             }
+            changed();
             self.placing = true;
             if let Some(at) = before {
                 self.placed.remove(at);
@@ -2842,6 +2885,9 @@ impl State {
 
     /// Takes in what its docks said, after what it placed with them.
     fn hear_docks(&mut self, docks: Vec<DockMessage>) {
+        if !docks.is_empty() {
+            changed();
+        }
         self.docks.extend(docks);
     }
 
@@ -3036,6 +3082,19 @@ impl State {
     }
 
     fn heard(&mut self, heard: Heard) {
+        // What an app sends as it draws marks what of it changed itself: a new picture alone, or
+        // what describes it, is nothing a settle goes by.
+        if !matches!(
+            heard,
+            Heard::LaidOut(_)
+                | Heard::Presented(_)
+                | Heard::FrameNeeded
+                | Heard::MissingCharacters(_)
+                | Heard::Paintings(_)
+                | Heard::PutAway
+        ) {
+            changed();
+        }
         match heard {
             Heard::Told(instance, messages) => self.hear_tell(instance, messages),
             Heard::Closed(instance) => self.closed(instance),
@@ -3111,7 +3170,7 @@ impl State {
                 // windows, which it is asked for (or no longer) at once.
                 let requests = std::mem::take(&mut commit.window_requests);
                 let screens = self.run.screens.clone();
-                let (changed, held) = floating::hear(
+                let (moved, held) = floating::hear(
                     &mut self.floating,
                     &screens,
                     requests,
@@ -3131,7 +3190,7 @@ impl State {
                         self.let_go();
                     }
                 }
-                if changed {
+                if moved {
                     self.ask_screens();
                 }
                 // Acted on from a surface of the root's, an editor may open the palette for a few
@@ -3142,6 +3201,10 @@ impl State {
                 });
                 // Children that only move are placed at once; any that come or go wait for the
                 // present that follows, which draws the holes they fill.
+                // What the app anchored moves by how far its view did since the layout answered.
+                if commit.serial > self.laid_serial && !self.anchored.is_empty() {
+                    changed();
+                }
                 self.laid_serial = self.laid_serial.max(commit.serial);
                 self.hear_said(
                     std::mem::take(&mut commit.editors),
@@ -3160,9 +3223,10 @@ impl State {
                 // Held with its children when they wait for the present, else heard now.
                 self.hear_docks(std::mem::take(&mut commit.docks));
                 for report in &commit.reports {
-                    self.contents.insert(report.screen, report.content);
-                    self.floats.insert(report.screen, report.floating.clone());
-                    self.overlays.insert(
+                    keep(&mut self.contents, report.screen, report.content);
+                    keep(&mut self.floats, report.screen, report.floating.clone());
+                    keep(
+                        &mut self.overlays,
                         report.screen,
                         report
                             .floating_painted
@@ -3171,9 +3235,13 @@ impl State {
                             .copied()
                             .collect(),
                     );
-                    self.keeps_focus
-                        .insert(report.screen, report.keeps_focus.clone());
-                    self.claims.insert(
+                    keep(
+                        &mut self.keeps_focus,
+                        report.screen,
+                        report.keeps_focus.clone(),
+                    );
+                    keep(
+                        &mut self.claims,
                         report.screen,
                         report
                             .claims
@@ -3183,17 +3251,24 @@ impl State {
                             .collect(),
                     );
                     match report.laid_view {
-                        Some(view) => self
-                            .laid_views
-                            .insert(report.screen, (view.view, view.scale)),
-                        None => self.laid_views.remove(&report.screen),
-                    };
-                    self.backdrops
-                        .insert(report.screen, report.backdrop.clone());
-                    if report.anchored.is_none() && report.backdrop.is_some() {
+                        Some(view) => {
+                            keep(&mut self.laid_views, report.screen, (view.view, view.scale))
+                        }
+                        None if self.laid_views.remove(&report.screen).is_some() => changed(),
+                        None => {}
+                    }
+                    keep(&mut self.backdrops, report.screen, report.backdrop.clone());
+                    if report.anchored.is_none()
+                        && report.backdrop.is_some()
+                        && report.backdrop != self.last_backdrop
+                    {
+                        changed();
                         self.last_backdrop.clone_from(&report.backdrop);
                     }
                     if let Some(description) = &report.description {
+                        if let Some(painted) = self.painted.get(&report.screen) {
+                            changes::described(Some(self.instance.op()), painted.surface);
+                        }
                         let tree =
                             be_sdk_api::accesskit::TreeUpdate::from(description.tree.clone());
                         // A tree AccessKit would reject stops the app: the rest of the window's tree is left as it was.
@@ -3214,7 +3289,8 @@ impl State {
                                 .anchored
                                 .get(&report.screen)
                                 .map_or_else(next_opened, |held| held.opened);
-                            self.anchored.insert(
+                            keep(
+                                &mut self.anchored,
                                 report.screen,
                                 Hanging {
                                     placement: anchored.clone(),
@@ -3223,9 +3299,8 @@ impl State {
                                 },
                             );
                         }
-                        None => {
-                            self.anchored.remove(&report.screen);
-                        }
+                        None if self.anchored.remove(&report.screen).is_some() => changed(),
+                        None => {}
                     }
                 }
                 self.run.pacing.laid_out();
@@ -3252,9 +3327,9 @@ impl State {
                     self.run.holds.heard_painted(presented.sequence);
                     // What a Running Apps panel lists of a painting: whether it was still
                     // loading, and its surface and size, not which present it was.
-                    let mut changed = false;
+                    let mut told = false;
                     for placement in &presented.painted {
-                        changed |= match presented.loading.contains(&placement.screen) {
+                        told |= match presented.loading.contains(&placement.screen) {
                             true => self.loading.insert(placement.screen),
                             false => self.loading.remove(&placement.screen),
                         };
@@ -3263,14 +3338,20 @@ impl State {
                         let listed = |placement: &ScreenPlacement| {
                             (placement.surface, placement.width, placement.height)
                         };
-                        changed |= self.painted.get(&placement.screen).map(listed)
-                            != Some(listed(&placement));
+                        let before = self.painted.get(&placement.screen);
+                        told |= before.map(listed) != Some(listed(&placement));
+                        // Its layer goes by all of where it was painted, its raster too (`layer`).
+                        // Each picture of a preview is named by its present (`presented`).
+                        if before != Some(&placement) || placement.view == ViewId::PREVIEW {
+                            changed();
+                        }
                         self.surfaces.insert(placement.surface, placement.clone());
                         self.present_serial += 1;
                         self.presents.insert(placement.screen, self.present_serial);
                         self.painted.insert(placement.screen, placement);
                     }
-                    if changed {
+                    if told {
+                        changed();
                         apps_changed();
                     }
                 }
@@ -3454,6 +3535,9 @@ impl State {
     /// Keeps what its editors say of themselves and of their views, for its root to act on with
     /// its next frame, and relays what differs of the first to the stack's instance.
     fn hear_said(&mut self, editors: Vec<EditorReport>, views: Vec<ViewReport>) {
+        if !editors.is_empty() || !views.is_empty() {
+            changed();
+        }
         for EditorReport {
             instance,
             opened,
@@ -3681,18 +3765,20 @@ impl State {
 
     /// Keeps the room the screens asked to fit their content used, as a layout said.
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
-        let mut changed = false;
+        let mut used = false;
         for size in sizes {
             let before = self.used.insert(size.screen, size);
-            changed |= before != Some(size);
+            used |= before != Some(size);
         }
         // A Running Apps panel lists the room each screen used.
-        if changed {
+        if used {
+            changed();
             apps_changed();
         }
     }
 
     fn fail(&mut self, failure: String) {
+        changed();
         if self.failure.is_none() {
             apps_changed();
             if !self.ended {
@@ -3744,7 +3830,7 @@ thread_local! {
     /// The host's catalog, once heard.
     static TYPES: RefCell<Option<Rc<Types>>> = const { RefCell::new(None) };
     /// Every app the root runs, which is told the host's catalog as it changes.
-    static APPS: RefCell<Vec<Weak<RefCell<State>>>> = const { RefCell::new(Vec::new()) };
+    static APPS: RefCell<Vec<Weak<Marked<State>>>> = const { RefCell::new(Vec::new()) };
     /// Whether the root hears the catalog.
     static HEARING_TYPES: Cell<bool> = const { Cell::new(false) };
     /// The stack's catalog as last heard, which makes `TYPES`.
@@ -3800,7 +3886,7 @@ pub(crate) fn broke(handle: u64, why: &str) {
     }
 }
 
-fn running(handle: u64) -> Option<Rc<RefCell<State>>> {
+fn running(handle: u64) -> Option<Rc<Marked<State>>> {
     APPS.with_borrow(|apps| {
         apps.iter()
             .filter_map(Weak::upgrade)
@@ -3810,7 +3896,7 @@ fn running(handle: u64) -> Option<Rc<RefCell<State>>> {
 
 /// Tells the app `state` runs the host's catalog once it runs and each time it changes, hearing
 /// the catalog from now on if nothing did yet.
-fn tell_types_to(state: &Rc<RefCell<State>>) {
+fn tell_types_to(state: &Rc<Marked<State>>) {
     APPS.with_borrow_mut(|apps| {
         apps.retain(|state| state.strong_count() > 0);
         apps.push(Rc::downgrade(state));
@@ -3872,7 +3958,7 @@ fn tell_types() {
         apps,
     })));
     apps_changed();
-    let apps: Vec<Rc<RefCell<State>>> = APPS.with_borrow_mut(|apps| {
+    let apps: Vec<Rc<Marked<State>>> = APPS.with_borrow_mut(|apps| {
         apps.retain(|state| state.strong_count() > 0);
         apps.iter().filter_map(Weak::upgrade).collect()
     });
@@ -3896,7 +3982,7 @@ fn suspects(
 }
 
 /// Stops the app whose state is `state`, for `why`: its hearing lets go of the instance.
-fn stop(state: &RefCell<State>, why: String) {
+fn stop(state: &Marked<State>, why: String) {
     let mut state = state.borrow_mut();
     state.fail(why);
     state.stop.stopped.set(true);
@@ -3908,14 +3994,14 @@ fn stop(state: &RefCell<State>, why: String) {
 /// Hears the app until it stops or the last `Embedded` of it goes: then it lets go of the
 /// instance, which stops it. Once the instance started, the app's session starts with the next
 /// frame, and it has the session's while from then to say hello.
-async fn hear(state: Weak<RefCell<State>>, instance: Rc<Instance>, stop: Rc<Stop>) {
+async fn hear(state: Weak<Marked<State>>, instance: Rc<Instance>, stop: Rc<Stop>) {
     match until_stopped(&stop, instance.started()).await {
         None => return,
         Some(started) => {
             let Some(state) = state.upgrade() else {
                 return;
             };
-            let mut state = state.borrow_mut();
+            let mut state = state.quietly();
             match started {
                 Ok(Ok(())) => {
                     state.loaded = true;
@@ -3935,7 +4021,7 @@ async fn hear(state: Weak<RefCell<State>>, instance: Rc<Instance>, stop: Rc<Stop
         let (Some(next), Some(state)) = (next, state.upgrade()) else {
             return;
         };
-        let mut state = state.borrow_mut();
+        let mut state = state.quietly();
         match next {
             Ok(Ok(frames)) => state.receive(frames),
             Ok(Err(failure)) => {
@@ -4164,10 +4250,10 @@ pub(crate) fn deferred_owes() -> Vec<String> {
 /// frame does too, but an app the root frames no more (its editor closed, it shutting down)
 /// has none, and what it sent would wait for one for ever.
 pub fn take_in_deferred() {
-    let apps: Vec<Rc<RefCell<State>>> =
+    let apps: Vec<Rc<Marked<State>>> =
         APPS.with_borrow(|apps| apps.iter().filter_map(Weak::upgrade).collect());
     for state in apps {
-        let mut state = state.borrow_mut();
+        let mut state = state.quietly();
         let deferred = state.deferred.next_frame();
         if !deferred.is_empty() && state.failure.is_none() {
             state.receive(deferred);
@@ -4397,12 +4483,15 @@ fn kept_screens(run: &Run<()>, anchored: impl Fn(ScreenId) -> bool) -> Vec<Scree
 /// new frame it has taken in (`Shown::release_kept`). One let go of for a view laid out again but
 /// not painted since is still what the app last painted of it, which shows until it paints the
 /// view (an app need not repaint a view that did not change), so the view never leaves the
-/// root's list in between, and is kept again if it is hidden first.
-fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, ScreenPlacement>) {
+/// root's list in between, and is kept again if it is hidden first. Answers whether any went.
+fn release_frames_kept(
+    run: &mut Run<()>,
+    painted: &mut HashMap<ScreenId, ScreenPlacement>,
+) -> bool {
     let editors: HashSet<EditorInstanceId> =
         run.screens.iter().map(|request| request.instance).collect();
     let kept = run.shown.kept_placements();
-    run.shown.release_kept(|screen| {
+    let went = run.shown.release_kept(|screen| {
         kept.iter()
             .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
     });
@@ -4414,9 +4503,10 @@ fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, Screen
             painted.entry(placement.screen).or_insert(placement);
         }
     }
+    went
 }
 
 mod presenting;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

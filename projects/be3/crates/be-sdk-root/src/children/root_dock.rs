@@ -106,6 +106,12 @@ impl Children {
     ) -> Vec<ScreenRequest> {
         let (app, editor) = (&hosted.app, hosted.editor);
         let held = self.root_dock.session.as_ref();
+        if held.is_none_or(|(_, held)| *held != editor)
+            || !bodies.is_empty()
+            || !self.root_dock.bodies.is_empty()
+        {
+            changed();
+        }
         if held.is_some_and(|(_, held)| *held != editor) {
             self.root_dock = RootDock::default();
         }
