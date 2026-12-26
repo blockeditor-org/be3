@@ -20,10 +20,10 @@ fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_nex
                     ..app_config()
                 },
             );
-            instance.send(vec![b"hello".to_vec()]);
+            instance.send(Frames(vec![b"hello".to_vec()]));
             let mut received = Vec::new();
             while received.len() < 2 {
-                received.extend(instance.next().await.unwrap().expect("the echo app runs"));
+                received.extend(instance.next().await.unwrap().expect("the echo app runs").0);
             }
             *hearing.borrow_mut() = Some(received);
         });

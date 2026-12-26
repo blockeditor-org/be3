@@ -572,7 +572,7 @@ impl Caller for At {
         &self,
         parent: Option<be_wasm_ops::OpId>,
         method: be_wasm_ops::Method,
-        args: Vec<u8>,
+        args: be_wasm_ops::Carried,
     ) -> be_wasm_ops::OpId {
         self.peer.start(parent, method, args)
     }

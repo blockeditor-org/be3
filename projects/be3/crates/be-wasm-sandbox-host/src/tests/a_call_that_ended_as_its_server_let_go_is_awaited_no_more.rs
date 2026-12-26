@@ -13,14 +13,14 @@ fn a_call_that_ended_as_its_server_let_go_is_awaited_no_more() {
             server: server.op(),
         });
         holder.grant(grant).await.unwrap().unwrap();
-        server.send(vec![command("serve shelf")]);
-        holder.send(vec![command("shelve shelf")]);
+        server.send(Frames(vec![command("serve shelf")]));
+        holder.send(Frames(vec![command("shelve shelf")]));
         (holder, server)
     });
     pump.until(|pump| !pump.server.awaited(None).is_empty());
     let (_holder, _server) = pump.run(async move {
         assert_eq!(reports(&server, &["let-go-of shelf"]).await, ["let go"]);
-        let heard = holder.next().await.unwrap().expect("the guest runs");
+        let heard = holder.next().await.unwrap().expect("the guest runs").0;
         assert_eq!(heard, [b"failed Denied".to_vec()]);
         (holder, server)
     });

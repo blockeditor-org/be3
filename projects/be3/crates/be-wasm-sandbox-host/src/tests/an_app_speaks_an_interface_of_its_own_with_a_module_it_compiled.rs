@@ -17,11 +17,11 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
         let instance = guest::Instance::new(Module::Compiled(module), config());
         // The app is the host of the module's calls, and calls the module itself.
         let mut spoken = Connection::new(Side::Host);
-        let greet = spoken.start(None, GREET, be_wasm_ops::encode(&"ada".to_owned()));
+        let greet = spoken.start(None, GREET, Carried::of(&"ada".to_owned()));
         let mut asked = None;
         loop {
-            instance.send(spoken.take_outbound());
-            for frame in instance.next().await.unwrap().expect("the module runs") {
+            instance.send(Frames(spoken.take_outbound()));
+            for frame in instance.next().await.unwrap().expect("the module runs").0 {
                 spoken.receive(&frame).expect("the module's frames decode");
             }
             while let Some(event) = spoken.next_event() {

@@ -25,6 +25,10 @@
 //! must never grow. A field of a type the format does not know is written as another that it
 //! does, `#[schema(with = Via)]` (`Via`).
 //!
+//! A newtype says which of its values are secrets, `#[schema(secret = ...)]` with a
+//! `fn(&Self) -> bool`, and `encode_telling` says whether it wrote one, however deep: be-wasm-ops
+//! says so in the frame that carries it.
+//!
 //! The encoding is tagged, as protobuf's is, and made to decode fast rather than to be small
 //! (compression, a layer of its own, wins size back: projects/be3/plans/deferred/compression.md). A message
 //! is fields, each a key and a value. The key is a varint of
@@ -519,11 +523,18 @@ pub fn examples_within<T>(examples: impl FnOnce() -> Vec<T>) -> Vec<T> {
     found
 }
 
-/// `value` encoded alone, as `decode` reads it.
+/// `value` encoded alone, as `decode` reads it, for what keeps it: bytes that go on in a frame say
+/// there how secret they are, which `encode_telling` tells.
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
+    encode_telling(value).map(|(bytes, _)| bytes)
+}
+
+/// As `encode`, and whether `value` holds a secret (`#[schema(secret = ..)]`).
+pub fn encode_telling<T: Encode + ?Sized>(value: &T) -> Result<(Vec<u8>, bool), Error> {
     let mut w = Writer::new().outermost(T::WIRE);
     value.encode(&mut w)?;
-    Ok(w.into_bytes())
+    let secret = w.is_secret();
+    Ok((w.into_bytes(), secret))
 }
 
 /// How many bytes `encode` gives, found without writing them.

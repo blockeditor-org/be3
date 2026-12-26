@@ -71,7 +71,7 @@ fn heard(run: be_sim::Run, schedule: be_sim::Schedule) -> Heard {
                     assert_eq!(started.method, REPORT.id, "guest {at} calls only to report");
                     heard.reports[at].push(started.args().to_vec());
                     heard.rounds[at].push(round);
-                    connection.complete(started.op, Outcome::Ok(Vec::new().into()));
+                    connection.complete(started.op, Outcome::Ok(be_wasm_ops::Carried::default()));
                 }
             }
             assert_eq!(worker.queue(connection.take_outbound()), None);

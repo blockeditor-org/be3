@@ -13,7 +13,7 @@ mod what_a_holder_sent_before_its_grant_was_taken_back_still_arrives;
 struct Server {
     guest: Executor,
     serving: Serving,
-    heard: Rc<RefCell<Vec<Frames>>>,
+    heard: Rc<RefCell<Vec<Result<Vec<Vec<u8>>, String>>>>,
 }
 
 impl Server {
@@ -31,7 +31,7 @@ impl Server {
                 loop {
                     let next = served.next().await.expect("its host answers");
                     let over = next.is_err();
-                    heard.borrow_mut().push(next);
+                    heard.borrow_mut().push(next.map(|frames| frames.0));
                     if over {
                         break;
                     }
@@ -60,7 +60,7 @@ impl Server {
         }
     }
 
-    fn heard(&self) -> Vec<Frames> {
+    fn heard(&self) -> Vec<Result<Vec<Vec<u8>>, String>> {
         self.heard.take()
     }
 }

@@ -15,6 +15,7 @@ use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::editor_app as embed;
 use be_sdk_api::host_services::embed as host_services;
 use be_sdk_api::network::embed as network;
+use be_sdk_api::ops::Carried;
 use be_sdk_api::ops::Connection;
 use be_sdk_api::ops::Incoming;
 use be_sdk_api::ops::MethodId;
@@ -168,7 +169,11 @@ impl EditorWire {
 
     /// Yields one encoded item on a stream the instance serves, unless it has no credit.
     pub fn stream_item(&mut self, op: OpId, item: &[u8]) -> bool {
-        self.connection.ready(op) && self.connection.yield_item(op, item).is_ok()
+        self.connection.ready(op)
+            && self
+                .connection
+                .yield_item(op, &Carried::encoded(item.to_vec()))
+                .is_ok()
     }
 
     fn published_watch(&mut self, started: Started, heard: &mut Vec<EditorHeard>) {
