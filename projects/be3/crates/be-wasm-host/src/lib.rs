@@ -57,10 +57,12 @@ pub use be_wasm_gpu_host::Imports;
 pub use cache::{CodeKept, cache_code_in, code_kept, persist, rest_cache};
 pub use clock::Clock;
 pub use display::Display;
+use display::Drawn;
 pub use engine::keep_compiled;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
-pub use state::{Connect, State};
+use state::Connect;
+pub use state::State;
 pub use thread_time::{thread_core, thread_time};
 pub use wasi::{Disk, take_disk};
 
@@ -100,7 +102,7 @@ static EPOCHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 
 #[derive(Clone)]
 enum Devices {
-    Given(wgpu::Device, wgpu::Queue),
+    Given(Drawn),
     Awaited(Connect),
     OnDemand(Connect),
     None,
@@ -115,10 +117,8 @@ fn paced_seed(name: &str) -> Option<[u8; 32]> {
 impl Devices {
     fn open(&self, imports: &Imports, paced: bool) -> Device {
         match self {
-            Self::Given(device, queue) => Device::Ready(Box::new({
-                let mut gpu = Gpu::new(device.clone(), queue.clone())
-                    .sharing(Arc::clone(imports))
-                    .growing();
+            Self::Given(drawn) => Device::Ready(Box::new({
+                let mut gpu = drawn.clone().gpu(imports);
                 if paced {
                     gpu.pace();
                 }
@@ -139,14 +139,14 @@ impl Devices {
 
 impl Host {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Result<Self, String> {
-        Self::with(Devices::Given(device, queue), Flavor::App)
+        Self::with(Devices::Given(Drawn::on(device, queue)), Flavor::App)
     }
 
     /// A host whose apps draw on `display`: at once if it is connected, else once an app
     /// reaches the gpu, which waits on its own thread until it is.
     pub fn drawing(display: Display) -> Result<Self, String> {
-        match display.device() {
-            Some((device, queue)) => Self::new(device, queue),
+        match display.drawn() {
+            Some(drawn) => Self::with(Devices::Given(drawn), Flavor::App),
             None => Self::with(
                 Devices::Awaited(Arc::new(move || display.wait())),
                 Flavor::App,
@@ -157,6 +157,7 @@ impl Host {
     pub fn on_demand(
         connect: impl Fn() -> Result<(wgpu::Device, wgpu::Queue), String> + Send + Sync + 'static,
     ) -> Result<Self, String> {
+        let connect = move || connect().map(|(device, queue)| Drawn::on(device, queue));
         Self::with(Devices::OnDemand(Arc::new(connect)), Flavor::App)
     }
 
@@ -200,7 +201,7 @@ impl Host {
     /// what they present stays on it, and the host reads it by surface (`App::surface`). Only
     /// the root guest is given one (projects/be3/plans/host_as_platform_adapter.md, The layer list).
     pub fn with_display(mut self, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        self.devices = Devices::Given(device, queue);
+        self.devices = Devices::Given(Drawn::on(device, queue));
         self
     }
 
