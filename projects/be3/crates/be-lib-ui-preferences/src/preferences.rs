@@ -1,4 +1,6 @@
-pub use crate::types::{CanvasTouch, MainPointer, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use crate::types::{
+    CanvasTouch, GlassUse, MainPointer, Motion, PreferenceLayer, Preferences, ThemeKind,
+};
 
 impl ThemeKind {
     pub const ALL: [Self; 4] = [Self::Light, Self::Dark, Self::OledDark, Self::EPaper];
@@ -24,6 +26,18 @@ impl Motion {
         match self {
             Self::Animated => "Animated",
             Self::Instant => "Reduced",
+        }
+    }
+}
+
+impl GlassUse {
+    pub const ALL: [Self; 3] = [Self::Automatic, Self::On, Self::Off];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic",
+            Self::On => "On",
+            Self::Off => "Off",
         }
     }
 }
