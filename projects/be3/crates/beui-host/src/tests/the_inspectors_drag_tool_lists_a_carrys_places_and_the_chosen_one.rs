@@ -60,8 +60,8 @@ fn the_inspectors_drag_tool_lists_a_carrys_places_and_the_chosen_one() {
     let texts = read(&mut harness);
     for expected in [
         "Carried, on a place",
-        "the left basket: 0,40 60x40 (chosen)",
-        "the right basket: 100,40 60x40",
+        "the left basket: 0,28 60x40 (chosen)",
+        "the right basket: 100,28 60x40",
     ] {
         assert!(
             texts.iter().any(|text| text == expected),

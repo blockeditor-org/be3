@@ -24,7 +24,7 @@ fn dragging_a_gathered_panes_splitter_resizes_the_stage() {
         (shorter.height() - (stage.height() - 100.0)).abs() < 2.0,
         "dragging the splitter up takes the stage's room, {shorter:?}"
     );
-    assert!((shorter.bottom() - gathered.top()).abs() < 2.0);
+    assert_eq!(gathered.top() - shorter.bottom(), 3.0, "the seam");
     let moved = harness.rect(harness.find("bar.9"));
     assert!(
         shorter.contains_rect(moved) && (moved.top() - (bar.top() - 100.0)).abs() < 2.0,

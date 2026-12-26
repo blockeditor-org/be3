@@ -70,6 +70,17 @@ pub mod types {
         Instant,
     }
 
+    /// Whether window frames, bars and menus are drawn as glass, where the host can draw it.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum GlassUse {
+        /// On hardware that draws it quickly.
+        #[default]
+        Automatic,
+        On,
+        Off,
+    }
+
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CanvasTouch {
@@ -108,4 +119,4 @@ pub use pointer::{
     InputDevice, MAX_POINTER_SPEED, MIN_POINTER_SPEED, PointerSetting, PointerSettings,
     PointerSpeed,
 };
-pub use preferences::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use preferences::{CanvasTouch, GlassUse, Motion, PreferenceLayer, Preferences, ThemeKind};

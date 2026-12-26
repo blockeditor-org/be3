@@ -378,7 +378,7 @@ impl Pictured {
         gpu: Option<&Gpu>,
         images: &mut u64,
     ) -> Option<Offered> {
-        let changed = window::changed_area(&self.drawn.borrow(), &layers, Shown::change)
+        let changed = window::changed_area(&self.drawn.borrow(), &layers, Shown::change, 0.0)
             .is_none_or(|area| !area.is_empty());
         *self.drawn.borrow_mut() = layers;
         let gpu = gpu?;

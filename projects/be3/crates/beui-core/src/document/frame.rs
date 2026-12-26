@@ -225,7 +225,10 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        if self.arena.take_everything() {
+        let effects = ctx.windows().hosted_effects();
+        let hosted_anew = self.painted_effects != effects;
+        self.painted_effects = effects;
+        if self.arena.take_everything() || hosted_anew {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
         }
@@ -245,7 +248,11 @@ impl Document {
         let mut window_moves = Vec::new();
         let scrims = !ctx.windows().hosts_scrims();
         let rescrimmed = self.painted_scrims.replace(scrims) != Some(scrims);
-        if !repaints.is_empty() || self.paint_revision != self.arena.revision || rescrimmed {
+        if !repaints.is_empty()
+            || self.paint_revision != self.arena.revision
+            || rescrimmed
+            || hosted_anew
+        {
             measurement.painted = true;
             let tools = crate::paint_tools::installed_paint_tools();
             let previous = tools.is_some().then(|| {

@@ -163,6 +163,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-glass-look:be-lib-glass-look",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-quoted-name:be-lib-quoted-name",

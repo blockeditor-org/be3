@@ -46,6 +46,7 @@ web-sys = { workspace = true, optional = true, features = [
 
 [dev-dependencies]
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+be-lib-glass-look = { path = "../be-lib-glass-look" }
 be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-motion = { path = "../be-lib-motion" }

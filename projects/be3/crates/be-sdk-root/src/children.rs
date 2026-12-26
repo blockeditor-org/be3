@@ -75,6 +75,7 @@ use crate::visits;
 use be_lib_geometry::{Pos2, Rect, pos2};
 use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_ui_types::effect::EffectSlab;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockChild, DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform,
@@ -3798,6 +3799,7 @@ impl Children {
                     corner_radius: 0.0,
                     opacity: 1.0,
                     fill: Some(backdrop.or(stack.layer.fill)?),
+                    effect: None,
                     shown: true,
                     keeps_finger: false,
                     input: LayerInput {
@@ -3987,6 +3989,7 @@ impl Children {
                 corner_radius: 0.0,
                 opacity: stack.layer.opacity * placement.opacity.clamp(0.0, 1.0),
                 fill: None,
+                effect: None,
                 shown: true,
                 keeps_finger: false,
                 input: LayerInput {
@@ -4092,6 +4095,15 @@ impl Stack {
             below: Vec::new(),
             over: Vec::new(),
             holes: Vec::new(),
+        }
+    }
+
+    /// Lays the placer on the `slabs` of effects, bottom first, each over as many of its children as
+    /// it says. Goes before any child is placed: of what is as far up, the first is lowest.
+    fn lie_on(&mut self, slabs: Vec<(usize, EffectSlab)>) {
+        for (slab, (under, effect)) in slabs.into_iter().enumerate() {
+            let slab = Layer::effect(&self.layer, slab, effect);
+            self.below.push((under, vec![slab]));
         }
     }
 

@@ -295,7 +295,7 @@ impl Border {
         Self { offset, ..self }
     }
 
-    fn outline(self, theme: &ThemeStore) -> Outline {
+    pub(crate) fn outline(self, theme: &ThemeStore) -> Outline {
         Outline::new(self.color.resolve(theme), self.width.px()).offset(self.offset.px())
     }
 }

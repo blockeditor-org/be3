@@ -93,6 +93,16 @@ struct DisplaySetup
   5 used
   6 position
 
+struct EffectPane
+  1 rect
+  2 radii
+  3 fill
+  4 params
+
+struct EffectSlab
+  1 effect
+  2 panes
+
 struct FileFilter
   1 name
   2 extensions

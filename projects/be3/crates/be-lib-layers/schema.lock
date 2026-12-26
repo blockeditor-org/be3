@@ -32,6 +32,7 @@ struct Layer
   9 shown
   10 input
   11 keeps_finger
+  12 effect
 
 newtype LayerId
 
@@ -56,6 +57,8 @@ enum Surface
   4 Host
   5 retired Offscreen
   6 Fill
+  7 retired Glass
+  8 Effect
 
 struct Surface#Anchored
   1 instance

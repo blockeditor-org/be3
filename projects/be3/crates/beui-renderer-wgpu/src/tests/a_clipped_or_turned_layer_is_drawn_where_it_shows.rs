@@ -20,6 +20,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         corner_radius: 4.0,
         opacity: 0.5,
         fill: None,
+        effect: None,
         shown: true,
         keeps_finger: false,
         input: LayerInput::default(),

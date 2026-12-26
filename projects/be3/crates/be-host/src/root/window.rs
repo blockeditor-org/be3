@@ -9,8 +9,9 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
+use be_lib_glass::{Glass, GlassPane, Picture};
 use be_lib_layers::{Layer, LayerList, Surface};
-use be_lib_texture_quad::{Pipelines, Quad, Quads};
+use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
 use be_lib_ui_types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
 };
@@ -616,14 +617,18 @@ impl Surfaces {
             opened => self.origin(opened),
         });
         let main = shown.remove(&WindowId::MAIN).unwrap_or_default();
+        let height = document.viewport_rect().height();
         self.main
-            .show(main, &self.paintings, &self.display, document);
+            .show(main, &self.paintings, &self.display, height, document);
         for opened in self.opened.get_untracked() {
             let layers = shown.remove(&opened.id).unwrap_or_default();
-            opened
-                .composited
-                .borrow_mut()
-                .show(layers, &self.paintings, &self.display, document);
+            opened.composited.borrow_mut().show(
+                layers,
+                &self.paintings,
+                &self.display,
+                opened.size.get_untracked().y,
+                document,
+            );
         }
     }
 }
@@ -700,7 +705,7 @@ pub(super) fn textures<'a>(
             Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                 Some((instance, surface))
             }
-            Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
+            Surface::Root(_) | Surface::Host(_) | Surface::Fill | Surface::Effect => None,
         })
         .collect();
     root.retain(|instance, surface| named.contains(&(instance, surface)));
@@ -710,7 +715,7 @@ pub(super) fn textures<'a>(
             texture(root.surface(instance, surface), root.draws())
         }
         Surface::Root(surface) => texture(root.own_surface(surface), root.draws()),
-        Surface::Host(_) | Surface::Fill => None,
+        Surface::Host(_) | Surface::Fill | Surface::Effect => None,
     }
 }
 
@@ -791,6 +796,12 @@ fn shown_of(
             }
             Host::picture(window).map(Shown::Window)
         }
+        // Glass is the only effect it draws (`Device::effects`).
+        Surface::Effect => layer
+            .effect
+            .as_ref()
+            .is_some_and(|slab| slab.effect == be_lib_glass::NAME)
+            .then_some(Shown::Glass),
         surface => texture(surface),
     };
     // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its
@@ -807,19 +818,22 @@ impl Composited {
         }
     }
 
-    /// Shows `layers`, redrawing only where they changed what the window shows.
+    /// Shows `layers` in the window, `height` points high, redrawing only where they changed what
+    /// it shows.
     fn show(
         &mut self,
         layers: Vec<(Layer, Shown)>,
         paintings: &Rc<RefCell<BTreeMap<u64, Painting>>>,
         display: &be_wasm_host::Display,
+        height: f32,
         document: &mut beui::native::Document,
     ) {
+        let reach = be_lib_glass::reach(height);
         // Where the frame changed what the window shows: each layer whose place or texture
         // changed, where it was and where it is, and of a texture presented again in its place
         // what that present changed. The same layers in the same order are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
-        let damage = changed_area(&self.drawn.borrow(), &layers, Shown::change);
+        let damage = changed_area(&self.drawn.borrow(), &layers, Shown::change, reach);
         // Kept even when nothing shows anew: a present that changed nothing is still the one the
         // next present's changes follow, which would otherwise redraw its layer whole.
         *self.drawn.borrow_mut() = layers;
@@ -996,12 +1010,13 @@ pub(crate) enum Change {
 
 /// Where showing `layers` in place of `drawn` changes the window, in its points: each layer
 /// that moved, where it was and where it is, and of each in its place what `change` says it
-/// shows anew. None when the layers are not the same ones in the same order, which redraws the
-/// whole window.
+/// shows anew. Glass shows anew what changed under it within `reach` of it. None when the layers
+/// are not the same ones in the same order, which redraws the whole window.
 pub(crate) fn changed_area<T>(
     drawn: &[(Layer, T)],
     layers: &[(Layer, T)],
     change: impl Fn(&T, &T) -> Change,
+    reach: f32,
 ) -> Option<beui::native::Region> {
     let same_stack = layers.len() == drawn.len()
         && layers
@@ -1012,6 +1027,7 @@ pub(crate) fn changed_area<T>(
         layers.iter().zip(drawn).fold(
             beui::native::Region::NOTHING,
             |damage, ((layer, shown), (was, drawn))| {
+                let damage = through_glass(damage, layer, reach);
                 if layer != was {
                     return damage
                         .union(around(layer.bounds()))
@@ -1034,6 +1050,19 @@ pub(crate) fn changed_area<T>(
             },
         )
     })
+}
+
+/// `damage` under `layer`, and where it shows through the glass `layer` is, if it is glass.
+fn through_glass(damage: beui::native::Region, layer: &Layer, reach: f32) -> beui::native::Region {
+    if damage.is_empty() || layer.effect.is_none() {
+        return damage;
+    }
+    let near = damage.bounds().expand(reach);
+    be_lib_glass::panes(layer.panes(be_lib_glass::NAME))
+        .flat_map(|pane| pane.sees())
+        .map(|part| part.intersect(near))
+        .filter(beui::Rect::is_positive)
+        .fold(damage, |damage, part| damage.union(part.into()))
 }
 
 /// A layer's damage `rect`, in the window's points, grown by a point: a layer at a fraction of a
@@ -1148,6 +1177,8 @@ pub(super) enum Shown {
     /// Nothing but its layer's fill (`Layer::fill`): no surface, or one with nothing to show
     /// yet.
     Fill,
+    /// Glass over what lies under it (`Layer::effect`).
+    Glass,
 }
 
 impl Shown {
@@ -1178,6 +1209,8 @@ impl Shown {
             (Self::Painted, Self::Painted) => Change::Nothing,
             // Its fill is its layer's, which changed only if its layer did.
             (Self::Fill, Self::Fill) => Change::Nothing,
+            // Its panes are its layer's. What shows through it is damaged by `changed_area`.
+            (Self::Glass, Self::Glass) => Change::Nothing,
             _ => Change::Whole,
         }
     }
@@ -1236,6 +1269,118 @@ pub(super) struct ShownLayers {
     fills: RefCell<Vec<(u64, [u8; 4], wgpu::Texture)>>,
     /// What its pipeline is made through (`Display::making`).
     display: be_wasm_host::Display,
+    /// What the layers are drawn into while there is glass among them, which it shows through.
+    glazed: RefCell<Option<Glazed>>,
+}
+
+/// The layers of a window with glass among them, drawn bottom first into a picture of the window,
+/// since glass is drawn over what is drawn so far. The picture is kept, so that only what changed
+/// is drawn again.
+struct Glazed {
+    renderer: u64,
+    glass: Rc<Glass>,
+    picture: Picture,
+    /// The quads between one slab and the next.
+    runs: Vec<Quads>,
+}
+
+/// Something `ShownLayers` draws, bottom first.
+enum Step {
+    Quad(Bound, Quad),
+    /// A slab of glass: its panes, in the window's points.
+    Glass(Vec<GlassPane>),
+}
+
+/// Where each step of `steps` is drawn for `damage` to show rightly, in pixels: a slab shows what
+/// is under it within `reach` of it, so all under it is drawn anew that far around where it is
+/// drawn itself.
+fn areas(steps: &[Step], damage: [f32; 4], reach: f32, pixels_per_point: f32) -> Vec<[f32; 4]> {
+    let mut area = beui::Rect::from_min_max(
+        beui::pos2(damage[0], damage[1]),
+        beui::pos2(damage[2], damage[3]),
+    );
+    let mut areas: Vec<[f32; 4]> = steps
+        .iter()
+        .rev()
+        .map(|step| {
+            let drawn = area;
+            if let Step::Glass(panes) = step {
+                area = panes
+                    .iter()
+                    .flat_map(GlassPane::sees)
+                    .map(|part| part.scaled(pixels_per_point).expand(1.0).intersect(drawn))
+                    .filter(beui::Rect::is_positive)
+                    .fold(drawn, |area, part| area.union(part.expand(reach)));
+            }
+            [drawn.min.x, drawn.min.y, drawn.max.x, drawn.max.y]
+        })
+        .collect();
+    areas.reverse();
+    areas
+}
+
+impl Glazed {
+    fn new(device: &wgpu::Device, renderer: u64, size: (u32, u32)) -> Self {
+        let glass = Glass::of(device, renderer);
+        Self {
+            renderer,
+            picture: glass.picture(size),
+            glass,
+            runs: Vec::new(),
+        }
+    }
+
+    /// Draws `steps` within `at.clip`, which the picture is then right in.
+    fn draw(
+        &mut self,
+        pipelines: &Pipelines,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        steps: &[Step],
+        at: DrawAt,
+    ) {
+        let size = self.picture.size();
+        let slabs: Vec<Vec<GlassPane>> = steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Glass(panes) => Some(panes.clone()),
+                Step::Quad(..) => None,
+            })
+            .collect();
+        let laid = self.glass.lay(&slabs, size, at.pixels_per_point);
+        let reach = be_lib_glass::reach(at.screen.y);
+        let areas = areas(steps, at.clip, reach, at.pixels_per_point);
+        if let Some(lowest) = areas.first() {
+            self.glass.clear(encoder, &self.picture, &laid, *lowest);
+        }
+        let is_glass = |step: &Step| matches!(step, Step::Glass(_));
+        let mut from = 0;
+        for (slab, run) in steps.split_inclusive(is_glass).enumerate() {
+            let quads = run.iter().zip(&areas[from..]).filter_map(|(step, area)| {
+                let Step::Quad(bound, quad) = step else {
+                    return None;
+                };
+                Some((
+                    bound,
+                    Quad {
+                        clip: *area,
+                        ..*quad
+                    },
+                ))
+            });
+            if self.runs.len() == slab {
+                self.runs.push(Quads::default());
+            }
+            let size = [size.0 as f32, size.1 as f32];
+            self.runs[slab].prepare(pipelines, queue, be_lib_glass::FORMAT, size, quads);
+            self.runs[slab].paint(&mut self.picture.pass(encoder));
+            from += run.len();
+            if run.last().is_some_and(is_glass) {
+                self.glass
+                    .draw(encoder, &self.picture, &laid, slab, areas[from - 1]);
+            }
+        }
+    }
 }
 
 impl ShownLayers {
@@ -1250,6 +1395,7 @@ impl ShownLayers {
             paintings,
             fills: RefCell::default(),
             display,
+            glazed: RefCell::default(),
         }
     }
 
@@ -1350,7 +1496,7 @@ impl Paints for ShownLayers {
             }
             // A layer with nothing painted yet still shows its fill.
             let painting = beui_root_painting::key(layer).and_then(|key| paintings.get(&key));
-            if painting.is_some() || layer.fill.is_some() {
+            if painting.is_some() || layer.fill.is_some() || layer.effect.is_some() {
                 painted.push((layer.clone(), painting.map(std::borrow::Cow::Borrowed)));
             }
         }
@@ -1403,12 +1549,12 @@ impl Draw for ShownLayers {
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        _encoder: &mut wgpu::CommandEncoder,
+        encoder: &mut wgpu::CommandEncoder,
         at: DrawAt,
     ) {
         let pipelines = Pipelines::of(device, at.renderer);
         pipelines.pipeline_by(at.format, |make| self.display.making(make));
-        let mut bound = Vec::new();
+        let mut steps = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
             // Its fill first, over its whole clip, under its surface.
             if let Some(fill) = layer
@@ -1417,12 +1563,17 @@ impl Draw for ShownLayers {
             {
                 let pixel = self.fill_pixel(device, queue, at.renderer, fill);
                 let quad = Quad {
-                    clip: at.clip,
                     uv: [0.0, 0.0, 1.0, 1.0],
                     srgb_encoded: true,
                     ..compose::quad(layer, at.pixels_per_point, [0.0; 2])
                 };
-                bound.push((pipelines.bind(&pixel), quad));
+                steps.push(Step::Quad(pipelines.bind(&pixel), quad));
+            }
+            if let Shown::Glass = shown {
+                steps.push(Step::Glass(
+                    be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
+                ));
+                continue;
             }
             let layer = &within_surface(layer);
             if !layer.clip.is_positive() {
@@ -1437,12 +1588,11 @@ impl Draw for ShownLayers {
                         ..layer.clone()
                     };
                     let quad = Quad {
-                        clip: at.clip,
                         // An app presents sRGB-encoded values.
                         srgb_encoded: true,
                         ..compose::quad(&held, at.pixels_per_point, [0.0; 2])
                     };
-                    bound.push((pipelines.bind(texture), quad));
+                    steps.push(Step::Quad(pipelines.bind(texture), quad));
                 }
                 // Each of a program window's surfaces.
                 Shown::Window(picture) => {
@@ -1451,7 +1601,6 @@ impl Draw for ShownLayers {
                             continue;
                         };
                         let mut quad = Quad {
-                            clip: at.clip,
                             opaque: surface.opaque,
                             ..compose::quad(&placed, at.pixels_per_point, [0.0; 2])
                         };
@@ -1467,18 +1616,50 @@ impl Draw for ShownLayers {
                                 top + (bottom - quad.rect[1]).round(),
                             ];
                         }
-                        bound.push((pipelines.bind(&surface.texture), quad));
+                        steps.push(Step::Quad(pipelines.bind(&surface.texture), quad));
                     }
                 }
-                Shown::Painted | Shown::Fill => {}
+                Shown::Painted | Shown::Fill | Shown::Glass => {}
             }
+        }
+        let mut glazed = self.glazed.borrow_mut();
+        if steps.iter().any(|step| matches!(step, Step::Glass(_))) {
+            let size = (at.screen.x as u32, at.screen.y as u32);
+            // One made anew holds nothing yet, so all of it is drawn whatever changed.
+            let mut at = at;
+            if glazed
+                .as_ref()
+                .is_none_or(|kept| kept.renderer != at.renderer || kept.picture.size() != size)
+            {
+                *glazed = Some(Glazed::new(device, at.renderer, size));
+                at.clip = [0.0, 0.0, at.screen.x, at.screen.y];
+            }
+            let glazed = glazed.as_mut().expect("it was just made");
+            glazed.draw(&pipelines, queue, encoder, &steps, at);
+            let whole = Quad {
+                rect: [0.0, 0.0, size.0 as f32, size.1 as f32],
+                srgb_encoded: true,
+                ..Quad::default()
+            };
+            steps = vec![Step::Quad(pipelines.bind(glazed.picture.texture()), whole)];
+        } else {
+            *glazed = None;
         }
         self.quads.prepare(
             &pipelines,
             queue,
             at.format,
             [at.screen.x, at.screen.y],
-            bound.iter().map(|(texture, quad)| (texture, *quad)),
+            steps.iter().filter_map(|step| match step {
+                Step::Quad(texture, quad) => Some((
+                    texture,
+                    Quad {
+                        clip: at.clip,
+                        ..*quad
+                    },
+                )),
+                Step::Glass(_) => None,
+            }),
         );
     }
 

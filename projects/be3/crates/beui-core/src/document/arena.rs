@@ -112,6 +112,7 @@ impl Document {
         self.placements.forget_children(id);
         self.placed_pass.remove(&id);
         self.press_claimants.remove(&id);
+        self.effect_panes.remove(&id);
         self.focus_keepers.remove(&id);
         self.raised.remove(&id);
         self.drawing_surfaces.remove(&id);

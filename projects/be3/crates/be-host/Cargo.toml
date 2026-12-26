@@ -71,6 +71,7 @@ be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }
 # A root guest in place of the host's own UI (src/root.rs), on every platform.
 be-lib-texture-quad = { path = "../be-lib-texture-quad" }
+be-lib-glass = { path = "../be-lib-glass" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-root-painting = { path = "../beui-root-painting" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }

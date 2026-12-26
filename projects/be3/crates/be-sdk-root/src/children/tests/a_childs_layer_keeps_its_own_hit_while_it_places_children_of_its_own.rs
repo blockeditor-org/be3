@@ -31,6 +31,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             corner_radius: 0.0,
             opacity: 1.0,
             fill: None,
+            effect: None,
             shown: true,
             keeps_finger: false,
             input: LayerInput {

@@ -1,5 +1,5 @@
+use beui_components_styled::material::{Behind, Material, Pane};
 use beui_components_styled::place::{AtPlace, Place};
-use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
@@ -16,9 +16,9 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle,
+    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPlateHandle,
+    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
+    DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -29,7 +29,7 @@ use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
-use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
+use beui_components_styled::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
 use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
@@ -44,7 +44,7 @@ use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
 use beui_view::types::Vec2;
-use beui_view::types::{Align, Direction, Justify};
+use beui_view::types::{Align, Direction, Sides};
 use std::rc::Rc;
 
 use beui_view::primitives::Layers;
@@ -61,29 +61,42 @@ use stack::{DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
 
 const TAB_PADDING_HORIZONTAL: Space = Space::Md;
+/// How high a row of tabs is, which is a window's title bar.
+const ROW: Size = Size::Custom(28.0);
+/// How far apart the pieces of a row are.
+const GAP: Space = Space::Custom(0.5);
+/// How far inside its plate content lies, clear of the plate's rounded edges: whole at every scale.
+const PLATE_EDGE: f32 = 2.0;
+/// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
+const PLATE_REACH: f32 = 16.0;
+/// How far a shown tab reaches into its body's plate, to be one with it.
+const TAB_REACH: f32 = 8.0;
+const WINDOW_RADIUS: Radius = Radius::Custom(9.0);
+const WINDOW_CORNER: f32 = 9.0;
+const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
+const ACCENT_LINE: Size = Size::Custom(2.0);
 const TAB_HEIGHT: Size = Size::Toolbar;
 const TAB_RADIUS: Radius = Radius::Tab;
 const CARD_RADIUS: Radius = Radius::Lg;
 const TAB_SPACING: Space = Space::Md;
-const BAR_HEIGHT: f32 = 39.0;
 const ROOMY_BAR: f32 = 400.0;
 const BAR_PADDING: Space = Space::Xs;
-const BAR_SPACING: Space = Space::Xs2;
 const BAR_MARGIN: Space = Space::Md;
-const GRIP_WIDTH: Size = Size::Xs;
+const GRIP_WIDTH: Size = Size::Sm;
+const CLOSE_WIDTH: Size = Size::Custom(34.0);
 const ICON_SIDEBAR: f32 = TAB_HEIGHT.px() + 2.0 * BAR_PADDING.px();
 const PREVIEW_PADDING: Space = Space::Md;
-pub const CHROME_BORDER: f32 = CHROME_STROKE.px();
+const DIALOG_BORDER: f32 = CHROME_STROKE.px();
 const CHROME_STROKE: Stroke = Stroke::Focus;
 const CHROME_PADDING: Space = Space::Xs2;
-const RULE: f32 = 1.0;
-const SPLITTER_LINE: f32 = 1.0;
-const TAB_STRIP_SPACING: Space = Space::Sm;
+/// The seam between two panes, where what is behind the window shows.
+const SPLITTER_LINE: f32 = 3.0;
+const TAB_STRIP_SPACING: Space = GAP;
 const SPLITTER_REACH: f32 = 3.0;
 const SPLITTER_HELD: f32 = 3.0;
 const GROUP_GLYPH: Size = Size::Xs;
 pub const WINDOW_CHROME: beui_view::types::Vec2 =
-    beui_view::types::Vec2::new(2.0 * CHROME_BORDER, BAR_HEIGHT + 2.0 * CHROME_BORDER + RULE);
+    beui_view::types::Vec2::new(2.0 * PLATE_EDGE, ROW.px() + 2.0 * PLATE_EDGE);
 const DROP_OPACITY: f32 = 0.25;
 const DROP_LABEL_MARGIN: Space = Space::Md;
 const DROP_LABEL_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
@@ -159,7 +172,10 @@ pub fn DockHost(
                 <DockDialogSheetFace handle />
             }}
             curves=CURVES
-            window_border=CHROME_BORDER
+            window_border=PLATE_EDGE
+            plate={move |handle: DockPlateHandle| view! {
+                <DockPlateFace handle />
+            }}
             tab={move |handle: DockTabHandle| view! {
                 <DockTabFace handle />
             }}
@@ -234,6 +250,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         picture,
         unread,
         selected,
+        pane_focused,
         hovered,
         active,
         focused,
@@ -263,6 +280,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         grouped
                         vertical
                         selected
+                        pane_focused
                         hovered
                         active
                         focused
@@ -281,7 +299,9 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                     icon
                     picture
                     grouped
+                    vertical
                     selected
+                    pane_focused
                     hovered
                     active
                     focused
@@ -294,22 +314,71 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
     }
 }
 
-fn tab_fill(
+/// A tab's piece of its row: one with its body's plate while it is `selected`, with a line of the
+/// accent colour along its top (or its side, in a sidebar) while its pane is the focused one.
+#[component]
+fn TabPiece(
+    vertical: bool,
     selected: Memo<bool>,
+    pane_focused: Memo<bool>,
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
+    focused: ReadSignal<bool>,
     dragged: Memo<bool>,
     noticed: Memo<bool>,
-) -> Memo<ColorRole> {
-    create_memo(
-        move || match (selected.get(), hovered.get() || active.get(), dragged.get()) {
-            (_, _, true) => ColorRole::AccentSoft,
-            _ if noticed.get() => ColorRole::AccentSoft,
-            (true, _, false) => ColorRole::Control,
-            (false, true, false) => ColorRole::State(StateShade::Hover),
-            (false, false, false) => ColorRole::Surface,
+    children: NodeId,
+) -> NodeId {
+    let material = create_memo(
+        move || match (dragged.get() || noticed.get(), selected.get()) {
+            (true, _) => Material::Active,
+            (false, true) => Material::Plate,
+            (false, false) => Material::Chrome,
         },
-    )
+    );
+    let shown = create_memo(move || material.get() == Material::Plate);
+    let corners = create_memo(move || match (shown.get(), vertical) {
+        (false, _) => CornerSet::NONE,
+        (true, false) => CornerSet::TOP,
+        (true, true) => CornerSet::LEFT,
+    });
+    let reach = create_memo(move || match (shown.get(), vertical) {
+        (false, _) => Sides::ZERO,
+        (true, false) => Sides::ZERO.bottom(TAB_REACH),
+        (true, true) => Sides::ZERO.right(TAB_REACH),
+    });
+    let lit = create_memo(move || shown.get() && pane_focused.get());
+    let (width, height, align) = match vertical {
+        false => (
+            Length::INTRINSIC,
+            Length::Size(ACCENT_LINE),
+            Align2::new(Align::Stretch, Align::Start),
+        ),
+        true => (
+            Length::Size(ACCENT_LINE),
+            Length::INTRINSIC,
+            Align2::new(Align::Start, Align::Stretch),
+        ),
+    };
+    view! {
+        <Pane
+            material
+            hovered={move || hovered.get() || active.get()}
+            radius=SHOWN_TAB_RADIUS
+            corners
+            reach
+        >
+            <Frame focus={focused} radius=SHOWN_TAB_RADIUS corners>
+                <Layers>
+                    {children}
+                    <Show value={lit}>
+                        <Frame align>
+                            <Frame width height fill=ColorRole::Accent />
+                        </Frame>
+                    </Show>
+                </Layers>
+            </Frame>
+        </Pane>
+    }
 }
 
 #[component]
@@ -318,7 +387,9 @@ fn DockIconTab(
     icon: Memo<Option<Glyph>>,
     picture: Memo<Option<Image>>,
     grouped: bool,
+    vertical: bool,
     selected: Memo<bool>,
+    pane_focused: Memo<bool>,
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
@@ -326,7 +397,6 @@ fn DockIconTab(
     waiting: Memo<bool>,
     noticed: Memo<bool>,
 ) -> NodeId {
-    let fill = tab_fill(selected, hovered, active, dragged, noticed);
     let label = create_memo(
         move || match (waiting.get() || noticed.get(), selected.get()) {
             (true, _) => TextColor::Accent,
@@ -351,34 +421,29 @@ fn DockIconTab(
     });
     view! {
         <Tooltip label={title}>
-            <Frame
-                fill={fill}
-                radius=TAB_RADIUS
-                width=TAB_HEIGHT
-                height=TAB_HEIGHT
-                align=Align::Center
-                focus={focused}
-            >
-                <List align=Align::Center spacing=Space::None>
-                    <Show
-                        value={move || !grouped && picture.with(Option::is_some)}
-                        fallback={move || view! {
-                            <Show
-                                value={move || glyph.with(Option::is_some)}
-                                fallback={move || view! {
-                                    <Text color={label} align=TextAlign::Center>{initial}</Text>
-                                }}
-                            >
-                                <Text color={label} align=TextAlign::Center>
-                                    <Icon glyph={glyph} />
-                                </Text>
-                            </Show>
-                        }}
-                    >
-                        <TabPicture picture={picture} />
-                    </Show>
-                </List>
-            </Frame>
+            <TabPiece vertical selected pane_focused hovered active focused dragged noticed>
+                <Frame width={Length::AtLeast(TAB_HEIGHT)} height=ROW align=Align::Center>
+                    <List align=Align::Center spacing=Space::None>
+                        <Show
+                            value={move || !grouped && picture.with(Option::is_some)}
+                            fallback={move || view! {
+                                <Show
+                                    value={move || glyph.with(Option::is_some)}
+                                    fallback={move || view! {
+                                        <Text color={label} align=TextAlign::Center>{initial}</Text>
+                                    }}
+                                >
+                                    <Text color={label} align=TextAlign::Center>
+                                        <Icon glyph={glyph} />
+                                    </Text>
+                                </Show>
+                            }}
+                        >
+                            <TabPicture picture={picture} />
+                        </Show>
+                    </List>
+                </Frame>
+            </TabPiece>
         </Tooltip>
     }
 }
@@ -392,6 +457,7 @@ fn DockTabChrome(
     grouped: bool,
     vertical: bool,
     selected: Memo<bool>,
+    pane_focused: Memo<bool>,
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
@@ -403,7 +469,6 @@ fn DockTabChrome(
     close_test_id: String,
     close: Callback<()>,
 ) -> NodeId {
-    let fill = tab_fill(selected, hovered, active, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
         (true, _) => TextColor::Accent,
         (false, true) => TextColor::Default,
@@ -414,57 +479,57 @@ fn DockTabChrome(
         true => (1.0, 0.0),
         false => (0.0, 1.0),
     };
+    let sign = create_memo(move || match selected.get() && pane_focused.get() {
+        true => TextColor::Accent,
+        false => label.get(),
+    });
     view! {
-        <Frame
-            fill={fill}
-            radius=TAB_RADIUS
-            height=TAB_HEIGHT
-            padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
-            focus={focused}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
-                {grouped.then(|| view! {
-                    <Text color={label} align=TextAlign::Center>
-                        <Icon glyph=ICON_APP_WINDOW />
-                    </Text>
-                })}
-                <Show
-                    value={move || !grouped && !shows_picture.get() && icon.with(Option::is_some)}
-                >
-                    <Text color={label} align=TextAlign::Center>
-                        <Icon glyph={icon} />
-                    </Text>
-                </Show>
-                <Show value={shows_picture}>
-                    <TabPicture picture={picture} />
-                </Show>
-                <ListItem grow=title_grow shrink=title_shrink>
-                    <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
-                </ListItem>
-                <Show value={move || unread.get() > 0}>
-                    <Tooltip label={move || format!("{} unread", unread.get())}>
-                        <CountBadge count={unread} />
-                    </Tooltip>
-                </Show>
-                <Show value={waiting}>
-                    <Frame
-                        @test_id={waiting_test_id.clone()}
-                        width=WAITING_DOT
-                        height=WAITING_DOT
-                        radius=Radius::Full
-                        fill=ColorRole::Accent
-                    />
-                </Show>
-                <Show value={closable}>
-                    <CloseButton
-                        named={close_test_id.clone()}
-                        label="Close tab"
-                        place=Place::Row
-                        on_click={close}
-                    />
-                </Show>
-            </List>
-        </Frame>
+        <TabPiece vertical selected pane_focused hovered active focused dragged noticed>
+            <Frame height=ROW padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
+                    {grouped.then(|| view! {
+                        <Text color={sign} align=TextAlign::Center>
+                            <Icon glyph=ICON_APP_WINDOW />
+                        </Text>
+                    })}
+                    <Show
+                        value={move || !grouped && !shows_picture.get() && icon.with(Option::is_some)}
+                    >
+                        <Text color={sign} align=TextAlign::Center>
+                            <Icon glyph={icon} />
+                        </Text>
+                    </Show>
+                    <Show value={shows_picture}>
+                        <TabPicture picture={picture} />
+                    </Show>
+                    <ListItem grow=title_grow shrink=title_shrink>
+                        <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                    </ListItem>
+                    <Show value={move || unread.get() > 0}>
+                        <Tooltip label={move || format!("{} unread", unread.get())}>
+                            <CountBadge count={unread} />
+                        </Tooltip>
+                    </Show>
+                    <Show value={waiting}>
+                        <Frame
+                            @test_id={waiting_test_id.clone()}
+                            width=WAITING_DOT
+                            height=WAITING_DOT
+                            radius=Radius::Full
+                            fill=ColorRole::Accent
+                        />
+                    </Show>
+                    <Show value={closable}>
+                        <CloseButton
+                            named={close_test_id.clone()}
+                            label="Close tab"
+                            place=Place::Row
+                            on_click={close}
+                        />
+                    </Show>
+                </List>
+            </Frame>
+        </TabPiece>
     }
 }
 
@@ -480,39 +545,60 @@ fn TabPicture(picture: Memo<Option<Image>>) -> NodeId {
 #[component]
 fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     let DockChromeHandle {
-        floating,
-        barred,
-        focused,
+        window,
+        inside,
         see_through,
         content,
+        ..
     } = handle;
-    let framed = barred && floating;
-    let fill = create_memo(move || match see_through.get() {
+    // What is around it fills the seams within it too.
+    let fill = create_memo(move || match see_through.get() || inside.get() {
         true => ColorRole::None,
-        false => ColorRole::Background,
+        false => ColorRole::Border,
     });
-    let outline = create_memo(move || {
-        framed.then(|| {
-            let color = match focused.get() {
-                true => ColorRole::Accent,
-                false => ColorRole::Border,
-            };
-            Border::new(color).width(CHROME_STROKE)
-        })
-    });
-    let border = match framed {
-        true => CHROME_PADDING,
-        false => Space::None,
+    let (border, radius) = match window {
+        true => (Some(Border::DEFAULT), WINDOW_RADIUS),
+        false => (None, Radius::None),
     };
     view! {
-        <Frame
-            fill={fill}
-            border=outline
-            radius={if framed { Radius::Lg } else { Radius::None }}
-            padding=border
+        <Behind fill border radius>{content}</Behind>
+    }
+}
+
+/// What a pane's content lies on, a little inside its edges, which are glass.
+#[component]
+fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
+    let DockPlateHandle {
+        see_through,
+        shape,
+        body,
+    } = handle;
+    let corners = create_memo(move || {
+        let [top_left, top_right, bottom_right, bottom_left] = shape.get().corners;
+        CornerSet::new(top_left, top_right, bottom_right, bottom_left)
+    });
+    let inset = move |open: bool| match open || see_through.get() {
+        true => Space::None,
+        false => Space::Custom(PLATE_EDGE),
+    };
+    let past = |open: bool| if open { PLATE_REACH } else { 0.0 };
+    view! {
+        <Pane
+            material=Material::Plate
+            there={move || !see_through.get()}
+            radius=WINDOW_RADIUS
+            corners
+            padding={move || {
+                let open = shape.get().open;
+                Padding::new(inset(open.left), inset(open.top), inset(open.right), inset(open.bottom))
+            }}
+            reach={move || {
+                let open = shape.get().open;
+                Sides::new(past(open.left), past(open.top), past(open.right), past(open.bottom))
+            }}
         >
-            {content}
-        </Frame>
+            {body}
+        </Pane>
     }
 }
 
@@ -571,7 +657,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         body,
         ..
     } = handle;
-    let width = create_memo(move || Size::Custom(size.get().x + 2.0 * CHROME_BORDER));
+    let width = create_memo(move || Size::Custom(size.get().x + 2.0 * DIALOG_BORDER));
     let header_fill = create_memo(move || match notice.with(Option::is_some) {
         true => ColorRole::AccentSoft,
         false => ColorRole::None,
@@ -655,10 +741,10 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
     let DockBarHandle {
         vertical,
         icons_only,
+        window,
         grip,
         tabs,
         title,
-        vacant,
         closable,
         menu,
         close,
@@ -668,189 +754,176 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
     let close = move || close.call(());
     match vertical {
         true => view! {
-            <DockSideBar grip tabs title vacant menu closable icons_only close test_prefix />
+            <DockSideBar window grip tabs title menu closable icons_only close test_prefix />
         },
         false => view! {
-            <DockTitleBar grip tabs title vacant menu closable close test_prefix />
+            <DockTitleBar window grip tabs title menu closable close test_prefix />
         },
     }
 }
 
+/// A window's or a pane's tabs with what does things to it, one row of pieces.
 #[component]
 fn DockTitleBar(
+    window: bool,
     grip: NodeId,
     tabs: Option<NodeId>,
     title: Prop<String>,
-    vacant: Memo<bool>,
     menu: Memo<Vec<MenuNode>>,
     closable: Memo<bool>,
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    let titled = tabs.is_none();
-    let fill = bar_fill(vacant);
-    let rule = bar_rule(vacant);
-    let trailing = create_memo(move || {
-        let actions = closable.get() || menu.with(|menu| !menu.is_empty());
-        Padding::new(
-            match actions && titled {
-                true => BAR_SPACING,
-                false => Space::None,
-            },
-            Space::None,
-            match actions || titled {
-                true => BAR_PADDING,
-                false => Space::None,
-            },
-            Space::None,
-        )
+    let named = title.clone();
+    let corners = match window {
+        true => CornerSet::new(false, true, false, false),
+        false => CornerSet::NONE,
+    };
+    let rest = tabs.unwrap_or_else(|| {
+        view! {
+            <Pane material=Material::Clear padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <Text overflow=Overflow::Ellipsis>{title}</Text>
+                    </ListItem>
+                </List>
+            </Pane>
+        }
     });
     view! {
-        <List spacing=Space::None>
-            <Frame
-                fill={fill}
-                height={Size::Custom(BAR_HEIGHT)}
-                padding={Padding::new(BAR_PADDING, Space::None, Space::None, Space::None)}
-                align={Align2::new(Align::Stretch, Align::Center)}
-            >
-                <Container>|size: ReadSignal<Vec2>| {
-                    let menu_prefix = test_prefix.clone();
-                    let room = move || match size.get().x < ROOMY_BAR {
-                        true => ToolbarRoom::Narrow,
-                        false => ToolbarRoom::Wide,
-                    };
-                    let tab = title.clone();
-                    view! {
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=BAR_SPACING
-                        >
-                            {grip}
-                            {tabs.map(|tabs| view! {
-                                <ListItem grow=1.0 gap=0.0>{tabs}</ListItem>
-                            })}
-                            {titled.then(|| view! {
-                                <ListItem grow=1.0>
-                                    <Text overflow=Overflow::Ellipsis>{title.clone()}</Text>
-                                </ListItem>
-                            })}
-                            <ListItem gap=0.0>
-                                <Frame padding={trailing}>
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=BAR_SPACING
-                                    >
-                                        <DockMenu menu tab room test_prefix=menu_prefix />
-                                        <DockClose
-                                            closable
-                                            close={close}
-                                            test_prefix={test_prefix.clone()}
-                                        />
-                                    </List>
-                                </Frame>
-                            </ListItem>
-                        </List>
-                    }
-                }</Container>
-            </Frame>
-            <Frame fill={rule} height={Size::Custom(RULE)} />
-        </List>
+        <Frame height=ROW>
+            <Container>|size: ReadSignal<Vec2>| {
+                let room = move || match size.get().x < ROOMY_BAR {
+                    true => ToolbarRoom::Narrow,
+                    false => ToolbarRoom::Wide,
+                };
+                view! {
+                    <List direction=Direction::Horizontal spacing=GAP>
+                        {grip}
+                        <ListItem grow=1.0>{rest}</ListItem>
+                        <DockTools
+                            menu
+                            tab={named.clone()}
+                            room
+                            test_prefix={test_prefix.clone()}
+                        />
+                        <DockClose
+                            closable
+                            window
+                            corners
+                            close={close}
+                            test_prefix={test_prefix.clone()}
+                        />
+                        <DockCorner shown={move || window && !closable.get()} corners />
+                    </List>
+                }
+            }</Container>
+        </Frame>
     }
 }
 
+/// The same row down a pane's side.
 #[component]
 fn DockSideBar(
+    window: bool,
     grip: NodeId,
     tabs: Option<NodeId>,
     title: Prop<String>,
-    vacant: Memo<bool>,
     menu: Memo<Vec<MenuNode>>,
     closable: Memo<bool>,
     icons_only: Memo<bool>,
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    let titled = tabs.is_none();
-    let fill = bar_fill(vacant);
-    let header = create_memo(move || match icons_only.get() {
-        true => Justify::Center,
-        false => Justify::SpaceBetween,
-    });
     let narrow = test_prefix.clone();
     let column = test_prefix;
     let named = title.clone();
     let column_named = title.clone();
-    let trailing = create_memo(move || match titled || icons_only.get() {
-        true => Padding::horizontal(BAR_PADDING).bottom(BAR_PADDING),
-        false => Padding::horizontal(BAR_PADDING),
-    });
-    let after_tabs_gap = match titled {
-        true => None,
-        false => Some(0.0),
+    let wide = create_memo(move || !icons_only.get());
+    let corners = match window {
+        true => CornerSet::new(false, false, false, true),
+        false => CornerSet::NONE,
     };
+    let rest = tabs.unwrap_or_else(|| {
+        view! {
+            <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
+                <Text overflow=Overflow::Ellipsis>{title}</Text>
+            </Pane>
+        }
+    });
     view! {
-        <List direction=Direction::Horizontal spacing=Space::None>
-            <ListItem grow=1.0>
-                <Frame fill={fill}>
-                    <List spacing=BAR_SPACING>
-                        <Frame padding={Padding::all(BAR_PADDING).bottom(Space::None)}>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                justify={header}
-                                spacing=BAR_SPACING
-                            >
-                                {grip}
-                                <Show value={move || !icons_only.get()}>|| {
-                                    let (tab, test_prefix) = (named.clone(), narrow.clone()); view! {
-                                        <List
-                                            direction=Direction::Horizontal
-                                            align=Align::Center
-                                            spacing=BAR_SPACING
-                                        >
-                                            <DockMenu
-                                                menu
-                                                tab
-                                                room=ToolbarRoom::Narrow
-                                                test_prefix={test_prefix.clone()}
-                                            />
-                                            <DockClose closable close={close} test_prefix />
-                                        </List>
-                                    }
-                                }</Show>
+        <List spacing=GAP>
+            <Frame height=ROW>
+                <List direction=Direction::Horizontal spacing=GAP>
+                    {grip}
+                    <ListItem grow=1.0>
+                        <Pane material=Material::Clear />
+                    </ListItem>
+                    <Show value={wide}>|| {
+                        let (tab, test_prefix) = (named.clone(), narrow.clone());
+                        view! {
+                            <List direction=Direction::Horizontal spacing=GAP>
+                                <DockTools
+                                    menu
+                                    tab
+                                    room=ToolbarRoom::Narrow
+                                    test_prefix={test_prefix.clone()}
+                                />
+                                <DockClose
+                                    closable
+                                    window
+                                    corners=CornerSet::NONE
+                                    close={close}
+                                    test_prefix
+                                />
                             </List>
-                        </Frame>
-                        {tabs.map(|tabs| view! {
-                            <ListItem grow=1.0 gap=0.0>{tabs}</ListItem>
-                        })}
-                        <ListItem gap=after_tabs_gap>
-                            <Frame padding={trailing}>
-                                <List spacing=BAR_SPACING>
-                                    {titled.then(|| view! {
-                                        <Text overflow=Overflow::Ellipsis>{title}</Text>
-                                    })}
-                                    <Show value={icons_only}>|| {
-                                        let (tab, test_prefix) = (column_named.clone(), column.clone()); view! {
-                                            <List align=Align::Center spacing=BAR_SPACING>
-                                                <DockMenu
-                                                    menu
-                                                    tab
-                                                    direction=Direction::Vertical
-                                                    test_prefix={test_prefix.clone()}
-                                                />
-                                                <DockClose closable close={close} test_prefix />
-                                            </List>
-                                        }
-                                    }</Show>
-                                </List>
-                            </Frame>
-                        </ListItem>
+                        }
+                    }</Show>
+                </List>
+            </Frame>
+            <ListItem grow=1.0>{rest}</ListItem>
+            <Show value={icons_only}>|| {
+                let (tab, test_prefix) = (column_named.clone(), column.clone());
+                view! {
+                    <List spacing=GAP>
+                        <DockTools
+                            menu
+                            tab
+                            direction=Direction::Vertical
+                            test_prefix={test_prefix.clone()}
+                        />
+                        <DockClose closable window corners close={close} test_prefix />
                     </List>
-                </Frame>
-            </ListItem>
+                }
+            }</Show>
+            <DockCorner shown={move || window && !(icons_only.get() && closable.get())} corners />
         </List>
+    }
+}
+
+/// The menu of `tab` as a piece of its row.
+#[component]
+fn DockTools(
+    menu: Memo<Vec<MenuNode>>,
+    tab: Prop<String>,
+    #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
+    #[prop(default = Direction::Horizontal)] direction: Direction,
+    test_prefix: String,
+) -> DynamicSegment<ListItem> {
+    let room = create_memo(move || room.get());
+    view! {
+        <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
+            let (tab, test_prefix) = (tab.clone(), test_prefix.clone());
+            view! {
+                <Pane material=Material::Chrome align=Align2::CENTER>
+                    <AtPlace place=Place::Row>||
+                        <List spacing=Space::None>
+                            <DockMenu menu tab room direction test_prefix />
+                        </List>
+                    </AtPlace>
+                </Pane>
+            }
+        }</Show>
     }
 }
 
@@ -862,22 +935,6 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
         menu,
         test_prefix,
     } = handle;
-    let strip = match direction {
-        Direction::Horizontal => view! {
-            <Frame
-                height={Size::Custom(BAR_HEIGHT)}
-                padding={Padding::new(BAR_SPACING, Space::None, BAR_PADDING, Space::None)}
-                align={Align2::new(Align::Start, Align::Center)}
-            >
-                {tabs}
-            </Frame>
-        },
-        Direction::Vertical => view! {
-            <Frame padding={Padding::new(BAR_PADDING, BAR_SPACING, BAR_PADDING, BAR_PADDING)}>
-                {tabs}
-            </Frame>
-        },
-    };
     // The scroll fades the edge its hidden tabs lie past, and while the tabs are longer than the
     // strip with the room the menu takes, it ends in a menu of every tab, but for a lone one.
     let content = create_signal(0.0);
@@ -889,15 +946,14 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
             && menu.with(|menu| menu.len() > 1)
     });
     let all_tabs = format!("{test_prefix}.all-tabs");
-    // A gap between the strip's cut edge and the menu, so a tab cut there never reads as part
-    // of the button.
-    let apart = match direction {
-        Direction::Horizontal => Padding::new(Space::Xs, Space::None, Space::None, Space::None),
-        Direction::Vertical => Padding::new(Space::None, Space::Xs, Space::None, Space::None),
-    };
+    // With no tabs the scroll takes no room, and the rest of the strip is all of it.
+    let bare = create_memo(move || menu.with(Vec::is_empty));
     view! {
-        <List @node_ref={&room} direction align=Align::Center spacing=Space::None>
-            <ListItem grow=1.0 shrink=1.0>
+        <List @node_ref={&room} direction spacing=GAP>
+            <ListItem
+                shrink={move || if bare.get() { 0.0 } else { 1.0 }}
+                length={move || bare.get().then_some(0.0)}
+            >
                 <Scroll
                     direction
                     on_change={move |position: ScrollPosition| {
@@ -906,24 +962,32 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                         }
                     }}
                 >
-                    <ListItem shrink=1.0>{strip}</ListItem>
+                    <ListItem shrink=1.0>{tabs}</ListItem>
                 </Scroll>
             </ListItem>
+            <ListItem grow=1.0 gap={move || bare.get().then_some(0.0)}>
+                <Pane
+                    material={move || match bare.get() {
+                        true => Material::Faint,
+                        false => Material::Clear,
+                    }}
+                />
+            </ListItem>
             <Show value={clipped}>
-                <AllTabs menu apart id={all_tabs.clone()} />
+                <AllTabs menu id={all_tabs.clone()} />
             </Show>
         </List>
     }
 }
 
-/// The menu a clipped strip ends in, `apart` from the strip's cut edge.
+/// The menu a clipped strip ends in.
 #[component]
-fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
+fn AllTabs(menu: Memo<Vec<MenuNode>>, id: String) -> NodeId {
     let items = id.clone();
     view! {
-        <Frame padding={apart}>
+        <Pane material=Material::Chrome align=Align2::CENTER>
             <Interactive capture_presses=true>
-                <AtPlace place=Place::Bar>||
+                <AtPlace place=Place::Row>||
                     <Button
                         icon_only=true
                         @test_id={id}
@@ -935,7 +999,7 @@ fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
                     />
                 </AtPlace>
             </Interactive>
-        </Frame>
+        </Pane>
     }
 }
 
@@ -979,17 +1043,44 @@ fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callb
 #[component]
 fn DockClose(
     closable: Memo<bool>,
+    /// Whether it closes a floating window.
+    window: bool,
+    /// The corners it has of a floating window, being the end of its bar.
+    corners: CornerSet,
     close: Callback<()>,
     test_prefix: String,
 ) -> DynamicSegment<ListItem> {
+    let material = match window {
+        true => Material::Danger,
+        false => Material::Chrome,
+    };
+    let named = format!("{test_prefix}.close");
     view! {
-        <Show value={closable}>
-            <CloseButton
-                named={format!("{test_prefix}.close")}
-                label="Close pane"
-                place=Place::Bar
-                on_click={close}
-            />
+        <Show value={closable}>|| {
+            let named = named.clone();
+            view! {
+                <Pane
+                    material
+                    width={Length::AtLeast(CLOSE_WIDTH)}
+                    align=Align2::CENTER
+                    radius=WINDOW_RADIUS
+                    corners
+                >
+                    <CloseButton named label="Close pane" place=Place::Row on_click={close} />
+                </Pane>
+            }
+        }</Show>
+    }
+}
+
+/// The end of a floating window's bar with no close button: the window's rounded corner.
+#[component]
+fn DockCorner(shown: Prop<bool>, corners: CornerSet) -> DynamicSegment<ListItem> {
+    view! {
+        <Show value={shown}>
+            <ListItem length=WINDOW_CORNER>
+                <Pane material=Material::Clear radius=WINDOW_RADIUS corners />
+            </ListItem>
         </Show>
     }
 }
@@ -997,8 +1088,15 @@ fn DockClose(
 #[component]
 fn DockGrip(handle: DockGripHandle) -> NodeId {
     let DockGripHandle {
-        focused, locked, ..
+        floating,
+        focused,
+        locked,
+        ..
     } = handle;
+    let corners = match floating {
+        true => CornerSet::new(true, false, false, false),
+        false => CornerSet::NONE,
+    };
     let color = create_memo(move || match focused.get() {
         true => TextColor::Muted,
         false => TextColor::Faint,
@@ -1008,11 +1106,18 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
         false => Some(ICON_GRIP_VERTICAL),
     });
     view! {
-        <Frame width=GRIP_WIDTH height=TAB_HEIGHT align=Align::Center>
+        <Pane
+            material=Material::Clear
+            width=GRIP_WIDTH
+            height=ROW
+            align=Align::Center
+            radius=WINDOW_RADIUS
+            corners
+        >
             <Text size=TextSize::Sm color={color} align=TextAlign::Center>
                 <Icon glyph />
             </Text>
-        </Frame>
+        </Pane>
     }
 }
 
@@ -1042,7 +1147,7 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
     });
     let ring = focus_ring(focused);
     let line = view! {
-        <Frame fill={line} />
+        <Behind fill={line} only={move || !lit.get()} />
     };
     above_embeds(line, Some(AboveEmbeds::Paints));
     let ring_node = view! {
@@ -1155,18 +1260,4 @@ fn waiting_test_id(entry: Entry, key: Option<&str>) -> String {
 
 fn close_test_id(key: Option<&str>) -> String {
     key.map_or_else(String::new, |key| format!("dock.tab.{key}.close"))
-}
-
-fn bar_fill(vacant: Memo<bool>) -> Memo<ColorRole> {
-    create_memo(move || match vacant.get() {
-        true => ColorRole::Background,
-        false => ColorRole::Surface,
-    })
-}
-
-fn bar_rule(vacant: Memo<bool>) -> Memo<ColorRole> {
-    create_memo(move || match vacant.get() {
-        true => ColorRole::Background,
-        false => ColorRole::Border,
-    })
 }

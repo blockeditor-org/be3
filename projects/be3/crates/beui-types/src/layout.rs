@@ -507,6 +507,14 @@ impl Corners {
         Self::new(0.0, radius, radius, 0.0)
     }
 
+    /// The smallest of them.
+    pub fn least(self) -> f32 {
+        self.top_left
+            .min(self.top_right)
+            .min(self.bottom_right)
+            .min(self.bottom_left)
+    }
+
     pub fn fitted(self, rect: Rect) -> Self {
         let limit = (rect.width().min(rect.height()) / 2.0).max(0.0);
         Self::new(
