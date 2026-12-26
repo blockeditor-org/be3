@@ -586,6 +586,9 @@ impl Document {
         let Some(element) = self.arena.try_get(id) else {
             return;
         };
+        if self.hides_from_accessibility(id) {
+            return;
+        }
         if element
             .as_any()
             .downcast_ref::<OverlayNode>()

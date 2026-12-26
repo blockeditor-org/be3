@@ -12,6 +12,7 @@ use crate::tokens::Movement;
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
+    #[prop(default = 0)] arrived: Prop<u64>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
     behind: Option<BuildFn<NodeId>>,
     children: Child,
@@ -20,12 +21,13 @@ pub fn BackSlide(
     let theme = use_theme();
     let Some(behind) = behind else {
         return view! {
-            <unstyled::BackSlide enabled on_back={on_back}>{children}</unstyled::BackSlide>
+            <unstyled::BackSlide enabled arrived on_back={on_back}>{children}</unstyled::BackSlide>
         };
     };
     view! {
         <unstyled::BackSlide
             enabled
+            arrived
             on_back={on_back}
             behind={move |cover: ReadSignal<f32>| {
                 let shade = create_memo(move || {
