@@ -151,7 +151,7 @@ impl RowEntry {
     }
 
     fn rect(&self) -> Option<Rect> {
-        shown_rect(&self.row)
+        self.row.try_get().and_then(window_rect)
     }
 
     fn text(&self) -> Option<TextGeometry> {
@@ -160,14 +160,8 @@ impl RowEntry {
 
     fn text_rect(&self) -> Option<Rect> {
         let text = self.geometry.get()?;
-        untrack(|| window_rect(text))
+        window_rect(text)
     }
-}
-
-/// Where `node` is in the window now.
-fn shown_rect(node: &NodeRef) -> Option<Rect> {
-    let node = node.try_get()?;
-    untrack(|| window_rect(node))
 }
 
 struct Held {
@@ -287,11 +281,11 @@ impl Surface {
     }
 
     fn canvas_rect(&self) -> Option<Rect> {
-        shown_rect(&self.state.canvas())
+        self.state.canvas().try_get().and_then(window_rect)
     }
 
     fn node_rect(&self, node: &NodeRef) -> Option<Rect> {
-        shown_rect(node)
+        node.try_get().and_then(window_rect)
     }
 
     fn row_estimate(&self) -> f32 {
@@ -383,7 +377,7 @@ impl Surface {
         let line = self.line_of(byte);
         let list = self.list.try_get()?;
         let canvas = self.canvas_rect()?;
-        let rect = untrack(|| window_rect(list))?;
+        let rect = window_rect(list)?;
         let offset = list.row_offset(&line)?;
         Some((rect.min.y - canvas.min.y) / self.scale() + offset)
     }
@@ -553,7 +547,7 @@ impl Surface {
         let starts = self.starts.get_untracked();
         let list = self.list.try_get()?;
         let canvas = self.canvas_rect()?;
-        let top = (untrack(|| window_rect(list))?.min.y - canvas.min.y) / self.scale();
+        let top = (window_rect(list)?.min.y - canvas.min.y) / self.scale();
         let line_y = |line: &usize| list.row_offset(line).map(|row| top + row);
         let below = visible.partition_point(|line| line_y(line).is_some_and(|y| y <= offset));
         let line = *visible.get(below.saturating_sub(1))?;
@@ -1939,16 +1933,6 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
     };
     report_size(built, size);
     built
-}
-
-/// Keeps `size` at the size `node` was last laid out at.
-fn report_size(node: NodeId, size: Signal<Vec2>) {
-    let measured = measure(node);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            size.set(measured.size());
-        }
-    });
 }
 
 /// The area's own cursor. A checkbox marker's hook draws its own control, which shows its

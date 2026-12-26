@@ -152,6 +152,10 @@ impl crate::contract::Backend for Native {
         measure::window_rect(node)
     }
 
+    fn follow_window_rect(node: NodeId) -> Option<Rect> {
+        measure::follow_window_rect(node)
+    }
+
     fn node_exists(node: NodeId) -> bool {
         nodes::exists(node)
     }

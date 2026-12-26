@@ -118,7 +118,7 @@ impl DockTabControl {
         if self.fullscreen() {
             return None;
         }
-        window_rect(self.handle()?)
+        follow_window_rect(self.handle()?)
     }
 
     pub fn fullscreen(&self) -> bool {

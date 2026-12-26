@@ -193,7 +193,7 @@ pub fn stacked_layers() -> Vec<(NodeId, Rect)> {
         .filter_map(|layer| {
             Some((
                 layer.parts.dialog,
-                crate::measure::rect(layer.parts.dialog)?,
+                crate::measure::window_rect(layer.parts.dialog)?,
             ))
         })
         .collect()

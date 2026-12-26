@@ -1219,7 +1219,7 @@ fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop
 
 fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
     let row = collection.entry_node(key)?;
-    untrack(|| window_rect(row))
+    window_rect(row)
 }
 
 #[derive(Clone, Copy)]

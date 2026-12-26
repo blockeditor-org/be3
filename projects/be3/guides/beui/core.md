@@ -347,10 +347,12 @@ one once each. A container of a new kind says what its children are offered in
 `beui-view/src/measure.rs`. `measure` answers a node's own size and its place in
 the nearest thing that moves what it holds (a scroll, a canvas, a `Frame` given a
 `translate`, so a `Glide`), or in the window where none does. Moving what holds
-a node therefore tells it nothing, on either core. Where it is in the window is
-`window_rect(node)`: read under `untrack` it is where the node is now, and read
-in a memo or an effect it wakes that at each move, so only what is placed by it
-(a popup's anchor, a caret, a drag's places) reads it, and only while that is open.
+a node therefore tells it nothing, on either core. Where it is in the window now is
+`window_rect(node)`, which an event handler reads as it needs it and which tracks nothing.
+`follow_window_rect(node)` is the same read in a memo or an effect, which it wakes at each
+move: only what is placed by where a node shows reads it, a few nodes at a time (a popup's
+anchor, a caret, the body of a canvas or a dock), never each row of a list. `report_size(node, size)`
+keeps a signal at a node's size.
 Two rects are compared only when both came from the same one of these. `measure_text` changes only with the
 text's layout; the places it answers are looked up as they are asked for.
 
@@ -358,7 +360,8 @@ Natively layout says which nodes it placed anew and which spaces moved, and only
 those with something measured in them are looked at (`beui-core/src/document/measure.rs`;
 `FrameWork::told_nodes` counts them): a frame costs nothing for what is measured
 elsewhere. The browser says neither, so the HTML core compares what is measured
-each frame.
+each frame, looking at each element that moves or scales what it holds once
+(`beui-core-html/src/measure/web.rs`).
 
 The first call for a node answers where it is now,
 on every core, so a handler that reads it at event time (a lift) needs no

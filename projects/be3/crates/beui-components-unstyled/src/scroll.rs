@@ -120,7 +120,7 @@ impl ScrollRoot {
         !press.touch
             && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
             && bar
-                .and_then(|bar| untrack(|| window_rect(bar)))
+                .and_then(|bar| measure(bar).get_untracked())
                 .is_some_and(|bar| {
                     across.main(press.size) - across.main(press.local.to_vec2())
                         <= across.main(bar.size())

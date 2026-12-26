@@ -24,7 +24,7 @@ use super::rows::{
     Inline, InlineItem, Lettering, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
     TextTone, build_row, line_range, row_key, table_columns,
 };
-use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry, report_size};
+use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
 
 #[component]

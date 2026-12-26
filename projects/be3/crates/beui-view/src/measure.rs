@@ -1,6 +1,6 @@
 use crate::contract::{Active, Backend};
 use crate::painter::TextBlock;
-use crate::reactive::{NodeId, ReadSignal};
+use crate::reactive::{NodeId, ReadSignal, Set, Signal, create_effect};
 use crate::types::{FontId, Pos2, Rect, TextLayout, Vec2};
 use beui_tree::reactive::Get;
 
@@ -22,29 +22,29 @@ impl TextGeometry {
     }
 
     pub fn bounds(&self) -> Rect {
-        self.0.bounds()
+        self.0.now().map_or(Rect::ZERO, |now| now.bounds())
     }
 
     /// The scale of the space the text sits in: multiply a length of the text's own
     /// (a padding) by it before comparing with window positions.
     pub fn scale(&self) -> f32 {
-        self.0.scale()
+        self.0.now().map_or(1.0, |now| now.scale())
     }
 
     pub fn caret_rect(&self, index: usize, width: f32) -> Option<Rect> {
-        self.0.caret_rect(index, width)
+        self.0.now()?.caret_rect(index, width)
     }
 
     pub fn index_at(&self, pos: Pos2) -> Option<usize> {
-        self.0.index_at(pos)
+        self.0.now()?.index_at(pos)
     }
 
     pub fn inline_at(&self, pos: Pos2) -> Option<usize> {
-        self.0.inline_at(pos)
+        self.0.now()?.inline_at(pos)
     }
 
     pub fn lines(&self) -> Vec<LineBox> {
-        self.0.lines()
+        self.0.now().map_or_else(Vec::new, |now| now.lines())
     }
 }
 
@@ -62,22 +62,38 @@ pub fn measure(node: NodeId) -> ReadSignal<Option<Rect>> {
 }
 
 /// Where `node` is now in its window (the coordinates of `PointerPress::pos`), through every
-/// scroll and scale around it, `None` while it is not laid out. An event handler reads it when it
-/// needs it. Read in a memo or an effect it runs that again whenever the node moves, each frame of
-/// a scroll too: for what must stay beside the node on screen while it is open, never for each row
-/// of a list. As `measure`, a move may be told a frame late.
+/// scroll and scale around it, `None` while it is not laid out: for an event handler, when it
+/// needs it. It tracks nothing.
 pub fn window_rect(node: NodeId) -> Option<Rect> {
     Active::window_rect(node)
 }
 
-/// How much larger `node` is shown than its own units: 1 where nothing zooms it. Read as
-/// `window_rect` is.
+/// As `window_rect`, run again in the memo or effect reading it whenever the node moves, each
+/// frame of a scroll too: for what stays beside a node on screen, a few at a time, never for each
+/// row of a list. As `measure`, a move may be told a frame late.
+pub fn follow_window_rect(node: NodeId) -> Option<Rect> {
+    Active::follow_window_rect(node)
+}
+
+/// How much larger `node` is shown now than its own units: 1 where nothing zooms it. It tracks
+/// nothing.
 pub fn window_scale(node: NodeId) -> f32 {
-    let own = measure(node).get().map_or(0.0, |own| own.width());
+    let own = measure(node).get_untracked();
+    let own = own.map_or(0.0, |own| own.width());
     match window_rect(node) {
         Some(shown) if own > 0.0 => shown.width() / own,
         _ => 1.0,
     }
+}
+
+/// Keeps `size` at the size `node` was last laid out at.
+pub fn report_size(node: NodeId, size: Signal<Vec2>) {
+    let measured = measure(node);
+    create_effect(move || {
+        if let Some(measured) = measured.get() {
+            size.set(measured.size());
+        }
+    });
 }
 
 #[derive(Clone, Copy)]

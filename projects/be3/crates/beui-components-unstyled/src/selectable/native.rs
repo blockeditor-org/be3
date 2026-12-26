@@ -201,12 +201,7 @@ impl State {
         let items = self.items();
         let nearest = Self::candidates(&items)
             .into_iter()
-            .filter_map(|candidate| {
-                Some((
-                    distance(untrack(|| window_rect(candidate.text))?, pos),
-                    candidate,
-                ))
-            })
+            .filter_map(|candidate| Some((distance(window_rect(candidate.text)?, pos), candidate)))
             .min_by(|(left, _), (right, _)| left.total_cmp(right))?
             .1;
         let index = measure_text(nearest.text)
@@ -736,8 +731,7 @@ impl State {
 }
 
 fn on_one_line(above: NodeId, text: NodeId) -> bool {
-    let rect = |text| untrack(|| window_rect(text));
-    match (rect(above), rect(text)) {
+    match (window_rect(above), window_rect(text)) {
         (Some(above), Some(rect)) => rect.top() < above.bottom() - 1.0,
         _ => side_by_side(above, text),
     }

@@ -123,5 +123,6 @@ fn place_item(
             scales.then(|| "scale(var(--beui-scale, 1))".to_owned()),
         );
         set_style(item, "transform-origin", scales.then(|| "0 0".to_owned()));
+        beui_core_html::measure::set_scales(item, scales);
     });
 }

@@ -79,7 +79,7 @@ fn Row(follows: bool, heard: Signal<usize>, followed: Signal<Rect>) -> NodeId {
     });
     if follows {
         create_effect(move || {
-            if let Some(shown) = window_rect(row) {
+            if let Some(shown) = follow_window_rect(row) {
                 followed.set(shown);
             }
         });

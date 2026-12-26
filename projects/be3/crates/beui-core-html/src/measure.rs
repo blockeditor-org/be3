@@ -1,11 +1,16 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 
-use beui_reactive::{Get, OwnedSignal, ReadSignal, Set, Signal, tracking};
+use beui_reactive::{Get, OwnedSignal, ReadSignal, Set, Signal};
 use beui_types::text::LineBox;
 use beui_types::{Pos2, Rect, Vec2};
 
 use crate::node::NodeId;
+
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web::Spaces;
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct TextGeometry {
@@ -15,12 +20,17 @@ pub struct TextGeometry {
 }
 
 impl TextGeometry {
+    /// It is asked of the page each time, so it is always the text as it is now.
+    pub fn now(&self) -> Option<&Self> {
+        Some(self)
+    }
+
     pub fn size(&self) -> Vec2 {
         self.size
     }
 
     pub fn bounds(&self) -> Rect {
-        rect(self.node).map_or(Rect::ZERO, |rect| text_bounds(self.node, rect))
+        window_rect(self.node).map_or(Rect::ZERO, |rect| text_bounds(self.node, rect))
     }
 
     pub fn scale(&self) -> f32 {
@@ -70,7 +80,7 @@ type Watched<T> = RefCell<HashMap<NodeId, OwnedSignal<Option<T>>>>;
 
 thread_local! {
     static RECTS: Watched<Rect> = RefCell::default();
-    /// Where the nodes `window_rect` was read of in an effect are in the window.
+    /// Where the nodes `follow_window_rect` was read of are in the window.
     static FOLLOWED: Watched<Rect> = RefCell::default();
     static TEXTS: Watched<TextGeometry> = RefCell::default();
 }
@@ -98,13 +108,13 @@ fn watch<T: 'static>(
 }
 
 pub fn measure(node: NodeId) -> ReadSignal<Option<Rect>> {
-    watch(&RECTS, node, own_rect)
+    watch(&RECTS, node, |node| Spaces::default().own_rect(node))
 }
 
-pub fn window_rect(node: NodeId) -> Option<Rect> {
-    match tracking() {
-        true => watch(&FOLLOWED, node, rect).get(),
-        false => rect(node),
+pub fn follow_window_rect(node: NodeId) -> Option<Rect> {
+    match beui_reactive::tracking() {
+        true => watch(&FOLLOWED, node, window_rect).get(),
+        false => window_rect(node),
     }
 }
 
@@ -114,14 +124,20 @@ pub fn set_moves(node: NodeId) {
     crate::document::set_attribute(node, MOVES, Some(String::new()));
 }
 
+/// Marks `node` as an item its canvas shows larger with what it holds, or as one it does not.
+pub fn set_scales(node: NodeId, scales: bool) {
+    crate::document::set_attribute(node, SCALES, scales.then(String::new));
+}
+
 const MOVES: &str = "data-beui-moves";
+const SCALES: &str = "data-beui-scales";
 
 pub fn measure_text(node: NodeId) -> ReadSignal<Option<TextGeometry>> {
     watch(&TEXTS, node, text_geometry)
 }
 
 fn text_geometry(node: NodeId) -> Option<TextGeometry> {
-    rect(node).map(|rect| TextGeometry {
+    window_rect(node).map(|rect| TextGeometry {
         node,
         size: text_bounds(node, rect).size(),
         revision: crate::text::revision(node),
@@ -138,7 +154,7 @@ pub(crate) fn watched() -> bool {
 
 fn publish<T: Clone + PartialEq + 'static>(
     store: &'static std::thread::LocalKey<Watched<T>>,
-    read: impl Fn(NodeId) -> Option<T>,
+    mut read: impl FnMut(NodeId) -> Option<T>,
 ) -> bool {
     let held: Vec<(NodeId, Signal<Option<T>>)> = store.with(|held| {
         held.borrow()
@@ -167,79 +183,33 @@ fn text_bounds(node: NodeId, rect: Rect) -> Rect {
     crate::text::bounds(node, rect)
 }
 
+/// A page rendered as strings lays nothing out.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Spaces;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Spaces {
+    fn own_rect(&mut self, _node: NodeId) -> Option<Rect> {
+        None
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn text_bounds(_node: NodeId, rect: Rect) -> Rect {
     rect
 }
 
 pub(crate) fn pass() -> bool {
-    let rects = publish(&RECTS, own_rect);
-    let followed = publish(&FOLLOWED, rect);
+    let mut spaces = Spaces::default();
+    let rects = publish(&RECTS, |node| spaces.own_rect(node));
+    let followed = publish(&FOLLOWED, window_rect);
     let texts = publish(&TEXTS, text_geometry);
     rects | followed | texts
 }
 
-/// Where `node` is laid out in the nearest element above it that moves what it holds, or in the
-/// window from an overlay on, which nothing around it moves.
 #[cfg(target_arch = "wasm32")]
-fn own_rect(node: NodeId) -> Option<Rect> {
-    use beui_types::{pos2, vec2};
-    use wasm_bindgen::JsCast;
-
-    let shown = rect(node)?;
-    let element: web_sys::Element = crate::dom::dom(crate::document::boxed(node)?)?
-        .dyn_into()
-        .ok()?;
-    let laid_size = |element: &web_sys::Element| {
-        let laid = element.dyn_ref::<web_sys::HtmlElement>()?;
-        Some(vec2(
-            laid.offset_width() as f32,
-            laid.offset_height() as f32,
-        ))
-    };
-    let size = laid_size(&element).unwrap_or(shown.size());
-    let mover = element
-        .parent_element()
-        .and_then(|above| above.closest(&format!("[{MOVES}], .beui-overlay")).ok()?)
-        .filter(|above| above.has_attribute(MOVES));
-    let Some(mover) = mover else {
-        return Some(Rect::from_min_size(shown.min, size));
-    };
-    let bounds = mover.get_bounding_client_rect();
-    let at = element.get_bounding_client_rect();
-    // What shows the mover larger, read where something has a width: a canvas's own mover, which
-    // has none, is shown as the canvas is, and places what it holds by a zoom of its own.
-    let mut sized = Some(mover.clone());
-    let mut around = 1.0;
-    while let Some(element) = sized {
-        let shown = element.get_bounding_client_rect().width() as f32;
-        if let Some(laid) = laid_size(&element).filter(|laid| laid.x > 0.0 && shown > 0.0) {
-            around = shown / laid.x;
-            break;
-        }
-        sized = element.parent_element();
-    }
-    let zoom = mover.dyn_ref::<web_sys::HtmlElement>().and_then(|mover| {
-        let zoom = mover.style().get_property_value(crate::canvas::SCALE);
-        zoom.ok()?.trim().parse::<f32>().ok()
-    });
-    let scale = around * zoom.unwrap_or(1.0);
-    Some(Rect::from_min_size(
-        pos2(
-            (at.left() - bounds.left()) as f32 / scale + mover.scroll_left() as f32,
-            (at.top() - bounds.top()) as f32 / scale + mover.scroll_top() as f32,
-        ),
-        size,
-    ))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn own_rect(_node: NodeId) -> Option<Rect> {
-    None
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn rect(node: NodeId) -> Option<Rect> {
+pub fn window_rect(node: NodeId) -> Option<Rect> {
     use wasm_bindgen::JsCast;
 
     let element: web_sys::Element = crate::dom::dom(crate::document::boxed(node)?)?
@@ -261,6 +231,6 @@ pub fn rect(node: NodeId) -> Option<Rect> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn rect(_node: NodeId) -> Option<Rect> {
+pub fn window_rect(_node: NodeId) -> Option<Rect> {
     None
 }

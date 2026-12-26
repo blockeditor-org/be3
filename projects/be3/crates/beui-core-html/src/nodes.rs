@@ -60,7 +60,7 @@ pub fn texts_within(node: NodeId) -> Vec<NodeId> {
             while let Some(child) = next {
                 match crate::dom::node_of(&child) {
                     Some(node) if crate::document::kind(node) == Some("Text") => {
-                        let shown = crate::measure::rect(node).is_some();
+                        let shown = crate::measure::window_rect(node).is_some();
                         if shown && child.text_content().is_some_and(|text| !text.is_empty()) {
                             found.push(node);
                         }
@@ -192,7 +192,7 @@ pub fn stacked_at(nodes: &[NodeId], pos: beui_types::Pos2) -> Vec<NodeId> {
         };
         let mut placed: Vec<(usize, NodeId)> = nodes
             .iter()
-            .filter(|node| crate::measure::rect(**node).is_some())
+            .filter(|node| crate::measure::window_rect(**node).is_some())
             .map(|node| (rank(*node), *node))
             .collect();
         placed.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));

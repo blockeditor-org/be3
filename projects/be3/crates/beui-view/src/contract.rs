@@ -80,6 +80,8 @@ pub(crate) trait Backend: ActionsHost {
     fn measure(node: NodeId) -> ReadSignal<Option<Rect>>;
     /// Where `node` is in its window (`measure::window_rect`).
     fn window_rect(node: NodeId) -> Option<Rect>;
+    /// The same, tracked (`measure::follow_window_rect`).
+    fn follow_window_rect(node: NodeId) -> Option<Rect>;
 
     // What `nodes::TreeNode` asks of a node; its doc says what each does.
     fn node_exists(node: NodeId) -> bool;
