@@ -28,6 +28,8 @@ pub struct Focus {
     pub tab_stop: bool,
     pub yields_tab_stop: bool,
     pub ime: bool,
+    /// Its text is hidden (`ImeArea::masked`).
+    pub masked: bool,
     pub keyboard: SoftKeyboard,
     pub ime_cursor: Option<ImeCursor>,
     pub ime_text: Option<ImeText>,
@@ -53,6 +55,7 @@ impl Focus {
             tab_stop: true,
             yields_tab_stop: false,
             ime: false,
+            masked: false,
             keyboard: SoftKeyboard::OnFocus,
             ime_cursor: None,
             ime_text: None,
@@ -151,6 +154,14 @@ impl Document {
         }
     }
 
+    pub fn set_focusable_masked(&mut self, focusable: NodeOf<InteractiveNode>, masked: bool) {
+        if self.contains(focusable)
+            && focus_of(self.arena.get(focusable)).is_some_and(|focus| focus.masked != masked)
+        {
+            self.focus_mut(focusable).masked = masked;
+        }
+    }
+
     pub fn set_focusable_keyboard(
         &mut self,
         focusable: NodeOf<InteractiveNode>,
@@ -207,6 +218,7 @@ impl Document {
             rect,
             cursor,
             text: node.ime_text.clone(),
+            masked: node.masked,
             keyboard: match node.keyboard {
                 SoftKeyboard::Held => Keyboard::Held,
                 _ if self.input.keyboard_held => Keyboard::Held,

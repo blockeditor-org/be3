@@ -19,6 +19,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         press_focus,
         focused,
         ime,
+        masked,
         keyboard,
         ime_cursor,
         ime_text,
@@ -63,6 +64,9 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         forwards_wheel,
         cursor_image,
     );
+    // The browser sees to a password's keyboard: it is an `<input>` of its own
+    // (`unstyled::TextInput`).
+    let _ = masked;
     let node = match children {
         Some(child) => wrap("Interactive", child),
         None => create("Interactive", "div"),

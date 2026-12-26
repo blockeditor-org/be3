@@ -19,6 +19,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         press_focus,
         focused,
         ime,
+        masked,
         keyboard,
         ime_cursor,
         ime_text,
@@ -114,10 +115,11 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
     if focusable {
         create_binding(move || {
             let (tab_stop, ime) = (tab_stop.get(), ime.get());
-            let keyboard = keyboard.get();
+            let (masked, keyboard) = (masked.get(), keyboard.get());
             with_document(|document| {
                 document.set_focusable_tab_stop(interactive, tab_stop);
                 document.set_focusable_ime(interactive, ime);
+                document.set_focusable_masked(interactive, masked);
                 document.set_focusable_keyboard(interactive, keyboard);
             })
         });

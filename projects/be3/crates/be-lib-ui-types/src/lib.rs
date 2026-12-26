@@ -348,6 +348,9 @@ pub mod types {
         pub rect: be_lib_geometry::Rect,
         pub cursor: be_lib_geometry::Rect,
         pub text: Option<ImeText>,
+        /// Whether what is typed there stays hidden, as a password's: an input method neither
+        /// suggests words for it nor keeps any of it.
+        pub masked: bool,
         pub keyboard: Keyboard,
     }
 

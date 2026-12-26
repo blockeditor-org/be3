@@ -27,7 +27,7 @@ fn a_focused_text_input_asks_for_the_keyboard() {
     let area = harness.frame(Vec::new()).main().window.clone().requests.ime;
     assert!(
         area.as_ref()
-            .is_some_and(|area| area.rect.contains(harness.center(input))),
+            .is_some_and(|area| area.rect.contains(harness.center(input)) && !area.masked),
         "the focused text input asks for the keyboard over itself: {area:?}"
     );
 

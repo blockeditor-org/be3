@@ -56,6 +56,7 @@ fn area(rect: Rect, cursor: Rect) -> ImeArea {
         rect,
         cursor,
         text: None,
+        masked: false,
         keyboard: Keyboard::Shown { asks: 0 },
     }
 }
