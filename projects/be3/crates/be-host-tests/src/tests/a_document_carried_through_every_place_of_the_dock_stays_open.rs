@@ -50,10 +50,12 @@ fn a_document_carried_through_every_place_of_the_dock_stays_open() {
     host.run(&["settle"]);
     let before = (running(&mut host), opened(&host));
 
-    let (text, canvas) = ("Tab \"one", "Tab \"Canvas\"");
+    let canvas = "Tab \"Canvas\"".to_owned();
+    // The text's tab is named by its line, which grows.
+    let named = |typed: usize| format!("Tab \"one{}two\"", "+".repeat(typed));
     let (words, stage) = ("#text.surface", "#infinite-canvas.canvas");
-    let mut typed = String::new();
-    let mut kept = |host: &mut HostTest, place: &str| {
+    let mut typed = 0;
+    let kept = |host: &mut HostTest, place: &str, typed: &mut usize| {
         assert_eq!((running(host), opened(host)), before, "{place}: still open");
         if host.shown(stage) {
             assert!(host.shown("Button \"125%\" #editor.zoom"), "{place}: zoom");
@@ -61,28 +63,37 @@ fn a_document_carried_through_every_place_of_the_dock_stays_open() {
         if host.shown(words) {
             host.run(&["a11y", "MultilineTextInput", "focus"]);
             host.type_text("+");
-            typed.push('+');
-            host.wait(&format!("MultilineTextInput value=\"one{typed}two\""));
+            *typed += 1;
+            host.wait(&format!(
+                "MultilineTextInput value=\"one{}two\"",
+                "+".repeat(*typed)
+            ));
+            host.wait(&named(*typed));
         }
     };
-    host.click(canvas);
-    for (place, tab, over, at) in [
-        ("the text in the canvas's tab", text, stage, (0.5, 0.5)),
-        ("the text split in it", text, words, (0.7, 0.95)),
-        ("the canvas split in it", canvas, words, (0.8, 0.5)),
-        ("the text beside all tabs", text, stage, (0.99, 0.5)),
-        ("the canvas in the text's tab", canvas, words, (0.5, 0.5)),
-        ("the canvas beside all tabs", canvas, stage, (0.01, 0.5)),
+    host.click(&canvas);
+    for (place, carries_text, over, at) in [
+        ("the text in the canvas's tab", true, stage, (0.5, 0.5)),
+        ("the text split in it", true, words, (0.7, 0.95)),
+        ("the canvas split in it", false, words, (0.8, 0.5)),
+        ("the text beside all tabs", true, stage, (0.99, 0.5)),
+        ("the canvas in the text's tab", false, words, (0.5, 0.5)),
+        ("the canvas beside all tabs", false, stage, (0.01, 0.5)),
     ] {
-        carry(&mut host, tab, over, at);
-        kept(&mut host, place);
+        let tab = if carries_text {
+            named(typed)
+        } else {
+            canvas.clone()
+        };
+        carry(&mut host, &tab, over, at);
+        kept(&mut host, place, &mut typed);
     }
-    for tab in [text, canvas] {
-        host.run(&["click", tab, "right"]);
+    for tab in [named(typed), canvas] {
+        host.run(&["click", &tab, "right"]);
         host.run(&["click", "MenuItem \"Pop out into a window\""]);
         host.pause(1000);
-        kept(&mut host, "in a window");
+        kept(&mut host, "in a window", &mut typed);
     }
-    assert_eq!(typed.len(), 7, "the text was typed in wherever it showed");
+    assert_eq!(typed, 7, "the text was typed in wherever it showed");
     host.close();
 }
