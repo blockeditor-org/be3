@@ -373,6 +373,10 @@ pub mod types {
         /// Otherwise a frame hears each pointer's moves coalesced into its
         /// latest (`ui_types::input::enqueue`).
         pub every_sample: bool,
+        /// Whether a drag under way here keeps its finger: a second one that lands does nothing
+        /// until it lifts, where it would otherwise call the drag off and pinch or pan with the
+        /// first.
+        pub keeps_finger: bool,
         /// Whether what has the keyboard here hears every key, as a remote desktop or a nested
         /// one does: the chords its host and what hosts it would take for themselves reach it
         /// as keys. Its host keeps its own Super chords (Super+L, which locks the session) and

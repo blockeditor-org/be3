@@ -43,6 +43,7 @@ struct LayerInput
   6 placer
   7 claims
   8 keeps_focus
+  9 keeps_finger
 
 struct LayerList
   1 windows

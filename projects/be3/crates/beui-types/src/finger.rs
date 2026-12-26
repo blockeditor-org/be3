@@ -36,7 +36,8 @@ impl FingerMoves {
 
 /// Which finger movement an `Interactive` takes, where (`within`, the whole node unless a
 /// region of it), whether it takes two fingers' pinch and pan there, and whether a finger held
-/// still on it is its (`hold`).
+/// still on it is its (`hold`), and whether a drag it has taken keeps the finger once another
+/// lands (`keeps`).
 #[derive(Clone, PartialEq, Debug)]
 pub struct FingerClaim {
     pub moves: FingerMoves,
@@ -48,6 +49,12 @@ pub struct FingerClaim {
     /// press for the others, and hand it a `PointerStage::Held` sample, after which every
     /// movement of that finger is its (a reorder handle in a list that scrolls the other way).
     pub hold: bool,
+    /// Whether a drag of a finger it has taken goes on when a second finger lands, which then does
+    /// nothing until it lifts. Otherwise the second calls the drag off and the two pinch and pan
+    /// what is under them, as on a surface a finger draws on, where that is how to move about. It
+    /// is the host's to hold to (`WindowRequests::keeps_finger`), since a second finger is a
+    /// gesture of a camera outside the document.
+    pub keeps: bool,
 }
 
 impl Default for FingerClaim {
@@ -64,6 +71,7 @@ impl FingerClaim {
             pinch: false,
             within: Area::Whole,
             hold: false,
+            keeps: true,
         }
     }
 
@@ -83,10 +91,12 @@ impl FingerClaim {
         }
     }
 
-    /// A drawing surface: every movement, from a finger only while the user lets fingers draw.
+    /// A drawing surface: every movement, from a finger only while the user lets fingers draw. A
+    /// second finger calls off what the first draws, unless it is `keeping`.
     pub fn drawing() -> Self {
         Self {
             moves: FingerMoves::Draws,
+            keeps: false,
             ..Self::none()
         }
     }
@@ -99,6 +109,11 @@ impl FingerClaim {
     /// The same claim, taking a finger held still on it too.
     pub fn held(self) -> Self {
         Self { hold: true, ..self }
+    }
+
+    /// The same claim, whose drags keep their finger once a second lands if `keeps`.
+    pub fn keeping(self, keeps: bool) -> Self {
+        Self { keeps, ..self }
     }
 
     /// The same claim over `area` of the node only (a canvas's viewport inside its chrome).

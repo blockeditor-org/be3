@@ -916,6 +916,7 @@ impl BeuiSurface {
             .collect();
         let keeps = areas.keeps_focus.iter();
         layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
+        layer.input.keeps_finger = self.requests().keeps_finger;
         layer
     }
 

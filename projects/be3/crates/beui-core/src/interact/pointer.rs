@@ -1391,6 +1391,17 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     }
 }
 
+/// The window a finger's drag began in, while what it drags keeps the finger
+/// (`FingerClaim::keeps`).
+pub(crate) fn finger_kept_in(doc: &Document) -> Option<WindowId> {
+    let mut sessions = doc.pointers.sessions.iter();
+    let kept = sessions.find(|session| {
+        let taker = session.drag_target.filter(|_| session.kind.finger);
+        taker.is_some_and(|taker| interactive(doc, taker).is_some_and(|node| node.takes.keeps))
+    });
+    kept.map(|session| session.origin_window)
+}
+
 /// The finger pressing in `window`, which a second finger there turns into a gesture.
 fn primary_touch(doc: &Document, window: WindowId) -> Option<usize> {
     doc.pointers.sessions.iter().position(|session| {

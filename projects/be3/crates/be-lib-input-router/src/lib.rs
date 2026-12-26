@@ -7,7 +7,8 @@
 //! while the modifiers held are (`HitTest::claims`, the desktop's Super+drag), a surface hears
 //! the modifiers held before a press, a release, a pen's touch or a wheel reaches it when they
 //! are not what it last heard, and as they change while it holds a press, a finger landing for an outer claim takes the earlier fingers
-//! with it, keys go to the focus except the chords the compositor intercepts (a key's
+//! with it, unless one of them drags on a surface that keeps it (`HitTest::keeps_finger`), when
+//! it goes to no surface, keys go to the focus except the chords the compositor intercepts (a key's
 //! release going where its press went), and the
 //! pointer lock and a drag between surfaces follow the focus and the pointer.
 //!
@@ -48,6 +49,12 @@ pub trait HitTest {
     /// places (the desktop's Super+drag over a window's content): presses claims go outermost
     /// first, as gestures do.
     fn claims(&self, _target: Self::Target, _at: Pos2, _held: Modifiers) -> bool {
+        false
+    }
+
+    /// Whether a drag under way on `target` keeps its finger once another lands, which does nothing
+    /// until it lifts rather than joining it in a gesture.
+    fn keeps_finger(&self, _target: Self::Target) -> bool {
         false
     }
 
@@ -1216,6 +1223,21 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     return;
                 };
                 let earlier = fingers(self);
+                let drags = |press: &Press<T>| {
+                    press.landed.is_none()
+                        && press.target.is_some_and(|target| test.keeps_finger(target))
+                };
+                if earlier.iter().any(drags) {
+                    self.presses.push(Press {
+                        pointer: finger,
+                        button: PointerButton::Primary,
+                        target: None,
+                        began: at,
+                        at,
+                        landed: None,
+                    });
+                    return;
+                }
                 let target = match earlier.first() {
                     None => landed,
                     // A finger landing while others are held joins them in one gesture: it goes

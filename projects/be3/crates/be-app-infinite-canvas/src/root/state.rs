@@ -217,6 +217,13 @@ pub(crate) enum CanvasCommand {
     Paste,
 }
 
+/// What the canvas had chosen (`CanvasState::keep_chosen`).
+struct Chosen {
+    selection: HashSet<Uuid>,
+    group: Option<Uuid>,
+    editor: Option<Uuid>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Gesture {
     Create {
@@ -326,6 +333,24 @@ impl Gesture {
             | Gesture::Raster { .. }
             | Gesture::SelectBox { .. }
             | Gesture::Lasso { .. } => false,
+        }
+    }
+
+    /// Whether the gesture is one of the select tools', which arranges or selects what is there,
+    /// rather than drawing or erasing.
+    pub(crate) fn selects(&self) -> bool {
+        match self {
+            Gesture::Move { .. }
+            | Gesture::Resize { .. }
+            | Gesture::Rotate { .. }
+            | Gesture::Endpoint { .. }
+            | Gesture::Bend { .. }
+            | Gesture::SelectBox { .. }
+            | Gesture::Lasso { .. } => true,
+            Gesture::Create { .. }
+            | Gesture::Pen { .. }
+            | Gesture::Erase { .. }
+            | Gesture::Raster { .. } => false,
         }
     }
 }
@@ -548,6 +573,8 @@ struct CanvasCells {
     touch: Cell<bool>,
     pen_seen: Cell<bool>,
     retapped: Cell<Option<(Uuid, Pos2)>>,
+    /// What was chosen when the pointer went down (`choose_again`).
+    chosen_before: Cell<Option<Chosen>>,
     text_entry: Cell<Option<TextEntry>>,
     client: u64,
     surface: NodeRef,
@@ -765,6 +792,7 @@ impl CanvasState {
             touch: Cell::new(false),
             pen_seen: Cell::new(false),
             retapped: Cell::new(None),
+            chosen_before: Cell::new(None),
             text_entry: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
@@ -1894,6 +1922,31 @@ impl CanvasState {
     /// Whether a pen is at hand, so a finger in the pen tool is not one that draws.
     pub(crate) fn has_pen(&self) -> bool {
         self.cells.value().pen_seen.get()
+    }
+
+    /// Notes what is chosen as a pointer goes down, for `choose_again`.
+    pub(crate) fn keep_chosen(&self) {
+        self.cells.value().chosen_before.set(Some(Chosen {
+            selection: self.selection.get_untracked(),
+            group: self.entered_group.get_untracked(),
+            editor: self.focused_editor.get_untracked(),
+        }));
+    }
+
+    /// Chooses again what was chosen before the press that was called off.
+    pub(crate) fn choose_again(&self) {
+        let Some(before) = self.cells.value().chosen_before.take() else {
+            return;
+        };
+        if self.selection.get_untracked() != before.selection {
+            self.selection.set(before.selection);
+        }
+        if self.entered_group.get_untracked() != before.group {
+            self.entered_group.set(before.group);
+        }
+        if self.focused_editor.get_untracked() != before.editor {
+            self.focus_editor(before.editor);
+        }
     }
 
     pub(crate) fn note_retap(&self, retap: Option<(Uuid, Pos2)>) {

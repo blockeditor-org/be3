@@ -239,6 +239,7 @@ impl Context {
             .any(|event| matches!(event, Event::Ime(_) | Event::Text(_)));
         self.inner.windows.window.borrow_mut().begin_frame(typed);
         self.inner.windows.every_sample.borrow_mut().clear();
+        self.inner.windows.finger_kept.borrow_mut().clear();
         self.inner.windows.begin_focus(&mut events);
         self.inner.input.borrow_mut().begin_frame(events, now);
         self.inner.paint.begin_frame();

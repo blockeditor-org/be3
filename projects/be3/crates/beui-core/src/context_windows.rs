@@ -52,6 +52,8 @@ pub(crate) struct WindowsState {
     /// The window the pointer is in, as a program that takes its input says (`Windows::direct`).
     pub(crate) pointer_window: Cell<Option<WindowId>>,
     pub(crate) every_sample: RefCell<Vec<WindowId>>,
+    /// The windows a drag that keeps its finger is under way in (`FingerClaim::keeps`).
+    pub(crate) finger_kept: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
     pub(crate) shows_main: Cell<bool>,
     pub(crate) hosts_scrims: Cell<bool>,
@@ -123,6 +125,7 @@ impl WindowsState {
             keyboard_window: Cell::new(WindowId::MAIN),
             pointer_window: Cell::new(None),
             every_sample: RefCell::new(Vec::new()),
+            finger_kept: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
             shows_main: Cell::new(true),
             hosts_scrims: Cell::new(false),
@@ -168,6 +171,7 @@ impl WindowsState {
                 state.requests.ime = main.requests.ime.take();
             }
             state.requests.every_sample = self.every_sample.borrow().contains(&window.id);
+            state.requests.keeps_finger = self.finger_kept.borrow().contains(&window.id);
             others.push(state);
         }
         if shown.iter().any(|window| window.id == pointer) {
@@ -181,6 +185,7 @@ impl WindowsState {
     pub(crate) fn main_state(&self, keyboard_toggles: u32, touch_emulation: bool) -> WindowState {
         let mut window = self.window.borrow().clone();
         window.requests.every_sample = self.every_sample.borrow().contains(&WindowId::MAIN);
+        window.requests.keeps_finger = self.finger_kept.borrow().contains(&WindowId::MAIN);
         window.requests.keyboard_toggles = keyboard_toggles;
         if touch_emulation {
             window.requests.cursor = CursorIcon::Touch;

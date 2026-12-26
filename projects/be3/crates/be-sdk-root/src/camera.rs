@@ -424,9 +424,11 @@ impl Camera {
     /// release, and the layer hears it cancelled, as be-host's camera cancels it.
     fn take_press(&mut self, target: LayerId) -> Option<Delivery> {
         let press = self.pressed.take_if(|press| press.target == target)?;
-        // A finger it takes over pans it alone: it pinches nothing.
-        if let Pointer::Finger(id) = press.pointer {
-            self.fingers.retain(|finger| finger.id != id);
+        // A finger it takes over pans it alone, until a second pinches with it.
+        if let Pointer::Finger(id) = press.pointer
+            && let Some(finger) = self.fingers.iter_mut().find(|finger| finger.id == id)
+        {
+            finger.heard = None;
         }
         if press.at != press.from {
             self.pan(press.at - press.from);
@@ -852,15 +854,26 @@ impl Cameras {
                         moved = true;
                     }
                     camera.dragging = Some((held, now));
+                    if let Pointer::Finger(id) = held
+                        && let Some(finger) = camera.fingers.iter_mut().find(|held| held.id == id)
+                    {
+                        finger.at = now;
+                    }
                 }
-                if ended {
-                    camera.dragging = None;
+                if ended && let Some((Pointer::Finger(id), _)) = camera.dragging.take() {
+                    camera.fingers.retain(|finger| finger.id != id);
                 }
                 continue;
             }
             // Two fingers on a camera's content pinch it: the layers that heard them land hear
             // them cancelled.
             if let Input::Touch { id, phase, pos, .. } = delivery.input {
+                // The router hands on a finger that landed earlier with the one landing now,
+                // from where it is itself.
+                let at = match raw {
+                    Input::Touch { id: raw, .. } if *raw == id => at,
+                    _ => layer(delivery.target).map(|layer| layer.transform.apply(pos)),
+                };
                 match self.touched(&delivery, id, phase, pos, at, &layer) {
                     Touched::Taken { cancels, moved: by } => {
                         out.extend(cancels);
@@ -993,6 +1006,7 @@ impl Cameras {
             });
             camera.pinching = true;
             camera.pressed = None;
+            camera.dragging = None;
             let cancels = camera
                 .fingers
                 .iter_mut()
@@ -1131,6 +1145,17 @@ impl Cameras {
                 camera.fingers.clear();
                 camera.pinching = false;
             }
+        }
+    }
+
+    /// The finger `id` carries something between surfaces from now on: it is on its own, and no
+    /// other pinches with it.
+    pub(crate) fn forget_finger(&mut self, id: TouchId) {
+        for camera in &mut self.cameras {
+            camera.fingers.retain(|finger| finger.id != id);
+            camera
+                .pressed
+                .take_if(|press| press.pointer == Pointer::Finger(id));
         }
     }
 
