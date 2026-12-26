@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::download::{is_executable, make_executable};
@@ -59,11 +60,81 @@ fn install() -> Result<()> {
         .map_err(|error| format!("could not write {}: {error}", destination.display()))?;
     let _ = std::fs::remove_file(&archive);
 
-    let installed = Command::new(&destination)
+    let installed = command(&destination)
         .arg("--version")
         .output()
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         .unwrap_or_default();
     eprintln!("Installed {installed} at {}", destination.display());
     Ok(())
+}
+
+/// What buck2 is given of this process's environment, on every machine alike: actions and tests
+/// that run on this machine see the environment buck2's daemon started with, and what they make
+/// may go to every other machine, so nothing that changes it, and no credential, is in here.
+const KEPT: &[&str] = &[
+    "HOME",
+    "LOGNAME",
+    "TERM",
+    "TMPDIR",
+    "USER",
+    // How buck2 downloads behind a proxy.
+    "ALL_PROXY",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_DIR",
+    "SSL_CERT_FILE",
+    "all_proxy",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+];
+
+/// What a program on Windows does not start or find its files without.
+const KEPT_ON_WINDOWS: &[&str] = &[
+    "APPDATA",
+    "COMSPEC",
+    "LOCALAPPDATA",
+    "PATH",
+    "PATHEXT",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "SYSTEMDRIVE",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "WINDIR",
+];
+
+/// The build server's worker's own.
+const PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// The environment buck2 runs in, given this process's.
+pub(crate) fn environment(
+    own: impl Iterator<Item = (OsString, OsString)>,
+    windows: bool,
+) -> Vec<(OsString, OsString)> {
+    let kept = |name: &OsString| {
+        name.to_str().is_some_and(|name| {
+            KEPT.contains(&name)
+                || windows && KEPT_ON_WINDOWS.contains(&name.to_uppercase().as_str())
+        })
+    };
+    let mut environment: Vec<_> = own.filter(|(name, _)| kept(name)).collect();
+    if !windows {
+        environment.push(("PATH".into(), PATH.into()));
+    }
+    environment
+}
+
+/// A command of the buck2 at `path`. Everything that runs it goes through this, as whichever
+/// comes first starts the daemon.
+pub fn command(path: &Path) -> Command {
+    let mut command = Command::new(path);
+    command
+        .env_clear()
+        .envs(environment(std::env::vars_os(), cfg!(windows)));
+    command
 }
