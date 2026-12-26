@@ -65,7 +65,6 @@ pub fn cursor_pixels(
     let resources = Resources::new(device, FORMAT, lost);
     let mut renderer = Renderer::new(&resources);
     renderer.prepare(
-        device,
         queue,
         &output,
         Vec2::splat(side as f32),

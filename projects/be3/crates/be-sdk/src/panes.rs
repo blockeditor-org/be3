@@ -180,14 +180,12 @@ impl Panes {
                 continue;
             };
             let (texture, behind) = be_wasm_gpu_guest::acquire_surface_texture(placement.surface)?;
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             if behind.is_none() {
-                clear(device, queue, &view);
+                clear(device, queue, &texture);
             }
             let target = PaintTarget {
                 device,
                 queue,
-                view: &view,
                 format,
                 width: placement.width,
                 height: placement.height,
@@ -242,7 +240,8 @@ fn bring_up(
     queue.submit([encoder.finish()]);
 }
 
-fn clear(device: &wgpu::Device, queue: &wgpu::Queue, view: &wgpu::TextureView) {
+fn clear(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) {
+    let view = &texture.create_view(&wgpu::TextureViewDescriptor::default());
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("app surface clear"),

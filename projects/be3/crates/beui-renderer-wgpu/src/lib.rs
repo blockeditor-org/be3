@@ -337,6 +337,8 @@ pub struct Renderer {
     live: usize,
     pub encoded: usize,
     steps: Vec<Step>,
+    /// The drawings among `steps` that did not prepare yet, which they do as the frame renders.
+    unrecorded: Vec<(Drawing, DrawAt)>,
     spaces: Vec<Space>,
     scissors: Option<Vec<[u32; 4]>>,
     origin: Vec2,
@@ -744,6 +746,7 @@ impl Renderer {
             live: 0,
             encoded: 0,
             steps: Vec::new(),
+            unrecorded: Vec::new(),
             spaces: Vec::new(),
             scissors: None,
             origin: Vec2::ZERO,
@@ -864,7 +867,6 @@ impl Renderer {
 
     pub fn prepare(
         &mut self,
-        device: &wgpu::Device,
         queue: &wgpu::Queue,
         output: &WindowOutput,
         screen: Vec2,
@@ -927,7 +929,7 @@ impl Renderer {
         };
         frame.space([0.0; 2], OPEN, Fade::NONE);
         let steps = self.emit(&mut frame, output, repaint);
-        self.record_drawings(device, queue, &frame.drawings);
+        self.unrecorded = std::mem::take(&mut frame.drawings);
         self.release_drawings();
         if self.lists.len() > 2 * self.live + LISTED {
             self.sweep(output, pixels_per_point);
@@ -1490,24 +1492,18 @@ impl Renderer {
         }
     }
 
+    /// Has the drawings of the prepared frame prepare, in `encoder` before what paints them.
     fn record_drawings(
-        &self,
+        &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        drawings: &[(Drawing, DrawAt)],
+        encoder: &mut wgpu::CommandEncoder,
     ) {
-        if drawings.is_empty() {
-            return;
-        }
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("beui drawings"),
-        });
-        for (drawing, at) in drawings {
+        for (drawing, at) in std::mem::take(&mut self.unrecorded) {
             if let Some(draw) = drawing.draw::<Rc<dyn Draw>>() {
-                draw.prepare(device, queue, &mut encoder, *at);
+                draw.prepare(device, queue, encoder, at);
             }
         }
-        queue.submit([encoder.finish()]);
     }
 
     /// Where the frame draws on its target; `None` where it draws it whole.
@@ -1532,7 +1528,7 @@ impl Renderer {
         behind: Option<Behind<'_>>,
         moved: Option<Moved>,
     ) -> Option<Vec<[u32; 4]>> {
-        self.prepare(device, queue, output, screen, pixels_per_point, repaint);
+        self.prepare(queue, output, screen, pixels_per_point, repaint);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let landed = match (behind, &self.scissors) {
             (Some(behind), Some(painted)) => behind.bring_up(
@@ -1589,6 +1585,7 @@ impl Renderer {
         if self.empty() {
             return;
         }
+        self.record_drawings(device, queue, encoder);
         if Step::splits(&self.steps) && !self.opacities.is_empty() {
             let depth = Step::depth(&self.steps);
             let format = self.format;

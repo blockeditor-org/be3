@@ -349,7 +349,6 @@ impl Target {
         self.damage = output.main().damage;
         let (repaint, moved) = output.main().repaint_moving(background);
         self.renderer.prepare(
-            &self.device,
             &self.queue,
             output.main(),
             vec2(SIZE as f32, SIZE as f32),
@@ -440,7 +439,6 @@ impl Target {
         let output = context.run(|context| paint(&context.painter()));
         let repaint = repaint(output.main());
         self.renderer.prepare(
-            &self.device,
             &self.queue,
             output.main(),
             vec2(SIZE as f32, SIZE as f32),

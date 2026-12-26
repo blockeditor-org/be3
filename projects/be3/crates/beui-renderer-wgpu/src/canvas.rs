@@ -184,7 +184,6 @@ impl renderer::Renderer for CanvasSurface {
             return false;
         }
         self.renderer.prepare(
-            &self.device,
             &self.queue,
             output,
             physical,

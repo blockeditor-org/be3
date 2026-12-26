@@ -238,6 +238,9 @@ impl TriangleViews {
                 &self.pipeline.insert((target.format, pipeline)).1
             }
         };
+        let view = target
+            .buffer
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = target
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -245,7 +248,7 @@ impl TriangleViews {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("triangle"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target.view,
+                    view: &view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {

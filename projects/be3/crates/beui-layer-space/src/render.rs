@@ -985,7 +985,6 @@ impl Gpu {
                 false => output.repaint_moving(background),
             };
             brush.renderer.prepare(
-                &self.device,
                 &self.queue,
                 output,
                 vec2(size.0 as f32, size.1 as f32),

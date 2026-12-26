@@ -326,7 +326,6 @@ impl Bench {
             Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(FORMAT, BACKGROUND)),
         };
         self.renderer.prepare(
-            device,
             queue,
             output.main(),
             vec2(WIDTH as f32, HEIGHT as f32),

@@ -212,15 +212,14 @@ pub struct Claim {
 pub struct PaintTarget<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
-    pub view: &'a wgpu::TextureView,
     pub format: wgpu::TextureFormat,
     /// The canvas: the size the view is laid out and painted at, at the texture's top left.
     pub width: u32,
     pub height: u32,
-    /// The size of the texture `view` shows, which holds the canvas and may be larger: a
+    /// The size of `buffer`, which holds the canvas and may be larger: a
     /// renderer whose attachments must match its target renders at this size.
     pub texture: (u32, u32),
-    /// The texture itself, which a painter that paints less than all of it first brings up to
+    /// The texture to paint, which a painter that paints less than all of it first brings up to
     /// what the surface shows: `behind` is what it lacks, none when it is painted whole.
     pub buffer: &'a wgpu::Texture,
     pub behind: Option<&'a be_wasm_gpu_guest::Behind>,

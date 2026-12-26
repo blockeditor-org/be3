@@ -22,7 +22,6 @@ fn a_renderer_prepared_before_the_atlas_is_renewed_still_paints_its_glyphs() {
         );
     });
     first.renderer.prepare(
-        &first.device,
         &first.queue,
         output.main(),
         vec2(SIZE as f32, SIZE as f32),
