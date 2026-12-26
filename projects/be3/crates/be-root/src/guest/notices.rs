@@ -296,8 +296,7 @@ pub(super) fn Notices(
     }
 }
 
-/// The slow save's toast: shown once changes have stayed unsaved for `SLOW_SAVE` by the host's
-/// frame clock, a save finishing starting the wait afresh, until they are saved or the person
+/// The slow save's toast: shown while saving is slow (`SavingState::slow`), until the person
 /// dismisses it.
 #[derive(Clone, Copy)]
 pub(super) struct SlowSave {
@@ -306,27 +305,11 @@ pub(super) struct SlowSave {
 }
 
 pub(super) fn slow_save(saving: Signal<SavingState>) -> SlowSave {
-    let saved = create_memo(move || !saving.with(|saving| saving.unsaved));
-    let saves = create_memo(move || saving.with(|saving| saving.saves));
-    let slow = create_signal(false);
+    let slow = create_memo(move || saving.with(|saving| saving.slow));
     let dismissed = create_signal(false);
-    let waiting = create_timer(move || {
-        slow.set(true);
-        None
-    });
     create_effect(move || {
-        saves.get();
-        match saved.get() {
-            true => untrack(|| {
-                waiting.stop();
-                slow.set(false);
-                dismissed.set(false);
-            }),
-            false => untrack(|| {
-                if !slow.get() {
-                    waiting.restart(SLOW_SAVE);
-                }
-            }),
+        if !slow.get() {
+            dismissed.set(false);
         }
     });
     let shown = create_memo(move || slow.get() && !dismissed.get());

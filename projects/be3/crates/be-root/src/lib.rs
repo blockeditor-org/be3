@@ -86,10 +86,6 @@ pub fn lock_layer(window: Option<u64>) -> LayerId {
     window.map_or(LOCK_LAYER, |window| LayerId((1 << 33) + window))
 }
 
-/// How long its host's changes stay unsaved, by the host's frame clock, before the root shows
-/// the slow save's toast.
-pub const SLOW_SAVE: std::time::Duration = std::time::Duration::from_secs(4);
-
 /// The slow save's toast's id among the toasts, which no notice of the host's has.
 pub const SLOW_SAVE_TOAST: u64 = u64::MAX;
 

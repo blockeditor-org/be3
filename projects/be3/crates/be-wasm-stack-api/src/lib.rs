@@ -55,9 +55,10 @@ pub mod types {
     }
 
     /// Whether the person's changes are saved: what the root shows while they
-    /// are not, and when saving takes long (the slow save's toast). It changes
-    /// at the rate the person types, so it is a watch of its own rather than a
-    /// field of anything slower.
+    /// are not, and when saving takes long (the slow save's toast). That they
+    /// are saved, and synced, is told once they have been for a moment, or at
+    /// once while the host closes (`Lifecycle::Background`): so it changes as
+    /// the person starts to type and once they stop, not with each letter.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SavingState {
@@ -66,17 +67,16 @@ pub mod types {
         pub generation: u64,
         /// Whether some change is not saved to this device yet.
         pub unsaved: bool,
-        /// Counts the saves finished so far: a save that finishes while others
-        /// are still unsaved still moves it, so a wait for saving starts afresh.
-        pub saves: u64,
+        /// Whether changes have stayed unsaved for a few seconds since a save
+        /// last finished, until all are saved.
+        pub slow: bool,
         /// How many saved changes are not sent to the server yet; a host with
         /// more says as many as fit.
         pub unsent: u32,
         /// How many changes deleting this device's copy of the blocks would
         /// lose: those not saved to it and those kept but not sent.
         pub losing: u32,
-        /// How the block stack's sync with its server stands: `Syncing` once it has gone on for a
-        /// moment, `Saved` until then.
+        /// How the block stack's sync with its server stands.
         pub sync: SyncState,
     }
 
@@ -888,7 +888,7 @@ pub mod types {
     /// What the block stack shows the person, a field per area, each the
     /// plain data its area shows; the root words it, and holds what is open
     /// and what is being asked itself. It changes at the rate its slowest
-    /// areas do; saving, which is fast, is `saving`.
+    /// areas do; whether what the person does is saved is `saving`.
     pub struct CoreView {
         /// Which change of it this is, which the next `core` call names as
         /// `seen`: never 0.

@@ -292,8 +292,8 @@ struct Served {
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
-    /// The sync under way that `saving` does not tell of yet.
-    syncing: saving::Syncing,
+    /// What `saving` tells of it, and when.
+    telling: saving::Telling,
     /// What the Block Stack State panel shows (`state`), counted only while it is watched.
     state: Watch<StackStateShown>,
     /// What drive waits on of the stack (`in-step`).
@@ -575,7 +575,7 @@ impl Stack {
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
-            syncing: saving::Syncing::default(),
+            telling: saving::Telling::default(),
             state: Watch::default(),
             in_step: Watch::default(),
             editor_asks: Watch::default(),
@@ -749,17 +749,22 @@ impl Stack {
             || paged
     }
 
-    /// Counts whether the person's changes are saved, a sync only once it has gone on for a
-    /// moment (`saving::Syncing`). Whether it answered any.
+    /// Counts whether the person's changes are saved, that they are only once they have been for
+    /// a moment (`saving::Telling`). Whether it answered any.
     fn count_saving(&self, executor: &Executor) -> bool {
         let now = saving_now(self.0.editors.borrow().transfers());
         let Some(clock) = crate::running_clock() else {
             return self.0.saving.count(now);
         };
-        let last = self.0.saving.value.borrow().clone();
-        let (told, due) = self.0.syncing.told(now, last.as_ref(), clock.now());
+        // While hurried, each step's end is as good as the last: nothing is typed on and on.
+        if self.0.hurried.get() {
+            self.0.telling.at_once();
+        }
+        let (last, saves) = (self.0.saving.value.borrow().clone(), crate::status().saves);
+        let telling = &self.0.telling;
+        let (told, due) = telling.told(now, saves, last.as_ref(), clock.now());
         if let Some(due) = due {
-            executor.enter(|| self.0.syncing.wait(&clock, due));
+            executor.enter(|| telling.wait(&clock, due));
         }
         self.0.saving.count(told)
     }
@@ -1233,6 +1238,7 @@ impl stack::Guest for Stack {
         match change {
             // Answered once the device holds what was edited.
             Lifecycle::Background => {
+                self.0.telling.at_once();
                 let (done, kept) = oneshot::channel();
                 crate::backgrounded(move || {
                     let _ = done.send(());
@@ -1538,8 +1544,8 @@ fn state_now() -> StackStateShown {
     }
 }
 
-/// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it):
-/// none is while one of the `transfers` their editors asked for is under way
+/// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it) and
+/// never slow (`saving::Telling`): none is while one of the `transfers` their editors asked for is under way
 /// (`Editors::transfers`).
 pub fn saving_now(transfers: usize) -> SavingState {
     let status = crate::status();
@@ -1547,7 +1553,7 @@ pub fn saving_now(transfers: usize) -> SavingState {
     SavingState {
         generation: 0,
         unsaved: unsaved > 0,
-        saves: status.saves,
+        slow: false,
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
         losing: u32::try_from(unsaved + status.kept).unwrap_or(u32::MAX),
         sync: status.sync_state(),
