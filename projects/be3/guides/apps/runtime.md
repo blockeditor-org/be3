@@ -202,7 +202,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`checkMemory`, projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 - **The root guest.** `projects/be3/crates/be-wasm-root-host`'s `Root` runs a root guest
   (projects/be3/plans/host_as_platform_adapter.md, The root guest) on the calling thread,
-  stepping a `be_wasm_host::App` inline rather than on a thread of its own.
+  stepping a `be_wasm_host::App` inline rather than on a thread of its own. A step of the
+  root's that lasts `STEP_TIMEOUT` is interrupted, which stops the root.
   `Root::frame` starts the root's `frames.frame` op (`be3:root`,
   `projects/be3/crates/be-wasm-root-api`) and steps the root until it answers; while the
   frame is unanswered (pending) it serves the root's calls (the sandbox, and
@@ -1110,6 +1111,35 @@ hears, and its `Replay` steps the same module through that with no gpu.
   recorded up to then.
 
 A host test records its guests with `Options::recording` (be-host-tests).
+
+## Reports
+
+A development build's be-host keeps what a person says went wrong, for whoever looks into it. A
+deployed one holds none of it: be-host knows only `be_host_root::keeper`'s `Keeper`, and
+be-host-recording runs be-host with be-host-recorder's `Reports` as that. `be-host:native`, `:dev`,
+`:android` and `:android-dist` are of be-host-recording; `:native-release` and `:android-release`,
+which a deploy ships, are be-host alone (`LAYER_USERS` in projects/be3/buck/layers.bzl), and a deploy
+refuses an archive that holds the recorder (be-tool-local's `without_recorder`). The web has none.
+
+"Record for bug reports" in the Performance panel turns it on from the next start, and off at once.
+Then:
+
+- **The strip** is the top 20 points of the host's window under its safe area. A tap on it marks a
+  moment, and so does Ctrl+Shift+F12 in any of be-host's windows; its end opens the list. The root's
+  window is the rest, and it hears nothing of the strip (be-host's `root/reports.rs`).
+- **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
+  of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
+  typed in it is in no recording. While the list is open it has the window and all its input.
+- **A mark** keeps the time of the press, the performance report, the device, the build, each
+  module's SHA-256, what copying, hashing and compressing the root's memory cost, and what the window
+  showed (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run.
+- **A root that stopped** leaves be-host running: the list then fills the window until the person
+  closes it.
+- **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. Past
+  25 MB it holds the pictures as the list shows them.
+
+Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
+`reports/recording` is the switch. A host test records from its start with `Options::reports`.
 
 ## When an app stops
 
