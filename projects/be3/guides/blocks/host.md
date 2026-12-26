@@ -577,8 +577,8 @@ the person, who is told: it holds the last value of each row, so it grows with
 the edits typed, not with how often each is kept.
 
 Whatever else is written for each edit undoes this. The mark that a run ended
-mid-work (be-host-core's `keep_clean_mark`) is a commit of its own, so it stands
-from the first edit until they are written (`could_end_now`, `Seen::writing`).
+mid-work (be-host-core's `keep_clean_mark`) is a commit of its own, so an edit in the
+map does not count as work under way (`could_end_now`).
 
 **One process per data directory.** The refs database keeps one origin per block for this
 device (`refs::OpenEdits`), so two processes on one data directory would number edits under

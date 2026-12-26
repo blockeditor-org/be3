@@ -2180,10 +2180,10 @@ pub fn busy(hurried: bool) -> Vec<String> {
 }
 
 /// Whether the block stack could end now without losing anything or ending its own work midway,
-/// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved, no edit made here
-/// yet to be written, and no command, upload or graph load under way. The mark is a commit of its
-/// own, so it stands from the first edit until they are written together, not for each, though the
-/// server holds them long before. A type module's step, a
+/// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved, and no command,
+/// upload or graph load under way. An edit yet to be written with others is none: the device's
+/// database is whole without it, and the mark, a commit of its own, would double each write of
+/// them. A type module's step, a
 /// request that only waits on the server and a command that changes nothing the person made (a
 /// flush, sent as the app goes to the background, as a closed browser tab does before it ends)
 /// are none: each comes and goes all the time, and what any could lose is counted as unsaved.
@@ -2195,7 +2195,6 @@ pub fn could_end_now() -> bool {
             && view.uploading == 0
             && !view.graph.loading()
             && view.undurable == 0
-            && !view.writing
     })
     .unwrap_or(true)
         && status().unsaved == 0
