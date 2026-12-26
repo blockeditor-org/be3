@@ -66,6 +66,12 @@ daemon about 6 seconds.
   `./scripts/buck kill`, then `rm -rf buck-out`, all of it: the next build downloads what it needs in a few
   minutes.
 - Its build records have the kind `COMMAND-builder` (The dashboard, below).
+- `-c monorepo.run_here=false` at the end of a `./scripts/buck` command runs that one on the server, though its
+  record still says `-builder`. Use it for what has more to do than one machine's cores: a release of several
+  apps, or a whole suite such as be-host's (`./scripts/buck test //projects/be3/crates/be-host:test -c
+  monorepo.run_here=false`).
+- Name the targets: `//projects/be3/crates/CRATE:` alone is every target of the crate, for macOS, Windows and
+  Android too.
 - When the server refuses connections, the same command builds everything here, uncached. When the relay is
   up and the server behind it is not, buck2 waits for the relay's retries.
 
