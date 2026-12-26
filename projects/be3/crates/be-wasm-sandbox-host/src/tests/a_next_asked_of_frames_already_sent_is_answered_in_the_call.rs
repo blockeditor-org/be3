@@ -12,7 +12,7 @@ fn a_next_asked_of_frames_already_sent_is_answered_in_the_call() {
             .unwrap()
             .expect("the echo guest compiles");
         let instance = guest::Instance::new(Module::Compiled(module), config());
-        instance.send(vec![b"hello".to_vec()]);
+        instance.send(Frames(vec![b"hello".to_vec()]));
         instance
     });
     // The echo answers while the guest asks nothing: what it sent is held for the guest.
@@ -31,7 +31,7 @@ fn a_next_asked_of_frames_already_sent_is_answered_in_the_call() {
         );
     }
     pump.answered_in_call = false;
-    let received = pump.run(async move { instance.next().await.unwrap().unwrap() });
+    let received = pump.run(async move { instance.next().await.unwrap().unwrap().0 });
     assert_eq!(
         received,
         vec![be_wasm_guest_echo::STARTED.to_vec(), b"hello".to_vec()]

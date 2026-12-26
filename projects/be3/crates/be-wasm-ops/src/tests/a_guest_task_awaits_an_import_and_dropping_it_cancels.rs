@@ -17,7 +17,7 @@ fn a_guest_task_awaits_an_import_and_dropping_it_cancels() {
         guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    let run = host.start(None, method("test#run"), encode(&()));
+    let run = host.start(None, method("test#run"), Carried::of(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {

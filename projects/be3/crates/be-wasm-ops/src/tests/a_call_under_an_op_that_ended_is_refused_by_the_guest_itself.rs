@@ -17,7 +17,7 @@ fn a_call_under_an_op_that_ended_is_refused_by_the_guest_itself() {
         guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, method("test#run"), encode(&()));
+    host.start(None, method("test#run"), Carried::of(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {
