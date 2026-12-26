@@ -329,7 +329,7 @@ pub fn Sheet(
             aimed.set(goal);
             if let Some(api) = api() {
                 match moving {
-                    true => api.settle_to(goal, 0.0),
+                    true => api.settle_to(goal, api.velocity()),
                     false => api.scroll_to(goal),
                 }
             }

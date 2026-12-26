@@ -40,6 +40,7 @@ fn a_flung_or_released_scroll_settles_on_its_nearest_snap_stop() {
     for step in 1..=14 {
         harness.touch(TouchPhase::Move, pos2(100.0, 150.0 - step as f32 * 5.0));
         harness.frame(Vec::new());
+        harness.frame(Vec::new());
     }
     harness.touch(TouchPhase::End, pos2(100.0, 80.0));
     harness.settle();
@@ -53,6 +54,7 @@ fn a_flung_or_released_scroll_settles_on_its_nearest_snap_stop() {
     harness.touch(TouchPhase::Start, pos2(100.0, 180.0));
     for step in 1..=24 {
         harness.touch(TouchPhase::Move, pos2(100.0, 180.0 - step as f32 * 5.0));
+        harness.frame(Vec::new());
         harness.frame(Vec::new());
     }
     harness.touch(TouchPhase::End, pos2(100.0, 60.0));

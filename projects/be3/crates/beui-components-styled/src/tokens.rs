@@ -366,29 +366,33 @@ impl Default for CornerSet {
 /// (one that carries the speed it was let go at, and rests by pixel distances).
 /// A component asks for the form its motion runs on, and a motion that follows
 /// a gesture runs on a spring, so it carries on at the speed it was let go at.
-/// Today `Settle` is used in both forms and `Pull` only as a spring; its easing
-/// is a placeholder, to be set when a component first asks for it. How long an eased motion takes is behaviour and stays with
+/// Today `Settle` is used in both forms and the others only as springs; their
+/// easing is a placeholder, to be set when a component first asks for it. How long an eased motion takes is behaviour and stays with
 /// the component. `Motion::Instant` still lands every movement at once. No
 /// movement rings: `Settle` (a damping ratio of 0.75) swings past where it
-/// rests once and lands there on the way back, and `Pull` (critically damped)
-/// never passes the edge it springs back to, which its rubber band stops at.
+/// rests once and lands there on the way back, and `Sheet` and `Pull` (critically
+/// damped) never pass where they rest.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Movement {
     /// Something landing where layout puts it or going on its way: a dropped
-    /// item, dock panes and bars moving, a sidebar opening, a sheet rising, a
-    /// page or toast sliding in, out or back after a drag.
+    /// item, dock panes and bars moving, a sidebar opening, a page or toast
+    /// sliding in, out or back after a drag.
     Settle,
+    /// A sheet rising, going to a stop or leaving: faster, as it crosses most of
+    /// the screen at the touch of a finger. A sheet of any height is within a
+    /// pixel of its stop a quarter of a second after it sets out.
+    Sheet,
     /// A window pulled past where it rests springing back.
     Pull,
 }
 
 impl Movement {
-    pub const ALL: [Movement; 2] = [Movement::Settle, Movement::Pull];
+    pub const ALL: [Movement; 3] = [Movement::Settle, Movement::Sheet, Movement::Pull];
 
-    /// The movement as an easing. `Pull`'s is a placeholder.
+    /// The movement as an easing. `Sheet`'s and `Pull`'s are placeholders.
     pub const fn easing(self) -> Easing {
         match self {
-            Movement::Settle | Movement::Pull => Easing::OutCubic,
+            Movement::Settle | Movement::Sheet | Movement::Pull => Easing::OutCubic,
         }
     }
 
@@ -398,6 +402,10 @@ impl Movement {
             Movement::Settle => Spring {
                 stiffness: 500.0,
                 damping: 33.541_02,
+            },
+            Movement::Sheet => Spring {
+                stiffness: 1800.0,
+                damping: 84.852_82,
             },
             Movement::Pull => Spring {
                 stiffness: 400.0,
@@ -409,6 +417,7 @@ impl Movement {
     pub const fn name(self) -> &'static str {
         match self {
             Movement::Settle => "settle",
+            Movement::Sheet => "sheet",
             Movement::Pull => "pull",
         }
     }

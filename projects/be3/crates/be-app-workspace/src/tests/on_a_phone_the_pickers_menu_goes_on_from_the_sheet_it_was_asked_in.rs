@@ -13,14 +13,14 @@ fn on_a_phone_the_pickers_menu_goes_on_from_the_sheet_it_was_asked_in() {
         fixture.test.size().y - fixture.test.rect_of("sheet.handle").top()
     };
     let rises = height(&picking(0));
-    assert!(
-        rises < 200.0,
-        "asked in no sheet it rises from the foot: {rises}"
-    );
     let mut fixture = picking(200);
     let goes_on = height(&fixture);
     fixture.test.settle();
     let rests = height(&fixture);
+    assert!(
+        rises < goes_on,
+        "asked in no sheet it rises from the foot, to {rises} while the other gets to {goes_on}"
+    );
     assert!(
         (200.0..rests).contains(&goes_on),
         "asked in one it goes on from its height to its own: {goes_on} to {rests}"

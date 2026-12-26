@@ -21,7 +21,6 @@ pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
 /// (projects/be3/decisions/beui_wheel_latch_is_unstyled_scrolls.md).
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
 pub use be_lib_ui_types::input::{TOUCH_DRAG_THRESHOLD, WHEEL_LATCH_SLOP};
-pub const TOUCH_VELOCITY_WINDOW: f32 = 0.12;
 pub const MAX_TOUCH_VELOCITY: f32 = 4_000.0;
 
 const MULTI_CLICK_DELAY: f32 = 0.3;

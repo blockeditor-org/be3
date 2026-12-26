@@ -72,7 +72,7 @@ pub fn ModalSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
-    unstyled::provide_settle(Movement::Settle.spring());
+    unstyled::provide_settle(Movement::Sheet.spring());
     // A sheet is what a finger gets in place of a window or a popup.
     provide_density(create_memo(|| Density::Comfortable));
     view! {
