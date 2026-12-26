@@ -28,7 +28,6 @@ p12-keystore.workspace = true
 rsa = { workspace = true, features = ["getrandom", "sha2"] }
 x509-cert = { workspace = true, features = ["builder"] }
 image = { workspace = true, features = ["png", "webp"] }
-sha2 = { workspace = true, features = ["oid"] }
 be-tool-storage = { path = "../../../monorepo/crates/be-tool-storage" }
 zip = { workspace = true, features = ["deflate-flate2"] }
 

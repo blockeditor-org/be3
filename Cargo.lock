@@ -880,7 +880,7 @@ dependencies = [
  "beui",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "uuid",
 ]
 
@@ -1266,7 +1266,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_bytes",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tokio",
  "tracing",
  "uuid",
@@ -1381,13 +1381,13 @@ dependencies = [
  "bip39",
  "chacha20poly1305",
  "ed25519-dalek 2.2.0",
- "hkdf 0.12.4",
+ "hkdf 0.13.0",
  "postcard",
  "rand 0.9.4",
  "rand_core 0.6.4",
  "serde",
  "serde_bytes",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "spake2",
  "x25519-dalek",
  "zeroize",
@@ -1626,7 +1626,7 @@ dependencies = [
 name = "be-host-archive"
 version = "0.1.0"
 dependencies = [
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "zstd",
 ]
 
@@ -1968,7 +1968,7 @@ dependencies = [
  "imbl",
  "rusqlite",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tokio",
  "ureq",
  "uuid",
@@ -2248,7 +2248,7 @@ name = "be-lib-parts"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "uuid",
 ]
 
@@ -2311,7 +2311,7 @@ dependencies = [
  "be-lib-graphemes",
  "be-wasm-schema",
  "caseless",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "unicode-normalization",
 ]
 
@@ -2328,7 +2328,7 @@ name = "be-lib-sha256"
 version = "0.1.0"
 dependencies = [
  "hex",
- "sha2 0.10.9",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -2409,10 +2409,10 @@ name = "be-lib-web-push"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "hkdf 0.12.4",
+ "hkdf 0.13.0",
  "p256 0.13.2",
  "ring",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "zeroize",
 ]
 
@@ -2945,7 +2945,7 @@ dependencies = [
  "be-wasm-schema",
  "bytes",
  "futures-util",
- "hkdf 0.12.4",
+ "hkdf 0.13.0",
  "http",
  "hyper",
  "hyper-util",
@@ -2959,7 +2959,7 @@ dependencies = [
  "s3s-fs",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tokio",
  "tokio-tungstenite",
  "tower",
@@ -3303,7 +3303,6 @@ dependencies = [
  "p12-keystore",
  "rsa 0.9.10",
  "serde_json",
- "sha2 0.10.9",
  "x509-cert 0.2.5",
  "zip",
 ]
@@ -3370,7 +3369,7 @@ dependencies = [
  "prost",
  "prost-types",
  "rusqlite",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tokio",
  "tokio-stream",
  "tonic",
@@ -3783,7 +3782,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "wasm-encoder 0.257.1",
  "wasmparser 0.257.1",
 ]
@@ -4637,7 +4636,7 @@ dependencies = [
  "serde",
  "serde_bytes",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
 ]
 
 [[package]]

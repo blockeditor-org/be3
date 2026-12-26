@@ -6,10 +6,9 @@ use std::path::{Path, PathBuf};
 use be_tool_paint_review_manifest::{Frame, IMAGE_EXTENSION, Manifest, Painting, Picture, Status};
 use beui_html::{render_fragment, view};
 use beui_paint_snapshot::Painting as Paint;
-use sha2::{Digest as _, Sha256};
 
 use be_lib_git::git_bytes;
-use be_lib_sha256::{finish, sha256};
+use be_lib_sha256::{Digest as _, Sha256, finish, sha256};
 
 /// Wherever the crates are, so that a painting whose crate moved is compared with itself.
 pub const PAINTINGS: &str = ":(glob)**/crates/**/snapshots/*.paint";

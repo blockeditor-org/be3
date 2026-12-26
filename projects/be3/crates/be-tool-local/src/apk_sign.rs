@@ -8,12 +8,12 @@ use std::{
 };
 
 use base64::Engine as _;
+use rsa::sha2::{Digest, Sha256};
 use rsa::{
     Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
     pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey},
     rand_core::{OsRng, RngCore},
 };
-use sha2::{Digest, Sha256};
 use x509_cert::{
     builder::{Builder, CertificateBuilder, Profile},
     der::{Decode, Encode},

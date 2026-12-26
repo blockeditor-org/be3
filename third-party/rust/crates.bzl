@@ -5456,17 +5456,7 @@ third_party = {
                     ":generic-array-0.14.7",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":generic-array-0.14.7",
-                ],
-            },
             "wasi-guest": {
-                "deps": [
-                    ":generic-array-0.14.7",
-                ],
-            },
-            "wasm32-bindgen": {
                 "deps": [
                     ":generic-array-0.14.7",
                 ],
@@ -5534,6 +5524,21 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
+                ],
+            },
+            "wasm32-bindgen": {
                 "deps": [
                     ":hybrid-array-0.4.15",
                 ],
@@ -8320,6 +8325,7 @@ third_party = {
             "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -8986,6 +8992,9 @@ third_party = {
                     "db",
                 ],
             },
+            "wasi": {},
+            "wasi-guest": {},
+            "wasm32-bindgen": {},
             "windows-arm64": {
                 "features": [
                     "db",
@@ -10633,15 +10642,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":generic-array-0.14.7",
-                    ":typenum-1.20.1",
-                ],
-                "features": [
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":generic-array-0.14.7",
@@ -10651,15 +10651,6 @@ third_party = {
                 "features": [
                     "getrandom",
                     "rand_core",
-                    "std",
-                ],
-            },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":generic-array-0.14.7",
-                    ":typenum-1.20.1",
-                ],
-                "features": [
                     "std",
                 ],
             },
@@ -10775,6 +10766,21 @@ third_party = {
                 "features": [
                     "getrandom",
                     "rand_core",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
+                ],
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":hybrid-array-0.4.15",
                 ],
             },
             "windows-arm64": {
@@ -11466,6 +11472,11 @@ third_party = {
                 ],
                 "features": [
                     "subtle",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":cmov-0.5.4",
                 ],
             },
             "windows-arm64": {
@@ -13157,19 +13168,6 @@ third_party = {
                     "subtle",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":block-buffer-0.10.4",
-                    ":crypto-common-0.1.7",
-                ],
-                "features": [
-                    "alloc",
-                    "block-buffer",
-                    "core-api",
-                    "default",
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":block-buffer-0.10.4",
@@ -13184,19 +13182,6 @@ third_party = {
                     "mac",
                     "std",
                     "subtle",
-                ],
-            },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":block-buffer-0.10.4",
-                    ":crypto-common-0.1.7",
-                ],
-                "features": [
-                    "alloc",
-                    "block-buffer",
-                    "core-api",
-                    "default",
-                    "std",
                 ],
             },
             "windows-arm64": {
@@ -13360,6 +13345,53 @@ third_party = {
                     "block-api",
                     "default",
                     "mac",
+                    "oid",
+                ],
+                "named_deps": {
+                    "common": ":crypto-common-0.2.2",
+                },
+            },
+            "wasi": {
+                "deps": [
+                    ":block-buffer-0.12.1",
+                    ":const-oid-0.10.2",
+                ],
+                "features": [
+                    "alloc",
+                    "block-api",
+                    "default",
+                    "oid",
+                ],
+                "named_deps": {
+                    "common": ":crypto-common-0.2.2",
+                },
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":block-buffer-0.12.1",
+                    ":const-oid-0.10.2",
+                    ":ctutils-0.4.8",
+                ],
+                "features": [
+                    "alloc",
+                    "block-api",
+                    "default",
+                    "mac",
+                    "oid",
+                ],
+                "named_deps": {
+                    "common": ":crypto-common-0.2.2",
+                },
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":block-buffer-0.12.1",
+                    ":const-oid-0.10.2",
+                ],
+                "features": [
+                    "alloc",
+                    "block-api",
+                    "default",
                     "oid",
                 ],
                 "named_deps": {
@@ -19508,14 +19540,6 @@ third_party = {
                     "zeroize",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":typenum-1.20.1",
-                ],
-                "features": [
-                    "more_lengths",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":typenum-1.20.1",
@@ -19524,14 +19548,6 @@ third_party = {
                 "features": [
                     "more_lengths",
                     "zeroize",
-                ],
-            },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":typenum-1.20.1",
-                ],
-                "features": [
-                    "more_lengths",
                 ],
             },
             "windows-arm64": {
@@ -22503,6 +22519,11 @@ third_party = {
                     ":hmac-0.13.0",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":hmac-0.13.0",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":hmac-0.13.0",
@@ -22631,6 +22652,11 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":digest-0.11.3",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":digest-0.11.3",
                 ],
@@ -23179,6 +23205,21 @@ third_party = {
                     "serde",
                     "subtle",
                     "zeroize",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":typenum-1.20.1",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":typenum-1.20.1",
+                ],
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":typenum-1.20.1",
                 ],
             },
             "windows-arm64": {
@@ -51186,33 +51227,12 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":cfg-if-1.0.4",
-                    ":digest-0.10.7",
-                ],
-                "features": [
-                    "default",
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":cfg-if-1.0.4",
                     ":digest-0.10.7",
                 ],
                 "features": [
-                    "default",
-                    "std",
-                ],
-            },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":cfg-if-1.0.4",
-                    ":digest-0.10.7",
-                ],
-                "features": [
-                    "default",
                     "std",
                 ],
             },
@@ -51331,6 +51351,39 @@ third_party = {
                 "deps": [
                     ":cfg-if-1.0.4",
                     ":cpufeatures-0.3.0",
+                    ":digest-0.11.3",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "oid",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":digest-0.11.3",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "oid",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":digest-0.11.3",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "oid",
+                ],
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":cfg-if-1.0.4",
                     ":digest-0.11.3",
                 ],
                 "features": [
@@ -62555,9 +62608,21 @@ third_party = {
                     "const-generics",
                 ],
             },
-            "wasi": {},
-            "wasi-guest": {},
-            "wasm32-bindgen": {},
+            "wasi": {
+                "features": [
+                    "const-generics",
+                ],
+            },
+            "wasi-guest": {
+                "features": [
+                    "const-generics",
+                ],
+            },
+            "wasm32-bindgen": {
+                "features": [
+                    "const-generics",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "const-generics",
