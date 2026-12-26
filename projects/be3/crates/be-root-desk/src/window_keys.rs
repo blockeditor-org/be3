@@ -53,13 +53,15 @@ impl WindowKeys {
                 tabs: DockTabKeys {
                     next: Chord::ctrl(Key::PageDown).alt(),
                     previous: Chord::ctrl(Key::PageUp).alt(),
+                    next_document: Chord::ctrl(Key::PageDown).alt().shift(),
+                    previous_document: Chord::ctrl(Key::PageUp).alt().shift(),
                 },
             },
         }
     }
 }
 
-/// The dock's Next tab and Previous tab: off Ctrl+Tab where the windows of programs show, which
+/// The dock's Next and Previous tab and document: off Ctrl+Tab where the windows of programs show, which
 /// keep it.
 pub(super) fn tab_keys(programs: bool, keeps_super: bool) -> DockTabKeys {
     match programs {

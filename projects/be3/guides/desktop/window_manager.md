@@ -67,7 +67,8 @@ keep it.
 | Move to next or previous display | Super+Shift+Right/Left | Ctrl+Alt+Shift+Right/Left |
 | The program's next window | Super+` | Ctrl+Alt+` |
 | Full screen | Super+F | Ctrl+Alt+F |
-| Next or previous tab of the focused pane | Super+Tab, Super+Shift+Tab | Ctrl+Alt+PageDown/PageUp |
+| Next or previous tab, newest first | Super+Tab, Super+Shift+Tab | Ctrl+Alt+PageDown/PageUp |
+| Next or previous document in a tab of several | Super+PageDown/PageUp | Ctrl+Alt+Shift+PageDown/PageUp |
 | Window switcher | Alt+Tab, Alt+Shift+Tab | the same |
 | Leave the switcher | Alt+Escape | the same |
 

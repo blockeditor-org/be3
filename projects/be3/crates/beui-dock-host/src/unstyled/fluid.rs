@@ -532,8 +532,8 @@ impl State {
         });
     }
 
-    /// The tab a group drop would group the carried item with, unless tidying would only
-    /// fold it into the pane.
+    /// The tab a group drop would group the carried item with, unless it only joins the bar of a pane
+    /// inside a tab.
     fn groups_with(&self, dragged: DockDragged, place: &DockPlace) -> Option<String> {
         let DockDrop::Group { leaf, index } = place.drop else {
             return None;
@@ -1015,7 +1015,7 @@ pub(super) fn DockGhost(
                     {preview.call(DockPreviewHandle {
                         dragged,
                         title: create_memo(move || dock.dragged_title(dragged)),
-                        icon: create_memo(move || dock.dragged_icon(dragged)),
+                        icons: create_memo(move || dock.dragged_icons(dragged)),
                         opening: true,
                         group_with,
                     })}

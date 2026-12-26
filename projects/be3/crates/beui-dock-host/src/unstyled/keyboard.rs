@@ -14,7 +14,7 @@ use super::{DockState, Entry, LeafId, State, TabId};
 
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
-        let shown = |state: &DockState, entry: Entry| super::entry_shown_tab(state, entry);
+        let shown = |state: &DockState, entry: Entry| state.shown_tab(entry);
         let (active, tab) = self.state.with_untracked(|state| {
             let entry = state.active_entry(leaf);
             let tab = entry.and_then(|entry| shown(state, entry));

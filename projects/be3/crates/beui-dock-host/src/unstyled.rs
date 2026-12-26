@@ -95,6 +95,8 @@ const SIDEBAR_SECONDS: f32 = 0.18;
 const FLOAT_INSET: Vec2 = Vec2::new(64.0, 48.0);
 const GRAB_OFFSET: Vec2 = Vec2::new(72.0, 14.0);
 const OUTER_EDGE: f32 = 18.0;
+/// How many of its documents a tab shows the icons of.
+const TAB_ICONS: usize = 3;
 const WINDOW_KEEP_VISIBLE: f32 = 96.0;
 
 pub struct DockTabHandle {
@@ -105,7 +107,8 @@ pub struct DockTabHandle {
     pub vertical: bool,
     pub icons_only: Memo<bool>,
     pub title: Memo<String>,
-    pub icon: Memo<Option<Glyph>>,
+    /// The icons of its documents, up to three, the one shown last first.
+    pub icons: Memo<Vec<Glyph>>,
     pub picture: Memo<Option<Image>>,
     /// An unread count the tab shows beside its title as a badge; zero shows none.
     pub unread: Memo<u32>,
@@ -120,7 +123,6 @@ pub struct DockTabHandle {
     pub waiting: Memo<bool>,
     pub host: Option<TabId>,
     pub test_key: Option<String>,
-    pub grouped: bool,
     pub notice: Memo<Option<String>>,
     pub close: Callback<()>,
 }
@@ -154,7 +156,7 @@ struct SplitterCarry {
 pub struct DockPreviewHandle {
     pub dragged: DockDragged,
     pub title: Memo<String>,
-    pub icon: Memo<Option<Glyph>>,
+    pub icons: Memo<Vec<Glyph>>,
     pub opening: bool,
     pub group_with: Memo<Option<String>>,
 }
@@ -752,29 +754,56 @@ impl State {
         }
     }
 
+    /// The documents of `entry` (`DockState::documents`), the one shown last first.
+    fn documents(&self, entry: Entry) -> Vec<Entry> {
+        // Read without the state, so that a change of it wakes no tab of one document.
+        if let Entry::Tab(_) = entry {
+            return vec![entry];
+        }
+        self.state.with(|state| {
+            let mut documents = state.documents(entry);
+            let shown = state.shown_document(entry);
+            documents.sort_by_key(|document| *document != shown);
+            documents
+        })
+    }
+
+    /// The tab a document goes by: itself, or the one its joined dock took the place of.
+    fn document_tab(&self, document: Entry) -> Option<TabId> {
+        match document {
+            Entry::Tab(tab) => Some(tab),
+            Entry::Group(group) => self.group_host.call(group),
+        }
+    }
+
     fn entry_unread(&self, entry: Entry) -> u32 {
-        self.standing_tab(entry)
-            .map_or(0, |tab| self.unread.call(tab))
+        let documents = self.documents(entry).into_iter();
+        documents
+            .filter_map(|document| self.document_tab(document))
+            .map(|tab| self.unread.call(tab))
+            .sum()
     }
 
     fn entry_picture(&self, entry: Entry) -> Option<Image> {
-        self.standing_tab(entry)
+        self.document_tab(entry)
             .and_then(|tab| self.picture.call(tab))
     }
 
-    fn entry_icon(&self, entry: Entry) -> Option<Glyph> {
-        self.standing_tab(entry).and_then(|tab| self.icon(tab))
+    fn entry_icons(&self, entry: Entry) -> Vec<Glyph> {
+        let documents = self.documents(entry).into_iter();
+        documents
+            .filter_map(|document| self.icon(self.document_tab(document)?))
+            .take(TAB_ICONS)
+            .collect()
     }
 
-    fn dragged_icon(&self, dragged: DockDragged) -> Option<Glyph> {
+    fn dragged_icons(&self, dragged: DockDragged) -> Vec<Glyph> {
         match dragged {
-            DockDragged::Entry(entry) => self.entry_icon(entry),
-            DockDragged::Bar(_) => None,
+            DockDragged::Entry(entry) => self.entry_icons(entry),
+            DockDragged::Bar(_) => Vec::new(),
             DockDragged::Pane(leaf) => {
-                match self.state.with(|state| state.entries(leaf)).as_slice() {
-                    [entry] => self.entry_icon(*entry),
-                    _ => None,
-                }
+                let shown = self.state.with(|state| state.active_entry(leaf));
+                shown.map_or_else(Vec::new, |entry| self.entry_icons(entry))
             }
         }
     }
@@ -786,8 +815,13 @@ impl State {
                 if let Some(title) = self.group_title.call(group) {
                     return title;
                 }
-                let tabs = self.state.with(|state| state.group_tabs(group));
-                group_title(tabs.into_iter().map(|tab| self.title(tab)).collect())
+                let documents = self.documents(entry);
+                match documents.first() {
+                    Some(shown) if *shown != entry => {
+                        several(self.entry_title(*shown), documents.len())
+                    }
+                    _ => String::new(),
+                }
             }
         }
     }
@@ -1220,31 +1254,21 @@ impl State {
         }
     }
 
-    /// Whether `close_entry` would close anything: the host tab of a pinned group, else every
-    /// tab of the entry.
+    /// Whether `close_entry` closes every document of the entry.
     fn entry_closable(&self, entry: Entry) -> bool {
-        if let Entry::Group(group) = entry
-            && self.state.with(|state| state.is_pinned(group))
-        {
-            return untrack(|| self.group_host.call(group))
-                .is_some_and(|host| self.closable.call(host));
-        }
-        let tabs = self.entry_tabs(entry);
-        !tabs.is_empty() && tabs.iter().all(|tab| self.closable.call(*tab))
+        let closable = |document: &Entry| {
+            untrack(|| self.document_tab(*document)).is_some_and(|tab| self.closable.call(tab))
+        };
+        let documents = self.documents(entry);
+        !documents.is_empty() && documents.iter().all(closable)
     }
 
     fn close_entry(&self, entry: Entry) {
-        if let Entry::Group(group) = entry
-            && self.state.with_untracked(|state| state.is_pinned(group))
-        {
-            if let Some(host) = untrack(|| self.group_host.call(group)) {
-                self.close_tab(host);
+        let documents = self.state.with_untracked(|state| state.documents(entry));
+        for document in documents {
+            if let Some(tab) = untrack(|| self.document_tab(document)) {
+                self.close_tab(tab);
             }
-            return;
-        }
-        let tabs = self.state.with_untracked(|state| state.entry_tabs(entry));
-        for tab in tabs {
-            self.close_tab(tab);
         }
     }
 
@@ -1415,18 +1439,36 @@ impl State {
             true => (index + count - 1) % count,
             false => (index + 1) % count,
         };
-        // An entry that is a joined editor's group shows a body built anew, which hands on no
-        // keyboard from the one it replaces as a pane switching tabs does (`DockShownBody`): the
-        // keyboard moves here, from the entry that held it to the one shown.
+        if let Some(entry) = state.entries(leaf).get(next).copied() {
+            self.hand_on(&state, leaf, |state| state.show_entry(entry));
+        }
+    }
+
+    /// Walks the tabs beside the focused one, newest first, until its modifiers are let go
+    /// (`DockState::walk_tabs`).
+    fn walk(&self, backwards: bool) {
+        let state = self.state.get_untracked();
+        if let Some(leaf) = state.tab_leaf() {
+            self.hand_on(&state, leaf, |state| state.walk_tabs(backwards));
+        }
+    }
+
+    /// Makes `change`, which shows another entry than the one `leaf` does in `state`, moving the
+    /// keyboard to it if that one held it. A pane switching between two tabs does so itself
+    /// (`DockShownBody`), but a group shows a body built anew, which hands on nothing, and another
+    /// pane showed what it does already.
+    fn hand_on(&self, state: &DockState, leaf: LeafId, change: impl FnOnce(&mut DockState)) {
         let leaving = state.active_entry(leaf);
-        let groups = [leaving, state.entries(leaf).get(next).copied()]
-            .into_iter()
-            .flatten()
-            .any(|entry| entry.group().is_some());
-        let held = groups && leaving.is_some_and(|entry| self.entry_holds_keyboard(&state, entry));
-        self.edit(|state| state.set_active_index(leaf, next));
-        let taker = self.state.with_untracked(|state| shown_tab(state, leaf));
-        if held && let Some(tab) = taker {
+        let held = leaving.is_some_and(|entry| self.entry_holds_keyboard(state, entry));
+        self.edit(change);
+        let (shown, there) = self
+            .state
+            .with_untracked(|state| (state.focused_tab(), state.focused_leaf()));
+        let itself = matches!(leaving, Some(Entry::Tab(_))) && there == Some(leaf);
+        if held
+            && !itself
+            && let Some(tab) = shown
+        {
             self.give_keyboard(tab);
         }
     }
@@ -1452,14 +1494,10 @@ impl State {
             DockDragged::Entry(entry) => self.entry_title(entry),
             DockDragged::Bar(_) => String::new(),
             DockDragged::Pane(leaf) => {
-                let tabs = self.state.with(|state| {
-                    state
-                        .entries(leaf)
-                        .into_iter()
-                        .flat_map(|entry| state.standing_tabs(entry))
-                        .collect::<Vec<_>>()
-                });
-                group_title(tabs.into_iter().map(|tab| self.title(tab)).collect())
+                let tabs = self.state.with(|state| state.entries(leaf).len());
+                let shown = self.state.with(|state| state.active_entry(leaf));
+                let title = shown.map(|entry| self.entry_title(entry));
+                several(title.unwrap_or_default(), tabs)
             }
         }
     }
@@ -1612,12 +1650,11 @@ fn bar_index(entries: &[Entry], entry: Entry, after: Option<Entry>) -> Option<us
     })
 }
 
-fn group_title(titles: Vec<String>) -> String {
-    match titles.as_slice() {
-        [] => String::new(),
-        [only] => only.clone(),
-        [first, second] => format!("{first}, {second}"),
-        [first, second, rest @ ..] => format!("{first}, {second} +{}", rest.len()),
+/// `title`, the one shown of `count`, as the name of them all: "Trip plan +2".
+fn several(title: String, count: usize) -> String {
+    match count {
+        0 | 1 => title,
+        _ => format!("{title} +{}", count - 1),
     }
 }
 
@@ -3016,7 +3053,7 @@ fn DockPaneGrip(
     });
     let menu = dock.menu;
     let title = create_memo(move || dock.dragged_title(DockDragged::Pane(leaf)));
-    let icon = create_memo(move || dock.dragged_icon(DockDragged::Pane(leaf)));
+    let icons = create_memo(move || dock.dragged_icons(DockDragged::Pane(leaf)));
     let preview = dock.preview;
     let dragged = DockDragged::Pane(leaf);
     let drag = Func::new(move |_: PointerPress| {
@@ -3026,7 +3063,7 @@ fn DockPaneGrip(
                     preview.call(DockPreviewHandle {
                         dragged,
                         title,
-                        icon,
+                        icons,
                         opening: false,
                         group_with: create_memo(|| None),
                     })
@@ -3287,7 +3324,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                 preview.call(DockPreviewHandle {
                     dragged,
                     title: create_memo(move || dock.dragged_title(dragged)),
-                    icon: create_memo(move || dock.dragged_icon(dragged)),
+                    icons: create_memo(move || dock.dragged_icons(dragged)),
                     opening: false,
                     group_with: create_memo(|| None),
                 })
@@ -3303,18 +3340,12 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             let order = reorder.order;
             let selected = create_memo(move || state.with(|state| state.active_entry(leaf)));
             let pick = Callback::new(move |entry: Entry| {
-                dock.edit(|state| {
-                    let at = state.entries(leaf).iter().position(|shown| *shown == entry);
-                    if let Some(at) = at {
-                        state.set_active_index(leaf, at);
-                    }
-                    state.focus(leaf);
-                });
+                dock.edit(|state| state.show_entry(entry));
                 dock.release_dialog_focus();
                 let picked = tab_list
                     .try_get()
                     .is_some_and(|tabs| tabs.focus_is_within());
-                let shown = dock.state.with_untracked(|state| state.active_tab(leaf));
+                let shown = dock.state.with_untracked(|state| state.shown_tab(entry));
                 if let Some(tab) = shown.filter(|_| !picked) {
                     dock.give_keyboard(tab);
                 }
@@ -3440,7 +3471,7 @@ fn DockTabView(
         ..
     } = handle;
     let title = create_memo(move || dock.entry_title(entry));
-    let icon = create_memo(move || dock.entry_icon(entry));
+    let icons = create_memo(move || dock.entry_icons(entry));
     let picture = create_memo(move || dock.entry_picture(entry));
     let unread = create_memo(move || dock.entry_unread(entry));
     let tabs = create_memo(move || dock.entry_tabs(entry));
@@ -3451,7 +3482,6 @@ fn DockTabView(
         Entry::Group(group) => dock.state.with_untracked(|state| state.is_pinned(group)),
         Entry::Tab(_) => false,
     };
-    let standing = create_memo(move || dock.standing_tab(entry));
     let floating = dock.floats(leaf);
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
@@ -3461,7 +3491,6 @@ fn DockTabView(
     let waiting = create_memo(move || tabs.with(|tabs| dock.waiting(tabs)));
     let notice =
         create_memo(move || tabs.with(|tabs| tabs.iter().find_map(|tab| dock.notice(*tab))));
-    let grouped = matches!(entry, Entry::Group(_)) && standing.get_untracked().is_none();
     let face = dock.tab.call(DockTabHandle {
         entry,
         leaf,
@@ -3470,7 +3499,7 @@ fn DockTabView(
         vertical,
         icons_only,
         title,
-        icon,
+        icons,
         picture,
         unread,
         tabs,
@@ -3487,7 +3516,6 @@ fn DockTabView(
             Entry::Tab(tab) => Some(dock.test_key(tab)),
             Entry::Group(_) => host.map(|host| dock.test_key(host)),
         },
-        grouped,
         notice,
         close,
     });
@@ -4426,22 +4454,29 @@ pub struct DockCurves {
     pub pull: Spring,
 }
 
-/// The chords of the dock's Next tab and Previous tab. `CTRL` (Ctrl+Tab, Ctrl+Shift+Tab) is the
-/// default; a desktop, whose programs must keep Ctrl+Tab, binds `SUPER`.
+/// The chords of the dock's Next tab and Previous tab, and of Next document and Previous document in
+/// a tab of several. `CTRL` (Ctrl+Tab and Ctrl+PageDown, back with Ctrl+Shift+Tab and Ctrl+PageUp) is
+/// the default; a desktop, whose programs must keep those, binds `SUPER`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DockTabKeys {
     pub next: Chord,
     pub previous: Chord,
+    pub next_document: Chord,
+    pub previous_document: Chord,
 }
 
 impl DockTabKeys {
     pub const CTRL: Self = Self {
         next: Chord::ctrl(Key::Tab),
         previous: Chord::ctrl(Key::Tab).shift(),
+        next_document: Chord::ctrl(Key::PageDown),
+        previous_document: Chord::ctrl(Key::PageUp),
     };
     pub const SUPER: Self = Self {
         next: Chord::logo(Key::Tab),
         previous: Chord::logo(Key::Tab).shift(),
+        next_document: Chord::logo(Key::PageDown),
+        previous_document: Chord::logo(Key::PageUp),
     };
 }
 
@@ -4472,7 +4507,23 @@ fn tab_actions(dock: State, keys: Prop<DockTabKeys>, area: NodeRef) {
                 .is_some_and(|leaf| state.entries(state.standing_leaf(leaf)).len() > 1)
         })
     });
-    let cycles = create_memo(move || several.get() && focused_here.get());
+    let walks = create_memo(move || {
+        focused_here.get() && (dock.state).with(|state| state.neighbouring_tabs().len() > 1)
+    });
+    let documents = create_memo(move || {
+        let grouped = |state: &DockState| {
+            let leaf = state.focused_leaf().map(|leaf| state.standing_leaf(leaf));
+            leaf.is_some_and(|leaf| state.document_group_of(leaf).is_some())
+        };
+        several.get() && focused_here.get() && dock.state.with(grouped)
+    });
+    let modifiers = held_modifiers();
+    let holding = move |held: Modifiers| held.alt || held.ctrl || held.logo;
+    create_effect(move || {
+        if !holding(modifiers.get()) && dock.state.with(DockState::walks_tabs) {
+            dock.edit(DockState::end_walk);
+        }
+    });
     // Close tab closes the entry the focused pane shows, so it is enabled by that entry's tabs.
     let closable = create_memo(move || {
         dock.shown_entry()
@@ -4483,20 +4534,48 @@ fn tab_actions(dock: State, keys: Prop<DockTabKeys>, area: NodeRef) {
     create_effect(move || {
         let keys = keys.get();
         untrack(|| {
-            Action::new("dock.tab.next", "Next tab", move || dock.cycle(false))
-                .shortcut(keys.next)
-                .enabled(cycles)
-                .at(KeyAt::Window)
-                .capture()
-                .register();
-            Action::new("dock.tab.previous", "Previous tab", move || {
-                dock.cycle(true)
-            })
-            .shortcut(keys.previous)
-            .enabled(cycles)
-            .at(KeyAt::Window)
-            .capture()
-            .register();
+            let bind = |id, label, act: fn(&State, bool), backwards, keys, enabled| {
+                Action::new(id, label, move || act(&dock, backwards))
+                    .shortcut(keys)
+                    .enabled(enabled)
+                    .at(KeyAt::Window)
+                    .capture()
+                    .register();
+            };
+            let next = keys.next_document;
+            let previous = keys.previous_document;
+            bind(
+                "dock.tab.next",
+                "Next tab",
+                State::walk,
+                false,
+                keys.next,
+                walks,
+            );
+            bind(
+                "dock.tab.previous",
+                "Previous tab",
+                State::walk,
+                true,
+                keys.previous,
+                walks,
+            );
+            bind(
+                "dock.document.next",
+                "Next document",
+                State::cycle,
+                false,
+                next,
+                documents,
+            );
+            bind(
+                "dock.document.previous",
+                "Previous document",
+                State::cycle,
+                true,
+                previous,
+                documents,
+            );
         });
     });
     Action::new("dock.tab.split-right", "Split right", move || {
@@ -4537,35 +4616,11 @@ fn strip_menu(
             };
             let title = move || dock.entry_title(entry);
             let action = Action::new(id, title, move || pick(entry))
-                .glyph(move || dock.entry_icon(entry))
+                .glyph(move || dock.entry_icons(entry).first().copied())
                 .radio(move || shown.is_selected(&Some(entry)))
                 .detached();
             MenuNode::action(&action)
         });
         rows.collect()
     })
-}
-
-/// The tab `leaf` shows: its active tab, or for a joined editor's group, the tab its stage shows.
-fn shown_tab(state: &DockState, leaf: LeafId) -> Option<TabId> {
-    entry_shown_tab(state, state.active_entry(leaf)?)
-}
-
-/// The tab `entry` shows when it is shown: itself, or for a group, the tab its stage shows.
-pub(super) fn entry_shown_tab(state: &DockState, entry: Entry) -> Option<TabId> {
-    let mut entry = entry;
-    for _ in 0..16 {
-        match entry {
-            Entry::Tab(tab) => return Some(tab),
-            Entry::Group(group) => {
-                let tree = Tree::Group(group);
-                let leaf = match state.tree_leaves(tree)[..] {
-                    [only] => only,
-                    _ => state.stage_of(tree)?,
-                };
-                entry = state.active_entry(leaf)?;
-            }
-        }
-    }
-    None
 }

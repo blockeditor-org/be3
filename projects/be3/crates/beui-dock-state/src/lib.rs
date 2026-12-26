@@ -33,6 +33,7 @@ pub use spec::{
     DockWindowOpening,
 };
 pub use switch::DockSwitch;
+use switch::DockWalk;
 
 /// Picked by the host from the dock's own size. `Stacked` draws only the focused tab, with no bars
 /// or windows, but keeps the whole state (locks included, though ignored) so widening tiles it
@@ -502,6 +503,7 @@ pub struct DockState {
     outside: Vec<DockOutside>,
     fullscreen: Option<TabId>,
     switch: Option<DockSwitch>,
+    walk: Option<DockWalk>,
     lookup: Lookup,
     shows: u64,
     root: Option<TabId>,
@@ -536,6 +538,7 @@ impl DockState {
             outside: Vec::new(),
             fullscreen: None,
             switch: None,
+            walk: None,
             lookup: Lookup::default(),
             shows: 0,
             root: None,
@@ -1716,13 +1719,54 @@ impl DockState {
             .or_else(|| leaves.first().copied())
     }
 
+    /// The document a tab shows, or showed last: of a group the person made, the one its pane shown
+    /// last shows.
+    pub fn shown_document(&self, entry: Entry) -> Entry {
+        match entry {
+            Entry::Group(group) if !self.is_pinned(group) => self
+                .last_leaf(group)
+                .and_then(|leaf| self.active_entry(leaf))
+                .unwrap_or(entry),
+            _ => entry,
+        }
+    }
+
+    /// The tab `entry` shows when it is shown: its shown document or, for a joined editor's group,
+    /// what its stage shows.
+    pub fn shown_tab(&self, entry: Entry) -> Option<TabId> {
+        let mut entry = entry;
+        loop {
+            entry = match self.shown_document(entry) {
+                Entry::Tab(tab) => return Some(tab),
+                Entry::Group(group) => {
+                    let tree = Tree::Group(group);
+                    let leaf = match self.tree_leaves(tree)[..] {
+                        [only] => only,
+                        _ => self.stage_of(tree)?,
+                    };
+                    self.active_entry(leaf)?
+                }
+            };
+        }
+    }
+
+    /// Shows `entry` in its pane with the focus where it was in it.
+    pub fn show_entry(&mut self, entry: Entry) {
+        let Some((leaf, index)) = self.locate(entry) else {
+            return;
+        };
+        let shown = self.shown_tab(entry).and_then(|tab| self.find(tab));
+        self.set_active_index(leaf, index);
+        self.focus(shown.map_or(leaf, |shown| shown.leaf));
+    }
+
     /// Lays the entries of `group` into the bar holding it, in its place, showing the one it did.
     fn dissolve(&mut self, group: GroupId) {
         let Some((holder, index)) = self.holder(group) else {
             return;
         };
         let leaves = self.tree_leaves(Tree::Group(group));
-        let shown = self.last_leaf(group).and_then(|leaf| self.active_entry(leaf));
+        let shown = Some(self.shown_document(Entry::Group(group)));
         let entries = self.documents(Entry::Group(group));
         let offset = entries.iter().position(|entry| Some(*entry) == shown);
         self.invalidate();

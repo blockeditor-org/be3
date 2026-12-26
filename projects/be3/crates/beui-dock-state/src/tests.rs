@@ -77,6 +77,8 @@ mod emptying_a_pane_gives_its_room_to_the_pane_it_was_split_from;
 mod focusing_a_window_puts_it_on_top_and_the_order_is_kept_with_the_layout;
 mod going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there;
 mod going_back_undoes_the_last_visit_whether_it_opened_the_tab_or_switched_to_it;
+mod next_tab_walks_the_panes_split_beside_but_not_another_area;
+mod next_tab_walks_the_tabs_newest_first_until_it_ends;
 mod showing_a_tab_inside_a_group_selects_the_group;
 mod splitting_a_tab_with_the_next_makes_a_group_holding_a_split_view;
 mod splitting_off_a_pane_keeps_its_tabs_and_its_sidebar;
@@ -201,4 +203,15 @@ fn beside_a_pinned_group(tabs: &[u64]) -> (DockState, LeafId, GroupId) {
     let leaf = leaf_of(&state, 1);
     let group = state.find_group("nested").expect("the group is open");
     (state, leaf, group)
+}
+
+/// Documents 2 and 3 in one tab among 1 and 4, last shown in the order 4, 1, 3.
+fn walked() -> (DockState, LeafId) {
+    let mut state = DockState::new((1..=4).map(TabId::new));
+    let leaf = state.leaves(state.main())[0];
+    state.group_with_next(leaf, 1);
+    for tab in [2, 3, 1, 4] {
+        state.show(TabId::new(tab));
+    }
+    (state, leaf)
 }

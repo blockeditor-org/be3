@@ -37,16 +37,17 @@ fn a_nested_docks_tab_leaves_its_group_only_once_unlocked_and_keeps_its_panel() 
     harness.frame(Vec::new());
     assert!(
         harness.document().find_test_id("dock.drop").is_some()
-            && harness.document().find_test_id("dock.drop.label").is_none(),
-        "over a pane holding one tab the tab would only join it, so nothing is named"
+            && harness.document().find_test_id("dock.drop.label").is_some(),
+        "over a pane's middle the drop names the tab it would be grouped with"
     );
     harness.up(into_side, PointerButton::Primary);
     harness.frames_to_settle();
     let state = nested.outer.state().get_untracked();
+    let entry = state.active_entry(side).expect("the pane shows a tab");
     assert_eq!(
-        state.find(tab).map(|position| position.leaf),
-        Some(side),
-        "unlocked, it goes to another pane of the outer dock"
+        state.entry_tabs(entry),
+        vec![crate::dock::TabId::new(1), tab],
+        "unlocked, it goes into the tab of another pane of the outer dock"
     );
     assert_eq!(
         harness.find("content.10"),

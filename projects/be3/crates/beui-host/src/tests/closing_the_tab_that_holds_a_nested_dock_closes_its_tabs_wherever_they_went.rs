@@ -20,16 +20,16 @@ fn closing_the_tab_that_holds_a_nested_dock_closes_its_tabs_wherever_they_went()
     assert_eq!(
         nested.outer.state().get_untracked().all_tabs().len(),
         3,
-        "tab 10 moved out beside the side tab, tab 11 stayed in the group"
+        "tab 10 moved out into the side tab, tab 11 stayed in the group"
     );
 
-    pick_dock_tab_menu(&mut harness, nested.node, "Nested", "Close group");
+    pick_dock_tab_menu(&mut harness, nested.node, "Nested", "Close tab");
     harness.frame(Vec::new());
     let state = nested.outer.state().get_untracked();
     assert_eq!(
         nested.hosts.get_untracked(),
         Vec::<u64>::new(),
-        "closing the group closes the hosting tab"
+        "closing it closes the hosting tab"
     );
     assert_eq!(
         state.all_tabs(),

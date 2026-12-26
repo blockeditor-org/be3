@@ -28,7 +28,7 @@ fn dropping_a_dock_tab_on_the_middle_of_a_pane_groups_it_with_the_tab_shown() {
         vec![TabId::new(2), TabId::new(3)],
         "the group holds the tab the pane showed and the tab dropped"
     );
-    let title = dock_tab(harness.document(), dock, "Tab 2, Tab 3");
+    let title = dock_tab(harness.document(), dock, "Tab 3 +1");
     let inner = dock_tab(harness.document(), dock, "Tab 3");
     assert!(
         harness.rect(inner).top() > harness.rect(title).bottom(),

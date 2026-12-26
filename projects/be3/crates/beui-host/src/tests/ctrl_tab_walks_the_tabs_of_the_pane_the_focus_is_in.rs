@@ -65,7 +65,6 @@ fn ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in() {
     );
 
     harness.key(Key::Tab, Modifiers::CTRL);
-    harness.key(Key::Tab, Modifiers::CTRL);
     harness.frame(Vec::new());
     assert_eq!(
         harness
@@ -74,7 +73,7 @@ fn ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in() {
             .state()
             .active_tab(leaf),
         Some(TabId::new(1)),
-        "walking past the last tab comes back to the first"
+        "ctrl let go and pressed again, ctrl+tab goes back to the tab left"
     );
 
     harness.key(
@@ -92,6 +91,34 @@ fn ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in() {
             .state()
             .active_tab(leaf),
         Some(TabId::new(3)),
-        "ctrl+shift+tab walks the other way"
+        "ctrl+shift+tab goes to the tab shown longest ago"
+    );
+
+    // Tab 3 is shown, and was after 1 and 2.
+    harness.frame(vec![Input::Modifiers(Modifiers::CTRL)]);
+    for shown in [1, 2, 3, 1, 2] {
+        harness.frame(vec![key_event(Key::Tab, true), key_event(Key::Tab, false)]);
+        harness.frame(Vec::new());
+        assert_eq!(
+            harness
+                .document()
+                .api::<DockApi>(dock)
+                .state()
+                .active_tab(leaf),
+            Some(TabId::new(shown)),
+            "held, ctrl walks on through every tab in the order they were in"
+        );
+    }
+    harness.frame(vec![Input::Modifiers(Modifiers::NONE)]);
+    harness.key(Key::Tab, Modifiers::CTRL);
+    harness.frame(Vec::new());
+    assert_eq!(
+        harness
+            .document()
+            .api::<DockApi>(dock)
+            .state()
+            .active_tab(leaf),
+        Some(TabId::new(3)),
+        "and the tab before is then the one the walk started from"
     );
 }

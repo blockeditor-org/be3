@@ -303,7 +303,7 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         vertical,
         icons_only: create_memo(move || vertical),
         title: create_memo(move || dock.title(tab)),
-        icon: create_memo(move || dock.icon(tab)),
+        icons: create_memo(move || dock.icon(tab).into_iter().collect()),
         picture: create_memo(move || dock.picture.call(tab)),
         unread: create_memo(move || dock.unread.call(tab)),
         tabs: create_memo(move || vec![tab]),
@@ -317,7 +317,6 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         waiting: create_memo(move || dock.waiting(&[tab])),
         host: None,
         test_key: Some(dock.test_key(tab)),
-        grouped: false,
         notice: create_memo(move || dock.notice(tab)),
         close: Callback::new(move |()| dock.close_tab(tab)),
     });
