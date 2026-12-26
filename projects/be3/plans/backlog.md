@@ -43,11 +43,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
-- **`a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent`**
-  (projects/be3/crates/be-host-stack). 12 of 1200 runs failed in December 2026, 32 side by side on 4
-  cores; 160 runs 8 side by side all passed. The restored note stays parked for the workspace's
-  index (`Searching::parked`) while the test holds the drains, so `release_parked` never sees a head of
-  the index. Done when: why the index has no known head there is found, and 1000 such runs pass.
 
 ## 61. The search index's commits
 
