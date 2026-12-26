@@ -3,8 +3,9 @@
 //! is swallowed on a docked pane); a secondary drag resizes a window from the nearest edge or corner,
 //! by thirds, or moves a docked pane's nearest split.
 
-use beui_reactive::Get;
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
+
+use beui_reactive::{Get, on_cleanup};
 
 use beui_view::types::Direction;
 use beui_view::types::{Modifiers, SecondaryDrag};
@@ -95,6 +96,14 @@ impl State {
             })
     }
 
+    fn let_go(&self, target: Option<Resize>, keeps: bool) {
+        match target {
+            Some(Resize::Split { split, .. }) => self.drop_split(split, keeps),
+            Some(Resize::Window { surface, .. }) => self.drop_window(surface),
+            None => {}
+        }
+    }
+
     fn resize(&self, target: Resize, moved: Vec2) {
         match target {
             Resize::Split {
@@ -119,7 +128,13 @@ impl State {
 }
 
 pub(super) fn modifier_resize(dock: State, resized: Resized) -> impl Fn(SecondaryDrag) + 'static {
-    let resizing: Cell<Option<Resize>> = Cell::new(None);
+    let resizing: Rc<Cell<Option<Resize>>> = Rc::new(Cell::new(None));
+    let left = Rc::clone(&resizing);
+    on_cleanup(move || {
+        if dock.dragged_splits.is_alive() {
+            dock.let_go(left.take(), false);
+        }
+    });
     move |drag: SecondaryDrag| {
         if drag.started {
             let target = dock
@@ -144,10 +159,7 @@ pub(super) fn modifier_resize(dock: State, resized: Resized) -> impl Fn(Secondar
         dock.resize(target, moved);
         if drag.ended || drag.cancelled {
             resizing.set(None);
-            match target {
-                Resize::Split { split, .. } => dock.drop_split(split, drag.ended),
-                Resize::Window { surface, .. } => dock.drop_window(surface),
-            }
+            dock.let_go(Some(target), drag.ended);
         }
     }
 }
