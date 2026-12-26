@@ -120,10 +120,10 @@ impl ScrollRoot {
         !press.touch
             && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
             && bar
-                .and_then(|bar| measure(bar).get_untracked())
+                .and_then(|bar| untrack(|| window_rect(bar)))
                 .is_some_and(|bar| {
                     across.main(press.size) - across.main(press.local.to_vec2())
-                        <= across.main(bar.size)
+                        <= across.main(bar.size())
                 })
     }
 }
@@ -1574,6 +1574,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         }
     };
     let node = html_escape(move |escape| {
+        escape.moves();
         escape.style("outline", "none".to_owned());
         escape.style("overflow-anchor", "auto".to_owned());
         // The browser's own bar stands in for the one placed; its colours are inherited

@@ -57,8 +57,7 @@ const GREEN: Color32 = Color32::from_rgb(60, 170, 110);
 const AMBER: Color32 = Color32::from_rgb(235, 170, 50);
 
 fn measured_rect(node: NodeId) -> Memo<Option<Rect>> {
-    let measured = measure(node);
-    create_memo(move || measured.get().map(|measured| measured.rect))
+    create_memo(move || window_rect(node))
 }
 
 fn size(rect: Option<Rect>) -> String {
@@ -142,6 +141,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "canvas_scrolled" => view! {
             <CanvasScrolledFixture />
+        },
+        "own_place" => view! {
+            <OwnPlaceFixture />
         },
         "overlay" => view! {
             <OverlayFixture />
@@ -1726,6 +1728,89 @@ fn CanvasScrolledFixture() -> NodeId {
             {held}
             <Text color={INK}>{report}</Text>
             <Text color={INK}>{scrolled}</Text>
+        </List>
+    }
+}
+
+/// What a row in a scroll and an item on a canvas `measure` as: their size and place in what
+/// moves them, heard once however far it moves, while their place in the window follows.
+#[component]
+fn OwnPlaceFixture() -> NodeId {
+    let zoomed = create_signal(false);
+    let view = create_memo(move || {
+        Some(match zoomed.get() {
+            true => CanvasView::new(beui::Pos2::new(50.0, 5.0), 2.0),
+            false => CanvasView::new(beui::Pos2::ZERO, 1.0),
+        })
+    });
+    let row = view! {
+        <Frame height=20.0 fill={AMBER} @test_id="own_place.row" />
+    };
+    let item = view! {
+        <Frame width=20.0 height=20.0 fill={AMBER} @test_id="own_place.item" />
+    };
+    let rows = view! {
+        <Frame width=240.0 height=100.0 fill={PAPER}>
+            <styled::Scroll>
+                <List spacing=0.0>
+                    <Frame width=240.0 height=60.0 fill={GREEN} />
+                    <Frame padding={Sides::symmetric(12.0, 6.0)}>{row}</Frame>
+                    <Frame width=240.0 height=400.0 fill={GREEN} />
+                </List>
+            </styled::Scroll>
+        </Frame>
+    };
+    let canvas = view! {
+        <Frame width=240.0 height=80.0 fill={BLUE}>
+            <Canvas view={view}>
+                <CanvasItem x=20.0 y=10.0 width=20.0 height=20.0 scales=true>{item}</CanvasItem>
+            </Canvas>
+        </Frame>
+    };
+    view! {
+        <List spacing=12.0>
+            {rows}
+            {canvas}
+            <OwnPlace name="Row" node={row} />
+            <OwnPlace name="Item" node={item} />
+            <Button id="own_place.zoom" label="Zoom" on_click={move || zoomed.set(true)} />
+        </List>
+    }
+}
+
+#[component]
+fn OwnPlace(name: &'static str, node: NodeId) -> NodeId {
+    let measured = measure(node);
+    let heard = StoredCell::new(0_u32);
+    let own = create_memo(move || match measured.get() {
+        Some(own) => {
+            heard.set(heard.get() + 1);
+            let at = own.min;
+            format!(
+                "{name} {} at {:.0},{:.0}, heard {}",
+                size(Some(own)),
+                at.x,
+                at.y,
+                heard.get()
+            )
+        }
+        None => format!("{name} unmeasured"),
+    });
+    let first = StoredCell::new(None::<Rect>);
+    let window = measured_rect(node);
+    let moved = create_memo(move || match window.get() {
+        Some(now) => {
+            let was = first.get().unwrap_or(now);
+            first.set(Some(was));
+            let by = now.min - was.min;
+            format!("{name} moved {:.0},{:.0}", by.x, by.y)
+        }
+        None => format!("{name} not shown"),
+    });
+    view! {
+        <List spacing=2.0>
+            <Text color={INK}>{own}</Text>
+            <Text color={INK}>{moved}</Text>
         </List>
     }
 }

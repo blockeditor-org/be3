@@ -382,8 +382,8 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     fn page(&self, keys: &[K], index: usize, forward: bool, layout: RovingLayout) -> usize {
         let node = self.node_of(&keys[index]);
         let height = node
-            .and_then(|node| measure(node).get_untracked())
-            .map_or(0.0, |measured| measured.rect.height());
+            .and_then(|node| untrack(|| window_rect(node)))
+            .map_or(0.0, |item| item.height());
         let shown = node
             .and_then(|node| node.enclosing_scroll())
             .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.clear());
@@ -410,7 +410,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
     fn beside(&self, keys: &[K], index: usize, forward: bool) -> Option<usize> {
         let rect = |key: &K| -> Option<Rect> {
             let node = self.node_of(key)?;
-            Some(measure(node).get_untracked()?.rect)
+            untrack(|| window_rect(node))
         };
         let from = rect(&keys[index])?;
         let rows = |other: Rect| match forward {

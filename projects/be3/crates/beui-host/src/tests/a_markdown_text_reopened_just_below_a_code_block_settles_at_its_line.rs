@@ -57,17 +57,11 @@ fn a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line() {
     assert_eq!(state.pending_scroll(), None, "the scroll reached its line");
     assert_eq!(state.scrolled().get_untracked(), Some(anchor));
     let canvas = harness.rect(state.canvas().get());
-    let caret = state
-        .layout()
-        .get_untracked()
-        .caret_rect(anchor.line_start)
-        .expect("the line asked for was laid out");
-    // The caret's rect is the canvas's own, and the view starts where the window does.
+    let caret = text_caret(&mut harness, state, anchor.line_start);
     assert!(
-        (caret.min.y + canvas.min.y).abs() < 1.0,
-        "line {TO} is at the top of the view: {} against {}",
-        caret.min.y,
-        -canvas.min.y
+        caret.min.y.abs() < 1.0,
+        "line {TO} is at the top of the view: {}",
+        caret.min.y
     );
     for _ in 0..3 {
         harness.frame(Vec::new());

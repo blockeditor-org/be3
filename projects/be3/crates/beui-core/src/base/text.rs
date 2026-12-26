@@ -322,6 +322,14 @@ enum Flow<'a> {
 }
 
 impl TextNode {
+    pub(crate) fn laid_text(&self, node: NodeOf<TextNode>) -> Option<LaidText> {
+        self.placed.borrow().as_ref().map(|placed| LaidText {
+            node,
+            layout: Rc::clone(&placed.layout),
+            len: self.content.len(),
+        })
+    }
+
     /// What a screen reader reads: the text it shows, without spans drawn in a clear color (a
     /// slot held open for layout, such as a text area's newline) or the object characters that
     /// stand in for inline items, which describe themselves as children; an item between two
@@ -1404,7 +1412,6 @@ impl Document {
                 scale: space.scale,
             },
             layout: Rc::clone(&placed.layout),
-            len: node.content.len(),
         })
     }
 
@@ -1448,25 +1455,68 @@ impl Document {
     }
 }
 
+/// How a text was last laid out, another at each layout that changed it. Where that is on screen, it
+/// asks of the document each time (`text_geometry`).
 #[derive(Clone)]
-pub struct TextGeometry {
-    transform: SpaceTransform,
+pub struct LaidText {
+    node: NodeOf<TextNode>,
     layout: Rc<RichLayout>,
     len: usize,
 }
 
-impl PartialEq for TextGeometry {
+impl PartialEq for LaidText {
     fn eq(&self, other: &Self) -> bool {
-        self.transform == other.transform
-            && self.len == other.len
-            && Rc::ptr_eq(&self.layout, &other.layout)
+        self.len == other.len && Rc::ptr_eq(&self.layout, &other.layout)
     }
 }
 
-impl std::fmt::Debug for TextGeometry {
+impl LaidText {
+    pub fn size(&self) -> Vec2 {
+        self.layout.size
+    }
+
+    fn placed(&self) -> Option<TextGeometry> {
+        crate::current::with_document(|document| {
+            let shown = document.contains(self.node);
+            shown.then(|| document.text_geometry(self.node)).flatten()
+        })
+    }
+
+    pub fn bounds(&self) -> Rect {
+        self.placed().map_or(Rect::ZERO, |placed| placed.bounds())
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.placed().map_or(1.0, |placed| placed.scale())
+    }
+
+    pub fn caret_rect(&self, index: usize, width: f32) -> Option<Rect> {
+        self.placed()?.caret_rect(index, width)
+    }
+
+    pub fn index_at(&self, pos: Pos2) -> Option<usize> {
+        self.placed()?.index_at(pos)
+    }
+
+    pub fn inline_at(&self, pos: Pos2) -> Option<usize> {
+        self.placed()?.inline_at(pos)
+    }
+
+    pub fn lines(&self) -> Vec<LineBox> {
+        self.placed().map_or_else(Vec::new, |placed| placed.lines())
+    }
+}
+
+#[derive(Clone)]
+pub struct TextGeometry {
+    transform: SpaceTransform,
+    layout: Rc<RichLayout>,
+}
+
+impl std::fmt::Debug for LaidText {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TextGeometry")
-            .field("bounds", &self.bounds())
+        f.debug_struct("LaidText")
+            .field("size", &self.size())
             .field("len", &self.len)
             .finish()
     }

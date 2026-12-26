@@ -1,10 +1,10 @@
 use std::cell::Cell;
 
 use be_lib_motion::SpringMotion;
-use beui_view::measure::{measure, scrolled_by};
+use beui_view::measure::{measure, window_rect, window_scale};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Measured, Pos2, Vec2};
+use beui_view::types::{Direction, Pos2, Vec2};
 
 use crate::settle::{Settle, use_settle};
 
@@ -59,9 +59,8 @@ impl GlideMotion {
 struct Motion {
     motion: Cell<GlideMotion>,
     armed: Cell<bool>,
-    from: Cell<Option<Pos2>>,
-    hold: Cell<Option<GlideHold>>,
-    resting: Cell<Option<Pos2>>,
+    /// How far from where it rests the point it sets out from was, once that was read.
+    begun: Cell<Option<Vec2>>,
     placed: Cell<Option<Pos2>>,
 }
 
@@ -72,7 +71,10 @@ pub struct GlideApi {
     state: Stored<Motion>,
     shown: Signal<Vec2>,
     frames: Animation,
-    content: ReadSignal<Option<Measured>>,
+    held: Signal<Option<GlideHold>>,
+    /// The point of the window it sets out from, until the layout that took it there is done.
+    starting: Signal<Option<Pos2>>,
+    node: NodeRef,
 }
 
 impl GlideApi {
@@ -91,32 +93,22 @@ impl GlideApi {
         self.show();
     }
 
-    fn take_hold(self) {
-        let Some(state) = self.state.try_value() else {
-            return;
-        };
-        let (Some(hold), Some(resting)) = (state.hold.get(), state.resting.get()) else {
-            return;
-        };
-        let mut motion = state.motion.get();
-        motion.hold(hold.along, hold.at - resting);
-        state.motion.set(motion);
-        self.show();
+    /// How far `at`, a point of the window, is from where the child rests, in the glide's own
+    /// units.
+    fn from_rest(self, at: Pos2) -> Option<Vec2> {
+        let node = self.node.try_get()?;
+        Some((at - window_rect(node)?.min) / window_scale(node))
     }
 
     /// Holds the child with its resting top-left corner at `hold.at` (window
     /// coordinates), along one axis if given, until handed `None`; let go, it springs
     /// home.
     pub fn hold(self, hold: Option<GlideHold>) {
-        let Some(state) = self.state.try_value() else {
-            return;
-        };
-        let released = state.hold.get().is_some() && hold.is_none();
-        state.hold.set(hold);
-        match released {
-            true if state.motion.get().displacement() != Vec2::ZERO => self.start(),
-            true => {}
-            false => self.take_hold(),
+        let released = self.held.get_untracked().is_some() && hold.is_none();
+        self.starting.set(None);
+        self.held.set(hold);
+        if released && self.displacement() != Vec2::ZERO {
+            self.start();
         }
     }
 
@@ -138,24 +130,25 @@ impl GlideApi {
 /// move glide rather than jump; `from` starts a glide from a window point (an item dropped
 /// from elsewhere), at once if it is already placed. The glide is two frames: the outer one
 /// is laid out in place and measured, the inner one is drawn offset by the motion, timed on
-/// the frame clock. A glide drawn inside another names it `within`: its moves are then measured
-/// against that glide's drawn content, so that glide's offset (a row held under a finger)
-/// is no move of its own.
+/// the frame clock. A move is one in what scrolls, pans or glides around it, so none of those is a
+/// move of its own.
 #[component]
 pub fn Glide(
     #[prop(default = ComponentRef::new())] api: ComponentRef<GlideApi>,
     on: Option<Trackable>,
     #[prop(default = None)] from: Prop<Option<Pos2>>,
-    within: Option<ComponentRef<GlideApi>>,
     children: NodeId,
 ) -> NodeId {
     let motions = use_settle();
     let stored = store(Motion::default());
     let shown = create_signal(Vec2::ZERO);
+    let held = create_signal(None::<GlideHold>);
+    let starting = create_signal(None::<Pos2>);
+    let node = NodeRef::new();
     let frames = create_animation(
         move |frame| {
             let state = stored.value();
-            if state.hold.get().is_some() {
+            if held.with_untracked(Option::is_some) {
                 return false;
             }
             let mut motion = state.motion.get();
@@ -166,7 +159,7 @@ pub fn Glide(
         },
         move || {
             stored.try_with(|state| {
-                if state.hold.get().is_none() {
+                if held.with_untracked(Option::is_none) {
                     state.motion.set(GlideMotion::default());
                     shown.set(Vec2::ZERO);
                 }
@@ -177,47 +170,47 @@ pub fn Glide(
         state: stored,
         shown,
         frames,
-        // The child, laid out inside the translated frame, so its place carries the offset.
-        content: measure(children),
+        held,
+        starting,
+        node,
     };
     api.fill(glide);
-    let node = view! {
-        <Frame>
+    let built = view! {
+        <Frame @node_ref=&node>
             <Frame translate={shown}>{children}</Frame>
         </Frame>
     };
-    let measured = measure(node);
-    // Where the glide rests, against what a move is measured: inside another glide, against
-    // that glide's drawn content, which this layout measured with the same offset and scroll
-    // as this one; otherwise with the scroll around it taken out, since a scroll moves where
-    // it is measured, not where it is in its list.
-    let settle = move |resting: Pos2| {
-        let state = stored.value();
-        let content = within
-            .and_then(|within| within.try_get())
-            .and_then(|within| within.content.get_untracked());
-        let placed = match content {
-            Some(content) => Pos2::ZERO + (resting - content.rect.min),
-            None => resting + scrolled_by(node),
+    let measured = measure(built);
+    create_effect(move || {
+        let Some(placed) = measured.get().map(|placed| placed.min) else {
+            return;
         };
-        let mut moved = Vec2::ZERO;
-        if let Some(from) = state.from.take() {
-            moved += from - resting;
-        }
-        if let Some(was) = state.placed.get().filter(|_| state.armed.get()) {
-            moved += was - placed;
-        }
-        state.resting.set(Some(resting));
-        state.placed.set(Some(placed));
-        if state.hold.get().is_some() {
-            glide.take_hold();
-        } else if moved != Vec2::ZERO {
-            let mut motion = state.motion.get();
-            motion.moved(moved);
-            state.motion.set(motion);
-            glide.start();
-        }
-    };
+        let state = stored.value();
+        let was = state.placed.replace(Some(placed));
+        let elsewhere =
+            held.with_untracked(Option::is_some) || starting.with_untracked(Option::is_some);
+        let Some(was) = was.filter(|was| *was != placed && state.armed.get() && !elsewhere) else {
+            return;
+        };
+        let mut motion = state.motion.get();
+        motion.moved(was - placed);
+        state.motion.set(motion);
+        glide.start();
+    });
+    // Held, it stays at a point of the window whatever scrolls or moves around it.
+    create_effect(move || {
+        let Some(hold) = held.get() else {
+            return;
+        };
+        let Some(moved) = glide.from_rest(hold.at) else {
+            return;
+        };
+        let state = stored.value();
+        let mut motion = state.motion.get();
+        motion.hold(hold.along, moved);
+        state.motion.set(motion);
+        glide.show();
+    });
     // An arm lasts until a layout has run, and every move that layout makes glides: a frame
     // can lay out more than once, and moves that cancel out then net to nothing. It ends there,
     // or it would turn the next move it did not ask for into a glide. An animation's first step
@@ -229,11 +222,12 @@ pub fn Glide(
             waited.get() < 2
         },
         move || {
-            // A move a scroll cancelled out changed no measurement: look once more.
-            if let Some(measured) = measured.get_untracked() {
-                settle(measured.rect.min);
-            }
-            stored.try_with(|state| state.armed.set(false));
+            stored.try_with(|state| {
+                state.armed.set(false);
+                if state.begun.get().is_some() {
+                    starting.set(None);
+                }
+            });
         },
     );
     let arm_now = move || {
@@ -246,29 +240,30 @@ pub fn Glide(
         create_effect_on_change(move || on.track(), move |_, _| arm_now());
     }
     create_effect(move || {
-        let Some(from) = from.get() else {
+        // Held, it is where it is held, wherever it came from.
+        let Some(from) = from.get().filter(|_| held.with_untracked(Option::is_none)) else {
+            return;
+        };
+        stored.with(|state| state.begun.set(None));
+        starting.set(Some(from));
+    });
+    // It sets out from a point of the window: until the layout that placed it is done, what holds
+    // it may still move (a window opening around it).
+    create_effect(move || {
+        let Some(away) = starting.get().and_then(|from| glide.from_rest(from)) else {
             return;
         };
         let state = stored.value();
-        match state.resting.get() {
-            // Placed already, it starts from there now, and is armed so that a move this
-            // same update makes is added on.
-            Some(resting) => {
-                arm_now();
-                let mut motion = state.motion.get();
-                motion.moved(from - resting);
-                state.motion.set(motion);
-                glide.start();
-            }
-            None => state.from.set(Some(from)),
+        let begun = state.begun.replace(Some(away));
+        if begun.is_none() {
+            arm_now();
         }
+        let mut motion = state.motion.get();
+        motion.moved(away - begun.unwrap_or(Vec2::ZERO));
+        state.motion.set(motion);
+        glide.start();
     });
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            settle(measured.rect.min);
-        }
-    });
-    node
+    built
 }
 
 /// The node holding a `Glide`'s child where it is drawn: measure it to hit-test what a

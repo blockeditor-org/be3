@@ -384,7 +384,7 @@ pub(super) fn HostMenu(
                 let measured = measured.get()?;
                 let beyond =
                     scrolled.with(|scrolled| (scrolled.content - scrolled.viewport).max(0.0));
-                Some(measured.rect.size() + vec2(0.0, beyond))
+                Some(measured.size() + vec2(0.0, beyond))
             });
             create_effect(move || {
                 if let Some(size) = wanted.get() {

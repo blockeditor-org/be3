@@ -27,13 +27,13 @@ fn typing_past_the_end_of_a_narrow_text_input_scrolls_the_caret_into_view() {
         .api::<unstyled::TextInputApi>(input)
         .text();
     let rect = harness.rect(text);
-    let caret = harness
+    let area = harness
         .document()
         .api::<unstyled::TextInputApi>(input)
-        .index_at(
-            harness.document(),
-            pos2(rect.right() - 1.0, rect.center().y),
-        );
+        .area();
+    let area = harness.document().api::<unstyled::TextAreaApi>(area);
+    let end = pos2(rect.right() - 1.0, rect.center().y);
+    let caret = crate::native::with_reactive_scope(harness.document_mut(), || area.index_at(end));
 
     assert_eq!(caret, value.len());
 }

@@ -638,7 +638,7 @@ pub fn ToastEntry(
     let measured = measure(item);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            untrack(|| motion.value().laid_out(measured.size.x));
+            untrack(|| motion.value().laid_out(measured.width()));
         }
     });
     view! {

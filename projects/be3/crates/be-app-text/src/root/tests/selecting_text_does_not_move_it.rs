@@ -14,25 +14,27 @@ fn area(editor: &BeuiTest<TextRoot>) -> beui::styled::TextAreaState {
     document.api::<beui::styled::TextAreaApi>(surface).state()
 }
 
-fn carets(editor: &BeuiTest<TextRoot>) -> Vec<Option<beui::Rect>> {
+fn carets(editor: &mut BeuiTest<TextRoot>) -> Vec<Option<beui::Rect>> {
     let layout = area(editor).layout().get_untracked();
-    (0..=SHOWN.len())
-        .map(|byte| layout.caret_rect(byte))
-        .collect()
+    beui::native::with_reactive_scope(&mut editor.document_mut(), || {
+        (0..=SHOWN.len())
+            .map(|byte| layout.caret_rect(byte))
+            .collect()
+    })
 }
 
 #[test]
 fn selecting_text_does_not_move_it() {
     let mut editor = editor(SHOWN);
     editor.click("text.surface");
-    let before = carets(&editor);
+    let before = carets(&mut editor);
     assert!(before.iter().all(Option::is_some), "every byte has a caret");
 
     for range in [0..SHOWN.len(), 3..20, 25..33] {
         area(&editor).select(range.clone());
         editor.run();
         assert_eq!(
-            carets(&editor),
+            carets(&mut editor),
             before,
             "selecting {range:?} moves no caret position"
         );

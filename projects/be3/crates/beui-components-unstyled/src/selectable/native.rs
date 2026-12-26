@@ -203,7 +203,7 @@ impl State {
             .into_iter()
             .filter_map(|candidate| {
                 Some((
-                    distance(measure(candidate.text).get_untracked()?.rect, pos),
+                    distance(untrack(|| window_rect(candidate.text))?, pos),
                     candidate,
                 ))
             })
@@ -736,7 +736,7 @@ impl State {
 }
 
 fn on_one_line(above: NodeId, text: NodeId) -> bool {
-    let rect = |text| measure(text).get_untracked().map(|measured| measured.rect);
+    let rect = |text| untrack(|| window_rect(text));
     match (rect(above), rect(text)) {
         (Some(above), Some(rect)) => rect.top() < above.bottom() - 1.0,
         _ => side_by_side(above, text),

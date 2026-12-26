@@ -120,7 +120,9 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
         let measured = measure(pill);
         create_effect(move || {
             let shown = match open.get() {
-                true => measured.get().map_or(Vec2::ZERO, |measured| measured.size),
+                true => measured
+                    .get()
+                    .map_or(Vec2::ZERO, |measured| measured.size()),
                 false => Vec2::ZERO,
             };
             size.set(shown);

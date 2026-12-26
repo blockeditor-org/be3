@@ -89,6 +89,7 @@ mod nested_stack_ties;
 mod offset;
 mod offset_moved;
 mod overlay;
+mod own_place;
 mod palette;
 mod pan_zoom;
 mod paste;

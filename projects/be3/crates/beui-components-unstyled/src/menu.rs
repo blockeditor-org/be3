@@ -12,7 +12,7 @@ use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
 use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
-use beui_view::measure::measure;
+use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use std::cell::{Cell, RefCell};
@@ -1077,10 +1077,10 @@ fn heading_into(state: MenuContentRoot, open: usize, from: Pos2, press: &Pointer
     let Some(content) = content.filter(|content| window_of(*content) == press.window) else {
         return false;
     };
-    let Some(placed) = measure(content).get_untracked() else {
+    let Some(rect) = untrack(|| window_rect(content)) else {
         return false;
     };
-    let (rect, to) = (placed.rect, press.pos);
+    let to = press.pos;
     let edge = match from.x {
         x if x <= rect.min.x => rect.min.x,
         x if x >= rect.max.x => rect.max.x,

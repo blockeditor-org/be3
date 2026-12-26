@@ -20,7 +20,7 @@ fn ScaledBody() -> beui::NodeId {
     let measured = measure(third);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            LAID.with(|laid| laid.borrow_mut().push(measured.size.x));
+            LAID.with(|laid| laid.borrow_mut().push(measured.width()));
         }
     });
     view! {
