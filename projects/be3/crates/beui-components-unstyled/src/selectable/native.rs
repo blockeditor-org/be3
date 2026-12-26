@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::actions::Chord;
+use crate::drag_on::{DragOn, WORD_CLICKS};
 use crate::selectable::SelectionMark;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -23,9 +24,8 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
 use beui_view::types::{KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
-use beui_view::types::{FingerClaim, handle_reached, on_handle, toolbar_anchor};
+use beui_view::types::{handle_reached, on_handle, toolbar_anchor};
 
-const WORD_CLICKS: u32 = 2;
 const END: usize = usize::MAX;
 const AUTOSCROLL_RATE: f32 = 0.5;
 
@@ -80,6 +80,17 @@ enum Unit {
     Character,
     Word,
     Text,
+}
+
+impl Unit {
+    /// What a press that is the `clicks`th in a row selects.
+    fn clicked(clicks: u32) -> Self {
+        match clicks {
+            0 | 1 => Self::Character,
+            2 => Self::Word,
+            _ => Self::Text,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -237,6 +248,18 @@ impl State {
 
     fn content(caret: &Caret) -> Option<String> {
         Self::resolve(caret).map(|(text, _)| text.text())
+    }
+
+    /// Whether `pos` is on a line of its text rather than beside or between them.
+    fn on_text(&self, pos: Pos2) -> bool {
+        let Some((start, end)) = self.word_at(pos) else {
+            return false;
+        };
+        let (Some(start), Some(end)) = (self.caret_rect(&start), self.caret_rect(&end)) else {
+            return false;
+        };
+        // A word broken over two lines reaches across them.
+        start.union(end).contains(pos)
     }
 
     fn word_at(&self, pos: Pos2) -> Option<(Caret, Caret)> {
@@ -669,8 +692,8 @@ impl State {
         }
     }
 
-    fn select_word(&self, pos: Pos2) {
-        let Some((start, end)) = self.word_at(pos) else {
+    fn select_by_touch(&self, range: Option<(Caret, Caret)>) {
+        let Some((start, end)) = range else {
             return;
         };
         self.0.value().touch.set(true);
@@ -848,6 +871,7 @@ fn press(
     state: State,
     focusable: &NodeRef,
     on_toolbar: Callback<Option<Rect>>,
+    drag_on: DragOn,
     press: PointerPress,
 ) {
     if press.touch {
@@ -858,8 +882,14 @@ fn press(
         let Some((handle, moving)) = handle.filter(|_| !again || state.on_handle(press.pos)) else {
             // Selected as the finger lands, so its slip as it lifts takes nothing back.
             if again {
-                *state.0.value().origin.borrow_mut() = state.word_at(press.pos);
-                state.select_word(press.pos);
+                let unit = Unit::clicked(press.clicks);
+                let origin = state.unit_at(press.pos, unit);
+                *state.0.value().origin.borrow_mut() = origin.clone();
+                state.0.value().unit.set(unit);
+                state.select_by_touch(origin);
+                if state.on_text(press.pos) {
+                    drag_on.landed(press.pos);
+                }
             }
             return;
         };
@@ -897,11 +927,7 @@ fn press(
         state.select(anchor, caret);
         return;
     }
-    let unit = match press.clicks {
-        0 | 1 => Unit::Character,
-        2 => Unit::Word,
-        _ => Unit::Text,
-    };
+    let unit = Unit::clicked(press.clicks);
     let origin = state.unit_at(press.pos, unit);
     state.0.value().unit.set(unit);
     *state.0.value().origin.borrow_mut() = origin.clone();
@@ -911,7 +937,7 @@ fn press(
     }
 }
 
-fn drag(state: State, autoscroll: Signal<bool>, press: PointerPress) {
+fn drag(state: State, autoscroll: Signal<bool>, drag_on: DragOn, press: PointerPress) {
     let grab = state.0.value().grab.borrow().clone();
     if let Some(grab) = grab {
         let caret = state.caret_at(press.pos - grab.offset);
@@ -920,7 +946,7 @@ fn drag(state: State, autoscroll: Signal<bool>, press: PointerPress) {
         }
         return;
     }
-    if press.touch {
+    if press.touch && !drag_on.drags(press.pos) {
         return;
     }
     let pos = match state.0.value().region.try_get() {
@@ -968,7 +994,7 @@ fn long_press(state: State, on_toolbar: Callback<Option<Rect>>, press: PointerPr
         return;
     }
     if !state.selected(press.pos) {
-        state.select_word(press.pos);
+        state.select_by_touch(state.word_at(press.pos));
     }
     show_toolbar(state, on_toolbar);
 }
@@ -986,6 +1012,7 @@ pub(super) fn NativeSelectable(
     state.0.value().region.fill(children);
     let focusable = NodeRef::new();
     let autoscroll = create_signal(false);
+    let drag_on = DragOn::new();
     state.0.value().on_mark.set(on_mark);
     state.paint();
     on_key(
@@ -1004,18 +1031,19 @@ pub(super) fn NativeSelectable(
         },
     );
     let press = crate::Press::new()
-        .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, event))
+        .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, drag_on, event))
         .on_click_at(move |event: PointerPress| tap(state, on_toolbar, event))
         .on_secondary_press(move |event: PointerPress| {
             long_press(state, on_toolbar, event);
             false
         });
     let gesture = crate::Drag::new()
-        .on_drag(move |event: PointerPress| drag(state, autoscroll, event))
+        .on_drag(move |event: PointerPress| drag(state, autoscroll, drag_on, event))
         .repeat(autoscroll)
         .press(press.on_pressed_change(move |active: bool| {
             if !active {
                 autoscroll.set(false);
+                drag_on.lifted();
                 let inner = state.0.value();
                 let selected = inner.origin.borrow_mut().take().is_some() && inner.touch.get();
                 if inner.grab.borrow_mut().take().is_some() || selected {
@@ -1031,7 +1059,7 @@ pub(super) fn NativeSelectable(
             @node_ref=&focusable
             tab_stop=false
             touch_target=false
-            takes={FingerClaim::after_hold().within(Area::CaretHandles)}
+            takes={move || drag_on.claim()}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >
             {children}
