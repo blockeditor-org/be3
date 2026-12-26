@@ -576,14 +576,18 @@ them:
   group also erases the target beneath it at the group's opacity. A Vello
   layer costs textures as large as itself and draws what it holds twice, so the
   renderer keeps to layers for what needs one. A square hole on whole pixels at
-  full strength takes none: what lies before it in the scene is clipped around
-  it (`Onto::holes`). A rounded, turned, half-covering or fractional hole, one
-  in a group or a fade, is erased destination-out, on layers of the damage's
-  size. Edge fades (`fade_edges`) over one opaque colour, as a page mostly is,
-  take none either: the items are drawn as they are and the colour over them, as a
-  gradient across each faded edge (`scene::run`, `scene::lays`). Over anything
-  else only what lies on a ramp, and within the damage, goes on an isolated
-  layer, with a destination-in gradient across each faded edge.
+  full strength takes none: what lies before it in the scene is drawn around it
+  (`scene::clipped`), and what earlier scenes, drawings and filters left there is
+  cleared before its scene is (`Onto::erased`). Each run of shapes is drawn once in
+  each rect of the damage, since Vello draws what is clipped to a rect as
+  rects but makes strips of everything clipped to a path. A rounded, turned,
+  half-covering or fractional hole, one in a group or a fade, is erased
+  destination-out, on layers of the damage's size. Edge fades (`fade_edges`)
+  over one opaque colour, as a page mostly is, take none either: the items are
+  drawn as they are and the colour over them, as a gradient across each faded
+  edge (`scene::run`, `scene::lays`). Over anything else only what lies on a
+  ramp, and within the damage, goes on an isolated layer, with a
+  destination-in gradient across each faded edge.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or

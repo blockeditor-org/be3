@@ -4,8 +4,9 @@ use beui_view::reactive::{Draw, Painter, view};
 use std::rc::Rc;
 
 /// Over one colour a fade takes no layer. Over anything else only what lies on a ramp is drawn on
-/// one, and only for the edges that ramp there: a repaint between the ramps takes none. Each way each pixel lies between what is
-/// beneath the fade and what it holds, as far as the ramps there let it through.
+/// one, and only for the edges that ramp there: a repaint between the ramps takes none. Each way
+/// each pixel lies between what is beneath the fade and what it holds, as far as the ramps there
+/// let it through.
 #[test]
 fn a_fade_draws_on_a_layer_only_where_it_ramps() {
     const BENEATH: Color32 = Color32::from_rgb(20, 40, 90);
