@@ -28,7 +28,7 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
             TextWidget {
                 range: 13..18,
                 label: "Large".to_owned(),
-                block_size: Some(BLOCK),
+                block: true,
                 ..TextWidget::default()
             },
         ];
@@ -38,7 +38,9 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
                     state={state}
                     widgets={widgets}
                     block={move |_: usize| view! {
-                        <Frame @node_ref=&block />
+                        <Frame width={Extent::at_most(BLOCK.x)}>
+                            <Frame @node_ref=&block width={BLOCK.x} height={BLOCK.y} />
+                        </Frame>
                     }}
                     selected_widget={move |_: usize| view! {
                         <Frame @node_ref=&popup width=40.0 height=20.0 />
@@ -56,7 +58,7 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
     assert_eq!(
         placed.size(),
         BLOCK,
-        "a block widget gets the size it asked for"
+        "a block widget has the size it gives itself"
     );
     assert!(
         placed.min.y >= caret(&mut harness, 13).max.y

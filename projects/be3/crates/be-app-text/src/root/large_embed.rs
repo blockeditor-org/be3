@@ -4,7 +4,7 @@ use be_sdk_beui::{
 };
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{NodeId, Overflow, TextAlign};
+use beui::{NodeId, Overflow, TextAlign, Vec2};
 
 use super::embeds::ResolvedEmbed;
 use super::state::{FocusedEmbed, State};
@@ -12,9 +12,14 @@ use beui::{Align, Direction};
 
 const TITLE_SPACING: Space = Space::Sm;
 const TITLE_PADDING: Space = Space::Sm;
+/// The size a block has until it says one.
+const UNTOLD: Vec2 = Vec2::new(296.0, 60.0);
+/// How narrow a small block's frame may be, for its title.
+const LEAST_WIDTH: f32 = 240.0;
 
 /// The block of one of the text's widgets, framed under its name. What it shows of the block (its
-/// name, its type, whether it can be reached) may come after the embed does.
+/// name, its type, whether it can be reached) may come after the embed does. It is as large as the
+/// block says it is, and smaller, keeping its shape, in a text narrower than that.
 #[component]
 pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
@@ -60,6 +65,14 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
             None => String::new(),
         })
     });
+    let natural = create_memo(move || {
+        let id = embed.with(|embed| embed.as_ref().map(|embed| embed.id));
+        state
+            .embed_sizes
+            .with(|sizes| id.and_then(|id| sizes.get(&id).copied()))
+            .filter(|size| size.x > 0.0 && size.y > 0.0)
+            .unwrap_or(UNTOLD)
+    });
     let automatic = of(|embed| embed.automatic);
     let deleted = of(|embed| embed.deleted);
     view! {
@@ -68,10 +81,13 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
             border={Border::DEFAULT}
             radius=Radius::Md
             padding={Space::Custom(EMBEDDED_EDITOR_PADDING)}
+            width={move || {
+                Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + EMBEDDED_EDITOR_PADDING * 2.0))
+            }}
         >
             <List spacing={Space::Custom(EMBEDDED_EDITOR_TITLE_GAP)}>
                 <Frame
-                    height={Size::Custom(EMBEDDED_EDITOR_TITLE_HEIGHT)}
+                    height={Length::AtLeast(Size::Custom(EMBEDDED_EDITOR_TITLE_HEIGHT))}
                     fill=ColorRole::Shade
                     radius=Radius::Sm
                     padding={Padding::horizontal(TITLE_PADDING)}
@@ -104,6 +120,11 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                         </Show>
                     </List>
                 </Frame>
+                <Frame
+                    width={move || Length::AtMost(Size::Custom(natural.get().x))}
+                    aspect_ratio={move || Some(natural.get().x / natural.get().y)}
+                >
+                <List spacing=Space::None>
                 <Dynamic
                     value={target}
                     fallback={|| view! {
@@ -141,6 +162,8 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                         </ListItem>
                     }
                 }</Dynamic>
+                </List>
+                </Frame>
             </List>
         </Frame>
     }

@@ -1,18 +1,14 @@
-use beui::reactive::Get;
 use std::collections::HashMap;
 use std::ops::Range;
 
 use be_sdk_beui::be_block_content::block_url::{block_url, parse_block_urls};
-use be_sdk_beui::be_sdk_ui::{self, BlockLabel, Reach};
+use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
 use be_sdk_beui::label_glyph;
-use beui::Vec2;
 use beui::styled::TextWidget;
 use beui_text_editor_core::TextLanguage;
 use uuid::Uuid;
 
 use super::state::State;
-
-pub(crate) const UNAVAILABLE_EMBED_SIZE: Vec2 = Vec2::new(320.0, 120.0);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ResolvedEmbed {
@@ -25,7 +21,6 @@ pub(crate) struct ResolvedEmbed {
     pub large: bool,
     pub available: bool,
     pub deleted: bool,
-    pub frame_size: Option<Vec2>,
 }
 
 impl ResolvedEmbed {
@@ -36,9 +31,7 @@ impl ResolvedEmbed {
             icon: self.icon,
             italic: self.automatic,
             broken: !self.available,
-            block_size: self
-                .large
-                .then(|| self.frame_size.unwrap_or(UNAVAILABLE_EMBED_SIZE)),
+            block: self.large,
         }
     }
 }
@@ -72,15 +65,6 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                     .info(id)
                     .map(|block| block.label(types.as_ref()))
             });
-            let frame_size = embed
-                .large
-                .then(|| state.embed_sizes.with(|sizes| sizes.get(&id).copied()))
-                .flatten()
-                .map(|intrinsic| {
-                    let (width, height) =
-                        be_sdk_ui::embedded_editor_frame(intrinsic.x, intrinsic.y, 1.0);
-                    Vec2::new(width, height)
-                });
             let available = label.is_some();
             let label = label.unwrap_or_else(|| BlockLabel {
                 block_type: Uuid::nil(),
@@ -100,7 +84,6 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 large: embed.large,
                 available,
                 deleted: label.deleted,
-                frame_size,
             }
         })
         .collect()

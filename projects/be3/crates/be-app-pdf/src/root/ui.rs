@@ -328,6 +328,10 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     let payload = block.payload();
     let pages = Pages::new();
     let shown = pages.shown();
+    // The page is rendered on another thread, after its bytes came.
+    be_sdk_beui::hold_picture_while(move || {
+        shown.with(|shown| shown.tiles.is_empty() && shown.error.is_none())
+    });
     let performance = editor
         .host()
         .performance(format!("PDF preview ({})", editor.block_id()));
