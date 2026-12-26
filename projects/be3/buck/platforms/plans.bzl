@@ -74,7 +74,7 @@ PLANS = [
     # as an app, the guests that drive the gpu (one through wasi:webgpu's bindings, one awaiting
     # it across its steps), the guest that asks its spawner, and its worker, the guests that test
     # capabilities and the block stack's crates over them, the block stack's instance, the apps'
-    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root and be-space, the
+    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root, be-space and be-reports, the
     # roots linked as apps are (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and
     # the pure guests: the games, every app's type module (be-type-bundle runs them in process on
     # the host), the remap module and the testing root, which the host's own tests run. A plan of
@@ -114,6 +114,7 @@ PLANS = [
                 "beui-demo",
                 "be-tool-paint-review",
                 "be-root",
+                "be-reports",
                 "be-space",
                 "be-space-testing",
                 {"prefix": "tabletop-rules-"},
@@ -168,13 +169,14 @@ PLANS = [
 # @root//:platforms.bzl), "*" being every one: be-host (as a library on Android), and on linux
 # arm64 `be` too (projects/be3/crates/be-tool-local:deploy).
 SHIPPED = {
-    "*": ["//projects/be3/crates/be-host:bin"],
-    "android_arm64": ["//projects/be3/crates/be-host:be-host"],
-    "linux_arm64": ["//projects/be3/crates/be-host:bin", "//projects/be3/crates/be-tool-cli:bin"],
+    "*": ["//projects/be3/crates/be-host:bin", "//projects/be3/crates/be-host-recording:bin"],
+    "android_arm64": ["//projects/be3/crates/be-host:be-host", "//projects/be3/crates/be-host-recording:be-host-recording"],
+    "linux_arm64": ["//projects/be3/crates/be-host:bin", "//projects/be3/crates/be-host-recording:bin", "//projects/be3/crates/be-tool-cli:bin"],
 }
 
-# What the broad check links beyond checking, per platform: be-host's library on Android
+# What the broad check links beyond checking, per platform: be-host's library on Android, recorder
+# and all
 # (libbe_host.so), which only the APK targets link otherwise, so a link that fails there (two
 # C++ runtimes, projects/be3/decisions/one_cpp_runtime_beside_v8_on_android.md, or a missing
 # native library) shows before a deploy. A check pass never links.
-LINKED = {"android_arm64": [("//projects/be3/crates/be-host:be-host", "cdylib")]}
+LINKED = {"android_arm64": [("//projects/be3/crates/be-host-recording:be-host-recording", "cdylib")]}

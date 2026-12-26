@@ -13,6 +13,7 @@ FAMILIES = [
     "be-sdk",
     "be-server",
     "be-sim",
+    "be-reports",
     "be-space",
     "be-tool",
     "be-type",
@@ -35,6 +36,7 @@ LAYERS = {
         "be-host",
         "be-root",
         "be-sdk",
+        "be-reports",
         "be-space",
         "be-type",
         "be-block",
@@ -55,6 +57,8 @@ LAYERS = {
     # be-block-client's dialing the server in process.
     "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
     # The root that shows another's windows in 3D, a guest as be-root is.
+    # The root that shows a person's reports, a guest as be-root is.
+    "be-reports": ["be-sdk", "beui", "be-lib", "be-wasm"],
     "be-space": ["be-sdk", "beui", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
@@ -107,6 +111,7 @@ HOST_PLATFORM = [
     "be-host-grants",
     "be-host-programs",
     "be-host-recorder",
+    "be-host-recording",
     "be-host-remap-host",
     "be-host-root",
     "be-host-services",
@@ -148,6 +153,7 @@ COMPONENT_USERS = [
     "be-root",
     "be-sdk",
     "be-server-portal-ui",
+    "be-reports",
     "be-space",
     "beui",
 ]
@@ -155,6 +161,9 @@ COMPONENT_USERS = [
 # Who may depend on what only some may: the block stack's interface is for the stack, what
 # serves it, and the roots that reach it.
 LAYER_USERS = {
+    # No be-host that is deployed records, so none reaches what does.
+    "be-host-recorder": ["be-host-recording", "be-host-tests", "be-tool"],
+    "be-host-recording": [],
     "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
     "beui": COMPONENT_USERS,
     "beui-components-styled": COMPONENT_USERS,

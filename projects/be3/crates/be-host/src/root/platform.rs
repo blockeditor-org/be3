@@ -516,39 +516,59 @@ pub(super) fn shown_notices() -> Vec<Notice> {
         .collect()
 }
 
-/// Puts what `root` copied on the window's clipboard, the last copy staying, hands what it
-/// shared to the window's share sheet, and reads the clipboard for each paste it asked for, whose answer `pasted` keeps until the next frame hands
-/// it over (`Root::answer_paste`). A copied item that cannot be read is left out, and a copy
-/// with none that can be read changes nothing.
-pub(super) fn clipboard(
-    context: &beui::native::Context,
-    root: &mut Root,
-    pasted: &Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
-) {
-    for items in root.take_copies() {
-        let items: Vec<ClipItem> = items
-            .iter()
-            .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
-            .collect();
-        // A copy none of whose items can be read leaves the clipboard as it was.
-        if !items.is_empty() {
-            context.requests().copy(Clip::items(items));
+/// What a root asked of the clipboard and the share sheet.
+pub(super) struct Clipped {
+    copies: Vec<Vec<Vec<u8>>>,
+    shares: Vec<Vec<Vec<u8>>>,
+    pastes: Vec<(u64, Vec<String>)>,
+}
+
+impl Clipped {
+    /// What `root` asked since the last call.
+    pub(super) fn take(root: &mut Root) -> Self {
+        Self {
+            copies: root.take_copies(),
+            shares: root.take_shares(),
+            pastes: root.take_pastes(),
         }
     }
-    for items in root.take_shares() {
-        let items: Vec<ClipItem> = items
-            .iter()
-            .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
-            .collect();
-        if !items.is_empty() {
-            context.requests().share(Clip::items(items));
-        }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn is_empty(&self) -> bool {
+        self.copies.is_empty() && self.shares.is_empty() && self.pastes.is_empty()
     }
-    for (id, formats) in root.take_pastes() {
-        let pasted = Rc::clone(pasted);
-        context
-            .requests()
-            .read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
+
+    /// Puts what the root copied on the window's clipboard, the last copy staying, hands what it
+    /// shared to the window's share sheet, and reads the clipboard for each paste it asked for,
+    /// whose answer `pasted` keeps until the next frame hands it over (`Root::answer_paste`). An
+    /// item that cannot be read is left out, and a copy with none that can be read changes nothing.
+    pub(super) fn serve(
+        self,
+        context: &beui::native::Context,
+        pasted: &Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
+    ) {
+        let read = |items: Vec<Vec<u8>>| -> Vec<ClipItem> {
+            let items = items.iter();
+            items
+                .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
+                .collect()
+        };
+        for items in self.copies.into_iter().map(read) {
+            if !items.is_empty() {
+                context.requests().copy(Clip::items(items));
+            }
+        }
+        for items in self.shares.into_iter().map(read) {
+            if !items.is_empty() {
+                context.requests().share(Clip::items(items));
+            }
+        }
+        for (id, formats) in self.pastes {
+            let pasted = Rc::clone(pasted);
+            context
+                .requests()
+                .read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
+        }
     }
 }
 

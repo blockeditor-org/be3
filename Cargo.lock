@@ -1821,12 +1821,31 @@ dependencies = [
 name = "be-host-recorder"
 version = "0.1.0"
 dependencies = [
+ "be-host-root",
+ "be-lib-build-id",
  "be-wasm-canonical",
  "be-wasm-host",
  "be-wasm-ops",
+ "be-wasm-root-api",
+ "be-wasm-thread-priority",
+ "image",
+ "serde",
+ "serde_json",
  "wat",
  "wgpu",
  "xxhash-rust",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "be-host-recording"
+version = "0.1.0"
+dependencies = [
+ "be-host",
+ "be-host-recorder",
+ "be-host-root",
+ "jni 0.22.4",
 ]
 
 [[package]]
@@ -2082,6 +2101,7 @@ dependencies = [
  "uuid",
  "wasmparser 0.257.1",
  "wat",
+ "zip",
 ]
 
 [[package]]
@@ -2465,6 +2485,22 @@ dependencies = [
  "be-lib-ui-types",
  "raw-window-handle",
  "web-sys",
+]
+
+[[package]]
+name = "be-reports"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-layers",
+ "be-sdk-api",
+ "be-sdk-beui-root",
+ "be-sdk-root",
+ "be-wasm-gpu-guest",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "beui",
 ]
 
 [[package]]
