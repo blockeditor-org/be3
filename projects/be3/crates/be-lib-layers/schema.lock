@@ -31,6 +31,7 @@ struct Layer
   8 fill
   9 shown
   10 input
+  11 keeps_finger
 
 newtype LayerId
 
@@ -43,7 +44,7 @@ struct LayerInput
   6 placer
   7 claims
   8 keeps_focus
-  9 keeps_finger
+  9 retired keeps_finger
 
 struct LayerList
   1 windows

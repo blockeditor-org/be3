@@ -698,6 +698,7 @@ struct StartConfig
   6 device
   7 desktop
   8 device_name
+  9 background
 
 struct StoredThumbnail
   1 picture
