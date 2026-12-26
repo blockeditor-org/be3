@@ -41,6 +41,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host started again over what its earlier runs left, code cache included: until the workspace shows, and until the canvas that was open does",
     },
     Benchmark {
+        name: "app-letters",
+        program: "host-bench",
+        arguments: &["letters"],
+        about: "a sentence typed at a person's speed in a note of 1 KB, 100 KB and 1 MB: the CPU time of each app and of the host a letter",
+    },
+    Benchmark {
         name: "app-notes-on-a-phone",
         program: "host-bench",
         arguments: &["phone"],

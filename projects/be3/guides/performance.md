@@ -84,6 +84,10 @@ earlier runs left, the code cache with it, until the workspace shows with nothin
 canvas does that was open. Look at its CPU time as well as its wall time: V8's threads compile beside the
 app, and on a phone they take the cores it draws with.
 
+The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
+1 KB, of 100 KB and of 1 MB, and says the CPU time a letter costs the host's thread, the text app and be3.stack (without
+drawing). What grows with the note is a cost by its length.
+
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
 only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
 pictures, notes and chess games among them): opening it first and again, panning and zooming near
