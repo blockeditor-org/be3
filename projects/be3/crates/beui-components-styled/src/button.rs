@@ -9,7 +9,7 @@ use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -58,8 +58,7 @@ impl Place {
 
     pub(crate) fn height(self, icon_only: bool) -> Length {
         match (self, icon_only) {
-            (Place::Bar, false) => Length::Size(Size::Toolbar),
-            (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
+            (Place::Bar, _) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (Place::Page | Place::Line, false) => Length::INTRINSIC,
@@ -473,7 +472,8 @@ fn ButtonContent(
     let has_leading = leading.is_some();
     let widest = widest.map(|widest| create_memo(move || widest.get()));
     let text = create_memo(move || text.get());
-    let picture = create_memo(move || Size::Custom(text.get().icon_px()));
+    let scale = use_text_scale();
+    let picture = create_memo(move || Size::Custom(text.get().at(scale.get()) * ICON_SCALE));
     view! {
         <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
             <Show value={busy}>

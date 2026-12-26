@@ -27,8 +27,8 @@ fn anchored_views_and_their_children_round_trip() {
                 surface: 7,
                 width: 360,
                 height: 480,
-                scale_factor_millis: 2000,
-                raster_millis: 2000,
+                scale_factor: 2.0,
+                raster: 2.0,
             })
             .collect(),
     });

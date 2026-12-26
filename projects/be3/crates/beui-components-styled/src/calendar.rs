@@ -6,7 +6,7 @@ use crate::button::Button;
 use crate::button::ButtonFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::text::{Text, TextColor, TextSize};
+use crate::text::{Text, TextColor, TextSize, use_text_room};
 use crate::tokens::{Length, Size, Space, Stroke};
 use be_lib_datetime::{Date, Weekday};
 use beui_components_unstyled as unstyled;
@@ -186,7 +186,7 @@ fn HeaderToggle(
 #[component]
 fn WeekdayLabel(weekday: Weekday) -> NodeId {
     view! {
-        <Frame height=WEEKDAY_HEIGHT>
+        <Frame height={use_text_room(WEEKDAY_HEIGHT)}>
             <Text
                 size=TextSize::Sm
                 color=TextColor::Muted

@@ -30,6 +30,7 @@ impl Epaper {
             theme: Some(ThemeKind::EPaper),
             motion: Some(Motion::Instant),
             canvas_touch: None,
+            text_scale: None,
         }
     }
 }
