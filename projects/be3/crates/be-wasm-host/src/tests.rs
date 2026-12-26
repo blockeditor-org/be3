@@ -235,5 +235,6 @@ mod an_interrupted_host_loads_no_app;
 mod each_app_numbers_its_generations_apart;
 mod every_wasi_call_a_pure_guest_is_answered_is_defined;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod the_pipelines_a_driver_compiled_are_kept_for_the_next_start;
 mod the_words_an_app_relocates_are_listed_as_data;
 mod what_malloc_holds_of_freed_memory_is_given_back;

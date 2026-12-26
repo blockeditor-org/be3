@@ -37,6 +37,7 @@ be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-webgpu = { path = "../be-wasm-guest-webgpu" }
 be-wasm-link = { path = "../be-wasm-link" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
+pollster.workspace = true
 uuid = { workspace = true, features = ["default"] }
 wat.workspace = true
-wgpu = { workspace = true, features = ["noop", "std", "wgsl"] }
+wgpu = { workspace = true, features = ["noop", "std", "vulkan", "wgsl"] }

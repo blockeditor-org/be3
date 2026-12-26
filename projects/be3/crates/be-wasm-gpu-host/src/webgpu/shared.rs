@@ -6,7 +6,9 @@
 //! In a browser each app draws on a device of its own worker's, so there is nothing to share.
 
 use std::hash::Hash;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use crate::tables::HashMap;
 
@@ -210,18 +212,27 @@ impl<P> AppPipeline<P> {
 }
 
 /// The pipelines of one kind that apps hold, by what they are made of.
-pub(crate) struct Pool<K, P>(Mutex<HashMap<K, Weak<Making<P>>>>);
+pub(crate) struct Pool<K, P> {
+    held: Mutex<HashMap<K, Weak<Making<P>>>>,
+    /// How many were made since the start, and the microseconds that took.
+    made: AtomicU32,
+    took: AtomicU64,
+}
 
 impl<K, P> Default for Pool<K, P> {
     fn default() -> Self {
-        Self(Mutex::default())
+        Self {
+            held: Mutex::default(),
+            made: AtomicU32::new(0),
+            took: AtomicU64::new(0),
+        }
     }
 }
 
 impl<K: Hash + Eq, P: Clone> Pool<K, P> {
     #[cfg(test)]
     fn live(&self) -> usize {
-        let held = self.0.lock().unwrap();
+        let held = self.held.lock().unwrap();
         held.values()
             .filter(|making| making.strong_count() > 0)
             .count()
@@ -242,7 +253,7 @@ impl<K: Hash + Eq, P: Clone> Pool<K, P> {
             return AppPipeline::alone(make());
         };
         let making = {
-            let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
             match held.get(&key).and_then(Weak::upgrade) {
                 Some(making) => making,
                 None => {
@@ -253,7 +264,15 @@ impl<K: Hash + Eq, P: Clone> Pool<K, P> {
                 }
             }
         };
-        match making.get_or_init(|| without_error(device, &make)) {
+        let made = making.get_or_init(|| {
+            let started = Instant::now();
+            let made = without_error(device, &make);
+            let took = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            self.took.fetch_add(took, Ordering::Relaxed);
+            self.made.fetch_add(1, Ordering::Relaxed);
+            made
+        });
+        match made {
             Some(pipeline) => AppPipeline {
                 pipeline: pipeline.clone(),
                 _shared: Some(making),
@@ -289,9 +308,35 @@ pub struct SharedPipelines(Arc<Shared>);
 struct Shared {
     render: Pool<RenderKey, wgpu::RenderPipeline>,
     compute: Pool<ComputeKey, wgpu::ComputePipeline>,
+    /// What the driver keeps of what it compiled, if its host keeps that between starts.
+    cache: Option<wgpu::PipelineCache>,
 }
 
 impl SharedPipelines {
+    /// Pipelines the driver makes from what `cache` holds, where it holds them, and adds to it.
+    pub fn cached_in(cache: wgpu::PipelineCache) -> Self {
+        Self(Arc::new(Shared {
+            cache: Some(cache),
+            ..Shared::default()
+        }))
+    }
+
+    /// How many were made since the start, and how long making them took, summed over threads.
+    pub fn made(&self) -> (u32, Duration) {
+        let Shared {
+            render, compute, ..
+        } = &*self.0;
+        let took = render.took.load(Ordering::Relaxed) + compute.took.load(Ordering::Relaxed);
+        (
+            render.made.load(Ordering::Relaxed) + compute.made.load(Ordering::Relaxed),
+            Duration::from_micros(took),
+        )
+    }
+
+    pub(super) fn cache(&self) -> Option<&wgpu::PipelineCache> {
+        self.0.cache.as_ref()
+    }
+
     /// How many pipelines apps hold through it.
     #[cfg(test)]
     pub(crate) fn live(&self) -> usize {

@@ -963,6 +963,7 @@ impl RootShell {
         ) {
             Ok((root, display)) => {
                 self.root = Some(root);
+                self.report.draws_on(display.clone());
                 self.display = display;
                 self.roots_started += 1;
                 self.core.tell_again();

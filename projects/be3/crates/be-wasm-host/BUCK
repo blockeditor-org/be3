@@ -6,11 +6,14 @@ cargo_package()
 
 cargo_library()
 
+# One draws through lavapipe, as be-wasm-gpu-host's do.
 cargo_test(
     env = {
         "COUNTER_TYPES_WASM": "$(location //projects/be3/crates/be-type-example-counter:module)",
         "GUEST_ECHO_WASM": "$(location //projects/be3/crates/be-wasm-guest-echo:module)",
         "GUEST_WEBGPU_WASM": "$(location //projects/be3/crates/be-wasm-guest-webgpu:module)",
+        "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     }
 )
 

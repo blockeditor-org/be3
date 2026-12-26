@@ -184,7 +184,9 @@ async fn open(
 fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor {
         label: Some("beui device"),
-        required_features: browser_features(adapter),
+        // The host keeps what the driver compiled where the driver does not (be-wasm-host).
+        required_features: browser_features(adapter)
+            | (adapter.features() & wgpu::Features::PIPELINE_CACHE),
         required_limits: adapter.limits(),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         // Blocks that start at 8 MB and grow with what is allocated, where `Performance` takes

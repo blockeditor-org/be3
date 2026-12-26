@@ -3,22 +3,25 @@
 
 use std::sync::{Arc, Condvar, Mutex};
 
-use be_wasm_gpu_host::{Gpu, Imports, SharedPipelines};
+use be_wasm_gpu_host::{Gpu, Imports};
+
+use crate::kept_pipelines::{self, Pipelines, PipelinesMade};
 
 /// A device, and the pipelines the apps that draw on it share.
 #[derive(Clone)]
 pub(crate) struct Drawn {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    pipelines: SharedPipelines,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    pub(crate) pipelines: Pipelines,
 }
 
 impl Drawn {
     pub(crate) fn on(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let pipelines = kept_pipelines::on(&device);
         Self {
             device,
             queue,
-            pipelines: SharedPipelines::default(),
+            pipelines,
         }
     }
 
@@ -26,7 +29,7 @@ impl Drawn {
     pub(crate) fn gpu(self, imports: &Imports) -> Gpu {
         Gpu::new(self.device, self.queue)
             .sharing(Arc::clone(imports))
-            .sharing_pipelines(self.pipelines)
+            .sharing_pipelines(self.pipelines.shared)
             .growing()
     }
 }
@@ -100,6 +103,12 @@ impl Display {
     /// Its device, if it was connected yet.
     pub fn device(&self) -> Option<(wgpu::Device, wgpu::Queue)> {
         self.drawn().map(|drawn| (drawn.device, drawn.queue))
+    }
+
+    /// The pipelines the apps that draw on it were given, once it has a device.
+    pub fn pipelines(&self) -> Option<PipelinesMade> {
+        self.drawn()
+            .map(|drawn| drawn.pipelines.made(&drawn.device))
     }
 
     pub(crate) fn drawn(&self) -> Option<Drawn> {

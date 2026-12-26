@@ -3922,6 +3922,7 @@ dependencies = [
  "be-wasm-thread-priority",
  "getrandom 0.3.4",
  "libc",
+ "pollster",
  "rustc-demangle",
  "uuid",
  "v8",

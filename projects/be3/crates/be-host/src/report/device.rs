@@ -120,6 +120,36 @@ fn thermal() -> Option<i32> {
     .ok()
 }
 
+/// The GPU and its driver, the pipelines this start had it make and, where the host keeps them for
+/// the next, how much an earlier one left. Compare a start that found none with the next.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn pipelines(made: Option<be_wasm_host::PipelinesMade>) -> String {
+    let Some(made) = made else {
+        return "no GPU to draw on\n".to_owned();
+    };
+    let mut text = format!(
+        "GPU {}, driver {}, {} pipelines made in {} ms",
+        made.adapter,
+        made.driver.trim(),
+        made.made,
+        made.took.as_millis()
+    );
+    if let Some(kept) = made.kept {
+        let _ = write!(
+            text,
+            ", {} bytes of them kept before, read in {:.1} ms, ",
+            kept.before,
+            kept.reading.as_secs_f64() * 1e3
+        );
+        let _ = match kept.now {
+            Some(now) => write!(text, "{now} now"),
+            None => write!(text, "not looked at since"),
+        };
+    }
+    text.push('\n');
+    text
+}
+
 /// Of each guest, how many of the modules it had compiled first came from the code cache, and
 /// the bytes of optimised code last kept of them. A library counts for the guest first linked
 /// against it.
