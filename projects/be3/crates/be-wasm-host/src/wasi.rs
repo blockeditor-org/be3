@@ -11,6 +11,7 @@
 //! randomness from its seed, standard output and error to the host's, and no clock.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
@@ -26,6 +27,7 @@ use crate::Clock;
 use crate::engine::Defined;
 use crate::gpu::throw;
 use crate::state::{View, state_of};
+use crate::tape::{self, Called, Tape};
 
 pub(crate) const MODULE: &str = "wasi_snapshot_preview1";
 
@@ -391,12 +393,44 @@ struct Call<'a> {
     wasi: &'a Wasi,
     /// The guest's host's interrupt, which says when it is stopping.
     interrupt: &'a crate::interrupt::Interrupt,
+    tape: RefCell<Option<&'a mut Box<dyn Tape>>>,
 }
 
 /// A call's outcome: an errno for the guest, or why the guest stops.
 type Answer = Result<i32, String>;
 
 impl Call<'_> {
+    /// What the guest's tape answers its call of `import` with `argument`, or else its host, which
+    /// the tape hears.
+    fn taped(
+        &self,
+        import: be_wasm_ops::MethodId,
+        argument: u64,
+        host: impl FnOnce() -> Result<tape::Answer<'static>, String>,
+    ) -> Result<tape::Answer<'static>, String> {
+        let mut tape = self.tape.borrow_mut();
+        let Some(tape) = tape.as_mut() else {
+            return host();
+        };
+        let called = Called {
+            import,
+            arguments: &[argument],
+            pointers: 0,
+        };
+        let answer = match tape.called(&called) {
+            Some(played) => played,
+            None => {
+                let answer = host()?;
+                tape.answered(answer.clone());
+                answer
+            }
+        };
+        match answer {
+            tape::Answer::Trap(trap) => Err(trap.into_owned()),
+            answer => Ok(answer),
+        }
+    }
+
     fn u32(&self, index: usize) -> u32 {
         self.arguments.get(index).copied().unwrap_or(0) as u32
     }
@@ -1018,7 +1052,12 @@ fn clock_time_get(call: &Call) -> Answer {
     if clock > 3 {
         return Ok(EINVAL);
     }
-    call.write_u64(call.u32(2), now(call.wasi, clock))?;
+    let read = call.taped(tape::CLOCK, clock.into(), || {
+        Ok(tape::Answer::Number(now(call.wasi, clock)))
+    })?;
+    if let tape::Answer::Number(read) = read {
+        call.write_u64(call.u32(2), read)?;
+    }
     Ok(SUCCESS)
 }
 
@@ -1029,16 +1068,21 @@ fn clock_res_get(call: &Call) -> Answer {
 
 fn random_get(call: &Call) -> Answer {
     call.view.check(call.u32(0), call.u32(1) as usize)?;
-    let mut bytes = vec![0u8; call.u32(1) as usize];
-    match &call.wasi.random {
-        Random::System => getrandom::fill(&mut bytes)
-            .map_err(|error| format!("no randomness for the app: {error}"))?,
-        Random::Seeded(stream) => stream
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .fill(&mut bytes),
+    let drawn = call.taped(tape::RANDOM, call.u32(1).into(), || {
+        let mut bytes = vec![0u8; call.u32(1) as usize];
+        match &call.wasi.random {
+            Random::System => getrandom::fill(&mut bytes)
+                .map_err(|error| format!("no randomness for the app: {error}"))?,
+            Random::Seeded(stream) => lock(stream).fill(&mut bytes),
+        }
+        Ok(tape::Answer::Written {
+            head: bytes.into(),
+            lists: Default::default(),
+        })
+    })?;
+    if let tape::Answer::Written { head, .. } = drawn {
+        call.view.write(call.u32(0), &head)?;
     }
-    call.view.write(call.u32(0), &bytes)?;
     Ok(SUCCESS)
 }
 
@@ -1078,9 +1122,12 @@ fn poll_oneoff(call: &Call) -> Answer {
     // In slices, since terminating the isolate does not reach the host's own sleep: an app that
     // is stopped stops waiting within one.
     if let Some(until) = soonest {
-        call.wasi
-            .clock
-            .wait_until(until, SLEEP_SLICE, || call.interrupt.interrupted());
+        call.taped(tape::WAIT, count.into(), || {
+            call.wasi
+                .clock
+                .wait_until(until, SLEEP_SLICE, || call.interrupt.interrupted());
+            Ok(tape::Answer::Nothing)
+        })?;
     }
     for index in 0..count {
         let from = subscriptions.wrapping_add(index.wrapping_mul(SUBSCRIPTION));
@@ -1126,6 +1173,7 @@ fn answer(
         view: state.view_in(scope),
         wasi: &wasi,
         interrupt: &interrupt,
+        tape: RefCell::new(state.tape.as_mut()),
     };
     match crate::gpu::contained(|| function(&call)).and_then(|answer| answer) {
         Ok(errno) => returned.set_int32(errno),

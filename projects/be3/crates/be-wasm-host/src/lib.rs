@@ -19,6 +19,7 @@ mod kept_pipelines;
 mod owing;
 pub mod sandbox;
 mod state;
+pub mod tape;
 mod thread_time;
 mod wake;
 mod wasi;
@@ -49,6 +50,7 @@ use engine::{Kind, Module};
 use instance::{Answers, Role};
 use interrupt::Interrupt;
 use state::{Device, Memory};
+use tape::{Call, Loading, Recorder, Tape};
 use wake::Wake;
 use wasi::Wasi;
 
@@ -97,6 +99,8 @@ pub struct Host {
     files: Option<PathBuf>,
     /// The clock the clocks of an app it loads read (`with_clock`).
     clock: Clock,
+    /// What gives the apps it loads their tapes (`with_recorder`).
+    recorder: Option<Arc<dyn Recorder>>,
 }
 
 /// The number the next app takes (`App::epoch`).
@@ -181,6 +185,7 @@ impl Host {
             name: None,
             files: None,
             clock: Clock::default(),
+            recorder: None,
         })
     }
 
@@ -196,6 +201,12 @@ impl Host {
     /// reads its own.
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
+        self
+    }
+
+    /// Has the apps this host loads heard by `recorder`, or played by it. A pure guest never is.
+    pub fn with_recorder(mut self, recorder: Option<Arc<dyn Recorder>>) -> Self {
+        self.recorder = recorder;
         self
     }
 
@@ -272,10 +283,11 @@ impl Host {
     /// (`library_file_name`), as `load_from` reads them.
     pub(crate) fn load_compiled(
         &self,
+        id: sandbox::ModuleId,
         module: Module,
         read: impl Fn(&str) -> Result<Stored, String>,
     ) -> Result<App, String> {
-        self.load_beside(Code::Compiled(module), &read)
+        self.load_beside(Code::Compiled(id, module), &read)
     }
 
     fn load_beside(
@@ -533,12 +545,13 @@ pub(crate) struct Setup {
     /// Whether a whole module's `_initialize` or constructors run once it is instantiated (a
     /// command's `_start` runs them itself).
     pub(crate) initialize: bool,
+    pub(crate) tape: Option<Box<dyn Tape>>,
 }
 
-/// What a guest runs: a module's bytes, or a module the sandbox compiled (sandbox.rs).
+/// What a guest runs: a module's bytes, or a module the sandbox compiled, by its id (sandbox.rs).
 pub(crate) enum Code {
     Bytes(Vec<u8>),
-    Compiled(Module),
+    Compiled(sandbox::ModuleId, Module),
 }
 
 impl Running {
@@ -606,7 +619,7 @@ impl Running {
                 };
                 engine::compile(scope, &bytes, "")?
             }
-            Code::Compiled(module) => module,
+            Code::Compiled(_, module) => module,
         };
         let program = host.program(scope, app, beside)?;
         single_threaded(&program)?;
@@ -661,6 +674,7 @@ impl Running {
             gpu_time: Duration::ZERO,
             submit_time: Duration::ZERO,
             isolate: handle,
+            tape: setup.tape,
         };
         let state = NonNull::from(Box::leak(Box::new(state)));
         let made = Self::instantiate(scope, host, &program, memory, state, setup.initialize);
@@ -849,6 +863,20 @@ pub struct App {
 impl App {
     fn new(host: &Host, code: Code, beside: &Beside<'_>) -> Result<Self, String> {
         let wake: Arc<Wake> = Arc::default();
+        let recorder = host.recorder.as_ref().filter(|_| !host.is_pure());
+        let mut tape = recorder.and_then(|recorder| {
+            recorder.tape(Loading {
+                name: host.name.as_deref().unwrap_or("root"),
+                module: match &code {
+                    Code::Bytes(bytes) => be_wasm_dylink::sha256(bytes),
+                    Code::Compiled(id, _) => *id,
+                },
+                memory_limit: host.memory_limit,
+            })
+        });
+        if let Some(tape) = &mut tape {
+            tape.began(Call::Start);
+        }
         let setup = Setup {
             wasi: match host.flavor {
                 Flavor::Pure => Wasi::pure(
@@ -865,6 +893,7 @@ impl App {
                 }
             },
             initialize: true,
+            tape,
         };
         let running = Running::new(host, code, beside, &wake, setup)?;
         for name in [Call::Start, Call::Step, Call::Shutdown].map(Call::export) {
@@ -927,34 +956,53 @@ impl App {
             self.stopped = true;
             return Err(INTERRUPTED.to_owned());
         }
-        if let Err(thrown) = self.run(call) {
-            self.stopped = true;
-            if self.interrupted() {
+        if let Some(tape) = &mut self.state_mut().tape
+            && call != Call::Start
+        {
+            tape.began(call);
+        }
+        let ran = self.run(call);
+        let returned = ran.is_ok();
+        let outcome = match ran {
+            Err(_) if self.interrupted() => {
+                self.stopped = true;
                 return Err(INTERRUPTED.to_owned());
             }
-            let state = self.state_mut();
-            let fatal = state.fatal.take();
-            if let Some(message) = state.panicked.take() {
-                eprintln!("be-wasm-host: an app panicked: {message}\n{thrown}");
-                return Err(message);
+            Err(thrown) => {
+                self.stopped = true;
+                Err(self.why_stopped(&thrown))
             }
-            if let Some(fatal) = fatal {
-                return Err(fatal);
-            }
-            if state.wasi.ran_out_of_memory() {
-                return Err(engine::OUT_OF_MEMORY.to_owned());
-            }
-            return Err(format!("the app trapped: {thrown}"));
+            Ok(()) => self.state_mut().take_error().map_or(Ok(()), Err),
+        };
+        if let Some(tape) = &mut self.state_mut().tape {
+            tape.ended(returned, outcome.as_ref().err().map(String::as_str));
         }
+        outcome
+    }
+
+    /// Why a call into the guest did not return, which threw `thrown`.
+    fn why_stopped(&mut self, thrown: &str) -> String {
         let state = self.state_mut();
-        match state.take_error() {
-            Some(error) => Err(error),
-            None => Ok(()),
+        let fatal = state.fatal.take();
+        if let Some(message) = state.panicked.take() {
+            eprintln!("be-wasm-host: an app panicked: {message}\n{thrown}");
+            return message;
+        }
+        match fatal {
+            Some(fatal) => fatal,
+            None if state.wasi.ran_out_of_memory() => engine::OUT_OF_MEMORY.to_owned(),
+            None => format!("the app trapped: {thrown}"),
         }
     }
 
     pub fn deliver(&mut self, frames: Vec<Vec<u8>>) {
-        self.state_mut().inbox.extend(frames);
+        let state = self.state_mut();
+        if let Some(tape) = &mut state.tape
+            && !frames.is_empty()
+        {
+            tape.delivered(&frames);
+        }
+        state.inbox.extend(frames);
     }
 
     pub fn take_outbound(&mut self) -> Vec<Vec<u8>> {
@@ -1058,25 +1106,13 @@ impl App {
     }
 
     pub fn stop(&mut self) {
-        if self.stopped {
-            return;
-        }
+        let _ = self.call(Call::Shutdown);
         self.stopped = true;
-        if !self.interrupted() {
-            let _ = self.run(Call::Shutdown);
-        }
     }
 
     fn interrupted(&self) -> bool {
         self.state().interrupt.interrupted()
     }
-}
-
-#[derive(Clone, Copy)]
-enum Call {
-    Start,
-    Step,
-    Shutdown,
 }
 
 impl Call {
@@ -1148,6 +1184,11 @@ impl Runnable for App {
         App::on_wake(self, move || wake());
     }
 
+    /// Ends its recording: what it was handed before is there, and the rest is not.
+    fn stop_recording(&mut self) {
+        self.state_mut().tape = None;
+    }
+
     fn stop(&mut self) {
         App::stop(self);
     }
@@ -1172,6 +1213,10 @@ impl Runnable for Presenting {
 
     fn on_wake(&self, wake: HostWake) {
         Runnable::on_wake(&self.0, wake);
+    }
+
+    fn stop_recording(&mut self) {
+        self.0.stop_recording();
     }
 
     fn stop(&mut self) {

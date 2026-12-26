@@ -26,6 +26,7 @@ use crate::{
     App, Clock, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
+    tape::Recorder,
 };
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
@@ -198,6 +199,8 @@ pub struct Config {
     /// Reads the files shipped with the host: a shipped module (`Source::Shipped`), and the
     /// libraries any module links, by its hash.
     pub shipped: Open,
+    /// What gives it its tape, if anything does (`Host::with_recorder`).
+    pub recorder: Option<Arc<dyn Recorder>>,
     /// Whether its spawner waits for it to be done, which the spawner changes as it likes. While
     /// it does, it wakes it as it is done with what it was sent and as the work of the interfaces
     /// it was granted begins or ends (`Instance::unsettled`); otherwise only for what it sends, or
@@ -225,7 +228,7 @@ impl Source {
             Self::Shipped(path) => host.load_from(&path, |name| shipped(name)),
             Self::Compiled(module) => match module.impure {
                 Some(why) if host.is_pure() => Err(why.to_string()),
-                _ => host.load_compiled(module.compiled, |name| shipped(name)),
+                _ => host.load_compiled(module.id, module.compiled, |name| shipped(name)),
             },
         }
     }
@@ -279,9 +282,12 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
+    // What an instance reads of files or the network may be a credential, which no one can tell
+    // from what else it reads: it is not recorded, nor is one given the network from then on.
+    let recorder = (config.recorder).filter(|_| grants.files.is_none() && grants.net.is_none());
     let pure = config.pure.is_some();
     let clock = config.clock;
-    let host = host.with_clock(clock.clone());
+    let host = host.with_clock(clock.clone()).with_recorder(recorder);
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
     let waited_for = Arc::clone(&config.waited_for);
