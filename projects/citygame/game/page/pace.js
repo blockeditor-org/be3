@@ -3,7 +3,7 @@
 // picture goes a fence that tells when it is done. When the oldest is late, the next picture is left out until it has come.
 const PACE = { q: [], lag: 0, worst: 0, left: 0, given: 0, told: 0, late: 100, script: 0, slow: 0, fast: 0, wait: 600, brisk: false, run: 0, seen: 0, kept: 0, rest: 0, nap: 5000, odd: 0, owed: 0, sum: 0, n: 0, late9: 0, easy: 0, turn: 0, owed2: 0, owed1: 0, since: 0, bare: 4 /* ms the script takes for a picture in which storeys have their turn, without furnishing them */, spent: 0 };
 /** A screen that shows more than about ninety pictures a second leaves too little time to do everything for each of them. There one half of the people,
- *  then the doors and lamps, the other half of the people, and then the storeys being furnished have their turn, while walking, looking and drawing go on with every picture. If the pictures do not come
+ *  then the other half, then what they carry with the doors and lamps, and then the storeys being furnished have their turn, while walking, looking and drawing go on with every picture. If the pictures do not come
  *  that fast all the same, it is dropped for a while, since then people would only move in larger steps for nothing. ms: since the last picture. */
 function pace(ms) {
   const p = PACE, now = performance.now(), quick = ms > 3 && ms < 12; p.run = quick ? p.run + 1 : 0; if (p.run > 5) p.known = true;
@@ -17,8 +17,8 @@ function stepCity(dt) {
   if (!game.calm || (game.brisk ? p.turn === 3 : p.odd)) { const t = performance.now(); attempt('the floors around', stream); p.spent = performance.now() - t; } else p.spent = -1;
   if (!game.brisk) { const d = Math.min(.05, p.owed2); p.owed = p.owed1 = p.owed2 = p.since = 0; dyn.stale = true; attempt('doors, trains and people', () => doorsAndPeople(d)); }
   else if (p.turn === 0) { const d = Math.min(.08, p.owed1); p.owed1 = 0; attempt('half of the people', () => doorsAndPeople(d, 4)); }
-  else if (p.turn === 2) { const d = Math.min(.08, p.owed); p.owed = p.since = 0; dyn.stale = true; attempt('the other half and what they carry', () => doorsAndPeople(d, 8)); }
-  else if (p.turn === 1) { const d = Math.min(.05, p.owed2); p.owed2 = 0; attempt('doors, trains and lamps', () => doorsAndPeople(d, 2)); } U.uSince.value = Math.min(p.since, .06);
+  else if (p.turn === 1) { const d = Math.min(.08, p.owed); p.owed = 0; attempt('the other half of the people', () => doorsAndPeople(d, 8)); }
+  else if (p.turn === 2) { const d = Math.min(.05, p.owed2); p.owed2 = p.since = 0; dyn.stale = true; attempt('what they carry, doors, trains and lamps', () => doorsAndPeople(d, 18)); } U.uSince.value = Math.min(p.since, .06);
 }
 /** Looks which pictures are done. True when another one may be ordered. */
 function mayDraw() {

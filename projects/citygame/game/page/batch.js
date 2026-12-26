@@ -48,7 +48,7 @@ function orderStart(here = false, whole = false) {
 }
 /** Gets on with it, one picture's worth. True when all is ready and drawn from now on. turn: see stepCity(), only for when it is done here. */
 function orderGo(turn) {
-  const o = ORDER; if (o.asked) { if (!o.got) { if (performance.now() - o.asked > 500) o.busy = false; return false; } } else if (!o.made && !(o.made = orderStep([1, .1, .4, .7][turn]))) return false; const all = turn === 0 && !o.asked; return orderSend(all ? 1 : .5);
+  const o = ORDER; if (o.asked) { if (!o.got) { if (performance.now() - o.asked > 500) o.busy = false; return false; } } else if (!o.made && !(o.made = orderStep([1, .4, .1, .7][turn]))) return false; const all = turn === 0 && !o.asked; return orderSend(all ? 1 : .5);
 }
 /** Hands the graphics card so much of the lists, leaving out those it has, and once it has them all, draws from them. */
 function orderSend(part = 1) {

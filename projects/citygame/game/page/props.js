@@ -18,7 +18,7 @@ class Display {
 }
 Display.last = 0;
 // ---------- a big picture goes to the graphics card in strips, one with each picture of the city: in one go it would take longer than the city itself
-const DRIPS = { L: [], c: null, x: null, size: 1.6e5 };
+const DRIPS = { L: [], c: null, x: null, size: 8e4 };
 function dripOn(D) {
   const p = renderer.properties.get(D.t), g = renderer.getContext(); if (!p.__webglTexture) { // three.js can only make room for it by sending all of it
     const t = p.__webglTexture = g.createTexture(), a = renderer.extensions.get('EXT_texture_filter_anisotropic'), w = D.c.width, h = D.c.height; p.__webglInit = true; p.__version = D.t.version; renderer.state.activeTexture(g.TEXTURE0); renderer.state.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, g.RGBA8, w, h);
@@ -90,9 +90,9 @@ function toggleParcel() { if (parcelT > 0) { parcelT = 0; parcelOut = false; } e
 function news() { say('Delivered, thank you. The locker had another one to go out.', 4); disp.dip = 1; if (!parcelOut) parcelT = 5; }
 let mapT = 0;
 function stepProps(dt) {
-  if (noteT > 0) noteT -= dt; drawBoards(); slabStep(); dripStep(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
+  if (noteT > 0) noteT -= dt; const turn = game.brisk ? PACE.turn : -1; /* signs are painted in the turn that has least else to do, and the words along the edge are seen to thirty times a second */ if (turn < 1) DRIPS.L.length ? dripStep() : slabStep(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
   heldMap = clamp(heldMap + (game.map ? 1 : -1) * dt * 4, 0, 1); disp.dip = Math.max(0, disp.dip - dt * 1.3); const e = heldMap * heldMap * (3 - 2 * heldMap), nar = camera.aspect < 1, stow = (parcelT = Math.max(0, parcelT - dt), parcelK = clamp(parcelK + (parcelOut || parcelT > 0 ? 1 : -1) * dt * 3.2, 0, 1), 1 - parcelK * parcelK * (3 - 2 * parcelK)), bob = Math.sin(game.bt || 0) * .006 * (P.bob || 0), dip = Math.sin(Math.min(1, disp.dip) * Math.PI / 2) * .5, rd = lift.riding ? .27 : 0, w = Math.min(.34, .36 * camera.aspect * .5);
-  disp.parcel.position.set(nar ? 0 : w, (nar ? -.42 : -.275) + bob - dip - rd - (e + stow) * .62, nar ? -.74 : -.66); disp.parcel.rotation.set(-.2, nar ? 0 : -.2, 0); disp.parcel.visible = e < .98 && stow < .99; hudStep(); disp.sheet.position.set(0, -.12 + bob - (1 - e) * .8, nar ? -.98 : -.6); disp.sheet.rotation.set(-.12, 0, 0); disp.sheet.visible = e > .01;
+  disp.parcel.position.set(nar ? 0 : w, (nar ? -.42 : -.275) + bob - dip - rd - (e + stow) * .62, nar ? -.74 : -.66); disp.parcel.rotation.set(-.2, nar ? 0 : -.2, 0); disp.parcel.visible = e < .98 && stow < .99; if (turn < 0 || turn === 3) hudStep(); disp.sheet.position.set(0, -.12 + bob - (1 - e) * .8, nar ? -.98 : -.6); disp.sheet.rotation.set(-.12, 0, 0); disp.sheet.visible = e > .01;
   const room = P.train || lift.riding ? game.litRoom || 0 : P.house ? P.house.rooms[Math.floor((P.y - P.house.y) / P.house.fh + .1)] || 0 : P.in ? P.in.rooms[Math.floor(P.y / FH + .1)] || 0 : P.air?.room || 0; if (room !== disp.room) { disp.room = room; for (const m of disp.skin) { const a = m.geometry.attributes.room; a.array.fill(room); a.needsUpdate = true; } }
   camera.updateMatrixWorld(); hand.matrix.copy(camera.matrixWorld); hand.matrixWorldNeedsUpdate = true; handCam.fov = innerWidth < innerHeight ? 84 : 70; handCam.aspect = camera.aspect; handCam.updateProjectionMatrix(); handCam.position.copy(camera.position); handCam.quaternion.copy(camera.quaternion);
 }
