@@ -586,7 +586,6 @@ struct CanvasCells {
     children: RefCell<HashMap<Uuid, ChildState>>,
     placeholders: RefCell<HashMap<Uuid, Placeholder>>,
     adding: RefCell<Vec<Adding>>,
-    confirmed_editor: Cell<Option<Uuid>>,
     shown: RefCell<Option<CanvasCursor>>,
     /// The undo group the canvas's writes go in while one is open (`open_writes`): what a
     /// person makes as they go, a stroke, a shape drawn out, new text.
@@ -804,7 +803,6 @@ impl CanvasState {
             children: RefCell::new(HashMap::new()),
             placeholders: RefCell::new(HashMap::new()),
             adding: RefCell::new(Vec::new()),
-            confirmed_editor: Cell::new(None),
             shown: RefCell::new(None),
             writing: Cell::new(None),
             holding: Cell::new(None),
@@ -1756,9 +1754,6 @@ impl CanvasState {
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
         self.focused_editor.set(entity);
-        if entity.is_none() {
-            self.cells.value().confirmed_editor.set(None);
-        }
     }
 
     pub(crate) fn edit_text(&self, entity: Option<Uuid>) {
