@@ -12,11 +12,9 @@ The look was settled with the user in a mockup, private to them: https://claude.
 
 ## Today
 
-- The dock already nests: a tab dropped on a pane's middle makes a group with the tab shown there
-  (`DockDrop::Group`, `Entry::Group`), with tab rows and splits of its own. Showing a tab reveals its group, and the
-  saved tree holds it (a stack or split in a stack).
-- `DockState::normalize` folds a group into its pane when the pane holds nothing else, so the only tab can't
-  hold several documents. A group dropped into again nests without end. A group has no name in its row.
+- A tab holds one document or several, with a row and splits of its own (`Entry::Group`), at two levels and no more, also
+  alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+PageDown go between tabs and documents.
+  projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. Only a person puts documents in one tab.
 - The files' pane also holds Settings and History. Opening a block gives it a tab beside the one declared before it.
 - A phone's bar belongs to the page and slides with it. The title is Rename (`Pin::Title`), and a count opens the
   open tabs. Back closes what it leaves.
@@ -138,50 +136,31 @@ names' words sorted.
 
 ## What makes it hard
 
-- **Documents that stay alive.** A second `Docking` inside a tab would have a `KeepAlive` of its own, and a document
-  moved between the two would be built again. So a tab with several documents is an `Entry::Group` of the one dock,
-  whose `KeepAlive` is keyed by tab: any move is a change of the tree, and the panel, the app's instance, the caret and the
-  scroll stay. A document with a joined dock moves as its pinned group, whole. *Trial, first in step 1:* a host test carries a
-  text and a canvas through every place (own tab, in a tab, split, outer split, window) and finds the same
-  instance, caret and zoom, and no app opened or closed.
-- **Where a new tab goes.** A tab the shell starts to declare lands after the one declared before it, which may now
-  lie in another tab's row. So a `DockTab` says where it opens: a tab of its own after the one shown, or in the tab of a named one.
-  It counts only when the tab is new.
+- **Where a new tab goes.** A tab the shell starts to declare is a tab of its own, after the one its neighbour is in. For
+  a link, a `DockTab` says that it opens in the tab of a named one. It counts only when the tab is new.
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
-  pinned ones. Bars name their pane by the hosting tabs on the way (`via`), and a group has none, so the paths
-  hold; `lock_of` already looks through such a group. What must learn of it is what stands in for a tab: the stacked bar,
-  the marks and the switcher ask for the tab at the top row and for the document, not only for `standing_in`.
+  pinned ones. The stacked bar, the marks and the switcher ask for the tab at the top row and for the document, not only for `standing_in`.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last. A move by swipe gives the keyboard to
   the page only once it rests, and closes the on-screen keyboard as the swipe starts. Turning back changes no focus.
-- **Keys.** Ctrl+Tab held walks the tabs newest first, as the switcher does. Ctrl+PageDown and Ctrl+PageUp walk the
-  documents of the focused pane's row. Where programs keep Ctrl+Tab, the first are the root's window keys, as now. Both work over an app's view, as
-  the tab keys do today.
-- **Saved layouts.** The tree can already say a group, so the dock's part needs no new node, and step 1 has only
-  to show that one comes back. What is new beside it is whether a tab's panes show together (step 8) and Recent (step 7).
+- **Saved layouts.** What is new is whether a tab's panes show together (step 8) and Recent (step 7).
 - **A neighbour that is not open yet.** A swipe shows a page whose app may not have started. b/page-opens says how such a
   page looks as it slides in. *Trial, in step 5:* time from the finger's first move to the neighbour's first whole
   picture, on the phone scenario. If it is over 250 ms cold, open the neighbours once the tab has been at rest for a second.
 
 ## Steps
 
-Steps 1, 2, 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does, and step 3
+Steps 2, 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does, and step 3
 be-sdk-api: run each in turn with that plan's, never in parallel.
 
-1. **Tabs that hold documents.** The two levels in `DockState`: a group stays while it has two documents, also alone
-   in its pane; joining inside one adds to its row. Names and icons in the top row, the second row, where a new tab
-   opens, and the keys. Done when: the trial above passes; state tests cover both levels, closing to one document, and
-   reading a saved group back; paintings show a tab with one, two and five documents, and one with a split; a host
-   test restarts with a grouped tab and finds it. projects/be3/guides/beui/docking.md describes it.
-   Crates: beui-dock-state, beui-dock, beui-dock-host, be-sdk-shell, be-app-workspace, be-root-desk.
 2. **Two depths of drop.** Outer edge and page edge, on tabs in the top row, and their words. Done when: tests drop at
    each place, on a tab with one and with several documents, by pointer and by keys, and find the state previewed; one
    finds the outer depth held to 48 points; paintings show both previews over the same page.
-   Depends on: step 1.
+   Depends on: none.
    Crates: beui-dock-state, beui-dock-host.
 3. **Settings and History out of the files' pane.** Done when: host tests open Settings from the profile menu at both
    sizes, and at a phone's go back to what was shown; History opens beside its document, follows it, moves and closes
    as above; a restart never shows it.
-   Depends on: step 1, and b/back-opens landed.
+   Depends on: b/back-opens landed.
    Crates: be-root, be-sdk-api, be-sdk-app-host, be-sdk-shell, be-app-workspace.
 4. **The bar that stays.** Being built apart from this plan: b/page-opens slides the page under a still bar, for
    opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets
@@ -196,17 +175,17 @@ be-sdk-api: run each in turn with that plan's, never in parallel.
    loses its count. Done when: touch tests go through three documents with three swipes 30 ms apart, turn one back,
    and scroll a page and press each button without a swipe; the switcher's test finds this tab's documents, then the
    other open tabs newest first (closed ones come with step 7); the trial's times are written here.
-   Depends on: steps 1 and 4.
+   Depends on: step 4.
    Crates: beui-dock-state, beui-dock-host, be-sdk-shell, be-app-workspace.
 6. **Links open in the tab.** Done when: host tests follow a link to a document that is closed, on screen, and in
    another tab, at both sizes, and go back; the document left is still in the tab.
-   Depends on: step 1, and b/back-opens landed.
+   Depends on: b/back-opens landed.
    Crates: be-sdk-shell, be-app-workspace, beui-dock-state.
 7. **Recent holds tabs.** Done when: a tab with a split closed and opened from Recent has the same documents, split,
    and scroll positions, also after a restart; back to the files on a phone puts it there; the files show Recent at
    the top at both sizes, and the switcher lists closed tabs after the open ones.
    projects/be3/guides/blocks/workspaces.md describes it.
-   Depends on: steps 1 and 5.
+   Depends on: step 5.
    Crates: be-block, be-sdk-shell, be-app-workspace, be-app-file-tree.
 8. **Two at once on a phone.** Done when: touch tests drop a card on each half, upright and on its side, move the
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the

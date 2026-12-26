@@ -22,7 +22,7 @@ fn clicking_the_outer_tab_bar_takes_the_focus_out_of_a_group() {
         "the focus starts in the group, on the tab dropped"
     );
 
-    let group = harness.rect(dock_tab(harness.document(), dock, "Tab 2, Tab 3"));
+    let group = harness.rect(dock_tab(harness.document(), dock, "Tab 3 +1"));
     harness.click(pos2(group.right() + 60.0, group.center().y));
     harness.frame(Vec::new());
     assert_eq!(

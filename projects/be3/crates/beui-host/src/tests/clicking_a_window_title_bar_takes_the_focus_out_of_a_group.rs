@@ -51,7 +51,7 @@ fn clicking_a_window_title_bar_takes_the_focus_out_of_a_group() {
         "the focus starts inside the group"
     );
 
-    let group = harness.rect(dock_tab(harness.document(), dock, "Tab 2, Tab 3"));
+    let group = harness.rect(dock_tab(harness.document(), dock, "Tab 3 +1"));
     harness.click(pos2(group.right() + 60.0, group.center().y));
     harness.frame(Vec::new());
     assert_eq!(
