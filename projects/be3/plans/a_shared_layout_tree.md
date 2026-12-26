@@ -12,7 +12,8 @@ the same rules serve both. The API is framework-independent: an app that is not 
 and nothing in it is a beui type.
 
 Each step rewrites be-sdk-api: run them one at a time, never in parallel with
-projects/be3/plans/a_smaller_app_protocol.md's steps or projects/be3/plans/unified_serialization.md step 6.
+projects/be3/plans/a_smaller_app_protocol.md's steps, projects/be3/plans/unified_serialization.md step 6 or
+projects/be3/plans/nested_tabs.md's steps 1 to 5 and 8, which change the dock.
 
 ## Today
 
